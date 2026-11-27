@@ -66,9 +66,8 @@
 .cowork-pending-page { flex: 1; align-items: center; justify-content: center; text-align: center; }
 
 /* An assignment's page (task/CoworkTaskView.tsx): Bee's workspace is the Overview tab of the item page. The tab is
-   part of the item page's scrolling column: it is at least as high as what the pane leaves under the header and the
-   tabs, and "Ask Bee" stays in reach at the bottom while a long result or history scrolls. */
-.cowork-viewport [role="tabpanel"] > .cowork-task-guided { min-height: calc(100cqh - 9.5rem); }
+   part of the item page's scrolling column, so Bee starts right under the tabs, and "Ask Bee" stays in reach at the
+   bottom while a long result or history scrolls. */
 .cowork-viewport [role="tabpanel"] > .cowork-task-guided > .cowork-task-scroll { overflow: visible; }
 .cowork-viewport [role="tabpanel"] > .cowork-task-guided > .cowork-conversation {
     position: sticky;
@@ -85,7 +84,6 @@
     min-height: 0;
     max-height: none;
     overflow: visible;
-    margin-block: auto 0;
     gap: var(--cowork-gap);
 }
 .cowork-viewport .cowork-task-guided:not(.is-detail) > .cowork-task-scroll > section {
