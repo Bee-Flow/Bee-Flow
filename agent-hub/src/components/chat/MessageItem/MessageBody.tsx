@@ -4,6 +4,7 @@
 // without a change in behaviour.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import AutomationCallCard from './AutomationCallCard';
 import BrowserLivePreview from './BrowserLivePreview';
 import CalendarDraftCard from './CalendarDraftCard';
 import ContactsDraftCard from './ContactsDraftCard';
@@ -148,6 +149,8 @@ export function GeneratedMediaBlock({ msg, setLightboxImage }: { msg: ChatMessag
             <TemplateFillCard toolResults={msg.toolResults} toolHistory={msg.toolHistory} />
             {/* Asked for an image with the image limit used up: when images are possible again */}
             <ImageLimitCard toolResults={msg.toolResults} />
+            {/* An automation the agent started needs the person's own app connected, or their yes */}
+            <AutomationCallCard toolResults={msg.toolResults} />
         </>
     );
 }

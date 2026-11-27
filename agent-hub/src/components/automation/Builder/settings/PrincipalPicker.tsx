@@ -24,26 +24,34 @@ function usePrincipalHits({ automationId, source, query, open, exclude, groupsOn
 }) {
     const directory = usePeopleDirectory(source ? null : automationId, { enabled: open });
     const typedEnough = !source || query.trim().length >= source.minChars;
-    const hits = useMemo(() => {
+    const { hits, more } = useMemo(() => {
         if (source) {
-            if (!typedEnough) return [];
-            return source.principals.filter(p => (!groupsOnly || p.type === 'group') && !exclude?.has(`${p.type}:${p.id}`));
+            if (!typedEnough) return { hits: [], more: false };
+            return { hits: source.principals.filter(p => (!groupsOnly || p.type === 'group') && !exclude?.has(`${p.type}:${p.id}`)), more: false };
         }
         const all = (directory.data || []).filter(p => !groupsOnly || p.type === 'group');
         return filterPrincipals(all, query, exclude);
     }, [source, typedEnough, directory.data, query, exclude, groupsOnly]);
     const loading = source ? typedEnough && source.loading : directory.isLoading;
-    return { hits, loading, typedEnough };
+    // The directory lists everyone it can; the last row invites typing, or a
+    // few more letters when the list is cut off.
+    const hint: PickerHint = source || loading || hits.length === 0 ? null : (more ? 'more' : (query.trim() ? null : 'type'));
+    return { hits, loading, typedEnough, hint };
 }
 
-function PrincipalList({ id, source, typedEnough, loading, hits, active, onPick }: {
-    id: string; source: PrincipalSource | undefined; typedEnough: boolean; loading: boolean; hits: Principal[]; active: number; onPick: (p: Principal) => void;
+type PickerHint = 'type' | 'more' | null;
+
+function PrincipalList({ id, source, typedEnough, loading, hits, hint, active, onPick }: {
+    id: string; source: PrincipalSource | undefined; typedEnough: boolean; loading: boolean; hits: Principal[]; hint: PickerHint; active: number; onPick: (p: Principal) => void;
 }) {
     const { t } = useTranslation();
     return (
         <ul
             id={id}
             role="listbox"
+            // Pressing on the list (its scrollbar included) must not take the
+            // focus from the field, or the field's blur closes the list.
+            onMouseDown={e => e.preventDefault()}
             className="absolute left-0 right-0 top-full mt-1 z-20 max-h-64 overflow-y-auto rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] shadow-lg py-1"
         >
             {source && !typedEnough && (
@@ -70,6 +78,13 @@ function PrincipalList({ id, source, typedEnough, loading, hits, active, onPick 
                     </button>
                 </li>
             ))}
+            {hint && (
+                <li className="px-3 py-2 text-xs text-[var(--text-tertiary)]" data-testid="principal-type-hint">
+                    {hint === 'more'
+                        ? t('automation_agent_calls.type_for_more', 'Type more of a name to see the others')
+                        : t('automation_agent_calls.type_to_find', 'Type a name to find someone')}
+                </li>
+            )}
         </ul>
     );
 }
@@ -91,7 +106,7 @@ export default function PrincipalPicker({ automationId, source, onPick, exclude,
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(-1);
     const listId = useId();
-    const { hits, loading, typedEnough } = usePrincipalHits({ automationId, source, query, open: open || autoFocus, exclude, groupsOnly });
+    const { hits, loading, typedEnough, hint } = usePrincipalHits({ automationId, source, query, open: open || autoFocus, exclude, groupsOnly });
 
     const expanded = open && !source?.failed;
     const activeId = expanded && hits[active] ? `${listId}-${active}` : undefined;
@@ -146,7 +161,7 @@ export default function PrincipalPicker({ automationId, source, onPick, exclude,
                     className="flex-1 min-w-0 bg-transparent outline-none text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
                 />
             </label>
-            {expanded && <PrincipalList id={listId} source={source} typedEnough={typedEnough} loading={loading} hits={hits} active={active} onPick={pick} />}
+            {expanded && <PrincipalList id={listId} source={source} typedEnough={typedEnough} loading={loading} hits={hits} hint={hint} active={active} onPick={pick} />}
         </div>
     );
 }

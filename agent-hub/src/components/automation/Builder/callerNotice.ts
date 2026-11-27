@@ -16,8 +16,8 @@ export interface CallerNoticeApi<T = unknown> {
 
 export type CallerNoticeConfirm = (opts: { title: string; description: string; confirmLabel: string }) => Promise<unknown>;
 
-/** The sentence for one owner-controlled place the run writes to. */
-function destinationText(key: string, t: Translate): string {
+/** The sentence for one owner-controlled place the run writes to (also the chat's confirm card). */
+export function destinationText(key: string, t: Translate): string {
     switch (key) {
         case 'knowledge_base': return t('automations.caller_notice.dest_knowledge_base', 'the owner\'s knowledge base');
         case 'tables': return t('automations.caller_notice.dest_tables', 'tables the owner holds');

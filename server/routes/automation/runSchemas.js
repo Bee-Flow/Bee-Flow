@@ -141,6 +141,9 @@ const ITEMS_TEXT = 'items is the list of notice items you were shown.';
 /** The items a person was shown when they confirmed the one-time connections notice. */
 const SeenBody = z.object({
     items: z.array(worded(ITEMS_TEXT).trim().min(1, ITEMS_TEXT).max(100, ITEMS_TEXT), { error: () => ITEMS_TEXT }).max(100, ITEMS_TEXT),
+    // Confirmed in a chat with this agent (the automation is bound to it): who
+    // may use the agent may confirm, without a share on the automation.
+    agentId: worded('agentId is the id of the agent you asked.').trim().min(1).max(200).optional(),
 }).strict();
 
 module.exports = { Respond, SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody };

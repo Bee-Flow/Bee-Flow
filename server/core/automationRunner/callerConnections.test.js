@@ -22,7 +22,7 @@ const restore = installResolveStub({
 after(() => restore());
 
 const {
-    callerOnlyUserId, refusesMissingStarter, collectRequirements, sessionHasProvider, applyCallerOnly, CallerNotConnectedError,
+    callerOnlyUserId, refusesMissingStarter, collectRequirements, sessionHasProvider, sessionMaySendMail, applyCallerOnly, CallerNotConnectedError,
 } = require('./callerConnections');
 const { toolIdentity, lendPolicyFor, permittedCatalog } = require('./toolIdentity');
 const { resolveLendingIdentity, assertStepToolPermitted } = require('./integrationActionGates');
@@ -87,7 +87,7 @@ test('collectRequirements: nested steps, flowlets, published Steps, an agent beh
     assert.strictEqual(req.usesTools, true);
     assert.deepStrictEqual(req.destinations, ['document_library', 'generated_files', 'knowledge_base', 'tables']);
     const none = await collectRequirements({ steps: [{ type: 'set' }] }, { providerForTool });
-    assert.deepStrictEqual(none, { providers: [], httpConnections: [], usesTools: false, destinations: [] });
+    assert.deepStrictEqual(none, { providers: [], mailProviders: [], httpConnections: [], usesTools: false, destinations: [] });
 });
 
 test('sessionHasProvider reads the starter\'s own session shapes', () => {
@@ -309,4 +309,29 @@ test('the permission gate runs on the intersection: a tool only the caller may u
     await assertStepToolPermitted({ id: 's1', tool: 'gmail_search' }, ctx, false, deps);
     assert.deepStrictEqual(lookups.map(l => l.userId).sort(), [CALLER, OWNER].sort());
     assert.ok(lookups.every(l => l.connectionPolicy === null));
+});
+
+// ── The pre-run check asks for the right to SEND, not only for a connection ──
+
+test('sessionMaySendMail: only a grant KNOWN to lack the send scope refuses', () => {
+    const ms = (scope) => ({ automationProviders: { microsoft: { accessToken: 't', scope } } });
+    assert.strictEqual(sessionMaySendMail(ms('openid User.Read Mail.Read'), 'microsoft'), false);
+    assert.strictEqual(sessionMaySendMail(ms('openid https://graph.microsoft.com/Mail.Send'), 'microsoft'), true);
+    assert.strictEqual(sessionMaySendMail(ms(null), 'microsoft'), true, 'an unrecorded grant is not a refusal');
+    assert.strictEqual(sessionMaySendMail({ oauthProvider: 'google', accessToken: 't', oauthScope: 'openid https://www.googleapis.com/auth/gmail.readonly' }, 'google'), false);
+    assert.strictEqual(sessionMaySendMail({ oauthProvider: 'google', accessToken: 't', oauthScope: 'https://www.googleapis.com/auth/gmail.send' }, 'google'), true);
+});
+
+test('a flow that sends Outlook mail stops before step 1 when the caller\'s Microsoft grant cannot send', async () => {
+    const mailFlow = { id: 'a1', userId: OWNER, definition: { steps: [{ type: 'integration_action', tool: 'outlook_compose' }] } };
+    const req = await collectRequirements(mailFlow.definition, { providerForTool: () => 'microsoft' });
+    assert.deepStrictEqual(req.mailProviders, ['microsoft']);
+    const session = { user: { id: CALLER }, automationProviders: { microsoft: { accessToken: 't', scope: 'openid User.Read Mail.Read' } } };
+    const deps = makeDeps({ sessions: { [CALLER]: session } });
+    deps.loadConnectionResolution = () => ({ providerForTool: () => 'microsoft' });
+    const r = await gate(deps, { automation: mailFlow });
+    assert.strictEqual(r.identity, null);
+    assert.strictEqual(failedWith(deps), 'caller_not_connected');
+    assert.match(deps.calls.updateRun[0].patch.error, /allow sending mail/);
+    assert.deepStrictEqual(r.failedRow.refusal, { provider: 'microsoft' }, 'the agent can offer the Connect button');
 });

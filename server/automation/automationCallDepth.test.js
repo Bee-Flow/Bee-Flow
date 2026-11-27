@@ -90,12 +90,13 @@ test('an agent-called automation carries the caller and never reuses parent_run_
     const deps = {
         automationStore: { getAutomation: async (id) => automation(id) },
         agentBinding: bound,
-        automationRunner: { executeAutomation: async (_a, opts) => { seenOpts = opts; return { lastOutput: { ok: 1 } }; } },
+        automationRunner: { executeAutomation: async (_a, opts) => { seenOpts = opts; return { status: 'success', lastOutput: { ok: 1 } }; } },
     };
     const out = await dispatchAgentCallableTool({ id: 'r1', userId: 'u1' }, { q: 1 }, {
         userId: 'u1', callerAgentId: 'agt_1', runScope: { runId: 'run9', rootRunId: 'run9' },
     }, deps);
-    assert.deepStrictEqual(out, { ok: 1 });
+    assert.strictEqual(out.status, 'done');
+    assert.deepStrictEqual(out.result, { ok: 1 });
     assert.strictEqual(seenOpts.callerAgentId, 'agt_1');
     assert.strictEqual(seenOpts.callerConversationId, null);
     assert.strictEqual(seenOpts.parentRunId, undefined, 'parent_run_id means "the run this replays"');

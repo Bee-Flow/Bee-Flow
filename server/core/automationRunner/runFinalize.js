@@ -231,7 +231,7 @@ async function finalizeRun(deps, {
     // claims the same slot a second time.
     await advancePrimarySchedule(deps, { automation, firstRunNeedsConfirm, schedule, triggerKind, scheduleClaimed });
     if (ownsMarker) await releaseMarker(deps, { automation, firstRunNeedsConfirm, runStatus, finishedAt, schedule, rootStepId, profile });
-    await notifyRunEnd(deps, { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, triggerKind, effectiveMode, testRun, approvalRow });
+    await notifyRunEnd(deps, { automation, run, firstRunNeedsConfirm, runStatus, runErrorObj, summary, userSafeError, triggerKind, effectiveMode, testRun, approvalRow, resumed: !!ctx?.resumedFromStepId });
 
     return withLastOutput(await automationStore.getRun(run.id), runResult?.lastOutput ?? null);
 }

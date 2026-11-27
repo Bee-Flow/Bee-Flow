@@ -32,6 +32,9 @@ vi.mock('@/utils/helpers', () => ({
         if (url.endsWith('/transfer-owner')) {
             return { ok: true, status: 200, json: async () => ({ automation: { id: 'a1', userId: 'u2', myRole: 'edit' }, owner: { userId: 'u2', name: 'S. de Boer' }, warnings: [] }) };
         }
+        if (url.endsWith('/agent-bindings')) {
+            return { ok: true, status: 200, json: async () => ({ bindings: [{ agentId: 'agt1', name: 'Help desk', canEdit: true, usable: true }], isAgentCall: true }) };
+        }
         if (url === '/api/automation/a1/principals') {
             return { ok: true, status: 200, json: async () => ({ users: [{ id: 'u3', name: 'Piet' }], groups: [] }) };
         }
@@ -58,16 +61,49 @@ describe('SharingSection', () => {
         expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
     });
 
-    it('says whose connections a run uses, in the section and in the dialog', async () => {
+    it('says whose account mail and files go out from, in the section and in the dialog', async () => {
         const user = userEvent.setup();
         const { unmount } = render(withQueryClient(<SharingSection automation={automation} onSave={vi.fn()} />));
-        expect(await screen.findByTestId('sharing-connections-note')).toHaveTextContent('Runs use the owner\'s connections. Someone who can edit can add steps that read and send with them.');
+        expect(await screen.findByTestId('sharing-connections-note')).toHaveTextContent('Mail and files go out from the owner\'s account, whoever starts it.');
         await user.click(screen.getByRole('button', { name: 'Change' }));
-        expect(within(await screen.findByRole('dialog')).getByTestId('sharing-connections-note')).toHaveTextContent('Runs use the owner\'s connections.');
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('radio', { name: 'Me' }).getAttribute('aria-checked')).toBe('true');
+        expect(within(dialog).getByTestId('sharing-sends-from-hint')).toHaveTextContent('also when a colleague or an agent starts it');
         unmount();
-        // With "Only the person who runs it" the sentence is the other one.
+        // On the colleague's own account the line says so: no "steps run as the owner".
         render(withQueryClient(<SharingSection automation={{ ...automation, definition: { runPolicy: { connections: 'caller' } } }} onSave={vi.fn()} />));
-        expect(await screen.findByTestId('sharing-connections-note')).toHaveTextContent('A run someone else starts uses that person\'s own connections.');
+        expect(await screen.findByTestId('sharing-connections-note')).toHaveTextContent('the account of the colleague who asks');
+    });
+
+    it('lets the owner choose in the dialog that mail goes out from the colleague who asks', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn().mockResolvedValue(undefined);
+        render(withQueryClient(<SharingSection automation={{ ...automation, definition: { steps: [], runPolicy: { retry: { max: 1 } } } }} onSave={onSave} />));
+        await user.click(await screen.findByRole('button', { name: 'Change' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('radio', { name: 'The colleague who asks' }));
+        expect(onSave).toHaveBeenLastCalledWith({ definition: { steps: [], runPolicy: { retry: { max: 1 }, connections: 'caller' } } });
+    });
+
+    it('a new automation an agent starts that sends mail defaults to the colleague who asks, once', async () => {
+        const onSave = vi.fn().mockResolvedValue(undefined);
+        const fresh = { ...automation, liveVersion: null, definition: { trigger: { kind: 'agent_call' }, steps: [{ id: 's1', type: 'integration_action', tool: 'outlook_compose' }] } };
+        render(withQueryClient(<SharingSection automation={fresh} onSave={onSave} />));
+        await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+        expect(onSave.mock.lastCall![0].definition.runPolicy).toEqual({ connections: 'caller' });
+        // Not for one that already chose, went live, or sends no mail.
+        onSave.mockClear();
+        render(withQueryClient(<SharingSection automation={{ ...fresh, liveVersion: 2 }} onSave={onSave} />));
+        render(withQueryClient(<SharingSection automation={{ ...fresh, definition: { ...fresh.definition, runPolicy: { connections: 'owner' } } }} onSave={onSave} />));
+        render(withQueryClient(<SharingSection automation={{ ...fresh, definition: { trigger: { kind: 'agent_call' }, steps: [] } }} onSave={onSave} />));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('names the agent through which its users can start it as well', async () => {
+        const user = userEvent.setup();
+        render(withQueryClient(<SharingSection automation={{ ...automation, definition: { trigger: { kind: 'agent_call' } }, liveVersion: 1 }} onSave={vi.fn()} />));
+        await user.click(await screen.findByRole('button', { name: 'Change' }));
+        expect(await within(await screen.findByRole('dialog')).findByTestId('sharing-via-agent')).toHaveTextContent('Everyone who can use Help desk can also start it by asking the agent.');
     });
 
     it('is locked without automation_sharing in the plan: owner only, no Change', async () => {
@@ -117,7 +153,7 @@ describe('SharingSection', () => {
         const dialog = await screen.findByRole('dialog', { name: 'Who can do what with "Collect files"' });
         expect(within(dialog).getByText('group · 8 people')).toBeInTheDocument();
         expect(within(dialog).getByText('(you)')).toBeInTheDocument();
-        expect(within(dialog).getByText('Use the button, see their own runs')).toBeInTheDocument();
+        expect(within(dialog).getByText('Start it, for example by asking an agent that uses it')).toBeInTheDocument();
         await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Role of Finance' }), 'view');
         const put = calls.find(c => c.method === 'PUT');
         expect(put?.body).toEqual({ shares: [
@@ -144,8 +180,7 @@ describe('SharingSection', () => {
         render(withQueryClient(<SharingSection automation={automation} onSave={vi.fn()} onAutomationChange={onAutomationChange} />));
         await user.click(await screen.findByRole('button', { name: 'Change' }));
         const dialog = await screen.findByRole('dialog');
-        expect(within(dialog).getByText('not as whoever starts it')).toBeInTheDocument();
-        await user.click(within(dialog).getByRole('button', { name: 'change' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Make someone else the owner' }));
         await user.selectOptions(within(dialog).getByRole('combobox', { name: 'New owner' }), 'u2');
         await user.click(within(dialog).getByRole('button', { name: 'Make owner' }));
         expect(calls.find(c => c.url.endsWith('/transfer-owner'))?.body).toEqual({ userId: 'u2' });
@@ -159,7 +194,8 @@ describe('SharingSection', () => {
         await user.click(await screen.findByRole('button', { name: 'View' }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
-        expect(within(dialog).queryByRole('button', { name: 'change' })).not.toBeInTheDocument();
+        expect(within(dialog).queryByRole('button', { name: 'Make someone else the owner' })).not.toBeInTheDocument();
+        expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
     });
 });
 

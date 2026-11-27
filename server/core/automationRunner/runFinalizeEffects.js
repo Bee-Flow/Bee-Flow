@@ -170,6 +170,41 @@ async function notifyRunEnd(deps, end) {
         // No notification for cancelled runs — the user initiated the cancel
         // so they already know. The run history shows the status.
     } catch (err) { bestEffort('core/automationRunner/runFinalizeEffects:notifyRunEnd', err); /* notification failure is non-fatal */ }
+    await notifyStarter(deps, end);
+}
+
+/**
+ * The starter to tell about this run's end, or null: somebody other than the
+ * owner, of a real live run that failed or finished after a wait.
+ * @returns {string|null}
+ */
+function starterToTell({ automation, run, firstRunNeedsConfirm, runStatus, effectiveMode, testRun, resumed = false }) {
+    const starter = run?.startedByUserId || null;
+    if (!starter || starter === automation.userId || firstRunNeedsConfirm || testRun || effectiveMode !== 'live') return null;
+    return runStatus === 'error' || (runStatus === 'success' && resumed) ? starter : null;
+}
+
+/**
+ * The colleague who started the run (a Run button on a shared automation, an
+ * agent asked on their behalf) hears how it ended too, not only the owner: a
+ * failure always, a success only when it finished later than the start (after
+ * an approval), since the agent's answer already told them about the rest. No
+ * link: the run detail is the owner's screen. Best-effort.
+ */
+async function notifyStarter(deps, end) {
+    const { automation, runStatus, userSafeError } = end;
+    const starter = starterToTell(end);
+    if (!starter) return;
+    const failed = runStatus === 'error';
+    const create = deps.createBell || ((n) => require('../../stores/notificationStore').createNotification(n));
+    try {
+        await create({
+            userId: starter,
+            category: failed ? 'heads_up' : 'ai_task',
+            title: failed ? `"${automation.title}" did not finish` : `"${automation.title}" is done`,
+            message: failed ? (userSafeError || 'The automation stopped before it was done.') : 'The automation you asked for has finished.',
+        });
+    } catch (err) { bestEffort('core/automationRunner/runFinalizeEffects:notifyStarter', err); }
 }
 
 /**
