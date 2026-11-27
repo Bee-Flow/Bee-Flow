@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { errorName } from '../../utils/caughtError';
+import { errorMessage, errorName } from '../../utils/caughtError';
 import type { BeeEditorProps, EditorShared } from './beeEditorTypes';
 import { contentToDoc } from './contentPipeline';
 import { chainOf } from './beeEditorHelpers';
@@ -13,7 +13,7 @@ import type { EditorSync } from './useEditorSync';
  */
 export default function useEditorViewLifecycle(s: EditorShared, props: BeeEditorProps, sync: EditorSync) {
   const { content, placeholder } = props;
-  const { t, hostRef, viewRef, saveTimer: saveTimerRef, lastHtmlRef, notebookIdRef, setUploadError, uploadError, onUploadImageRef } = s;
+  const { t, hostRef, viewRef, saveTimer: saveTimerRef, lastHtmlRef, notebookIdRef, setUploadError, onUploadImageRef } = s;
   const { collab, effectiveEditable, refreshChrome } = sync;
 
   /* external content changes (e.g. switching notebooks) */
@@ -58,20 +58,16 @@ export default function useEditorViewLifecycle(s: EditorShared, props: BeeEditor
     try {
       const result = await upload(file);
       if (result === null) return;
-      if (!isSafeImageSrc(result?.src)) { setUploadError(true); return; }
+      if (!isSafeImageSrc(result?.src)) { setUploadError('failed'); return; }
       setUploadError(false);
       const view = viewRef.current;
       if (view) chainOf(view).focus().setImage({ src: String(result?.src), alt: result?.alt || file.name }).run();
     } catch (err) {
       console.error('[BeeEditor] image upload failed', errorName(err) || 'Error');
-      setUploadError(true);
+      // The notice stays until it is dismissed or the next picture goes in: a timed one was gone before it was read.
+      setUploadError(errorMessage(err) === 'image_too_large' ? 'too_large' : 'failed');
     }
   }, [notebookIdRef, onUploadImageRef, setUploadError, viewRef]);
-  useEffect(() => {
-    if (!uploadError) return undefined;
-    const timer = setTimeout(() => setUploadError(false), 6000);
-    return () => clearTimeout(timer);
-  }, [setUploadError, uploadError]);
 
   return { uploadImage };
 }

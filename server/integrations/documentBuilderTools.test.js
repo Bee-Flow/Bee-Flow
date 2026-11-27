@@ -619,3 +619,17 @@ test('create_document marks its document as made in this chat (the only way to a
     const created = await executeDocumentTool('create_document', { name: 'Fresh' }, { userId: 'u1', documentScope: scope });
     assert.ok(scope.createdInChat(created.documentId));
 });
+
+test('a missing version id names every result that carries one, not only document_read', async () => {
+    resetStore();
+    const created = await executeDocumentTool('create_document', { name: 'Twice' }, CTX);
+    Object.assign(store.docs.get(created.documentId), { versionId: 'v2', bodyHtml: '<p>a</p>' });
+    const again = await executeDocumentTool('document_write', { documentId: created.documentId, css: 'p{}' }, CTX);
+    assert.match(again.error, /create_document, document_write or document_edit/);
+    const edit = await executeDocumentTool('document_edit', { documentId: created.documentId, slot: 'body', find_text: 'a', replace_text: 'b' }, CTX);
+    assert.match(edit.error, /create_document, document_write or document_edit/);
+    const { DOCUMENT_TOOLS } = require('./documentBuilderToolDefs');
+    const def = (name) => DOCUMENT_TOOLS.find((t) => t.function.name === name).function;
+    assert.match(def('document_write').parameters.properties.expectedVersionId.description, /document_write or document_edit/);
+    assert.doesNotMatch(def('document_edit').description, /document_read` FIRST/);
+});

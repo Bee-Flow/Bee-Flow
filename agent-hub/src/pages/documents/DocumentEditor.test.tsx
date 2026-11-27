@@ -317,6 +317,17 @@ describe('DesignedEditor', () => {
             expect(screen.getByTestId('fake-canvas').parentElement).not.toHaveAttribute('inert');
         });
 
+        it('shows its person the form only, with the template\'s own tools behind "Edit template"', async () => {
+            show(TEMPLATED);
+            expect(await screen.findByTestId('template-fill-card')).toBeInTheDocument();
+            for (const name of ['Parameters', 'Sections', 'Design', 'AI assistant', 'Save changes', 'Validate & preview']) {
+                expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+            }
+            await user().click(screen.getByRole('button', { name: 'Edit template' }));
+            expect(screen.getByRole('button', { name: 'Parameters' })).toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'Edit template' })).not.toBeInTheDocument();
+        });
+
         it('opens on the sheet beside a chat, and for a document without fields or a template', () => {
             const sheetFirst = (doc: Record<string, unknown>, variant: 'page' | 'panel' = 'page') => {
                 const view = render(withQueryClient(<DesignedEditor initial={{ ...BASE, ...doc } as never} people={{}} variant={variant} currentUser={{ id: 'me' }} />));

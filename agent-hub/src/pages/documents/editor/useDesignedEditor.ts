@@ -38,12 +38,22 @@ function wideEnough(): boolean {
  * presentation opens on its slides.
  */
 function initialTab(doc: StudioDocument, fullScreen: boolean): WorkspaceTab | null {
-    if (!fullScreen || doc.kind !== 'document' || doc.docType === 'presentation' || !wideEnough()) return null;
+    if (!fullScreen || !fillsIn(doc) || !wideEnough()) return null;
+    return 'preview';
+}
+
+/**
+ * A document made from a template, with fields: its person fills it in. The
+ * template's own tools (fields, sections, design, assistant) are for whoever
+ * makes templates, and wait behind "Edit template".
+ */
+function fillsIn(doc: StudioDocument): boolean {
+    if (doc.kind !== 'document' || doc.docType === 'presentation') return false;
     // The GET's contract carries the inferred fields too; the stored one only those written down.
     const contract = doc.contract as { parameters?: unknown } | undefined;
     const stored = doc.settings?.contract as { parameters?: unknown } | undefined;
     const fields = contract?.parameters ?? stored?.parameters;
-    return Array.isArray(fields) && fields.length > 0 ? 'preview' : null;
+    return Array.isArray(fields) && fields.length > 0;
 }
 
 /** "Compare and choose" for a save that met somebody else's, and for a kept draft. */
@@ -95,7 +105,7 @@ export default function useDesignedEditor({ initial, people, currentUserId, onRe
     const frame = useFrameState({ doc: s.doc, editing, currentUserId, extraPeople: people });
     const deck = useDeckDraft(s.doc.id, canvasRef);
     const conflicts = useConflicts(s);
-    const [tab, setTab] = useState<WorkspaceTab | null>(() => initialTab(initial, fullScreen));
+    const { tab, setTab, fillOnly, editTemplate } = useWorkspaceTab(initial, fullScreen);
     const [side, setSide] = useState<SidePanel>(null);
     const [find, setFind] = useState<FindState>({ open: false, focus: 0, result: null });
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -133,8 +143,18 @@ export default function useDesignedEditor({ initial, people, currentUserId, onRe
     return {
         s, canvasRef, workspaceRef, mode, setMode, editing, frame, deck, conflicts, tab, setTab, side, setSide,
         find, setFind, openFind, closeFind, onFind, shortcutsOpen, setShortcutsOpen, slideCount, setSlideCount,
-        canComment, onKey, onRestored, guarded, leaving,
+        canComment, onKey, onRestored, guarded, leaving, fillOnly, editTemplate,
     };
+}
+
+/**
+ * The open tool, and whether the row offers only the form: until the person
+ * asks for the template's tools, "Edit template", which opens the first of them.
+ */
+function useWorkspaceTab(initial: StudioDocument, fullScreen: boolean) {
+    const [tab, setTab] = useState<WorkspaceTab | null>(() => initialTab(initial, fullScreen));
+    const [fillOnly, setFillOnly] = useState(() => fillsIn(initial));
+    return { tab, setTab, fillOnly, editTemplate: () => { setFillOnly(false); setTab('parameters'); } };
 }
 
 /** Every time the frame shows the stored state again, a deck's unsaved preview draft is over. */

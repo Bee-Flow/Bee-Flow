@@ -14,6 +14,7 @@ import type { PresencePeer } from '../useSectionPresence';
 import type { SaveState } from '../useDocumentAutosave';
 import PresenceAvatars from './PresenceAvatars';
 import SaveStatusChip from './SaveStatusChip';
+import ShareButton from './ShareButton';
 import { ICON_BUTTON, PRIMARY_BUTTON, TOOL_BUTTON, TOOL_BUTTON_ACTIVE, TOOL_BUTTON_OFF } from './ui';
 
 // The toolbar is a container: when it runs out of room the quieter tools drop
@@ -50,6 +51,8 @@ export interface DesignedToolbarProps {
     /** Saves the settings and the typed text: the template file is built from the stored document. */
     onBeforeExport?: () => Promise<void>;
     onDownload: (format: 'pdf' | 'pptx') => void;
+    /** The reader: the owner shares the document from here (ShareButton). */
+    currentUserId?: string | null;
 }
 
 function SideButtons({ side, onSide, canComment, findOpen, onFind, isDeck }: Pick<DesignedToolbarProps, 'side' | 'onSide' | 'canComment' | 'findOpen' | 'onFind'> & { isDeck: boolean }) {
@@ -161,6 +164,7 @@ export default function DesignedToolbar(props: DesignedToolbarProps) {
                 </button>
             )}
             {!isPanel && <TemplateFileButton id={doc.id} name={doc.name} before={props.onBeforeExport} />}
+            <ShareButton doc={doc} currentUserId={props.currentUserId ?? null} />
             <Downloads isDeck={isDeck} downloading={props.downloading} onPrint={props.onPrint} onDownload={props.onDownload} />
         </div>
         </div>

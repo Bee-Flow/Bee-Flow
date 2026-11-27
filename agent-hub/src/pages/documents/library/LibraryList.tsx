@@ -9,7 +9,7 @@
 // Loading, empty and failed are three different screens; while the next page
 // or search loads, the current list stays.
 
-import { Archive, ArchiveRestore, BookOpen, Copy, FileDown, FilePenLine, FileText, Presentation, Sheet, Share2, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, BookOpen, Copy, FileDown, FilePenLine, FileText, LayoutTemplate, Presentation, Sheet, Share2, Trash2 } from 'lucide-react';
 import React, { useState } from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import EmptyState from '@/components/shared/EmptyState';
@@ -42,6 +42,8 @@ export interface LibraryListProps {
     onRetry: () => void;
     onCreate: () => void;
     busyId: string | null;
+    /** The library view shown: the Templates view has an empty state of its own. */
+    view?: 'document' | 'template' | 'section';
     /** Whether this reader may start spreadsheets (and so copy one). */
     spreadsheets?: boolean;
     /** An organisation admin, who may also archive the organisation's team templates and sections. */
@@ -181,6 +183,7 @@ function Body({ props, onAsk }: { props: LibraryListProps; onAsk: Ask }) {
     if (!props.rows.length) {
         if (props.archivedView) return <EmptyState icon={<ArchiveRestore className="w-10 h-10" />} title={t('documents.library.archive_empty', 'Nothing archived')} description={t('documents.library.archive_empty_desc', 'Documents you archive wait here until you restore them.')} />;
         if (props.filtered) return <p className="py-10 text-center text-sm text-[var(--text-tertiary)]">{t('documents.library.no_matches', 'Nothing matches these filters.')}</p>;
+        if (props.view === 'template') return <EmptyState icon={<LayoutTemplate className="w-10 h-10" />} title={t('doc_members.own_templates_empty', 'No templates of your own yet')} description={t('doc_members.own_templates_empty_desc', 'Use a built-in template above, or make your own: it keeps your layout and fields for the next time.')} action={{ label: t('doc_members.make_template', 'Make a template'), onClick: props.onCreate }} />;
         return <EmptyState icon={<FileText className="w-10 h-10" />} title={t('documents.library.empty_title', 'No documents here yet')} description={t('documents.library.empty_desc', 'Start from a template, write a page, or ask the assistant in a chat to draft one.')} action={{ label: t('documents.new_button', 'New document'), onClick: props.onCreate }} />;
     }
     return (

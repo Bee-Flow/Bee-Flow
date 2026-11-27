@@ -114,7 +114,7 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
 
     return (
         <div className="flex flex-col h-full bg-[var(--bg-primary)]" data-testid="page-editor" data-live={p.live ? 'true' : 'false'}>
-            <PageToolbar
+            <PageToolbar currentUserId={currentUser?.id ?? null}
                 doc={p.doc} isPanel={isPanel} readOnly={p.readOnly} live={p.live ? p.collab : null}
                 save={{ state: p.autosave.saveState, lastSavedAt: p.autosave.lastSavedAt, onRetry: () => { p.autosave.flush().catch(() => undefined); }, onResolve: () => setConflictOpen(true) }}
                 side={side} onSide={setSide} canComment={canComment} openSuggestions={sug.open} downloading={p.downloading}

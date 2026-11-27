@@ -32,6 +32,8 @@ export interface FillField {
     suggestion?: unknown;
     options?: string[];
     fields?: FillField[];
+    /** Worked out by the document itself (a total): the form shows it, nobody types it. */
+    calculate?: { op: 'sum'; list: string; field: string };
 }
 
 export interface FillDocument {
@@ -121,6 +123,12 @@ function guidanceOf(raw: Record<string, unknown>): Pick<FillField, 'help' | 'det
     };
 }
 
+/** A calculation the form knows how to show: the sum of one column of a list. */
+function calculationOf(raw: unknown): Pick<FillField, 'calculate'> {
+    if (!isObject(raw) || raw.op !== 'sum' || typeof raw.list !== 'string' || typeof raw.field !== 'string') return {};
+    return { calculate: { op: 'sum', list: raw.list, field: raw.field } };
+}
+
 function fieldOf(raw: unknown): FillField | null {
     if (!isObject(raw) || typeof raw.key !== 'string' || !raw.key) return null;
     return {
@@ -132,6 +140,7 @@ function fieldOf(raw: unknown): FillField | null {
         ...(raw.example !== undefined ? { example: raw.example } : {}),
         ...(Array.isArray(raw.options) ? { options: raw.options.filter((o): o is string => typeof o === 'string') } : {}),
         ...(Array.isArray(raw.fields) ? { fields: raw.fields.map(fieldOf).filter((f): f is FillField => !!f) } : {}),
+        ...calculationOf(raw.calculate),
     };
 }
 

@@ -16,6 +16,14 @@ describe('visibleToolHistory', () => {
         expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search']);
         expect(visibleToolHistory({})).toEqual([]);
     });
+    it('shows a template-fill step while it runs, in plain words, and lets the form take over once it is done', () => {
+        const running = entry('template_fill_set_values', { status: 'running', endTime: undefined, args: { documentId: 'd1', values: { a: 1, b: 2, c: 3 } } });
+        const msg = { toolHistory: [entry('template_fill_start'), running] };
+        expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['template_fill_set_values']);
+        const row = describeChatTool(running, { streaming: true });
+        expect(row).toMatchObject({ title: 'Filling in the form', detail: '3 fields', status: 'running' });
+        expect(describeChatTool(entry('document_templates_list', { status: 'running', args: { query: 'quote' } }), { streaming: true }).title).toBe('Looking up templates');
+    });
 });
 
 describe('detailOf', () => {

@@ -33,6 +33,8 @@ interface ParameterDef {
     example?: string | Record<string, unknown>;
     default?: string | number | boolean;
     fields?: ParameterDef[];
+    /** Worked out by the document (a total): kept as it is, never typed. */
+    calculate?: { op: string; list: string; field: string };
 }
 interface Condition {
     all?: Condition[];
@@ -124,11 +126,11 @@ function Parameter({ parameter:p, problem, onChange, onDelete, onInsert, nested=
     const { t } = useTranslation(); const set = (key: string,value: unknown)=>onChange({...p,[key]:value});
     const fieldProblems = keyProblems(p.fields || []);
     return <details className="rounded-lg border border-[var(--border-subtle)] p-3" open={!p.key || !!problem}>
-        <summary className="cursor-pointer text-sm font-medium">{p.label || p.key || t('documents.workspace.new_parameter', 'New parameter')} {p.required?'*':''}<span className="block text-xs font-normal text-[var(--text-muted)]">{p.summary || p.key}</span>{!p.instructions && <span className="block text-xs font-normal text-[var(--warning-ink)]">{t('documents.workspace.instructions_need_review', 'Instructions need review')}</span>}</summary>
+        <summary className="cursor-pointer text-sm font-medium">{p.label || p.key || t('documents.workspace.new_parameter', 'New parameter')} {p.required?'*':''}<span className="block text-xs font-normal text-[var(--text-muted)]">{p.summary || p.key}</span>{p.calculate && <span className="block text-xs font-normal text-[var(--text-muted)]">{t('doc_members.calculated_from', 'Worked out from {list}', { list: p.calculate.list })}</span>}{!p.instructions && !p.summary && <span className="block text-xs font-normal text-[var(--warning-ink)]">{t('documents.workspace.instructions_need_review', 'Instructions need review')}</span>}</summary>
         <div className="space-y-3 mt-3">
             {field(t('documents.workspace.parameter_key', 'Parameter key'),<input className={input} value={p.key} aria-invalid={!!problem} onChange={e=>set('key',e.target.value)}/>)}<KeyHint problem={problem}/>
             {field(t('documents.workspace.label', 'Label'),<input className={input} value={p.label || ''} onChange={e=>set('label',e.target.value)}/>)}
-            {field(t('documents.workspace.type', 'Type'),<select className={input} value={p.type} onChange={e=>onChange({...p,type:e.target.value,...(e.target.value==='choice'?{options:['Option 1']}:{}),...(e.target.value==='list'?{fields:[]}: {})})}>{TYPES.filter(t=>!nested || (t!=='list' && t!=='image')).map(t=><option key={t}>{t}</option>)}</select>)}
+            {field(t('documents.workspace.type', 'Type'),<select className={input} value={p.type} disabled={!!p.calculate} onChange={e=>onChange({...p,type:e.target.value,...(e.target.value==='choice'?{options:['Option 1']}:{}),...(e.target.value==='list'?{fields:[]}: {})})}>{TYPES.filter(t=>!nested || (t!=='list' && t!=='image')).map(t=><option key={t}>{t}</option>)}</select>)}
             <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={!!p.required} onChange={e=>set('required',e.target.checked)}/>{t('documents.workspace.required_when_applicable', 'Required when applicable')}</label>
             {field(t('documents.workspace.short_explanation', 'Short explanation'),<input className={input} value={p.summary || ''} onChange={e=>set('summary',e.target.value)}/>)}
             {field(t('documents.workspace.instructions_for_people_and_ai', 'Instructions for people and AI'),<textarea className={input} rows={3} value={p.instructions || ''} onChange={e=>set('instructions',e.target.value)}/>)}
@@ -245,9 +247,11 @@ interface DocumentWorkspacePanelProps {
     wide?: boolean;
     /** Beside the document (default), over it (beside a chat), or over it on a small screen only. */
     placement?: PanelPlacement;
+    /** The person fills the document in and did not open the template's tools: the form alone. */
+    fillOnly?: boolean;
 }
 
-const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,tab,onSave,onInsert,onSection,onRefresh,onBeforeAction,onPreviewDraft,onFillSynced,onFillSpot,wide=false,placement='beside'}: DocumentWorkspacePanelProps,ref) {
+const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,tab,onSave,onInsert,onSection,onRefresh,onBeforeAction,onPreviewDraft,onFillSynced,onFillSpot,wide=false,placement='beside',fillOnly=false}: DocumentWorkspacePanelProps,ref) {
     const { t } = useTranslation();
     const isDeck = doc.docType === 'presentation';
     const currentSettings=()=>({...doc.settings,contract:doc.contract || doc.settings?.contract || {parameters:[],sections:[],instructions:''}});
@@ -327,7 +331,8 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
     useEffect(()=>{if(tab==='sections') {documentRequest('?kind=section&limit=200').then(r=>setLibrary(r.documents)).catch(e=>setError(e.message));documentRequest(`/${doc.id}/updates`).then(r=>setUpdates(r.updates || [])).catch(e=>setError(e.message));}},[tab,doc.id]);
     // A document's own form saves as it is typed and has the preview next to it: with no section to
     // switch on or off there is nothing left on this tab to save or to validate by hand.
-    const formOnly=tab==='preview' && doc.kind==='document' && sections.length===0;
+    // Filling in (fillOnly: the person did not open the template's tools) is the form alone too: the sections follow their rules.
+    const formOnly=tab==='preview' && doc.kind==='document' && (sections.length===0 || fillOnly);
     const frame=placement==='over'?'absolute inset-y-0 right-0 z-20 w-full max-w-80 shadow-xl':`w-full ${wide?'sm:w-80 lg:w-[26rem]':'sm:w-80'} shrink-0${placement==='over-narrow'?' max-sm:absolute max-sm:inset-0 max-sm:z-20':''}`;
     return <aside className={`${frame} min-h-0 overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 space-y-4 text-[var(--text-primary)]`}>
         <h2 className="font-semibold">{({parameters:t('documents.workspace.parameters', 'Parameters'),sections:t('documents.workspace.sections', 'Sections'),design:isDeck?t('documents.workspace.look', 'Look'):t('documents.workspace.design', 'Design'),assistant:t('documents.workspace.ai_assistant', 'AI assistant'),preview:t('doc_editor.tab_fill_in', 'Fill in & preview')})[tab]}</h2>
@@ -369,8 +374,8 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
             {/* A document is filled in with the form every place shows (the chat, a project's team chat, here): saved as it is typed, checked by the assistant, and in a project filled in together. A template only takes sample data for its preview. */}
             {doc.kind==='document'
                 ? <DocumentFillPanel documentId={doc.id} place="editor" onSynced={onFillSynced} onSpot={onFillSpot}/>
-                : parameters.map(p=><div key={p.key}>{field((p.label || p.key)+(p.required?' *':''),<ValueInput parameter={p} value={settings.sampleValues?.[p.key]} onChange={v=>setSettings(s=>({...s,sampleValues:{...s.sampleValues,[p.key]:v}}))}/>)}<p className="text-xs text-[var(--text-muted)] mt-1">{p.summary}</p>{p.instructions && <details className="text-xs mt-1"><summary>{t('documents.workspace.instructions', 'Instructions')}</summary>{p.instructions}</details>}</div>)}
-            {sections.map(s=>field(s.title,<select key={s.id} className={input} value={settings.sectionOverrides?.[s.id] || 'automatic'} onChange={e=>setSettings(x=>({...x,sectionOverrides:{...x.sectionOverrides,[s.id]:e.target.value}}))}><option value="automatic">{t('documents.workspace.automatic_rules', 'Automatic (rules)')}</option><option value="include">{t('documents.workspace.include', 'Include')}</option><option value="exclude">{t('documents.workspace.exclude', 'Exclude')}</option></select>))}
+                : parameters.filter(p=>!p.calculate).map(p=><div key={p.key}>{field((p.label || p.key)+(p.required?' *':''),<ValueInput parameter={p} value={settings.sampleValues?.[p.key]} onChange={v=>setSettings(s=>({...s,sampleValues:{...s.sampleValues,[p.key]:v}}))}/>)}<p className="text-xs text-[var(--text-muted)] mt-1">{p.summary}</p>{p.instructions && <details className="text-xs mt-1"><summary>{t('documents.workspace.instructions', 'Instructions')}</summary>{p.instructions}</details>}</div>)}
+            {!formOnly && sections.map(s=>field(s.title,<select key={s.id} className={input} value={settings.sectionOverrides?.[s.id] || 'automatic'} onChange={e=>setSettings(x=>({...x,sectionOverrides:{...x.sectionOverrides,[s.id]:e.target.value}}))}><option value="automatic">{t('documents.workspace.automatic_rules', 'Automatic (rules)')}</option><option value="include">{t('documents.workspace.include', 'Include')}</option><option value="exclude">{t('documents.workspace.exclude', 'Exclude')}</option></select>))}
             {!formOnly && <button className={button} onClick={()=>action(async()=>{await saveAll();setResult(await documentRequest(`/${doc.id}/validate`,{values:settings.sampleValues,sectionOverrides:settings.sectionOverrides}));})}>{t('documents.workspace.validate_preview', 'Validate & preview')}</button>}
         </>}
         {tab==='assistant' && <>

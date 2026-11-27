@@ -17,7 +17,8 @@ import { createContext, useContext, useId, useState, type ReactNode } from 'reac
 import { ChevronRight } from 'lucide-react';
 
 import useTranslation from '@/hooks/useTranslation';
-import { isEmpty, TO_DO, useGrouping, useReleaseOnLeave, type GroupId } from './templateFillGrouping';
+import { TO_DO, useGrouping, useReleaseOnLeave, type GroupId } from './templateFillGrouping';
+import { calculatedValue, isEmptyValue } from './templateFillModel';
 import type { TemplateFillField } from './templateFillTypes';
 
 import { asText, borderClass, inputBase, INPUTS, WIDE_TEXT, type OnChange } from './TemplateFillInputs';
@@ -150,7 +151,7 @@ function FieldBody({ field, value, issue, ids, input, onChange, onTouch }: {
     /** Null for a switch: it sits in the label line. */
     input: ReactNode | null; onChange: OnChange; onTouch: () => void;
 }) {
-    const offer = isEmpty(value) && field.suggestion !== undefined;
+    const offer = isEmptyValue(value) && field.suggestion !== undefined;
     const help = helpOf(field);
     if (!help && !offer && !input && !issue) return null;
     return (
@@ -246,7 +247,9 @@ export default function TemplateFillFields({ fields, values, issues, saving, ask
         filled: t('chat_templates.fields_group_filled', 'Filled in'),
         optional: t('chat_templates.fields_group_optional', 'Optional'),
     };
-    const { groups, touch, release } = useGrouping(fields, values, { asked, remarked });
+    // A calculated field (a total) is nobody's to fill in: it is shown under the others, worked out as they are typed.
+    const calculated = fields.filter((f) => f.calculate);
+    const { groups, touch, release } = useGrouping(fields.filter((f) => !f.calculate), values, { asked, remarked });
     // Focus that leaves the fields altogether (to a button of the form, to the chat) ends the holding in place.
     const leave = useReleaseOnLeave(release);
     const toDo = groups.some((g) => TO_DO.has(g.id));
@@ -270,6 +273,22 @@ export default function TemplateFillFields({ fields, values, issues, saving, ask
                     </FieldGroup>
                 );
             })}
+            {calculated.map((f) => <CalculatedRow key={f.key} field={f} values={values} />)}
+        </div>
+    );
+}
+
+/** A field the document works out (a total): its label, what it comes to now, and why nobody types it. */
+function CalculatedRow({ field, values }: { field: TemplateFillField; values: Record<string, unknown> }) {
+    const { t } = useTranslation();
+    const value = calculatedValue(field, values);
+    return (
+        <div className="flex flex-col gap-1 border-t border-[var(--border-subtle)] pt-3" data-testid={`template-fill-calculated-${field.key}`}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="font-medium text-[var(--text-primary)]">{field.label}</span>
+                <span className="font-semibold tabular-nums text-[var(--text-primary)]">{value === null ? '—' : String(value)}</span>
+            </div>
+            <p className="m-0 text-xs text-[var(--text-tertiary)]">{field.help || t('doc_members.calculated_help', 'Worked out from the other fields: you do not fill this in.')}</p>
         </div>
     );
 }

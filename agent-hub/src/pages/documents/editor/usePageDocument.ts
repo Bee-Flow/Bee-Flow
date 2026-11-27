@@ -14,9 +14,12 @@ import useDocumentAutosave from '../useDocumentAutosave';
 import usePageRecovery from './usePageRecovery';
 import { closePrintTab, openPrintTab, showInPrintTab } from './printTab';
 import { errorMessage } from '@/utils/caughtError';
+import { fitImage } from './fitImage';
+import { firstLineTitle, isUntitled } from './pageTitle';
 
 // A page embeds its pictures (the PDF renderer fetches nothing), so each is
-// kept small; the whole page has the store's 512 KB cap. The same cap holds
+// kept small (fitImage.ts scales a larger one down until it fits); the whole
+// page has the store's 512 KB cap. The same cap holds
 // live together: there a picture reaches the server inside ONE co-editing
 // update as base64 (300 KB is about 410 KB), and the server takes a single
 // update of up to 576 KB (core/collab/limits maxUpdateBytes), sized for it.
@@ -44,17 +47,6 @@ export interface PageDocumentOptions {
 /** Live when a session exists and has not said this page is not co-edited. */
 function isLive(handle: CollabHandle | null): handle is CollabHandle {
     return !!handle && handle.status !== 'disabled';
-}
-
-/** A picture as a data: URL the page can carry, or an error when it is too large. */
-function readImage(file: File, maxBytes = MAX_IMAGE_BYTES): Promise<{ src: string; alt: string }> {
-    return new Promise((resolve, reject) => {
-        if (file.size > maxBytes) { reject(new Error('image_too_large')); return; }
-        const reader = new FileReader();
-        reader.onload = () => resolve({ src: String(reader.result || ''), alt: file.name });
-        reader.onerror = () => reject(new Error('image_unreadable'));
-        reader.readAsDataURL(file);
-    });
 }
 
 /** What the page offers back (usePageRecovery.ts); a draft only while it is saved by revision. */
@@ -85,6 +77,40 @@ function restoredHandler(live: boolean, autosave: ReturnType<typeof useDocumentA
     };
 }
 
+/** Rename the page: on the newest revision, in the save queue. */
+function useRename({ id, autosave, docRef, apply, onRenamed, onError }: {
+    id: string; autosave: ReturnType<typeof useDocumentAutosave>; docRef: React.RefObject<StudioDocument | null>;
+    apply: (doc: StudioDocument) => void; onRenamed?: (doc: StudioDocument) => void; onError: (e: unknown) => void;
+}) {
+    return useCallback(async (name: string) => {
+        const trimmed = name.trim();
+        if (!trimmed || trimmed === docRef.current?.name) return;
+        try {
+            // A live page moves its revision with every checkpoint: rename on the newest, read in the
+            // save queue (a body save still out would otherwise make "newest" stale at once).
+            const saved = await autosave.enqueue(async () => {
+                const latest = await getDocument(id) as StudioDocument;
+                return updateDocument(id, { name: trimmed, expectedVersionId: latest.versionId }) as Promise<StudioDocument>;
+            });
+            apply({ ...docRef.current, ...saved });
+            onRenamed?.(saved);
+        } catch (e) { onError(e); }
+    }, [id, autosave, docRef, apply, onRenamed, onError]);
+}
+
+/** A page still called "Untitled page" is named after its first line once that line is done (pageTitle.ts), once. */
+function useNameAfterFirstLine(docRef: React.RefObject<StudioDocument | null>, rename: (name: string) => Promise<void>) {
+    const { t } = useTranslation();
+    const asked = useRef(false);
+    return useCallback((html: string) => {
+        if (asked.current || !isUntitled(docRef.current?.name, t('documents.untitled_page', 'Untitled page'))) return;
+        const title = firstLineTitle(html);
+        if (!title) return;
+        asked.current = true;
+        void rename(title);
+    }, [docRef, rename, t]);
+}
+
 export default function usePageDocument({ initial, currentUser, editorRef, onRenamed }: PageDocumentOptions) {
     const { t } = useTranslation();
     const docRef = useRef<StudioDocument | null>(initial);
@@ -113,12 +139,17 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
         onLive: recovery.onLive,
     });
 
-    /** The editor's debounced save, in the revision mode. */
+    const rename = useRename({ id: initial.id, autosave, docRef, apply, onRenamed, onError: (e) => setError(errorText(e)) });
+    const nameAfterFirstLine = useNameAfterFirstLine(docRef, rename);
+
+    /** The editor's debounced save, in the revision mode; in both modes a new page is named after its first line. */
     const onSave = useCallback((html: string) => {
-        if (live || readOnly) return;
+        if (readOnly) return;
+        nameAfterFirstLine(html);
+        if (live) return;
         autosave.markDirty(html);
         autosave.flush().catch(() => undefined);
-    }, [live, readOnly, autosave]);
+    }, [live, readOnly, autosave, nameAfterFirstLine]);
 
     /** The newest stored state into the editor (revision mode only: live pages follow by themselves). */
     const showLatest = useCallback(async () => {
@@ -128,21 +159,6 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
         showInEditor(editorRef.current, latest.bodyHtml);
         setMergedUnseen(false);
     }, [autosave, initial.id, editorRef]);
-
-    const rename = useCallback(async (name: string) => {
-        const trimmed = name.trim();
-        if (!trimmed || trimmed === docRef.current?.name) return;
-        try {
-            // A live page moves its revision with every checkpoint: rename on the newest, read in the
-            // save queue (a body save still out would otherwise make "newest" stale at once).
-            const saved = await autosave.enqueue(async () => {
-                const latest = await getDocument(initial.id) as StudioDocument;
-                return updateDocument(initial.id, { name: trimmed, expectedVersionId: latest.versionId }) as Promise<StudioDocument>;
-            });
-            apply({ ...docRef.current, ...saved });
-            onRenamed?.(saved);
-        } catch (e) { setError(errorText(e)); }
-    }, [initial.id, autosave, apply, onRenamed, errorText]);
 
     const render = useCallback(async (how: 'print' | 'download') => {
         // Opened in the click, before anything is awaited: see printTab.ts.
@@ -174,7 +190,7 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
     const collabError = collab?.status === 'error';
     return {
         /** The page's image uploader: the picture is carried in the page, with one cap however it is saved. */
-        uploadImage: (file: File) => readImage(file),
+        uploadImage: (file: File) => fitImage(file, MAX_IMAGE_BYTES),
         doc, docRef, collab, live, readOnly: readOnly || collabError || collab?.status === 'readonly' || !!recovery.reloadError,
         autosave, onSave, rename, showLatest, downloading,
         print: () => render('print'), download: () => render('download'),

@@ -10,6 +10,7 @@ import type { StudioDocument } from '../documentQueries';
 import type { SaveState } from '../useDocumentAutosave';
 import type { SidePanel } from './DesignedToolbar';
 import SaveStatusChip from './SaveStatusChip';
+import ShareButton from './ShareButton';
 import { ICON_BUTTON, PRIMARY_BUTTON, TOOL_BUTTON, TOOL_BUTTON_ACTIVE } from './ui';
 
 export interface PageToolbarProps {
@@ -31,6 +32,8 @@ export interface PageToolbarProps {
     onPrint: () => void;
     onDownload: () => void;
     onOpenInStudio?: () => void;
+    /** The reader: the owner shares the page from here (ShareButton). */
+    currentUserId?: string | null;
 }
 
 export default function PageToolbar(props: PageToolbarProps) {
@@ -78,6 +81,7 @@ export default function PageToolbar(props: PageToolbarProps) {
                     <Maximize2 size={15} />
                 </button>
             )}
+            <ShareButton doc={doc} currentUserId={props.currentUserId ?? null} />
             <button type="button" className={TOOL_BUTTON} onClick={props.onPrint} disabled={props.downloading} data-testid="document-print">
                 <Printer size={14} aria-hidden="true" />{t('documents.print', 'Print')}
             </button>

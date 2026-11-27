@@ -18,7 +18,7 @@ import { projectRoutePath } from '../../utils/projectRoutes';
 import { projectErrorText } from '../../components/projects/workspace/projectErrorText';
 import DocumentEditor from './DocumentEditor';
 import HouseStylePanel from './HouseStylePanel';
-import { docKeys, useFolders, useLibrary, useSessionUser, type LibraryRow } from './documentQueries';
+import { docKeys, useFolders, useLibrary, useSessionUser, type LibraryRow, type Starter } from './documentQueries';
 import FolderSidebar from './library/FolderSidebar';
 import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
@@ -27,6 +27,7 @@ import LibraryList from './library/LibraryList';
 import DocumentSharingDialog from './library/DocumentSharingDialog';
 import EncryptionUnlock, { isKeyUnavailable } from './library/EncryptionUnlock';
 import StarterGallery, { type NewChoice } from './library/StarterGallery';
+import BuiltInTemplates from './library/BuiltInTemplates';
 import { addCategories } from './library/categoryFiling';
 import { useLibraryTypesText } from './library/labels';
 import { useTemplateCopy } from './library/useTemplateCopy';
@@ -162,7 +163,7 @@ function busyRow(actions: ReturnType<typeof useLibraryActions>): string | null {
 }
 
 /** The list column: bulk actions, the rows, the pager. */
-function LibraryMain({ p, onOpen, onCreate, onExport }: { p: ReturnType<typeof useLibraryPage>; onOpen: (row: LibraryRow) => void; onCreate: () => void; onExport: (row: LibraryRow) => void }) {
+function LibraryMain({ p, onOpen, onCreate, onExport, onUseStarter }: { p: ReturnType<typeof useLibraryPage>; onOpen: (row: LibraryRow) => void; onCreate: () => void; onExport: (row: LibraryRow) => void; onUseStarter: (starter: Starter) => void }) {
     const { f, list, actions } = p;
     const rows: LibraryRow[] = list.data?.documents || [];
     const [sharingRow, setSharingRow] = useState<LibraryRow | null>(null);
@@ -178,11 +179,12 @@ function LibraryMain({ p, onOpen, onCreate, onExport }: { p: ReturnType<typeof u
     const status = list.isError && !list.data ? 'error' : list.isPending ? 'loading' : 'ok';
     return (
         <main className="space-y-3 min-w-0">
+            {f.kind === 'template' && !f.archived && <BuiltInTemplates locale={p.locale} busy={actions.create.isPending} onUse={onUseStarter} />}
             <BulkBar count={selectedRows.length} folders={p.folders.data || []} busy={actions.bulk.isPending} onClear={() => p.setSelection([])}
                 onMove={(folderId) => file({ folderId }, 'move')} onAddCategories={addTo} onClearCategories={() => file({ categories: [] }, 'categorise')} />
             <LibraryList
                 rows={rows} people={list.data?.people || {}} currentUserId={p.me.data?.id || null} spreadsheets={p.spreadsheets} orgAdmin={p.orgAdmin}
-                status={status} refreshing={list.isFetching && !list.isPending}
+                status={status} refreshing={list.isFetching && !list.isPending} view={f.kind}
                 archivedView={f.archived} filtered={filtered} selection={p.selection} onSelect={p.setSelection} busyId={busyRow(actions)}
                 onShare={setSharingRow} onOpen={onOpen} onRetry={() => list.refetch()} onCreate={onCreate} onExport={onExport}
                 onDuplicate={(row) => actions.duplicate.mutate(row.id, { onSuccess: (doc) => onOpen({ ...row, id: doc.id }), onError: p.fail })}
@@ -194,6 +196,12 @@ function LibraryMain({ p, onOpen, onCreate, onExport }: { p: ReturnType<typeof u
             <Pager offset={f.offset} limit={PAGE_SIZE} total={list.data?.total ?? null} onOffset={f.setOffset} testId="documents-pager" />
         </main>
     );
+}
+
+/** A built-in template from the Templates view: a document to fill in, filed where the person is. */
+function startFromBuiltIn(p: ReturnType<typeof useLibraryPage>, starter: Starter, select: (id: string) => void) {
+    p.actions.create.mutateAsync({ name: starter.name, starterId: starter.id, kind: 'document', locale: p.locale, folderId: p.f.folderId || undefined })
+        .then((doc) => select(doc.id), p.fail);
 }
 
 function OpeningNotebook() {
@@ -275,7 +283,7 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
                     <FolderSidebar folders={p.folders.data || []} folderId={f.folderId} onFolder={f.setFolderId} busy={actions.createFolder.isPending}
                         onCreate={(name) => actions.createFolder.mutateAsync({ name, parentId: f.folderId || null }).catch((e) => { p.fail(e); throw e; })}
                         onDelete={(folder) => actions.deleteFolder.mutateAsync(folder.id).catch((e) => { p.fail(e); throw e; })} />
-                    <LibraryMain p={p} onOpen={open} onCreate={openGallery} onExport={(row) => { void exportRow(row); }} />
+                    <LibraryMain p={p} onOpen={open} onCreate={openGallery} onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)} />
                 </div>
                 <StarterGallery open={galleryOpen} busy={actions.create.isPending || actions.createNotebook.isPending || actions.createSheet.isPending || fromTemplate.isPending}
                     notebooks={p.notebooks} spreadsheets={p.spreadsheets} view={f.kind} templates={f.kind === 'document' ? ownTemplates.data?.templates : undefined} onClose={() => setGalleryOpen(false)}

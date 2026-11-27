@@ -57,12 +57,14 @@ function validateCondition(rule, depth = 0) {
  *   default?: unknown,
  *   options?: string[],
  *   fields?: ContractParameter[],
+ *   calculate?: Calculation,
  *   inferred?: boolean,
  *   usedInSections?: string[],
  *   conditionForSections?: string[],
  *   usedOutsideSections?: boolean,
  * }} ContractParameter
  */
+/** @typedef {{ op: 'sum', list: string, field: string }} Calculation */
 
 /**
  * @typedef {{
@@ -99,18 +101,22 @@ function normalizeContract(raw = {}) {
         if (p.fields && (!Array.isArray(p.fields) || p.fields.length > 100)) throw bad('Invalid list fields.');
         if (p.type === 'choice' && (!Array.isArray(p.options) || !p.options.length || p.options.length > 100 || p.options.some(o => typeof o !== 'string'))) throw bad('Choices need a list of options.');
         if (p.fields && new Set(p.fields.map(f => f?.key)).size !== p.fields.length) throw bad('List field keys must be unique.');
+        const calculate = p.calculate === undefined || p.calculate === null ? null : calculation(p, nested);
         return {
-            key: p.key, type: p.type, label: String(p.label || p.key).slice(0, 200), required: p.required === true,
+            key: p.key, type: p.type, label: String(p.label || p.key).slice(0, 200), required: p.required === true && !calculate,
             summary: String(p.summary || '').slice(0, 1000), instructions: String(p.instructions || '').slice(0, 8000),
             ...(p.example !== undefined ? { example: p.example } : {}), ...(p.default !== undefined ? { default: p.default } : {}),
             ...(p.type === 'choice' ? { options: p.options } : {}),
             ...(p.type === 'list' ? { fields: (p.fields || []).map(f => parameter(f, true)) } : {}),
+            ...(calculate ? { calculate } : {}),
         };
     }
     const ids = new Set();
+    const normalized = parameters.map(p => parameter(p));
+    for (const p of normalized) if (p.calculate && !normalized.some(l => l.key === p.calculate?.list && l.type === 'list')) throw bad(CALCULATED);
     return {
         schemaVersion: 1, instructions: String(raw.instructions || '').slice(0, 20000),
-        parameters: parameters.map(p => parameter(p)),
+        parameters: normalized,
         sections: sections.map(s => {
             if (!s || !/^[\w-]{1,100}$/.test(s.id) || ids.has(s.id)) throw bad('Section IDs must be unique letters, numbers, underscores or hyphens.');
             ids.add(s.id); validateCondition(s.condition);
@@ -118,6 +124,33 @@ function normalizeContract(raw = {}) {
                 condition: s.condition || null, ...(s.source ? { source: { documentId: String(s.source.documentId), versionId: String(s.source.versionId) } } : {}) };
         }),
     };
+}
+const CALCULATED = 'A calculated field must be a number that adds up one column of a list field.';
+/**
+ * A field the document works out itself: today the sum of one number column of a list (a quote's total).
+ * @param {any} p @param {boolean} nested
+ * @returns {Calculation}
+ */
+function calculation(p, nested) {
+    const c = p.calculate;
+    if (nested || p.type !== 'number' || !c || typeof c !== 'object' || c.op !== 'sum' || !safePath(c.list) || !safePath(c.field)) throw bad(CALCULATED);
+    return { op: 'sum', list: c.list, field: c.field };
+}
+/**
+ * Calculated fields take their value from the others; whatever was given for one is replaced.
+ * @param {ContractParameter[]} params @param {Record<string, any>} values
+ */
+function applyCalculations(params, values) {
+    for (const p of params) {
+        if (!p.calculate) continue;
+        const { value: rows } = lookup(p.calculate.list, [values]);
+        const column = p.calculate.field;
+        const amounts = (Array.isArray(rows) ? rows : [])
+            .map(r => (r && typeof r === 'object' ? coerceNumber(r[column]) : undefined))
+            .filter(n => typeof n === 'number' && Number.isFinite(n));
+        // toPrecision drops the float noise of a sum (0.1 + 0.2), never a real digit of an amount.
+        setPath(values, p.key, amounts.length ? Number(amounts.reduce((a, b) => a + b, 0).toPrecision(12)) : null);
+    }
 }
 function getContract(doc) {
     const explicit = normalizeContract(doc.settings?.contract || {});
@@ -252,6 +285,7 @@ function prepareDocument(doc, supplied = {}, overrides = {}) {
     for (const [key, value] of Object.entries(supplied)) setPath(values, key, value);
     for (const p of contract.parameters) if (!lookup(p.key, [values]).found && p.default !== undefined) setPath(values, p.key, p.default);
     coerceNumberParams(contract.parameters, values);
+    applyCalculations(contract.parameters, values);
     const issues = [];
     for (const [id, choice] of Object.entries(overrides || {})) {
         if (!contract.sections.some(s => s.id === id) || !['automatic', 'include', 'exclude'].includes(choice)) issues.push({ code: 'invalid_override', sectionId: id, message: 'Invalid section choice' });

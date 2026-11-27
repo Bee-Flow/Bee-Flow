@@ -1,7 +1,7 @@
 import { useRef, useState , useLayoutEffect } from 'react';
 import useTranslation from '../../hooks/useTranslation';
 import type { EditorView } from '../engine/view';
-import type { AskState, AtomEntry, BeeEditorProps, ChartConfig, EditorShared, LinkEditState } from './beeEditorTypes';
+import type { AskState, AtomEntry, BeeEditorProps, ChartConfig, EditorShared, ImageUploadError, LinkEditState } from './beeEditorTypes';
 import type { EditorFacade } from './editorFacade';
 import { loadCollapsed, loadHiddenHeaders } from './tableViewState';
 
@@ -29,7 +29,7 @@ export default function useBeeEditorState(props: BeeEditorProps): EditorShared {
   const [findOpen, setFindOpen] = useState(false);
   const [findFocus, setFindFocus] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [uploadError, setUploadError] = useState(false);
+  const [uploadError, setUploadError] = useState<ImageUploadError>(false);
   const onUploadImageRef = useRef(onUploadImage);
   useLayoutEffect(() => {
       onUploadImageRef.current = onUploadImage;

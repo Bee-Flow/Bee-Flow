@@ -10,10 +10,8 @@
  */
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
 
+import { isEmptyValue } from './templateFillModel';
 import type { TemplateFillField } from './templateFillTypes';
-
-export const isEmpty = (v: unknown): boolean => v === undefined || v === null || v === ''
-    || (Array.isArray(v) && v.length === 0);
 
 export type GroupId = 'asked' | 'remarked' | 'missing' | 'filled' | 'optional';
 const GROUP_ORDER: GroupId[] = ['asked', 'remarked', 'missing', 'filled', 'optional'];
@@ -24,7 +22,7 @@ interface Marks { asked?: ReadonlySet<string>; remarked?: ReadonlySet<string> }
 
 function groupOf(field: TemplateFillField, values: Record<string, unknown>, marks: Marks): GroupId {
     if (marks.remarked?.has(field.key)) return 'remarked';
-    if (!isEmpty(values[field.key])) return 'filled';
+    if (!isEmptyValue(values[field.key])) return 'filled';
     if (marks.asked?.has(field.key)) return 'asked';
     // Left empty, a field the template has a default for is filled with it: nothing is still needed there.
     return field.required && field.suggestion === undefined ? 'missing' : 'optional';

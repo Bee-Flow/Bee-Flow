@@ -48,7 +48,7 @@ const {
 
 /** @param {DocView} doc */
 const readOnlyFor = (doc) => !!doc.projectRole && !canEditAs(doc.projectRole);
-const READ_ONLY = { error: 'Document is read-only.' };
+const READ_ONLY = { error: 'Document is read-only.' }, NEEDS_VERSION = { error: 'Pass expectedVersionId: the versionId from your last document_read, create_document, document_write or document_edit result for this document.' };
 // A spreadsheet's cells are in a datatable, not in the body slots.
 const sheetTools = () => require('./sheetDocumentTools');
 // What an AI edit is in the history: its own version, marked as the AI's,
@@ -301,7 +301,7 @@ async function writeDocument(args, ctx, userId) {
     if (!existing) return { error: 'Document not found.' };
     if (readOnlyFor(existing)) return READ_ONLY;
     if (existing.docType === 'spreadsheet') return sheetTools().writeSheetDocument(existing, args, { actorUserId: userId });
-    if (existing.versionId && (existing.bodyHtml || existing.css) && !args.expectedVersionId) return { error: 'Read document_read first and pass its versionId as expectedVersionId.' };
+    if (existing.versionId && (existing.bodyHtml || existing.css) && !args.expectedVersionId) return NEEDS_VERSION;
     const expected = parseExpected(args.expectedVersionId);
 
     const deck = existing.docType === 'presentation';
@@ -332,7 +332,7 @@ function editRefusal(doc, slot, args) {
     if (readOnlyFor(doc)) return READ_ONLY;
     if (doc.docType === 'spreadsheet') return sheetTools().SHEET_EDIT_REFUSAL;
     if (slot === 'css' && doc.docType === 'presentation') return { error: 'A presentation has no stylesheet — edit slot "body" (the slide outline); its look is settings.deck.' };
-    if (doc.versionId && !args.expectedVersionId) return { error: 'Read document_read first and pass its versionId as expectedVersionId.' };
+    if (doc.versionId && !args.expectedVersionId) return NEEDS_VERSION;
     return null;
 }
 
