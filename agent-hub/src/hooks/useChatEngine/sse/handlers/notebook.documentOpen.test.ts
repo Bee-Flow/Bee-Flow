@@ -1,16 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { dispatchSSEEvent } from '../dispatch';
-import type { ChatMessage, SseDispatchContext, SseDispatchIds, SseEventData } from '../../types';
+import type { ChatMessage, SseDispatchContext, SseEventData } from '../../types';
+import { turnIds } from '@/test/sseHarness';
 
 const noop = () => {};
-const ids: SseDispatchIds = {
-    assistantMsgId: 'a',
-    userMsgId: 'u',
-    activeIdRef: { current: 'a' },
-    contentRef: { current: '' },
-    flusher: { schedule: noop, flushNow: noop, cancel: noop },
-    workRef: { current: null },
-};
+const ids = turnIds();
 const ctx: SseDispatchContext = {
     setMessages: noop,
     tRef: { current: (key) => key ?? '' },

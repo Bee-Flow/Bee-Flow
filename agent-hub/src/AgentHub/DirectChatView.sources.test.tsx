@@ -1,9 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { queryWrapper } from '../test/queryWrapper';
-import DirectChatViewJs from './DirectChatView';
+import { describe, expect, it, vi } from 'vitest';
+import { directChatViewProps, renderDirectChatView, stubEmptyFetch } from '../test/directChatViewKit';
 
 /**
  * The chat that shows its state (redesign 5.2), rendered whole with the real
@@ -11,33 +9,10 @@ import DirectChatViewJs from './DirectChatView';
  * says what it was based on, a file that can no longer be used gets a notice
  * with "Add again" where it happened, and the home shows its fixed chips.
  */
-const DirectChatView = DirectChatViewJs as unknown as React.ComponentType<Record<string, unknown>>;
-
-let fetchSpy: MockInstance<typeof fetch>;
-beforeEach(() => {
-    fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => (
-        { ok: true, status: 200, json: async () => ({}), text: async () => '' } as unknown as Response
-    ));
-});
-afterEach(() => { fetchSpy.mockRestore(); });
+stubEmptyFetch();
 
 function renderView(messages: unknown[], extra: Record<string, unknown> = {}) {
-    const props = {
-        isMobile: false, setSidebarOpen: vi.fn(), user: { id: 'u1', name: 'Lid Testkantoor', betaFeatures: [] },
-        conversationStarted: messages.length > 0,
-        openDocumentInSidePanel: vi.fn(), canUseWebpagesSide: false, sidePanelWebpageId: null,
-        webpagePickerOpen: false, setWebpagePickerOpen: vi.fn(), openWebpageInSidePanel: vi.fn(),
-        messagesContainerRef: { current: null }, messagesEndRef: { current: null }, shouldForceScrollRef: { current: false },
-        messages, chatInput: '', setChatInput: vi.fn(), sendMessage: vi.fn(), stopGenerating: vi.fn(), isLoading: false,
-        modelTiers: null, selectedTier: 'auto', setSelectedTier: vi.fn(),
-        activeSkillIds: [], handleToggleSkill: vi.fn(), handleVoiceTurnComplete: vi.fn(),
-        directSessionSkills: [], directActivatedSessionSkillIds: [], directCompletedSessionSkillIds: [],
-        currentDirectConversation: { id: 'c1' }, directChatKbs: null, directChatKBIds: [], setDirectChatKBIds: vi.fn(),
-        attachedWebpageSelection: null, clearWebpageSelection: vi.fn(), setAttachedWebpageSelection: vi.fn(),
-        retryMessage: vi.fn(), editAndRegenerate: vi.fn(), renderSidePanels: () => null,
-        ...extra,
-    };
-    return render(<DirectChatView {...props} />, { wrapper: queryWrapper() });
+    return renderDirectChatView({ ...directChatViewProps(messages), ...extra });
 }
 
 const FILE = { name: 'Planning.docx', type: 'application/msword', read: { state: 'read', pages: 2 } };
