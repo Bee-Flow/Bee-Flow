@@ -33,3 +33,37 @@ describe('AgentMarketplace — the agent editor button', () => {
         expect(screen.queryByTestId('marketplace-agent-editor')).toBeNull();
     });
 });
+
+describe('AgentMarketplace on the Agents page (no close X)', () => {
+    const AGENTS = [
+        { id: 'a1', name: 'Mine', owner_id: 'u1' },
+        { id: 'a2', name: 'Theirs', owner_id: 'u9' },
+        { id: 'sys', name: 'System', owner_id: 'system' },
+    ];
+    const renderPage = (agents = AGENTS) => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        return render(
+            <QueryClientProvider client={client}>
+                <AgentMarketplace agents={agents} favorites={[]} onToggleFavorite={vi.fn()} onSelect={vi.fn()} user={member} />
+            </QueryClientProvider>,
+        );
+    };
+
+    it('says how many agents it shows, under the filter (LOSS-AUDIT 2.20)', () => {
+        renderPage();
+        expect(screen.getByTestId('marketplace-count')).toBeInTheDocument();
+    });
+
+    it('lists the agents this person made under "Made by me" (LOSS-AUDIT 2.19)', async () => {
+        const { default: userEvent } = await import('@testing-library/user-event');
+        renderPage();
+        await userEvent.click(screen.getByTestId('marketplace-category-mine'));
+        expect(screen.getByText('Mine')).toBeInTheDocument();
+        expect(screen.queryByText('Theirs')).toBeNull();
+    });
+
+    it('has no "Made by me" for someone who made no agent', () => {
+        renderPage([AGENTS[1]]);
+        expect(screen.queryByTestId('marketplace-category-mine')).toBeNull();
+    });
+});

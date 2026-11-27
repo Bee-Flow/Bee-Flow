@@ -9,6 +9,7 @@ export default {
     "shell.agents.new_agent": "New agent",
     "shell.agents.shelves": "What to show",
     "shell.agents.skills": "Skills",
+    "shell.agents.tab_mine": "Made by me",
     "shell.all_chats": "All chats",
     "shell.apps.tab_apps": "Apps",
     "shell.apps.tab_forms": "Forms",

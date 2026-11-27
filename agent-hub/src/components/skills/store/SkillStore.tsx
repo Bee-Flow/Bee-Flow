@@ -174,12 +174,7 @@ function StoreHeader({ t, shown, total, query, setQuery, tabs, tab, setTab, onCl
         <div className="px-6 pt-5 pb-4 border-b bg-[var(--bg-primary)] border-[var(--border-subtle)]">
             {onClose && (
             <div className="flex items-center justify-between mb-3">
-                <div>
-                    <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('skillStore.title', 'Skill store')}</h1>
-                    <p className="text-xs mt-0.5 text-[var(--text-muted)]">
-                        {t('skillStore.count', '{visible} of {total} skills', { visible: shown, total })}
-                    </p>
-                </div>
+                <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('skillStore.title', 'Skill store')}</h1>
                 <button type="button" onClick={onClose} aria-label={t('skillStore.close', 'Close')} className="p-2 rounded-lg text-[var(--text-muted)]">
                     <X className="w-5 h-5" />
                 </button>
@@ -197,6 +192,10 @@ function StoreHeader({ t, shown, total, query, setQuery, tabs, tab, setTab, onCl
                     className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm focus:outline-none [background:var(--bg-secondary)] [border-color:var(--border-subtle)] [color:var(--text-primary)]!"
                 />
             </div>
+            {/* Under the filter, on the page as in the overlay: how many of the skills it shows. */}
+            <p className="m-0 -mt-1 mb-2 text-xs text-[var(--text-muted)]" data-testid="skill-store-count">
+                {t('skillStore.count', '{visible} of {total} skills', { visible: shown, total })}
+            </p>
             <div className="flex items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]" role="tablist">
                 {tabs.map((x) => (
                     <button
