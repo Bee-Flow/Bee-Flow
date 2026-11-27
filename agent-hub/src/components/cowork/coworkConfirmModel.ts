@@ -53,6 +53,8 @@ export function scheduleInputs(draft: CoworkDraft) {
 export function needsScheduleAnswer(draft: CoworkDraft): boolean {
     const { payload, spec } = draft;
     if (!isClockPayload(payload)) return false;
+    // Meant to start on a new mail, which could not be offered: the owner chooses the clock themselves.
+    if (spec?.startsOn === 'new_mail') return true;
     if (spec?.oneOff === 'now' && payload.startNow) return false;
     const { knownTime, once, firstDate } = scheduleInputs(draft);
     const dated = once || ['monthly', 'quarterly', 'yearly'].includes(payload.repeatInterval ?? '');

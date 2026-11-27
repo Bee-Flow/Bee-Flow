@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { CoworkPayload } from '@/api/cowork.types';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import CoworkActivity from './CoworkActivity';
 import { schedulePartOf, WEEK_DAYS, withTime, type SchedulePart } from './coworkConfirmModel';
 import { advanceByRepeat, COWORK_REPEAT_OPTIONS, resolveWhen, toDateInput } from './coworkSchedule';
-import { BUTTON_PRIMARY, FIELD, LINK_INLINE } from './coworkUi';
+import { BUTTON_PRIMARY, FIELD, LINK_INLINE, META } from './coworkUi';
 
 interface Props {
     payload: CoworkPayload;
@@ -12,6 +12,8 @@ interface Props {
     firstDate?: string;
     once: boolean;
     submitLabel: string;
+    /** The sentence asked for a start on each new e-mail, which cannot be offered: why. */
+    mailGap?: 'no_mail_app' | 'no_runner';
     onAnswer: (schedule: SchedulePart) => void;
     onCancel: () => void;
 }
@@ -47,8 +49,14 @@ function useScheduleInput({ payload, knownTime, firstDate, once }: Props) {
     return { cadence, repeat, setRepeat, needsWeekday, day, setDay, date, setDate, time, setTime, timeOnly, answer };
 }
 
+function mailGapWords(gap: NonNullable<Props['mailGap']>, t: TranslateFn): string {
+    return gap === 'no_mail_app'
+        ? t('cowork_clarity.mail_gap_no_app', 'To start on each new e-mail, connect your mailbox first in Settings, Connections. For now, choose when it runs.')
+        : t('cowork_clarity.mail_gap_no_runner', 'Starting on each new e-mail needs fixed steps or one of your agents, and neither is available to you. Choose when it runs instead.');
+}
+
 export default function CoworkScheduleQuestion(props: Props) {
-    const { knownTime, firstDate, submitLabel, onAnswer, onCancel } = props;
+    const { knownTime, firstDate, submitLabel, mailGap, onAnswer, onCancel } = props;
     const { t, locale } = useTranslation();
     const { cadence, repeat, setRepeat, needsWeekday, day, setDay, date, setDate, time, setTime, timeOnly, answer } = useScheduleInput(props);
     const timeLabel = t('cowork_home.confirm.what_time', 'At what time?');
@@ -59,6 +67,7 @@ export default function CoworkScheduleQuestion(props: Props) {
             const schedule = answer();
             if (schedule) onAnswer(schedule);
         }}>
+            {mailGap && <p className={META} role="note" data-testid="cowork-mail-gap">{mailGapWords(mailGap, t)}</p>}
             {!cadence && <label className="grid gap-1">{t('cowork_task.when.how_often', 'How often')}
                 <select required className={FIELD} value={repeat} onChange={event => setRepeat(event.target.value)}>
                     <option value="" disabled>—</option>

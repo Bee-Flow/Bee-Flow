@@ -23,7 +23,7 @@ import type { CoworkSetupStore } from '../stores/coworkSetupStore.mts';
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error };
 
-interface Item { id: string; userId: string; planAutomationId?: string | null; planId?: string | null }
+interface Item { id: string; userId: string; planAutomationId?: string | null; planId?: string | null; triggerKind?: string | null; agentId?: string | null }
 interface Owner { userId: string; organizationId: string | null }
 
 /** What the confirmation sends with a new task (routes/coworkSchemas.js `setup`). */
@@ -92,6 +92,10 @@ const refused = (message: string) => new HttpError(409, 'cowork_setup_refused', 
 
 /** "Let the AI work it out every run", remembering what comes off. */
 async function chooseAi(item: Item, deps: SetupDeps): Promise<TaskSetup | null> {
+    // A mail start without an agent runs only as its steps (core/cowork/mailTriggerRun.mts): without them no mail is answered.
+    if (item.triggerKind === 'app_event' && !item.agentId) {
+        throw refused('This task starts on a new e-mail and handles it with its steps. Without them nothing would handle the mail, so it keeps them. Change when it starts first.');
+    }
     const at = await deps.store.readSetup(item.id);
     if (!at) throw new HttpError(404, 'cowork_refused', 'Not found');
     if (at.state === 'ai' && !item.planAutomationId) return view('ai', at.record);

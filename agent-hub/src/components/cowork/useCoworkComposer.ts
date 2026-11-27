@@ -22,7 +22,8 @@
  */
 import { useCallback, useState } from 'react';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
-import { composeCowork, createCowork } from '../../api/coworkApi';
+import { composeCowork, createCowork, listCoworkMailProviders } from '../../api/coworkApi';
+import { mailStartOf } from './coworkMailStart';
 import type { CoworkRequestError } from '../../api/coworkApi';
 import { isMailTriggerReady, normaliseMailTrigger, describeMailTrigger } from './mailTrigger';
 import {
@@ -148,6 +149,8 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
     // Handing work to an agent is the same beta the server gates POST on — no
     // point offering the picker if the create call would 403.
     const canPickAgent = !!ent && !ent.loading && typeof ent.can === 'function' && ent.can('agent_routines');
+    // Fixed steps: what answers a mail when no agent does.
+    const hasSteps = !!ent && !ent.loading && typeof ent.can === 'function' && ent.can('automations');
 
     const agents = useCoworkAgents(enabled && canPickAgent);
 
@@ -240,6 +243,14 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
 
             const useRepeat = touched.repeat ? repeatInterval : (spec?.repeatInterval || '');
             const useAgent = touched.agent ? agentId : (spec?.agentId || '');
+            // "When a client mail arrives…": a start on each new mail, where that can work; otherwise the clock, and why.
+            if (spec?.startsOn === 'new_mail' && !touched.when && !touched.repeat) {
+                const providers = await listCoworkMailProviders().catch(() => []);
+                const mail = mailStartOf({ spec, providers, title: spec.title || titleFromBrief(text), prompt: spec.prompt || text,
+                    agentId: useAgent, steps: hasSteps, modelTier: modelTier || 'auto', enabledApps });
+                if (mail && 'payload' in mail) return await finish(mail.payload, spec);
+                if (mail) spec = { ...spec, mailStartGap: mail.gap };
+            }
             const useDays = carried?.daysOfWeek ?? (touched.when ? null : (spec?.daysOfWeek || null));
 
             // A composed time becomes a concrete first run: the next one that
@@ -282,7 +293,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
         } finally {
             setSubmitting(false);
         }
-    }, [when, repeatInterval, agentId, enabledApps, mailTrigger, touched, submitting, carried, finish, t]);
+    }, [when, repeatInterval, agentId, enabledApps, mailTrigger, touched, submitting, carried, finish, hasSteps, t]);
 
     const start = useCallback(async (payload?: CoworkPayload | CoworkTriggerPayload) => {
         if (!draft || submitting) return null;

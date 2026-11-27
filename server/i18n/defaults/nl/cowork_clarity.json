@@ -1,7 +1,9 @@
 {
   "translations": {
     "cowork_clarity.delete": "Verwijderen",
-    "cowork_clarity.task_deleted": "Taak verwijderd"
+    "cowork_clarity.task_deleted": "Taak verwijderd",
+    "cowork_clarity.mail_gap_no_app": "Om bij elke nieuwe e-mail te starten, koppel je eerst je mailbox in Instellingen, Koppelingen. Kies voor nu wanneer het draait.",
+    "cowork_clarity.mail_gap_no_runner": "Starten bij elke nieuwe e-mail vraagt om vaste stappen of een van je agents, en geen van beide is voor jou beschikbaar. Kies in plaats daarvan wanneer het draait."
   },
   "sameAsEnglish": []
 }

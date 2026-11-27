@@ -204,7 +204,8 @@ type DraftProps = CoworkConfirmCardProps & {
 function DraftReview({ advanced, onAdvanced, cowork, view, steps, catalogue, onChoose, rereading, onStart, onCancel, t }: DraftProps) {
     const [changing, setChanging] = useState(false);
     const busy = cowork.submitting || rereading;
-    const fixed = steps && isClockPayload(view.payload);
+    // A task on a new mail without an agent runs as its fixed steps, set up and tested like a clock task.
+    const fixed = steps && (isClockPayload(view.payload) || !view.payload.agentId);
     if (!advanced) return <CoworkActivity message={fixed ? view.title : t('cowork_home.confirm.start_question', 'Start “{title}” on this schedule?', { title: view.title })} work={{ action: 'ask' }} tone="rest" testId="cowork-confirm">
         <div className="grid gap-3 text-center">
             <ReviewSummary view={view} steps={fixed} t={t} />
@@ -252,7 +253,7 @@ function DraftQuestions(props: DraftProps) {
             const me = answer === t('cowork_home.confirm.me', 'Me');
             apply({ recipients: { me, others: me ? [] : [answer] } }, !schedule);
         }} />;
-    if (schedule) return <CoworkScheduleQuestion payload={schedule} {...scheduleInputs(draft)}
+    if (schedule) return <CoworkScheduleQuestion payload={schedule} {...scheduleInputs(draft)} mailGap={draft.spec?.mailStartGap}
         submitLabel={quick ? startLabel(false, true, t) : nextLabel} onCancel={onCancel} onAnswer={schedule => apply({ schedule }, true)} />;
     return <DraftReview {...props} />;
 }
