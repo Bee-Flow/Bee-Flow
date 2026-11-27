@@ -1,0 +1,16 @@
+{
+  "translations": {
+    "admin_encryption.recommended": "Aanbevolen",
+    "admin_encryption.status_off": "Versleuteling staat uit. Berichten worden zonder inhoudsversleuteling opgeslagen, dus iedereen met toegang tot de database kan ze lezen.",
+    "admin_encryption.status_managed": "Versleuteling staat aan: Managed. Nieuwe berichten worden versleuteld opgeslagen.",
+    "admin_encryption.status_zk": "Versleuteling staat aan: Zero-knowledge. Nieuwe berichten worden versleuteld opgeslagen.",
+    "admin_encryption.recommend_title": "We raden Managed aan",
+    "admin_encryption.recommend_body": "Berichten worden versleuteld opgeslagen, en een beheerder kan nog steeds iemand helpen die zijn wachtwoord vergeet.",
+    "admin_encryption.recommend_action": "Overstappen op Managed",
+    "admin_encryption.recommend_confirm_title": "Overstappen op Managed-versleuteling?",
+    "admin_encryption.recommend_confirm_existing": "Versleutel ook wat al eerder is opgeslagen. Maak eerst een back-up van de database; dit kan even duren.",
+    "admin_encryption.key_location": "De sleutel staat in de serverinstelling MASTER_ENCRYPTION_KEY. Bewaar die bij je back-ups: zonder de sleutel is een databaseback-up niet te lezen.",
+    "admin_encryption.more_options": "Meer opties: Zero-knowledge (geen wachtwoordherstel)"
+  },
+  "sameAsEnglish": []
+}
