@@ -32,7 +32,7 @@ const SERVED = [
     '/app', '/app/a/s1', '/app/agent/a1', '/app/d/c1', '/app/settings', '/app/settings/appearance', '/app/apps', '/app/apps/p1',
     '/app/forms', '/app/forms/tok1', '/app/cowork', '/app/cowork/c1', '/app/work', '/app/work/c1', '/app/studio/cowork',
     '/app/studio/cowork/c1', '/app/studio/approvals', '/app/studio/approvals/ap1', '/app/projects', '/app/projects/p1',
-    '/app/projects/p1/tasks',
+    '/app/projects/p1/tasks', '/app/search',
 ];
 
 /** Addresses the web sends a phone away from. */

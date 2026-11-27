@@ -22,8 +22,10 @@ export interface SearchHit {
     agentAvatar?: string | null;
     modelTier?: string | null;
     updatedAt?: string | null;
-    projectId?: string;
-    projectName?: string;
+    projectId?: string | null;
+    projectName?: string | null;
+    /** Meetings: where the term was found (title, notes, transcript). */
+    matchIn?: string;
     /** Project items: task, document, notebook, meeting, file. */
     itemType?: string;
     /** Documents: the document type ('notebook' for a notebook). */
@@ -39,31 +41,56 @@ export interface ChatScope {
     nextOffset: number;
 }
 
+/** The six scopes the search always shows, with their counts (server routes/globalSearchMerge.mts). */
+export type SearchScopeKey = 'all' | 'chats' | 'meetings' | 'documents' | 'projects' | 'tasks';
+export type ScopeCounts = Record<SearchScopeKey, number>;
+
 /** What GET /api/search answers. */
 export interface SearchAnswer {
     query?: string;
     results?: Record<string, SearchHit[]>;
+    /** Matches per kind before the list was cut. */
+    counts?: Record<string, number>;
+    /** Matches per scope, zeros included. */
+    scopes?: ScopeCounts;
     /** Kinds that could not be searched. */
     errors?: string[];
     /** Kinds that answered. */
     searched?: string[];
     tooShort?: boolean;
-    scope?: { chats?: ChatScope | null; projects?: { scanned: number; total: number } | null };
+    scope?: {
+        chats?: ChatScope | null;
+        projects?: { scanned: number; total: number } | null;
+        /** The project the search was narrowed to. */
+        project?: { id: string; name: string } | null;
+    };
 }
 
-/** One request; `older` is where the next window of older chats starts (chats only). */
-export async function fetchSearch(term: string, older = 0): Promise<SearchAnswer> {
-    const qs = `q=${encodeURIComponent(term)}${older > 0 ? `&older=${older}` : ''}`;
+export interface SearchOptions {
+    /** Where the next window of older chats starts (chats only). */
+    older?: number;
+    /** Search within this one project. */
+    project?: string | null;
+    /** Hits per kind (the result page asks for more). */
+    limit?: number;
+}
+
+/** One request. */
+export async function fetchSearch(term: string, options: SearchOptions | number = {}): Promise<SearchAnswer> {
+    const { older = 0, project = null, limit = 0 } = typeof options === 'number' ? { older: options } : options;
+    const qs = `q=${encodeURIComponent(term)}${older > 0 ? `&older=${older}` : ''}${project ? `&project=${encodeURIComponent(project)}` : ''}${limit > 0 ? `&limit=${limit}` : ''}`;
     const res = await authFetch(`${API_BASE}/api/search?${qs}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
 }
 
-export function useSearchQuery(term: string, enabled: boolean) {
+export function useSearchQuery(term: string, enabled: boolean, scope: { project?: string | null; limit?: number } = {}) {
+    const project = scope.project || null;
+    const limit = scope.limit || 0;
     return useQuery<SearchAnswer, Error>({
-        queryKey: ['shell', 'search', term] as const,
+        queryKey: ['shell', 'search', term, project, limit] as const,
         enabled,
-        queryFn: () => fetchSearch(term),
+        queryFn: () => fetchSearch(term, { project, limit }),
         // The previous answer stays on screen until the new one lands.
         placeholderData: keepPreviousData,
         staleTime: 0,

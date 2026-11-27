@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { OPEN_MEMORY_PANEL_EVENT } from '../utils/memoryMode';
 import { AGENTS_OVERLAY_PATH, HUB_HOME_PATH, themePreviewHints } from './hubUrl';
+import { useSearchHotkey } from '../components/search/openSearch';
 
 interface HubOverlaysArgs {
     /** The routed full-page views: opening any of them closes the Projects views. */
@@ -68,17 +69,8 @@ export default function useHubOverlays({ pages, setShowProjectsStore, setActiveP
         return () => window.removeEventListener('popstate', onPop);
     }, []);
 
-    // Global Cmd/Ctrl+K to open Search
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
-                e.preventDefault();
-                setShowSearch(prev => !prev);
-            }
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, []);
+    // Cmd/Ctrl+K from every screen of the hub, and the phone's magnifier (by event).
+    useSearchHotkey(setShowSearch);
 
     // Close the Projects views when the user navigates to a chat (agent or direct).
     // Mirrors how the agent marketplace closes itself in handleSelectAgent etc.

@@ -153,7 +153,7 @@ describe('DocumentsTab: list', () => {
         const user = userEvent.setup();
         renderTab('editor');
         await screen.findByText('Budget 2027');
-        await user.type(screen.getByRole('searchbox', { name: 'Search documents' }), 'deck');
+        await user.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'deck');
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         expect(screen.getByText('Kick-off deck')).toBeInTheDocument();
     });

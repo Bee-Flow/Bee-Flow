@@ -175,7 +175,7 @@ function NotebooksList({ projectId, project, role, currentUser, onOpenSub, inten
             <SectionToolbar
                 icon={NotebookPen}
                 title={t('project_content.notebooks_title', 'Notebooks')}
-                search={search} onSearch={setSearch} searchLabel={t('project_content.notebooks_search', 'Search notebooks')}
+                search={search} onSearch={setSearch} searchLabel={t('find.filter.notebooks', 'Filter notebooks')}
                 count={section.status === 'ok' ? items.length : null}
                 primary={primary} extras={extras}
             />

@@ -2,23 +2,36 @@ import {
     AppWindow, BookOpen, Bot, FileText, FolderKanban, Globe, ListChecks, MessageSquare, Mic, Package, Repeat, Sparkles, Table2, Workflow,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { SearchAnswer, SearchHit } from '../../api/queries/shellSearch';
+import type { ScopeCounts, SearchAnswer, SearchHit, SearchScopeKey } from '../../api/queries/shellSearch';
 import { segmentForSection } from '../admin/Studio/studioRoutes';
 
 /**
- * What the search overlay shows of an answer of GET /api/search
+ * What the search shows of an answer of GET /api/search
  * (server/routes/globalSearch.mts), and where a row opens. Pure: the overlay
- * renders it, the tests read it.
+ * and the result page render it, the tests read it.
  *
- * The server names kinds; the overlay shows GROUPS. They are the same except
- * for Chats, which is the member's own chats and their projects' chats in one
- * list (a chat of their own shared into a project is listed once).
+ * The server names KINDS; the search shows SECTIONS, and above them always
+ * the same six SCOPES (All, Chats, Meetings, Documents, Projects, Tasks) with
+ * their counts. A section lists one or more kinds: Meetings is the meeting
+ * notes and the meetings filed in projects, Documents the library and the
+ * documents and files of projects, Tasks the project tasks. The server lists
+ * each item once (routes/globalSearchMerge.mts); Agents, Assignments and the
+ * Studio kinds show under All only.
  */
+
+/** One kind a section lists, narrowed to some project item types. */
+export interface SearchSource {
+    kind: string;
+    itemTypes?: readonly string[];
+}
 
 export interface SearchGroupDef {
     key: string;
-    /** The server kinds this group lists, in order. */
-    kinds: string[];
+    sources: readonly SearchSource[];
+    /** The server kinds this section lists (for "Could not search …"). */
+    kinds: readonly string[];
+    /** The scope chip it belongs to; null for All only. */
+    scope: Exclude<SearchScopeKey, 'all'> | null;
     labelKey: string;
     label: string;
     Icon: LucideIcon;
@@ -30,41 +43,73 @@ export interface SearchGroupDef {
 const SECTION_FOR_KIND: Record<string, string> = { automations: 'aiTasks' };
 const studioPage = (kind: string, id?: string) => `studio/${segmentForSection(SECTION_FOR_KIND[kind] || kind)}${id ? `/${id}` : ''}`;
 
+const group = (def: Omit<SearchGroupDef, 'kinds'>): SearchGroupDef => ({ ...def, kinds: def.sources.map((s) => s.kind) });
+const studioGroup = (key: string, labelKey: string, label: string, Icon: LucideIcon) =>
+    group({ key, sources: [{ kind: key }], scope: null, labelKey, label, Icon, listPage: studioPage(key) });
+
 export const SEARCH_GROUPS: readonly SearchGroupDef[] = [
-    { key: 'chats', kinds: ['chats', 'projectChats'], labelKey: 'search.group.chats', label: 'Chats', Icon: MessageSquare },
-    { key: 'documents', kinds: ['documents'], labelKey: 'search.group.documents', label: 'Documents', Icon: FileText, listPage: 'documents' },
-    { key: 'projects', kinds: ['projects'], labelKey: 'search.group.projects', label: 'Projects', Icon: FolderKanban, listPage: 'projects' },
-    { key: 'projectItems', kinds: ['projectItems'], labelKey: 'search.group.project_items', label: 'In projects', Icon: ListChecks },
-    { key: 'meetingNotes', kinds: ['meetingNotes'], labelKey: 'search.group.meeting_notes', label: 'Meeting notes', Icon: Mic, listPage: studioPage('meetingNotes') },
-    { key: 'agents', kinds: ['agents'], labelKey: 'search.group.agents', label: 'Agents', Icon: Bot },
-    { key: 'coworkTasks', kinds: ['coworkTasks'], labelKey: 'search.group.cowork_tasks', label: 'Cowork tasks', Icon: Repeat, listPage: 'cowork' },
-    { key: 'automations', kinds: ['automations'], labelKey: 'search.group.automations', label: 'Automations', Icon: Workflow, listPage: studioPage('automations') },
-    { key: 'datatables', kinds: ['datatables'], labelKey: 'search.group.datatables', label: 'Tables', Icon: Table2, listPage: studioPage('datatables') },
-    { key: 'apps', kinds: ['apps'], labelKey: 'search.group.apps', label: 'Apps', Icon: AppWindow, listPage: studioPage('apps') },
-    { key: 'webpages', kinds: ['webpages'], labelKey: 'search.group.webpages', label: 'Web pages', Icon: Globe, listPage: studioPage('webpages') },
-    { key: 'skills', kinds: ['skills'], labelKey: 'search.group.skills', label: 'Skills', Icon: Sparkles, listPage: studioPage('skills') },
-    { key: 'knowledge', kinds: ['knowledge'], labelKey: 'search.group.knowledge', label: 'Knowledge bases', Icon: BookOpen, listPage: studioPage('knowledge') },
-    { key: 'solutions', kinds: ['solutions'], labelKey: 'search.group.solutions', label: 'Solutions', Icon: Package, listPage: studioPage('solutions') },
+    group({ key: 'projects', sources: [{ kind: 'projects' }], scope: 'projects', labelKey: 'search.group.projects', label: 'Projects', Icon: FolderKanban, listPage: 'projects' }),
+    group({
+        key: 'meetings', sources: [{ kind: 'meetingNotes' }, { kind: 'projectItems', itemTypes: ['meeting'] }], scope: 'meetings',
+        labelKey: 'find.scope.meetings', label: 'Meetings', Icon: Mic, listPage: 'meetings',
+    }),
+    group({ key: 'chats', sources: [{ kind: 'chats' }, { kind: 'projectChats' }], scope: 'chats', labelKey: 'search.group.chats', label: 'Chats', Icon: MessageSquare }),
+    group({
+        key: 'documents', sources: [{ kind: 'documents' }, { kind: 'projectItems', itemTypes: ['document', 'notebook', 'file'] }], scope: 'documents',
+        labelKey: 'search.group.documents', label: 'Documents', Icon: FileText, listPage: 'documents',
+    }),
+    group({ key: 'tasks', sources: [{ kind: 'projectItems', itemTypes: ['task'] }], scope: 'tasks', labelKey: 'find.scope.tasks', label: 'Tasks', Icon: ListChecks }),
+    group({ key: 'agents', sources: [{ kind: 'agents' }], scope: null, labelKey: 'search.group.agents', label: 'Agents', Icon: Bot }),
+    group({ key: 'coworkTasks', sources: [{ kind: 'coworkTasks' }], scope: null, labelKey: 'find.group.assignments', label: 'Assignments', Icon: Repeat, listPage: 'cowork' }),
+    studioGroup('automations', 'search.group.automations', 'Automations', Workflow),
+    studioGroup('datatables', 'search.group.datatables', 'Tables', Table2),
+    studioGroup('apps', 'search.group.apps', 'Apps', AppWindow),
+    studioGroup('webpages', 'search.group.webpages', 'Web pages', Globe),
+    studioGroup('skills', 'search.group.skills', 'Skills', Sparkles),
+    studioGroup('knowledge', 'search.group.knowledge', 'Knowledge bases', BookOpen),
+    studioGroup('solutions', 'search.group.solutions', 'Solutions', Package),
 ];
 
-/** A row with the group it is listed under and its place in the keyboard order. */
+/** The six scope chips, always in this order. */
+export const SEARCH_SCOPES: ReadonlyArray<{ key: SearchScopeKey; labelKey: string; label: string }> = [
+    { key: 'all', labelKey: 'search.filter_all', label: 'All' },
+    { key: 'chats', labelKey: 'search.group.chats', label: 'Chats' },
+    { key: 'meetings', labelKey: 'find.scope.meetings', label: 'Meetings' },
+    { key: 'documents', labelKey: 'search.group.documents', label: 'Documents' },
+    { key: 'projects', labelKey: 'search.group.projects', label: 'Projects' },
+    { key: 'tasks', labelKey: 'find.scope.tasks', label: 'Tasks' },
+];
+
+export const NO_COUNTS: ScopeCounts = { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 };
+
+/** The scope counts of an answer; zeros while there is none. */
+export const scopeCounts = (answer: SearchAnswer | null, extraChats: SearchHit[] = []): ScopeCounts => {
+    const base = answer?.scopes || NO_COUNTS;
+    return extraChats.length ? { ...base, all: base.all + extraChats.length, chats: base.chats + extraChats.length } : base;
+};
+
+/** A row with the section it is listed under and its place in the keyboard order. */
 export interface SearchRow { group: string; kind: string; hit: SearchHit; idx: number }
 export interface SearchGroupView { def: SearchGroupDef; rows: SearchRow[] }
 
-/** The group a server kind is listed under. */
-export const groupOfKind = (kind: string): SearchGroupDef | undefined => SEARCH_GROUPS.find((g) => g.kinds.includes(kind));
+/** The sections a server kind is listed under. */
+export const groupsOfKind = (kind: string): SearchGroupDef[] => SEARCH_GROUPS.filter((g) => g.kinds.includes(kind));
+/** The section a row of a kind is listed under (project items by their type). */
+export function groupOfRow(kind: string, hit: SearchHit): SearchGroupDef | undefined {
+    return SEARCH_GROUPS.find((g) => g.sources.some((s) => s.kind === kind && (!s.itemTypes || s.itemTypes.includes(String(hit.itemType || '')))));
+}
 
 /**
- * The groups with rows, in SEARCH_GROUPS order, each row numbered for the
+ * The sections with rows, in SEARCH_GROUPS order, each row numbered for the
  * keyboard. `extraChats` are the hits of "Search older chats", added after the
- * first answer's chats. `only` narrows to one group (the filter).
+ * first answer's chats. `scope` narrows to one scope's sections.
  */
-export function buildGroups(answer: SearchAnswer | null, extraChats: SearchHit[] = [], only = 'all'): SearchGroupView[] {
+export function buildGroups(answer: SearchAnswer | null, extraChats: SearchHit[] = [], scope: SearchScopeKey | string = 'all'): SearchGroupView[] {
     const results = answer?.results || {};
     const views: SearchGroupView[] = [];
     let idx = 0;
     for (const def of SEARCH_GROUPS) {
-        if (only !== 'all' && only !== def.key) continue;
+        if (scope !== 'all' && def.scope !== scope) continue;
         const rows = rowsOf(def, results, extraChats);
         if (rows.length === 0) continue;
         for (const row of rows) row.idx = idx++;
@@ -73,13 +118,14 @@ export function buildGroups(answer: SearchAnswer | null, extraChats: SearchHit[]
     return views;
 }
 
-/** One group's rows, each hit once (an own chat can also be a project's chat). */
+/** One section's rows, each hit once. */
 function rowsOf(def: SearchGroupDef, results: Record<string, SearchHit[]>, extraChats: SearchHit[]): SearchRow[] {
     const seen = new Set<string>();
     const rows: SearchRow[] = [];
-    for (const kind of def.kinds) {
+    for (const { kind, itemTypes } of def.sources) {
         const hits = kind === 'chats' ? [...(results.chats || []), ...extraChats] : (results[kind] || []);
         for (const hit of hits) {
+            if (itemTypes && !itemTypes.includes(String(hit.itemType || ''))) continue;
             if (seen.has(hit.id)) continue;
             seen.add(hit.id);
             rows.push({ group: def.key, kind, hit, idx: 0 });
@@ -88,13 +134,10 @@ function rowsOf(def: SearchGroupDef, results: Record<string, SearchHit[]>, extra
     return rows;
 }
 
-/** The groups the answer searched (for "Searched: …"), and the ones that failed. */
+/** The sections the answer searched (for "Searched: …"), and the ones that failed. */
 export function groupKeys(kinds: string[] | undefined): string[] {
     const keys = new Set<string>();
-    for (const kind of kinds || []) {
-        const g = groupOfKind(kind);
-        if (g) keys.add(g.key);
-    }
+    for (const kind of kinds || []) for (const g of groupsOfKind(kind)) keys.add(g.key);
     return SEARCH_GROUPS.filter((g) => keys.has(g.key)).map((g) => g.key);
 }
 
@@ -125,6 +168,7 @@ const TARGETS: Record<string, (hit: SearchHit) => SearchTarget | null> = {
         const tab = ITEM_TAB[hit.itemType || ''];
         return page(tab ? `projects/${hit.projectId}/${tab}/${hit.id}` : `projects/${hit.projectId}`);
     },
+    meetingNotes: (hit) => page(`meetings/${hit.id}`),
     agents: (hit) => ({ type: 'agent', agentId: hit.id }),
     coworkTasks: (hit) => page(`cowork/${hit.id}`),
 };
@@ -132,5 +176,5 @@ const TARGETS: Record<string, (hit: SearchHit) => SearchTarget | null> = {
 export function targetOf(kind: string, hit: SearchHit): SearchTarget | null {
     const own = TARGETS[kind];
     if (own) return own(hit);
-    return groupOfKind(kind) ? page(studioPage(kind, hit.id)) : null;
+    return groupsOfKind(kind).length ? page(studioPage(kind, hit.id)) : null;
 }

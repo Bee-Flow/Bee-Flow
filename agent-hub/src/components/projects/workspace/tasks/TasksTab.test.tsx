@@ -454,13 +454,13 @@ it('searches task descriptions and restores the search after reopening the tab',
     tasks[1].description = 'Unique handover notes';
     const mounted = render(withQueryClient(<TasksTab {...tabProps('editor', { onOpenSub: vi.fn(), onNavigate: vi.fn() })} />));
     await screen.findByTestId('project-task-2');
-    await user.type(screen.getByRole('searchbox', { name: 'Search tasks' }), 'handover');
+    await user.type(screen.getByRole('searchbox', { name: 'Filter tasks' }), 'handover');
     expect(screen.queryByTestId('project-task-1')).not.toBeInTheDocument();
     expect(screen.getByTestId('project-task-2')).toBeInTheDocument();
     mounted.unmount();
     renderTab();
     await screen.findByTestId('project-task-2');
-    expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toHaveValue('handover');
+    expect(screen.getByRole('searchbox', { name: 'Filter tasks' })).toHaveValue('handover');
 });
 
 it('opens planning, edits a task date range, and sends only changed fields', async () => {

@@ -94,8 +94,8 @@ export default function LibraryFilters({
                     <input
                         value={query}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => onQueryChange(e.target.value)}
-                        placeholder={t('meetings.search_placeholder', 'Search title, tag or text…')}
-                        aria-label={t('meetings.search_label', 'Search meetings')}
+                        placeholder={t('find.filter.placeholder', 'Filter')}
+                        aria-label={t('find.filter.meetings', 'Filter meetings')}
                         className="w-full pl-8 pr-2 py-1.5 rounded-lg text-xs border outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] [background:var(--bg-card)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                     />
                 </div>

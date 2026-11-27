@@ -1,22 +1,32 @@
-import { AlertTriangle, Clock, Lock, Search, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Clock, Lock, Search, Sparkles, X } from 'lucide-react';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { loadRecent, saveRecent } from './searchRecents';
 import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
-import type { ChatScope, SearchAnswer } from '../../api/queries/shellSearch';
+import type { ChatScope, SearchAnswer, SearchScopeKey } from '../../api/queries/shellSearch';
 import type { SearchOverlayProps, EmptyStateProps } from './SearchOverlay.types';
-import { SearchOverlaySection } from './SearchOverlaySection';
 import { ResultRow } from './ResultRow';
-import { buildGroups, groupKeys, SEARCH_GROUPS, targetOf } from './searchGroups';
+import { buildGroups, groupKeys, scopeCounts, SEARCH_GROUPS, targetOf } from './searchGroups';
 import type { SearchGroupView, SearchRow, SearchTarget } from './searchGroups';
 import { MIN_QUERY_LENGTH, useSearch } from './useSearch';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { IconButton } from '@/ui/IconButton';
+import { projectOfPath, ScopeChips, WhereSwitch } from '../search/ScopeChips';
+import type { SearchWhere } from '../search/ScopeChips';
+import { searchPageAddress } from '../search/searchPageAddress';
+import { openSearchTarget } from '../search/openTarget';
 
 /**
- * The one search behind Ctrl+K, in the hub, a project and Studio: GET
- * /api/search (server/routes/globalSearch.mts) over chats, documents,
- * projects, project items, meeting notes, agents, Cowork tasks and the Studio
- * kinds, grouped, each row opening where it lives.
+ * The one search behind Ctrl/Cmd+K, in the hub, a project and Studio: GET
+ * /api/search (server/routes/globalSearch.mts) over chats, meetings,
+ * documents, projects, tasks, agents, Cowork assignments and the Studio
+ * kinds (proposal 5.8).
+ *
+ *   - Always the same six scopes, each with its count (zeros included).
+ *   - Each item once, with where it lives and when in its meta line, and the
+ *     server's excerpt with the term highlighted.
+ *   - Inside a project it starts on that project; one click widens it.
+ *   - "Ask Bee" starts a chat with the words; "See all results" opens the page.
  *
  * It never says "nothing found" when the truth is "we could not look": a
  * failed request says search is unavailable, a kind the server could not
@@ -25,10 +35,10 @@ import useAdjustOnChange from '@/hooks/useAdjustOnChange';
  * chats" to read on.
  */
 
-/** A list of group names in the reader's language: "Chats, Documents and Projects" is not attempted; a comma list reads in both. */
+/** A list of section names in the reader's language. */
 const groupNames = (keys: string[], t: TranslateFn) => SEARCH_GROUPS.filter((g) => keys.includes(g.key)).map((g) => t(g.labelKey, g.label)).join(', ');
 
-function SearchStatus({ t, failed, answer, loading, empty, query }: {
+export function SearchStatus({ t, failed, answer, loading, empty, query }: {
     t: TranslateFn; failed: boolean; answer: SearchAnswer | null; loading: boolean; empty: boolean; query: string;
 }) {
     if (failed) {
@@ -54,29 +64,29 @@ function SearchStatus({ t, failed, answer, loading, empty, query }: {
 }
 
 const Notice = ({ testId, icon = false, children }: { testId: string; icon?: boolean; children: React.ReactNode }) => (
-    <div className="flex items-start gap-2 px-5 py-3 text-[12px] text-[var(--text-secondary)]" data-testid={testId} role={icon ? 'status' : undefined}>
-        {icon && <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-[var(--text-tertiary)]" strokeWidth={1.75} aria-hidden="true" />}
+    <div className="flex items-start gap-2 px-5 py-3 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]" data-testid={testId} role={icon ? 'status' : undefined}>
+        {icon && <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-[var(--ui-warning)]" strokeWidth={1.75} aria-hidden="true" />}
         <span>{children}</span>
     </div>
 );
 
 /** Under encryption: how many recent chats were read, and the way to read older ones. */
-function ChatWindowNote({ t, scope, loading, failed, onOlder }: { t: TranslateFn; scope: ChatScope | null; loading: boolean; failed: boolean; onOlder: () => void }) {
+export function ChatWindowNote({ t, scope, loading, failed, onOlder }: { t: TranslateFn; scope: ChatScope | null; loading: boolean; failed: boolean; onOlder: () => void }) {
     if (!scope?.encrypted || !scope.truncated) return null;
     return (
-        <div className="flex items-center flex-wrap gap-2 px-5 py-2 text-[12px] text-[var(--text-secondary)] border-b border-[var(--border-subtle)]" data-testid="search-chat-window">
-            <Lock className="w-3.5 h-3.5 flex-shrink-0 text-[var(--text-tertiary)]" strokeWidth={1.75} aria-hidden="true" />
+        <div className="flex items-center flex-wrap gap-2 px-5 py-2 text-[length:var(--ui-text-xs)] text-[var(--ui-text-muted)] border-b border-[var(--ui-border)]" data-testid="search-chat-window">
+            <Lock className="w-3.5 h-3.5 flex-shrink-0 text-[var(--ui-text-subtle)]" strokeWidth={1.75} aria-hidden="true" />
             <span>{t('search.chats_window', 'Searched the text of your {count} most recent chats.', { count: scope.nextOffset })}</span>
             <button type="button" onClick={onOlder} disabled={loading} data-testid="search-older"
-                className="px-2.5 h-7 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] text-[var(--text-primary)] disabled:opacity-60">
+                className="px-2.5 h-7 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] hover:bg-[var(--ui-bg-subtle)] text-[var(--ui-text)] disabled:opacity-60">
                 {loading ? t('search.searching_older', 'Searching older chats…') : t('search.search_older', 'Search older chats')}
             </button>
-            {failed && <span className="text-[var(--text-tertiary)]">{t('search.older_failed', 'Older chats could not be searched right now.')}</span>}
+            {failed && <span className="text-[var(--ui-text-subtle)]">{t('search.older_failed', 'Older chats could not be searched right now.')}</span>}
         </div>
     );
 }
 
-function ResultGroup({ t, view, query, selectedIdx, setSelectedIdx, open, openList }: {
+export function ResultGroup({ t, view, query, selectedIdx, setSelectedIdx, open, openList }: {
     t: TranslateFn; view: SearchGroupView; query: string; selectedIdx: number;
     setSelectedIdx: (idx: number) => void; open: (row: SearchRow) => void; openList?: (page: string) => void;
 }) {
@@ -84,10 +94,10 @@ function ResultGroup({ t, view, query, selectedIdx, setSelectedIdx, open, openLi
     return (
         <div className="mb-1" role="group" aria-label={t(def.labelKey, def.label)}>
             <div className="flex items-center justify-between px-3 pt-2 pb-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">{t(def.labelKey, def.label)}</span>
+                <span className="text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-subtle)]">{t(def.labelKey, def.label)}</span>
                 {def.listPage && openList && (
                     <button type="button" onClick={() => openList(def.listPage as string)} data-testid={`search-all-${def.key}`}
-                        className="text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                        className="text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]">
                         {t('search.show_all', 'Show all')}
                     </button>
                 )}
@@ -113,14 +123,14 @@ function RecentSearches({ t, recent, onPick }: { t: TranslateFn; recent: string[
     return (
         <div className="px-5 py-5">
             <div className="flex items-center gap-2 mb-3">
-                <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{t('search.recent', 'Recent searches')}</span>
+                <Clock className="w-3.5 h-3.5 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                <span className="text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-subtle)]">{t('search.recent', 'Recent searches')}</span>
             </div>
             <div className="flex flex-wrap gap-2">
                 {recent.map(term => (
                     <button key={term} type="button" onClick={() => onPick(term)}
-                        className="inline-flex items-center gap-1.5 px-3 h-7 rounded-full bg-[var(--bg-tertiary)]/70 hover:bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
-                        <Search className="w-3 h-3 text-[var(--text-tertiary)]" aria-hidden="true" />
+                        className="inline-flex items-center gap-1.5 px-3 h-7 rounded-full bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] transition-colors">
+                        <Search className="w-3 h-3 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                         {term}
                     </button>
                 ))}
@@ -129,27 +139,26 @@ function RecentSearches({ t, recent, onPick }: { t: TranslateFn; recent: string[
     );
 }
 
-/** Keyboard: arrows move, Enter opens, Escape closes. */
-function useOverlayKeys({ isOpen, rows, selectedIdx, setSelectedIdx, open, onClose }: {
-    isOpen: boolean; rows: SearchRow[]; selectedIdx: number; setSelectedIdx: React.Dispatch<React.SetStateAction<number>>;
-    open: (row: SearchRow) => void; onClose: () => void;
+/** Keyboard: arrows move (through the rows, then "Ask Bee"), Enter opens, Escape closes. */
+function useOverlayKeys({ isOpen, count, selectedIdx, setSelectedIdx, activate, onClose }: {
+    isOpen: boolean; count: number; selectedIdx: number; setSelectedIdx: React.Dispatch<React.SetStateAction<number>>;
+    activate: (idx: number) => void; onClose: () => void;
 }) {
     useEffect(() => {
         if (!isOpen) return undefined;
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
-            if (rows.length === 0) return;
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIdx(i => Math.min(rows.length - 1, i + 1)); }
+            if (count === 0) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIdx(i => Math.min(count - 1, i + 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(i => Math.max(0, i - 1)); }
-            else if (e.key === 'Enter') {
+            else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
                 e.preventDefault();
-                const row = rows[selectedIdx];
-                if (row) open(row);
+                activate(selectedIdx);
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [isOpen, rows, selectedIdx, setSelectedIdx, open, onClose]);
+    }, [isOpen, count, selectedIdx, setSelectedIdx, activate, onClose]);
 }
 
 /** Opening a row: the hub's own openers for chats and agents, a page for the rest. */
@@ -158,140 +167,217 @@ function useOpenTarget<A extends { id: string }>(props: SearchOverlayProps<A>) {
     return useCallback((target: SearchTarget | null) => {
         if (!target) return;
         onClose();
-        if (target.type === 'chat') onSelectResult(target.result);
-        else if (target.type === 'thread') onOpenThread?.(target.thread);
-        else if (target.type === 'page') onNavigate?.(target.page);
-        else {
-            const agent = agents?.find((a) => a.id === target.agentId);
-            if (agent && onSelectAgent) onSelectAgent(agent);
-        }
+        openSearchTarget(target, { onSelectResult, agents, onSelectAgent, onOpenThread, onNavigate });
     }, [onClose, onSelectResult, agents, onSelectAgent, onOpenThread, onNavigate]);
+}
+
+/** The project the overlay opened in, and whether the search is still narrowed to it. */
+function useWhere(isOpen: boolean) {
+    // Read when the overlay opens (and when it mounts open).
+    const [projectId, setProjectId] = useState<string | null>(() => (isOpen ? projectOfPath(window.location.pathname) : null));
+    const [where, setWhere] = useState<SearchWhere>(() => (isOpen && projectOfPath(window.location.pathname) ? 'project' : 'everywhere'));
+    useAdjustOnChange([isOpen], () => {
+        if (!isOpen) return;
+        const id = projectOfPath(window.location.pathname);
+        setProjectId(id);
+        setWhere(id ? 'project' : 'everywhere');
+    });
+    return { projectId, where, setWhere, project: projectId && where === 'project' ? projectId : null };
+}
+
+/** The overlay's own state: the words, the chosen row and scope, the recent searches. */
+function useOverlayState(isOpen: boolean) {
+    const [query, setQuery] = useState('');
+    const [selectedIdx, setSelectedIdx] = useState(0);
+    const [recent, setRecent] = useState(loadRecent);
+    const [scope, setScope] = useState<SearchScopeKey>('all');
+    useAdjustOnChange([isOpen], () => {
+        if (isOpen) setRecent(loadRecent());
+        else { setQuery(''); setSelectedIdx(0); setScope('all'); }
+    });
+    return { query, setQuery, selectedIdx, setSelectedIdx, recent, setRecent, scope, setScope, trimmed: query.trim() };
+}
+
+type OverlayState = ReturnType<typeof useOverlayState>;
+
+/** What a row, "Ask Bee", "See all results" and "Show all" do. */
+function useOverlayActions<A extends { id: string }>(props: SearchOverlayProps<A>, state: OverlayState, rows: SearchRow[], project: string | null) {
+    const { onClose, onNavigate, onAskBee } = props;
+    const { trimmed, scope, setRecent } = state;
+    const canAsk = !!onAskBee && trimmed.length >= MIN_QUERY_LENGTH;
+    const openTarget = useOpenTarget(props);
+    const remember = useCallback(() => { if (trimmed) setRecent(saveRecent(trimmed)); }, [trimmed, setRecent]);
+    const open = useCallback((row: SearchRow) => { remember(); openTarget(targetOf(row.kind, row.hit)); }, [remember, openTarget]);
+    const openList = useCallback((page: string) => { onClose(); onNavigate?.(page); }, [onClose, onNavigate]);
+    const askBee = useCallback(() => { if (!onAskBee) return; remember(); onClose(); onAskBee(trimmed); }, [onAskBee, remember, onClose, trimmed]);
+    const seeAll = useCallback(() => { remember(); onClose(); onNavigate?.(searchPageAddress(trimmed, project, scope)); }, [remember, onClose, onNavigate, trimmed, project, scope]);
+    const activate = useCallback((idx: number) => {
+        if (idx < rows.length) open(rows[idx]);
+        else if (canAsk) askBee();
+    }, [rows, open, canAsk, askBee]);
+    return { canAsk, open, openList, askBee, seeAll, activate };
 }
 
 function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
     const { isOpen, onClose, onNavigate } = props;
     const { t } = useTranslation();
-    const [query, setQuery] = useState('');
-    const [selectedIdx, setSelectedIdx] = useState(0);
-    const [recent, setRecent] = useState(loadRecent);
-    const [only, setOnly] = useState('all');
+    const state = useOverlayState(isOpen);
+    const { trimmed, scope, selectedIdx, setSelectedIdx } = state;
     const inputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
-    const trimmed = query.trim();
-    const search = useSearch(isOpen, trimmed);
-
-    useAdjustOnChange([isOpen], () => {
-        if (isOpen) setRecent(loadRecent());
-        else { setQuery(''); setSelectedIdx(0); setOnly('all'); }
-    });
+    const place = useWhere(isOpen);
+    const search = useSearch(isOpen, trimmed, { project: place.project });
     useEffect(() => {
         if (!isOpen) return undefined;
         const id = setTimeout(() => inputRef.current?.focus(), 30);
         return () => clearTimeout(id);
     }, [isOpen]);
 
-    const allGroups = useMemo(() => buildGroups(search.answer, search.olderHits), [search.answer, search.olderHits]);
-    // A filter on a group the new answer does not have falls back to All.
-    const filter = only === 'all' || allGroups.some((g) => g.def.key === only) ? only : 'all';
-    const groups = useMemo(() => buildGroups(search.answer, search.olderHits, filter), [search.answer, search.olderHits, filter]);
+    const groups = useMemo(() => buildGroups(search.answer, search.olderHits, scope), [search.answer, search.olderHits, scope]);
     const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
-
-    const openTarget = useOpenTarget(props);
-    const open = useCallback((row: SearchRow) => {
-        if (trimmed) setRecent(saveRecent(trimmed));
-        openTarget(targetOf(row.kind, row.hit));
-    }, [trimmed, openTarget]);
-    const openList = useCallback((page: string) => { onClose(); onNavigate?.(page); }, [onClose, onNavigate]);
-
-    useOverlayKeys({ isOpen, rows, selectedIdx, setSelectedIdx, open, onClose });
+    const actions = useOverlayActions(props, state, rows, place.project);
+    useOverlayKeys({ isOpen, count: rows.length + (actions.canAsk ? 1 : 0), selectedIdx, setSelectedIdx, activate: actions.activate, onClose });
     useEffect(() => {
         listRef.current?.querySelector(`[data-idx="${selectedIdx}"]`)?.scrollIntoView?.({ block: 'nearest' });
     }, [selectedIdx]);
 
     if (!isOpen) return null;
-
-    const searched = !!search.answer && !search.answer.tooShort;
-    const showStart = !trimmed;
+    const searched = !!search.answer && !search.answer.tooShort && !search.failed;
+    const showActions = trimmed.length >= MIN_QUERY_LENGTH && (actions.canAsk || !!onNavigate);
     return (
         <div
-            className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[max(2rem,8vh)] pb-8 animate-fade-in [background:color-mix(in_srgb,var(--bg-primary,#0f172a)_55%,rgba(15,23,42,0.45))] [backdrop-filter:blur(8px)] [-webkit-backdrop-filter:blur(8px)]"
+            className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[max(1rem,8vh)] pb-8 animate-fade-in bg-[var(--ui-scrim)] [backdrop-filter:blur(4px)]"
             onClick={onClose}
             role="dialog"
             aria-label={t('search.title', 'Search')}
             aria-modal="true"
         >
-            <div className="w-[720px] max-w-[95vw] max-h-full flex flex-col rounded-2xl shadow-2xl overflow-hidden" data-surface="opaque" onClick={e => e.stopPropagation()} data-testid="search-overlay">
-                <div className="flex-shrink-0 flex items-center gap-3 px-5 h-16 border-b border-[var(--border-subtle)]">
-                    <Search className="w-[18px] h-[18px] text-[var(--text-tertiary)] flex-shrink-0" aria-hidden="true" />
-                    <input
-                        ref={inputRef}
-                        type="text"
-                        value={query}
-                        onChange={(e) => { setQuery(e.target.value); setSelectedIdx(0); }}
-                        placeholder={t('search.placeholder', 'Search chats, documents, projects…')}
-                        className="flex-1 bg-transparent border-none text-[16px] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:ring-0 focus:outline-none"
-                        data-testid="search-input"
-                        aria-label={t('search.title', 'Search')}
-                        aria-controls="search-results"
-                        aria-activedescendant={rows[selectedIdx] ? `search-result-${selectedIdx}` : undefined}
-                    />
-                    <button type="button" onClick={onClose} data-testid="search-close"
-                        className="p-1.5 rounded-md hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors"
-                        aria-label={t('search.close', 'Close search')}>
-                        <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                </div>
-
-                {!search.failed && <SearchOverlaySection groups={allGroups} value={filter} onChange={(v) => { setOnly(v); setSelectedIdx(0); }} />}
+            <div className="w-[720px] max-w-full max-h-full flex flex-col rounded-[var(--ui-radius-xl)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] overflow-hidden" data-surface="opaque" onClick={e => e.stopPropagation()} data-testid="search-overlay">
+                <OverlayInput t={t} state={state} inputRef={inputRef} rows={rows} onClose={onClose} />
+                <OverlayFilters t={t} state={state} place={place} search={search} />
                 {!search.failed && <ChatWindowNote t={t} scope={search.chatScope} loading={search.olderLoading} failed={search.olderFailed} onOlder={search.loadOlder} />}
-
                 <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar" id="search-results" role="listbox" aria-label={t('search.title', 'Search')}>
-                    {showStart ? (
-                        recent.length > 0
-                            ? <RecentSearches t={t} recent={recent} onPick={(term) => { setQuery(term); inputRef.current?.focus(); }} />
-                            : <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('search.start_hint', 'Chats, documents, projects, meeting notes, agents and tasks.')} />
-                    ) : (
-                        <>
-                            <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0} query={trimmed} />
-                            {!search.failed && rows.length > 0 && (
-                                <div className="p-2 space-y-0.5">
-                                    {groups.map((view) => (
-                                        <ResultGroup key={view.def.key} t={t} view={view} query={trimmed} selectedIdx={selectedIdx}
-                                            setSelectedIdx={setSelectedIdx} open={open} openList={onNavigate ? openList : undefined} />
-                                    ))}
-                                </div>
-                            )}
-                        </>
-                    )}
+                    <OverlayResults t={t} state={state} search={search} groups={groups} rows={rows} searched={searched}
+                        inputRef={inputRef} open={actions.open} openList={onNavigate ? actions.openList : undefined} />
                 </div>
-
-                {searched && !search.failed && <SearchFooter t={t} answer={search.answer} count={rows.length} />}
+                {showActions && (
+                    <SearchActions t={t} query={trimmed} askSelected={actions.canAsk && selectedIdx === rows.length} rowCount={rows.length}
+                        onAsk={actions.canAsk ? actions.askBee : undefined} onSeeAll={onNavigate && searched ? actions.seeAll : undefined} onHoverAsk={() => setSelectedIdx(rows.length)} />
+                )}
+                {searched && <SearchFooter t={t} answer={search.answer} />}
             </div>
         </div>
     );
 }
 
-/** How many results, and when not every project was read, how many were. */
-function SearchFooter({ t, answer, count }: { t: TranslateFn; answer: SearchAnswer | null; count: number }) {
-    const projects = answer?.scope?.projects;
+type SearchState = ReturnType<typeof useSearch>;
+
+function OverlayInput({ t, state, inputRef, rows, onClose }: {
+    t: TranslateFn; state: OverlayState; inputRef: React.RefObject<HTMLInputElement | null>; rows: SearchRow[]; onClose: () => void;
+}) {
     return (
-        <div className="flex-shrink-0 flex items-center justify-end gap-3 px-4 h-9 border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)]/30 text-[11px] text-[var(--text-tertiary)]">
-            {projects && projects.total > projects.scanned && (
-                <span data-testid="search-projects-window">{t('search.projects_window', 'Searched your {count} most recent projects.', { count: projects.scanned })}</span>
+        <div className="flex-shrink-0 flex items-center gap-3 px-4 h-14 border-b border-[var(--ui-border)]">
+            <Search className="w-[18px] h-[18px] text-[var(--ui-text-subtle)] flex-shrink-0" aria-hidden="true" />
+            <input
+                ref={inputRef}
+                type="text"
+                value={state.query}
+                onChange={(e) => { state.setQuery(e.target.value); state.setSelectedIdx(0); }}
+                placeholder={t('find.placeholder', 'Search chats, meetings, documents, projects and tasks')}
+                className="flex-1 min-w-0 bg-transparent border-none text-[length:var(--ui-text-lg)] text-[var(--ui-text)] placeholder-[var(--ui-text-subtle)] focus:ring-0 focus:outline-none"
+                data-testid="search-input"
+                aria-label={t('search.title', 'Search')}
+                aria-controls="search-results"
+                aria-activedescendant={rows[state.selectedIdx] ? `search-result-${state.selectedIdx}` : undefined}
+            />
+            <IconButton icon={X} label={t('search.close', 'Close search')} onClick={onClose} data-testid="search-close" />
+        </div>
+    );
+}
+
+/** In a project: where to search. With words: the six scopes and their counts. */
+function OverlayFilters({ t, state, place, search }: { t: TranslateFn; state: OverlayState; place: ReturnType<typeof useWhere>; search: SearchState }) {
+    const showScopes = !!state.trimmed && !search.failed;
+    if (!place.projectId && !showScopes) return null;
+    const projectName = search.answer?.scope?.project?.name ?? null;
+    return (
+        <div className="flex-shrink-0 flex flex-col gap-2 px-4 py-2.5 border-b border-[var(--ui-border)]" aria-label={t('find.filters_label', 'Where to look')} role="group">
+            {place.projectId && <WhereSwitch projectName={projectName} value={place.where} onChange={(w) => { place.setWhere(w); state.setSelectedIdx(0); }} />}
+            {showScopes && <ScopeChips counts={scopeCounts(search.answer, search.olderHits)} value={state.scope} onChange={(s) => { state.setScope(s); state.setSelectedIdx(0); }} />}
+        </div>
+    );
+}
+
+function OverlayResults({ t, state, search, groups, rows, searched, inputRef, open, openList }: {
+    t: TranslateFn; state: OverlayState; search: SearchState; groups: SearchGroupView[]; rows: SearchRow[]; searched: boolean;
+    inputRef: React.RefObject<HTMLInputElement | null>; open: (row: SearchRow) => void; openList?: (page: string) => void;
+}) {
+    if (!state.trimmed) {
+        return state.recent.length > 0
+            ? <RecentSearches t={t} recent={state.recent} onPick={(term) => { state.setQuery(term); inputRef.current?.focus(); }} />
+            : <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('find.start_hint', 'Chats, meetings, documents, projects, tasks, agents and assignments: titles and the words inside them.')} />;
+    }
+    return (
+        <>
+            <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0} query={state.trimmed} />
+            {!search.failed && rows.length > 0 && (
+                <div className="p-2 space-y-0.5">
+                    {groups.map((view) => (
+                        <ResultGroup key={view.def.key} t={t} view={view} query={state.trimmed} selectedIdx={state.selectedIdx}
+                            setSelectedIdx={state.setSelectedIdx} open={open} openList={openList} />
+                    ))}
+                </div>
             )}
-            <span>{count === 1 ? t('search.result_count', '{count} result', { count }) : t('search.result_count_plural', '{count} results', { count })}</span>
+        </>
+    );
+}
+
+/** "Ask Bee" (a chat that starts with the words) and "See all results" (the result page). */
+function SearchActions({ t, query, askSelected, rowCount, onAsk, onSeeAll, onHoverAsk }: {
+    t: TranslateFn; query: string; askSelected: boolean; rowCount: number;
+    onAsk?: () => void; onSeeAll?: () => void; onHoverAsk: () => void;
+}) {
+    return (
+        <div className="flex-shrink-0 border-t border-[var(--ui-border)] p-2">
+            {onAsk && (
+                <button type="button" onClick={onAsk} onMouseEnter={onHoverAsk} data-testid="search-ask-bee" data-idx={rowCount}
+                    id={`search-result-${rowCount}`} role="option" aria-selected={askSelected}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[var(--ui-radius-md)] text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] ${askSelected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]'}`}>
+                    <Sparkles className="w-4 h-4 flex-shrink-0 text-[var(--ui-accent)]" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{t('find.ask_bee', 'Ask Bee: "{q}"', { q: query })}</span>
+                    {askSelected && <kbd className="text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]">{t('find.enter_key', 'Enter')}</kbd>}
+                </button>
+            )}
+            {onSeeAll && (
+                <button type="button" onClick={onSeeAll} data-testid="search-see-all"
+                    className="w-full flex items-center gap-3 px-3 py-2 rounded-[var(--ui-radius-md)] text-left text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]">
+                    <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                    {t('find.see_all', 'See all results')}
+                </button>
+            )}
+        </div>
+    );
+}
+
+/** When not every project was read, how many were. */
+function SearchFooter({ t, answer }: { t: TranslateFn; answer: SearchAnswer | null }) {
+    const projects = answer?.scope?.projects;
+    if (!projects || projects.total <= projects.scanned) return null;
+    return (
+        <div className="flex-shrink-0 flex items-center justify-end gap-3 px-4 h-8 border-t border-[var(--ui-border)] text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]">
+            <span data-testid="search-projects-window">{t('search.projects_window', 'Searched your {count} most recent projects.', { count: projects.scanned })}</span>
         </div>
     );
 }
 
 const EmptyState = ({ title, hint, children }: EmptyStateProps) => (
     <div className="flex flex-col items-center justify-center text-center py-12 px-6" data-testid="search-empty">
-        <div className="w-10 h-10 rounded-full bg-[var(--bg-secondary)] flex items-center justify-center mb-3">
-            <Search className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
+        <div className="w-10 h-10 rounded-full bg-[var(--ui-bg-subtle)] flex items-center justify-center mb-3">
+            <Search className="w-4 h-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
         </div>
-        <div className="text-sm font-medium text-[var(--text-secondary)]">{title}</div>
-        {hint && <div className="text-xs text-[var(--text-tertiary)] mt-1">{hint}</div>}
-        {children && <div className="text-xs text-[var(--text-tertiary)] mt-1">{children}</div>}
+        <div className="text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text-muted)]">{title}</div>
+        {hint && <div className="text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)] mt-1">{hint}</div>}
+        {children && <div className="text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)] mt-1">{children}</div>}
     </div>
 );
 

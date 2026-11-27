@@ -1,4 +1,4 @@
-import { screen, cleanup, waitFor } from '@testing-library/react';
+import { screen, cleanup, waitFor, within } from '@testing-library/react';
 import { renderWithClient as render } from '../../test/render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -68,8 +68,8 @@ describe('SearchOverlay', () => {
         expect(screen.getByTestId('search-result-c1').textContent).toContain('the zebra crossed');
         expect(screen.getByTestId('search-result-d1').textContent).toContain('Found in the title');
         expect(screen.queryByText('Matched in conversation title')).toBeNull();
-        const groups = screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-        expect(groups).toEqual(['Chats', 'Documents', 'Projects', 'Agents']);
+        const groups = within(screen.getByRole('listbox')).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
+        expect(groups).toEqual(['Projects', 'Chats', 'Documents', 'Agents']);
     });
 
     it('opens each row where it lives', async () => {
@@ -97,7 +97,7 @@ describe('SearchOverlay', () => {
         await user.click(screen.getByTestId('search-result-t1'));
         expect(props.onNavigate).toHaveBeenCalledWith('projects/p1/tasks/t1');
         await user.click(screen.getByTestId('search-result-m1'));
-        expect(props.onNavigate).toHaveBeenCalledWith('studio/meeting-notes/m1');
+        expect(props.onNavigate).toHaveBeenCalledWith('meetings/m1');
         await user.click(screen.getByTestId('search-result-ag1'));
         expect(props.onSelectAgent).toHaveBeenCalledWith(AGENTS[0]);
         expect(props.onClose).toHaveBeenCalledTimes(6);
@@ -127,7 +127,7 @@ describe('SearchOverlay', () => {
         await type('zebra');
         await waitFor(() => expect(screen.getByTestId('search-empty')).toBeTruthy());
         expect(screen.getByTestId('search-empty').textContent).toContain('Nothing found for "zebra"');
-        expect(screen.getByTestId('search-empty-where').textContent).toBe('Searched: Chats, Documents, Projects.');
+        expect(screen.getByTestId('search-empty-where').textContent).toBe('Searched: Projects, Chats, Documents.');
     });
 
     it('under encryption says how many recent chats were read, and reads older ones on request', async () => {
@@ -145,13 +145,16 @@ describe('SearchOverlay', () => {
         expect(screen.queryByTestId('search-chat-window')).toBeNull();
     });
 
-    it('narrows to one group with the filter', async () => {
+    it('narrows to one scope with its chip', async () => {
         const user = userEvent.setup();
-        answer({ results: { documents: [{ id: 'doc1', name: 'Zebra report' }], projects: [{ id: 'p1', name: 'Zebra move' }] } });
+        answer({
+            results: { documents: [{ id: 'doc1', name: 'Zebra report' }], projects: [{ id: 'p1', name: 'Zebra move' }] },
+            scopes: { all: 2, chats: 0, meetings: 0, documents: 1, projects: 1, tasks: 0 },
+        });
         renderOverlay();
         await type('zebra');
-        await waitFor(() => expect(screen.getByTestId('search-filter-projects')).toBeTruthy());
-        await user.click(screen.getByTestId('search-filter-projects'));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Projects 1' })).toBeTruthy());
+        await user.click(screen.getByRole('button', { name: 'Projects 1' }));
         expect(screen.queryByTestId('search-result-doc1')).toBeNull();
         expect(screen.getByTestId('search-result-p1')).toBeTruthy();
     });

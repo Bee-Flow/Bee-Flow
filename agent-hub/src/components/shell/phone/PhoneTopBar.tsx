@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import PhoneMenuButton from './PhoneMenuButton';
+import PhoneSearchButton from '../../search/PhoneSearchButton';
 import { usePhoneMenu } from './phoneMenuContext';
 
 /**
@@ -15,6 +16,7 @@ export default function PhoneTopBar({ title, children }: { title: string; childr
             <header className="flex items-center gap-2 h-14 px-3 flex-shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)]" data-testid="phone-top-bar">
                 <PhoneMenuButton />
                 <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[var(--text-primary)]">{title}</h1>
+                <PhoneSearchButton />
             </header>
             <div className="flex-1 min-h-0 relative">{children}</div>
         </div>

@@ -103,6 +103,8 @@ export const PHONE_WEB_PAGES: readonly (readonly [page: string, address: string]
     ['cowork', '/app/work/'],
     ['cowork', '/app/studio/cowork'],
     ['cowork', '/app/studio/cowork/'],
+    // The search's result page (/app/search?q=…).
+    ['search', '/app/search'],
     // The one slice of Studio the web draws on a phone (guards.jsx).
     ['approvals', '/app/studio/approvals'],
     ['approvals', '/app/studio/approvals/'],

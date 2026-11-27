@@ -103,7 +103,7 @@ describe('DocumentsPage: states', () => {
         const next = deferred<unknown>();
         api.listDocumentsPage.mockReturnValueOnce(next.promise);
         const u = userEvent.setup();
-        await u.type(screen.getByRole('textbox', { name: 'Search documents' }), 'plan');
+        await u.type(screen.getByRole('textbox', { name: 'Filter documents' }), 'plan');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'plan', offset: 0 })));
         expect(screen.getByTestId('library-row-a')).toBeInTheDocument();
         expect(screen.getByTestId('library-list')).toHaveAttribute('aria-busy', 'true');

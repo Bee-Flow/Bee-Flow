@@ -45,7 +45,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
             <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />
             <input type="search" value={value} onChange={e => onChange(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Escape' && value) { e.preventDefault(); onChange(''); } }}
-                aria-label={t('project_tasks.search', 'Search tasks')} placeholder={t('project_tasks.search', 'Search tasks')}
+                aria-label={t('find.filter.tasks', 'Filter tasks')} placeholder={t('find.filter.placeholder', 'Filter')}
                 className="h-8 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] pl-8 pr-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)]" />
         </label>
     );

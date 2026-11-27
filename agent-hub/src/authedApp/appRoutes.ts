@@ -45,6 +45,8 @@ export const PAGE_ROUTES: Record<string, string> = {
     // The old page key, kept so an older call site still lands: it forwards.
     meetingNotes: '/app/meeting-notes',
     templates: '/app/templates',
+    // The search's result page ("See all results"): /app/search?q=…[&project=…][&scope=…].
+    search: '/app/search',
     // A notebook is a document type now: the library and every notebook live
     // in Studio → Documents, and /app/notebooks[/<id>] parses into it
     // (pageFromPath → studio, studioRoutes.parseStudioUrl → documents).
@@ -90,7 +92,7 @@ export const PAGE_ROUTES: Record<string, string> = {
 // top-level sidebar row therefore needs either a phone-shaped page and an
 // entry here, or the row hidden below 768px; without one of the two, tapping
 // it bounces to /app via MobileRouteGuard.
-export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings']);
+export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings', 'search']);
 export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(page);
 
 // ── The approvals slice of Studio (B2) ─────────────────────────────────
@@ -247,6 +249,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
     { pattern: '/app/reports', page: 'reports' },
     { pattern: '/app/templates', page: 'templates' },
+    { pattern: '/app/search', page: 'search' },
     { pattern: '/app/ui-gallery', page: 'uiGallery' },
     // The desktop client's hand-over addresses.
     { pattern: '/app/knowledge', page: 'studio', redirect: '/app/studio/knowledge' },

@@ -149,8 +149,8 @@ function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, counts }: 
                 <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t('project_home.list.search', 'Search projects')}
-                    aria-label={t('project_home.list.search', 'Search projects')}
+                    placeholder={t('find.filter.placeholder', 'Filter')}
+                    aria-label={t('find.filter.projects', 'Filter projects')}
                     className={`${INPUT_CLASS} pl-8 py-1.5 text-xs`}
                     data-testid="projects-search"
                 />

@@ -273,7 +273,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                 <div className="relative mb-3">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
                     <input
-                        type="text" placeholder={t('store.search_placeholder')} value={search}
+                        type="text" placeholder={t('find.filter.placeholder', 'Filter')} aria-label={t('find.filter.agents', 'Filter agents')} value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm focus:outline-none transition-all [background:var(--bg-secondary)] [border-color:var(--border-subtle)] [color:var(--text-primary)]!"
                         data-testid="marketplace-search"

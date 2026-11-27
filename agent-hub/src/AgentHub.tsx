@@ -28,6 +28,7 @@ import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
 import useConfirm from './components/shared/useConfirm';
 import SearchOverlay from './components/shell/SearchOverlay';
+import { openGlobalSearch } from './components/search/openSearch';
 import Sidebar from './components/shell/Sidebar';
 import { useTranslation } from './hooks/useTranslation';
 import { useViewport } from './hooks/useViewport';
@@ -53,6 +54,12 @@ declare global {
 // One stable empty list, so a hub without projects does not hand the sidebar
 // a new array on every render.
 const NO_PROJECTS: never[] = [];
+
+/**
+ * "Search this project" is the one search, which starts on the open project
+ * (components/search/ScopeChips.tsx projectOfPath) and widens in one click.
+ */
+const openProjectSearch = (open: boolean) => { if (open) openGlobalSearch(); };
 
 const AgentHub = ({
     onNavigate, user, onUpdateUser, onLogout, currentPage,
@@ -139,9 +146,6 @@ const AgentHub = ({
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-    // Whether the project search panel is open: the rail's search pill sets it,
-    // the workspace page renders the panel.
-    const [projectSearchOpen, setProjectSearchOpen] = useState(false);
     // Collapse the main sidebar to its icon-rail whenever Studio is open OR a
     // child explicitly asks for fullscreen (legacy path used by AgentStudio's
     // edit mode). Stash the prior expanded/collapsed state so we can restore
@@ -152,8 +156,6 @@ const AgentHub = ({
     // On a phone the sidebar is an overlay and the rail never replaces it, so
     // there is nothing to stash there.
     const collapseForRail = showStudio || studioFullscreen || (projectRailActive && !isMobile);
-    // A search panel left open (error page, browser Back) must not outlive its project.
-    useEffect(() => { setProjectSearchOpen(false); }, [activeProjectId]);
     const sidebarOpenBeforeStudioRef = useRef<boolean>(null);
     // An Effect Event: it snapshots `sidebarOpen` at the moment the flag flips,
     // and must not run again when the user toggles the sidebar inside Studio.
@@ -290,7 +292,6 @@ const AgentHub = ({
         // Ask first: a cancelled "unsaved settings" prompt must leave view and
         // URL where they are. The workspace clears its dirty flag when the
         // reader confirms, so the host's own check afterwards passes silently.
-        setProjectSearchOpen(false);
         setShowProjectsStore(true);
         setActiveProjectId(projectId ?? null);
         if (onProjectRouteChange) onProjectRouteChange(projectId, tab, sub);
@@ -569,7 +570,7 @@ const AgentHub = ({
                     onSelectTab: (tab: string|null|undefined) => goToProject(activeProjectId, tab),
                     onBack: () => goToProject(null),
                     onOpenProject: (id: string|null) => goToProject(id),
-                    onOpenSearch: () => setProjectSearchOpen(true),
+                    onOpenSearch: openGlobalSearch,
                     notebooksEnabled,
                 } : null}
                 showSettings={showSettings}
@@ -617,7 +618,7 @@ const AgentHub = ({
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
                         queryClient, activeProject, setActiveProject, openProjectThread, startProjectChat, notebooksEnabled,
-                        projectSearchOpen, setProjectSearchOpen,
+                        projectSearchOpen: false, setProjectSearchOpen: openProjectSearch, handleSearchResultSelect,
                     }}
                     chat={{
                         selectedAgent, directChatMode, t, setActiveProject,
@@ -645,6 +646,7 @@ const AgentHub = ({
                 isOpen={showSearch} onClose={() => setShowSearch(false)}
                 onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate}
+                onAskBee={(query: string) => { handleDirectChat(); setChatInput(query); }}
             />
             {/* Memory Panel */}
             {

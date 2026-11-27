@@ -133,7 +133,7 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
             <SectionToolbar
                 kind="meeting"
                 title={t('project_content.meetings_title', 'Meetings')}
-                search={search} onSearch={setSearch} searchLabel={t('project_content.meetings_search', 'Search meetings')}
+                search={search} onSearch={setSearch} searchLabel={t('find.filter.meetings', 'Filter meetings')}
                 count={section.status === 'ok' ? items.length : null}
                 primary={primary} extras={extras}
             />
