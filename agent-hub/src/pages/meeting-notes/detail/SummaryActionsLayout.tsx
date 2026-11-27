@@ -9,6 +9,7 @@ import InsightsPanel from './InsightsPanel';
 import TranscriptView from './TranscriptView';
 import { TABS } from './MeetingHeader';
 import useMediaQuery from '../hooks/useMediaQuery';
+import useContainerWidth from '@/components/shared/useContainerWidth';
 import type { MeetingNote, MeetingActionItem } from './meetingDetailTypes';
 import type { DestinationRecord } from '../lib/actionDestinations';
 import type { RegenerateArg } from '@/api/transcriptionsApi.types';
@@ -59,6 +60,10 @@ interface SummaryActionsLayoutProps {
     onNavigate?: ((href: string) => void) | null;
 }
 
+// Below this pane width the summary and the actions stack: the actions track
+// is 380px, and the summary needs at least as much to stay readable.
+const STACK_BELOW_PX = 720;
+
 export default function SummaryActionsLayout({
     meeting,
     tab = TABS.SUMMARY,
@@ -90,6 +95,11 @@ export default function SummaryActionsLayout({
 }: SummaryActionsLayoutProps) {
     const { t } = useTranslation();
     const isMobile = useMediaQuery('(max-width: 767px)');
+    // The pane, not the viewport, decides: beside a library list (or inside a
+    // project) the detail pane is far narrower than the window, and the fixed
+    // actions track then squeezed the summary to one letter per line.
+    const [paneRef, paneWidth] = useContainerWidth<HTMLDivElement>();
+    const stacked = isMobile || (paneWidth !== null && paneWidth < STACK_BELOW_PX);
 
     if (tab === TABS.TRANSCRIPT) {
         const transcript = (
@@ -124,10 +134,10 @@ export default function SummaryActionsLayout({
         );
         // The panel is a RAIL beside the transcript, and under it on a phone —
         // the transcript is what the tab is for, so it keeps the width.
-        return isMobile ? (
-            <div className="flex flex-col gap-4">{transcript}{extracted}</div>
+        return stacked ? (
+            <div ref={paneRef} data-layout="stacked" className="flex flex-col gap-4">{transcript}{extracted}</div>
         ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
+            <div ref={paneRef} data-layout="split" className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
                 {transcript}
                 {extracted}
             </div>
@@ -188,7 +198,7 @@ export default function SummaryActionsLayout({
     );
 
     return (
-        <div className="flex flex-col gap-4">
+        <div ref={paneRef} data-layout={stacked ? 'stacked' : 'split'} className="flex flex-col gap-4">
             {/* The three headline numbers stay above the summary; "Show
                 details" opens the Insights tab in the head. */}
             <InsightsPanel
@@ -199,7 +209,7 @@ export default function SummaryActionsLayout({
                 mode="headline"
                 onShowDetails={onShowInsights}
             />
-            {isMobile ? (
+            {stacked ? (
                 <>
                     {summary}
                     {actions}
