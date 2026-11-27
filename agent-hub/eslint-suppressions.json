@@ -7616,9 +7616,6 @@
     }
   },
   "src/components/global/MeetingCommandPalette.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -10193,9 +10190,6 @@
   "src/pages/meeting-notes/detail/DestinationPicker.tsx": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/pages/meeting-notes/detail/InsightsPanel.tsx": {
@@ -10223,9 +10217,6 @@
     }
   },
   "src/pages/meeting-notes/detail/MeetingOutputsBar.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "jsx-a11y/no-interactive-element-to-noninteractive-role": {
       "count": 1
     }
