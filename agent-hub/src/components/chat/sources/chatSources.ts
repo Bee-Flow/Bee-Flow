@@ -24,6 +24,8 @@ export interface ChatSourceItem {
     status: SourceStatus;
     /** Pages read, when the server said so. */
     pages?: number;
+    /** What the chip says in place of the state, where the source is not a file ("Project"). */
+    word?: string;
     /** Our own file route: the original opens from the drawer. */
     url?: string;
     image?: boolean;

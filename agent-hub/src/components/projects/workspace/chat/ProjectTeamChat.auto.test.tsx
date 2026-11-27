@@ -4,7 +4,7 @@
 // because …" line under an automatic answer with a quiet "Not helpful", and
 // the "Paused" chip once feedback made the AI hold back.
 
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import ProjectTeamChat from './ProjectTeamChat';
@@ -53,19 +53,31 @@ function renderChat(role: 'owner' | 'editor' | 'viewer' = 'editor', onNavigate?:
     );
 }
 
-it('no longer offers Auto; a chat still on it can move away, and a mode the organisation does not allow cannot be picked', async () => {
-    renderChat();
-    await screen.findByText('Does anyone know the refund policy?');
-    expect(screen.queryByRole('radio', { name: 'Auto' })).toBeNull();
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'Always' })).toBeDisabled());
-    expect(screen.getByRole('radio', { name: 'On mention' })).toBeEnabled();
-});
+/** "Bee answers…" from the chat's menu. */
+async function openBeeAnswers(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Bee answers…' }));
+    return screen.findByRole('dialog', { name: 'When Bee answers in this chat' });
+}
 
-it('switching a chat on Auto to On mention patches the chat', async () => {
+it('says how Bee takes part in one place; a chat on "when it can help" can move away, and a way the organisation does not allow cannot be picked', async () => {
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Does anyone know the refund policy?');
-    await user.click(screen.getByRole('radio', { name: 'On mention' }));
+    const dialog = await openBeeAnswers(user);
+    expect(within(dialog).getByRole('radio', { name: 'Bee answers: when it can help' })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: 'Bee answers: when mentioned' })).toBeEnabled();
+    expect(within(dialog).getByRole('radio', { name: 'Bee answers: never' })).toBeEnabled();
+    const always = within(dialog).queryByRole('radio', { name: 'Bee answers: after every message' });
+    if (always) expect(always).toBeDisabled();
+});
+
+it('switching a chat from "when it can help" to "when mentioned" patches the chat', async () => {
+    const user = userEvent.setup();
+    renderChat();
+    await screen.findByText('Does anyone know the refund policy?');
+    const dialog = await openBeeAnswers(user);
+    await user.click(within(dialog).getByRole('radio', { name: 'Bee answers: when mentioned' }));
     await waitFor(() => expect(server.called('PATCH', CHAT)[0]?.body).toEqual({ aiMode: 'mention' }));
 });
 
@@ -126,19 +138,22 @@ it('feedback already given shows the thanks, not the button', async () => {
     expect(screen.queryByRole('button', { name: 'Not helpful' })).not.toBeInTheDocument();
 });
 
-it('a chat paused by feedback says so in the header', async () => {
+it('a chat paused by feedback says so under "Bee answers…"', async () => {
+    const user = userEvent.setup();
     const until = new Date(Date.now() + 6 * 3600_000).toISOString();
     server.on('GET', CHAT, { chat: teamChat({ aiMode: 'auto', autoPausedUntil: until }), role: 'editor' });
     renderChat();
-    const chip = await screen.findByTestId('team-chat-auto-paused');
-    expect(chip).toHaveTextContent('Paused');
-    expect(chip).toHaveTextContent(/stopped joining by itself here/);
+    await screen.findByText('Does anyone know the refund policy?');
+    const dialog = await openBeeAnswers(user);
+    expect(within(dialog).getByTestId('team-chat-auto-paused')).toHaveTextContent(/stopped joining by itself here/);
 });
 
-it('a pause that is over, or a chat not in Auto, shows no chip', async () => {
+it('a pause that is over says nothing', async () => {
+    const user = userEvent.setup();
     server.on('GET', CHAT, { chat: teamChat({ aiMode: 'auto', autoPausedUntil: new Date(Date.now() - 1000).toISOString() }), role: 'editor' });
     renderChat();
     await screen.findByText('Does anyone know the refund policy?');
+    await openBeeAnswers(user);
     expect(screen.queryByTestId('team-chat-auto-paused')).not.toBeInTheDocument();
 });
 

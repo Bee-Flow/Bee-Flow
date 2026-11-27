@@ -10,6 +10,27 @@ import type { UseCoworkComposerReturn } from '../../cowork/useCoworkComposer';
 import type { NoticeModel } from '../chatSignals/chatSignalsModel';
 import type { ChatSourceItem } from '../sources/chatSources';
 import type { ComposerAddRow } from './composerTools';
+import type { MentionCandidate } from '@/components/projects/workspace/chat/mentions';
+
+/**
+ * What a team chat adds to the standard composer, and what it leaves out. A
+ * team chat's message goes to the members first and to Bee only when asked,
+ * and it carries text only: the "+" menu keeps the page's own rows and "Fill
+ * in a template", the Tools menu the page's own rows, and files, web search,
+ * apps, memory and voice mode are not offered.
+ */
+export interface ComposerTeamChat {
+    /** Who and what `@` offers: colleagues, Bee, and items of the project. */
+    candidates: readonly MentionCandidate[];
+    /** A candidate was picked from the `@` menu. */
+    onPick?: (candidate: MentionCandidate) => void;
+    /** A press the page takes before the composer does (ArrowUp edits my last message, Escape leaves a reply). True: taken. */
+    onPress?: (event: React.KeyboardEvent<HTMLTextAreaElement>, input: string) => boolean;
+    /** Rows of the Tools menu that are this chat's own ("Bee answers…"). */
+    toolRows?: readonly ComposerAddRow[];
+    /** The name of the box for a screen reader ("Message the team"). */
+    label?: string;
+}
 
 /** What a page may do with its composer: a starter chip, "Add again" in the conversation. */
 export interface ComposerHandle {
@@ -82,4 +103,6 @@ export interface InputAreaProps {
     addRows?: readonly ComposerAddRow[];
     /** The page's handle on this composer (ComposerHandle). */
     handleRef?: React.Ref<ComposerHandle>;
+    /** This composer writes in a team chat (ComposerTeamChat). */
+    teamChat?: ComposerTeamChat | null;
 }

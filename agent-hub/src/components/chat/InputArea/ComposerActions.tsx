@@ -35,6 +35,8 @@ interface ComposerActionsProps {
     memoryMode: MemoryMode;
     onMemoryModeChange: (next: MemoryMode) => void;
     memoryLock?: MemoryLock;
+    /** False where the person's own memory plays no part (a team chat): the depth panel then has no memory switch. */
+    memoryInPanel?: boolean;
     dictation: ReturnType<typeof useDictation>;
     simpleMode?: boolean;
     compact: boolean;
@@ -55,6 +57,7 @@ const ComposerActions = ({
     memoryMode,
     onMemoryModeChange,
     memoryLock,
+    memoryInPanel = true,
     dictation,
     simpleMode,
     compact,
@@ -114,7 +117,7 @@ const ComposerActions = ({
                         value={selectedTier}
                         onChange={onTierChange}
                         variant="label"
-                        memory={{ mode: memoryMode, onChange: onMemoryModeChange, lock: memoryLock }}
+                        memory={memoryInPanel ? { mode: memoryMode, onChange: onMemoryModeChange, lock: memoryLock } : undefined}
                     />
                 </div>
             )}

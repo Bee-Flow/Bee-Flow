@@ -65,6 +65,16 @@ interface ComposerBoxProps {
     composerPlaceholder?: string;
     tools: React.ReactNode;
     actions: React.ReactNode;
+    /** Told the text and where the caret is after every change (the `@` menu follows the word being typed). */
+    onCaret?: (value: string, caret: number) => void;
+    /** More for the text box: what a menu hanging off it needs (onSelect, onBlur, the aria of a combobox). */
+    textareaProps?: React.TextareaHTMLAttributes<HTMLTextAreaElement>;
+    /** A menu that hangs above the text box (the `@` menu). */
+    overlay?: React.ReactNode;
+    /** The form's own name, where the box is not the chat with Bee ("Message the team"). */
+    label?: string;
+    /** The text box's own name there ("Message"). */
+    textareaLabel?: string;
 }
 
 const ComposerBox = ({
@@ -85,6 +95,11 @@ const ComposerBox = ({
     composerPlaceholder,
     tools,
     actions,
+    onCaret,
+    textareaProps,
+    overlay,
+    label,
+    textareaLabel,
 }: ComposerBoxProps) => {
     const { t } = useTranslation();
 
@@ -93,7 +108,7 @@ const ComposerBox = ({
             compact={compact}
             squareTop={!!(activeThreadParent || attachments.length > 0 || activeSkillIds.length > 0 || agentAttachedSkillIds.length > 0)}
             isDragOver={isDragOver}
-            label={t('chat.composer.form_label', 'Chat message input')}
+            label={label || t('chat.composer.form_label', 'Chat message input')}
             testId="chat-input-form" data-cowork-mode="chat" data-tour="chat-composer">
 
             {/* Hidden file input */}
@@ -108,6 +123,8 @@ const ComposerBox = ({
                 data-testid="file-upload"
             />
 
+            {overlay}
+
             {/* Textarea Row */}
             <div className={`${compact ? 'px-3' : isMobile ? 'px-2' : 'px-4'} ${compact ? 'pt-2 pb-0.5' : 'pt-3 pb-1'}`}>
                 <textarea
@@ -115,11 +132,12 @@ const ComposerBox = ({
                     id="chat-message-input"
                     name="message"
                     value={input}
-                    onChange={(e) => setInput(e.target.value)}
+                    {...textareaProps}
+                    onChange={(e) => { setInput(e.target.value); onCaret?.(e.target.value, e.target.selectionStart ?? e.target.value.length); }}
                     onKeyDown={handleKeyDown}
                     onPaste={handlePaste}
                     placeholder={composerPlaceholder}
-                    aria-label={t('chat.composer.textarea_label', 'Chat message')}
+                    aria-label={textareaLabel || t('chat.composer.textarea_label', 'Chat message')}
                     data-testid="chat-message-input"
                     rows={1}
                     className={`w-full max-h-[180px] bg-transparent border-none focus:ring-0 text-[var(--text-primary)] placeholder-[var(--text-muted)] resize-none outline-none ${compact ? 'py-1 text-[13.5px] leading-snug' : 'py-2 text-[15px] leading-relaxed'}`}

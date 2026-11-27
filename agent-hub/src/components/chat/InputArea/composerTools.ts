@@ -20,7 +20,7 @@
  * other closes it inside the same click.
  */
 import {
-    BookOpen, Brain, FilePen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
+    AtSign, BookOpen, Brain, FilePen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
 } from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
@@ -274,4 +274,26 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
 
 export function buildComposerTools(p: ComposerToolsProps): (ComposerTool | false)[] {
     return [...addRowsOf(p), ...createRowsOf(p), ...reachRowsOf(p), ...modeRowsOf(p)];
+}
+
+/**
+ * The menus of a team chat's composer. A message there carries text only and
+ * goes to the members first, so of the standard rows only "Fill in a template"
+ * stays; "From this project" starts a mention (the mentioned document, meeting
+ * or task becomes a source), and the page's own rows ("Bee answers…") make up
+ * the Tools menu.
+ */
+export function teamChatTools(rows: readonly (ComposerTool | false)[], { t, onMention, toolRows = [] }: {
+    t: TranslateFn; onMention: () => void; toolRows?: readonly ComposerAddRow[];
+}): ComposerTool[] {
+    return [
+        {
+            id: 'mention-item', group: 'add', kind: 'action', icon: AtSign,
+            label: t('project_work.chats.add_from_project', 'From this project'),
+            hint: t('project_work.chats.add_from_project_hint', 'Mention a document, a meeting or a task: Bee reads it for this message'),
+            onSelect: onMention,
+        },
+        ...rows.filter((row): row is ComposerTool => !!row && row.id === 'fill-template'),
+        ...toolRows.map((row): ComposerTool => ({ id: row.id, group: 'mode', kind: 'action', icon: row.icon, label: row.label, hint: row.hint, onSelect: row.onSelect })),
+    ];
 }

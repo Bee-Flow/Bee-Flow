@@ -1,35 +1,36 @@
-// One row of the Chats tab: a team chat (last message, unread count, AI
-// mode, "AI answering…") or an AI chat (who shared it, or that it is still
-// private, with Share / Stop sharing for the one who owns it).
+// One row of the Chats tab. Every row says which of the two kinds it is: a
+// "Team chat" (members read and write; Bee answers when asked) or "Private
+// with Bee" (only I see it; it uses what the project knows). A team chat shows
+// its last message and how many are unread; a chat of mine has a menu to make
+// it a team chat or private again.
 
-import { Bot, Loader2, Lock, Share2, Sparkles, Users } from 'lucide-react';
+import { Loader2, Lock, Users } from 'lucide-react';
 import { hasUnread } from '@/api/queries/projectChats';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import { GhostButton } from '../workspaceUi';
-import { aiModeBadge, effectiveMode } from './AiModeSelector';
+import { Menu } from '@/ui/Menu';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { noticeExcerpt } from './SystemNotice';
 import type { ChatListItem } from './useChatList';
 
 export interface ChatRowContext {
     nameOf: (userId: string | null | undefined) => string;
+    /** How many people are in the project: who a team chat is with. */
+    peopleCount: number;
     canShare: boolean;
     busyKey: string | null;
     onOpen: (item: ChatListItem) => void;
     onShare: (item: ChatListItem, share: boolean) => void;
 }
 
-const CHIP = 'inline-flex items-center gap-1 px-1.5 py-px rounded-full text-[10.5px] font-medium whitespace-normal text-right';
+/** A team chat of the project, or an AI chat that was made one: every member can read it. */
+export const isTeamItem = (item: ChatListItem): boolean => item.kind === 'team' || item.shared;
 
-function Tile({ item }: { item: ChatListItem }) {
-    const team = item.kind === 'team';
-    const Icon = team ? Users : (item.type === 'agent' ? Bot : Sparkles);
-    const tone = team ? 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]' : 'bg-[var(--item-active-bg)] text-[var(--accent-primary)]';
-    return (
-        <span className={`inline-grid place-items-center w-9 h-9 rounded-lg flex-shrink-0 ${tone}`} aria-hidden="true">
-            <Icon className="w-4 h-4" />
-        </span>
-    );
+/** "Team chat · 3 people" or "Private with Bee": the same two words the filter uses. */
+export function kindLine(item: ChatListItem, peopleCount: number, t: TranslateFn): string {
+    if (!isTeamItem(item)) return t('project_work.chats.kind_private', 'Private with Bee');
+    if (peopleCount < 2) return t('project_work.chats.kind_team', 'Team chat');
+    return t('project_work.chats.kind_team_people', 'Team chat · {count} people', { count: peopleCount });
 }
 
 function subline(item: ChatListItem, ctx: ChatRowContext, t: TranslateFn): string {
@@ -42,83 +43,66 @@ function subline(item: ChatListItem, ctx: ChatRowContext, t: TranslateFn): strin
             : (ctx.nameOf(last.authorUserId) || t('project_chat.someone', 'A member'));
         return `${who}: ${last.excerpt}`;
     }
-    const what = item.type === 'agent' ? t('project_chat.agent_chat', 'Agent chat') : t('project_chat.ai_chat', 'AI chat');
-    if (!item.shared) return `${what} · ${t('project_chat.private_hint', 'Private: only you can see it')}`;
-    if (item.mine) return `${what} · ${t('project_chat.shared_by_you', 'Shared with the project by you')}`;
-    const owner = ctx.nameOf(item.ownerId) || t('project_chat.someone', 'A member');
-    return `${what} · ${t('project_chat.shared_by', 'Shared by {name}', { name: owner })}`;
+    if (!item.shared) return t('project_work.chats.private_hint', 'Only you see this chat. It uses what the project knows.');
+    if (item.mine) return t('project_work.chats.made_team_by_you', 'You made this a team chat: every member can read it.');
+    return t('project_work.chats.made_team_by', '{name} made this a team chat.', { name: ctx.nameOf(item.ownerId) || t('project_chat.someone', 'A member') });
 }
 
-function Badges({ item, answering }: { item: ChatListItem; answering: boolean }) {
+function Unread({ item }: { item: ChatListItem }) {
     const { t } = useTranslation();
-    const unread = item.kind === 'team' && hasUnread(item.chat);
-    const count = item.kind === 'team' && typeof item.chat.unread === 'number' ? item.chat.unread : 0;
+    if (item.kind !== 'team' || !hasUnread(item.chat)) return null;
+    const count = typeof item.chat.unread === 'number' ? item.chat.unread : 0;
     return (
-        <>
-            {answering && (
-                <span className={`${CHIP} bg-[var(--item-active-bg)] text-[var(--accent-primary)]`} data-testid="chat-row-answering">
-                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />{t('project_chat.ai_answering', 'Bee is answering…')}
-                </span>
-            )}
-            {item.kind === 'team' && (
-                <span className={`${CHIP} border border-[var(--border-default)] text-[var(--text-tertiary)]`}>{aiModeBadge(effectiveMode(item.chat), t)}</span>
-            )}
-            {unread && (
-                <span className={`${CHIP} bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] tabular-nums`} data-testid="chat-row-unread"
-                    aria-label={t('project_chat.unread', 'Unread messages')}>
-                    {count > 0 ? count : '•'}
-                </span>
-            )}
-        </>
+        <span className={cx('inline-grid min-w-5 place-items-center rounded-full bg-[var(--ui-primary)] px-1.5 font-semibold tabular-nums text-[var(--ui-on-primary)]', TEXT_XS)}
+            data-testid="chat-row-unread" aria-label={t('project_chat.unread', 'Unread messages')}>
+            {count > 0 ? count : '•'}
+        </span>
     );
 }
 
-function ShareAction({ item, ctx }: { item: ChatListItem; ctx: ChatRowContext }) {
+/** A chat of mine: make it a team chat, or private again. */
+function RowMenu({ item, ctx }: { item: ChatListItem; ctx: ChatRowContext }) {
     const { t } = useTranslation();
     if (item.kind !== 'ai' || !item.mine) return null;
-    const busy = ctx.busyKey === item.key;
+    const { key: rowKey } = item;
+    const busy = ctx.busyKey === rowKey;
     if (item.shared) {
-        return (
-            <GhostButton onClick={() => ctx.onShare(item, false)} disabled={busy} data-testid={`chat-row-unshare-${item.id}`}>
-                <Lock className="w-3 h-3" aria-hidden="true" />{t('project_chat.unshare', 'Stop sharing')}
-            </GhostButton>
-        );
+        return <Menu items={[{ id: 'private', label: t('project_work.chats.make_private', 'Make private'), icon: Lock, disabled: busy, onSelect: () => ctx.onShare(item, false) }]} />;
     }
     if (!ctx.canShare) return null;
-    return (
-        <GhostButton onClick={() => ctx.onShare(item, true)} disabled={busy} data-testid={`chat-row-share-${item.id}`}>
-            <Share2 className="w-3 h-3" aria-hidden="true" />{t('project_chat.share', 'Share with members')}
-        </GhostButton>
-    );
+    return <Menu items={[{ id: 'team', label: t('project_work.chats.make_team', 'Make team chat'), icon: Users, disabled: busy, onSelect: () => ctx.onShare(item, true) }]} />;
 }
 
 export default function ChatListRow({ item, answering, ctx }: { item: ChatListItem; answering: boolean; ctx: ChatRowContext }) {
     const { t } = useTranslation();
     const ago = useRelativeTime();
+    const team = isTeamItem(item);
+    const Icon = team ? Users : Lock;
     const title = item.title || (item.kind === 'team' ? t('project_chat.untitled_team_chat', 'Team chat') : t('project_chat.untitled_chat', 'Untitled chat'));
-    const bold = item.kind === 'team' && hasUnread(item.chat);
-    const privateChat = item.kind === 'ai' && !item.shared;
+    const unread = item.kind === 'team' && hasUnread(item.chat);
     return (
-        <li className={`group/row flex items-center gap-1 pr-2 border-b last:border-b-0 border-[var(--border-subtle)] hover:bg-[var(--item-hover-bg)] transition-colors ${bold ? 'border-l-2 border-l-[var(--accent-primary)] bg-[var(--item-active-bg)]/30' : 'border-l-2 border-l-transparent'}`}>
+        <li className="flex items-center gap-1 border-b border-[var(--ui-border)] pr-1 last:border-b-0 hover:bg-[var(--ui-bg-subtle)]" data-kind={team ? 'team' : 'private'}>
             <button type="button" onClick={() => ctx.onOpen(item)} data-testid={`chat-row-${item.id}`}
-                className="flex items-center gap-3 flex-1 min-w-0 text-left px-3 py-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] rounded-lg">
-                <Tile item={item} />
-                <span className="flex-1 min-w-0">
-                    <span className="flex items-center gap-1.5 min-w-0">
-                        <span className={`truncate text-[13.5px] text-[var(--text-primary)] ${bold ? 'font-semibold' : 'font-medium'}`}>{title}</span>
-                        {privateChat && <Lock className="w-3 h-3 flex-shrink-0 text-[var(--text-tertiary)]" aria-label={t('project_chat.private', 'Private')} />}
+                className={cx('flex min-w-0 flex-1 items-start gap-3 rounded-[var(--ui-radius-md)] px-3 py-2.5 text-left', FOCUS_RING)}>
+                <Icon className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-baseline gap-3">
+                        <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text)]', TEXT_MD, unread ? 'font-semibold' : 'font-medium')}>{title}</span>
+                        <span className={cx('shrink-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="chat-row-kind">{kindLine(item, ctx.peopleCount, t)}</span>
+                        {item.at && <span className={cx('w-16 shrink-0 text-right text-[var(--ui-text-muted)]', TEXT_SM)}>{ago(item.at)}</span>}
                     </span>
-                    <span className="block mt-0.5 text-[12.5px] truncate text-[var(--text-tertiary)]">{subline(item, ctx, t)}</span>
-                </span>
-                <span className="flex flex-col items-end gap-1 flex-shrink-0 max-w-[40%]">
-                    {item.at && <span className="text-[11px] text-[var(--text-tertiary)] whitespace-nowrap">{ago(item.at)}</span>}
-                    <span className="flex flex-wrap justify-end gap-1"><Badges item={item} answering={answering} /></span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-3">
+                        <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{subline(item, ctx, t)}</span>
+                        {answering && (
+                            <span className={cx('inline-flex shrink-0 items-center gap-1 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="chat-row-answering">
+                                <Loader2 className="size-3 animate-spin" aria-hidden="true" />{t('project_chat.ai_answering', 'Bee is answering…')}
+                            </span>
+                        )}
+                        <Unread item={item} />
+                    </span>
                 </span>
             </button>
-            {/* Share / Stop sharing: always there for keyboard and touch, quiet until hover where a pointer can hover. */}
-            <span className="flex-shrink-0 transition-opacity [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-within:opacity-100">
-                <ShareAction item={item} ctx={ctx} />
-            </span>
+            <RowMenu item={item} ctx={ctx} />
         </li>
     );
 }

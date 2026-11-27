@@ -1,7 +1,7 @@
 // One message inside a team chat group: its text (plain with painted
-// @mentions for people, markdown for the AI), a reply preview, the edited and
-// deleted states, the hover actions, and — for a message not confirmed yet —
-// "sending" or "not sent" with retry and discard.
+// @mentions for people, markdown for Bee), a reply preview, the edited and
+// deleted states, the hover actions, under an answer the "Based on" line, and
+// for a message not confirmed yet "sending" or "not sent" with retry and discard.
 
 import { BookOpen, CheckSquare, Copy, CornerUpLeft, FileText, MessageSquareReply, Mic, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import React, { useState } from 'react';
@@ -11,10 +11,10 @@ import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { toast } from '@/components/shared/Toast';
 import { projectErrorText } from '../projectErrorText';
 import { ErrorText, GhostButton, PrimaryButton, SecondaryButton } from '../workspaceUi';
+import BasedOnLine from '@/components/chat/sources/BasedOnLine';
 import AnswerTrace from './AnswerTrace';
 import AutoAnswerNote from './AutoAnswerNote';
-import { washOf } from '../memberColors';
-import { AI_TONE, type AiTone } from '../projectVisuals';
+import type { AiTone } from '../projectVisuals';
 import { isImeEnter } from './ime';
 import { excerptOf, formatMessageTime, type ChatItem, type ThreadSummary } from './messageGroups';
 import { splitMentions } from './mentions';
@@ -280,26 +280,20 @@ function MessageBody({ message, ctx }: { message: TeamChatMessage; ctx: MessageC
 }
 
 /**
- * What a message sits in: what a person wrote is a bubble (theirs on the right, tinted with the project's colour;
- * a colleague's on the left, in that colleague's colour), the AI's answer has no bubble at all.
+ * What a message sits in: nothing. In a team chat every message is text on the page under its author's
+ * name, a colleague's, my own and Bee's alike, so nobody's words look like a different kind of thing.
  */
-function bubbleFor(message: TeamChatMessage, ctx: MessageContext): { className: string; style?: React.CSSProperties } {
-    if (message.authorKind !== 'user') {
-        // The AI's answer and a notice have no bubble: text on the page, as in the AI chat.
-        return { className: 'py-0.5' };
-    }
-    const mine = !!ctx.currentUserId && message.authorUserId === ctx.currentUserId;
-    // A person's colour is only a wash: the bubble stays quiet, and the text keeps the theme's ink.
-    const color = ctx.colorOf?.(message.authorUserId);
-    if (mine) {
-        return {
-            className: 'ml-auto w-fit max-w-[80%] rounded-2xl rounded-tr-md px-3.5 py-2',
-            style: { background: 'var(--user-bubble-bg)', color: 'var(--user-bubble-fg)' },
-        };
-    }
-    return color
-        ? { className: 'w-fit max-w-[80%] rounded-2xl rounded-tl-md px-3.5 py-2', style: { background: washOf(color, 8), boxShadow: `inset 0 0 0 1px ${washOf(color, 14)}` } }
-        : { className: 'w-fit max-w-[80%] rounded-2xl rounded-tl-md px-3.5 py-2 bg-[color-mix(in_srgb,var(--text-primary)_6%,var(--bg-card))]' };
+const MESSAGE_CLASS = 'py-0.5';
+
+/** "Based on: …": the project items Bee was given for this answer; a name opens the item. */
+function BasedOn({ message, ctx }: { message: TeamChatMessage; ctx: MessageContext }) {
+    const used = (message.aiMeta?.usedSources || []).map(ref => ({ ref, name: ctx.refTitle?.(ref) || '' })).filter(source => source.name);
+    if (!used.length) return null;
+    const open = ctx.onOpenRef;
+    return (
+        <BasedOnLine names={[...new Set(used.map(source => source.name))]}
+            onOpen={open ? (name) => { const hit = used.find(source => source.name === name); if (hit) open(hit.ref); } : null} />
+    );
 }
 
 function ConfirmedBubble({ message, ctx }: { message: TeamChatMessage; ctx: MessageContext }) {
@@ -312,12 +306,11 @@ function ConfirmedBubble({ message, ctx }: { message: TeamChatMessage; ctx: Mess
         setPrevEditNonce(editNonce);
         if (editNonce) setEditing(true);
     }
-    const shape = bubbleFor(message, ctx);
     const active = !!ctx.highlight && ctx.highlight.activeMessageId === message.id;
     return (
         // tabIndex -1: a tap focuses the message (never a tab stop), which shows its actions on a touch screen without hover.
-        <div tabIndex={-1} className={`relative group/msg outline-none ${shape.className} ${active ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}
-            style={shape.style} data-testid={`team-chat-message-${message.id}`} data-message-id={message.id}>
+        <div tabIndex={-1} className={`relative group/msg outline-none ${MESSAGE_CLASS} ${active ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}
+            data-testid={`team-chat-message-${message.id}`} data-message-id={message.id}>
             {message.replyTo && !ctx.quotesPrevious?.(message.id) && <ReplyPreview replyTo={message.replyTo} ctx={ctx} />}
             {editing
                 ? <EditBox initial={message.content} onCancel={() => setEditing(false)}
@@ -331,10 +324,7 @@ function ConfirmedBubble({ message, ctx }: { message: TeamChatMessage; ctx: Mess
                     <FillSlot documentId={id}><DocumentFillPanel documentId={id} meId={ctx.currentUserId} /></FillSlot>
                 </div>
             ))}
-            {!message.deleted && !editing && !!message.aiMeta?.usedSources?.length && <div className="text-xs text-[var(--text-secondary)]">
-                <span>{t('project_chat.context_used', 'Sources provided to AI')}</span>
-                <RefChips refs={message.aiMeta.usedSources.filter(ref => !!ctx.refTitle?.(ref))} ctx={ctx} />
-            </div>}
+            {!message.deleted && !editing && <BasedOn message={message} ctx={ctx} />}
             {!message.deleted && message.aiMeta && (
                 <AnswerTrace meta={message.aiMeta} projectId={ctx.traceScope?.projectId ?? null} chatId={ctx.traceScope?.chatId ?? null} messageId={message.id} />
             )}
@@ -354,13 +344,9 @@ function PendingBubble({ pending, ctx }: { pending: PendingTeamChatMessage; ctx:
     const { t } = useTranslation();
     const failed = pending.status === 'failed';
     return (
-        <div className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-tr-md px-3.5 py-2 opacity-80"
-            style={ctx.colorOf && pending.authorUserId
-                ? { background: washOf(ctx.colorOf(pending.authorUserId), 12), boxShadow: `inset 0 0 0 1px ${washOf(ctx.colorOf(pending.authorUserId), 22)}` }
-                : { background: (ctx.aiTone || AI_TONE).soft, boxShadow: `inset 0 0 0 1px ${(ctx.aiTone || AI_TONE).ring}` }}
-            data-testid={`team-chat-pending-${pending.clientMsgId}`}>
+        <div className={MESSAGE_CLASS} data-testid={`team-chat-pending-${pending.clientMsgId}`}>
             {pending.replyTo && <ReplyPreview replyTo={pending.replyTo} ctx={ctx} />}
-            <div className={failed ? '' : 'opacity-70'}><MentionText text={pending.content} tokens={ctx.mentionTokens} /></div>
+            <div className={failed ? '' : 'opacity-60'}><MentionText text={withoutTemplatePick(pending.content)} tokens={ctx.mentionTokens} /></div>
             <RefChips refs={pending.refs || []} ctx={ctx} />
             {failed ? (
                 <div className="mt-1 flex items-center gap-2 flex-wrap" role="alert">
