@@ -49,7 +49,7 @@ const ANSWERS: Record<string, unknown> = {
     // An Enterprise licence, so a page behind a tier shows itself rather than its upgrade notice.
     '/api/license/status': { tier: 'enterprise', source: 'license', features: [], limits: {} },
     // The capabilities the feature-gated pages of the inventory sit behind.
-    '/auth/my-entitlements': { tier: 'enterprise', mode: 'self-hosted', effective: { core: ['projects'] }, ceiling: { core: ['projects'] }, registry: [] },
+    '/auth/my-entitlements': { tier: 'enterprise', mode: 'self-hosted', effective: { core: ['projects', 'meeting_notes'] }, ceiling: { core: ['projects', 'meeting_notes'] }, registry: [] },
     '/api/projects': [PROJECT],
     '/api/projects/p1': PROJECT,
     '/api/projects/p1/pins': { items: [] },
@@ -153,7 +153,8 @@ export type Shows =
     | { nav: string }              // a navigation landmark, by its accessible name
     | { text: string };
 
-export const HOME: Shows = { heading: 'Welcome to Bee Flow' };
+// Home is the composer (direct chat): nobody lands on an empty "pick an agent" screen.
+export const HOME: Shows = { testId: 'chat-input-form' };
 
 export const WAIT = { timeout: 10_000 };
 /** For a check that is expected to fail: its page never arrives, so the full wait is only time. */

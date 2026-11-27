@@ -6,6 +6,7 @@ import HubMainContent from './AgentHub/HubMainContent';
 import { createHubNavigation } from './AgentHub/hubNavigation';
 import { createCloseAllOverlays } from './AgentHub/hubOverlays';
 import { themePreviewHints, updateAgentUrl, updateDirectChatUrl } from './AgentHub/hubUrl';
+import { useRememberedSidebar } from './AgentHub/sidebarMemory';
 import useAgentCatalog from './AgentHub/useAgentCatalog';
 import useAgentFavorites from './AgentHub/useAgentFavorites';
 import useAgentHubActions from './AgentHub/useAgentHubActions';
@@ -17,10 +18,12 @@ import useDirectChatEvents from './AgentHub/useDirectChatEvents';
 import useHubKnowledgeBases from './AgentHub/useHubKnowledgeBases';
 import useHubOverlays from './AgentHub/useHubOverlays';
 import useHubPrefs from './AgentHub/useHubPrefs';
+import { useRememberLastChat } from './AgentHub/useHubStartup';
 import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
 import { useProjectsQuery, type Project } from './api/queries/projects';
 import { usesProjectRail } from './authedApp/appRoutes';
+import { canOpenMeetings } from './authedApp/meetingsAccess';
 import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
 import useConfirm from './components/shared/useConfirm';
@@ -59,6 +62,7 @@ const AgentHub = ({
     showStudio = false, studioRoute = { section: 'agents', id: null }, onCloseStudio,
     initialCoworkId = null,
     initialDocumentId = null,
+    initialMeetingId = null,
     // Which published form /app/forms/:token is showing (page key 'formView').
     formViewToken = null,
     // Projects is URL-driven now. `initialProjectRoute` is null when we are not
@@ -119,13 +123,15 @@ const AgentHub = ({
     const canUseNotebooksPerm = !!(user?.permissions?.includes('all') || user?.permissions?.includes('use_notebooks'));
     const notebooksEnabled = !simpleMode && user?.featureFlags?.notebooks !== false && hasLicenseFeature('notebooks') && canUseNotebooksPerm;
     const projectsEnabled = user?.featureFlags?.projects !== false;
+    const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
     // Core State
     const [selectedAgent, setSelectedAgent] = useState<AgentLike | null>(null);
     const [currentConversation, setCurrentConversation] = useState<IdRef | null>(null);
     // Sidebar defaults to its full-width state only on true desktops (>=1280).
     // Default to expanded on anything wider than a tablet; only small screens
     // start in icon-rail mode. The user can still toggle it.
-    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && !themePreviewHints().collapseSidebar);
+    // A collapse the person chose is remembered per person (AgentHub/sidebarMemory).
+    const { sidebarOpen, setSidebarOpen, toggleSidebar } = useRememberedSidebar(user?.id, themePreviewHints().collapseSidebar);
     const [studioFullscreen, setStudioFullscreen] = useState(false);
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
@@ -200,7 +206,7 @@ const AgentHub = ({
         const onEnsureSidebar = () => { if (!isMobile) setSidebarOpen(true); };
         window.addEventListener('beeflow:tour-ensure-sidebar-open', onEnsureSidebar);
         return () => window.removeEventListener('beeflow:tour-ensure-sidebar-open', onEnsureSidebar);
-    }, [isMobile]);
+    }, [isMobile, setSidebarOpen]);
 
     // When Simple Mode is turned ON, force-close any open side panels — the
     // panel buttons disappear in the same frame so we'd otherwise leave the
@@ -291,7 +297,7 @@ const AgentHub = ({
         else { setShowProjectsStore(false); setActiveProjectId(null); }
     }, [onCloseProjects]);
 
-    // Chat History Mode — "per-agent" (default) or "all-chats" (unified timeline).
+    // Chat History Mode — "all-chats" (default: one timeline) or "per-agent" (chosen in Settings).
     // Initial value is null because scopedStorage isn't populated until App.jsx's
     // setCurrentUser fires. The useEffect below hydrates on first render.
     const { chatHistoryMode, setChatHistoryMode, activeSkillIds, handleToggleSkill } = useHubPrefs(user?.id);
@@ -357,6 +363,7 @@ const AgentHub = ({
     });
 
 
+    useRememberLastChat(selectedAgent?.id ?? null, directChatMode); // for the next device (server)
     // "All Chats" aggregation + window-event listeners (chat-history-mode
     // switch, NotificationCenter's "Open in Direct Chat"). Same hook order as
     // the inline effects it replaces.
@@ -515,42 +522,14 @@ const AgentHub = ({
     // The notebook / gamma-preview / webpage panels are mutually exclusive and
     // render identically in both modes apart from which conversation id the
     // notebook binds to (and the onAskAI debug log's mode tag).
-    const renderSidePanels = (mode: 'agent' | 'direct') => (
-        <ChatSidePanels
-            mode={mode}
-            isMobile={isMobile}
-            notebooksEnabled={notebooksEnabled}
-            notebookWrapperClass={notebookWrapperClass}
-            showNotebook={showNotebook}
-            setShowNotebook={setShowNotebook}
-            showGammaPreview={showGammaPreview}
-            setShowGammaPreview={setShowGammaPreview}
-            notebookContent={notebookContent}
-            setNotebookContent={setNotebookContent}
-            setNotebookSelection={setNotebookSelection}
-            saveNotebook={saveNotebook}
-            handleOpenInNotebook={handleOpenInNotebook}
-            isLoading={isLoading}
-            selectedAgent={selectedAgent}
-            sendMessage={sendMessage}
-            user={user}
-            currentConversation={currentConversation}
-            currentDirectConversation={currentDirectConversation}
-            notebookLinkedId={notebookLinkedId}
-            setNotebookLinkedId={setNotebookLinkedId}
-            gammaPreview={gammaPreview}
-            setGammaPreview={setGammaPreview}
-            sidePanelWebpageId={sidePanelWebpageId}
-            closeWebpagePanel={closeWebpagePanel}
-            setSidePanelWebpage={setSidePanelWebpage}
-            setSidePanelWebpageFiles={setSidePanelWebpageFiles}
-            setAttachedWebpageSelection={setAttachedWebpageSelection}
-            sidePanelReloadKey={sidePanelReloadKey}
-            onNavigate={onNavigate}
-            sidePanelDocumentId={sidePanelDocumentId}
-            closeDocumentPanel={closeDocumentPanel}
-        />
-    );
+    const sidePanelProps = {
+        isMobile, notebooksEnabled, notebookWrapperClass, showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
+        notebookContent, setNotebookContent, setNotebookSelection, saveNotebook, handleOpenInNotebook, isLoading, selectedAgent,
+        sendMessage, user, currentConversation, currentDirectConversation, notebookLinkedId, setNotebookLinkedId, gammaPreview,
+        setGammaPreview, sidePanelWebpageId, closeWebpagePanel, setSidePanelWebpage, setSidePanelWebpageFiles,
+        setAttachedWebpageSelection, sidePanelReloadKey, onNavigate, sidePanelDocumentId, closeDocumentPanel,
+    };
+    const renderSidePanels = (mode: 'agent' | 'direct') => <ChatSidePanels mode={mode} {...sidePanelProps} />;
     return (
         <Suspense fallback={<LazyFallback />}>
         <ProjectLiveProvider projectId={showProjectsStore && activeProjectId ? activeProjectId : null} currentUserId={user?.id ?? null}>
@@ -560,7 +539,7 @@ const AgentHub = ({
                 isOpen={sidebarOpen}
                 isMobile={isMobile}
                 onClose={() => setSidebarOpen(false)}
-                toggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+                toggleSidebar={toggleSidebar}
                 onNewChat={handleNewChat}
                 selectedAgent={selectedAgent}
                 onClearSelection={() => setSelectedAgent(null)}
@@ -627,7 +606,7 @@ const AgentHub = ({
                         user, t, isMobile, onNavigate, hasPermission,
                         onLogout, onUpdateUser, onCloseSettings, studioRoute, onCloseStudio, modelTiers, setStudioFullscreen,
                         initialDesignerAgentId, onCloseAgentDesigner, onCloseAgentWizard,
-                        initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
+                        initialCoworkId, initialDocumentId, initialMeetingId, meetingsAllowed, formViewToken, canUseWebpagesSide,
                         onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents, favorites, agentCategories,
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
@@ -650,6 +629,7 @@ const AgentHub = ({
                         currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,
                         attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
+                        onStartDirectChat: handleDirectChat,
                     }}
                 />
             </div>

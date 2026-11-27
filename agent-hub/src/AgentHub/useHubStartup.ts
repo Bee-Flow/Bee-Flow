@@ -7,6 +7,7 @@ import scopedStorage from '../utils/scopedStorage';
 import { AGENTS_OVERLAY_PATH, updateAgentUrl, updateDirectChatUrl, urlNamesAgent } from './hubUrl';
 import type { AgentLike, IdRef } from './useAgentHubData.types';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
+import { fetchLastUsedChat, saveLastUsedChat, type LastUsedChat } from '@/api/lastUsedChat';
 
 // The multi-step flows behind the hub's startup: which chat to open, and how a
 // short conversation id from the address becomes a full one. They read inside
@@ -36,19 +37,75 @@ export interface StoredStart {
     agentId: string | null;
     /** Open the direct chat. */
     direct: boolean;
+    /** False when this browser has nothing stored: the server's copy may know more. */
+    known: boolean;
 }
+
+/** The composer: what the hub opens on when nothing says otherwise. */
+const COMPOSER: StoredStart = { agentId: null, direct: true, known: true };
+const agentStart = (agentId: string | null): StoredStart => (agentId ? { agentId, direct: false, known: true } : COMPOSER);
 
 /**
  * The starting chat from the user's stored preferences. These keys are
  * user-specific, so they must not survive an account switch on a shared browser.
+ * Nothing stored means the composer (direct chat), never the empty "pick an
+ * agent" screen: everyone can chat without choosing an agent first.
  */
-function storedStart(): StoredStart {
+export function storedStart(): StoredStart {
     const mode = scopedStorage.getItem('defaultAgentMode') || 'last-used';
-    if (mode === 'direct-chat') return { agentId: null, direct: true };
-    if (mode === 'specific') return { agentId: scopedStorage.getItem('defaultAgentId') || null, direct: false };
-    if (mode !== 'last-used') return { agentId: null, direct: false };
-    if (scopedStorage.getItem('lastUsedMode') === 'direct-chat') return { agentId: null, direct: true };
-    return { agentId: scopedStorage.getItem('lastUsedAgentId') || null, direct: false };
+    if (mode === 'specific') return agentStart(scopedStorage.getItem('defaultAgentId'));
+    if (mode !== 'last-used') return COMPOSER;
+    const last = scopedStorage.getItem('lastUsedMode');
+    if (last === 'direct-chat') return COMPOSER;
+    const agentId = scopedStorage.getItem('lastUsedAgentId');
+    if (agentId) return agentStart(agentId);
+    return { ...COMPOSER, known: false };
+}
+
+/** The start the server's copy of the last chat asks for. */
+export function startFromLastUsed(chat: LastUsedChat | null): StoredStart {
+    return chat?.mode === 'agent' ? agentStart(chat.agentId) : COMPOSER;
+}
+
+/** Keep this browser's copy in step with the server's, so the next load reads it at once. */
+function seedLocalStart(chat: LastUsedChat): void {
+    scopedStorage.setItem('lastUsedMode', chat.mode);
+    if (chat.agentId) scopedStorage.setItem('lastUsedAgentId', chat.agentId);
+    scopedStorage.setItem('lastUsedChatSynced', JSON.stringify(chat));
+}
+
+/** This browser's start, or the server's when this browser had nothing stored. */
+async function settleStart(local: StoredStart, remote: Promise<LastUsedChat | null> | null): Promise<StoredStart> {
+    const lastUsed = remote ? await remote : null;
+    if (!lastUsed) return local;
+    seedLocalStart(lastUsed);
+    return startFromLastUsed(lastUsed);
+}
+
+/**
+ * Remember the chat on screen (the direct chat, or one agent) on the server,
+ * so a new browser or device opens there too. Once per change: what this
+ * browser last sent is kept beside it and not sent again.
+ */
+export function useRememberLastChat(selectedAgentId: string | null, directChatMode: boolean): void {
+    // The state the hub mounts with is not a choice (a phone starts in the
+    // direct chat before the startup has read anything): only what follows is
+    // remembered, so it never races the startup's own read of the server copy.
+    const mountedWith = useRef<string | null>(null);
+    const moved = useRef(false);
+    useEffect(() => {
+        const chat: LastUsedChat | null = selectedAgentId
+            ? { mode: 'agent', agentId: selectedAgentId }
+            : directChatMode ? { mode: 'direct-chat', agentId: null } : null;
+        const sent = JSON.stringify(chat);
+        mountedWith.current ??= sent;
+        if (!moved.current && sent === mountedWith.current) return;
+        moved.current = true;
+        if (!chat) return;
+        if (scopedStorage.getItem('lastUsedChatSynced') === sent) return;
+        scopedStorage.setItem('lastUsedChatSynced', sent);
+        saveLastUsedChat(chat);
+    }, [selectedAgentId, directChatMode]);
 }
 
 /** The setters the direct-conversation restore writes. */
@@ -155,15 +212,19 @@ export default function useHubStartup({
     });
 
     // Load the agents, then open the starting chat. The URL takes priority over
-    // the stored preferences.
+    // the stored preferences; a browser with nothing stored asks the server
+    // (in parallel with the agents) where this person left off.
     const runStartup = useEffectEvent(async () => {
+        const addressNamesChat = !!(initialAgentId || initialDirectConvId);
+        const local = addressNamesChat ? null : storedStart();
+        const remote = local && !local.known ? fetchLastUsedChat() : null;
         const data = await refreshAgents();
         if (!data) return;
         loadLabels(); // Always load labels on init
 
         let targetId = initialAgentId;
-        if (!targetId && !initialDirectConvId) {
-            const start = storedStart();
+        if (local) {
+            const start = await settleStart(local, remote);
             if (start.direct) openDirectChat();
             else targetId = start.agentId;
         }
@@ -181,6 +242,9 @@ export default function useHubStartup({
         }
         const targetAgent = targetId ? data.find(a => a.id === targetId || a.id.startsWith(targetId)) : undefined;
         if (targetAgent) setSelectedAgent(targetAgent);
+        // An agent that is gone (or no longer shared) is no reason for an
+        // empty screen: the composer instead.
+        else if (targetId && !initialDirectConvId) openDirectChat();
     });
     useEffect(() => { runStartup(); }, []);
 

@@ -7,6 +7,7 @@ import { isResult } from './notifications/NotificationRow';
 import type { NotificationRowActions } from './notifications/NotificationRow';
 import { resolveChatTarget, startReconnect, useNotifications } from './notifications/useNotifications';
 import type { AppNotification } from './notifications/useNotifications';
+import { useOptionalNavigation } from '../../authedApp/NavigationContext';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import { useViewport } from '../../hooks/useViewport';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
@@ -47,13 +48,16 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
         if (open) fetchNotifications();
     }, [open, fetchNotifications]);
 
-    useOutsideDismiss(panelRef, () => setOpen(false), { enabled: open, escape: false, defer: false });
+    useOutsideDismiss(panelRef, () => setOpen(false), { enabled: open, defer: false });
 
     const openInDirectChat = useCallback(async (title: string | undefined, content: string, notifId?: string) => {
         setResultModal(null);
         const n = notifId ? notifications.find(x => x.id === notifId) : null;
         await continueInChat(n, title, content);
     }, [notifications]);
+
+    const navigation = useOptionalNavigation();
+    const openSettings = navigation ? () => { setOpen(false); navigation.navigateToPage('settings/notifications'); } : null;
 
     const actions = rowActions({ markRead, setOpen, expandedId, setExpandedId, deleteNotification: inbox.deleteNotification, openInDirectChat });
     const isIcon = variant === 'icon';
@@ -76,6 +80,7 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
                     onMarkAllRead={inbox.markAllRead}
                     expandedId={expandedId}
                     actions={actions}
+                    onOpenSettings={openSettings}
                 />
             )}
 

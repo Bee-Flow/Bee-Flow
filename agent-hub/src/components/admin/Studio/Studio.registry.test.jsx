@@ -127,9 +127,9 @@ describe('Studio shell — registry-driven sections', () => {
 
     it('shows the no-access state when nothing in Studio is theirs', async () => {
         const onNavigate = vi.fn();
-        renderAnswered({ section: 'meetingNotes', onNavigate, ...memberWith([]) });
+        renderAnswered({ section: 'webpages', onNavigate, ...memberWith([]) });
         expect(await screen.findByTestId('studio-no-access')).toBeTruthy();
-        expect(screen.queryByTestId('app-meetingNotes')).toBeNull();
+        expect(screen.queryByTestId('app-webpages')).toBeNull();
         expect(onNavigate).not.toHaveBeenCalled();
     });
 

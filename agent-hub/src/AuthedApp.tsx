@@ -135,7 +135,7 @@ function App() {
     // address (./authedApp/useAppRoute). Back/Forward and every navigateToPage
     // call publish a new location; nothing about the page is held in state.
     const {
-        route, page, adminPath, orgSettingsPath, coworkId, documentId, designerAgentId, formViewToken, appRunId,
+        route, page, adminPath, orgSettingsPath, coworkId, documentId, meetingId, designerAgentId, formViewToken, appRunId,
         studioRoute, projectRoute,
     } = useAppRoute();
     const [user, setUser] = useState<AuthedUser | null>(null);
@@ -493,7 +493,7 @@ function App() {
             showAgentDesigner={page === 'agentDesigner'} onCloseAgentDesigner={closeTo('/app/agent-designer')} initialDesignerAgentId={designerAgentId}
             showAgentWizard={page === 'agentWizard'} onCloseAgentWizard={closeTo('/app/agent-wizard')}
             showStudio={page === 'studio'} studioRoute={studioRoute} onCloseStudio={closeTo('/app/studio')}
-            initialCoworkId={coworkId} initialDocumentId={documentId} formViewToken={formViewToken}
+            initialCoworkId={coworkId} initialDocumentId={documentId} initialMeetingId={meetingId} formViewToken={formViewToken}
             showProjects={page === 'projects'} initialProjectRoute={projectRoute} onProjectRouteChange={(projectId: string | null, tab?: string | null, sub?: string | null) => whenMayNavigate(() => {
                 // The workspace clears its dirty flag before its own confirmed moves,
                 // so this guard refuses only moves started outside the workspace

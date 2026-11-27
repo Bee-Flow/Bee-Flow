@@ -382,9 +382,11 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         // paid line (automation_sharing) and is refused per-request, not here —
         // gating the whole tab on it would hide a lapsed org's own tables from
         // them, and reading your own rows must never stop working.
+        // ...and only for someone who builds automations: a table is rows
+        // automations keep, so for anyone else the section is an empty room.
         gate: ({ hasLicenseFeature, canUse, hasPermission }) =>
-            hasLicenseFeature('automations') && canUse('automations') && hasPermission('use_datatables'),
-        permission: 'use_datatables',
+            hasLicenseFeature('automations') && canUse('automations') && hasPermission('use_datatables') && hasPermission('use_automations'),
+        permission: ['use_datatables', 'use_automations'],
         // Same lock as Automations: one entitlement, one hint. A failed
         // permission leg still hides (lockReason is null when entitled).
         gateCapability: 'automations',
@@ -734,6 +736,12 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         gate: ({ hasLicenseFeature, canUse, hasPermission }) =>
             hasLicenseFeature('meeting_notes') && canUse('meeting_notes') && hasPermission('use_meeting_notes'),
         permission: 'use_meeting_notes',
+        // Meetings is a place of its own in the hub (/app/meetings, its own
+        // sidebar row): Studio no longer lists it, and its Studio addresses
+        // forward there (authedApp/appRoutes). The descriptor stays as the one
+        // gate the row, the page and the palette read (authedApp/meetingsAccess).
+        hiddenFromNav: true,
+        topLevelEntrance: true,
         gateCapability: 'meeting_notes',
         lockOn: 'disable',
         // ONE item for record-or-upload: creation here is the capture flow

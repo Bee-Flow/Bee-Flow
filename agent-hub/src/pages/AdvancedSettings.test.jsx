@@ -91,6 +91,7 @@ vi.mock('./settings/IntegrationsSection', () => ({
     ),
 }));
 vi.mock('./settings/LearningCenterSection', () => ({ default: () => <div data-testid="section-learning" /> }));
+vi.mock('./settings/SelfHostedHelpSection', () => ({ default: () => <div data-testid="section-self-hosted-help" /> }));
 vi.mock('./settings/HelpSupportSection', () => ({
     default: (p) => (
         <div data-testid="section-help" data-learnlink={String(p.showLearningLink)}>
@@ -252,16 +253,18 @@ describe('AdvancedSettings — top-level nav rows', () => {
         ]);
         cleanup();
 
-        // Above whichever of the two is first on screen…
+        // A self-hosted install keeps Help (the Learning Center and its own
+        // IT contact)…
         const selfHosted = await mount({ user: { ...MEMBER, ...SELF_HOSTED } });
-        expect(topGroups(selfHosted.container).at(-1)).toEqual(['Learning Center']);
+        expect(topGroups(selfHosted.container).at(-1)).toEqual(['Learning Center', 'Help & Support']);
         cleanup();
 
-        // …and not at all when neither is.
+        // …and above Help alone when the Learning Center is not in the plan.
         capabilities = new Set(['projects']);
-        const neither = await mount({ user: { ...MEMBER, ...SELF_HOSTED } });
-        expect(topGroups(neither.container)).toEqual([
+        const helpOnly = await mount({ user: { ...MEMBER, ...SELF_HOSTED } });
+        expect(topGroups(helpOnly.container)).toEqual([
             ['Preferences', 'Appearance', 'Security', 'Memory', 'Notifications', 'Connections'],
+            ['Help & Support'],
         ]);
     });
 
@@ -272,23 +275,16 @@ describe('AdvancedSettings — top-level nav rows', () => {
         expect(topRows(container)).toContain('Connections');
     });
 
-    it('drops Notifications when Projects is not available, by plan or by operator switch', async () => {
-        // Every switch on that page is a project event.
+    it('keeps Notifications without Projects: Cowork, approvals and meetings ring the bell too', async () => {
         capabilities = new Set(['learning_center']);
         const { container } = await mount();
-        expect(topRows(container)).not.toContain('Notifications');
-        expect(topRows(container)).toContain('Memory');
-        cleanup();
-
-        capabilities = new Set(['learning_center', 'projects']);
-        const off = await mount({ user: { ...MEMBER, featureFlags: { projects: false } } });
-        expect(topRows(off.container)).not.toContain('Notifications');
+        expect(topRows(container)).toContain('Notifications');
     });
 
-    it('drops Help & Support on a self-hosted deployment', async () => {
+    it('keeps Help & Support on a self-hosted deployment', async () => {
         const { container } = await mount({ user: { ...MEMBER, ...SELF_HOSTED } });
         expect(topRows(container)).toEqual([
-            'Preferences', 'Appearance', 'Security', 'Memory', 'Notifications', 'Connections', 'Learning Center',
+            'Preferences', 'Appearance', 'Security', 'Memory', 'Notifications', 'Connections', 'Learning Center', 'Help & Support',
         ]);
     });
 
@@ -688,10 +684,11 @@ describe('AdvancedSettings — bounces', () => {
         expect(window.location.pathname).toBe('/app/settings/preferences');
     });
 
-    it('bounces help_support on self-hosted', async () => {
-        await mount({ user: { ...MEMBER, ...SELF_HOSTED }, path: '/app/settings/help_support' });
-        expect(panel()).toBe('section-preferences');
-        expect(window.location.pathname).toBe('/app/settings/preferences');
+    it('keeps Help on self-hosted: the Learning Center and the organisation\'s IT contact', async () => {
+        const { container } = await mount({ user: { ...MEMBER, ...SELF_HOSTED }, path: '/app/settings/help_support' });
+        expect(window.location.pathname).toBe('/app/settings/help_support');
+        expect(panel()).toBe('section-self-hosted-help');
+        expect(topRows(container).join(' ')).toMatch(/Help/);
     });
 
     it('bounces the per-org licence page on self-hosted to Preferences on a phone', async () => {
@@ -719,19 +716,11 @@ describe('AdvancedSettings — bounces', () => {
         expect(window.location.pathname).toBe('/app/settings/learning');
     });
 
-    it('bounces /notifications to Preferences without Projects, once the licence is known', async () => {
+    it('keeps /notifications without Projects: Cowork, approvals and meetings ring the bell too', async () => {
         capabilities = new Set(['learning_center']);
-        entitlementsLoading = true;
         await mount({ path: '/app/settings/notifications' });
-        // Still loading: the address stays, and no project switches render.
         expect(window.location.pathname).toBe('/app/settings/notifications');
-        expect(panel()).toBeNull();
-        cleanup();
-
-        entitlementsLoading = false;
-        await mount({ path: '/app/settings/notifications' });
-        expect(panel()).toBe('section-preferences');
-        expect(window.location.pathname).toBe('/app/settings/preferences');
+        expect(panel()).toBe('section-notifications');
     });
 
     it('fails OPEN when the entitlements could not be read: no bounce, and the rows stay', async () => {

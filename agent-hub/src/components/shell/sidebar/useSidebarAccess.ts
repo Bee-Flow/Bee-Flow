@@ -1,4 +1,5 @@
 import { useApprovalsNav } from './useApprovalsNav';
+import { canOpenMeetings } from '@/authedApp/meetingsAccess';
 import { useStudioSectionData } from './useStudioSectionData';
 import { isOrgAdminLike as isOrgAdminUser } from '@/utils/orgAdmin';
 import { STUDIO_APPS } from '../../admin/Studio/studioApps';
@@ -85,8 +86,11 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
         isOrgAdmin: isOrgAdminUser(user) && !!user?.organizationId,
     });
 
+    // Meetings: a row of its own for anyone the meeting gate lets in.
+    const canSeeMeetings = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
+
     return {
-        hasLicenseFeature, deploymentMode, hasPermission, canUseCapability,
+        hasLicenseFeature, deploymentMode, hasPermission, canUseCapability, canSeeMeetings,
         studioSections, canSeeStudio, data,
         canBrowseApprovals, pendingApprovalCount, hasApprovals,
     };

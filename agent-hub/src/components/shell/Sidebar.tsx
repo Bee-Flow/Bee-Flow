@@ -1,7 +1,7 @@
 import MyAgentsSection from './sidebar/MyAgentsSection';
 import ProjectsSection from './sidebar/ProjectsSection';
 import RecentChats from './sidebar/RecentChats';
-import { FavoriteAgentsRail, NewProjectRow, ScrolledAwayStrip, SidebarTopBar } from './sidebar/SidebarChrome';
+import { FavoriteAgentsRail, NewProjectRow, SidebarTopBar } from './sidebar/SidebarChrome';
 import { conversationActions, sidebarConversations } from './sidebar/sidebarConversations';
 import { withDefaults } from './sidebar/sidebarDefaults';
 import type { ProjectRailRoute, SidebarProps } from './Sidebar.types';
@@ -30,7 +30,7 @@ const Sidebar = (props: SidebarProps) => {
 };
 
 function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
-    const { t, setSecondaryRef } = s;
+    const { t } = s;
     const { isOpen } = p;
     const { coreNav, secondaryNav } = sidebarNav(p, s);
     const renderNavRow = rowRenderers(p, s);
@@ -49,31 +49,20 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
         >
             <SidebarTopBar t={t} isOpen={isOpen} brand={orgBrandOf(p.user, s.access.deploymentMode)} onDirectChat={p.onDirectChat} toggleSidebar={p.toggleSidebar} />
 
-            {/* ── Nav rows ── (pinned: New Chat + Search) */}
-            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" className={`px-2 pt-3 flex-shrink-0 flex flex-col gap-1 ${isOpen ? '' : 'items-center'}`}>
+            {/* ── Nav rows ── ALL pinned: nothing scrolls away into an
+                unlabeled strip. Collapsed, the same rows are icons. Only the
+                lists below (Projects, Favourite agents, Chats) scroll. */}
+            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" className={`px-2 pt-3 pb-1 flex-shrink-0 flex flex-col gap-1 ${isOpen ? '' : 'items-center'}`}>
                 {coreNav.map(renderNavRow)}
+                {secondaryNav.map(renderNavRow)}
             </nav>
 
             {!isOpen && favoriteAgents.length > 0 && (
                 <FavoriteAgentsRail agents={favoriteAgents} selectedAgentId={p.selectedAgent?.id} onSelectAgent={p.onSelectAgent} />
             )}
 
-            {isOpen && s.hiddenSecondaryKeys.size > 0 && (
-                <ScrolledAwayStrip items={secondaryNav.filter(item => s.hiddenSecondaryKeys.has(item.key))} />
-            )}
-
-            {/* ── Scrollable middle region (Secondary nav + Projects + My Agents + Chats) ── */}
-            <div ref={scrollRef} className="flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar">
-                {/* Secondary nav — inside the scroll region so it scrolls away like ChatGPT */}
-                {isOpen && secondaryNav.length > 0 && (
-                    <nav aria-label={t('sidebar.secondary_navigation', 'Secondary navigation')} className="px-2 pt-1 flex-shrink-0 flex flex-col gap-1">
-                        {secondaryNav.map(item => (
-                            <div key={item.key} ref={setSecondaryRef(item.key)} data-nav-key={item.key}>
-                                {renderNavRow(item)}
-                            </div>
-                        ))}
-                    </nav>
-                )}
+            {/* ── Scrollable lists (Projects + Favourite agents + Chats) ── */}
+            <div ref={scrollRef} data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar ${isOpen ? 'border-t border-[var(--border-subtle)]/50' : ''}`}>
                 <SidebarLists p={p} s={s} favoriteAgents={favoriteAgents} />
             </div>
 
@@ -113,7 +102,7 @@ function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
                 <NewProjectRow t={t} onCreateProject={p.onCreateProject} />
             )}
 
-            {/* ── My Agents ── (only when there are favorites, with a divider above) */}
+            {/* ── Favourite agents ── (only when there are favourites, with a divider above) */}
             {showMyAgents && (
                 <div className="mx-3 my-1.5 border-t border-[var(--border-subtle)]" />
             )}
@@ -136,6 +125,7 @@ function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
                 hasChatTarget={!!(p.selectedAgent || p.directChatMode)}
                 actions={conversationActions(p)}
                 agents={p.agents}
+                filterAgent={p.selectedAgent ?? null}
                 rowHandlers={{
                     conversationLabels: p.conversationLabels, projects: p.projects, activeProjectId: p.activeProject?.id,
                     onRenameConversation: p.onRenameConversation, onPinConversation: p.onPinConversation,

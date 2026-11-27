@@ -8,6 +8,16 @@
 // conversation id, the start-up putting the stored agent in the address, an
 // old-style address (/a/…, /d/…, /) written in its /app form, or the bare /app
 // the shell left behind when it closed a page (Settings, Studio) for the hub.
+import { pageFromPath } from '../authedApp/appRoutes';
+
+/**
+ * The pages that show above the chat (AgentHub/hubOverlays PAGES_ABOVE_OVERLAYS,
+ * plus one app). A chat that opens or clears behind one of them (a stored
+ * start agent, a failed send) must not replace that page's address with a
+ * chat one; leaving such a page navigates first, so the chat then owns it.
+ */
+const PAGES_OVER_CHAT = new Set(['cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView']);
+const onChatAddress = (): boolean => !PAGES_OVER_CHAT.has(pageFromPath(window.location.pathname));
 
 /** The hub with nothing chosen: the composer of a new direct chat. */
 export const HUB_HOME_PATH = '/app';
@@ -70,6 +80,7 @@ function isDirectChatPath(pathname: string): boolean {
 
 /** /app/a/:agent/:conversation for an agent chat; /app for no agent (unless a direct chat owns the URL). */
 export function updateAgentUrl(agentId: string | null, conversationId: string | null, options: HubUrlOptions = {}): void {
+    if (!onChatAddress()) return;
     if (!agentId) {
         // Don't reset URL if in direct chat mode (handled by updateDirectChatUrl)
         if (!isDirectChatPath(window.location.pathname)) writeHubPath(HUB_HOME_PATH, options);
@@ -80,6 +91,7 @@ export function updateAgentUrl(agentId: string | null, conversationId: string | 
 
 /** /app/d/:conversation for a direct chat; /app for none. */
 export function updateDirectChatUrl(convId: string | null, options: HubUrlOptions = {}): void {
+    if (!onChatAddress()) return;
     if (convId) writeHubPath(`/app/d/${short(convId)}`, options);
     else writeHubPath(HUB_HOME_PATH, options, DIRECT_HOME_STATE);
 }

@@ -240,14 +240,14 @@ describe('PreferencesSection — dropdown semantics', () => {
         const trigger = rowTrigger('Chat History');
         expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
-        expect(trigger).toHaveAccessibleName('Chat History: Per Agent');
+        expect(trigger).toHaveAccessibleName('Chat History: All Chats');
 
         await user.click(trigger);
         expect(trigger).toHaveAttribute('aria-expanded', 'true');
         const listbox = screen.getByRole('listbox', { name: 'Chat History' });
         expect(listbox).toBeInTheDocument();
-        expect(screen.getByRole('option', { name: 'Per Agent' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('option', { name: 'All Chats' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('option', { name: 'All Chats' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('option', { name: 'Per Agent' })).toHaveAttribute('aria-selected', 'false');
     });
 
     it('closes on Escape and returns focus to the trigger', async () => {
@@ -265,13 +265,14 @@ describe('PreferencesSection — dropdown semantics', () => {
 });
 
 describe('PreferencesSection — chat history row', () => {
-    it('defaults to "Per Agent" — the catalogue label, not the inline fallback', () => {
+    it('defaults to "All Chats" — the catalogue label, not the inline fallback', () => {
         mount();
         expect(screen.getByText('Chat History')).toBeInTheDocument();
         expect(screen.getByText('Choose how conversations appear in the sidebar')).toBeInTheDocument();
         // Source passes 'Per agent' / 'All chats' as fallbacks; the catalogue
-        // wins, so the screen reads "Per Agent".
-        expect(rowTrigger('Chat History').textContent).toContain('Per Agent');
+        // wins, so the screen reads "All Chats". Everyone without a stored
+        // choice sees every chat, newest first.
+        expect(rowTrigger('Chat History').textContent).toContain('All Chats');
     });
 
     it('persists a change to scoped storage and broadcasts it', async () => {
@@ -283,19 +284,19 @@ describe('PreferencesSection — chat history row', () => {
 
         mount();
         await user.click(rowTrigger('Chat History'));
-        await user.click(screen.getByText('All Chats'));
+        await user.click(screen.getByText('Per Agent'));
 
-        expect(scopedStorage.getItem('chatHistoryMode')).toBe('all-chats');
-        expect(events).toEqual(['all-chats']);
-        expect(rowTrigger('Chat History').textContent).toContain('All Chats');
+        expect(scopedStorage.getItem('chatHistoryMode')).toBe('per-agent');
+        expect(events).toEqual(['per-agent']);
+        expect(rowTrigger('Chat History').textContent).toContain('Per Agent');
         window.removeEventListener('chatHistoryModeChanged', listener);
     });
 
     it('reads the stored value on mount', () => {
         scopedStorage.setCurrentUser('u1');
-        scopedStorage.setItem('chatHistoryMode', 'all-chats');
+        scopedStorage.setItem('chatHistoryMode', 'per-agent');
         mount();
-        expect(rowTrigger('Chat History').textContent).toContain('All Chats');
+        expect(rowTrigger('Chat History').textContent).toContain('Per Agent');
     });
 
     it('silently drops the preference when no user is scoped (wart)', async () => {
@@ -304,8 +305,8 @@ describe('PreferencesSection — chat history row', () => {
         // new value, the broadcast fires, and nothing survives a reload.
         mount();
         await user.click(rowTrigger('Chat History'));
-        await user.click(screen.getByText('All Chats'));
-        expect(rowTrigger('Chat History').textContent).toContain('All Chats');
+        await user.click(screen.getByText('Per Agent'));
+        expect(rowTrigger('Chat History').textContent).toContain('Per Agent');
         expect(scopedStorage.getItem('chatHistoryMode')).toBeNull();
     });
 });
@@ -476,5 +477,17 @@ describe('PreferencesSection — AI in team chats', () => {
         unmount();
         withPlan(true, { ...USER, featureFlags: { projects: false } });
         expect(screen.getByTestId('ai-participation')).toHaveAttribute('data-enabled', 'false');
+    });
+});
+
+describe('PreferencesSection — builder-only options', () => {
+    it('shows the automation editor options to someone who builds automations', () => {
+        mount({ user: { ...USER, permissions: ['use_automations'] } });
+        expect(screen.getByTestId('editor-preferences')).toBeInTheDocument();
+    });
+
+    it('keeps them out of a member\'s Preferences', () => {
+        mount({ user: { ...USER, orgRole: 'member', permissions: ['use_notebooks'] } });
+        expect(screen.queryByTestId('editor-preferences')).toBeNull();
     });
 });

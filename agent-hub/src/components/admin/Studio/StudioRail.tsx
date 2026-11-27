@@ -1,4 +1,5 @@
 import { ArrowLeft, Lock, Search, ShieldCheck } from 'lucide-react';
+import { isMac, modKeyLabel } from '@/utils/platform';
 import type { LucideIcon } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
@@ -113,6 +114,8 @@ interface StudioRailProps {
     canBrowseApprovals?: boolean;
     pendingApprovalCount?: number;
     showStart?: boolean;
+    /** Beside the back button: the notification bell, so the rail never hides it. */
+    headerExtra?: React.ReactNode;
 }
 
 /** One rail row. Same behaviour contract as FlyoutRow, different active skin. */
@@ -169,6 +172,7 @@ export default function StudioRail({
     // The Start row: a builder's dashboard. Someone who has Studio for the
     // sections their role opens (not a builder) gets just those sections.
     showStart = true,
+    headerExtra,
 }: StudioRailProps) {
     const { t, locale } = useTranslation();
     const [searchOpen, setSearchOpen] = useState(false);
@@ -228,6 +232,7 @@ export default function StudioRail({
                 >
                     {t('studio.sidebar_link', 'Studio')}
                 </span>
+                {headerExtra}
                 <button
                     type="button"
                     onClick={() => onNavigate?.('agents')}
@@ -251,7 +256,7 @@ export default function StudioRail({
                     <span className="flex-1 min-w-0 truncate text-[12.5px] text-[var(--text-tertiary)]">
                         {t('studio.rail.search', 'Search…')}
                     </span>
-                    <kbd className="flex-shrink-0 text-[11px] text-[var(--text-tertiary)] font-sans">⌘K</kbd>
+                    <kbd className="flex-shrink-0 text-[11px] text-[var(--text-tertiary)] font-sans">{isMac() ? `${modKeyLabel()}K` : `${modKeyLabel()}+K`}</kbd>
                 </button>
             </div>
 

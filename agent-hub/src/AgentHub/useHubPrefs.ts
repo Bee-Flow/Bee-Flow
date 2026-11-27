@@ -7,7 +7,9 @@ import scopedStorage from '../utils/scopedStorage';
  * hydrate once the user id is known.
  */
 export default function useHubPrefs(userId: string | undefined) {
-    const [chatHistoryMode, setChatHistoryMode] = useState('per-agent');
+    // All chats, newest first, unless the person chose per agent: a list that
+    // empties when no agent is picked reads as "my chats are gone".
+    const [chatHistoryMode, setChatHistoryMode] = useState('all-chats');
     const [activeSkillIds, setActiveSkillIds] = useState<string[]>([]);
     // Hydrate from local storage once the user id is known (and again if it
     // changes), while rendering rather than in an effect: the stored values are

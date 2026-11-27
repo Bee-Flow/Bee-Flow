@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, Settings, Shield, User } from 'lucide-react';
+import { ChevronDown, LifeBuoy, LogOut, Settings, Shield, User } from 'lucide-react';
 import React from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
@@ -132,6 +132,20 @@ const SidebarFooter = ({
                                 {showSettings && <div className={ACCENT_BAR} />}
                                 <Settings className={`w-4 h-4 ${showSettings ? ICON_ACTIVE : ICON_IDLE}`} strokeWidth={1.75} />
                                 <span className={`text-[13px] ${showSettings ? TEXT_ACTIVE : TEXT_IDLE}`}>{t('sidebar.settings')}</span>
+                            </NavLink>
+
+                            {/* Help: the Learning Center and who to ask — the
+                                Bee Flow support inbox on cloud, the organisation's
+                                own contact on a self-hosted install. */}
+                            <NavLink
+                                href={`${PAGE_ROUTES.settings}/help_support`}
+                                onClick={() => setShowProfileMenu(false)}
+                                onNavigate={() => { setShowProfileMenu(false); onNavigate('settings/help_support'); }}
+                                className="w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left relative hover:bg-[var(--item-hover-bg)] [text-decoration:none]! [color:inherit]!"
+                                data-testid="profile-menu-help"
+                            >
+                                <LifeBuoy className={`w-4 h-4 ${ICON_IDLE}`} strokeWidth={1.75} />
+                                <span className={`text-[13px] ${TEXT_IDLE}`}>{t('shell_nav.help', 'Help')}</span>
                             </NavLink>
 
                         </div>

@@ -10,6 +10,7 @@ import ConsumerLicenseSection from '../ConsumerLicenseSection';
 import ConsumerPrivacySection from '../ConsumerPrivacySection';
 import ConsumerUsageSection from '../ConsumerUsageSection';
 import HelpSupportSection from '../HelpSupportSection';
+import SelfHostedHelpSection from '../SelfHostedHelpSection';
 import IntegrationsSection from '../IntegrationsSection';
 import LearningCenterSection from '../LearningCenterSection';
 import MemorySection from '../MemorySection';
@@ -108,12 +109,20 @@ export function renderSettingsContent(ctx: SettingsContentContext): React.ReactN
             case 'appearance': return <AppearanceSection />;
             case 'security': return <SecuritySection />;
             case 'memory': return <MemorySection memoryStats={memoryStats} statsStatus={memoryStatsStatus} onRetryStats={fetchMemoryStats} user={user} onUpdateUser={onUpdateUser} onOpenMemory={openMemoryPanel} onImported={fetchMemoryStats} />;
-            case 'notifications': return (projectsOn || entitlementsUnknown) ? <NotificationsSection /> : null;
+            case 'notifications': return <NotificationsSection showProjects={projectsOn || entitlementsUnknown} />;
             case 'integrations': return <IntegrationsSection statuses={statuses} onSaved={handleIntegrationSaved} user={user} />;
             case 'learning': return canUseLearning ? <LearningCenterSection user={user} /> : null;
             // The Learning Center link on that page only where its page opens:
             // not on a phone (desktop-only tab) and not without the plan.
-            case 'help_support': return isSelfHosted ? null : (
+            // Self-hosted: no Bee Flow support inbox; the Learning Center and
+            // the organisation's own help contact instead.
+            case 'help_support': return isSelfHosted ? (
+                <SelfHostedHelpSection
+                    showLearningLink={canUseLearning && !isMobile}
+                    onOpenLearning={() => setActiveTab('learning')}
+                    canEditContact={canSeeOrg}
+                />
+            ) : (
                 <HelpSupportSection
                     showLearningLink={canUseLearning && !isMobile}
                     onOpenLearning={() => setActiveTab('learning')}

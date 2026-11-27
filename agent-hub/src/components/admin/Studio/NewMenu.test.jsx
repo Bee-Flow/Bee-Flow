@@ -48,7 +48,8 @@ describe('buildNewMenuModel — derived from the registry', () => {
             // Forms became a Studio section in Track H2, so the special case
             // that used to append it here is gone and the registry answers.
             'divider', 'aiTasks', 'datatables', 'webpages', 'documents', 'apps', 'forms',
-            'divider', 'agents', 'skills', 'knowledge', 'meetingNotes',
+            // No meeting item: Meetings is a place of its own now (/app/meetings).
+            'divider', 'agents', 'skills', 'knowledge',
             'divider', 'playbooks', 'solutions',
         ]);
         // Every nav section that you can MAKE something in is an item — the
@@ -75,10 +76,8 @@ describe('buildNewMenuModel — derived from the registry', () => {
         expect(byId.agents.color).toBe('var(--type-ai)');
         expect(byId.skills.color).toBe('var(--kind-skill)');
         expect(byId.knowledge.color).toBe('var(--kind-kb)');
-        expect(byId.meetingNotes.color).toBe('var(--kind-meet)');
         // A solution is a container and deliberately neutral (artboard 1b).
         expect(byId.solutions.color).toBe('var(--text-secondary)');
-        expect(byId.meetingNotes.label).toBe('Record or upload a meeting');
     });
 
     it('locked kinds stay listed, locked, with the rail\'s hint; Forms locks with Automations', () => {
@@ -96,7 +95,7 @@ describe('buildNewMenuModel — derived from the registry', () => {
     it('drops the whole Build group — Forms with it — when no Build section is listed', () => {
         const noBuild = allOpen().filter((a) => a.category !== 'build');
         const shape = buildNewMenuModel(noBuild, t).map((e) => (e.type === 'item' ? e.id : e.type));
-        expect(shape).toEqual(['ai', 'divider', 'agents', 'skills', 'knowledge', 'meetingNotes', 'divider', 'playbooks', 'solutions']);
+        expect(shape).toEqual(['ai', 'divider', 'agents', 'skills', 'knowledge', 'divider', 'playbooks', 'solutions']);
     });
 
     it('a runtime module without a create entry is not in the menu', () => {

@@ -14,12 +14,21 @@ const { exec, pool } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
 const log = require('../telemetry/log');
 
-const EVENTS = Object.freeze(['chat_mention', 'comment_mention', 'added', 'role_changed', 'removed', 'left', 'owner_changed', 'task_assigned']);
+// The project events (bell and e-mail), then the ones outside projects that
+// only ring the bell: a Cowork task done or waiting for an answer, an approval
+// asking for a decision, a meeting note ready.
+const PROJECT_EVENTS = Object.freeze(['chat_mention', 'comment_mention', 'added', 'role_changed', 'removed', 'left', 'owner_changed', 'task_assigned']);
+const BELL_ONLY_EVENTS = Object.freeze(['cowork_done', 'cowork_needs_input', 'approval_requested', 'meeting_ready']);
+const EVENTS = Object.freeze([...PROJECT_EVENTS, ...BELL_ONLY_EVENTS]);
+/** The events that can also arrive by e-mail. */
+const EMAIL_EVENTS = PROJECT_EVENTS;
 const CHANNELS = Object.freeze(['bell', 'email']);
 const EMAIL_OFF = new Set(['role_changed', 'removed', 'left']);
+/** @type {Record<string, readonly string[]>} */
+const CHANNEL_EVENTS = Object.freeze({ bell: EVENTS, email: EMAIL_EVENTS });
 const DEFAULTS = Object.freeze({
     bell: Object.freeze(Object.fromEntries(EVENTS.map((e) => [e, true]))),
-    email: Object.freeze(Object.fromEntries(EVENTS.map((e) => [e, !EMAIL_OFF.has(e)]))),
+    email: Object.freeze(Object.fromEntries(EMAIL_EVENTS.map((e) => [e, !EMAIL_OFF.has(e)]))),
 });
 
 const DDL = `
@@ -62,7 +71,7 @@ function makeNotificationPrefsStore(db, { ready = async () => {} } = {}) {
         for (const [channel, events] of Object.entries(partial || {})) {
             if (!CHANNELS.includes(channel)) throw new TypeError(`unknown channel: ${channel}`);
             for (const [event, enabled] of Object.entries(events || {})) {
-                if (!EVENTS.includes(event)) throw new TypeError(`unknown event: ${event}`);
+                if (!CHANNEL_EVENTS[channel].includes(event)) throw new TypeError(`unknown event: ${channel}.${event}`);
                 if (typeof enabled !== 'boolean') throw new TypeError(`${channel}.${event} must be a boolean`);
                 entries.push([channel, event, enabled]);
             }
@@ -75,6 +84,19 @@ function makeNotificationPrefsStore(db, { ready = async () => {} } = {}) {
                 [userId, channel, event, enabled],
             );
         }
+    }
+
+    /**
+     * Does this person want the bell for `event`? Their own row, else the default (on).
+     * @param {string} userId @param {string} event
+     */
+    async function wantsBell(userId, event) {
+        if (!EVENTS.includes(event)) throw new TypeError(`unknown event: ${event}`);
+        await ready();
+        const { rows } = await db.query(
+            "SELECT enabled FROM user_notification_prefs WHERE user_id = $1 AND channel = 'bell' AND event = $2", [userId, event],
+        );
+        return rows.length ? rows[0].enabled === true : DEFAULTS.bell[event] !== false;
     }
 
     /** @param {string} userId @param {string} projectId */
@@ -119,14 +141,15 @@ function makeNotificationPrefsStore(db, { ready = async () => {} } = {}) {
         for (const id of ids) {
             if (muted.has(id)) continue;
             for (const ch of CHANNELS) {
-                const v = override.has(`${id}|${ch}`) ? override.get(`${id}|${ch}`) : DEFAULTS[ch][event];
+                if (!CHANNEL_EVENTS[ch].includes(event)) continue;
+                const v = override.has(`${id}|${ch}`) ? override.get(`${id}|${ch}`) : /** @type {Record<string, boolean>} */ (DEFAULTS[ch])[event];
                 if (v) out[ch].push(id);
             }
         }
         return out;
     }
 
-    return { getPrefs, setPrefs, isMuted, setMuted, filterRecipients };
+    return { getPrefs, setPrefs, wantsBell, isMuted, setMuted, filterRecipients };
 }
 
 const initDB = makeStoreInit('NotificationPrefsStore', async () => {
@@ -136,4 +159,4 @@ const initDB = makeStoreInit('NotificationPrefsStore', async () => {
 
 const defaultStore = makeNotificationPrefsStore({ query: (sql, params) => pool.query(sql, params) }, { ready: initDB });
 
-module.exports = { initDB, DDL, EVENTS, CHANNELS, DEFAULTS, makeNotificationPrefsStore, ...defaultStore };
+module.exports = { initDB, DDL, EVENTS, EMAIL_EVENTS, CHANNELS, DEFAULTS, makeNotificationPrefsStore, ...defaultStore };

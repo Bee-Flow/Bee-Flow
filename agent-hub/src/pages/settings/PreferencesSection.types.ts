@@ -8,6 +8,9 @@ export interface PreferencesUser {
     avatar?: string | null;
     avatarType?: string | null;
     featureFlags?: { projects?: boolean } | null;
+    /** Who builds automations sees the automation editor's options. */
+    permissions?: string[] | null;
+    isAdmin?: boolean;
 }
 
 export interface PreferencesAgent {

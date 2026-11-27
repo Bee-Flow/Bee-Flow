@@ -521,8 +521,8 @@ describe('`permission` — the gate\'s role leg, declared', () => {
         expect(studioPermissionHeld({ id: 'x', permission: 'use_x' }, () => { throw new Error('boom'); })).toBe(false);
     });
 
-    it('only Documents opts out of earning a Studio row (topLevelEntrance)', () => {
-        expect(STUDIO_APPS.filter((a) => a.topLevelEntrance).map((a) => a.id)).toEqual(['documents']);
+    it('only Documents and Meetings opt out of earning a Studio row (topLevelEntrance)', () => {
+        expect(STUDIO_APPS.filter((a) => a.topLevelEntrance).map((a) => a.id)).toEqual(['documents', 'meetingNotes']);
     });
 });
 
@@ -637,11 +637,13 @@ describe('create — the universal "New" menu contract', () => {
 });
 
 describe('hiddenFromNav', () => {
-    it('approvals is the only section kept out of the Studio panel', () => {
-        // It has its own top-level sidebar row. The descriptor stays so the
-        // route, the deep link and the shell rendering are unchanged — see
-        // Sidebar.studioNav.test.jsx for the nav side.
-        expect(STUDIO_APPS.filter((a) => a.hiddenFromNav).map((a) => a.id)).toEqual(['approvals']);
+    it('approvals and meetings are the sections kept out of the Studio panel', () => {
+        // Each has its own top-level sidebar row. Approvals' descriptor stays
+        // so the route, the deep link and the shell rendering are unchanged;
+        // Meetings' stays as the gate its row and page read (its Studio
+        // addresses forward to /app/meetings) — see Sidebar.studioNav.test.jsx
+        // for the nav side.
+        expect(STUDIO_APPS.filter((a) => a.hiddenFromNav).map((a) => a.id)).toEqual(['approvals', 'meetingNotes']);
     });
 });
 

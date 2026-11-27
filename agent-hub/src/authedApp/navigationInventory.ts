@@ -80,7 +80,6 @@ export const INVENTORY: Row[] = [
     { page: 'studio', flags: 'showStudio, studioRoute', url: '/app/studio/automations', shows: { current: 'rail-aiTasks' }, nav: 'studio/automations' },
     { page: 'studio', flags: 'showStudio, studioRoute (id, view)', url: '/app/studio/automations/t1?view=runs', shows: { current: 'rail-aiTasks' }, nav: 'studio/automations/t1?view=runs' },
     { page: 'studio', flags: 'showStudio, studioRoute (id)', url: '/app/studio/knowledge/kb1', shows: { testId: 'kb-detail-page' }, nav: 'studio/knowledge/kb1' },
-    { page: 'studio', flags: 'showStudio, studioRoute', url: '/app/studio/meeting-notes', shows: { current: 'rail-meetingNotes' }, nav: 'studio/meeting-notes' },
     { page: 'studio', flags: 'showStudio, studioRoute', url: '/app/studio/webpages', shows: { current: 'rail-webpages' }, nav: 'webpages' },
     { page: 'studio', flags: 'showStudio, studioRoute (id)', url: '/app/studio/webpages/w1', shows: { current: 'rail-webpages' }, nav: 'webpages/w1' },
     { page: 'studio', flags: 'showStudio, studioRoute (approval)', url: '/app/studio/approvals/apr1', shows: { text: 'All approvals' }, nav: 'studio/approvals/apr1' },
@@ -89,7 +88,6 @@ export const INVENTORY: Row[] = [
     { page: 'studio', flags: 'legacy automations page', url: '/app/ai-tasks', shows: { current: 'rail-aiTasks' } },
     { page: 'notebooks', flags: '→ studio/documents (replace)', url: '/app/notebooks', lands: '/app/studio/documents', shows: { current: 'rail-documents' }, nav: 'notebooks' },
     { page: 'studio', flags: 'showStudio, studioRoute (notebook)', url: '/app/notebooks/n1', shows: { testId: 'notebook-load-error' }, nav: 'notebooks/n1', navUrl: '/app/studio/documents/notebook/n1' },
-    { page: 'meetingNotes', flags: '→ studio/meeting-notes', url: '/app/meeting-notes', lands: '/app/studio/meeting-notes', shows: { current: 'rail-meetingNotes' } },
     { page: 'webpages', flags: '→ studio/webpages (replace)', url: '/app/webpages', lands: '/app/studio/webpages', shows: { current: 'rail-webpages' } },
     // ── Cowork ────────────────────────────────────────────────────────────
     { page: 'cowork', flags: 'initialCoworkId', url: '/app/cowork', shows: { testId: 'cowork-page' }, nav: 'cowork' },
@@ -99,6 +97,11 @@ export const INVENTORY: Row[] = [
     { page: 'cowork', flags: 'initialCoworkId (a page by name)', url: '/app/cowork/preferences', shows: { testId: 'cowork-settings-panel' }, nav: 'cowork/preferences' },
     { page: 'cowork', flags: 'initialCoworkId (legacy)', url: '/app/work', shows: { testId: 'cowork-page' } },
     { page: 'cowork', flags: 'initialCoworkId (legacy Studio tab)', url: '/app/studio/cowork/cw1', shows: { testId: 'cowork-page' } },
+    // ── Meetings (a place of its own; its Studio and older addresses forward) ──
+    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'meetings' },
+    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings/m1', shows: { current: 'nav-meetings' }, nav: 'meetings/m1' },
+    { page: 'meetings', flags: '→ meetings (replace)', url: '/app/studio/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'studio/meeting-notes', navUrl: '/app/meetings' },
+    { page: 'meetingNotes', flags: '→ meetings (replace)', url: '/app/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' } },
     // ── Documents, projects, published apps and forms ─────────────────────
     { page: 'documents', flags: 'initialDocumentId', url: '/app/documents', shows: { testId: 'documents-library' }, nav: 'documents' },
     { page: 'documents', flags: 'initialDocumentId', url: '/app/documents/d1', shows: { text: 'Document not found.' }, nav: 'documents/d1' },

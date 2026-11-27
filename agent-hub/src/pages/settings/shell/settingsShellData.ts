@@ -24,21 +24,17 @@ export const MOBILE_VISIBLE_TAB_SET: ReadonlySet<string> = new Set([...MOBILE_VI
 export interface NavVisibility {
     isSimpleMode: boolean;
     canUseLearning: boolean;
-    projectsOn: boolean;
-    entitlementsUnknown: boolean;
-    isSelfHosted: boolean;
     isMobile: boolean;
 }
 
 /** The top-level rows this person gets (Simple Mode keeps only the first). */
-export function getVisibleNavItems({ isSimpleMode, canUseLearning, projectsOn, entitlementsUnknown, isSelfHosted, isMobile }: NavVisibility): NavRow[] {
+export function getVisibleNavItems({ isSimpleMode, canUseLearning, isMobile }: NavVisibility): NavRow[] {
     return isSimpleMode ? [NAV_ITEMS[0]] : NAV_ITEMS.filter(item => {
         if (item.id === 'learning' && !canUseLearning) return false;
-        // Every switch on Notifications is a project event.
-        if (item.id === 'notifications' && !projectsOn && !entitlementsUnknown) return false;
-        // Help & Support is a Bee Flow Cloud surface (the support
-        // inbox talks to the Bee Flow team) — hidden on self-hosted.
-        if (item.id === 'help_support' && isSelfHosted) return false;
+        // Notifications is for everyone now: Cowork, approvals and meeting
+        // notes ring the bell too; the project events show where projects are on.
+        // Help is there on self-hosted installs as well: the Learning Center and
+        // the organisation's own IT contact instead of the Bee Flow support inbox.
         // Mobile hides Connections + Learning Center.
         if (isMobile && !MOBILE_VISIBLE_TAB_SET.has(item.id)) return false;
         return true;

@@ -31,6 +31,8 @@ export interface ProjectRailProps {
     notebooksEnabled: boolean;
     /** Studio's footer contract: the account row with Sidebar's menu state. */
     footer: React.ReactNode;
+    /** Beside the project switcher: the notification bell, so mentions stay in reach. */
+    headerExtra?: React.ReactNode;
 }
 
 /** Something in this section changed that the reader has not seen: a dot, never a number. */
@@ -126,7 +128,7 @@ function roleLabel(t: ReturnType<typeof useTranslation>['t'], role: ProjectRole)
 }
 
 export default function ProjectRail({
-    projectId, activeTab, onSelectTab, onBack, onOpenProject, onOpenSearch, projects, currentUserId, notebooksEnabled, footer,
+    projectId, activeTab, onSelectTab, onBack, onOpenProject, onOpenSearch, projects, currentUserId, notebooksEnabled, footer, headerExtra,
 }: ProjectRailProps) {
     const { t } = useTranslation();
     const { isDesktop } = useViewport();
@@ -158,7 +160,7 @@ export default function ProjectRail({
                 </button>
                 {data.project && (
                     <ProjectSwitcherMenu current={data.project} projects={projects} onOpenProject={onOpenProject} onBack={onBack} folded={folded} />
-                )}
+                )}{headerExtra}
             </div>
             {!bare && !folded && data.role && (
                 <p className="px-3 -mt-2 mb-1 text-xs text-[var(--text-tertiary)] m-0">{roleLabel(t, data.role)}</p>

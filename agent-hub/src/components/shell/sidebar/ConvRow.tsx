@@ -89,7 +89,7 @@ const ConvRow = ({
     const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
 
     // Close menu on outside click
-    useOutsideDismiss(menuRef, () => setShowMenu(false), { enabled: showMenu, escape: false, defer: false });
+    useOutsideDismiss(menuRef, () => setShowMenu(false), { enabled: showMenu, defer: false });
 
     // Focus input when rename starts
     useEffect(() => {

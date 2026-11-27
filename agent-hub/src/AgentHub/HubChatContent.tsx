@@ -172,23 +172,37 @@ function directChat(p: HubChatContentProps) {
     );
 }
 
-function welcome({ t, onCloseSettings, onCloseAgentDesigner, setShowMarketplace }: HubChatContentProps) {
+function welcome({ t, onCloseSettings, onCloseAgentDesigner, setShowMarketplace, onStartDirectChat }: HubChatContentProps) {
+    // The hub opens on the composer; this is what shows for the moment before
+    // it does (and wherever no chat is open). A chat is the first choice; an
+    // agent the second. No "create your own": not everyone may build agents.
     return (
-        /* No Agent Selected - Empty State */
-        <div className="flex-1 flex flex-col items-center justify-center p-8">
+        <div className="flex-1 flex flex-col items-center justify-center p-8" data-testid="hub-welcome">
             <img src={beeFlowIcon} alt={t('app.agent_hub_logo_alt', 'Bee Flow')} className="w-24 h-24 rounded-2xl object-contain mb-6 shadow-xl" />
             <h1 className="text-2xl font-bold text-[var(--text-primary)] mb-2">
                 {t('app.agent_hub_welcome_title', 'Welcome to Bee Flow')}
             </h1>
             <p className="text-[var(--text-secondary)] text-center max-w-md mb-8">
-                {t('app.agent_hub_welcome_body', 'Select an agent from the marketplace to start chatting, or create your own custom AI assistant.')}
+                {t('shell_nav.home_body', 'Ask anything in a new chat, or pick an agent for a specific job.')}
             </p>
-            <button
-                onClick={() => { if (onCloseSettings) onCloseSettings(); if (onCloseAgentDesigner) onCloseAgentDesigner(); setShowMarketplace(true); }}
-                className="flex items-center gap-2 px-6 py-3 bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white rounded-xl font-medium shadow-lg transition-all hover:scale-105"
-            >
-                {t('app.agent_hub_browse_agents', 'Browse Agents')}
-            </button>
+            <div className="flex flex-col items-center gap-3">
+                <button
+                    type="button"
+                    onClick={() => onStartDirectChat?.()}
+                    className="flex items-center gap-2 px-6 py-3 bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white rounded-xl font-medium shadow-lg transition-all hover:scale-105"
+                    data-testid="hub-welcome-new-chat"
+                >
+                    {t('shell_nav.home_start_chat', 'Start a new chat')}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => { if (onCloseSettings) onCloseSettings(); if (onCloseAgentDesigner) onCloseAgentDesigner(); setShowMarketplace(true); }}
+                    className="text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline-offset-4 hover:underline"
+                    data-testid="hub-welcome-pick-agent"
+                >
+                    {t('shell_nav.home_pick_agent', 'Or pick an agent')}
+                </button>
+            </div>
         </div>
     );
 }

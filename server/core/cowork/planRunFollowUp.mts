@@ -88,6 +88,8 @@ async function tellOwner(plan: PlanOfRun, end: End, deps: FollowUpDeps): Promise
             title: ok ? `${NOTIFICATION.prefix}${plan.title ?? ''}` : NOTIFICATION.failureTitle,
             message: ok ? end.result : `${plan.title ?? 'Your plan'}: ${end.error}`,
             link: ok ? NOTIFICATION.link : `/app/cowork/${plan.scheduleId}`,
+            // A success is "Cowork task done"; a failure always reaches the owner.
+            ...(ok ? { event: 'cowork_done' } : {}),
         });
     } catch (e) {
         log.warn(`[Cowork] could not tell the owner how plan run ${plan.runId} ended: ${(e as Error).message}`);

@@ -139,6 +139,8 @@ const PreferencesSection = ({
     }
 
     const isSimpleMode = !!localUser?.simpleMode;
+    const perms = localUser?.permissions || [];
+    const buildsAutomations = !!localUser?.isAdmin || perms.includes('all') || perms.includes('use_automations');
     // "AI in team chats" acts only in projects: shown where they can be used.
     const projectsOn = useProjectsAvailable(localUser);
     // Phone-sized screens force Simple Mode on (see AgentHub's `simpleMode`
@@ -150,7 +152,7 @@ const PreferencesSection = ({
 
     // Chat history — user-scoped, broadcast for live sidebar updates.
     const [chatHistoryMode, setChatHistoryModeRaw] = useState(
-        () => scopedStorage.getItem('chatHistoryMode') || 'per-agent'
+        () => scopedStorage.getItem('chatHistoryMode') || 'all-chats'
     );
     const setChatHistoryMode = (v: string) => {
         setChatHistoryModeRaw(v);
@@ -310,8 +312,9 @@ const PreferencesSection = ({
                 </div>
             </div>
 
-            {/* ── Editor preferences (the automation editor; hidden in Simple Mode) ── */}
-            {!isSimpleMode && <EditorPreferencesSection />}
+            {/* ── Editor preferences (the automation editor): only for someone who
+                   builds automations, and not in Simple Mode ── */}
+            {!isSimpleMode && buildsAutomations && <EditorPreferencesSection />}
 
             {/* ── AI in team chats: one's own opt-out from the AI joining by itself
                    (self-hides on a server without the feature) ── */}

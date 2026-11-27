@@ -3,7 +3,7 @@ import type { AppUserLike } from '../components/projects/workspace/types';
 import { renderHubChat, type HubChatContentProps } from './HubChatContent';
 import {
     AdvancedSettings, AgentMarketplace, AgentStudio, AppsHomePage, CoworkPage, DocumentsPage,
-    FormsHomePage, PublicFormPage, SkillsPanel, SkillStore, Studio,
+    FormsHomePage, MeetingsPage, PublicFormPage, SkillsPanel, SkillStore, Studio,
 } from './hubLazySlots';
 import type { MarketCategory } from '../components/agents/AgentMarketplace.types';
 import type { Project } from '../api/queries/projects';
@@ -32,7 +32,7 @@ export interface HubMainContentProps {
     user: User;
     t: Translate;
     isMobile: boolean;
-    onNavigate: (page: string) => void;
+    onNavigate: (page: string, options?: { replace?: boolean }) => void;
     hasPermission: (perm: string) => boolean;
     // Settings / Studio / agent editor.
     onLogout?: Fn;
@@ -48,6 +48,9 @@ export interface HubMainContentProps {
     // Top-level pages.
     initialCoworkId: string | null;
     initialDocumentId: string | null;
+    initialMeetingId: string | null;
+    /** Meetings' gate (authedApp/meetingsAccess), the same as its sidebar row. */
+    meetingsAllowed: boolean;
     formViewToken: string | null;
     canUseWebpagesSide: boolean;
     // Skills panel / marketplace.
@@ -108,6 +111,15 @@ function studioSlot({ studioRoute, onCloseStudio, modelTiers, setStudioFullscree
             hasPermission={hasPermission}
         />
     );
+}
+
+function meetingsSlot({ user, t, initialMeetingId, meetingsAllowed, onNavigate }: HubMainContentProps) {
+    if (!meetingsAllowed) {
+        return <p role="alert" className="p-6">{t('admin.access_denied_title', 'Access Denied')}</p>;
+    }
+    // The page writes the selected meeting into the address; every name it
+    // uses for that (including its Studio form) resolves to /app/meetings.
+    return <MeetingsPage user={user} initialMeetingId={initialMeetingId} onNavigate={onNavigate} />;
 }
 
 function appsSlot({ user, hasPermission, t }: HubMainContentProps) {
@@ -280,6 +292,8 @@ export default function HubMainContent(props: HubMainContentProps) {
             initialDocumentId={initialDocumentId}
             onDocumentChange={(id: string | null) => onNavigate(id ? `documents/${id}` : 'documents')}
         />
+    ) : currentPage === 'meetings' ? (
+        meetingsSlot(props)
     ) : currentPage === 'apps' ? (
         /* Published-apps directory (/app/apps). Same inline slot as
            Cowork, for the same reason: the sidebar stays. Tiles

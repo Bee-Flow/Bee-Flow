@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react';
+import NotificationCenter from './NotificationCenter';
 import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
@@ -77,8 +78,13 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
                 // The rail replaces this sidebar, and the top-level Approvals
                 // row is the only entrance to that queue. It is not a Studio
                 // section (hiddenFromNav), so it goes over as its own pair.
-                canBrowseApprovals={access.canBrowseApprovals}
+                // Same rule as the sidebar's row: only for someone who is part
+                // of an approval, not for everyone who may browse the queue.
+                canBrowseApprovals={access.canBrowseApprovals && access.hasApprovals}
                 pendingApprovalCount={access.pendingApprovalCount}
+                // The bell travels with every rail: mentions and approvals
+                // arrive there, whichever sidebar is on screen.
+                headerExtra={<NotificationCenter variant="icon" />}
                 // Start is a builder's dashboard; someone who has Studio for a
                 // section or two gets just those.
                 showStart={isStudioBuilder(p.user)}
@@ -100,6 +106,7 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
                     currentUserId={p.user?.id}
                     notebooksEnabled={rail.notebooksEnabled}
                     footer={accountFooter(p, s, s.isDesktop, profileRef)}
+                    headerExtra={<NotificationCenter variant="icon" />}
                 />
             </Suspense>
         );
@@ -113,7 +120,7 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
 function otherViewActive(p: ResolvedSidebarProps) {
     return p.showMarketplace || p.showSettings
         || p.showSkillsPanel
-        || ['studio', 'admin', 'cowork', 'documents', 'apps', 'appRun', 'forms', 'formView'].includes(p.currentPage as string);
+        || ['studio', 'admin', 'cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView'].includes(p.currentPage as string);
 }
 
 /**
@@ -139,6 +146,7 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
         onNavigate: p.onNavigate, currentPage: p.currentPage, studioSection: p.studioRoute?.section,
         activeCoworkCount: s.activeCoworkCount, showApprovals: access.canBrowseApprovals && access.hasApprovals,
         pendingApprovalCount: access.pendingApprovalCount, onOpenSearch: p.onOpenSearch, isMobile: p.isMobile,
+        showMeetings: access.canSeeMeetings && !s.simpleMode,
     });
     const secondaryNav = buildSecondaryNav({
         t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,
