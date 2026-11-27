@@ -20,7 +20,7 @@ export interface HubUrlOptions {
 }
 
 /** History state of the entries the hub writes; `home: 'direct'` marks the composer of a new direct chat at /app. */
-export interface HubHistoryState { hub: true; home?: 'direct' }
+interface HubHistoryState { hub: true; home?: 'direct' }
 const HUB_STATE: HubHistoryState = { hub: true };
 const DIRECT_HOME_STATE: HubHistoryState = { hub: true, home: 'direct' };
 
@@ -64,7 +64,7 @@ function writeHubPath(path: string, { replace = false }: HubUrlOptions = {}, sta
 }
 
 /** Is this a direct chat's address (/app/d/…, legacy /d/…)? */
-export function isDirectChatPath(pathname: string): boolean {
+function isDirectChatPath(pathname: string): boolean {
     return pathname.startsWith('/d/') || pathname.startsWith('/app/d/');
 }
 
