@@ -16,7 +16,8 @@ const { GUID } = require('../auth/microsoftIdentity');
  * conditions syncAzureGroupsToOrg checks before it reads the directory).
  * @typedef {{
  *   directoryConfigured: boolean,
- *   status: { lastSyncAt: string | null, lastSyncResult: string | null, syncedGroups: number, syncedUsers: number, errorCount: number },
+ *   status: { lastSyncAt: string | null, lastSyncResult: string | null, syncedGroups: number, syncedUsers: number, errorCount: number,
+ *     heldBack: { removals: number, memberships: number } | null },
  *   settings: { destructiveSync: boolean, autoActivateUsers: boolean, periodicSync: boolean, syncIntervalHours: number },
  * }} GroupSyncView
  */
@@ -25,6 +26,16 @@ const { GUID } = require('../auth/microsoftIdentity');
 const textOrNull = (v) => (typeof v === 'string' && v ? v : null);
 /** @param {unknown} v */
 const count = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+/**
+ * What the last run's brake on mass removal held back (two counts), or null.
+ * @param {unknown} v
+ */
+const heldBackOf = (v) => {
+    if (!v || typeof v !== 'object') return null;
+    const h = /** @type {Record<string, unknown>} */ (v);
+    const removals = count(h.removals);
+    return removals ? { removals, memberships: count(h.memberships) } : null;
+};
 
 /**
  * @param {{
@@ -52,6 +63,7 @@ function groupSyncView({ orgId, status, settings, binding, microsoft }) {
             syncedGroups: count(st.syncedGroups),
             syncedUsers: count(st.syncedUsers),
             errorCount: Array.isArray(st.errors) ? st.errors.length : 0,
+            heldBack: heldBackOf(st.heldBack),
         },
         settings: {
             destructiveSync: se.destructiveSync === true,

@@ -130,6 +130,8 @@ Optional; empty means the default.
 | `AUTOMATION_IMPORT_WINDMILL_COMPARE_RUNS` | `5` | Windmill runs per flow that an import from a standalone Windmill replays as dry runs of the new draft ("Compare with the last N Windmill runs"; at most 100). Their reads count in the import's total read budget. `0` = the comparison is off. |
 | `AUTOMATION_IMPORT_WINDMILL_COMPARE_FLOWS` | `20` | Imported flows compared in one import; the rest say they were not compared. `0` = unlimited. |
 | `WEBHOOK_UNTIMED_NONCE_RETENTION_DAYS` | `0` (keep) | Days the nonce of a signed webhook delivery without a timestamp is kept for replay protection. `0` keeps it for good, so that table only grows; ordinary nonces are swept after 24 hours either way. |
+| `AZURE_SYNC_REMOVAL_BRAKE_PERCENT` | `25` | The brake on mass removal in the Microsoft 365 group sync: a sync that would take away more than this share (in percent) of the synced group memberships at once removes nothing, logs it and tells the organisation's admins, until an admin confirms the run. An answer from Microsoft that assigns nothing at all is always held back. `0` = only that last rule. |
+| `AZURE_SYNC_REMOVAL_BRAKE_MIN` | `5` | The smallest number of removals the share rule above holds back, so a small organisation where a few people leave is not stopped. |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`. Self-hosted allows them already. Link-local and cloud-metadata addresses are always refused. |
 | `FIREBIRD_ALLOWED_HOSTS` | empty (any) | Comma-separated host names a Firebird connection may use. |
 | `OFFICE_PACKAGE_MAX_ENTRIES` | `10000` | Files inside one office package (.docx) before a parser opens it. `0` = unlimited. |

@@ -6630,6 +6630,94 @@
    "errors": []
   }
  },
+ "removalWithNoAssignmentsHeldBack": {
+  "result": {
+   "ok": true,
+   "synced": {
+    "groups": 0,
+    "users": 0
+   },
+   "details": [],
+   "errors": [],
+   "heldBack": {
+    "removals": 4,
+    "memberships": 4
+   }
+  },
+  "calls": [
+   [
+    "config.getConfigFresh",
+    "azure_group_sync_binding"
+   ],
+   [
+    "lock.acquire"
+   ],
+   [
+    "config.getConfigFresh",
+    "azure_group_sync_binding"
+   ],
+   [
+    "config.getConfig",
+    "azure_group_sync_B"
+   ],
+   [
+    "loadConfig"
+   ],
+   [
+    "graph.getClientCredentialsToken",
+    "app",
+    "<secret>",
+    "11111111-1111-1111-1111-111111111111"
+   ],
+   [
+    "graph.getAppRoleAssignments",
+    "token-1",
+    "app"
+   ],
+   [
+    "users.getAllGroups"
+   ],
+   [
+    "users.getAllUsers"
+   ],
+   [
+    "config.setConfig",
+    "azure_group_sync_status_B",
+    {
+     "lastSyncAt": "2026-03-01T10:00:00.000Z",
+     "lastSyncResult": "success",
+     "syncedGroups": 0,
+     "syncedUsers": 0,
+     "errors": [],
+     "heldBack": {
+      "removals": 4,
+      "memberships": 4
+     }
+    }
+   ],
+   [
+    "log.warn",
+    "[AzureGroupSync]",
+    "Held back for org B: the sync would remove 4 of 4 group memberships"
+   ],
+   [
+    "lock.release"
+   ]
+  ],
+  "groupsChanged": [],
+  "usersChanged": [],
+  "status": {
+   "lastSyncAt": "2026-03-01T10:00:00.000Z",
+   "lastSyncResult": "success",
+   "syncedGroups": 0,
+   "syncedUsers": 0,
+   "errors": [],
+   "heldBack": {
+    "removals": 4,
+    "memberships": 4
+   }
+  }
+ },
  "removalLeavesGroupsItDoesNotManage": {
   "result": {
    "ok": true,

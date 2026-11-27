@@ -7,8 +7,12 @@ const { forbidden, unavailable } = require('../core/http/errors');
 const { getClientCredentialsToken, graphGet, getAppRoleAssignments, getGroupMembers } = require('./azureGraph');
 const { syncDirectory } = require('./azureGroupSyncSteps');
 const DEFAULT_SYNC_SETTINGS = { destructiveSync: false, autoActivateUsers: true, periodicSync: false, syncIntervalHours: 6 };
+/** @typedef {(orgId: string, notice: { category: string, title: string, message: string, link?: string | null, dedupe?: { key: string, window?: 'hour' | 'day' } }) => Promise<number>} NotifyAdmins */
+/** @type {NotifyAdmins} */
+const NO_NOTICE = async () => 0;
 
 function createAzureGroupSync({ userStore, configStore, loadConfig, withSyncLock, membershipStore, findUnboundIdentity, log,
+    notifyAdmins = NO_NOTICE,
     graph = { getClientCredentialsToken, graphGet, getAppRoleAssignments, getGroupMembers } }) {
 const { getClientCredentialsToken, graphGet, getAppRoleAssignments, getGroupMembers } = graph;
 const syncTimers = new Map();
@@ -40,22 +44,41 @@ async function setSyncSettings(orgId, patch) {
     return settings;
 }
 
-async function syncAzureGroupsToOrg(orgId) {
+/**
+ * Tell the organisation's admins (log line and bell, once a day) that a run held
+ * its removals back: counts only.
+ * @param {string} orgId
+ * @param {{ removals: number, memberships: number }} heldBack
+ */
+async function reportHeldBack(orgId, heldBack) {
+    log.warn('[AzureGroupSync]', `Held back for org ${orgId}: the sync would remove ${heldBack.removals} of ${heldBack.memberships} group memberships`);
+    await notifyAdmins(orgId, { category: 'urgent', title: 'Microsoft 365 group sync held back',
+        message: `The group sync would remove ${heldBack.removals} of ${heldBack.memberships} group memberships at once, so it removed nothing. Check the Bee Flow app in Microsoft 365, then run Sync now and confirm.`,
+        link: null, dedupe: { key: `azure_sync_held_back:${orgId}`, window: 'day' } });
+}
+
+/**
+ * @param {string} orgId
+ * @param {{ confirmRemovals?: boolean }} [options]  confirmRemovals: an administrator applies removals the brake held back
+ */
+async function syncAzureGroupsToOrg(orgId, { confirmRemovals = false } = {}) {
     await assertSyncBinding(orgId);
     // A database lock serializes all replicas, not just this Node process.
     return withSyncLock(async () => {
         const binding = await assertSyncBinding(orgId);
         const tenantId = binding.syncTenantId;
         const settings = await getSyncSettings(orgId);
-        const run = { orgId, tenantId, settings, details: [], errors: [], syncedGroups: 0, syncedUsers: 0, allGroups: [], managed: [] };
+        const run = { orgId, tenantId, settings, confirmRemovals, details: [], errors: [], syncedGroups: 0, syncedUsers: 0, allGroups: [], managed: [], heldBack: null };
         try {
             await syncDirectory({ userStore, membershipStore, findUnboundIdentity, loadConfig,
                 graph: { getClientCredentialsToken, graphGet, getAppRoleAssignments, getGroupMembers } }, run);
         } catch (err) { run.errors.push(err.message); }
-        const { details, errors, syncedGroups, syncedUsers } = run;
-        const status = { lastSyncAt: new Date().toISOString(), lastSyncResult: errors.length ? 'partial' : 'success', syncedGroups, syncedUsers, errors };
+        const { details, errors, syncedGroups, syncedUsers, heldBack } = run;
+        const status = { lastSyncAt: new Date().toISOString(), lastSyncResult: errors.length ? 'partial' : 'success', syncedGroups, syncedUsers, errors,
+            ...(heldBack ? { heldBack } : {}) };
         await configStore.setConfig(`azure_group_sync_status_${orgId}`, status);
-        return { ok: !errors.length, synced: { groups: syncedGroups, users: syncedUsers }, details, errors };
+        if (heldBack) await reportHeldBack(orgId, heldBack);
+        return { ok: !errors.length, synced: { groups: syncedGroups, users: syncedUsers }, details, errors, ...(heldBack ? { heldBack } : {}) };
     });
 }
 function stopPeriodicSync(orgId) {
@@ -118,7 +141,8 @@ function defaultSync() {
     return instance ||= createAzureGroupSync({ userStore: require('../stores/userStore'), configStore: require('../stores/configStore'),
         loadConfig: require('../auth/permissions').loadConfig, withSyncLock: require('./azureSyncLock').withAzureSyncLock,
         findUnboundIdentity: require('../stores/microsoftIdentityStore').findUnboundIdentity,
-        membershipStore: require('../stores/azureSyncMembershipStore'), log: require('../telemetry/log') });
+        membershipStore: require('../stores/azureSyncMembershipStore'), log: require('../telemetry/log'),
+        notifyAdmins: (orgId, notice) => require('../compliance/adminNotices').notify(orgId, notice) });
 }
 module.exports = { createAzureGroupSync, getClientCredentialsToken,
     syncAzureGroupsToOrg: (...args) => defaultSync().syncAzureGroupsToOrg(...args),

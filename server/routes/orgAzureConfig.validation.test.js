@@ -58,7 +58,7 @@ const MOCKS = {
         }),
     },
     '../integrations/azureGroupSync': {
-        syncAzureGroupsToOrg: async (orgId) => { touched.push({ what: 'sync', args: [orgId] }); return { ok: true }; },
+        syncAzureGroupsToOrg: async (orgId, options) => { touched.push({ what: 'sync', args: [orgId, options] }); return { ok: true }; },
         assertSyncBinding: async () => ({ syncOrganizationId: 'org1', syncTenantId: '11111111-1111-1111-1111-111111111111' }),
         getSyncSettings: async () => ({}),
         setSyncSettings: async (orgId, updates) => { touched.push({ what: 'setSyncSettings', args: [orgId, updates] }); return updates; },
@@ -300,7 +300,17 @@ test('a sync run with an option it would ignore is refused, not run for real', a
 test('a sync run with no body still runs', async () => {
     const res = await dispatch({ method: 'POST', url: '/org1/sync-groups', body: undefined });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(touched, [{ what: 'sync', args: ['org1'] }]);
+    assert.deepStrictEqual(touched, [{ what: 'sync', args: ['org1', { confirmRemovals: false }] }]);
+});
+
+test('a sync run can confirm the removals the brake held back, and only with a real boolean', async () => {
+    const res = await dispatch({ method: 'POST', url: '/org1/sync-groups', body: { confirmRemovals: true } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(touched, [{ what: 'sync', args: ['org1', { confirmRemovals: true }] }]);
+    touched.length = 0;
+    const refused = await dispatch({ method: 'POST', url: '/org1/sync-groups', body: { confirmRemovals: 'true' } });
+    assert.strictEqual(refused.statusCode, 400);
+    assert.deepStrictEqual(touched, []);
 });
 
 // ── who may touch the platform keys ─────────────────────────────────

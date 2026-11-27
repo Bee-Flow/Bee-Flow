@@ -819,7 +819,11 @@ No request schema.
 
 **Access:** Signed-in user · Admin of the organisation in `:orgId` · middleware `boundOrg`
 
-**Body:** object (no other keys)
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `confirmRemovals` | boolean |  |  |
 
 ### `PUT /api/org-azure-config/:orgId/sync-groups/settings`
 

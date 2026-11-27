@@ -25,6 +25,18 @@ const DEFAULT_SETTINGS: GroupSyncSettings = {
     syncIntervalHours: 6,
 };
 
+/** The status line after a run, from the run's own answer. */
+function statusAfterRun(data: { errors?: unknown[]; synced?: { groups?: number; users?: number }; heldBack?: GroupSyncStatus['heldBack'] }): GroupSyncStatus {
+    return {
+        lastSyncAt: new Date().toISOString(),
+        lastSyncResult: data.errors?.length ? 'partial' : 'success',
+        syncedGroups: data.synced?.groups || 0,
+        syncedUsers: data.synced?.users || 0,
+        errors: data.errors || [],
+        heldBack: data.heldBack ?? null,
+    };
+}
+
 /**
  * The Entra ID group sync of one organisation: its last run, "Sync now" and
  * the sync settings, over the organisation-scoped routes
@@ -40,23 +52,18 @@ export default function GroupSyncBlock({ orgId, connected, groupSyncSettings, gr
     const settings = groupSyncSettings || DEFAULT_SETTINGS;
     const status = groupSyncStatus || {};
 
-    const handleSync = async () => {
+    // confirmRemovals: the admin applies the removals the brake held back.
+    const handleSync = async (confirmRemovals = false) => {
         if (!orgId || syncing) return;
         setSyncing(true);
         setSyncResult(null);
         setSyncError(null);
         try {
-            const res = await apiFetch('POST /api/org-azure-config/{orgId}/sync-groups', { params: { orgId }, init: { headers: { 'Content-Type': 'application/json' } } });
+            const res = await apiFetch('POST /api/org-azure-config/{orgId}/sync-groups', { params: { orgId }, body: confirmRemovals ? { confirmRemovals: true } : {} });
             const data = await res.json();
             if (data.ok) {
                 setSyncResult(data);
-                onSyncStatusChange({
-                    lastSyncAt: new Date().toISOString(),
-                    lastSyncResult: data.errors?.length > 0 ? 'partial' : 'success',
-                    syncedGroups: data.synced?.groups || 0,
-                    syncedUsers: data.synced?.users || 0,
-                    errors: data.errors || [],
-                });
+                onSyncStatusChange(statusAfterRun(data));
             } else {
                 setSyncError(data.error || t('azure.sync_groups_error', 'Sync failed'));
             }
@@ -84,7 +91,8 @@ export default function GroupSyncBlock({ orgId, connected, groupSyncSettings, gr
             <GroupSyncSection
                 status={status}
                 settings={settings}
-                onSync={handleSync}
+                onSync={() => handleSync()}
+                onConfirmRemovals={() => handleSync(true)}
                 syncing={syncing}
                 connected={connected}
                 syncResult={syncResult}

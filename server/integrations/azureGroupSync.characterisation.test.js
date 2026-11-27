@@ -16,8 +16,9 @@
  * bind (one, several, a failing write), a group to create, members that are
  * invalid, known, outside the organisation, unbound, known by e-mail only or
  * new (activated or pending, over the seat limit, with and without a group),
- * and the removal pass (off, held back by an error, departed members, groups
- * no longer assigned, users of another tenant or organisation).
+ * and the removal pass (off, held back by an error or by the brake on mass
+ * removal, confirmed by an administrator, departed members, groups no longer
+ * assigned, users of another tenant or organisation).
  *
  * Regenerate the golden file ONLY for an intended behaviour change:
  *   UPDATE_GOLDEN=1 node --test integrations/azureGroupSync.characterisation.test.js
@@ -111,7 +112,7 @@ const CASES = {
     memberInvalid: { assignments: [{ principalType: 'Group', principalId: GA }], members: { [GA]: [{ id: 'nope' }, { id: 7 }, {}, { id: U1 }] } },
     memberKnown: { assignments: [{ principalType: 'Group', principalId: GB }], members: { [GB]: [{ id: U2 }] } },
     memberKnownWithAnotherAccountsMail: { assignments: [{ principalType: 'Group', principalId: GB }], members: { [GB]: [{ id: U2, mail: 'legacy@example.test' }] } },
-    memberSpelledInCapitals: { assignments: [{ principalType: 'Group', principalId: GA }], members: { [GA]: [{ id: UE.toUpperCase() }] }, users: [...USERS, USER_E], settings: { destructiveSync: true } },
+    memberSpelledInCapitals: { assignments: [{ principalType: 'Group', principalId: GA }], members: { [GA]: [{ id: UE.toUpperCase() }] }, users: [...USERS, USER_E], settings: { destructiveSync: true }, confirmRemovals: true },
     memberStoredInCapitals: { assignments: [{ principalType: 'Group', principalId: GA }], members: { [GA]: [{ id: UE }] }, users: [...USERS, { ...USER_E, azureUserId: UE.toUpperCase() }] },
     memberOutsideTheOrganisation: { assignments: [{ principalType: 'Group', principalId: GA }], members: { [GA]: [{ id: U3 }] }, users: USERS.map((u) => (u.id === 'u3' ? { ...u, groups: ['manual-A'] } : u)) },
     memberInOrganisationThroughAManagedGroup: { assignments: [{ principalType: 'Group', principalId: GB }], members: { [GB]: [{ id: U3 }] } },
@@ -129,9 +130,10 @@ const CASES = {
     removalOff: { members: { [GA]: [], [GB]: [] } },
     removalOfDepartedMembers: { members: { [GA]: [{ id: U1 }], [GB]: [] }, settings: { destructiveSync: true } },
     removalFromGroupsNoLongerAssigned: { assignments: [{ principalType: 'Group', principalId: GB }], members: { [GB]: [{ id: U1 }] }, settings: { destructiveSync: true } },
-    removalWithNoAssignments: { assignments: [], settings: { destructiveSync: true } },
+    removalWithNoAssignments: { assignments: [], settings: { destructiveSync: true }, confirmRemovals: true },
+    removalWithNoAssignmentsHeldBack: { assignments: [], settings: { destructiveSync: true } },
     removalLeavesGroupsItDoesNotManage: { assignments: [], settings: { destructiveSync: true }, groups: [...GROUPS, { id: 'manual-with-azure-id', organizationId: 'B', azureTenantId: TID, azureGroupId: GC, source: 'manual' }, { id: 'azure-other-tenant', organizationId: 'B', azureTenantId: OTHER_TID, azureGroupId: GC, source: 'azure' }], users: [{ ...USERS[0], groups: ['manual-with-azure-id', 'azure-other-tenant'] }] },
-    removalSkipsUsersOutsideTheOrganisation: { assignments: [], settings: { destructiveSync: true }, users: [{ ...USERS[2], groups: ['manual-A'] }, USERS[0]] },
+    removalSkipsUsersOutsideTheOrganisation: { assignments: [], settings: { destructiveSync: true }, users: [{ ...USERS[2], groups: ['manual-A'] }, USERS[0]], confirmRemovals: true },
     removalKeepsMembersSpelledInCapitals: { assignments: [{ principalType: 'Group', principalId: GA }], members: { [GA]: [{ id: U1.toUpperCase() }, { id: U2 }, { id: U3 }] }, settings: { destructiveSync: true } },
     removalHeldBackByAnError: { members: { [GA]: [{ id: 'nope' }], [GB]: [] }, settings: { destructiveSync: true } },
     removalUserListFails: { members: { [GA]: [], [GB]: [] }, settings: { destructiveSync: true }, getAllUsersThrows: true },
@@ -230,7 +232,7 @@ async function runCase(name) {
     /** @type {Record<string, unknown>} */
     let outcome;
     try {
-        outcome = { result: await sync.syncAzureGroupsToOrg(w.orgId || 'B') };
+        outcome = { result: await sync.syncAzureGroupsToOrg(w.orgId || 'B', { confirmRemovals: w.confirmRemovals === true }) };
     } catch (err) {
         const e = /** @type {any} */ (err);
         outcome = { threw: { message: e.message, ...(e.status ? { status: e.status } : {}), ...(e.code ? { code: e.code } : {}) } };
