@@ -114,7 +114,7 @@ export default function MeetingCommandPalette({ user, onNavigate }: MeetingComma
         else {
             // A deep link, not the window handoff: the page adopts a route
             // change while it is mounted, and only reads the handoff on mount.
-            onNavigate?.(`studio/meeting-notes/${item.payload.id}`);
+            onNavigate?.(`meetings/${item.payload.id}`);
             setOpen(false);
         }
     };

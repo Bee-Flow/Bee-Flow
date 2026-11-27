@@ -51,13 +51,18 @@ interface MeetingNotesInnerProps {
     onNavigate?: MeetingNavigate | null;
     onBack?: React.MouseEventHandler<HTMLButtonElement>;
     initialMeetingId?: string | null;
+    /**
+     * The route the page is mounted at, which the selected meeting is written under:
+     * `meetings` (the hub shell's /app/meetings) unless the host says otherwise.
+     */
+    basePath?: string;
 }
 
-function MeetingNotesInner({ user, onBack, initialMeetingId = null, onNavigate = null }: MeetingNotesInnerProps) {
+function MeetingNotesInner({ user, onBack, initialMeetingId = null, onNavigate = null, basePath }: MeetingNotesInnerProps) {
     const { t } = useTranslation();
     const { items, loading, error, reload, removeLocal, patchLocal } = useTranscriptions();
     const { openCapture } = useCapture();
-    const { selectedId, select } = useMeetingRouteSelection({ initialMeetingId, onNavigate, openCapture });
+    const { selectedId, select } = useMeetingRouteSelection({ initialMeetingId, onNavigate, openCapture, basePath });
 
     const { version, consumeLastResult, lastResultId } = useRecorder();
     const isMobile = useMediaQuery('(max-width: 767px)');

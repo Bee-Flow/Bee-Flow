@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import useAdjustOnChange from '../../hooks/useAdjustOnChange';
 
-/** The section's own Studio route; `<base>/<id>` addresses one meeting. */
-const STUDIO_PATH = 'studio/meeting-notes';
+/**
+ * The page's own route in the hub shell (`/app/meetings`); `<base>/<id>`
+ * addresses one meeting. A host that mounts the page elsewhere passes its own.
+ */
+export const MEETINGS_PATH = 'meetings';
 
 /**
  * Studio's New -> "Record or upload a meeting" lands on `<base>/new`: the cue
@@ -15,15 +18,17 @@ function routeMeetingId(id: string | null | undefined): string | null {
     return id && id !== CAPTURE_CUE ? id : null;
 }
 
-function meetingPath(id: string | null): string {
-    return id ? `${STUDIO_PATH}/${id}` : STUDIO_PATH;
+function meetingPath(base: string, id: string | null): string {
+    return id ? `${base}/${id}` : base;
 }
 
 export type MeetingNavigate = (href: string, options?: { replace?: boolean }) => void;
 
 interface MeetingRouteSelectionArgs {
-    /** The route's meeting id (`/app/studio/meeting-notes/<id>`), or the capture cue. */
+    /** The route's meeting id (`/app/meetings/<id>`), or the capture cue. */
     initialMeetingId: string | null;
+    /** The route the page is mounted at (default `meetings`). */
+    basePath?: string;
     /** The SPA router; null when the page is mounted standalone. */
     onNavigate: MeetingNavigate | null;
     openCapture: () => unknown;
@@ -46,7 +51,7 @@ export interface MeetingRouteSelection {
  * recorder/upload dialog and is then replaced by the current selection's URL,
  * so a reload does not open the dialog again.
  */
-export default function useMeetingRouteSelection({ initialMeetingId, onNavigate, openCapture }: MeetingRouteSelectionArgs): MeetingRouteSelection {
+export default function useMeetingRouteSelection({ initialMeetingId, onNavigate, openCapture, basePath = MEETINGS_PATH }: MeetingRouteSelectionArgs): MeetingRouteSelection {
     const [selectedId, setSelectedId] = useState<string | null>(() => {
         // The global is the older handoff (set by a caller just before it
         // navigates; the demo still uses it); the route id is the current
@@ -66,12 +71,12 @@ export default function useMeetingRouteSelection({ initialMeetingId, onNavigate,
 
     const select = useCallback((id: string | null, { replace = false }: { replace?: boolean } = {}) => {
         setSelectedId(id);
-        onNavigate?.(meetingPath(id), { replace });
-    }, [onNavigate]);
+        onNavigate?.(meetingPath(basePath, id), { replace });
+    }, [onNavigate, basePath]);
 
     const takeCaptureCue = useEffectEvent(() => {
         openCapture();
-        onNavigate?.(meetingPath(selectedId), { replace: true });
+        onNavigate?.(meetingPath(basePath, selectedId), { replace: true });
     });
     useEffect(() => {
         if (initialMeetingId === CAPTURE_CUE) takeCaptureCue();
