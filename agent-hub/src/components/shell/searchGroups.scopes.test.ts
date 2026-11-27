@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { buildGroups, scopeCounts, type SearchGroupView } from './searchGroups';
 import { readSearchPageAddress, searchPageAddress } from '../search/searchPageAddress';

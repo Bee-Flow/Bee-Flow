@@ -352,7 +352,7 @@ describe('MemoryPanel: refused writes', () => {
         mockApi({ ...listRoute(), 'POST /': () => refuse(422, 'sensitive_not_allowed') });
         setup();
         await addText('my diagnosis');
-        expect(await screen.findByText(/This is about a sensitive topic\. Turn on sensitive topics in Settings → Memory/)).toBeInTheDocument();
+        expect(await screen.findByText(/This is about a sensitive topic\. Turn on sensitive topics in Settings → Bee and privacy/)).toBeInTheDocument();
     });
 
     it('says memory is off when the organisation turned it off', async () => {
