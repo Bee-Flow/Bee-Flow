@@ -26,7 +26,7 @@ export default function TeamsAutoImportStatus({ autoImport, orgOff }: TeamsAutoI
             <Users className="w-3.5 h-3.5 flex-shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
             <span className="flex-1">{text}</span>
             {!autoImport && !orgOff && (
-                <a href="/app/settings/preferences" className="font-medium underline text-[var(--accent-primary)]">
+                <a href="/app/settings/integrations" className="font-medium underline text-[var(--accent-primary)]">
                     {t('meeting_notes.teams_auto_turn_on', 'Turn on')}
                 </a>
             )}

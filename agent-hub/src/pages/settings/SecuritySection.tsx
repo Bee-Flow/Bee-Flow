@@ -38,9 +38,15 @@ interface ApiError { code?: string; message?: string }
  */
 const NO_MFA: MfaStatus = { enabled: false, recoveryCodesRemaining: 0 };
 
+/**
+ * Sign-in and security: password, two-factor, security keys, linked sign-ins.
+ * Part of Settings → Account; the placeholder list and the MCP tokens sit
+ * behind "Advanced" there (few members need them).
+ */
 export default function SecuritySection() {
     const { t } = useTranslation();
     const disarmId = useId();
+    const [advancedOpen, setAdvancedOpen] = useState(false);
     const statusQuery = useQuery<MfaStatus>({
         queryKey: ['auth', 'mfaStatus'],
         staleTime: 0,
@@ -188,7 +194,7 @@ export default function SecuritySection() {
     return (
         <div className="space-y-5">
             <div>
-                <h2 className="text-lg font-semibold text-[var(--text-primary)]">{t('settings.security', 'Security')}</h2>
+                <h3 id="sign-in-security" className="text-base font-semibold text-[var(--text-primary)]">{t('member_settings.sign_in_security', 'Sign-in and security')}</h3>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">{t('mfa.section_desc', 'Add a second factor to protect your account at sign-in.')}</p>
             </div>
 
@@ -337,17 +343,25 @@ export default function SecuritySection() {
                 its password on the card above. */}
             {status.hasPassword && passwordSignIn.data?.applies !== true && <ChangePassword />}
 
-            {/* The user's own Privacy Shield placeholder dictionary. Lives here
-                rather than under Privacy Shield because that section is
-                consumer-only, and every account type has a vault. */}
-            <TokenVaultSection />
-
-            {/* Named tokens for external MCP clients (Claude Code, Cursor), each
-                limited to the servers and tools chosen when it was made. */}
-            <McpTokensPanel />
-
             {/* ISMS policies to read & confirm (renders nothing when none published) */}
             <PolicyAcknowledgements />
+
+            {/* Few members need these two, so they sit behind Advanced: the
+                user's own Privacy Shield placeholder list (every account type
+                has one) and the named tokens for external MCP clients. */}
+            <details className="rounded-xl border border-[var(--border-subtle)]" data-testid="security-advanced" onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}>
+                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-[var(--text-primary)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]">
+                    {t('member_settings.advanced', 'Advanced')}
+                </summary>
+                {/* Loaded when opened: most members never need either list. */}
+                {advancedOpen && (
+                    <div className="space-y-5 px-4 pb-4">
+                        <TokenVaultSection />
+                        <McpTokensPanel />
+                    </div>
+                )}
+            </details>
+
         </div>
     );
 }

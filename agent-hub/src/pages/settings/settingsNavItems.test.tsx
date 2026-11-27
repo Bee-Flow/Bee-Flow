@@ -24,7 +24,7 @@ import {
     NAV_ITEMS,
     SETTINGS_DESKTOP_ONLY_TABS,
     SETTINGS_NAV_ROW_IDS,
-    SETTINGS_RESOURCE_TABS,
+    SETTINGS_SECTION_IDS,
 } from './settingsNavItems';
 import { useTranslation, type TranslateFn } from '../../hooks/useTranslation';
 
@@ -39,36 +39,24 @@ function useT() {
 afterEach(() => { vi.resetModules(); vi.doUnmock('../../authedApp/settingsRoutes'); });
 
 describe('settingsNavItems — the label a row shows', () => {
-    it('resolves every row to its English label', () => {
+    it('has five sections, each with its English label', () => {
         const t = useT();
         const labels = Object.fromEntries(NAV_ITEMS.map(i => [i.id, t(i.labelKey)]));
         expect(labels).toEqual({
-            preferences: 'Preferences',
+            // The labels changed with the redesign, the segments did not:
+            // /app/settings/preferences is Account, /memory Bee and privacy.
+            preferences: 'Account',
             appearance: 'Appearance',
-            security: 'Security',
-            memory: 'Memory',
+            memory: 'Bee and privacy',
             notifications: 'Notifications',
-            // The tab id and the word on screen differ here, in both
-            // directions: the 'integrations' row reads "Connections", while
-            // "Integrations" is the label of the ORG sub-item with id
-            // 'org_integrations'.
             integrations: 'Connections',
-            learning: 'Learning Center',
-            help_support: 'Help & Support',
         });
     });
 
-    it('gives every row a label key under the settings.* namespace', () => {
-        expect(NAV_ITEMS.map(i => i.labelKey)).toEqual([
-            'settings.preferences',
-            'settings.appearance',
-            'settings.security',
-            'settings.memory',
-            'settings.notifications',
-            'settings.connections',
-            'settings.learning_center',
-            'settings.help_support',
-        ]);
+    it('leaves Help and Learn out: they are pages of their own', () => {
+        expect(SETTINGS_SECTION_IDS).toEqual(['preferences', 'appearance', 'memory', 'notifications', 'integrations']);
+        expect(SETTINGS_NAV_ROW_IDS).not.toContain('learning');
+        expect(SETTINGS_NAV_ROW_IDS).not.toContain('help_support');
     });
 
     it('renders each row icon as a 15px svg', () => {
@@ -86,9 +74,11 @@ describe('settingsNavItems — the label a row shows', () => {
         for (const item of NAV_ITEMS) {
             expect(Object.keys(item).sort()).toEqual(['icon', 'id', 'labelKey']);
         }
-        expect(SETTINGS_NAV_ROW_IDS).toContain('security');
-        expect(SETTINGS_DESKTOP_ONLY_TABS).toEqual(['integrations', 'learning']);
-        expect(MOBILE_VISIBLE_TOP_TABS).not.toContain('integrations');
+        expect(SETTINGS_NAV_ROW_IDS).not.toContain('security');
+        expect(SETTINGS_DESKTOP_ONLY_TABS).toEqual(['learning']);
+        // Connections has tiles that work on a phone; Help is there too.
+        expect(MOBILE_VISIBLE_TOP_TABS).toContain('integrations');
+        expect(MOBILE_VISIBLE_TOP_TABS).toContain('help_support');
     });
 
     /* The phone trim has a second half: ids a phone reaches that are not
@@ -103,15 +93,6 @@ describe('settingsNavItems — the label a row shows', () => {
             expect(SETTINGS_NAV_ROW_IDS).not.toContain(id);
         }
     });
-
-    /* The sidebar draws a rule above the first visible resource row. That only
-     * reads right while the resources are the tail of the nav: a settings row
-     * added after them would land below the rule. */
-    it('keeps the resource rows (Learning Center, Help & Support) at the end of the nav', () => {
-        expect(SETTINGS_RESOURCE_TABS).toEqual(['learning', 'help_support']);
-        const ids = NAV_ITEMS.map(i => i.id);
-        expect(ids.slice(-SETTINGS_RESOURCE_TABS.length)).toEqual(SETTINGS_RESOURCE_TABS);
-    });
 });
 
 describe('settingsNavItems — an addressable segment with no presentation row', () => {
@@ -120,6 +101,7 @@ describe('settingsNavItems — an addressable segment with no presentation row',
         vi.resetModules();
         vi.doMock('../../authedApp/settingsRoutes', () => ({
             SETTINGS_TOP_LEVEL_TAB_IDS: tabIds,
+            SETTINGS_PAGE_TABS: ['learning', 'help_support'],
         }));
         const errors: string[] = [];
         const spy = vi.spyOn(console, 'error').mockImplementation((...args) => { errors.push(args.join(' ')); });
@@ -135,7 +117,7 @@ describe('settingsNavItems — an addressable segment with no presentation row',
         // screen down, which is worse than one visibly wrong row.
         expect(mod.NAV_ITEMS.map(i => i.id)).toEqual(['preferences', 'ghost_section']);
         expect(errors).toEqual([
-            "[Settings] 'ghost_section' is addressable but has no nav row — add one in settingsNavItems.jsx",
+            "[Settings] 'ghost_section' is addressable but has no nav row — add one in settingsNavItems.tsx",
         ]);
 
         const ghost = mod.NAV_ITEMS[1];
@@ -156,7 +138,7 @@ describe('settingsNavItems — an addressable segment with no presentation row',
     it('keeps the phone subset derived from the doctored list too', async () => {
         const { mod } = await buildWith(['preferences', 'integrations', 'ghost_section']);
         // Unknown ids stay visible on a phone: the subtraction only removes
-        // the two named desktop-only tabs.
-        expect(mod.MOBILE_VISIBLE_TOP_TABS).toEqual(['preferences', 'ghost_section']);
+        // the named desktop-only tab.
+        expect(mod.MOBILE_VISIBLE_TOP_TABS).toEqual(['preferences', 'integrations', 'ghost_section']);
     });
 });

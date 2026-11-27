@@ -186,15 +186,22 @@ router.get('/user', async (req, res) => {
                     || 'local',
                 organizationId: freshUser?.organizationId || '',
                 orgRole: freshUser?.orgRole || '',
-                // Personal UI preference — strips the sidebar/settings down to
-                // chat + agents. Read here so the SPA has the flag on first
-                // paint and doesn't flash the full UI before /api/ai/user-settings resolves.
-                simpleMode: await (async () => {
+                // Simple Mode is retired: always off for the clients that read
+                // this field (installed mobile apps among them). The stored
+                // choice is kept, not deleted; the SPA tells a member who had
+                // it on, once, that it is gone, and these two facts say
+                // whether that is still due.
+                simpleMode: false,
+                ...(await (async () => {
                     try {
                         const configStore = require('../../stores/configStore');
-                        return !!(await configStore.getConfig(`simple_mode_user_${sessionUser(req).id}`));
-                    } catch (_) { return false; }
-                })(),
+                        const id = sessionUser(req).id;
+                        return {
+                            retiredSimpleMode: !!(await configStore.getConfig(`simple_mode_user_${id}`)),
+                            retiredSettingsNoticeSeen: !!(await configStore.getConfig(`retired_settings_notice_seen_user_${id}`)),
+                        };
+                    } catch (_) { return { retiredSimpleMode: false, retiredSettingsNoticeSeen: true }; }
+                })()),
                 // Memory master switch (Settings → Memory). The client treats
                 // absent as ON, so this only has to be right for someone who
                 // turned it off — and must not flash their switch back on

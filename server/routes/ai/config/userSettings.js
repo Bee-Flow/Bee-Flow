@@ -156,7 +156,8 @@ const UserSettingsBody = z.object({
     scalewayBillingOrgId: shaped(SCALEWAY_ORG_ID_RE, 'Scaleway Organization ID is invalid. Paste the ID from Organization settings, a UUID like 11111111-2222-3333-4444-555555555555.'),
     enabledApps: z.array(z.string({ error: typeError({ invalid: APPS_TEXT }) }).trim().min(1, APPS_TEXT).max(100, APPS_TEXT),
         { error: typeError({ invalid: APPS_TEXT }) }).max(500, APPS_TEXT).nullable(),
-    simpleMode: flag('simpleMode'),
+    simpleMode: flag('simpleMode'), // retired: an older client may send it; stored, read by nothing
+    retiredSettingsNoticeSeen: flag('retiredSettingsNoticeSeen'), // the one-time notice about retired settings
     memoryEnabled: flag('memoryEnabled'),
     memorySensitiveOptIn: flag('memorySensitiveOptIn'),
     hasSeenIntroTour: flag('hasSeenIntroTour'),
@@ -273,9 +274,6 @@ router.get('/user-settings', requireAuth, async (req, res) => {
     const userEuModeEnabled = !!(userShield?.enabled && userShield?.euModeEnabled)
         || !!(await configStore.getConfig(`user_eu_mode_${userId}`));
 
-    // Personal Simple Mode preference — strips the UI down to chat + agents
-    const simpleMode = !!(await configStore.getConfig(`simple_mode_user_${userId}`));
-
     // Memory master switch — the per-user "may this turn read/write memory"
     // decision. Defaults ON, so this is only ever false after an explicit choice.
     const memoryEnabled = await isMemoryEnabledForUser(userId);
@@ -350,8 +348,6 @@ router.get('/user-settings', requireAuth, async (req, res) => {
         userEuModeEnabled,
         orgEuModeForced,
         hasEuModelsConfigured,
-        // Simple Mode (personal UI preference)
-        simpleMode,
         // Memory master switch (personal; core/memory/memoryPolicy.js)
         memoryEnabled,
         // Sensitive (art. 9) memory opt-in; only effective when the org allows it.
@@ -370,7 +366,7 @@ router.get('/user-settings', requireAuth, async (req, res) => {
 
 router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }), async (req, res) => {
     const userId = sessionUser(req).id;
-    const { enabledApps, simpleMode, memoryEnabled, memorySensitiveOptIn, hasSeenIntroTour, learningProgress, learningProgressReset, learningPath } = req.body;
+    const { enabledApps, simpleMode, retiredSettingsNoticeSeen, memoryEnabled, memorySensitiveOptIn, hasSeenIntroTour, learningProgress, learningProgressReset, learningPath } = req.body;
 
     // Opting in to sensitive memory is refused unless the organisation allows
     // it. Like every refusal here it runs before anything is written.
@@ -415,6 +411,7 @@ router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }),
     if (simpleMode !== undefined) {
         await configStore.setConfig(`simple_mode_user_${userId}`, simpleMode);
     }
+    if (retiredSettingsNoticeSeen !== undefined) await configStore.setConfig(`retired_settings_notice_seen_user_${userId}`, retiredSettingsNoticeSeen);
 
     // Memory master switch. Stored as a boolean and read back as `!== false`
     // (memoryPolicy.isMemoryEnabledForUser): memory defaults ON, so only an

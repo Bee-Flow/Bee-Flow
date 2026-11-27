@@ -38,16 +38,24 @@
 // settingsNavItems.jsx now BUILDS its rows (and the phone subset) from this
 // list, in this order, so a section that renders always has an address and the
 // order of the sidebar is the order below. Adding a section starts here.
+//
+// The five settings sections come first (Account at 'preferences', Appearance,
+// Bee and privacy at 'memory', Notifications, Connections at 'integrations':
+// the labels changed, the segments did not). 'learning' and 'help_support' are
+// the Learn and Help pages: no longer settings sections, still addressed here
+// because notification and welcome-mail links name them (SETTINGS_PAGE_TABS).
 export const SETTINGS_TOP_LEVEL_TAB_IDS: string[] = [
     'preferences',
     'appearance',
-    'security',
     'memory',
     'notifications',
     'integrations',
     'learning',
     'help_support',
 ];
+
+/** The top-level ids that are pages of their own (Help, Learn), not sections of Settings. */
+export const SETTINGS_PAGE_TABS: readonly string[] = ['learning', 'help_support'];
 
 /* ── Group parents: the two segments a tab may never claim (G3) ──────────── */
 // 'account' is the parent of the consumer sub-tabs and 'organisation' of the
@@ -66,7 +74,9 @@ export const SETTINGS_GROUP_SEGMENTS: string[] = ['account', 'organisation'];
 // single toggle inside Preferences now. This is where a renamed segment lands
 // — the settings-level equivalent of pageFromPath's alias branches, and just
 // as permanent: a bookmark does not expire.
-export const SETTINGS_LEGACY_SEGMENT_ALIASES: Record<string, string> = { 'simple-mode': 'preferences' };
+// Security is part of Account now ("Sign-in and security"); its old address
+// (a lesson's launch link, bookmarks) opens Account there.
+export const SETTINGS_LEGACY_SEGMENT_ALIASES: Record<string, string> = { 'simple-mode': 'preferences', security: 'preferences' };
 
 /* ── Consumer sub-tabs: /app/settings/account/<sub> ──────────────────────── */
 // Internal ids stay `consumer_*` (they gate on isConsumerAccount); the URL

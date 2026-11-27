@@ -43,10 +43,10 @@ const NEXTCLOUD_FAMILIES = [
  * access). Only the write-bucket is permission-gated via
  * modify_n8n_workflows. Resolves to the n8n org id (null when not resolved).
  */
-async function addN8nTools({ userId, session, userSimpleMode, userOrgId, isAppOn, addTools, D }) {
+async function addN8nTools({ userId, session, userOrgId, isAppOn, addTools, D }) {
     let n8nOrgId = null;
     try {
-        if (!userSimpleMode && userOrgId) {
+        if (userOrgId) {
             n8nOrgId = userOrgId;
             const n8nUrl = await D.configStore.getConfig(`n8n_url_org_${n8nOrgId}`);
             const n8nKey = await D.configStore.getSecret(`n8n_api_key_org_${n8nOrgId}`);
@@ -93,15 +93,15 @@ async function addN8nTools({ userId, session, userSimpleMode, userOrgId, isAppOn
 }
 
 /** The first-party tools: regex generator, notebooks, presentations, Word, memory, automation evolution, KB, datatables. */
-async function addFirstPartyTools({ userId, session, isAdmin, agentConfig, automationStep, userSimpleMode, userOrgId, entSnapshot, isAppOn, addTools, T, D }) {
+async function addFirstPartyTools({ userId, session, isAdmin, agentConfig, automationStep, userOrgId, entSnapshot, isAppOn, addTools, T, D }) {
     // Regex Generator — admin only
-    if (!userSimpleMode && isAdmin) {
+    if (isAdmin) {
         addTools(T.REGEX_GENERATOR_TOOLS);
     }
 
     // Workspace/Notebook — check feature flag (disabled from admin panel = no tools)
     const notebooksFeatureEnabled = (await D.configStore.getConfig('feature_notebooks_enabled')) !== false;
-    if (!userSimpleMode && notebooksFeatureEnabled) {
+    if (notebooksFeatureEnabled) {
         // BFSF-207: notebook tools mirror the HTTP surface gates — `notebooks`
         // capability via the unified resolver (same as requireCapability on
         // /api/notebooks + /api/ai/chat/notebook) AND the use_notebooks RBAC
@@ -119,12 +119,10 @@ async function addFirstPartyTools({ userId, session, isAdmin, agentConfig, autom
 
     // Presentations — a first-party artefact tool like create_document: builds
     // a real .pptx in the org's house style and hands back a download link.
-    // No credentials, no org toggle; the simple mode is the only switch.
-    if (!userSimpleMode) {
-        // With Word and Excel files: a real .pptx / .docx / .xlsx behind a
-        // download link (or in OneDrive / Nextcloud when the user asks).
-        addTools(D.officeFileDelivery().officeFileToolDefinitions({ oneDrive: isAppOn('onedrive') }));
-    }
+    // No credentials, no org toggle. With Word and Excel files: a real
+    // .pptx / .docx / .xlsx behind a download link (or in OneDrive /
+    // Nextcloud when the user asks).
+    addTools(D.officeFileDelivery().officeFileToolDefinitions({ oneDrive: isAppOn('onedrive') }));
 
     // Personal memory — the user's own user_memories, read and written through
     // two tools. First-party and org-exempt; the per-user enabled-apps

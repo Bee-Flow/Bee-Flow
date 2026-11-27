@@ -12,7 +12,7 @@ describe('TeamsAutoImportStatus', () => {
     it('offers Turn on (in Preferences) while it is off', () => {
         render(<TeamsAutoImportStatus autoImport={false} orgOff={false} />);
         expect(screen.getByText(/are not imported automatically/)).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Turn on' })).toHaveAttribute('href', '/app/settings/preferences');
+        expect(screen.getByRole('link', { name: 'Turn on' })).toHaveAttribute('href', '/app/settings/integrations');
     });
 
     it('says the admin turned it off, without a switch the member cannot use', () => {

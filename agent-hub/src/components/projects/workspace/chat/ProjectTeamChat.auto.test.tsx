@@ -76,7 +76,7 @@ it('the switch notice says who turned it on, and links to one\'s own AI settings
     const notice = await screen.findByTestId('team-chat-notice-m2');
     expect(notice).toHaveTextContent('Ada Lovelace let Bee join this chat by itself. It answers when it can help, and says why.');
     await user.click(screen.getByRole('button', { name: 'Your AI settings' }));
-    expect(onNavigate).toHaveBeenCalledWith('settings/preferences');
+    expect(onNavigate).toHaveBeenCalledWith('settings/memory');
 });
 
 it('without navigation the notice says where the setting is', async () => {

@@ -26,44 +26,27 @@ export function SettingsTitleBar({ titleLabel, onBack, showMenu = false }: { tit
                     <ArrowLeft className="w-5 h-5" />
                 </button>
             )}
-            <span className="text-[15px] font-semibold text-[var(--text-primary)]">{titleLabel}</span>
+            <h1 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]" data-testid="settings-title">{titleLabel}</h1>
         </div>
     );
 }
 
-interface SettingsContentPanelProps {
-    mobileDetail: boolean;
-    activeTab: string;
-    isOrgSubTab: boolean;
-    children: ReactNode;
-}
+const PAGE_PAD = 'px-4 py-6 sm:px-8';
 
-/** The content column next to the sidebar; sections that own their viewport get the full width. */
-export function SettingsContentPanel({ mobileDetail, activeTab, isOrgSubTab, children }: SettingsContentPanelProps) {
+/**
+ * A page in the settings area that is not a section of Settings, or a section
+ * that needs the full width (Learn, the consumer plan grid, Compliance on a
+ * phone): the header, then the content. `width` is the reading column (680,
+ * as SettingsPage), wide (1024) or full.
+ */
+export function SettingsAreaPage({ header, width = 'reading', children }: { header: ReactNode; width?: 'reading' | 'wide' | 'full'; children: ReactNode }) {
     return (
-        <div className={`flex-1 overflow-auto ${mobileDetail ? 'block' : 'hidden md:block'} [background:var(--bg-primary)]`}>
-            <div
-                // Every organisation page and every consumer account
-                // page gets the wide column: the consumer licence page
-                // is the same plan grid as the org one, and squeezed
-                // into 640px it lost its columns. Personal settings
-                // keep the reading width.
-                className={`mx-auto py-6 md:py-8 px-4 md:px-8 ${(isOrgSubTab || activeTab.startsWith('consumer_')) ? 'max-w-5xl' : 'max-w-[640px]'}`}
-                style={activeTab === 'org_usage' ? { maxWidth: '100%', padding: '24px 32px 32px' }
-                    // Sections that own their whole viewport: they bring
-                    // their own header, their own scroll region and their
-                    // own padding, and they pin a bar to the bottom. The
-                    // shared `max-w-5xl` + `py-8 px-8` wrapper fights all
-                    // three — it caps a 3355px screen at 1024px (leaving
-                    // two thirds of it empty while the content inside
-                    // wraps), and `height:100%` is what lets a pinned save
-                    // bar actually reach the bottom instead of floating
-                    // under the last card.
-                    : (activeTab === 'org_compliance' || activeTab === 'learning' || activeTab === 'privacy')
-                        ? { maxWidth: '100%', padding: 0, height: '100%' }
-                        : undefined}
-            >
-                {children}
+        <div className="flex h-full min-w-0 flex-col" data-testid="settings-area-page">
+            {header}
+            <div className={`min-h-0 flex-1 ${width === 'full' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+                {width === 'full' ? children : (
+                    <div className={`w-full ${width === 'wide' ? 'max-w-5xl' : 'max-w-[680px]'} ${PAGE_PAD}`}>{children}</div>
+                )}
             </div>
         </div>
     );

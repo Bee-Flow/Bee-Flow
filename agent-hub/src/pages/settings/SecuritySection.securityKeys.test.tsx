@@ -67,7 +67,7 @@ const bodyOf = (fragment: string) => {
 async function mount(status: unknown) {
     serve(status);
     renderWithClient(<SecuritySection />);
-    await screen.findByRole('heading', { name: 'Security' });
+    await screen.findByRole('heading', { name: 'Sign-in and security' });
 }
 
 beforeEach(() => { fetchMock.mockReset(); });

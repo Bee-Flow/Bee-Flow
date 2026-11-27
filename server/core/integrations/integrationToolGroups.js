@@ -8,7 +8,7 @@
  * allows it.
  *
  * Every function takes the run context `c` built in getIntegrationTools:
- * `{ userId, session, userSimpleMode, isAppOn, addTools, isLentProvider, T, D }`.
+ * `{ userId, session, isAppOn, addTools, isLentProvider, T, D }`.
  * The toolsets (`c.T`, e.g. `T.GMAIL_TOOLS`) and every collaborator in the
  * server's large import cycle (`c.D`: the config store and lazy getters for
  * the rest) are handed in by ./integrationTools, which requires them, so this
@@ -199,10 +199,10 @@ function makeLentProviderCheck({ userId, connectionPolicy, D }) {
 }
 
 /** Business apps keyed on the user's own credentials (Fireflies … Scaleway Billing). */
-async function addUserCredentialTools({ userId, userSimpleMode, isAppOn, addTools, isLentProvider, T, D }) {
+async function addUserCredentialTools({ userId, isAppOn, addTools, isLentProvider, T, D }) {
     // Fireflies — requires user API key (or a lent connection)
     const hasFirefliesKey = !!(await D.configStore.getSecret(`fireflies_api_key_user_${userId}`)) || await isLentProvider('fireflies');
-    if (!userSimpleMode && hasFirefliesKey && isAppOn('fireflies')) {
+    if (hasFirefliesKey && isAppOn('fireflies')) {
         addTools(T.FIREFLIES_TOOLS);
     }
 

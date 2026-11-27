@@ -45,7 +45,7 @@ function renderPage(user: object = NO_NEXTCLOUD) {
 }
 
 /** Group headings in document order (the small uppercase labels). */
-const groupLabels = () => Array.from(document.querySelectorAll('p.uppercase')).map(p => p.textContent);
+const groupLabels = () => Array.from(document.querySelectorAll('[data-testid="integration-group-label"]')).map(p => p.textContent);
 
 describe('IntegrationsSection (Settings → Connections)', () => {
     it('names the page with a heading of its own', async () => {
@@ -60,7 +60,10 @@ describe('IntegrationsSection (Settings → Connections)', () => {
         renderPage({});
         await screen.findByText('Add a connection');
 
-        expect(groupLabels().slice(1)).toEqual(['Google Workspace', 'Nextcloud', 'Developer', 'Productivity', 'Health', 'Social']);
+        // Microsoft 365, Nextcloud and Google Workspace are tiles of their own
+        // above the groups; the other systems sit under their catalogue category.
+        expect(groupLabels()).toEqual(['Developer', 'Productivity', 'Health', 'Social']);
+        expect(within(screen.getByTestId('connections-main')).getByText('Google Workspace')).toBeInTheDocument();
         const developer = screen.getByText('Developer').parentElement as HTMLElement;
         expect(within(developer).getByText('YouTrack')).toBeInTheDocument();
         expect(within(developer).getByText('GitHub')).toBeInTheDocument();

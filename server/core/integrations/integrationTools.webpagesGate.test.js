@@ -113,12 +113,12 @@ test('no beta and no webpage access: refused, even without an org allow-list', a
     assert.equal(await isIntegrationPermittedForUser({ ...USER, appId: 'webpages' }), false);
 });
 
-test('Simple Mode withholds webpages, beta or not', async () => {
+test('a stored Simple Mode no longer withholds webpages (Simple Mode is retired)', async () => {
     state.beta = true;
     state.webpageAccess = true;
     state.config['simple_mode_user_u1'] = true;
-    assert.ok(!(await getUserPermittedApps(USER)).has('webpages'));
-    assert.equal(await webpageToolsAllowed({ userId: 'u1', simpleMode: true }), false);
+    assert.ok((await getUserPermittedApps(USER)).has('webpages'));
+    assert.equal(await webpageToolsAllowed({ userId: 'u1' }), true);
 });
 
 test('the helper answers no instead of throwing', async () => {

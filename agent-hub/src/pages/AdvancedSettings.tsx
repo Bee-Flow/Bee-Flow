@@ -1,5 +1,6 @@
 import { Users, Link2, BarChart2, Cloud, FolderGit2, GraduationCap, FileText, Scale, Plug, ShieldCheck, RefreshCw } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { SETTINGS_ORG_ID_TO_URL, settingsOrgAdminTarget, settingsPathNamesSection } from '../authedApp/settingsRoutes';
 import ComplianceHub from '../components/admin/compliance';
 import useComplianceCounts from '../components/admin/compliance/data/useComplianceCounts';
@@ -10,9 +11,9 @@ import NavCountBadge from '../components/shared/NavCountBadge';
 import { useTranslation } from '../hooks/useTranslation';
 import { useViewport } from '../hooks/useViewport';
 import { renderSettingsContent } from './settings/shell/renderSettingsContent';
-import { SettingsContentPanel, SettingsTitleBar } from './settings/shell/SettingsFrame';
-import { findActiveNavItem, getVisibleNavItems, splitNavRows } from './settings/shell/settingsShellData';
-import { SettingsSidebar } from './settings/shell/SettingsSidebar';
+import { SettingsAreaPage, SettingsTitleBar } from './settings/shell/SettingsFrame';
+import { findActiveNavItem, getVisibleNavItems } from './settings/shell/settingsShellData';
+import { SettingsNavList } from './settings/shell/SettingsNavList';
 import { useComplianceNavigation } from './settings/shell/useComplianceNavigation';
 import { useDefaultAgentPreference } from './settings/shell/useDefaultAgentPreference';
 import { useSettingsAccess } from './settings/shell/useSettingsAccess';
@@ -22,6 +23,9 @@ import { useSettingsTab } from './settings/shell/useSettingsTab';
 import type { SettingsUser } from './settings/shell/settingsShellTypes';
 import type { MemoryView } from '../components/knowledge/memory/memoryTypes';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { CONSUMER_NAV_ITEMS } from './settings/shell/SettingsNav';
+import { PageHeader } from '@/ui/PageHeader';
+import { SettingsPage } from '@/ui/PageTemplates';
 
 export { AvatarDisplay } from './settings/shell/AvatarDisplay';
 
@@ -85,6 +89,7 @@ interface AdvancedSettingsProps {
     onLogout?: () => void;
     user?: SettingsUser | null;
     onUpdateUser?: (patch: Partial<SettingsUser>) => void;
+    /** The phone list's back arrow outside the app shell (no menu button there). */
     onClose?: () => void;
     onBack?: (() => void) | null;
 }
@@ -129,9 +134,8 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
     const phoneExemptTab = (activeTab === 'license' && !hasActiveSub)
         || (activeTab === 'consumer_license' && isConsumerAccount);
 
-    const isSimpleMode = !!user?.simpleMode;
     useSettingsBounces({
-        isSimpleMode, activeTab, setActiveTab, entitlementsLoading, canUseLearning, isMobile, phoneExemptTab,
+        activeTab, setActiveTab, entitlementsLoading, canUseLearning, isMobile, phoneExemptTab,
     });
 
     // A desktop opens the organisation's pages in the admin dashboard: an old
@@ -165,6 +169,9 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
         else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     };
 
+    // The old Security address opens Account at "Sign-in and security".
+    const openedFromSecurityAddress = window.location.pathname.split('/').filter(Boolean).join('/') === 'app/settings/security';
+
     const { handleComplianceNavigate } = useComplianceNavigation(onNavigate, setOrgDeepSegs, setActiveTabState);
 
     const renderContent = () => renderSettingsContent({
@@ -181,6 +188,7 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
         ),
         defaultAgentMode, setDefaultAgentMode, defaultAgentId, setDefaultAgentId, agents, onLogout, onUpdateUser,
         memoryStats, memoryStatsStatus, fetchMemoryStats, statuses, handleIntegrationSaved,
+        focusSecurity: openedFromSecurityAddress,
         openMemoryPanel: (view) => { setMemoryPanelView(view === 'review' ? 'review' : 'active'); setShowMemoryPanel(true); },
     });
 
@@ -209,63 +217,92 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
         if (isMobile) setMobileDetail(true);   // drill into the section
     };
 
-    // Phone title bar shows the section name while in detail view: a top-level
-    // row, an org sub-tab or a consumer row (the Stripe return), else the
-    // screen title. An organisation page drawn by OrganisationSection (the
-    // no-plan licence page) names itself with its own heading, so the bar keeps
-    // the screen title there: the page's name is said once.
+    // The phone title bar names the open section (a section row, an org
+    // sub-tab or a consumer row), else the screen. An organisation page drawn
+    // by OrganisationSection (the no-plan licence page) names itself with its
+    // own heading, so the bar keeps the screen title there.
     const activeNavItem = findActiveNavItem(activeTab, [...BASE_ORG_SUB_ITEMS, isPlatformAdmin ? AZURE_SUB_ITEM : GROUP_SYNC_SUB_ITEM]);
     const mobileInDetail = isMobile && mobileDetail;
     const pageNamesItself = isOrgSubTab && canSeeOrg && activeTab !== 'org_compliance' && activeTab !== 'org_azure';
     const titleLabel = mobileInDetail && activeNavItem && !pageNamesItself ? t(activeNavItem.labelKey) : t('settings.title');
-    // The Compliance Center draws its OWN top bar on a phone, so in detail view
-    // the settings bar is hidden (two back buttons would mean different things).
-    const hideTitleBar = mobileInDetail && activeTab === 'org_compliance';
 
-    // The top-level rows this person gets, split into the settings and the
-    // resources below a thin rule (SETTINGS_RESOURCE_TABS). Simple Mode keeps
-    // only the first row.
-    const { settingsNavRows, resourceNavRows } = splitNavRows(getVisibleNavItems({
-        isSimpleMode, canUseLearning, isMobile,
-    }));
+    const helpTitle = t('member_settings.help_title', 'Help');
+    const isHelp = activeTab === 'help_support';
+    const isLearn = activeTab === 'learning';
+    // An organisation page on a desktop is on its way to the dashboard: nothing renders meanwhile.
+    const content = !isMobile && settingsOrgAdminTarget(activeTab) ? null : renderContent();
+    const navRows = getVisibleNavItems();
+    // The org-less cloud account rows; an admin who can see the organisation
+    // still gets them while one of their pages is open (reached by a link).
+    const showConsumerRows = !isMobile && isConsumerAccount && (!canSeeOrg || CONSUMER_NAV_ITEMS.some(item => item.id === activeTab));
+    const navList = (
+        <SettingsNavList
+            activeTab={activeTab}
+            isOrgSubTab={isOrgSubTab}
+            isMobile={isMobile}
+            rows={navRows}
+            showComplianceNav={!!showComplianceNav}
+            complianceBadge={complianceBadge}
+            showConsumerRows={showConsumerRows}
+            onNavClick={handleNavClick}
+        />
+    );
+    // Sections that need more than the reading column: the consumer plan grid,
+    // the organisation pages a phone keeps.
+    const wide = isOrgSubTab || activeTab.startsWith('consumer_');
+
+    let page: ReactNode;
+    if (isMobile) {
+        // Phone: Help is a page of its own (menu button); Settings is the
+        // section list first, and each section its own page with a back arrow.
+        // The Compliance Center draws its OWN top bar.
+        if (isHelp) {
+            page = <SettingsAreaPage header={<SettingsTitleBar titleLabel={helpTitle} showMenu onBack={handleClose} />}>{content}</SettingsAreaPage>;
+        } else if (!mobileInDetail) {
+            page = (
+                <SettingsAreaPage header={<SettingsTitleBar titleLabel={t('settings.title')} showMenu onBack={handleClose} />}>
+                    {navList}
+                </SettingsAreaPage>
+            );
+        } else if (activeTab === 'org_compliance') {
+            page = <div className="h-full overflow-hidden" data-testid="settings-compliance-frame">{content}</div>;
+        } else {
+            page = (
+                <SettingsAreaPage width={wide ? 'wide' : 'reading'} header={<SettingsTitleBar titleLabel={titleLabel} onBack={() => setMobileDetail(false)} />}>
+                    {content}
+                </SettingsAreaPage>
+            );
+        }
+    } else if (isHelp) {
+        page = <SettingsAreaPage header={<PageHeader title={helpTitle} />}>{content}</SettingsAreaPage>;
+    } else if (isLearn) {
+        // Learn sits under Help: the global sidebar and Learn's own course
+        // list are the only two navigation columns.
+        page = (
+            <SettingsAreaPage
+                width="full"
+                header={<PageHeader title={t('member_settings.learn', 'Learn')} crumbs={[{ label: helpTitle, onClick: () => setActiveTab('help_support') }]} />}
+            >
+                {content}
+            </SettingsAreaPage>
+        );
+    } else if (wide) {
+        page = (
+            <div className="flex h-full min-w-0 flex-col">
+                <PageHeader title={t('settings.title')} />
+                <div className="flex min-h-0 flex-1">
+                    <nav className="w-[200px] shrink-0 overflow-y-auto border-r border-[var(--ui-border)] p-3">{navList}</nav>
+                    <div className="min-h-0 flex-1 overflow-y-auto"><div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8">{content}</div></div>
+                </div>
+            </div>
+        );
+    } else {
+        page = <SettingsPage header={<PageHeader title={t('settings.title')} />} nav={navList}>{content}</SettingsPage>;
+    }
 
     return (
-        <div className="h-full flex flex-col [background:var(--bg-primary)] [position:relative]">
-            {/* ── Title bar ── */}
-            {!hideTitleBar && (
-                <SettingsTitleBar titleLabel={titleLabel} showMenu={!mobileInDetail} onBack={() => { if (mobileInDetail) setMobileDetail(false); else handleClose(); }} />
-            )}
-
-            {/* ── Body ── */}
-            {/* Desktop: nav + content side by side. Phone: master–detail — the
-                nav list and a section's content are shown one at a time. */}
-            <div className="flex-1 flex overflow-hidden">
-
-                {/* ── Sidebar ── */}
-                <SettingsSidebar
-                    user={user}
-                    activeTab={activeTab}
-                    isOrgSubTab={isOrgSubTab}
-                    isMobile={isMobile}
-                    isSimpleMode={isSimpleMode}
-                    mobileDetail={mobileDetail}
-                    setMobileDetail={setMobileDetail}
-                    canSeeOrg={canSeeOrg}
-                    showComplianceNav={showComplianceNav}
-                    isConsumerAccount={isConsumerAccount}
-                    complianceBadge={complianceBadge}
-                    settingsNavRows={settingsNavRows}
-                    resourceNavRows={resourceNavRows}
-                    onNavClick={handleNavClick}
-                    setActiveTab={setActiveTab}
-                />
-
-                {/* ── Content panel ── */}
-                <SettingsContentPanel mobileDetail={mobileDetail} activeTab={activeTab} isOrgSubTab={isOrgSubTab}>
-                    {/* An organisation page on a desktop is on its way to the dashboard: nothing renders meanwhile. */}
-                    {!isMobile && settingsOrgAdminTarget(activeTab) ? null : renderContent()}
-                </SettingsContentPanel>
-            </div>
+        <div className="h-full flex flex-col [background:var(--bg-primary)] [position:relative]" data-testid="settings-screen">
+            {page}
 
             {showMemoryPanel && (
                 <div className="[position:absolute] [inset:0] [z-index:10] [background:var(--bg-primary)]">
