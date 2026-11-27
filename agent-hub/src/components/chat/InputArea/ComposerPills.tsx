@@ -46,7 +46,6 @@ interface ComposerPillsProps {
     canCreateMedia: boolean;
     mediaMenuOpen: boolean;
     setMediaMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-    showImageGen: boolean;
     showMusicGen: boolean;
     showElevenLabs: boolean;
     showVideoGen: boolean;
@@ -95,7 +94,6 @@ const ComposerPills = ({
     canCreateMedia,
     mediaMenuOpen,
     setMediaMenuOpen,
-    showImageGen,
     showMusicGen,
     showElevenLabs,
     showVideoGen,
@@ -160,7 +158,6 @@ const ComposerPills = ({
                 enabled={canCreateMedia}
                 open={mediaMenuOpen}
                 onOpenChange={setMediaMenuOpen}
-                showImageGen={showImageGen}
                 showMusicGen={showMusicGen}
                 showElevenLabs={showElevenLabs}
                 showVideoGen={showVideoGen}

@@ -4,9 +4,9 @@
 //   function getSettings() { return scopedStorage.getJSON(STORAGE_KEY, {}); }
 //   function saveSettings(section, data) { ... }
 // helper pair that was copy-pasted into ElevenLabsSettings, VideoGenSettings,
-// MusicGenSettings and ImageGenSettings. All four panels persist into the
-// same 'nanoBananaSettings' blob, one section per panel ('image',
-// 'elevenlabs', 'sfx', 'video', 'lyria') — use the shared
+// MusicGenSettings and (until images lost their panel) ImageGenSettings. The
+// panels persist into the same 'nanoBananaSettings' blob, one section per panel
+// ('elevenlabs', 'sfx', 'video', 'lyria') — use the shared
 // `mediaGenSettingsStore` instance below so migration/mirroring stays
 // consistent, or `createSettingsStore(key)` for a store on another key.
 
@@ -51,16 +51,7 @@ function createSettingsStore(storageKey: string, { migrate, onSave }: SettingsSt
     return { getAll, saveAll, getSection, saveSection };
 }
 
-// Shared store for the chat composer media popovers. The legacy
-// 'imageGenSettings' key is migrated on first read and mirrored on save
-// because the useChatEngine payload path still reads it directly.
-export const mediaGenSettingsStore = createSettingsStore('nanoBananaSettings', {
-    migrate: () => {
-        const old = scopedStorage.getJSON<SettingsSection>('imageGenSettings', null);
-        return old ? { image: old } : null;
-    },
-    onSave: (settings) => {
-        if (settings.image) scopedStorage.setJSON('imageGenSettings', settings.image);
-    },
-});
+// Shared store for the chat composer media popovers (music, ElevenLabs, video).
+// Images have no panel: the AI chooses model and shape per request.
+export const mediaGenSettingsStore = createSettingsStore('nanoBananaSettings');
 

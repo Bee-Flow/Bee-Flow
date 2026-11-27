@@ -7194,11 +7194,6 @@
       "count": 1
     }
   },
-  "src/components/chat/ImageGenSettings.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/chat/InputArea/ComposerActions.tsx": {
     "complexity": {
       "count": 1
@@ -7216,11 +7211,6 @@
     }
   },
   "src/components/chat/InputArea/KnowledgeBasePanel.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/chat/InputArea/MediaCreationPanel.tsx": {
     "max-lines-per-function": {
       "count": 1
     }

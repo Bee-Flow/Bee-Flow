@@ -1,0 +1,33 @@
+{
+  "translations": {
+    "image_gen.media_menu": "Muziek of video maken",
+    "image_gen.left_hour": "Nog {left} van {limit} afbeeldingen dit uur",
+    "image_gen.left_day": "Nog {left} van {limit} afbeeldingen vandaag",
+    "image_gen.left_week": "Nog {left} van {limit} afbeeldingen deze week",
+    "image_gen.left_month": "Nog {left} van {limit} afbeeldingen deze maand",
+    "image_gen.limit_title": "Even geen afbeeldingen meer",
+    "image_gen.limit_until": "Je kunt weer afbeeldingen maken vanaf {time}.",
+    "image_gen.limit_later": "Je kunt later weer afbeeldingen maken.",
+    "image_gen.limit_hour": "Je organisatie staat {limit} afbeeldingen per uur toe.",
+    "image_gen.limit_day": "Je organisatie staat {limit} afbeeldingen per 24 uur toe.",
+    "image_gen.limit_week": "Je organisatie staat {limit} afbeeldingen per 7 dagen toe.",
+    "image_gen.limit_month": "Je organisatie staat {limit} afbeeldingen per 30 dagen toe.",
+    "image_gen.admin_title": "Afbeeldingen maken",
+    "image_gen.admin_desc": "Leden vragen in de chat om een afbeelding. De AI kiest een van de modellen die je hier toestaat, en de limiet hieronder geldt voor iedereen; een groep of een persoon kan een eigen limiet hebben.",
+    "image_gen.admin_models": "Modellen die leden mogen gebruiken",
+    "image_gen.admin_models_hint": "Vink een model uit om leden het niet meer te laten gebruiken, bijvoorbeeld het duurste.",
+    "image_gen.admin_save_models": "Modellen opslaan",
+    "image_gen.admin_saved": "Opgeslagen",
+    "image_gen.admin_save_failed": "De modellen konden niet worden opgeslagen.",
+    "image_gen.admin_one_needed": "Sta minstens één model toe.",
+    "image_gen.inherited": "Organisatie: {limit}",
+    "image_gen.param_type_image": "Afbeelding",
+    "image_gen.param_choose": "Kies een afbeelding",
+    "image_gen.param_replace": "Andere afbeelding",
+    "image_gen.param_remove": "Verwijderen",
+    "image_gen.param_too_large": "Deze afbeelding is te groot, ook na verkleinen. Kies een kleinere.",
+    "image_gen.param_not_image": "Kies een PNG-, JPEG-, WebP- of GIF-afbeelding.",
+    "image_gen.param_preview_alt": "De gekozen afbeelding"
+  },
+  "sameAsEnglish": []
+}
