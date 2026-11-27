@@ -333,14 +333,9 @@ async function downloadRecordingToFile(session, { meetingId, recordingId, destPa
     }
     return { size: seen };
 }
-
 /**
- * Can the recording's content be read? Asks Microsoft for its first kilobyte
- * (`Range: bytes=0-1023`) and drops it at once: the step the import fails on
- * when listing works but downloading does not. Throws the classified Graph
- * failure (a 404 is `not_found`: often a recording still being processed).
- * @param {MsSession} session
- * @param {{ meetingId: string, recordingId: string }} opts
+ * Can the recording's content be read? Its first kilobyte, dropped at once (a 404 is `not_found`: often still processing).
+ * @param {MsSession} session @param {{ meetingId: string, recordingId: string }} opts
  */
 async function probeRecordingContent(session, { meetingId, recordingId }) {
     const path = `${graphUserBase(session)}/onlineMeetings/${assertId(meetingId, 'meeting')}/recordings/${assertId(recordingId, 'recording')}/content`;
@@ -349,7 +344,6 @@ async function probeRecordingContent(session, { meetingId, recordingId }) {
     await response.body?.cancel?.().catch((/** @type {unknown} */ e) => bestEffort('core/meetingNotes/teamsArtifacts:probeRecordingContent', e));
     return true;
 }
-
 /**
  * The transcript of one occurrence as WebVTT text (with `<v Name>` voice tags).
  * @param {MsSession} session

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { UserPlus, X } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
-import * as api from '@/api/transcriptionsApi';
+import * as api from '@/api/meetingSharingApi';
 import useTranslation from '@/hooks/useTranslation';
-import type { MeetingPerson } from '@/api/transcriptionsApi';
+import type { MeetingPerson } from '@/api/meetingSharingApi';
 
 interface MeetingPeopleSectionProps {
     meetingId: string;

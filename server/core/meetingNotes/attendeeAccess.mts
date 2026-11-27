@@ -102,16 +102,53 @@ export async function resolveAttendeeUsers(
  * Teams participants with an Entra object id, from the online meeting
  * (`participants.attendees[].identity.user.id`). [] when Microsoft gives none.
  */
+type Participant = { upn?: unknown; identity?: { user?: { id?: unknown; displayName?: unknown } } } | null;
+
+function asAttendee(node: Participant): Attendee | null {
+    const user = node?.identity?.user;
+    const objectId = clean(user?.id);
+    const email = clean(node?.upn);
+    if (!objectId && !email) return null;
+    return { objectId: objectId || null, email: email || null, displayName: String(user?.displayName ?? '') || null };
+}
+
 export function participantsOf(meeting: unknown): Attendee[] {
     const attendees = (meeting as { participants?: { attendees?: unknown[] } } | null)?.participants?.attendees;
     if (!Array.isArray(attendees)) return [];
-    const out: Attendee[] = [];
-    for (const a of attendees) {
-        const node = a as { upn?: unknown; identity?: { user?: { id?: unknown; displayName?: unknown } } };
-        const objectId = clean(node?.identity?.user?.id);
-        const email = clean(node?.upn);
-        if (!objectId && !email) continue;
-        out.push({ objectId: objectId || null, email: email || null, displayName: String(node?.identity?.user?.displayName || '') || null });
+    return attendees.map((a) => asAttendee(a as Participant)).filter((a): a is Attendee => a !== null);
+}
+
+export interface TeamsAttendeeDeps {
+    graphFetch: (path: string, session: unknown) => Promise<unknown>;
+    graphUserBase: (session: unknown) => string;
+}
+
+/**
+ * Attendees of a Teams import job's calendar event (speaker roster + sharing),
+ * plus the Teams meeting's own participants with their Entra object id, so a
+ * colleague invited under an alias is still matched. [] on failure. Rooms and
+ * other resources are no participants, and an invitee who DECLINED was not
+ * there: neither gets the note shared nor becomes a speaker candidate.
+ */
+export async function fetchTeamsAttendees(
+    deps: TeamsAttendeeDeps, session: unknown, job: { id: string; calendarEventId: string }, meetingId: string | null = null,
+): Promise<Attendee[]> {
+    type EventAttendee = { type?: unknown; status?: { response?: unknown }; emailAddress?: { address?: string | null; name?: string | null } };
+    let invited: Attendee[] = [];
+    try {
+        const event = await deps.graphFetch(`${deps.graphUserBase(session)}/events/${encodeURIComponent(job.calendarEventId)}?$select=attendees`, session) as { attendees?: EventAttendee[] } | null;
+        invited = (event?.attendees || [])
+            .filter((a) => String(a?.type || '').toLowerCase() !== 'resource' && String(a?.status?.response || '').toLowerCase() !== 'declined')
+            .map((a) => ({ email: a.emailAddress?.address || null, displayName: a.emailAddress?.name || null }));
+    } catch (err) {
+        log.warn(`[TeamsAutoImport] attendee lookup failed for job ${job.id}: ${(err as Error)?.message}`);
     }
-    return out;
+    if (!meetingId) return invited;
+    try {
+        const meeting = await deps.graphFetch(`${deps.graphUserBase(session)}/onlineMeetings/${encodeURIComponent(meetingId)}?$select=participants`, session);
+        return [...invited, ...participantsOf(meeting)];
+    } catch (err) {
+        log.warn(`[TeamsAutoImport] participant lookup failed for job ${job.id}: ${(err as Error)?.message}`);
+        return invited;
+    }
 }

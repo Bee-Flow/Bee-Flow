@@ -5,6 +5,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { AudienceMode, GroupChecklistProps, GroupNames, GroupNamer, OrgGroup, VisibilityCapsuleProps } from './VisibilityCapsule.types';
 import { PERSONAL, ORG, GROUPS, tx, useAudienceActions } from './useAudienceActions';
+import { peopleLabel, personalDescription } from './audiencePeople';
 export { PERSONAL, ORG, GROUPS, useAudienceActions } from './useAudienceActions';
 
 /**
@@ -105,12 +106,6 @@ export function audienceLabel(t: TranslateFn, mode: AudienceMode, sharedGroups?:
     return tx(t, 'visibility.n_groups', '{count} groups', { count: ids.length });
 }
 
-/** "Ann", "Ann and Bob", "3 people": the people a thing is shared with by name. */
-function peopleLabel(t: TranslateFn, people: readonly { name: string }[]): string {
-    if (people.length <= 2) return joinAudienceNames(t, people.map((p) => p.name));
-    return tx(t, 'visibility.n_people', '{count} people', { count: people.length });
-}
-
 /** Checkbox list over the org's groups — the capsule panel and the AudienceRows "+" picker share it. */
 export function GroupChecklist({ t, orgGroups = [], groupsUnavailable = false, sharedGroups = [], onToggle, disabled = false, className = '' }: GroupChecklistProps) {
     if (!orgGroups.length) {
@@ -191,9 +186,7 @@ export default function VisibilityCapsule({
     const groups = Array.isArray(sharedGroups) ? sharedGroups : [];
     const mode = audienceModeOf({ isPublished, sharedGroups: groups });
     const nameOf = makeGroupNamer({ groupNames, orgGroups });
-    // People who can read it by name (meeting attendees) are an audience too:
-    // with any on the list, "Personal" would be untrue, so the trigger names
-    // them and Personal is not ticked.
+    // People with access by name (meeting attendees): the trigger names them, Personal is not ticked.
     const people = Array.isArray(sharedPeople) ? sharedPeople : [];
     const withPeople = people.length > 0;
     const onlyPeople = mode === PERSONAL && withPeople;
@@ -290,11 +283,7 @@ export default function VisibilityCapsule({
                 </div>
                 <div className="flex-1">
                     <div className="text-sm font-medium text-[var(--text-primary)]">{t('visibility.personal', 'Personal')}</div>
-                    <div className="text-xs text-[var(--text-tertiary)]">
-                        {people.length === 1 && tx(t, 'visibility.personal_desc_person', 'Only you. {name} loses access.', { name: people[0].name })}
-                        {people.length > 1 && tx(t, 'visibility.personal_desc_people', 'Only you. The {count} people below lose access.', { count: people.length })}
-                        {!withPeople && t('visibility.personal_desc', 'Only you can access')}
-                    </div>
+                    <div className="text-xs text-[var(--text-tertiary)]">{personalDescription(t, people)}</div>
                 </div>
                 {mode === PERSONAL && !withPeople && <Check size={16} aria-hidden="true" className="text-[var(--text-primary)]" />}
             </button>

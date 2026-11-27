@@ -6,12 +6,14 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/api/transcriptionsApi', () => ({
     listOrgGroups: vi.fn().mockResolvedValue([{ id: 'g1', name: 'sales' }]),
     publishTranscription: vi.fn(),
+}));
+vi.mock('@/api/meetingSharingApi', () => ({
     setMeetingSharedWith: vi.fn().mockResolvedValue({ sharedWith: ['u2'], sharedWithPeople: [{ id: 'u2', name: 'Bob' }] }),
     searchMeetingColleagues: vi.fn().mockResolvedValue([]),
 }));
 
 import MeetingVisibility from './MeetingVisibility';
-import * as api from '@/api/transcriptionsApi';
+import * as api from '@/api/meetingSharingApi';
 
 describe('MeetingVisibility', () => {
     it('offers Personal, the organisation and groups for a note that is not in a project', () => {

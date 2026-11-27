@@ -248,17 +248,12 @@ async function recordings(ctx: Ctx): Promise<Outcome> {
         });
 }
 
-/**
- * The step the import fails on when listing works: reading the newest
- * recording's content (its first kilobyte, dropped at once). A 404 right after
- * a meeting is a recording Microsoft is still processing.
- */
+/** The step the import fails on when listing works: the newest recording's content (a 404 is still processing). */
 async function recordingContent(ctx: Ctx): Promise<Outcome> {
     const newest = [...ctx.recordings].sort((a, b) => timeOf(b.createdDateTime) - timeOf(a.createdDateTime))[0];
     if (!newest?.id) return { status: 'unknown', code: 'no_recording_to_probe', fix: null, fixer: null };
-    const meetingId = String(ctx.meetingId);
-    const recordingId = newest.id;
-    const r = await raceProbe(() => lazy.deps.artifacts.probeRecordingContent(ctx.input.session, { meetingId, recordingId }), ctx.timeoutMs);
+    const ids = { meetingId: String(ctx.meetingId), recordingId: newest.id };
+    const r = await raceProbe(() => lazy.deps.artifacts.probeRecordingContent(ctx.input.session, ids), ctx.timeoutMs);
     if (r.ok) return { status: 'pass', code: 'ok' };
     if (r.timedOut) return { ...PROBE_TIMEOUT };
     if ((r.error as { code?: string } | null)?.code === 'not_found') return { status: 'warn', code: 'recording_not_ready', fix: 'try_again_later', fixer: 'user' };
@@ -285,18 +280,15 @@ async function transcriptContent(ctx: Ctx): Promise<Outcome> {
 
 async function coveredByOrgImport(ctx: Ctx): Promise<boolean> {
     if (!ctx.input.orgId) return false;
-    try { return (await lazy.deps.coverage.coverageForUser(ctx.input.userId, ctx.input.orgId)).covered === true; } catch (err) {
+    return lazy.deps.coverage.coverageForUser(ctx.input.userId, ctx.input.orgId).then((c) => c.covered === true, (err: unknown) => {
         lazy.deps.log.warn('[TeamsSetup] organisation-wide import coverage unreadable:', (err as Error).message);
         return false;
-    }
+    });
 }
 
 /**
- * Automatic import runs without the user: it needs a stored Microsoft
- * connection with the Teams permissions (the sign-in session the manual import
- * and this test use is gone by then), unless organisation-wide import covers
- * them. With automatic import on, a missing one is a failure, not a warning:
- * everything else can be green while nothing is imported.
+ * Automatic import runs without the user: it needs a stored connection with the Teams permissions, unless
+ * organisation-wide import covers them. With automatic import on a missing one fails: nothing would be imported.
  */
 async function backgroundAccess(ctx: Ctx): Promise<Outcome> {
     const autoImportOn = (await settingsOf(ctx)).autoImport;
@@ -351,7 +343,6 @@ async function autoImport(ctx: Ctx): Promise<Outcome> {
             lazy.deps.log.warn('[TeamsSetup] org Teams settings unreadable:', (err as Error).message);
         }
     }
-    // Off means nothing is imported by itself, however green the rest is.
     return orgOff
         ? { status: 'fail', code: 'auto_import_off', fix: 'turn_on_auto_import_org', fixer: 'org_admin' }
         : { status: 'fail', code: 'auto_import_off', fix: 'turn_on_auto_import', fixer: 'user' };

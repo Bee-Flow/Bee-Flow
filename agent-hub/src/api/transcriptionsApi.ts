@@ -381,30 +381,6 @@ export async function publishTranscription(id: string, isPublished: boolean, sha
     return jsonOrThrow(res);
 }
 
-/** A colleague a meeting note is shared with by name (never an e-mail address). */
-export interface MeetingPerson { id: string; name: string }
-
-/** Replace the people a meeting note is shared with (owner only); answers their names. */
-export async function setMeetingSharedWith(id: string, userIds: string[]): Promise<{ sharedWith: string[]; sharedWithPeople: MeetingPerson[] }> {
-    const res = await authFetch(`${API_BASE}/api/transcriptions/${encodeURIComponent(id)}/shared-with`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userIds }),
-    });
-    const body = await jsonOrThrow(res) as { sharedWith?: unknown; sharedWithPeople?: unknown };
-    return {
-        sharedWith: Array.isArray(body?.sharedWith) ? body.sharedWith.map(String) : [],
-        sharedWithPeople: Array.isArray(body?.sharedWithPeople) ? body.sharedWithPeople as MeetingPerson[] : [],
-    };
-}
-
-/** Colleagues of the note's organisation whose name contains `q` (2+ characters), for the owner's people picker. */
-export async function searchMeetingColleagues(id: string, q: string, signal?: AbortSignal): Promise<MeetingPerson[]> {
-    const res = await authFetch(`${API_BASE}/api/transcriptions/${encodeURIComponent(id)}/principals?q=${encodeURIComponent(q)}`, { signal });
-    const body = await jsonOrThrow(res) as { users?: unknown };
-    return Array.isArray(body?.users) ? body.users as MeetingPerson[] : [];
-}
-
 export async function exportTranscription(id: string, format: string) {
     const res = await authFetch(`${API_BASE}/api/transcriptions/${id}/export?format=${format}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

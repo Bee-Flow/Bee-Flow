@@ -105,10 +105,7 @@ interface MeetingDetailProps {
     onDeleted: (id: string) => void;
     onOpenNote: (id: string) => void;
     onNavigate?: ((href: string) => void) | null;
-    /**
-     * Where "Make tasks" goes, when the host decides (the project workspace opens its own
-     * task dialog for every editor of the project). Without it the owner gets the built-in flow.
-     */
+    /** Where "Make tasks" goes when the host decides (a project's own dialog); else the owner gets MakeTasksFlow. */
     onMakeTasks?: (() => void) | null;
 }
 
@@ -117,8 +114,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
     const { t, confirmDialog, data, loading, error, refresh, setLocal, usage, commands, panes, edits, audioGone } = m;
     const isMobile = useMediaQuery('(max-width: 767px)');
     const [tasksOpen, setTasksOpen] = React.useState(false);
-    // The length the player knows once the audio has loaded. The stored duration is
-    // computed when the note is made and can differ by seconds; the header follows the player.
+    // The length the player knows once the audio loaded: the header follows it, not the stored estimate.
     const [played, setPlayed] = React.useState<{ id: string; seconds: number } | null>(null);
     const onDuration = React.useCallback((seconds: number) => {
         if (id) setPlayed((p) => (p?.id === id && p.seconds === seconds ? p : { id, seconds }));
@@ -249,13 +245,8 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
             </div>
             <MeetingSidePanels t={t} data={data} isMobile={isMobile} panes={panes} edits={edits} />
             {tasksOpen && currentUserId && (
-                <MakeTasksFlow
-                    meeting={data}
-                    currentUser={{ id: currentUserId, name: currentUserName }}
-                    onClose={() => setTasksOpen(false)}
-                    // Filed on the way: the note is in that project now, and says so.
-                    onFiled={(projectId) => { setLocal((p) => ({ ...p, projectId })); onChanged?.(data.id, { projectId }); }}
-                />
+                <MakeTasksFlow meeting={data} currentUser={{ id: currentUserId, name: currentUserName }} onClose={() => setTasksOpen(false)}
+                    onFiled={(projectId) => { setLocal((p) => ({ ...p, projectId })); onChanged?.(data.id, { projectId }); }} />
             )}
             {confirmDialog}
         </div>

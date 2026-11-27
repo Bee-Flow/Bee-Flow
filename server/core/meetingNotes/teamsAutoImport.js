@@ -183,39 +183,14 @@ const discover = kit.makeDiscovery({
 });
 
 /**
- * Attendees of the job's calendar event (speaker roster + sharing), plus the
- * Teams meeting's own participants with their Entra object id, so a colleague
- * invited under an alias is still matched (core/meetingNotes/attendeeAccess.mts).
- * [] on failure. Rooms and other resources are no participants, and an invitee
- * who DECLINED was not there: neither gets the note shared nor becomes a
- * speaker candidate.
- * @param {any} session
- * @param {any} job
+ * Attendees of the job's calendar event plus the Teams participants with their
+ * Entra object id (core/meetingNotes/attendeeAccess.mts fetchTeamsAttendees).
+ * @param {unknown} session
+ * @param {{ id: string, calendarEventId: string }} job
  * @param {string | null} [meetingId]
  */
-async function fetchEventAttendees(session, job, meetingId = null) {
-    /** @type {{ email: string | null, displayName: string | null, objectId?: string | null }[]} */
-    let invited = [];
-    try {
-        const event = await d.graphFetch(`${d.graphUserBase(session)}/events/${encodeURIComponent(job.calendarEventId)}?$select=attendees`, session);
-        invited = (event?.attendees || [])
-            .filter(a => String(a?.type || '').toLowerCase() !== 'resource'
-                && String(a?.status?.response || '').toLowerCase() !== 'declined')
-            .map(a => ({
-                email: a.emailAddress?.address || null,
-                displayName: a.emailAddress?.name || null,
-            }));
-    } catch (err) {
-        log.warn(`[TeamsAutoImport] attendee lookup failed for job ${job.id}: ${/** @type {Error} */ (err).message}`);
-    }
-    if (!meetingId) return invited;
-    try {
-        const meeting = await d.graphFetch(`${d.graphUserBase(session)}/onlineMeetings/${encodeURIComponent(meetingId)}?$select=participants`, session);
-        return [...invited, ...require('./attendeeAccess.mts').participantsOf(meeting)];
-    } catch (err) {
-        log.warn(`[TeamsAutoImport] participant lookup failed for job ${job.id}: ${/** @type {Error} */ (err).message}`);
-        return invited;
-    }
+function fetchEventAttendees(session, job, meetingId = null) {
+    return require('./attendeeAccess.mts').fetchTeamsAttendees({ graphFetch: d.graphFetch, graphUserBase: d.graphUserBase }, session, job, meetingId);
 }
 
 /**
@@ -233,6 +208,23 @@ function findArtifact(session, meetingId, job, { transcriptAllowed, source = 're
         session, meetingId, source, transcriptAllowed, wait,
         slot: { meetingStart: job.meetingStart, meetingEnd: job.meetingEnd },
     });
+}
+
+/**
+ * Microsoft lists a recording before its content can be downloaded: a 404 on
+ * the content shortly after the meeting is a recording still being processed.
+ * It waits like a missing recording (also for a run the user started), up to
+ * the same deadline, instead of failing. Null when it is not that case.
+ * @param {{ id: string, attempts?: number, meetingEnd?: string | Date | null, meetingStart?: string | Date | null }} job
+ * @param {{ code?: string } | null | undefined} err
+ */
+async function awaitStillProcessing(job, err) {
+    if (err?.code !== 'not_found' || Date.now() > meetingEndMs(job) + NO_RECORDING_DEADLINE_MS) return null;
+    await d.teamsImportStore.failJob(job.id, {
+        terminal: false, status: 'awaiting_artifacts', backoffMs: backoffMsFor(job.attempts),
+        lastError: 'Microsoft is still processing the recording',
+    });
+    return { pending: true, status: 'awaiting_artifacts' };
 }
 
 // Always throws: classified codes freeze the job; anything else retries up to
@@ -351,17 +343,8 @@ async function processJobInline({ job, session, settings = null, language = null
             work: ingestWithWayBack,
         });
     } catch (err) {
-        // Microsoft lists a recording before its content can be downloaded:
-        // a 404 on the content shortly after the meeting is a recording still
-        // being processed. Wait for it like a missing recording (also for a
-        // run the user started), up to the same deadline, instead of failing.
-        if (err?.code === 'not_found' && Date.now() <= meetingEndMs(job) + NO_RECORDING_DEADLINE_MS) {
-            await d.teamsImportStore.failJob(job.id, {
-                terminal: false, status: 'awaiting_artifacts', backoffMs: backoffMsFor(job.attempts),
-                lastError: 'Microsoft is still processing the recording',
-            });
-            return { pending: true, status: 'awaiting_artifacts' };
-        }
+        const waiting = await awaitStillProcessing(job, err);
+        if (waiting) return waiting;
         return failIngest(job, err, { manual: manual || await requestedDuringRun(d.teamsImportStore, job) });
     }
     await d.teamsImportStore.completeJob(job.id, saved.id);

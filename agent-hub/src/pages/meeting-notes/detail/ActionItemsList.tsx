@@ -101,29 +101,9 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
         cancelEdit();
     };
 
-    const open = items.filter((i) => !i.done).length;
     return (
         <div className="flex flex-col gap-3 h-full">
-            <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold flex items-center gap-2 text-[var(--text-primary)]">
-                    <ListChecks className="w-4 h-4" aria-hidden="true" />
-                    {t('meetings.action_items', 'Action items')}
-                    <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
-                        {open}
-                    </span>
-                </h2>
-                {onMakeTasks && open > 0 && (
-                    <button
-                        type="button"
-                        onClick={onMakeTasks}
-                        data-testid="action-items-make-tasks"
-                        className="ml-auto inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
-                    >
-                        <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                        {t('meeting_notes.make_tasks_n', 'Make tasks ({count})', { count: open })}
-                    </button>
-                )}
-            </div>
+            <ActionItemsHeader t={t} open={items.filter((i) => !i.done).length} onMakeTasks={onMakeTasks} />
             <div className="flex-1 overflow-auto rounded-xl border bg-[var(--bg-secondary)] border-[var(--border-default)]">
                 {items.length === 0 ? (
                     <div className="text-sm text-center py-10 px-4 text-[var(--text-muted)]">
@@ -306,4 +286,24 @@ function localToday() {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** "Action items (n)" and, while an item is open, "Make tasks (n)" beside it. */
+function ActionItemsHeader({ t, open, onMakeTasks }: { t: TranslateFn; open: number; onMakeTasks?: () => void }) {
+    return (
+        <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold flex items-center gap-2 text-[var(--text-primary)]">
+                <ListChecks className="w-4 h-4" aria-hidden="true" />
+                {t('meetings.action_items', 'Action items')}
+                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]">{open}</span>
+            </h2>
+            {onMakeTasks && open > 0 && (
+                <button type="button" onClick={onMakeTasks} data-testid="action-items-make-tasks"
+                    className="ml-auto inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]">
+                    <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t('meeting_notes.make_tasks_n', 'Make tasks ({count})', { count: open })}
+                </button>
+            )}
+        </div>
+    );
 }
