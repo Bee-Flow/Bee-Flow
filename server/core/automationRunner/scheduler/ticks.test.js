@@ -153,12 +153,12 @@ try {
     globalThis.setTimeout = realSetTimeout;
 }
 
-test('start() mounted the eleven ticks and the five boot kickoffs', () => {
+test('start() mounted the seven ticks (the meeting-notes ones start from their own boot phase) and the five boot kickoffs', () => {
     assert.strictEqual(startError, null, startError && startError.stack);
     // Nine since handoff 5: the notification digest (throttle bundles and the
     // daily summary) has its own five-minute tick and lock. Eleven since U3:
     // the sweep for queued form work whose pod died, with a boot kickoff too.
-    assert.strictEqual(intervals.length, 11, 'expected eleven setInterval ticks');
+    assert.strictEqual(intervals.length, 7, 'expected seven setInterval ticks');
     assert.strictEqual(timeouts.length, 5, 'expected five one-shot boot kickoffs');
     assert.deepStrictEqual(timeouts.map(t => t.delay), [10_000, 15_000, 20_000, 60_000, 90_000]);
 });
@@ -266,7 +266,7 @@ test('stop() cancels the pending kickoffs, not just the intervals', async () => 
         );
     }
     for (const i of intervals) assert.ok(cleared.includes(i.handle), 'an interval handle went untracked');
-    assert.strictEqual(cleared.length, 16, 'expected all eleven intervals and all five kickoffs to be cleared');
+    assert.strictEqual(cleared.length, 12, 'expected all seven intervals and all five kickoffs to be cleared');
     assert.strictEqual(calls.flushEgress, 1, 'stop() did not flush the detached egress logs');
     assert.strictEqual(calls.formStop, 1, 'stop() did not hand the queued form work back');
 });

@@ -335,6 +335,22 @@ async function downloadRecordingToFile(session, { meetingId, recordingId, destPa
 }
 
 /**
+ * Can the recording's content be read? Asks Microsoft for its first kilobyte
+ * (`Range: bytes=0-1023`) and drops it at once: the step the import fails on
+ * when listing works but downloading does not. Throws the classified Graph
+ * failure (a 404 is `not_found`: often a recording still being processed).
+ * @param {MsSession} session
+ * @param {{ meetingId: string, recordingId: string }} opts
+ */
+async function probeRecordingContent(session, { meetingId, recordingId }) {
+    const path = `${graphUserBase(session)}/onlineMeetings/${assertId(meetingId, 'meeting')}/recordings/${assertId(recordingId, 'recording')}/content`;
+    const response = await deps.graphRequest(path, session, { headers: { Range: 'bytes=0-1023' } });
+    if (!response.ok) throw await classifyGraphFailure(response, 'Reading the Teams recording');
+    await response.body?.cancel?.().catch((/** @type {unknown} */ e) => bestEffort('core/meetingNotes/teamsArtifacts:probeRecordingContent', e));
+    return true;
+}
+
+/**
  * The transcript of one occurrence as WebVTT text (with `<v Name>` voice tags).
  * @param {MsSession} session
  * @param {{ meetingId: string, transcriptId: string }} opts
@@ -373,6 +389,7 @@ async function setRecordAutomatically(session, { joinUrl, enabled }) {
 
 module.exports = {
     init,
+    probeRecordingContent,
     graphUserBase,
     getOnlineMeetingByJoinUrl,
     listRecordings,

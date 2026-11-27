@@ -972,3 +972,12 @@ test('Teams participants with their object id join the invitees, so an alias inv
     }
     assert.deepStrictEqual(fx.ingestCalls[0].attendees.map((a) => a.objectId || null), [null, 'oid-an']);
 });
+
+test('a recording whose content Microsoft still answers 404 for waits, also when the user started the run', async () => {
+    const job = await seeded();
+    fx.recordings = [{ id: 'R1' }];
+    fx.ingestError = coded('Downloading the Teams recording: not found', 'not_found');
+    const out = await auto.processJobInline({ job, session: { accessToken: 'at' }, manual: true });
+    assert.deepStrictEqual(out, { pending: true, status: 'awaiting_artifacts' });
+    assert.strictEqual(fx.store.jobs[0].status, 'awaiting_artifacts');
+});

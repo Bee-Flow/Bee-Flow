@@ -121,7 +121,7 @@ export default function TeamsAdminPanel({ user, orgId: orgIdProp, showSetup = tr
             </SettingsGroup>
 
             {/* Setting up and testing: also shown when the settings could not be read, but only for the own organisation. */}
-            {showSetup && <TeamsSetupCards homeOrg={homeOrg} />}
+            {showSetup && <TeamsSetupCards homeOrg={homeOrg} orgId={orgId} />}
         </div>
     );
 }

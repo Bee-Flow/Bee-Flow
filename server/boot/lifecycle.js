@@ -119,7 +119,7 @@ function startServer({ app, port, terminalErrorHandler, runStartupChecks, runSta
 /**
  * Register the SIGTERM / SIGINT handlers. Returns the shutdown function.
  * `server` is the one startServer returned; without it (a test) the connection steps are skipped.
- * @param {{ otel: { shutdown: Function }, disconnectRedis: Function, server?: ClosableServer, log?: { info?: any, warn?: any }, proc?: NodeJS.Process, deps?: { automationRunner?: any, backgroundRun?: any, meetingRuns?: any, chatSignals?: any, configStore?: any, opsMetricsPush?: any, studioAppDbStore?: any, usageOpenObservePush?: any, webpageDbStore?: any } }} opts
+ * @param {{ otel: { shutdown: Function }, disconnectRedis: Function, server?: ClosableServer, log?: { info?: any, warn?: any }, proc?: NodeJS.Process, deps?: { automationRunner?: any, backgroundRun?: any, meetingRuns?: any, meetingTicks?: any, chatSignals?: any, configStore?: any, opsMetricsPush?: any, studioAppDbStore?: any, usageOpenObservePush?: any, webpageDbStore?: any } }} opts
  */
 function installGracefulShutdown({ otel, disconnectRedis, server, log = defaultLog, proc = process, deps = {} }) {
     let _shuttingDown = false;
@@ -177,6 +177,7 @@ function installGracefulShutdown({ otel, disconnectRedis, server, log = defaultL
         ]);
         // Connections whose request ended during the drain are idle now.
         onServer((s) => s.closeIdleConnections());
+        try { (deps.meetingTicks || require('../core/meetingNotes/backgroundTicks.mts')).stop(); } catch (err) { defaultLog.debug('best-effort', err); }
         try { (deps.usageOpenObservePush || require('../jobs/usageOpenObservePush')).stop(); } catch (err) { defaultLog.debug('best-effort', err); }
         try { (deps.opsMetricsPush || require('../jobs/opsMetricsPush')).stop(); } catch (err) { defaultLog.debug('best-effort', err); }
         // Chat signals: write the last minute of counters (bounded; a lost minute is acceptable, a hung shutdown is not).

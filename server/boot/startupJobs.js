@@ -157,6 +157,14 @@ function startRunnersAndFeeds() {
     } catch (err) {
         log.warn('[Server] Automation runner load failed:', err.message);
     }
+    // Meeting notes' own background work (Talk auto-record, Google Meet and
+    // Teams auto-import, the stuck-transcription reaper): its own module, so
+    // it runs with or without Automations.
+    if (isModuleAvailable('meetingNotes')) try {
+        require('../core/meetingNotes/backgroundTicks.mts').start();
+    } catch (err) {
+        log.warn('[Server] Meeting notes background work load failed:', err.message);
+    }
     // Datatables that mirror a Nextcloud table: the scheduled refresh. The
     // other triggers (push events, opening the rows, "Refresh now") run the
     // same engine on demand; this is the safety net under them. Advisory-

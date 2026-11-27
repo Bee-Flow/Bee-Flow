@@ -351,6 +351,17 @@ async function processJobInline({ job, session, settings = null, language = null
             work: ingestWithWayBack,
         });
     } catch (err) {
+        // Microsoft lists a recording before its content can be downloaded:
+        // a 404 on the content shortly after the meeting is a recording still
+        // being processed. Wait for it like a missing recording (also for a
+        // run the user started), up to the same deadline, instead of failing.
+        if (err?.code === 'not_found' && Date.now() <= meetingEndMs(job) + NO_RECORDING_DEADLINE_MS) {
+            await d.teamsImportStore.failJob(job.id, {
+                terminal: false, status: 'awaiting_artifacts', backoffMs: backoffMsFor(job.attempts),
+                lastError: 'Microsoft is still processing the recording',
+            });
+            return { pending: true, status: 'awaiting_artifacts' };
+        }
         return failIngest(job, err, { manual: manual || await requestedDuringRun(d.teamsImportStore, job) });
     }
     await d.teamsImportStore.completeJob(job.id, saved.id);

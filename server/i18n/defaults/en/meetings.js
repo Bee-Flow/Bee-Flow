@@ -500,4 +500,5 @@ module.exports = {
     'meetings.palette_section_recent': 'Recent meetings',
     'meetings.shared_notify.title': '{owner} shared a meeting note with you',
     'meetings.shared_notify.message': 'Meeting: {title}',
+    'meetings.import_error_not_found': 'Microsoft cannot hand over this recording yet. It is usually still being processed: try again in a while.',
 };

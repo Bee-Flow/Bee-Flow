@@ -77,6 +77,7 @@ describe('TeamsMembersOverview', () => {
 
     it('says per member whether they can get notes now, and otherwise what is missing first', async () => {
         fetchMock.mockResolvedValue(answer(overview({
+            settings: { autoImport: true, autoRecordConfig: null },
             members: [
                 member({ userId: 'ready' }),
                 member({ userId: 'covered', microsoft: 'none', teamsReady: false, appImportCovered: true }),
@@ -100,6 +101,19 @@ describe('TeamsMembersOverview', () => {
         expect(ready('missing')).toBe('Connected, but Teams permissions are missing');
         expect(screen.getByTestId('teams-members-ready').textContent).toBe('2 of 7 members can get Teams meeting notes now.');
         expect(screen.getByRole('heading', { name: 'Who is ready' })).toBeTruthy();
+    });
+
+    it('is not Ready while automatic import is off: reachable alone imports nothing', async () => {
+        fetchMock.mockResolvedValue(answer(overview({
+            settings: { autoImport: null, autoRecordConfig: null },
+            members: [member({ userId: 'ready' }), member({ userId: 'covered', microsoft: 'none', teamsReady: false, appImportCovered: true })],
+        })));
+        renderWithClient(<TeamsMembersOverview />);
+        await vi.waitFor(() => expect(rowOf('ready')).toBeTruthy());
+        const ready = (userId: string) => rowOf(userId).querySelector('td[data-cell="ready"]')?.textContent;
+        expect(ready('ready')).toBe('Reachable, but automatic import is off');
+        expect(ready('covered')).toBe('Reachable, but automatic import is off');
+        expect(screen.getByTestId('teams-members-ready').textContent).toBe('0 of 2 members can get Teams meeting notes now.');
     });
 
     it('leaves the ready count out when the list was cut short', async () => {

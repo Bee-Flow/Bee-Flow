@@ -26,6 +26,7 @@ describe('importErrorText', () => {
         expect(importErrorText(t, 'graph_throttled')).toMatch(/limiting requests/);
         expect(importErrorText(t, 'graph_unavailable')).toMatch(/did not answer properly/);
         expect(importErrorText(t, 'download_failed')).toMatch(/could not be downloaded/);
+        expect(importErrorText(t, 'not_found')).toMatch(/still being processed/);
         expect(importErrorText(t, 'too_many_imports')).toMatch(/Too many imports/);
     });
 

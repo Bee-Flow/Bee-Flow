@@ -67,9 +67,10 @@ router.patch('/:id/shared-with', requireAuth, validate({ body: SharedWithBody, q
     if (refused.length) {
         throw new HttpError(400, 'not_in_organisation', 'A meeting note can only be shared with active colleagues in your organisation.', { refused: refused.length });
     }
+    /** @type {string[]} */
     const before = Array.isArray(note.sharedWith) ? note.sharedWith.map(String) : [];
     await transcriptionStore.setSharedWith(note.id, userId, ids);
-    if (before.some((id) => !ids.includes(id))) await rearmMeetingSources(note.tags, note.id);
+    if (before.some((/** @type {string} */ id) => !ids.includes(id))) await rearmMeetingSources(note.tags, note.id);
 
     const added = ids.filter((id) => !before.includes(id));
     if (added.length) {
