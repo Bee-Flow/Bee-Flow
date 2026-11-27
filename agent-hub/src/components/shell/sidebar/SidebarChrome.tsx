@@ -1,12 +1,13 @@
 // The fixed pieces of the sidebar around its nav rows: the logo bar (with the
 // bell, open or collapsed) and the narrow mode's favourite agents.
 // Split out of Sidebar.jsx without a change in behaviour.
-import { Plus } from 'lucide-react';
+import { PanelLeftOpen, Plus } from 'lucide-react';
 import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
 import beeFlowLogo from '@/assets/bee-flow-logo.svg';
 import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import NotificationCenterJs from '../NotificationCenter';
 import type { SidebarAgent } from './sidebarConversations';
+import RailTooltip from './RailTooltip';
 import { ACCENT_BAR, ROW, ROW_IDLE } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -56,8 +57,9 @@ export function SidebarTopBar({ t, isOpen, brand, onDirectChat, toggleSidebar }:
                         </div>
                     </>
                 ) : (
-                    // Collapsed: the logo expands the sidebar, and the bell stays
-                    // reachable — mentions and approvals arrive there.
+                    // Collapsed: an explicit expand control (the logo alone did not
+                    // look like one), and the bell stays reachable: mentions and
+                    // approvals arrive there.
                     <div className="flex flex-col items-center gap-1">
                         <button
                             onClick={toggleSidebar || undefined}
@@ -70,6 +72,16 @@ export function SidebarTopBar({ t, isOpen, brand, onDirectChat, toggleSidebar }:
                                 : <img src={beeFlowIcon} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-8 h-8 rounded-lg object-contain" />}
                         </button>
                         <NotificationCenter variant="icon" />
+                        <button
+                            type="button"
+                            onClick={toggleSidebar || undefined}
+                            className="group relative grid place-items-center w-10 h-10 rounded-xl text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+                            aria-label={t('trust_ui.sidebar.expand', 'Expand the sidebar')}
+                            data-testid="expand-sidebar-control"
+                        >
+                            <PanelLeftOpen className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                            <RailTooltip label={t('trust_ui.sidebar.expand', 'Expand the sidebar')} />
+                        </button>
                     </div>
                 )}
             </div>
