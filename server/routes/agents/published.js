@@ -15,7 +15,8 @@ const userStore = require('../../stores/userStore');
 require('../../stores/usageStore');
 require('../../core/entitlements/limits');
 require('../../core/http/sseHelpers');
-const { canModifyAgent, buildCanModifyContext, requireAgentGrade } = require('./crud');
+const { canModifyAgent, buildCanModifyContext, canReadAgent, requireAgentGrade } = require('./crud');
+const { AGENT_BUILD_PERMISSIONS, projectUnreachable } = require('./agentBuildRights.mts');
 const { agentAccessOf } = require('../../auth/agentAccess.mts');
 // Pure, and deliberately not reached through the store facade — see the
 // same import in ./usage.js.
@@ -175,10 +176,14 @@ const LIST_SHAPE = {
     t: z.string().optional(),
 };
 const ListQuery = z.object(LIST_SHAPE).strict();
-// GET /all also takes the admin dashboard's organisation (./agentOrgScope.mts).
+// GET /all also takes the admin dashboard's organisation (./agentOrgScope.mts)
+// and `restricted=1`: list the agents the caller cannot open too, as name and
+// owner (the builder's overview). Without it those rows are left out, so a
+// picker never offers an agent its user cannot reach.
 const AllQuery = z.object({
     ...LIST_SHAPE,
     orgId: z.string({ error: typeError({ invalid: 'orgId is one organisation id.' }) }).optional(),
+    restricted: z.enum(['0', '1'], { error: () => 'restricted is "1" or "0".' }).optional(),
 }).strict();
 
 const GROUPS_TEXT = 'sharedGroups is a list of group ids.';
@@ -234,12 +239,15 @@ router.get('/published', validate({ query: ListQuery }), async (req, res) => {
     res.json(await withCanEdit(allAgents, userId, req));
 });
 
-// Get ALL agents (for Admin Dashboard). Requires manage_agents — lower-privileged
-// users would otherwise see unpublished drafts owned by colleagues in their org.
+// Get ALL agents (the builder's list and the Admin Dashboard). Requires
+// create_agents or manage_agents. A row the caller may neither change nor read
+// (a colleague's unpublished draft, for anyone but an organisation or agent
+// admin) is reduced to its name and owner (./agentBuildRights.mts), and listed
+// only with `?restricted=1`.
 // `?orgId` narrows a platform admin's list to one organisation; for anyone
 // else it is checked and the list stays theirs (./agentOrgScope.mts). Every
 // row names its organisation.
-router.get('/all', requirePermission('manage_agents'), validate({ query: AllQuery }), async (req, res) => {
+router.get('/all', requirePermission(...AGENT_BUILD_PERMISSIONS), validate({ query: AllQuery }), async (req, res) => {
     const orgIds = await resolveUserOrgIds(req);
     const named = await namedAdminOrg(req, (r) => require('../../auth/permissions').resolveAdminOrgId(r));
 
@@ -253,7 +261,13 @@ router.get('/all', requirePermission('manage_agents'), validate({ query: AllQuer
         (e) => log.warn('[agents] organisation names unavailable:', /** @type {Error} */ (e)?.message));
 
     const userId = getEffectiveUserId(req);
-    res.json(await withListStats(withGrounding(await withCanEdit(labelled, userId, req)), req, userId));
+    const listed = await withListStats(withGrounding(await withCanEdit(labelled, userId, req)), req, userId);
+    const projected = await projectUnreachable(listed, {
+        canRead: (row) => canReadAgent(row, userId, req),
+        owners: (ids) => userStore.getUserAvatarsByIds(ids),
+        onOwnerError: (e) => log.warn('[agents] owner names unavailable:', /** @type {Error} */ (e)?.message),
+    });
+    res.json(req.query.restricted === '1' ? projected : projected.filter((row) => row.restricted !== true));
 });
 
 // Toggle agent published status + set sharing scope

@@ -11,9 +11,9 @@
  *           answers them the row, and GET /agents/all lists it to them.
  *   edit    the agent (PUT, DELETE, publish, tool params, tests, versions):
  *           the owner, the super admin, or manage_agents held IN the agent's
- *           organisation by one of its members; an agent editor not on
- *           somebody else's unpublished draft; an agent without an
- *           organisation is its owner's.
+ *           organisation by one of its members, on somebody else's
+ *           unpublished draft only as an organisation or agent admin; an
+ *           agent without an organisation is its owner's.
  *   manage  the agent's ownership (transfer): edit, and the owner, the super
  *           admin or an organisation admin whose home organisation is the
  *           agent's.
@@ -98,7 +98,7 @@ export type AgentEditDeps = {
     resolvePermissionsByOrg: (userId: string, session?: unknown) => Promise<OrgPermissions>;
     resolveUserOrgIds: (req: AgentRequest) => Promise<Set<string> | null>;
     getUser: (userId: string) => Promise<AgentUser | null | undefined>;
-    roles: () => { SystemRoles: { SUPER_ADMIN: string }; OrgRoles: { AGENT_EDITOR: string } };
+    roles: () => { SystemRoles: { SUPER_ADMIN: string }; OrgRoles: { AGENT_EDITOR: string; AGENT_ADMIN?: string; ORG_ADMIN?: string } };
     /** utils/bestEffort fallback: a failed read is logged and grants nothing. Absent, the read fails silently. */
     fallback?: <T>(where: string, err: unknown, value: T) => T;
 };
@@ -161,6 +161,21 @@ function sharedGroupsOf(agent: AgentRow): string[] {
     return [];
 }
 
+/** The home roles that change a colleague's draft; `admin` is the pre-rename organisation admin. */
+const DRAFT_ADMIN_ROLES: ReadonlySet<string> = new Set(['org_admin', 'admin', 'agent_admin']);
+
+/**
+ * An organisation admin or an agent admin for `orgId`: by home role, or by the
+ * role marker (`org_admin`, `agent_admin`) held in that organisation, which is
+ * how a group's role reaches a member. The agent editor role is neither.
+ */
+function isAgentAdmin(c: EditContext, orgId: string, OrgRoles: { AGENT_ADMIN?: string; ORG_ADMIN?: string }): boolean {
+    const orgRole = c.user?.orgRole;
+    if (typeof orgRole === 'string' && DRAFT_ADMIN_ROLES.has(orgRole)) return true;
+    const markers = [OrgRoles.ORG_ADMIN ?? 'org_admin', OrgRoles.AGENT_ADMIN ?? 'agent_admin'];
+    return markers.some((m) => c.permissions.holds(m, orgId));
+}
+
 /**
  * The edit rule and its prefetch, on the deps it alone needs. The order of the
  * rules is the contract (routes/agents/crud.authz.test.js, core/agentRuntime/agentAccess.test.js):
@@ -169,7 +184,9 @@ function sharedGroupsOf(agent: AgentRow): string[] {
  *   3. an agent without an organisation is its owner's;
  *   4. membership of the agent's organisation, and manage_agents held IN it (a
  *      right held in another organisation of the caller does not count);
- *   5. an agent editor cannot edit another person's unpublished draft.
+ *   5. another person's unpublished draft is changed only by an organisation
+ *      admin or an agent admin (`isAgentAdmin`); manage_agents alone reaches the
+ *      published agents. create_agents never reaches past rule 1.
  */
 export function makeAgentEditRules(deps: AgentEditDeps) {
     const swallow = deps.fallback ?? ((_where: string, _err: unknown, value) => value);
@@ -218,8 +235,7 @@ export function makeAgentEditRules(deps: AgentEditDeps) {
         // the null guard keeps a degenerate context from widening access.
         if (c.orgIds === null || !c.orgIds.has(agent.organization_id)) return false;
         if (!c.permissions || !c.permissions.holds('manage_agents', agent.organization_id)) return false;
-        const orgRole = c.user ? c.user.orgRole : null;
-        if (orgRole === OrgRoles.AGENT_EDITOR && !agent.is_published) return false;
+        if (!agent.is_published && !isAgentAdmin(c, agent.organization_id, OrgRoles)) return false;
         return true;
     }
 

@@ -26,7 +26,7 @@
  *   anything in that field is a guess, and a guess there is a grant request.
  *   The user picks the automation in the editor.
  *
- * Gate: `manage_agents` on the router, then `canModifyAgent` per call — the
+ * Gate: `create_agents` or `manage_agents` on the router, then `canModifyAgent` per call — the
  * same chain as PUT /agents/:id and routes/versions.js. The endpoint reads the
  * agent's own system prompt when no text is supplied, so anything less would
  * hand a draft prompt to someone who may only chat with the agent.
@@ -58,6 +58,7 @@ const ParseBody = bodyOf({ text: worded('text is the instruction to read.').null
 const llmClient = require('../../core/llm/llmClient');
 const { resolveModelForTierName } = require('../../core/llm/modelResolver');
 const { requirePermission, resolveUserOrgIds } = require('../../auth');
+const { AGENT_BUILD_PERMISSIONS } = require('./agentBuildRights.mts');
 const { requireAgentGrade } = require('./crud');
 const { agentAccessOf } = require('../../auth/agentAccess.mts');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
@@ -107,7 +108,7 @@ const SYSTEM = [
     'Bullets are short: one instruction each, no numbering, no trailing punctuation.',
 ].join(' ');
 
-router.post('/:id/persona/parse', requirePermission('manage_agents'), parseLimiter, requireAgentGrade('edit'), validate({ body: ParseBody }), async (req, res) => {
+router.post('/:id/persona/parse', requirePermission(...AGENT_BUILD_PERMISSIONS), parseLimiter, requireAgentGrade('edit'), validate({ body: ParseBody }), async (req, res) => {
     const { agent, userId } = agentAccessOf(req);
 
     // The text to parse: what the editor has on screen, or — when it sends

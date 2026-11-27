@@ -24,6 +24,7 @@ const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
 const { makeAgentAccess, agentAccessOf } = require('../../auth/agentAccess.mts');
 const { categoryListOrgId, withOrganizationNames } = require('./agentOrgScope.mts');
+const { AGENT_BUILD_PERMISSIONS, buildsAgentsIn } = require('./agentBuildRights.mts');
 const orgNameLookups = () => ({ getOrganization: (/** @type {string} */ id) => userStore.getOrganization(id), listOrganizations: () => userStore.getAllOrganizations() });
 
 const router = express.Router();
@@ -295,7 +296,7 @@ router.delete('/:id', requireAgentGrade('edit'), async (req, res) => {
     }
 });
 
-// Create new agent - requires manage_agents permission.
+// Create new agent: create_agents or manage_agents (./agentBuildRights.mts).
 //
 // NO zod schema on this body yet. PUT /:id has one (AgentUpdateBody above):
 // it keeps `config` and `persona` open one level down — rejectUnsafeConfigKeys
@@ -305,7 +306,7 @@ router.delete('/:id', requireAgentGrade('edit'), async (req, res) => {
 // `sharedGroups`, and its three settings read `!== false` / `=== true`, so a
 // create with `workspaceEnabled: 1` (what the legacy designers send) is born
 // without a workspace; a schema here would coerce that the way PUT does.
-router.post('/', requirePermission('manage_agents'), async (req, res) => {
+router.post('/', requirePermission(...AGENT_BUILD_PERMISSIONS), async (req, res) => {
     const userId = getEffectiveUserId(req);
     const { name, description, systemPrompt, tools, model: rawModel, starterPrompts, threadsEnabled, copyEnabled, workspaceEnabled, config, organizationId, sharedGroups, categoryId, persona } = req.body;
     // Rewrite legacy tier aliases (e.g. `tier:smart` → `tier:thinking`) so we
@@ -321,11 +322,10 @@ router.post('/', requirePermission('manage_agents'), async (req, res) => {
         if (e) return res.status(400).json({ error: e });
     }
 
-    // The user belongs to the requested organisation (or gets their primary org
-    // when none was provided) AND holds manage_agents IN it: a right held in
-    // another organisation of their union creates nothing here.
+    // The user belongs to the requested organisation (else their primary one) AND holds an agent
+    // right IN it: a right held in another organisation of their union creates nothing here.
     const assignOrgId = await assertUserCanUseOrg(req, organizationId);
-    if (assignOrgId && !(await require('../../auth').resolvePermissionsByOrg(userId, req.session)).holds('manage_agents', assignOrgId)) {
+    if (assignOrgId && !buildsAgentsIn(await require('../../auth').resolvePermissionsByOrg(userId, req.session), assignOrgId)) {
         return res.status(403).json({ error: 'You cannot create agents in this organisation', code: 'org_permission_required' });
     }
 
@@ -437,8 +437,8 @@ function validateAgentConfigReferences(agent, config) {
 
 const { applyConfigValidation } = publishable;
 
-// Update agent: manage_agents, a valid body, then the edit grade on this agent.
-router.put('/:id', requirePermission('manage_agents'), requireAgentGrade('edit'), validate({ body: AgentUpdateBody }), makeUpdateAgentHandler({
+// Update agent: an agent right, a valid body, then the edit grade (create_agents alone: own agents).
+router.put('/:id', requirePermission(...AGENT_BUILD_PERMISSIONS), requireAgentGrade('edit'), validate({ body: AgentUpdateBody }), makeUpdateAgentHandler({
     rejectUnsafeConfigKeys, validateAgentConfigReferences, applyConfigValidation, resolveUserOrgIds,
 }));
 
@@ -449,9 +449,9 @@ router.get('/:id/tools', requireAgentGrade('read'), async (req, res) => {
 });
 
 // Update params for a specific tool. Tool params often hold API keys, so
-// manage_agents plus the edit grade on this agent (covers org admins / agent
+// an agent right plus the edit grade on this agent (covers org admins / agent
 // editors, blocks read-only colleagues in the same org from rewriting credentials).
-router.put('/:id/tools/:componentId/params', requirePermission('manage_agents'), requireAgentGrade('edit'), validate({ body: ToolParamsBody }), async (req, res) => {
+router.put('/:id/tools/:componentId/params', requirePermission(...AGENT_BUILD_PERMISSIONS), requireAgentGrade('edit'), validate({ body: ToolParamsBody }), async (req, res) => {
     const { agent } = agentAccessOf(req);
     const { params } = req.body;
     // The same managed-agent tools lock as PUT /:id: the list with this one

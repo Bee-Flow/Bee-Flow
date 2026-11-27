@@ -186,6 +186,7 @@ const RunBody = bodyOf({
 
 const agentStore = require('../../stores/agentStore');
 const { requirePermission, resolveUserOrgIds } = require('../../auth');
+const { AGENT_BUILD_PERMISSIONS } = require('./agentBuildRights.mts');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const sandbox = require('../../core/agentRuntime/testSandbox');
 const suggest = require('../../core/agentRuntime/testSuggest');
@@ -215,7 +216,7 @@ const suggestLimiter = perUserRateLimit({ windowMs: 60_000, max: 12 });
 
 // ── The questions ────────────────────────────────────────────────────
 
-router.get('/:id/tests', requirePermission('manage_agents'), editLimiter, editGate(), async (req, res) => {
+router.get('/:id/tests', requirePermission(...AGENT_BUILD_PERMISSIONS), editLimiter, editGate(), async (req, res) => {
     const gate = agentAccessOf(req);
     // The "Test als · groep …" picker rides along on the tab's own load.
     // It lives here rather than on the admin groups endpoint because that
@@ -258,7 +259,7 @@ router.get('/:id/tests', requirePermission('manage_agents'), editLimiter, editGa
  * "I could not read what happened" are different sentences, and only the first
  * one is safe to render as a clean slate.
  */
-router.get('/:id/tests/runs', requirePermission('manage_agents'), editLimiter, editGate(), validate({ query: RunsQuery }), async (req, res) => {
+router.get('/:id/tests/runs', requirePermission(...AGENT_BUILD_PERMISSIONS), editLimiter, editGate(), validate({ query: RunsQuery }), async (req, res) => {
     const gate = agentAccessOf(req);
     const asked = req.query.limit;
     let runs;
@@ -279,7 +280,7 @@ router.get('/:id/tests/runs', requirePermission('manage_agents'), editLimiter, e
     });
 });
 
-router.post('/:id/tests', requirePermission('manage_agents'), editLimiter, editGate(), validate({ body: CreateBody }), async (req, res) => {
+router.post('/:id/tests', requirePermission(...AGENT_BUILD_PERMISSIONS), editLimiter, editGate(), validate({ body: CreateBody }), async (req, res) => {
     const gate = agentAccessOf(req);
 
     const { test, error } = sandbox.normaliseTest(req.body);
@@ -327,7 +328,7 @@ router.post('/:id/tests', requirePermission('manage_agents'), editLimiter, editG
     res.status(201).json({ test: created });
 });
 
-router.put('/:id/tests/:testId', requirePermission('manage_agents'), editLimiter, editGate(), validate({ body: PatchBody }), async (req, res) => {
+router.put('/:id/tests/:testId', requirePermission(...AGENT_BUILD_PERMISSIONS), editLimiter, editGate(), validate({ body: PatchBody }), async (req, res) => {
     const gate = agentAccessOf(req);
 
     /** @type {{ name?: string; question?: string; expect?: { mustMention: string[]; mustNotMention: string[]; toolsExpected: string[]; rulesExpected: string[]; notes: string; } }} */
@@ -345,7 +346,7 @@ router.put('/:id/tests/:testId', requirePermission('manage_agents'), editLimiter
     res.json({ test: updated });
 });
 
-router.delete('/:id/tests/:testId', requirePermission('manage_agents'), editLimiter, editGate(), async (req, res) => {
+router.delete('/:id/tests/:testId', requirePermission(...AGENT_BUILD_PERMISSIONS), editLimiter, editGate(), async (req, res) => {
     const gate = agentAccessOf(req);
     const gone = await agentStore.deleteAgentTest(gate.agent.id, req.params.testId);
     if (!gone) return res.status(404).json({ error: 'Test not found' });
@@ -369,7 +370,7 @@ router.delete('/:id/tests/:testId', requirePermission('manage_agents'), editLimi
  * this route grants nothing and stores nothing, so the worst a made-up pair
  * can produce is a suggestion the same person then has to look at.
  */
-router.post('/:id/tests/suggest', requirePermission('manage_agents'), suggestLimiter, editGate(), validate({ body: SuggestBody }), async (req, res) => {
+router.post('/:id/tests/suggest', requirePermission(...AGENT_BUILD_PERMISSIONS), suggestLimiter, editGate(), validate({ body: SuggestBody }), async (req, res) => {
     const gate = agentAccessOf(req);
 
     const question = (req.body.question || '').trim().slice(0, sandbox.LIMITS.question);
@@ -426,7 +427,7 @@ router.post('/:id/tests/suggest', requirePermission('manage_agents'), suggestLim
 
 // ── The run (./testsRun.js) ──────────────────────────────────────────
 
-router.post('/:id/tests/run', requirePermission('manage_agents'), runLimiter, editGate(), validate({ body: RunBody }), runTests);
+router.post('/:id/tests/run', requirePermission(...AGENT_BUILD_PERMISSIONS), runLimiter, editGate(), validate({ body: RunBody }), runTests);
 
 // Exported for the colocated test.
 module.exports = Object.assign(router, {
