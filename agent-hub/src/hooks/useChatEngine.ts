@@ -19,6 +19,9 @@ export { createContentFlusher } from './useChatEngine/contentFlusher';
 export { extractMdHeading, summarizeWorkItem } from './useChatEngine/workSummary';
 export type { UseChatEngineOptions } from './useChatEngine/options';
 
+/** The turn a chat shows: `persists` when the server stores it, `detached` once another chat took the screen. */
+interface TurnOwner { detached: boolean; persists: boolean }
+
 
 /**
  * Custom hook that encapsulates the chat messaging engine.
@@ -64,6 +67,10 @@ export default function useChatEngine({
     // Key of the stream currently owned by this component, so unmount knows
     // which registry entry to detach.
     const streamKeyRef = useRef<string | null>(null);
+    // The turn on screen. `detachTurn` marks it detached when another chat takes
+    // the screen: its stream runs on (or stops, when nothing would store it), but
+    // none of its events, its end or its error touch the chat now on screen.
+    const activeTurnRef = useRef<TurnOwner | null>(null);
 
     // Keep a ref in sync with messages so `sendMessage` can read the current
     // conversation without listing `messages` in its dep array. With `messages`
@@ -207,6 +214,30 @@ export default function useChatEngine({
         };
     }, []);
 
+    /**
+     * Another chat takes the screen (another agent, another conversation, a new
+     * chat). The running turn lets go of this screen: a stored conversation's
+     * answer finishes and is saved in the background (hooks/streamRegistry), one
+     * nothing would store is stopped, and the composer is free at once.
+     */
+    const detachTurn = useCallback(() => {
+        const owner = activeTurnRef.current;
+        if (!owner) return;
+        owner.detached = true;
+        activeTurnRef.current = null;
+        const c = abortControllerRef.current;
+        if (c) {
+            const key = streamKeyRef.current;
+            const kept = key ? detachStream(key, { canDetach: owner.persists }) : false;
+            if (!kept) c.abort();
+            abortControllerRef.current = null;
+        }
+        streamKeyRef.current = null;
+        activeFlusherRef.current?.cancel();
+        activeFlusherRef.current = null;
+        setIsLoading(false);
+    }, []);
+
     // --- SSE Event Handlers ---
 
     const handleSSEEvent = useCallback((event: string, data: SseEventData, ids: SseDispatchIds) => {
@@ -263,6 +294,9 @@ export default function useChatEngine({
         streamKeyRef.current = streamKey;
         registerStream(streamKey, controller);
         setIsLoading(true);
+        const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
+        const owner: TurnOwner = { detached: false, persists: !incognitoTurn && !testChat };
+        activeTurnRef.current = owner;
 
         const turn = openTurn({
             text, attachments, isHidden, isDirectMode,
@@ -281,7 +315,6 @@ export default function useChatEngine({
         };
 
         try {
-            const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
             const { url, payload } = buildTurnRequest({
                 text, attachments, isHidden, historyOverride, overrideTier, isDirectMode, directMode, chatProjectId, activeSkillIds,
                 messages: messagesRef.current,
@@ -304,6 +337,7 @@ export default function useChatEngine({
             const skew = noteServerClock(response, turn);
             if (skew !== null) serverSkewMsRef.current = skew;
 
+            if (owner.detached) return;
             if (response.status === 403 || response.status === 401) {
                 finishPermissionDenied(turn, endDeps);
                 return;
@@ -311,11 +345,12 @@ export default function useChatEngine({
             if (!response.ok) throw await httpTurnErrorFrom(response);
 
             await readTurnStream(response, controller.signal, turn, {
-                dispatch: (event, data, ids) => handleSSEEventRef.current(event, data, ids),
+                dispatch: (event, data, ids) => { if (!owner.detached) handleSSEEventRef.current(event, data, ids); },
                 isDirectMode,
-                onDirectConversation: onDirectConversationCreated,
+                onDirectConversation: (info) => { if (!owner.detached) onDirectConversationCreated?.(info); },
                 incognito: !!incognitoTurn, // drops every conversation id before the callbacks see one
             });
+            if (owner.detached) return;
             finishStreamEnd(turn, endDeps, {
                 getMemoryLock: getMemoryLockRef.current,
                 isTestChat: !!testChatRef.current?.enabled, isIncognito: !!incognitoTurn,
@@ -323,8 +358,9 @@ export default function useChatEngine({
                 memoryWriteEnabled: () => readStoredMemoryFlags().memoryWriteEnabled,
             });
         } catch (e) {
-            finishWithError(e, turn, endDeps);
+            if (!owner.detached) finishWithError(e, turn, endDeps);
         } finally {
+            if (activeTurnRef.current === owner) activeTurnRef.current = null;
             // Release the controller once the stream is done (success, error, or
             // abort). Leaving it set means the next send would needlessly call
             // .abort() on an already-finished controller.
@@ -354,6 +390,7 @@ export default function useChatEngine({
             releaseStream(streamKeyRef.current);
             streamKeyRef.current = null;
         }
+        activeTurnRef.current = null;
         // Cancel any pending content frame so a late flush can't resurrect
         // streaming text after the user stopped generation.
         activeFlusherRef.current?.cancel();
@@ -427,6 +464,7 @@ export default function useChatEngine({
         isLoading,
         sendMessage,
         stopGenerating,
+        detachTurn,
         retryMessage,
         editAndRegenerate,
         // Testchat: wat er geklikt is, en de klik zelf.
