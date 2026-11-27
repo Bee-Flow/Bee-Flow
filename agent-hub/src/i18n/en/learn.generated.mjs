@@ -524,6 +524,8 @@ export default {
     "learn.training_area.skills": "Creating and editing skills",
     "learn.training_area.webpages": "Publishing web pages",
     "learn.achievements.xp_value": "{xp} XP",
+    "learn.chat-history-hygiene.sim-narrow.item.date.label": "Set the date pill to Last 30 days",
+    "learn.chat-history-hygiene.sim-narrow.item.sort.label": "Switch the sort toggle from Date to Relevance",
     "learn.chat-first-answer.title": "Your first real answer",
     "learn.chat-first-answer.desc": "Ask a work question, read the answer properly, and use the answer actions instead of retyping.",
     "learn.chat-first-answer.draft-not-verdict.title": "An answer is a draft you steer",

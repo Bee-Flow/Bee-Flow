@@ -528,6 +528,10 @@ module.exports = {
 
         // Hardcoded literals converted (2026-10)
     'learn.achievements.xp_value': '{xp} XP',
+    // Retired by the redesigned shell's lessons (2026-11), kept because the shipped Dutch catalogue
+    // add-nl-learning-foundations-translations still carries them.
+    'learn.chat-history-hygiene.sim-narrow.item.date.label': 'Set the date pill to Last 30 days',
+    'learn.chat-history-hygiene.sim-narrow.item.sort.label': 'Switch the sort toggle from Date to Relevance',
 // <learning-generated>
     'learn.chat-first-answer.title': 'Your first real answer',
     'learn.chat-first-answer.desc': 'Ask a work question, read the answer properly, and use the answer actions instead of retyping.',
