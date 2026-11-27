@@ -18,6 +18,8 @@ const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { sessionUser } = require('../../core/http/sessionUser');
+const { isIdpSession, enrolmentRequired } = require('../secondFactorDuty.mts');
+const { answerParkedSignIn } = require('./parkedSignIn.mts');
 
 const ID_TEXT = 'Name the consent you want to change.';
 const GRANTED_TEXT = 'Say whether the consent is given or withdrawn.';
@@ -32,33 +34,29 @@ const OptionalConsentBody = z.object({
 }).strict();
 
 /**
- * Whether a password account must enrol MFA before it can go on: the platform
- * flag (default on) or the organisation's duty, never for an SSO login or an
- * account already enrolled. False on any error.
+ * Whether this session must enrol a second factor before it can go on. The
+ * duty follows how THIS session was signed in: a session from an identity
+ * provider's callback leaves the second factor to that provider; any other
+ * session of an account with a password falls under the platform flag
+ * (default on) or the organisation's duty, and an account an identity
+ * provider created always does (auth/secondFactorDuty.mts). Never for an
+ * account already enrolled. A failed read keeps the duty.
  * @param {import('express').Request} req
  * @param {NonNullable<Awaited<ReturnType<typeof userStore.getUser>>>} freshUser
  */
 async function mfaSetupRequired(req, freshUser) {
+    if (freshUser?.mfa_enabled) return false;
+    if (isIdpSession(req.session)) return false;
     try {
         const configStore = require('../../stores/configStore');
         const { resolveOrgMfaRequired } = require('../../core/entitlements/orgMfaRequired');
-        const platformRequired = (await configStore.getConfig('require_mfa_for_password_accounts')) ?? true;
-        // The org flag can only ADD the duty — it never switches the
-        // platform flag off, and a missing org row reads as false
-        // (deliberately NOT `?? true` like the platform flag).
-        const orgRequired = await resolveOrgMfaRequired(freshUser?.organizationId || null);
-        if (!platformRequired && !orgRequired) return false;
-        if (freshUser?.mfa_enabled) return false;            // already enrolled
-        // a connector-hydrated session (password account
-        // that connected Google via Settings → Connections) is NOT
-        // an SSO login — connecting Google must never silently
-        // exempt a password account from forced MFA enrollment.
-        const isSso = (!!req.session.oauthProvider && req.session.oauthTokenSource !== 'connector') ||
-                      (freshUser?.provider && freshUser.provider !== 'local');
-        if (isSso) return false;                             // Google/Microsoft own MFA
-        if (req.session.isAdmin || freshUser?.role === 'admin') return true; // admin included (row may not exist yet)
-        return !!freshUser?.passwordHash;                    // local password account
-    } catch (_) { return false; }
+        // The org flag can only ADD the duty; a missing org row reads as false.
+        const flags = {
+            platformRequired: ((await configStore.getConfig('require_mfa_for_password_accounts')) ?? true) !== false,
+            orgRequired: !!(await resolveOrgMfaRequired(freshUser?.organizationId || null)),
+        };
+        return enrolmentRequired(freshUser, { isAdmin: !!req.session.isAdmin }, flags);
+    } catch (_) { return !!freshUser?.passwordHash || !!req.session.isAdmin; }
 }
 
 /**
@@ -148,6 +146,8 @@ async function featureFlags() {
 
 // Get current user info
 router.get('/user', async (req, res) => {
+    // A password sign-in parked at second-factor enrolment is answered first.
+    if (await answerParkedSignIn(req, res)) return;
     if (req.session.isAuthenticated && req.session.user) {
         const config = await loadConfig();
         // Fetch fresh avatar data from store
@@ -243,14 +243,13 @@ router.get('/user', async (req, res) => {
             noOrganization: req.session.noOrganization || false,
             isConsumerAccount: !freshUser?.organizationId && !req.session.noOrganization && (process.env.DEPLOYMENT_MODE || 'cloud') === 'cloud',
             pendingApproval: req.session.pendingApproval || false,
-            // Forced MFA enrollment for username/password accounts. Derived LIVE
-            // from the fresh DB row (not a sticky session flag — that's the bug
-            // class we just fixed for pendingApproval), so it self-clears the
-            // moment the user enrols. SSO accounts are exempt (their IdP owns
-            // MFA). The built-in admin is included even before it has a users
-            // row. Gated by an admin toggle, default ON, OR'd with the per-org
-            // duty (A3, `org_mfa_required_<orgId>` — default OFF, read side only
-            // this release).
+            // Forced MFA enrollment for a session signed in with a password.
+            // Derived LIVE from the fresh DB row, so it self-clears the moment
+            // the user enrols. A session from an identity provider is exempt
+            // (that provider owns its second factor); having SSO on the account
+            // exempts nothing. A new password sign-in that must enrol is parked
+            // on the server (answerParkedSignIn); this covers sessions whose
+            // duty started later.
             mfaSetupRequired: await mfaSetupRequired(req, freshUser),
             // NC App Store onboarding wizard gate. When the connector has
             // bootstrapped a fresh org but the admin hasn't completed the

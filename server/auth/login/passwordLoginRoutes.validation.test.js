@@ -317,3 +317,33 @@ test('with a second factor on the account, the password step parks the derived k
     assert.equal(session.cookie.maxAge, 5 * 60 * 1000, 'the parked session lives five minutes');
     assert.deepEqual(touched.filter((t) => t.what === 'prepareLoginDek').map((t) => t.args), [['dana', 'Two-Factor-1']]);
 });
+
+// ── An account an identity provider created ────────────────────────────────
+
+test('a work account with a password but no permission from its administrator does not sign in with it', async () => {
+    const hash = await realPasswords.hash('Work-Account-1');
+    users.set('wim', { id: 'wim', role: 'user', provider: 'microsoft', passwordHash: hash });
+    const res = await login('wim', 'Work-Account-1');
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, 'sso_sign_in_required');
+    assert.equal(finalized.length, 0, 'no session');
+    assert.equal(touched.some((t) => t.what === 'recordLoginSuccess'), false);
+});
+
+test('a work account allowed a password still needs an enrolled second factor', async () => {
+    const hash = await realPasswords.hash('Work-Account-2');
+    users.set('wil', { id: 'wil', role: 'user', provider: 'microsoft', passwordHash: hash, password_signin_allowed: 1 });
+    const res = await login('wil', 'Work-Account-2');
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body.code, 'sso_sign_in_required');
+    assert.equal(finalized.length, 0);
+});
+
+test('a work account allowed a password, with a second factor, is asked for that factor', async () => {
+    const hash = await realPasswords.hash('Work-Account-3');
+    users.set('wes', { id: 'wes', role: 'user', provider: 'microsoft', passwordHash: hash, password_signin_allowed: 1, mfa_enabled: true, mfa_secret: 'sealed' });
+    const session = { user: null, cookie: { maxAge: 1000 }, save: (cb) => cb() };
+    const res = await dispatch({ method: 'POST', url: '/admin-login', body: { username: 'wes', password: 'Work-Account-3' }, session });
+    assert.deepEqual(res.body, { mfaRequired: true, mfaMethods: ['totp'] });
+    assert.equal(finalized.length, 0);
+});

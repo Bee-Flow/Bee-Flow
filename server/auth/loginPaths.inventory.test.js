@@ -9,7 +9,9 @@
  * is red: a new login path cannot land without saying where its MFA step is.
  * An entry whose call site is gone is red too, so the list stays true. The
  * number of `pending` entries is pinned by `pendingAllowed`, which equals that
- * number and may only go down.
+ * number and may only go down. `enrolment` says what happens when the account
+ * must still enrol a second factor; a password way in is held on the server
+ * (auth/secondFactorDuty.mts), never only by the client.
  *
  * Run: cd server && node --test auth/loginPaths.inventory.test.js
  */
@@ -48,6 +50,23 @@ test('every entry says what it does about MFA, in one of the three shapes', () =
             || (entry.mfa.startsWith('not-applicable:') && entry.mfa.length >= 'not-applicable:'.length + 30);
         assert.ok(ok, `${key}: mfa must be "enforced", "pending" or "not-applicable:<a reason of at least 30 characters>", got ${JSON.stringify(entry.mfa)}`);
         assert.ok(typeof entry.note === 'string' && entry.note.length >= 15, `${key}: note is too thin`);
+    }
+});
+
+test('every entry says what happens when a second factor must still be enrolled, and never leaves it to the client', () => {
+    for (const [key, entry] of Object.entries(inventory.paths)) {
+        const value = String(entry.enrolment || '');
+        const ok = value === 'server-enforced'
+            || (value.startsWith('not-applicable:') && value.length >= 'not-applicable:'.length + 30);
+        assert.ok(ok, `${key}: enrolment must be "server-enforced" or "not-applicable:<a reason of at least 30 characters>" (never "ui-only"), got ${JSON.stringify(entry.enrolment)}`);
+    }
+});
+
+test('every password way in is held at the enrolment step on the server', () => {
+    const { PASSWORD_SIGN_IN_METHODS } = require('./secondFactorDuty.mts');
+    for (const [key, entry] of Object.entries(inventory.paths)) {
+        const method = key.split('#')[1].split('{')[0];
+        if (PASSWORD_SIGN_IN_METHODS.has(method)) assert.equal(entry.enrolment, 'server-enforced', key);
     }
 });
 

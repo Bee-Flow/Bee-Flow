@@ -32,6 +32,25 @@
  * auth/loginAudit.js.
  */
 
+const { PASSWORD_SIGN_IN_METHODS, enrolmentDutyForSignIn, parkForEnrolment } = require('./secondFactorDuty.mts');
+
+/**
+ * Park the session a password sign-in establishes at the second-factor
+ * enrolment step when the account must enrol one first: it is then not signed
+ * in until a factor exists (auth/secondFactorDuty.mts). Other sign-in methods
+ * never are. Returns what the audit row adds.
+ * @param {import('express').Request} req
+ * @param {{ id?: unknown } | null | undefined} user
+ * @param {boolean} isAdmin
+ * @param {string | undefined} method
+ */
+async function parkWhenEnrolmentDue(req, user, isAdmin, method) {
+    if (!PASSWORD_SIGN_IN_METHODS.has(String(method || '')) || !user?.id) return {};
+    if (!await enrolmentDutyForSignIn(String(user.id), { isAdmin: !!isAdmin })) return {};
+    parkForEnrolment(req.session);
+    return { secondFactorEnrolmentRequired: true };
+}
+
 /**
  * @param {import('express').Request} req
  * @param {object} opts
@@ -68,6 +87,10 @@ async function establishSession(req, { user, isAdmin = false, preserve = [], ext
     // site can set a precise value of its own.
     req.session.authenticatedAt = Date.now();
     for (const [k, v] of Object.entries(extra)) req.session[k] = v;
+    // A sign-in with a password that still has to enrol a second factor is
+    // not signed in until it has one: decided here, once, for every password
+    // way in (auth/secondFactorDuty.mts).
+    const parked = await parkWhenEnrolmentDue(req, user, isAdmin, audit.method);
     await /** @type {Promise<void>} */ (new Promise((resolve, reject) => req.session.save((err) => (err ? reject(err) : resolve()))));
 
     // After the save, never before: a session that failed to persist was not
@@ -78,7 +101,7 @@ async function establishSession(req, { user, isAdmin = false, preserve = [], ext
         user,
         method: audit.method || 'unknown',
         organizationId: audit.organizationId || null,
-        details: { isAdmin, ...(audit.details || {}) },
+        details: { isAdmin, ...parked, ...(audit.details || {}) },
     });
 }
 

@@ -21,6 +21,7 @@ const { auditLoginFailure, auditLoginBlocked } = require('../loginAudit');
 const { loginIpLimiter } = require('../authRateLimits');
 const { finalizeLogin, prepareLoginDek } = require('./finalizeLogin');
 const { mfaMethodsFor, parkPendingLogin } = require('./pendingMfa');
+const { ssoPasswordSignInRefusal, SSO_PASSWORD_REFUSAL } = require('../secondFactorDuty.mts');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -260,6 +261,20 @@ router.post('/admin-login', loginIpLimiter, validate({ body: LoginBody }), async
             return res.status(403).json({ error: 'Password login is disabled on this server.' });
         }
         return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    // An account an identity provider created signs in with a password only
+    // when its administrator allowed that for this person and a second factor
+    // is enrolled (auth/secondFactorDuty.mts). The credential was right, so
+    // the answer says what to do instead.
+    const ssoRefusal = storedUser ? ssoPasswordSignInRefusal(storedUser) : null;
+    if (storedUser && ssoRefusal) {
+        await auditLoginBlocked(req, {
+            userId: storedUser.id, identifier: username, method: 'password',
+            organizationId: storedUser.organizationId || null, reason: ssoRefusal,
+        });
+        await loginThrottle.padFailureResponse(startedAt);
+        return res.status(SSO_PASSWORD_REFUSAL.status).json({ ...SSO_PASSWORD_REFUSAL.body });
     }
 
     // Credentials were correct — clear this identifier's failure counter. Done

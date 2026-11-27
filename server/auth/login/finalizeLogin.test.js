@@ -27,10 +27,13 @@ const { makeSwaps } = require('../../testUtils/swaps');
 const { REFUSAL } = require('../accountStatusGate');
 
 const calls = { established: [], audits: [], padded: [], events: [], dekFor: [], encryptionAsked: [], created: [] };
-const world = { encryptionEnabled: false, dek: null, adminRow: null };
+const world = { encryptionEnabled: false, dek: null, adminRow: null, ssoKey: {}, parkOnEstablish: false };
 
 const { swap, restore } = makeSwaps();
-swap(require('../establishSession'), 'establishSession', async (_req, opts) => { calls.established.push(opts); });
+swap(require('../establishSession'), 'establishSession', async (req, opts) => {
+    calls.established.push(opts);
+    if (world.parkOnEstablish) req.session.mfaEnrolment = { user: opts.user, isAdmin: false, parkedAt: Date.now() };
+});
 swap(require('../loginAudit'), 'auditLoginBlocked', async (_req, entry) => { calls.audits.push(entry); });
 swap(require('../loginThrottle'), 'padFailureResponse', async (startedAt) => { calls.padded.push(startedAt); });
 swap(require('../../telemetry/metrics'), 'recordAuthEvent', (event) => { calls.events.push(event.status); });
@@ -42,6 +45,8 @@ swap(require('../encryption'), 'getOrCreateUserDEKCompat', async (userId, passwo
     calls.dekFor.push({ userId, password });
     return world.dek;
 });
+swap(require('../../stores/encryptionAvailability'), 'isSsoPinRequiredForUser', async () => true);
+swap(require('../encryption'), 'getOrCreateSSOUserDEKCompat', async () => world.ssoKey);
 swap(require('../permissions'), 'loadConfig', async () => ({ admin: { passwordHash: 'config-hash' } }));
 const userStore = require('../../stores/userStore');
 swap(userStore, 'getUser', async () => world.adminRow);
@@ -51,7 +56,7 @@ after(restore);
 
 beforeEach(() => {
     for (const list of Object.values(calls)) list.length = 0;
-    Object.assign(world, { encryptionEnabled: false, dek: null, adminRow: null });
+    Object.assign(world, { encryptionEnabled: false, dek: null, adminRow: null, ssoKey: {}, parkOnEstablish: false });
 });
 
 function fakeReq() {
@@ -230,4 +235,33 @@ test('the platform operator gets a users row (from the config hash, dated as unc
     world.adminRow = null;
     await prepareLoginDek({ id: 'someone' }, 'pw');
     assert.equal(calls.created.length, 0, 'only the operator gets a row made');
+});
+
+// ── A work account signed in with its password ──────────────────────────
+
+test('a work account signed in with its password keeps the key its own sign-in keeps, never one from the password', async () => {
+    world.encryptionEnabled = true;
+    world.adminRow = { id: 'w1', provider: 'microsoft', wrappedDEK: 'SSO-WRAPPED' };
+    world.ssoKey = { needsEncryptionPin: true };
+    const { res, session } = await login({ id: 'w1', provider: 'microsoft' });
+    assert.equal(res.body.success, true);
+    assert.deepEqual(calls.dekFor, [], 'the password neither unwraps nor creates a key');
+    assert.deepEqual(session.extra, { needsEncryptionPin: true });
+    assert.equal(res.body.recoveryKey, undefined);
+
+    // Managed tier: the escrow holds the key, as on the provider's own sign-in.
+    world.ssoKey = {};
+    calls.established.length = 0;
+    const managed = await login({ id: 'w1', provider: 'microsoft' });
+    assert.deepEqual(managed.session.extra, {});
+});
+
+test('a sign-in held at second-factor enrolment says so in its answer, for clients that open that screen at once', async () => {
+    world.parkOnEstablish = true;
+    const { res } = await login({ id: 'u9' });
+    assert.equal(res.body.mfaSetupRequired, true);
+    world.parkOnEstablish = false;
+    calls.established.length = 0;
+    const plain = await login({ id: 'u9' });
+    assert.equal(plain.res.body.mfaSetupRequired, undefined);
 });

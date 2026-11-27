@@ -12,11 +12,27 @@
 const { unauthorized } = require('./errors');
 
 /**
+ * The user a request acts as while its sign-in is parked at the second-factor
+ * enrolment step (auth/secondFactorDuty.mts createEnrolmentGate). Request-
+ * scoped: set by that gate for the enrolment routes only, never on the session.
+ * @type {WeakMap<object, NonNullable<Express.Session['user']>>}
+ */
+const enrolmentUsers = new WeakMap();
+
+/**
+ * @param {object} req
+ * @param {NonNullable<Express.Session['user']>} user
+ */
+function actAsEnrollingUser(req, user) {
+    enrolmentUsers.set(req, user);
+}
+
+/**
  * @param {{ session?: { user?: Express.Session['user'] } }} req
  * @returns {NonNullable<Express.Session['user']>}
  */
 function sessionUser(req) {
-    const user = req.session?.user;
+    const user = req.session?.user || enrolmentUsers.get(req);
     if (!user) throw unauthorized();
     return user;
 }
@@ -36,4 +52,4 @@ function requireSessionUser(req, res, next) {
     next();
 }
 
-module.exports = { sessionUser, requireSessionUser };
+module.exports = { sessionUser, requireSessionUser, actAsEnrollingUser };
