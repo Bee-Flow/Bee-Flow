@@ -33,7 +33,7 @@ export function useSourceProposals() {
 export type SourceProposalsState = ReturnType<typeof useSourceProposals>;
 
 /** A proposed value in words: a list as its rows, yes or no, a date or a number as written. */
-export function describeValue(value: unknown, t: ReturnType<typeof useTranslation>['t']): string {
+function describeValue(value: unknown, t: ReturnType<typeof useTranslation>['t']): string {
     if (typeof value === 'boolean') return value ? t('doc_redesign.fill.yes', 'Yes') : t('doc_redesign.fill.no', 'No');
     if (Array.isArray(value)) {
         const rows = value.map((r) => (r && typeof r === 'object' ? Object.values(r as Record<string, unknown>).map(String).join(' – ') : String(r)));
@@ -130,7 +130,7 @@ export function ProposalsBar({ state, onConfirmAll }: { state: SourceProposalsSt
 }
 
 /** At a field: the value Bee proposes, marked as such, to confirm or skip. */
-export function ProposedValue({ fieldKey, value, onConfirm, onSkip }: { fieldKey: string; value: unknown; onConfirm: () => void; onSkip: () => void }) {
+function ProposedValue({ fieldKey, value, onConfirm, onSkip }: { fieldKey: string; value: unknown; onConfirm: () => void; onSkip: () => void }) {
     const { t } = useTranslation();
     return (
         <div className="flex flex-col gap-1.5 rounded-[var(--ui-radius-md)] border border-dashed border-[var(--ui-border-strong)] px-3 py-2" data-testid={`fill-proposed-${fieldKey}`}>

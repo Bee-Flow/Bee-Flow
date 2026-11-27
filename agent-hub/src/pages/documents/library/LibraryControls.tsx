@@ -17,7 +17,7 @@ const CONTROL = 'h-8 rounded-lg border border-[var(--border-default)] bg-[var(--
 const BUTTON = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[var(--border-default)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-50';
 
 /** The Home filter's value for the archive: the archive is a place a document can be, next to private and shared. */
-export const ARCHIVED_HOME = 'archived';
+const ARCHIVED_HOME = 'archived';
 
 /** The kinds this reader can filter on in this tab: notebooks and spreadsheets only where the server lists them. */
 function useKinds(f: ReturnType<typeof useLibraryFilters>, notebooks: boolean, spreadsheets: boolean) {

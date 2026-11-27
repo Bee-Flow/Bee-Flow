@@ -1,7 +1,6 @@
 // Class names shared by the two document editors' chrome, on the Studio theme
 // tokens (no inline style objects, no fixed colours).
 
-export const PRIMARY_BUTTON = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)]';
 export const ICON_BUTTON = 'p-1.5 rounded-lg shrink-0 text-[var(--text-tertiary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]';
 export const NOTICE = 'flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-xs shrink-0 border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
 export const LINK_BUTTON = 'underline shrink-0 hover:text-[var(--accent-primary)]';

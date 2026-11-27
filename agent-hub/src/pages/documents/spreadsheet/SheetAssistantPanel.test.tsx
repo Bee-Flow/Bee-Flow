@@ -31,7 +31,7 @@ async function open(cells: Record<string, string> = {}, readOnly = false, stored
     const user = userEvent.setup();
     const view = render(withQueryClient(<SpreadsheetEditor initial={DOC} people={{}} variant="page" currentUser={{ id: 'u1' }} />));
     await screen.findByRole('grid');
-    await user.click(screen.getByRole('button', { name: 'Assistant' }));
+    await user.click(screen.getByRole('button', { name: 'Ask Bee' }));
     const cell = (name: string) => view.container.querySelector(`[data-cell="${name}"]`) as HTMLElement;
     const ask = async (text: string) => { await user.type(screen.getByLabelText('Message to the assistant'), `${text}{Enter}`); };
     return { user, cell, ask, ...view };

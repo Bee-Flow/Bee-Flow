@@ -15,7 +15,6 @@ import PageToolbar, { type PageToolbarProps } from './PageToolbar';
  * save state sit between the name and the controls.
  */
 
-vi.mock('@/editor/react/CollabPresence', () => ({ default: () => null }));
 afterEach(() => vi.restoreAllMocks());
 
 const doc = (over: Partial<StudioDocument> = {}) => ({ id: 'd1', name: 'Offerte De Vries BV', docType: 'quote', kind: 'document', userId: 'me', settings: {}, bodyHtml: '', versionId: 'v1', sharing: { audience: 'private' }, ...over }) as StudioDocument;
