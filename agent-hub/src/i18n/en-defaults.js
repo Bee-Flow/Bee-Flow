@@ -39713,6 +39713,7 @@ const EN_DEFAULTS = {
     "cowork_clarity.no_agent": "No agent: Bee does it itself",
     "cowork_clarity.uses_agent_named": "Uses agent {name}: you named it in your sentence",
     "cowork_clarity.uses_agent": "Uses agent {name}",
+    "cowork_clarity.strip_more": "And {count} more under Advanced.",
     "cowork_desks.accept": "Accept",
     "cowork_desks.accept_and_start": "Accept, and start \"{title}\" after {owner}'s \"{after}\"",
     "cowork_desks.choose": "Desk to put it on",

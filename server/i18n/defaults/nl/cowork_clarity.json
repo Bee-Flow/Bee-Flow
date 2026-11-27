@@ -11,7 +11,8 @@
     "cowork_clarity.agent_label": "Agent",
     "cowork_clarity.no_agent": "Geen agent: Bee doet het zelf",
     "cowork_clarity.uses_agent_named": "Gebruikt agent {name}: je noemde die in je zin",
-    "cowork_clarity.uses_agent": "Gebruikt agent {name}"
+    "cowork_clarity.uses_agent": "Gebruikt agent {name}",
+    "cowork_clarity.strip_more": "En nog {count} onder Geavanceerd."
   },
   "sameAsEnglish": [
     "cowork_clarity.agent_label"

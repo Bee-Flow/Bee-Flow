@@ -18,4 +18,5 @@ export default {
     "cowork_clarity.no_agent": "No agent: Bee does it itself",
     "cowork_clarity.uses_agent_named": "Uses agent {name}: you named it in your sentence",
     "cowork_clarity.uses_agent": "Uses agent {name}",
+    "cowork_clarity.strip_more": "And {count} more under Advanced.",
 };
