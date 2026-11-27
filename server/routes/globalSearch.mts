@@ -167,9 +167,10 @@ export function makeGlobalSearchRouter(deps: GlobalSearchRouterDeps = {}, requir
         if (!kinds) kinds = runnableKinds(deps.member || defaultMemberDeps(), deps.studio || defaultStudio());
         return kinds;
     };
-    const gate: RequestHandler = requireSignedIn || (nodeRequire('../auth') as { requireAuth: RequestHandler }).requireAuth;
+    // Named require…: the route-surface sweep (auth/accessRegistry.sweep.test.js) reads the gate off this chain.
+    const requireSignedInUser: RequestHandler = requireSignedIn || (nodeRequire('../auth') as { requireAuth: RequestHandler }).requireAuth;
 
-    router.get('/', gate, validate({ query: GlobalSearchQuery }), async (req: Request, res: Response) => {
+    router.get('/', requireSignedInUser, validate({ query: GlobalSearchQuery }), async (req: Request, res: Response) => {
         res.set('Cache-Control', 'private, no-store');
         const q = String(req.query.q ?? '').trim().slice(0, MAX_QUERY_LENGTH);
         const older = Number(req.query.older ?? 0) || 0;

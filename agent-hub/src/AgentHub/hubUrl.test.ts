@@ -19,9 +19,9 @@ describe('hubUrl', () => {
 
     it('writes the short chat addresses', () => {
         updateDirectChatUrl('1234567890');
-        expect(window.location.pathname).toBe('/d/12345678');
+        expect(window.location.pathname).toBe('/app/d/12345678');
         updateAgentUrl('agent-123456', 'conv-7654321');
-        expect(window.location.pathname).toBe('/a/agent-12/conv-765');
+        expect(window.location.pathname).toBe('/app/a/agent-12/conv-765');
     });
 
     it('keeps a direct conversation address when the agent side clears', () => {

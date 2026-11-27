@@ -144,19 +144,25 @@ test('the catalogue data now ships the new Dutch, so a fresh install starts ther
     }
 });
 
-test('SHIPPED_BY names every catalogue of the boot ladder that seeds a reworded key, and nothing rewords it after them', async () => {
+test('SHIPPED_BY names every catalogue of the boot ladder that seeds a reworded key, and a later rewording starts from this Dutch', async () => {
     const { NL_TRANSLATIONS: ladder } = require('../boot/bootMigrations');
     const listed = new Set(Object.values(SHIPPED_BY).flat().map((s) => s.migration));
+    const me = ladder.indexOf('update-nl-admin-dashboard-2026-11');
     /** @type {Record<string, string[]>} */
     const seeders = {};
-    for (const name of ladder) {
+    for (const [at, name] of ladder.entries()) {
         if (name === 'update-nl-admin-dashboard-2026-11') continue;
         const mod = require(`./${name}`);
         // A catalogue that keeps its table to itself is read through its up(), when it is a listed one.
         const table = mod.NL_TRANSLATIONS || (listed.has(name) ? await seededTable(name) : {});
         for (const key of Object.keys(NL_REWORDED)) {
             if (Object.hasOwn(table, key)) (seeders[key] ||= []).push(name);
-            assert.ok(!(mod.NL_REWORDED && Object.hasOwn(mod.NL_REWORDED, key)), `${key}: ${name} rewords it too`);
+            if (!(mod.NL_REWORDED && Object.hasOwn(mod.NL_REWORDED, key))) continue;
+            // English that changed again gets a later update-nl-* catalogue. It must run after this one and
+            // list this Dutch as old text, or an install that received it keeps it for good.
+            assert.ok(at > me, `${key}: ${name} rewords it too, before this catalogue runs`);
+            assert.ok(mod.NL_REWORDED[key].was.includes(NL_REWORDED[key].now),
+                `${key}: ${name} rewords it later but does not list this catalogue's Dutch as old text`);
         }
     }
     for (const key of Object.keys(NL_REWORDED)) {

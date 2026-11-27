@@ -15,6 +15,7 @@
    "STUDIO_APP_ACTION_SOURCE": "string",
    "RUN_COUNT_WINDOWS": "object",
    "getUserImageCounts": "function",
+   "getImageWindowResetAt": "function",
    "IMAGE_GENERATION_SOURCE": "string",
    "getUsageSummary": "function",
    "getUsageByModel": "function",

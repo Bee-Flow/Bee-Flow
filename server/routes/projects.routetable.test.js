@@ -219,6 +219,7 @@ const EXPECTED = [
     // "Not helpful" on an answer the AI gave by itself: any member who can
     // post (editor+), one mark per person per message.
     'GET /:id/chats/:chatId/messages/:messageId/trace [requireProjectRoleMw]',
+    'POST /:id/chats/:chatId/messages/:messageId/ask [requireProjectRoleMw,rateLimitMiddleware,validateRequest]',
     'POST /:id/chats/:chatId/messages/:messageId/feedback [requireProjectRoleMw,validateRequest]',
     'POST /:id/chats/:chatId/read [requireProjectRoleMw,validateRequest]',
     // Tasks (routes/projects/tasks.js): reading is viewer+, writing editor+;
