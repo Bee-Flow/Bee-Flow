@@ -38,6 +38,7 @@ import {
     type WorkspaceTabProps, type WorkspaceUser,
 } from './types';
 import { ErrorText, LoadingRow, Notice, PrimaryButton, SecondaryButton, SelectField } from './workspaceUi';
+import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
 
 /** A section in its own chunk, typed against the contract it must honour. */
 function tabChunk<P>(importer: () => Promise<{ default: React.ComponentType<P> }>): React.ComponentType<P> {
@@ -300,6 +301,7 @@ function Workspace(props: WorkspaceProps) {
         <div className="h-full flex min-h-0 bg-[var(--bg-primary)]" data-testid="project-workspace">
             <main className="flex-1 min-w-0 flex flex-col min-h-0">
                 <div className="md:hidden flex items-center gap-2 p-2 border-b border-[var(--border-default)]">
+                    <PhoneMenuButton />
                     <SecondaryButton aria-label={t('project_home.all_projects', 'All projects')} onClick={() => { void Promise.resolve(leave()).then((ok) => { if (ok) onClose(); }); }}>
                         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                     </SecondaryButton>

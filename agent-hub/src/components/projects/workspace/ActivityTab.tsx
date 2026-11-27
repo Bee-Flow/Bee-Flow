@@ -14,6 +14,7 @@ import { useProjectChangeLogQuery } from '@/api/queries/projectChanges';
 import {
     useProjectActivityQuery, useProjectMembersQuery, type ProjectMembers,
 } from '@/api/queries/projects';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import {
@@ -50,6 +51,7 @@ function namesFrom(data: ProjectMembers | undefined, currentUserId: string | nul
 function ActivityRow({ item, names, onOpen }: { item: ActivityEntry; names: ActivityNames; onOpen?: () => void }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
+    const fmt = useLocaleFormat();
     const actorName = item.actorId ? names.person(item.actorId) : null;
     const meta = changeMeta(item, t);
     const withAi = item.action === 'content.edited' && (item.details as Record<string, unknown> | undefined)?.aiAssisted === true;
@@ -67,7 +69,7 @@ function ActivityRow({ item, names, onOpen }: { item: ActivityEntry; names: Acti
             </div>
             <time
                 dateTime={item.createdAt}
-                title={item.createdAt ? new Date(item.createdAt).toLocaleString() : undefined}
+                title={item.createdAt ? fmt.dateTime(item.createdAt) : undefined}
                 className="flex-shrink-0 text-[11px] text-[var(--text-tertiary)] tabular-nums"
             >
                 {rel(item.createdAt)}

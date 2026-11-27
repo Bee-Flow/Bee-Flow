@@ -133,6 +133,17 @@ describe('Sidebar — pinned rows and the collapsed rail', () => {
         }
         expect(screen.getByTestId('bell')).toBeTruthy();
     });
+
+    it('collapsed, offers an expand control and names every icon in a tooltip', async () => {
+        const toggleSidebar = vi.fn();
+        renderSidebar({ isOpen: false, toggleSidebar });
+        await userEvent.click(screen.getByTestId('expand-sidebar-control'));
+        expect(toggleSidebar).toHaveBeenCalledTimes(1);
+        for (const key of ['new-chat', 'search', 'agents']) {
+            const row = screen.getByTestId(`nav-${key}`);
+            expect(within(row).getByTestId('rail-tooltip').textContent, key).toBe(row.getAttribute('aria-label'));
+        }
+    });
 });
 
 describe('Sidebar — the bell on every rail', () => {

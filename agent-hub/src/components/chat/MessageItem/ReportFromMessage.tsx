@@ -6,7 +6,7 @@ import type { ChatMessage } from './messageTypes';
 import type { FeedbackAgent } from './useMessageActions';
 
 /**
- * "Report a problem" from an answer: the error card's "Report this" and the thumbs-down form. The report carries the
+ * "Report a problem" from an answer: the error card's "Report to my administrator" and the thumbs-down form. The report carries the
  * failure's reference, the conversation id, the agent and model, and the step timings of this answer; the
  * conversation itself only when the member adds it, and never from an incognito chat.
  */
@@ -59,23 +59,4 @@ export function useReportFromMessage(src: ReportSource) {
         ? <ReportProblemDialog open onClose={() => setOpen(false)} prefill={reportPrefillOf(src)} />
         : null;
     return { openReport: () => setOpen(true), reportDialog: dialog };
-}
-
-/** Under an error card (and nothing elsewhere): the failure's reference, and "Report this". */
-export function ErrorReportLine({ msg, onReport, t }: {
-    msg: ChatMessage;
-    onReport: () => void;
-    t: (key: string, fallback?: string, params?: Record<string, unknown>) => string;
-}) {
-    if (!msg.isError || msg.isStreaming) return null;
-    const ref = typeof msg.errorRef === 'string' ? msg.errorRef : null;
-    return (
-        <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[var(--text-tertiary)]" data-testid="error-report-line">
-            {ref && <span title={ref}>{t('trust.reference', 'Reference: {ref}', { ref: ref.slice(0, 8) })}</span>}
-            {ref && <span aria-hidden="true">·</span>}
-            <button type="button" onClick={onReport} className="underline hover:text-[var(--text-secondary)]" data-testid="error-report-open">
-                {t('trust.report_this', 'Report this')}
-            </button>
-        </div>
-    );
 }

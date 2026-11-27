@@ -143,7 +143,7 @@ describe('AgentHub — projects in the sidebar', () => {
         await userEvent.click(within(row).getByText('Onboarding'));
         expect(onProjectRouteChange).toHaveBeenCalledWith('p1', undefined, undefined);
         expect(await screen.findByText('workspace p1', {}, ARRIVES)).toBeInTheDocument();
-        expect(within(row).getByText('Onboarding').closest('button')).toHaveAttribute('aria-current', 'true');
+        expect(within(row).getByText('Onboarding').closest('button')).toHaveAttribute('aria-current', 'page');
     });
 
     it('starts a new chat in a project from its "+", with the pill in the chat header', async () => {

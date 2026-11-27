@@ -97,10 +97,22 @@ describe('the rows', () => {
         expect(onOpenProject).toHaveBeenCalledWith(OWNED);
     });
 
-    it('marks the chat context project as the current row', () => {
-        renderSection({ activeProject: SHARED });
-        expect(screen.getByText('Billing').closest('button')).toHaveAttribute('aria-current', 'true');
+    it('marks the open project as the current row on the Projects page', () => {
+        renderSection({ activeProject: SHARED, currentPage: 'projects' });
+        expect(screen.getByText('Billing').closest('button')).toHaveAttribute('aria-current', 'page');
         expect(screen.getByText('Onboarding').closest('button')).not.toHaveAttribute('aria-current');
+        expect(screen.getByTestId('sidebar-all-projects')).not.toHaveAttribute('aria-current');
+    });
+
+    it('marks "All projects" on the project list, even with the group folded', () => {
+        renderSection({ currentPage: 'projects', projectsOpen: false });
+        expect(screen.getByTestId('sidebar-all-projects')).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('selects no project row while another page holds the main column', () => {
+        renderSection({ activeProject: SHARED, currentPage: 'meetings' });
+        expect(screen.getByText('Billing').closest('button')).not.toHaveAttribute('aria-current');
+        expect(screen.getByTestId('sidebar-all-projects')).not.toHaveAttribute('aria-current');
     });
 
     it('starts a new chat in a project from its "+" without opening it', async () => {

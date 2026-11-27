@@ -16,6 +16,7 @@ import useMeetingSources from './hooks/useMeetingSources';
 import { useRecorder, type ProviderFallback } from './hooks/RecorderContext';
 import type { MeetingRowPatch } from './detail/meetingDetailTypes';
 import useMeetingRouteSelection, { type MeetingNavigate } from './useMeetingRouteSelection';
+import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
 
 /**
  * Meeting notes — the section chrome (Bee Flow Builder redesign, Sep 2026,
@@ -223,7 +224,9 @@ function MeetingNotesInner({ user, onBack, initialMeetingId = null, onNavigate =
         return (
             <div className="h-full flex flex-col relative bg-[var(--bg-primary)]">
                 {notice}
-                <div className="flex items-center gap-2 h-12 px-3 border-b flex-shrink-0 border-[var(--border-default)]">
+                <div className="flex items-center gap-2 h-14 px-3 border-b flex-shrink-0 border-[var(--border-default)]">
+                    {/* The menu button every phone screen has (inside the hub only). */}
+                    <PhoneMenuButton />
                     {onBack && (
                         <button type="button" onClick={onBack} aria-label={t('studio.header.back', 'Back')} className="grid place-items-center w-8 h-8 rounded-lg text-[var(--text-secondary)]">
                             <ArrowLeft size={16} aria-hidden="true" />

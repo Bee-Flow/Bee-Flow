@@ -73,15 +73,21 @@ export const PAGE_ROUTES: Record<string, string> = {
 // MobileRouteGuard): deciding an approval from the phone the notification
 // landed on is the point of assignable approvals.
 //
+// 'documents' and 'meetings' are two of the six places a member uses every
+// week, and a bounce to the chat home reads as "this does not exist here".
+// The library and the meeting list stack to one column below 768px and
+// Meetings has its own list/detail layout there; the shell gives both a top
+// bar with the menu (PhoneTopBar).
+//
 // Adding a page here is not a nav decision, it is a promise that the screen
 // works on a phone. Note the asymmetry with the native app while you are in
 // here: Expo HAS /notebooks, /projects, /knowledge and /recordings screens, so
 // a notification tapped on the phone opens them — while this list keeps the
 // same pages off mobile WEB, where they would render a desktop layout. A new
-// top-level sidebar row for one of them (Notebooks, Meetings) therefore needs
-// either a phone-shaped page and an entry here, or the row hidden below 768px;
-// without one of the two, tapping it bounces to /app via MobileRouteGuard.
-export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals']);
+// top-level sidebar row therefore needs either a phone-shaped page and an
+// entry here, or the row hidden below 768px; without one of the two, tapping
+// it bounces to /app via MobileRouteGuard.
+export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings']);
 export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(page);
 
 // ── The approvals slice of Studio (B2) ─────────────────────────────────

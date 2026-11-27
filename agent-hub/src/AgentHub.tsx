@@ -37,6 +37,7 @@ import type { AgentLike, IdRef } from './AgentHub/useAgentHubData';
 import type { SessionSkill } from './components/skills/sessionSkillState';
 import type { AgentHubProps } from './AgentHub.types';
 import { logger } from './utils/logger';
+import { PhoneMenuContext } from './components/shell/phone/phoneMenuContext';
 
 declare global {
     interface Window {
@@ -132,6 +133,8 @@ const AgentHub = ({
     // start in icon-rail mode. The user can still toggle it.
     // A collapse the person chose is remembered per person (AgentHub/sidebarMemory).
     const { sidebarOpen, setSidebarOpen, toggleSidebar } = useRememberedSidebar(user?.id, themePreviewHints().collapseSidebar);
+    // A phone screen's menu button opens the sidebar drawer (components/shell/phone).
+    const openPhoneMenu = useCallback(() => setSidebarOpen(true), [setSidebarOpen]);
     const [studioFullscreen, setStudioFullscreen] = useState(false);
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
@@ -556,7 +559,9 @@ const AgentHub = ({
                 user={user}
                 onLogout={onLogout}
                 onNavigate={(page: string) => { if (isMobile) setSidebarOpen(false); onNavigate(page); }}
-                currentPage={currentPage}
+                // The projects view is the page in the main column whenever it is shown,
+                // so the sidebar selects it (and not New chat) even before the address follows.
+                currentPage={showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage}
                 studioRoute={studioRoute}
                 projectRail={projectRailActive && activeProjectId ? {
                     projectId: activeProjectId,
@@ -599,6 +604,7 @@ const AgentHub = ({
             />
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col min-w-0 relative">
+                <PhoneMenuContext.Provider value={openPhoneMenu}>
                 <HubMainContent
                     {...{
                         showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
@@ -632,6 +638,7 @@ const AgentHub = ({
                         onStartDirectChat: handleDirectChat,
                     }}
                 />
+                </PhoneMenuContext.Provider>
             </div>
             {/* The one search (Ctrl+K here, in a project and in Studio): chats, documents, projects, agents, … */}
             <SearchOverlay

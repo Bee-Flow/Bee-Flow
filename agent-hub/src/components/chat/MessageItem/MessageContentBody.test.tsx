@@ -22,7 +22,7 @@ const TYPE_LIMIT = 'You have reached your monthly Chat message limit (100 messag
 describe('MessageContentBody — error card title', () => {
     it('titles a relayed provider 400 as a generic error, not an agent limit', () => {
         render(<MessageContentBody msg={errorMsg(PREFILL_400)} reasoningVisible={false} sessionSkills={[]} />);
-        expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+        expect(screen.getByText('Bee could not answer')).toBeInTheDocument();
         expect(screen.queryByText('Chat Agent Limit Reached')).not.toBeInTheDocument();
     });
 
@@ -40,7 +40,7 @@ describe('MessageContentBody — error card title', () => {
 /**
  * BFSF-349: the turn failed AFTER some of its tools ran. The reply so far and
  * the "done before the error" line render as the answer; the card holds only
- * the error and says how far the turn got instead of "Something went wrong".
+ * the error and says how far the turn got instead of "Bee could not answer".
  */
 describe('MessageContentBody — error after completed actions', () => {
     const LEAD = 'Filing the ticket now.\n\nDone before the error: Create Issue.';
@@ -53,7 +53,7 @@ describe('MessageContentBody — error after completed actions', () => {
     it('titles the card with the completed actions, not a generic failure', () => {
         render(<MessageContentBody msg={afterActions} reasoningVisible={false} sessionSkills={[]} />);
         expect(screen.getByText('Stopped after 1 action')).toBeInTheDocument();
-        expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+        expect(screen.queryByText('Bee could not answer')).not.toBeInTheDocument();
     });
 
     it('keeps the reply so far and the completed actions outside the error card', () => {

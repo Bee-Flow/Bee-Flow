@@ -2,6 +2,7 @@ import MyAgentsSection from './sidebar/MyAgentsSection';
 import ProjectsSection from './sidebar/ProjectsSection';
 import RecentChats from './sidebar/RecentChats';
 import { FavoriteAgentsRail, NewProjectRow, SidebarTopBar } from './sidebar/SidebarChrome';
+import { chatSurfaceActive } from './sidebar/navSelection';
 import { conversationActions, sidebarConversations } from './sidebar/sidebarConversations';
 import { withDefaults } from './sidebar/sidebarDefaults';
 import type { ProjectRailRoute, SidebarProps } from './Sidebar.types';
@@ -97,6 +98,7 @@ function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
                     projectsOpen={s.projectsOpen}
                     toggleProjects={s.toggleProjects}
                     activeProject={p.activeProject}
+                    currentPage={p.currentPage}
                     onCreateProject={p.onCreateProject}
                     onOpenProject={p.onOpenProject}
                     onNewChatInProject={p.onNewChatInProject}
@@ -126,7 +128,7 @@ function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
                 isOpen={isOpen}
                 convs={sidebarConversations(p)}
                 hasChatTarget={!!(p.selectedAgent || p.directChatMode)}
-                actions={conversationActions(p)}
+                actions={conversationActions(p, chatSurfaceActive(p))}
                 agents={p.agents}
                 filterAgent={p.selectedAgent ?? null}
                 rowHandlers={{

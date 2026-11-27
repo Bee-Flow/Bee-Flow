@@ -40,6 +40,7 @@ export interface StudioSectionHeaderProps {
     extras?: React.ReactNode;
     onBack?: () => void;
     backLabel?: string;
+    leading?: React.ReactNode;
     className?: string;
     testId?: string;
 }

@@ -271,7 +271,7 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
 
     return (
         <div className="h-full overflow-auto text-[var(--text-primary)] bg-[var(--bg-primary)]" data-testid="documents-library">
-            <div className="max-w-[1100px] mx-auto px-6 py-8 space-y-4">
+            <div className="max-w-[1100px] mx-auto px-4 md:px-6 py-5 md:py-8 space-y-4">
                 <LibraryHeader p={p} onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onNew={openGallery}
                     onImport={pickTemplateFile} importing={importing} />
                 <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import RailTooltip from './RailTooltip';
 import type { NavItem, NavRowItem } from './sidebarNav';
 import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
 import type { FlyoutPosition } from './useSidebarFlyouts';
@@ -47,13 +48,13 @@ const NavRow = ({
                     key={key}
                     onClick={onClick}
                     className={`group relative flex items-center w-10 h-10 rounded-xl justify-center transition-all ${active ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg,#fff)] shadow-lg' : primary ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-fg,#fff)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'}`}
-                    title={label}
                     aria-label={label}
                     aria-current={active ? 'page' : undefined}
                     data-testid={`nav-${key}`}
                     data-tour={`nav-${key}`}
                 >
                     <Icon className="w-5 h-5" strokeWidth={active || primary ? 2.25 : 1.75} />
+                    <RailTooltip label={label} />
                 </button>
             );
         }

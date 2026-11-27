@@ -19,9 +19,12 @@ import { ICON_BUTTON, PRIMARY_BUTTON, TOOL_BUTTON, TOOL_BUTTON_ACTIVE, TOOL_BUTT
 
 // The toolbar is a container: when it runs out of room the quieter tools drop
 // their words first (the icon stays, with the word as its tooltip and name), so
-// the row never wraps a download button onto a second line.
-const LABEL_WIDE = 'hidden @[78rem]/toolbar:inline';
-const LABEL_MID = 'hidden @[66rem]/toolbar:inline';
+// at 1440 the row stays one row, in Dutch too (whose words are longer: the
+// breakpoints leave room for "Sjabloonbestand" and "Afdrukken"). Below that the
+// tools move together, as one group, onto a row of their own under the name;
+// they never break off one by one with the download button alone on a line.
+const LABEL_WIDE = 'hidden @[92rem]/toolbar:inline';
+const LABEL_MID = 'hidden @[80rem]/toolbar:inline';
 
 export type EditorMode = 'viewing' | 'editing';
 export type SidePanel = 'outline' | 'history' | 'comments' | 'suggestions' | null;
@@ -138,13 +141,16 @@ export default function DesignedToolbar(props: DesignedToolbarProps) {
     const backLabel = isPanel ? t('documents.close', 'Close') : t('documents.back', 'Back to Documents');
     return (
         <div className="@container/toolbar shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]" data-testid="document-toolbar" data-drawer-anchor="">
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-4 py-2.5">
+            <div className="flex items-center gap-2 flex-1 min-w-[14rem]">
             <button type="button" onClick={props.onLeave} className={ICON_BUTTON} aria-label={backLabel}>{isPanel ? <X size={17} /> : <ArrowLeft size={17} />}</button>
             <input key={`${doc.name}:${props.nameKey ?? 0}`} disabled={readOnly} defaultValue={doc.name} aria-label={t('documents.name', 'Document name')}
                 onBlur={(e) => props.onRename(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                 className="flex-1 min-w-[6rem] bg-transparent text-sm font-semibold px-1.5 py-1 rounded outline-none focus:ring-1 focus:ring-[var(--accent-primary)] text-[var(--text-primary)]" />
             <SaveStatusChip state={props.save.state} lastSavedAt={props.save.lastSavedAt} onRetry={props.save.onRetry} onResolve={props.save.onResolve} />
             <PresenceAvatars peers={props.presence.peers} people={props.presence.people} sectionLabel={props.presence.sectionLabel} />
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 ml-auto" data-testid="document-toolbar-tools">
             <SegmentedControl size="sm" value={mode} onChange={props.onMode} ariaLabel={t('documents.mode.label', 'Mode')}
                 options={[
                     { value: 'viewing', label: t('documents.mode.viewing', 'Viewing'), icon: <Eye size={13} aria-hidden="true" /> },
@@ -166,6 +172,7 @@ export default function DesignedToolbar(props: DesignedToolbarProps) {
             {!isPanel && <TemplateFileButton id={doc.id} name={doc.name} before={props.onBeforeExport} />}
             <ShareButton doc={doc} currentUserId={props.currentUserId ?? null} />
             <Downloads isDeck={isDeck} downloading={props.downloading} onPrint={props.onPrint} onDownload={props.onDownload} />
+            </div>
         </div>
         </div>
     );

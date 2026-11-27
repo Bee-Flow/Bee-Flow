@@ -12,6 +12,7 @@ import StoreSwitch from '../components/skills/store/StoreSwitch';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
+import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -265,7 +266,7 @@ export default function HubMainContent(props: HubMainContentProps) {
     const {
         showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
         showSkillsPanel, showMarketplace, showProjectsStore,
-        user, isMobile, onNavigate, onLogout, onUpdateUser, onCloseSettings,
+        user, t, isMobile, onNavigate, onLogout, onUpdateUser, onCloseSettings,
         initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
         onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents, chat,
     } = props;
@@ -273,7 +274,8 @@ export default function HubMainContent(props: HubMainContentProps) {
         /* Settings rendered inline in conversation area — Open WebUI style */
         <AdvancedSettings onBack={null} onLogout={onLogout} onUpdateUser={onUpdateUser} onClose={onCloseSettings} />
     ) : showStudio ? (
-        studioSlot(props)
+        // On a phone Studio is only its Approvals slice (MOBILE_ALLOWED_PAGES).
+        <PhoneTopBar title={t('sidebar.approvals', 'Approvals')}>{studioSlot(props)}</PhoneTopBar>
     ) : showAgentDesigner ? (
         agentDesignerSlot(props)
     ) : showAgentWizard ? (
@@ -285,14 +287,18 @@ export default function HubMainContent(props: HubMainContentProps) {
            straight off currentPage: navigateToPage already clears
            every overlay flag for a top-level page, so there's no
            separate `showCowork` boolean to keep in sync. */
-        <CoworkPage user={user} isMobile={isMobile} initialCoworkId={initialCoworkId} onNavigate={onNavigate} />
+        <PhoneTopBar title={t('sidebar.cowork', 'Cowork')}>
+            <CoworkPage user={user} isMobile={isMobile} initialCoworkId={initialCoworkId} onNavigate={onNavigate} />
+        </PhoneTopBar>
     ) : currentPage === 'documents' ? (
-        <DocumentsPage
-            mode="workspace"
-            user={user}
-            initialDocumentId={initialDocumentId}
-            onDocumentChange={(id: string | null) => onNavigate(id ? `documents/${id}` : 'documents')}
-        />
+        <PhoneTopBar title={t('documents.title', 'Documents')}>
+            <DocumentsPage
+                mode="workspace"
+                user={user}
+                initialDocumentId={initialDocumentId}
+                onDocumentChange={(id: string | null) => onNavigate(id ? `documents/${id}` : 'documents')}
+            />
+        </PhoneTopBar>
     ) : currentPage === 'meetings' ? (
         meetingsSlot(props)
     ) : currentPage === 'apps' ? (
@@ -300,12 +306,13 @@ export default function HubMainContent(props: HubMainContentProps) {
            Cowork, for the same reason: the sidebar stays. Tiles
            link on to the standalone run view at /app/apps/:id,
            which IS full-viewport. */
-        appsSlot(props)
+        <PhoneTopBar title={t('sidebar.apps', 'Apps')}>{appsSlot(props)}</PhoneTopBar>
     ) : currentPage === 'forms' ? (
         /* Published-forms directory (/app/forms). A tile opens the
            form itself, in this tab, at /app/forms/:token. */
-        <FormsHomePage />
+        <PhoneTopBar title={t('sidebar.forms', 'Forms')}><FormsHomePage /></PhoneTopBar>
     ) : currentPage === 'formView' ? (
+        <PhoneTopBar title={t('sidebar.forms', 'Forms')}>
         <div className="h-full overflow-y-auto custom-scrollbar px-4 py-8">
             <div className="mx-auto w-full max-w-xl">
                 {/* This slot only ever renders inside the authenticated
@@ -317,17 +324,20 @@ export default function HubMainContent(props: HubMainContentProps) {
                 <PublicFormPage token={formViewToken} authenticated={!!user} webpagesEnabled={canUseWebpagesSide} />
             </div>
         </div>
+        </PhoneTopBar>
     ) : showSkillsPanel ? (
         /* Skills panel rendered inline in conversation area */
-        <SkillsPanel
-            user={user}
-            onClose={onCloseSkillsPanel}
-            activeSkillIds={activeSkillIds}
-            onToggleSkill={handleToggleSkill}
-            agents={agents}
-        />
+        <PhoneTopBar title={t('sidebar.skills', 'Skills')}>
+            <SkillsPanel
+                user={user}
+                onClose={onCloseSkillsPanel}
+                activeSkillIds={activeSkillIds}
+                onToggleSkill={handleToggleSkill}
+                agents={agents}
+            />
+        </PhoneTopBar>
     ) : showMarketplace ? (
-        marketplaceSlot(props)
+        <PhoneTopBar title={t('sidebar.agents', 'Agents')}>{marketplaceSlot(props)}</PhoneTopBar>
     ) : showProjectsStore ? (
         projectsSlot(props)
     ) : (

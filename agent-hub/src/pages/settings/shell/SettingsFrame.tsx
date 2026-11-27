@@ -1,25 +1,31 @@
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
+import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
+import { usePhoneMenu } from '@/components/shell/phone/phoneMenuContext';
 import { useTranslation } from '@/hooks/useTranslation';
 
-/** The settings title bar: the phone back button and the section (or screen) title. */
-export function SettingsTitleBar({ titleLabel, onBack }: { titleLabel: string; onBack: () => void }) {
+/**
+ * The settings title bar. On a phone the section list carries the menu button
+ * (every phone screen has one, PhoneTopBar), and a section's page its back
+ * arrow to the list. Desktop keeps the sidebar, so neither shows there.
+ */
+export function SettingsTitleBar({ titleLabel, onBack, showMenu = false }: { titleLabel: string; onBack: () => void; showMenu?: boolean }) {
     const { t } = useTranslation();
+    const openMenu = usePhoneMenu();
+    const menu = showMenu && !!openMenu;
     return (
         <div
-            className="flex-shrink-0 flex items-center gap-2 px-5 h-[48px] [background:var(--bg-secondary)] [border-bottom:1px_solid_var(--border-subtle)]"
+            className="flex-shrink-0 flex items-center gap-2 px-5 h-14 md:h-[48px] [background:var(--bg-secondary)] [border-bottom:1px_solid_var(--border-subtle)]"
         >
-            {/* Phone back button. In a section (detail) it returns to the
-                section list; on the list it exits Settings back to chat —
-                phones have no persistent sidebar while Settings is open.
-                Desktop keeps the sidebar, so the button is hidden there. */}
-            <button
-                onClick={onBack}
-                className="md:hidden -ml-2 mr-0.5 p-1.5 rounded-lg text-[var(--text-secondary)]"
-                aria-label={t('common.back', 'Back')}
-            >
-                <ArrowLeft className="w-5 h-5" />
-            </button>
+            {menu ? <PhoneMenuButton /> : (
+                <button
+                    onClick={onBack}
+                    className="md:hidden -ml-2 mr-0.5 p-1.5 rounded-lg text-[var(--text-secondary)]"
+                    aria-label={t('common.back', 'Back')}
+                >
+                    <ArrowLeft className="w-5 h-5" />
+                </button>
+            )}
             <span className="text-[15px] font-semibold text-[var(--text-primary)]">{titleLabel}</span>
         </div>
     );

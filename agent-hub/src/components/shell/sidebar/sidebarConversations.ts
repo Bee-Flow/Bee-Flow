@@ -123,9 +123,11 @@ export interface ConversationHandlers {
 }
 
 /** Which row is open, and what opening and deleting one does in each mode. */
-export function conversationActions(h: ConversationHandlers) {
+export function conversationActions(h: ConversationHandlers, onChatSurface = true) {
     const isAllChats = h.chatHistoryMode === 'all-chats';
     const convIsActive = (c: SidebarConversation) => {
+        // A chat is the selected row only while it is what the main column shows (navSelection.ts).
+        if (!onChatSurface) return false;
         if (isAllChats) {
             // In all-chats mode, check both agent and direct conversations
             return h.currentDirectConversation?.id === c.id || h.currentConversation?.id === c.id;
