@@ -77,6 +77,7 @@ module.exports = {
     "assignments.review.change": "Change",
     "assignments.review.done": "Done",
     "assignments.review.edit_description": "Change the description",
+    "assignments.review.change_apps": "Change the apps",
     "assignments.review.heading": "This is what Bee will do",
     "assignments.review.how_ai": "Your organisation has no fixed steps, so Bee works it out each time. The test runs it once for real.",
     "assignments.review.how_steps": "Next, Bee sets up the steps and tests them once on your real data. Nothing is sent or changed during the test.",

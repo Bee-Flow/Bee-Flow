@@ -11,6 +11,7 @@ import {
 import CoworkActivity from './CoworkActivity';
 import CoworkBriefQuestion from './CoworkBriefQuestion';
 import CoworkConfirmAgent from './CoworkConfirmAgent';
+import CoworkModelPicker from './CoworkModelPicker';
 import CoworkScheduleQuestion from './CoworkScheduleQuestion';
 import CoworkTimeField from './CoworkTimeField';
 import { repeatLabel } from './coworkSchedule';
@@ -19,6 +20,7 @@ import type { CoworkDraft, UseCoworkComposerReturn } from './useCoworkComposer';
 import { useMayHaveSteps } from './useMayHaveSteps';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
+import type { ModelTierMap } from '@/api/queries/modelTiers';
 
 /** The weekday's own name, in the reader's language: Monday … Sunday (noon of a week that starts on a Monday). */
 const weekdayName = (i: number, locale: string): string => new Date(2024, 0, 8 + i, 12).toLocaleDateString(locale, { weekday: 'long' });
@@ -95,6 +97,8 @@ export interface CoworkConfirmCardProps {
     onStart: (payload: CoworkPayload | CoworkTriggerPayload) => void;
     onClarify: (detail: string) => void;
     onCancel: () => void;
+    /** The AI model of the assignment to be, chosen before it exists. Without it the card offers no model. */
+    model?: { tiers: ModelTierMap; value: string; onChange: (tier: string) => void };
 }
 
 interface RowsProps { view: ConfirmView; steps: boolean; asking: boolean; setChanging: (changing: boolean) => void; onChoose: (change: Partial<ConfirmChoices>) => void; catalogue: ReadonlyArray<{ id: string; label: string }>; t: TranslateFn }
@@ -196,7 +200,18 @@ type DraftProps = CoworkConfirmCardProps & {
     draft: CoworkDraft; view: ConfirmView; steps: boolean; catalogue: RowsProps['catalogue']; t: TranslateFn;
 };
 
-function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps, catalogue, onChoose, rereading, onStart, onCancel, t }: DraftProps) {
+/** The apps and the model of the assignment to be, folded away on the short card. */
+function CardOptions({ view, catalogue, onChoose, model, t }: Pick<DraftProps, 'view' | 'catalogue' | 'onChoose' | 'model' | 't'>) {
+    return <details className="text-left" data-testid="cowork-confirm-options">
+        <summary className="w-fit cursor-pointer text-[13px] text-[var(--text-secondary)]">{t('cowork_home.confirm.apps_and_model', 'Apps and model')}</summary>
+        <div className="mt-2 grid gap-3">
+            <UsesRow view={view} onChoose={onChoose} t={t} catalogue={catalogue} />
+            {model && <CoworkModelPicker tiers={model.tiers} value={model.value} onChange={model.onChange} t={t} />}
+        </div>
+    </details>;
+}
+
+function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps, catalogue, onChoose, rereading, onStart, onCancel, model, t }: DraftProps) {
     const [changing, setChanging] = useState(false);
     const busy = cowork.submitting || rereading;
     // A task on a new mail without an agent runs as its fixed steps, set up and tested like a clock task.
@@ -205,6 +220,7 @@ function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps
         <div className="grid gap-3 text-center">
             <ReviewSummary view={view} steps={fixed} t={t} />
             <CoworkConfirmAgent view={view} spec={draft.spec} chosen={choices.agentId} steps={steps} onChoose={onChoose} t={t} />
+            <CardOptions view={view} catalogue={catalogue} onChoose={onChoose} model={model} t={t} />
             <div className="flex justify-center gap-2">
                 <button className={LINK_INLINE} onClick={onCancel}>{t('cowork_home.confirm.cancel', 'Cancel')}</button>
                 <button className={BUTTON_PRIMARY} disabled={busy} onClick={() => onStart(startPayload(view, fixed))}>{startLabel(false, fixed, t)}</button>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import ImageLightbox from './ImageLightbox';
-import { AnswerFooter, AssistantAttachments, AssistantPreamble, GeneratedMediaBlock } from './MessageBody';
+import { AnswerFooter, AssistantAttachments, AssistantPreamble, ErrorPrivacyInfo, GeneratedMediaBlock } from './MessageBody';
 import type { PreambleProps } from './MessageBody';
 import MessageActionsRow from './MessageActionsRow';
 import type { RetryModelTiers } from './MessageActionsRow';
@@ -319,7 +319,8 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
             </div>
 
-            {/* No answer controls under an error: there is no answer to judge or explain. */}
+            <ErrorPrivacyInfo msg={msg} idx={idx} allMessages={allMessages} isAssistant={isAssistant} simpleMode={simpleMode} hasPrivacyInfo={hasPrivacyInfoOf(msg)} t={t} />
+            {/* The rest of the footer is for an answer: there is none to explain under an error. */}
             {isAssistant && !msg.isStreaming && !msg.isError && (
                 <AnswerFooter
                     msg={msg}

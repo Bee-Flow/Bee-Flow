@@ -54,7 +54,7 @@ export interface ItemHomeControlProps {
     home?: ItemHome;
     /** Outside a project, the area's own list of who can open it; else the owner and the meeting's colleagues. */
     people?: SharePerson[];
-    /** The area's own "Move to project…" (its confirmation, its folder picker), for an item outside a project. */
+    /** The area's own "Move to project…" (its confirmation, its folder picker), for an item outside a project; a chat's, also inside one. */
     onMove?: () => void;
     /** The area's own audience editor (organisation, groups, roles), for whoever may change it. */
     onEditAudience?: () => void;
@@ -136,12 +136,13 @@ function useMeetingSharing(props: ItemHomeControlProps, shared: MeetingPerson[],
  */
 function homeActions(props: ItemHomeControlProps, setOpen: (next: HomeOverlay) => void) {
     const { kind, project, isOwner, onMove, onEditAudience } = props;
-    const ownMove = !project && onMove ? onMove : null;
+    // A chat is not moved by the shared dialogs (it is filed, not shared): its page brings its own, for a chat in a project too.
+    const ownMove = onMove && (!project || kind === 'chat') ? onMove : null;
     const move = () => { if (ownMove) { setOpen(null); ownMove(); } else setOpen('move'); };
     const editAudience = () => { setOpen(null); onEditAudience?.(); };
     return {
         asksItself: !ownMove,
-        onMoveHome: isOwner && kind !== 'chat' ? move : undefined,
+        onMoveHome: isOwner && (kind !== 'chat' || ownMove) ? move : undefined,
         onEditAudience: isOwner && !project && onEditAudience ? editAudience : undefined,
     };
 }

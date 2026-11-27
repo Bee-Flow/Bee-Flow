@@ -93,7 +93,7 @@ export default function ChatRowMenu({ chat, projects, handlers, onPin, onDelete 
 
 const FIELD = cx('h-[var(--ui-height-control)] w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)]', TEXT_MD, FOCUS_RING);
 
-function RenameDialog({ chat, onClose, onRename }: { chat: ChatRow; onClose: () => void; onRename: (title: string) => unknown }) {
+export function RenameDialog({ chat, onClose, onRename }: { chat: ChatRow; onClose: () => void; onRename: (title: string) => unknown }) {
     const { t } = useTranslation();
     const [value, setValue] = useState(chat.title || '');
     const inputRef = useRef<HTMLInputElement>(null);
@@ -152,7 +152,7 @@ function LabelsDialog({ chat, handlers, onClose }: { chat: ChatRow; handlers: Ch
     );
 }
 
-function MoveDialog({ chat, projects, onClose, onMove }: { chat: ChatRow; projects: readonly Project[]; onClose: () => void; onMove: (project: Project | null) => unknown }) {
+export function MoveDialog({ chat, projects, onClose, onMove }: { chat: ChatRow; projects: readonly Project[]; onClose: () => void; onMove: (project: Project | null) => unknown }) {
     const { t } = useTranslation();
     const [target, setTarget] = useState<string>(chat.project_id || '');
     const changed = target !== (chat.project_id || '');

@@ -9,6 +9,7 @@ import { Button } from '@/ui/Button';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkPayload } from '@/api/cowork.types';
 import CoworkTimeField from '../CoworkTimeField';
+import { UsesRow } from '../CoworkConfirmRows';
 import {
     dayWords, hasTimeOfDay, isAddress, isClockPayload, schedulePartOf, WEEK_DAYS, withDay, withoutRecipient, withRecipient, withTime,
     type ConfirmChoices, type ConfirmView, type DayChoice,
@@ -167,7 +168,13 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
                 <dt className={LABEL}>{t('assignments.when.label', 'When')}</dt>
                 <dd className={VALUE}><WhenRow view={view} asksWhen={props.asksWhen} onChoose={onChoose} /></dd>
                 <dt className={LABEL}>{t('assignments.review.reads', 'What it reads')}</dt>
-                <dd className={VALUE}><ReadsRow view={view} catalogue={props.catalogue} /></dd>
+                <dd className={VALUE}>
+                    <ReadsRow view={view} catalogue={props.catalogue} />
+                    <details className="mt-2">
+                        <summary className={`${LINK} cursor-pointer`}>{t('assignments.review.change_apps', 'Change the apps')}</summary>
+                        <div className="mt-2"><UsesRow view={view} onChoose={onChoose} t={t} catalogue={props.catalogue} /></div>
+                    </details>
+                </dd>
                 <dt className={LABEL}>{t('assignments.review.sends', 'What it sends or changes')}</dt>
                 <dd className={VALUE}><SendsRow view={view} steps={props.steps} asksRecipient={props.asksRecipient} onChoose={onChoose} /></dd>
             </dl>

@@ -133,7 +133,8 @@
     "assignments.drawer.age_today": "Vandaag",
     "assignments.drawer.age_this_week": "Eerder deze week",
     "assignments.drawer.age_older": "Ouder",
-    "assignments.drawer.no_unread": "Geen ongelezen updates."
+    "assignments.drawer.no_unread": "Geen ongelezen updates.",
+    "assignments.review.change_apps": "De apps wijzigen"
   },
   "sameAsEnglish": [
     "assignments.drawer.updates"

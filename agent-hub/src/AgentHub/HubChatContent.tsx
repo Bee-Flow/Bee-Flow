@@ -110,7 +110,7 @@ function directChat(p: HubChatContentProps) {
         sendMessage, setActiveProject, setAttachedWebpageSelection, setChatInput, setCoworkMode,
         setDirectChatKBIds, setSelectedTier, setSidebarOpen, setWebpagePickerOpen, shouldForceScrollRef,
         sidePanelDocumentId, sidePanelWebpageId, stopGenerating, user, webpageButtonRefDirect,
-        webpagePickerOpen, incognito, setIncognito, leaveIncognito, onOpenConversation,
+        webpagePickerOpen, incognito, setIncognito, leaveIncognito, onOpenConversation, chatHome,
     } = p;
     return (
         /* Direct Chat Mode */
@@ -172,6 +172,7 @@ function directChat(p: HubChatContentProps) {
             onIncognitoChange={setIncognito}
             onLeaveIncognito={leaveIncognito}
             onOpenConversation={onOpenConversation}
+            chatHome={chatHome}
         />
     );
 }

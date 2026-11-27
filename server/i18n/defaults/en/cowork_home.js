@@ -70,6 +70,8 @@ module.exports = {
     "cowork_home.existing.ask": "Ask Bee about an existing assignment",
     "cowork_home.choose_step": "Choose a step",
     "cowork_home.use_step": "Use the {step} step.",
+    "cowork_home.use_automation_step": "Use an automation step",
+    "cowork_home.confirm.apps_and_model": "Apps and model",
     "cowork_home.confirm.target_folder": "Which folder should receive the files?",
     "cowork_home.confirm.target_recipient": "Who should receive the result?",
     "cowork_home.confirm.target_table": "Which table should receive the rows?",
