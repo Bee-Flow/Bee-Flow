@@ -1,4 +1,6 @@
-// Settings: what the project is called and how the AI behaves in it.
+// Settings: what the project is called and looks like, who may invite, how
+// its tasks are planned, and who owns it. What Bee is told and remembers is
+// not here: that is the Knowledge tab.
 //
 // Saving echoes the version the form was loaded from. When someone else saved
 // first the server answers 409; the form then shows THEIR version (never a
@@ -14,9 +16,11 @@ import {
 import useTranslation from '@/hooks/useTranslation';
 import Modal from '../../shared/Modal';
 import Toggle from '../../shared/Toggle';
+import { useProjectTasksQuery } from '@/api/queries/projectTasks';
 import {
-    ColorSwatches, DescriptionField, IconPicker, InstructionsField, NameField,
+    ColorSwatches, DescriptionField, IconPicker, NameField,
 } from './ProjectIdentityFields';
+import { advancedPlanningOf } from './tasks/advancedPlanning';
 import { projectErrorText } from './projectErrorText';
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON } from './projectVisuals';
 import { ArchiveCard, EditorsInviteToggle, MuteCard, OwnershipCard } from './SettingsCollab';
@@ -30,9 +34,9 @@ interface SettingsDraft {
     description: string;
     icon: string;
     color: string;
-    customInstructions: string;
-    extractMemories: boolean;
     editorsCanInvite: boolean;
+    /** The owner's choice for advanced planning; null while nobody chose (the switch then shows what the tasks say). */
+    advancedPlanning: boolean | null;
 }
 
 const draftOf = (p: Project): SettingsDraft => ({
@@ -40,10 +44,9 @@ const draftOf = (p: Project): SettingsDraft => ({
     description: p.description || '',
     icon: p.icon || DEFAULT_PROJECT_ICON,
     color: p.color || DEFAULT_PROJECT_COLOR,
-    customInstructions: p.customInstructions || '',
-    extractMemories: !!p.extractMemories,
     // The server's default is true; an older server sends nothing and then the field is never written back.
     editorsCanInvite: p.editorsCanInvite !== false,
+    advancedPlanning: typeof p.advancedPlanning === 'boolean' ? p.advancedPlanning : null,
 });
 
 const sameDraft = (a: SettingsDraft, b: SettingsDraft) => (Object.keys(a) as Array<keyof SettingsDraft>).every((k) => a[k] === b[k]);
@@ -116,10 +119,11 @@ function useSettingsForm(projectId: string, project: Project, role: ProjectRole)
         setConflictDraft(null);
         const mine = draft;
         try {
-            const { editorsCanInvite, ...rest } = draft;
+            const { editorsCanInvite, advancedPlanning, ...rest } = draft;
             const result = await update.mutateAsync({
                 ...rest,
                 ...(role === 'owner' && project.editorsCanInvite !== undefined ? { editorsCanInvite } : {}),
+                ...(role === 'owner' && advancedPlanning !== null ? { advancedPlanning } : {}),
                 name: draft.name.trim(),
                 description: draft.description.trim(),
                 ...(base.version === null ? {} : { version: base.version }),
@@ -140,17 +144,25 @@ function useSettingsForm(projectId: string, project: Project, role: ProjectRole)
     return { draft, edit, save, dirty, saved, error, conflict: !!conflictDraft, restoreMine, saving: update.isPending };
 }
 
-function MemoryToggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled: boolean }) {
+/**
+ * Work item types, story points, parents, the hierarchy, sprints and poker in the Tasks tab: the owner's switch.
+ * Its explanation names none of them: while it is off, those words appear nowhere in the project.
+ */
+function AdvancedPlanningToggle({ project, value, onChange, disabled }: { project: Project; value: boolean | null; onChange: (v: boolean) => void; disabled: boolean }) {
     const { t } = useTranslation();
+    const tasks = useProjectTasksQuery(project.id).data?.tasks;
+    // Nobody chose yet: on exactly when the project already plans this way.
+    const checked = value ?? advancedPlanningOf(project, tasks);
+    const label = t('project_work.settings.advanced_planning', 'Advanced planning');
     return (
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4" data-testid="settings-advanced-planning">
             <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--text-primary)] m-0">{t('project_home.settings.memory', 'Remember useful facts from chats')}</p>
+                <p className="text-sm font-medium text-[var(--text-primary)] m-0">{label}</p>
                 <p className="text-xs text-[var(--text-tertiary)] m-0 mt-0.5">
-                    {t('project_home.settings.memory_help', 'Bee saves facts from chats in this project as project memory, so later chats can use them. Review them under Knowledge.')}
+                    {t('project_work.settings.advanced_planning_help', 'For teams that plan the way software teams do: larger and smaller kinds of work, estimates, tasks grouped under other tasks, and work planned in fixed periods. Off, a task is simply what, who and when. Turning it off hides those fields; nothing is deleted.')}
                 </p>
             </div>
-            <Toggle checked={checked} onChange={onChange} disabled={disabled} ariaLabel={t('project_home.settings.memory', 'Remember useful facts from chats')} />
+            <Toggle checked={checked} onChange={onChange} disabled={disabled} ariaLabel={label} />
         </div>
     );
 }
@@ -177,8 +189,9 @@ function statusChipFor(form: ReturnType<typeof useSettingsForm>, t: ReturnType<t
 }
 
 /** The owner's cards: who may invite, who owns the project, archiving. */
-function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, locked, readOnly, currentUserId }: {
+function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, advancedPlanning, onAdvancedPlanning, locked, readOnly, currentUserId }: {
     project: Project; editorsCanInvite: boolean; onEditorsCanInvite: (v: boolean) => void;
+    advancedPlanning: boolean | null; onAdvancedPlanning: (v: boolean) => void;
     locked: boolean; readOnly: boolean; currentUserId: string | null | undefined;
 }) {
     const { t } = useTranslation();
@@ -187,6 +200,11 @@ function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, locked, rea
             <Card title={t('project_home.settings.collab', 'Collaboration')}>
                 <EditorsInviteToggle checked={editorsCanInvite} onChange={onEditorsCanInvite} disabled={locked || project.editorsCanInvite === undefined} />
             </Card>
+            {project.kind !== 'solution' && (
+                <Card title={t('project_home.tab.tasks', 'Tasks')}>
+                    <AdvancedPlanningToggle project={project} value={advancedPlanning} onChange={onAdvancedPlanning} disabled={locked} />
+                </Card>
+            )}
             {!readOnly && <OwnershipCard project={project} currentUserId={currentUserId} />}
             <ArchiveCard project={project} />
         </>
@@ -233,16 +251,11 @@ function SettingsSections({ form, project, role, currentUser, readOnly, canEdit,
                     </div>
                 </div>
             </Card>
-            <Card title={t('project_home.settings.ai', 'AI in this project')}>
-                <div className="space-y-4">
-                    <InstructionsField value={draft.customInstructions} onChange={edit('customInstructions')} disabled={locked} rows={8} />
-                    <MemoryToggle checked={draft.extractMemories} onChange={edit('extractMemories')} disabled={locked} />
-                </div>
-            </Card>
             {/* In the frame, muting is "Mute notifications" in the project's menu. */}
             {!dialog && <MuteCard project={project} />}
             {role === 'owner' && (
-                <OwnerCards project={project} editorsCanInvite={draft.editorsCanInvite} onEditorsCanInvite={edit('editorsCanInvite')} locked={locked} readOnly={readOnly} currentUserId={currentUser?.id} />
+                <OwnerCards project={project} editorsCanInvite={draft.editorsCanInvite} onEditorsCanInvite={edit('editorsCanInvite')}
+                    advancedPlanning={draft.advancedPlanning} onAdvancedPlanning={edit('advancedPlanning')} locked={locked} readOnly={readOnly} currentUserId={currentUser?.id} />
             )}
             <SettingsDanger project={project} role={role} currentUserId={currentUser?.id} onDeleted={onDeleted} onLeft={onLeft} />
         </>

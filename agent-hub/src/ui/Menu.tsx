@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { useTranslation } from '@/hooks/useTranslation';
+import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { IconButton } from './IconButton';
 import { cx, TEXT_MD } from './cx';
 
@@ -11,6 +12,9 @@ import { cx, TEXT_MD } from './cx';
  * Escape or a click outside closes, and the focus goes back to the trigger.
  * A destructive action ("Delete this meeting") lives here, in the danger
  * colour, never as a red link in the content.
+ *
+ * With `button` the trigger is a labelled Button with a caret ("New chat"):
+ * for the one action of a page that has a few kinds.
  */
 interface MenuItem {
     id: string;
@@ -26,9 +30,11 @@ interface MenuProps {
     /** The trigger's name and tooltip; "More" by default. */
     label?: string;
     icon?: LucideIcon;
+    /** A labelled Button as the trigger instead of an icon; `label` is its text. */
+    button?: { variant?: ButtonVariant; size?: ButtonSize };
 }
 
-export function Menu({ items, label, icon = MoreHorizontal }: MenuProps) {
+export function Menu({ items, label, icon, button }: MenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const anchorRef = useRef<HTMLButtonElement | null>(null);
@@ -36,14 +42,21 @@ export function Menu({ items, label, icon = MoreHorizontal }: MenuProps) {
 
     return (
         <>
-            <IconButton
-                ref={anchorRef}
-                icon={icon}
-                label={name}
-                aria-haspopup="menu"
-                aria-expanded={open}
-                onClick={() => setOpen((was) => !was)}
-            />
+            {button ? (
+                <Button ref={anchorRef} variant={button.variant} size={button.size} icon={icon} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+                    {name}
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+                </Button>
+            ) : (
+                <IconButton
+                    ref={anchorRef}
+                    icon={icon ?? MoreHorizontal}
+                    label={name}
+                    aria-haspopup="menu"
+                    aria-expanded={open}
+                    onClick={() => setOpen((was) => !was)}
+                />
+            )}
             <AnchoredMenu
                 open={open}
                 onClose={() => setOpen(false)}

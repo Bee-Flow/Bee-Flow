@@ -45,6 +45,11 @@ export interface Project {
     archivedBy?: string | null;
     /** Whether editors may invite people (the server's default is true). */
     editorsCanInvite?: boolean;
+    /**
+     * Advanced planning in the Tasks tab (work item types, story points, parents, sprints): the owner's
+     * choice, or null while nobody chose. Read it through `advancedPlanningOf` (tasks/advancedPlanning).
+     */
+    advancedPlanning?: boolean | null;
     /** I muted this project's notifications (when the server says so; there is no other read for it). */
     muted?: boolean;
 }

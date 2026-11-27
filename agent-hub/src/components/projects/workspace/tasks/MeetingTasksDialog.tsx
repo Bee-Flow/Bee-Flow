@@ -340,9 +340,12 @@ function SuggestionList({ suggestions, rows, people, disabled, onAll, onRow }: {
 export default function MeetingTasksDialog(props: MeetingTasksDialogProps) {
     const { t } = useTranslation();
     const [picked, setPicked] = useState<string | null>(props.meetingId ?? null);
-    if (picked) return <Suggestions {...props} meetingId={picked} />;
+    // A project with one meeting has nothing to choose: its action items show at once.
+    const meetings = (useProjectResourcesQuery(props.projectId).data?.meetings || []).filter(m => typeof m.id === 'string');
+    const meetingId = picked ?? (meetings.length === 1 ? meetings[0].id : null);
+    if (meetingId) return <Suggestions {...props} meetingId={meetingId} />;
     return (
-        <Modal open onClose={props.onClose} size="md" className="overflow-hidden" title={t('project_tasks.from_meeting_title', 'Tasks from the meeting')}
+        <Modal open onClose={props.onClose} size="md" className="overflow-hidden" title={t('project_work.tasks.from_meeting_items_title', 'Tasks from meeting action items')}
             description={t('project_tasks.pick_meeting', 'Choose a meeting')}
             footer={<SecondaryButton onClick={props.onClose}>{t('project_content.cancel', 'Cancel')}</SecondaryButton>}>
             <MeetingPicker projectId={props.projectId} onPick={setPicked} />
