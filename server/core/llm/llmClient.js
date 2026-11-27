@@ -437,6 +437,11 @@ class LLMClient {
         // model doesn't try to "use" tools or emit code blocks — observed when
         // a tool-heavy chat's transcript primes it toward code output.
         const toolFreeNote = 'You have NO tools and cannot browse the web or run code — only read the conversation and output a short title (no code blocks).';
+        // The title is for the person who chats, so it is in THEIR language: a
+        // Dutch chat titled "Dutch Greeting" reads as a foreign label. Appended
+        // to every prompt, an admin-edited one included, whose English examples
+        // otherwise pull the model towards English.
+        const languageNote = 'Write the title in the same language as the user\'s messages (a Dutch chat gets a Dutch title, a German chat a German one). Name the topic, not the language.';
         const defaultTitlePrompt = `You are naming a chat conversation. ${toolFreeNote} Output a short 2-5 word title (max ~40 characters) describing its topic. Output ONLY the title — no quotes, no extra text.`;
         // Ensure the tool-free guarantee is present even when an admin-edited
         // system-agent prompt (which predates this) is supplied.
@@ -444,6 +449,7 @@ class LLMClient {
         if (systemPrompt && systemPrompt.trim()) {
             titleSystemPrompt = /no tools/i.test(systemPrompt) ? systemPrompt : `${systemPrompt}\n\n${toolFreeNote}`;
         }
+        titleSystemPrompt = `${titleSystemPrompt}\n\n${languageNote}`;
         return [
             { role: 'system', content: titleSystemPrompt },
             { role: 'user', content: safeUserContent },
