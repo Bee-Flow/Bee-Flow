@@ -18,7 +18,7 @@ import TemplateEditor from './TemplateEditor';
 import { meetingHome, meetingSharePeople } from './meetingHome';
 import { TABS, TAB_ORDER, type MeetingTab } from './meetingTabs';
 import { regenerateArgForNote } from './regenerateArg';
-import useActionItemTasks from './useActionItemTasks';
+import useActionItemTasks, { useActionItemsFollowTasks } from './useActionItemTasks';
 import useMeetingCommands from './useMeetingCommands';
 import useMeetingEdits from './useMeetingEdits';
 import useMeetingPaneState from './useMeetingPaneState';
@@ -122,6 +122,8 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
     const projectId = typeof data?.projectId === 'string' && data.projectId ? data.projectId : null;
     const project = useProjectQuery(projectId);
     const taskLinks = useActionItemTasks(projectId, data?.id ?? null);
+    // An item that is "In tasks" is ticked exactly when its task is done, and ticking it here completes the task.
+    const followTasks = useActionItemsFollowTasks(projectId, data, taskLinks);
     // The length the player knows once the audio loaded: the meta line follows it, not the stored estimate.
     const [played, setPlayed] = React.useState<{ id: string; seconds: number } | null>(null);
     const onDuration = React.useCallback((seconds: number) => {
@@ -225,12 +227,12 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                         {tab === TABS.NOTES && panes.seriesPrevious && <SeriesPreviousCard previous={panes.seriesPrevious} onOpenNote={onOpenNote} />}
                         {tab !== TABS.RECORDING && (
                             <SummaryActionsLayout
-                                meeting={data}
+                                meeting={followTasks.meeting || data}
                                 tab={tab}
                                 onSeek={seek}
                                 onEditSpeakers={isOwner ? () => panes.setSpeakerEditorOpen(true) : undefined}
                                 // Owner-only like every other write here: the PATCH is owner-scoped.
-                                onToggleActionItem={isOwner ? edits.handleToggleActionItem : undefined}
+                                onToggleActionItem={isOwner ? async (itemKey) => { if (!followTasks.toggleTask(itemKey)) await edits.handleToggleActionItem(itemKey); } : undefined}
                                 onEditActionItem={isOwner ? edits.handleEditActionItem : undefined}
                                 // Owner-only, and not drawn at all without it: a destination names something in the owner's own workspace.
                                 onSetActionDestination={isOwner ? edits.handleSetActionDestination : undefined}
