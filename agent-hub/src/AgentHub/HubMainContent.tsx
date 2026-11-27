@@ -11,6 +11,7 @@ import ProjectsView, { type ProjectsRoute } from './ProjectsView';
 import StoreSwitch from '../components/skills/store/StoreSwitch';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
+import NotAvailable from '@/components/shared/NotAvailable';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -115,7 +116,7 @@ function studioSlot({ studioRoute, onCloseStudio, modelTiers, setStudioFullscree
 
 function meetingsSlot({ user, t, initialMeetingId, meetingsAllowed, onNavigate }: HubMainContentProps) {
     if (!meetingsAllowed) {
-        return <p role="alert" className="p-6">{t('admin.access_denied_title', 'Access Denied')}</p>;
+        return <NotAvailable feature={t('sidebar.meetings', 'Meetings')} onBack={() => onNavigate?.('agents')} />;
     }
     // The page writes the selected meeting into the address; every name it
     // uses for that (including its Studio form) resolves to /app/meetings.
@@ -124,7 +125,7 @@ function meetingsSlot({ user, t, initialMeetingId, meetingsAllowed, onNavigate }
 
 function appsSlot({ user, hasPermission, t }: HubMainContentProps) {
     if (!hasPermission('use_apps')) {
-        return <p role="alert" className="p-6">{t('admin.access_denied_title', 'Access Denied')}</p>;
+        return <NotAvailable feature={t('sidebar.apps', 'Apps')} />;
     }
     return <AppsHomePage scope={user} key={JSON.stringify([user?.id, user?.organizationId])} mayManageApps={hasPermission('manage_apps')} />;
 }

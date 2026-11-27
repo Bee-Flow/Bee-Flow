@@ -39,4 +39,7 @@ module.exports = {
     "shell_nav.help_learning_title": "Learning Center",
     "shell_nav.help_learning_body": "Short lessons on everything you can do in Bee Flow.",
     "shell_nav.help_learning_open": "Open the Learning Center",
+    "shell_nav.not_available_title": "{feature} is not available to you",
+    "shell_nav.not_available_body": "Your organisation has not switched this on for you. Ask your administrator if you need it.",
+    "shell_nav.back_to_chat": "Back to chat",
 };

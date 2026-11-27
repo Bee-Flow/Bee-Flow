@@ -31,7 +31,10 @@
     "shell_nav.help_contact_save": "Opslaan",
     "shell_nav.help_contact_save_failed": "Het contact kon niet worden opgeslagen. Probeer het opnieuw.",
     "shell_nav.help_learning_body": "Korte lessen over alles wat je in Bee Flow kunt doen.",
-    "shell_nav.help_learning_open": "Learning Center openen"
+    "shell_nav.help_learning_open": "Learning Center openen",
+    "shell_nav.not_available_title": "{feature} is niet beschikbaar voor jou",
+    "shell_nav.not_available_body": "Je organisatie heeft dit niet voor je aangezet. Vraag je beheerder als je het nodig hebt.",
+    "shell_nav.back_to_chat": "Terug naar de chat"
   },
   "sameAsEnglish": [
     "shell_nav.help",
