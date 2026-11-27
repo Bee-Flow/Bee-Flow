@@ -20,8 +20,12 @@ const meetingNotesConnectionKeys = {
 };
 
 interface TalkSettings { nextcloudConnected?: boolean }
-interface GmeetSettings { connection?: { googleConnected?: boolean; meetScopesGranted?: boolean; needsReauth?: boolean } | null }
-interface TeamsSettings { connection?: { microsoftConnected?: boolean; teamsScopesGranted?: boolean; needsReauth?: boolean } | null }
+interface GmeetSettings { connection?: { googleConfigured?: boolean; googleConnected?: boolean; meetScopesGranted?: boolean; needsReauth?: boolean } | null }
+interface TeamsSettings {
+    connection?: { microsoftConfigured?: boolean; microsoftConnected?: boolean; teamsScopesGranted?: boolean; needsReauth?: boolean } | null;
+    orgImport?: { active?: boolean } | null;
+    adminName?: string | null;
+}
 
 async function readTalkSettings(): Promise<TalkSettings> {
     const res = await authFetch(`${API_BASE}/api/talk-notes-settings/user/me`);
@@ -112,4 +116,39 @@ export function useMeetingSourcesQuery() {
         teams: query.data?.teams ?? false,
         loading: query.isPending,
     };
+}
+
+/** What a member without a connected calendar can do: connect one themselves, or ask an administrator (by name). */
+export interface CalendarConnectInfo {
+    /** The installation has a Microsoft app: the member can connect their Outlook/Teams calendar. */
+    microsoft: boolean;
+    /** The installation has a Google client: the member can connect their Google calendar. */
+    google: boolean;
+    /** The organisation imports the member's Teams meetings itself; nothing to connect. */
+    orgImport: boolean;
+    /** An administrator of the member's organisation, by name; null when there is none to name. */
+    adminName: string | null;
+}
+
+/** The Meetings > Upcoming connect banner's facts; best-effort like the probes above, read only while `enabled`. */
+export function useCalendarConnectQuery(enabled: boolean) {
+    const query = useQuery<CalendarConnectInfo>({
+        queryKey: ['meetingNotes', 'calendarConnect'] as const,
+        enabled,
+        queryFn: async () => {
+            const [teams, gmeet] = await Promise.all([
+                readTeamsSettings().catch((): TeamsSettings => ({})),
+                readGmeetSettings().catch((): GmeetSettings => ({})),
+            ]);
+            return {
+                microsoft: teams.connection?.microsoftConfigured === true,
+                google: gmeet.connection?.googleConfigured === true,
+                orgImport: teams.orgImport?.active === true,
+                adminName: typeof teams.adminName === 'string' && teams.adminName.trim() ? teams.adminName.trim() : null,
+            };
+        },
+        staleTime: 60_000,
+        retry: false,
+    });
+    return { info: query.data ?? null, loading: query.isPending && enabled };
 }

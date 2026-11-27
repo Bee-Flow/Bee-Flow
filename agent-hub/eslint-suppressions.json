@@ -10056,17 +10056,6 @@
       "count": 1
     }
   },
-  "src/pages/meeting-notes/MeetingNotesPage.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
   "src/pages/meeting-notes/capture/CaptureControls.test.jsx": {
     "react-hooks/immutability": {
       "count": 1
@@ -10150,14 +10139,6 @@
     }
   },
   "src/pages/meeting-notes/detail/MeetingDetail.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/pages/meeting-notes/detail/MeetingHeader.tsx": {
     "complexity": {
       "count": 1
     },
@@ -10323,25 +10304,7 @@
       "count": 1
     }
   },
-  "src/pages/meeting-notes/library/LibraryFilters.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/pages/meeting-notes/library/MeetingCard.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/pages/meeting-notes/library/MeetingLibrary.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/pages/meeting-notes/library/MeetingRow.tsx": {
     "complexity": {
       "count": 1
     }

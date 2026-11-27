@@ -26,7 +26,7 @@ vi.mock('@/components/admin/Studio/KnowledgeStudio/knowledgeApi', () => {
     return { default: api, knowledgeApi: api };
 });
 
-import { TABS } from './MeetingHeader';
+import { TABS } from './meetingTabs';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import { omitted } from '@/test/mocks';
 import type { ComponentProps } from 'react';
@@ -60,20 +60,38 @@ describe('the transcript tab', () => {
     });
 
     it('keeps the panel off the summary tab — it belongs to the transcript', () => {
-        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.SUMMARY} usage={[]} />);
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.NOTES} usage={[]} />);
         expect(screen.queryByTestId('extracted-panel')).toBeNull();
     });
 });
 
-// The summary tab stacks by the width of its PANE, not of the window: beside
-// the library list a 1024px window leaves the detail pane about 460px, and the
-// 380px actions track then left the summary one letter wide.
+// The Notes tab opens with the summary: the meeting statistics live folded at
+// the bottom of the transcript, never above the notes.
+describe('meeting statistics', () => {
+    it('are not on the Notes tab at all', () => {
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={{ ...meeting, summary: 'Short summary.' }} tab={TABS.NOTES} />);
+        expect(screen.queryByTestId('meeting-statistics')).toBeNull();
+        expect(screen.queryByText(/Balance|Interactivity/)).toBeNull();
+    });
+
+    it('sit folded at the bottom of the Transcript tab', () => {
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.TRANSCRIPT} usage={[]} />);
+        const block = screen.getByTestId('meeting-statistics');
+        expect(block.tagName).toBe('DETAILS');
+        expect(block.hasAttribute('open')).toBe(false);
+        expect(block.textContent).toContain('Meeting statistics');
+    });
+});
+
+// The notes tab stacks by the width of its PANE, not of the window: with Ask
+// Bee open, or inside a project, the content is far narrower than the window,
+// and the 380px actions track then left the summary one letter wide.
 describe('summary tab width', () => {
     afterEach(() => vi.restoreAllMocks());
     const paneWidth = (width: number) =>
         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width } as DOMRect);
     const layoutOf = () => {
-        const { container } = render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={{ ...meeting, summary: 'Short summary.' }} tab={TABS.SUMMARY} />);
+        const { container } = render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={{ ...meeting, summary: 'Short summary.' }} tab={TABS.NOTES} />);
         return container.querySelector('[data-layout]')?.getAttribute('data-layout');
     };
 

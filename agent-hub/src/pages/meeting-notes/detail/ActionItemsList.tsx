@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, CheckSquare, History, ListChecks, Clock, Pencil } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Check, CheckSquare, History, ListChecks, Clock, Pencil } from 'lucide-react';
+import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
 // The strict parser (null for junk), NOT parseTimestampToSeconds (junk → 0):
 // an unreadable model timestamp must lose its chip, not seek to 0:00.
@@ -17,8 +18,14 @@ interface ActionItemsListProps {
     onEdit?: (id: string | undefined, text: string) => void;
     onSeek?: (seconds: number) => void;
     onSetDestination?: (id: string | undefined, destination: DestinationRecord | null) => void;
-    /** Opens "Make tasks": the button is drawn only with it, and only while an item is open. */
+    /** Opens "Add to tasks": the button is drawn only with it, and only while an open item is not a task yet. */
     onMakeTasks?: () => void;
+    /** The tasks the items already became (action item id → task id), each shown as "In tasks". */
+    taskLinks?: ReadonlyMap<string, string>;
+    /** The address of one of those tasks; without it "In tasks" is plain text. */
+    taskHref?: (taskId: string) => string;
+    /** Opens a task in the app (the link's click); the href stays for a new tab. */
+    onOpenTask?: (taskId: string) => void;
 }
 
 interface ActionItemRowProps {
@@ -38,7 +45,14 @@ interface ActionItemRowProps {
     meeting: MeetingNote | null;
     onSetDestination?: (id: string | undefined, destination: DestinationRecord | null) => void;
     onMakeTasks?: () => void;
+    task: TaskLink | null;
     t: TranslateFn;
+}
+
+/** The task an item became, with where it lives. */
+interface TaskLink {
+    href: string | null;
+    open: (() => void) | null;
 }
 
 interface ActionItemMetaProps {
@@ -48,6 +62,7 @@ interface ActionItemMetaProps {
     meeting: MeetingNote | null;
     onSetDestination?: (id: string | undefined, destination: DestinationRecord | null) => void;
     onMakeTasks?: () => void;
+    task: TaskLink | null;
     t: TranslateFn;
 }
 
@@ -63,7 +78,7 @@ interface ActionItemMetaProps {
  * `redactForeign` withholds the title of anything owned by someone else: the
  * existence of a link is not what needs hiding, the NAME is.
  */
-export default function ActionItemsList({ items = [], meeting = null, onToggle, onEdit, onSeek, onSetDestination, onMakeTasks }: ActionItemsListProps) {
+export default function ActionItemsList({ items = [], meeting = null, onToggle, onEdit, onSeek, onSetDestination, onMakeTasks, taskLinks, taskHref, onOpenTask }: ActionItemsListProps) {
     const { t } = useTranslation();
     // Keyed by actionItemKey (the id, or the position for a legacy item
     // without one), never by `item.id` alone: id-less items all share
@@ -103,7 +118,12 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
 
     return (
         <div className="flex flex-col gap-3 h-full">
-            <ActionItemsHeader t={t} open={items.filter((i) => !i.done).length} onMakeTasks={onMakeTasks} />
+            <ActionItemsHeader
+                t={t}
+                open={items.filter((i) => !i.done).length}
+                toTask={items.filter((i) => !i.done && !(i.id && taskLinks?.has(i.id))).length}
+                onMakeTasks={onMakeTasks}
+            />
             <div className="flex-1 overflow-auto rounded-xl border bg-[var(--bg-secondary)] border-[var(--border-default)]">
                 {items.length === 0 ? (
                     <div className="text-sm text-center py-10 px-4 text-[var(--text-muted)]">
@@ -129,6 +149,7 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
                                 meeting={meeting}
                                 onSetDestination={onSetDestination}
                                 onMakeTasks={onMakeTasks}
+                                task={taskOf(item, taskLinks, taskHref, onOpenTask)}
                                 t={t}
                             />
                         ))}
@@ -139,7 +160,7 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
     );
 }
 
-function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle, canToggle, onStartEdit, onCommit, onCancel, onSeek, canEdit, meeting, onSetDestination, onMakeTasks, t }: ActionItemRowProps) {
+function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle, canToggle, onStartEdit, onCommit, onCancel, onSeek, canEdit, meeting, onSetDestination, onMakeTasks, task, t }: ActionItemRowProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
         if (editing && inputRef.current) {
@@ -196,6 +217,7 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
                     meeting={meeting}
                     onSetDestination={onSetDestination}
                     onMakeTasks={onMakeTasks}
+                    task={task}
                     t={t}
                 />
             </div>
@@ -204,9 +226,9 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
 }
 
 /** The line under the sentence: who, when, by when — and where it went. */
-function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, onMakeTasks, t }: ActionItemMetaProps) {
+function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, onMakeTasks, task, t }: ActionItemMetaProps) {
     return (
-        <div className="flex items-center gap-2 mt-1 text-[11px] text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] text-[var(--text-muted)]">
             {item.assignee && (
                 <span className="inline-flex items-center gap-1">
                     <span className="w-4 h-4 rounded-full text-[9px] font-semibold flex items-center justify-center bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" aria-hidden="true">
@@ -227,6 +249,7 @@ function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, onMa
             )}
             {item.due && <DueChip due={item.due} done={item.done} t={t} />}
             {item.orphaned && <KeptChip t={t} />}
+            {task && <InTasks task={task} t={t} />}
             {/* Right-aligned, after the avatar / seek / deadline that artboard
                 1a keeps exactly as they were. */}
             {onSetDestination && (
@@ -264,6 +287,7 @@ function KeptChip({ t }: { t: TranslateFn }) {
 
 /** Spoken deadline ("YYYY-MM-DD"); --error once it's past and the item isn't done. */
 function DueChip({ due, done, t }: { due: string; done?: boolean; t: TranslateFn }) {
+    const { resolvedLocale } = useTranslation();
     // Compare against the viewer's LOCAL date. toISOString() is UTC, which in
     // CEST turns an item due today into "overdue" for the first two hours
     // after midnight.
@@ -275,7 +299,7 @@ function DueChip({ due, done, t }: { due: string; done?: boolean; t: TranslateFn
             title={overdue ? t('meetings.overdue_title', 'Overdue') : t('meetings.due_title', 'Due date')}
         >
             <CalendarDays className="w-3 h-3" aria-hidden="true" />
-            {due}
+            <time dateTime={due}>{formatDue(due, resolvedLocale)}</time>
             {overdue && <span className="font-semibold">· {t('meetings.overdue', 'overdue')}</span>}
         </span>
     );
@@ -288,8 +312,8 @@ function localToday() {
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** "Action items (n)" and, while an item is open, "Make tasks (n)" beside it. */
-function ActionItemsHeader({ t, open, onMakeTasks }: { t: TranslateFn; open: number; onMakeTasks?: () => void }) {
+/** "Action items (n)" and, while an open item is not a task yet, "Add to tasks" beside it. */
+function ActionItemsHeader({ t, open, toTask, onMakeTasks }: { t: TranslateFn; open: number; toTask: number; onMakeTasks?: () => void }) {
     return (
         <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold flex items-center gap-2 text-[var(--text-primary)]">
@@ -297,13 +321,54 @@ function ActionItemsHeader({ t, open, onMakeTasks }: { t: TranslateFn; open: num
                 {t('meetings.action_items', 'Action items')}
                 <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]">{open}</span>
             </h2>
-            {onMakeTasks && open > 0 && (
-                <button type="button" onClick={onMakeTasks} data-testid="action-items-make-tasks"
-                    className="ml-auto inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]">
-                    <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                    {t('meeting_notes.make_tasks_n', 'Make tasks ({count})', { count: open })}
-                </button>
+            {onMakeTasks && toTask > 0 && (
+                <Button size="sm" icon={CheckSquare} onClick={onMakeTasks} data-testid="action-items-make-tasks" className="ml-auto">
+                    {t('meetings_page.add_to_tasks', 'Add to tasks')}
+                </Button>
             )}
         </div>
     );
+}
+
+/** The task an item became: "In tasks", a link to it when the page knows where tasks live. */
+function taskOf(item: MeetingActionItem, links: ReadonlyMap<string, string> | undefined, href: ((taskId: string) => string) | undefined, open: ((taskId: string) => void) | undefined): TaskLink | null {
+    const taskId = item.id ? links?.get(item.id) : undefined;
+    if (!taskId) return null;
+    return { href: href ? href(taskId) : null, open: open ? () => open(taskId) : null };
+}
+
+function InTasks({ task, t }: { task: TaskLink; t: TranslateFn }) {
+    const label = t('meetings_page.in_tasks', 'In tasks');
+    if (!task.href) {
+        return <span className="inline-flex items-center gap-1 text-[var(--success-ink)]" data-testid="action-in-tasks"><CheckSquare className="w-3 h-3" aria-hidden="true" />{label}</span>;
+    }
+    return (
+        <a
+            href={task.href}
+            data-testid="action-in-tasks"
+            onClick={(e) => {
+                if (!task.open || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                e.preventDefault();
+                task.open();
+            }}
+            className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] underline-offset-2 hover:underline"
+        >
+            <CheckSquare className="w-3 h-3" aria-hidden="true" />
+            {label}
+            <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+        </a>
+    );
+}
+
+/** A due date in the interface's own date format ("1 Dec", "1 dec."); the year only when it is not this one. */
+function formatDue(due: string, locale: string | undefined): string {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
+    if (!m) return due;
+    const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    try {
+        return new Intl.DateTimeFormat(locale || undefined, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+    } catch {
+        return due;
+    }
 }

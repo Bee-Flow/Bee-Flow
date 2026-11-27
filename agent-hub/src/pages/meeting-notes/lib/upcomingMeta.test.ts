@@ -240,7 +240,7 @@ describe('upcomingMeta — onbeslist is geen "uit"', () => {
     });
 
     it('het woord onder de toggle beweert niets wat nog niet vaststaat', () => {
-        expect(toggleStateLabel(true, false, t)).toBe('Record');
+        expect(toggleStateLabel(true, false, t)).toBe('Make notes');
         expect(toggleStateLabel(false, false, t)).toBe('Decides at start');
         expect(toggleStateLabel(false, true, t)).toBe('Skip');
         expect(toggleStateLabel(false, undefined, t)).toBe('Skip');
