@@ -1,0 +1,12 @@
+{
+  "translations": {
+    "teams_setup.members.connection_not_needed": "Niet nodig (import voor de hele organisatie)",
+    "teams_setup.members.not_needed": "Niet nodig",
+    "teams_setup.members.without_purposes": "Zonder: {purposes}",
+    "teams_setup.members.problem_expired": "{count} moeten Microsoft 365 zelf opnieuw koppelen, onder Instellingen › Koppelingen. Tot die tijd kan Bee Flow hun vergaderingen niet lezen.",
+    "teams_setup.members.problem_permissions": "{count} hebben Microsoft 365 gekoppeld zonder de Teams-machtigingen. Ze koppelen opnieuw onder Instellingen › Koppelingen en accepteren ze.",
+    "teams_setup.members.problem_imports": "In deze periode: {skipped} overgeslagen en {failed} mislukte imports. De tabel laat zien waarom.",
+    "teams_setup.members.org_vs_members_hint": "De controles hierboven gelden voor de hele organisatie. De tabel hieronder toont elk lid."
+  },
+  "sameAsEnglish": []
+}
