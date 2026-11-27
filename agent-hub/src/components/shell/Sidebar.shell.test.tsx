@@ -337,3 +337,52 @@ describe('Sidebar — the running line', () => {
         expect(screen.queryByTestId('sidebar-running')).toBeNull();
     });
 });
+
+describe('Sidebar — pinned projects and favourite agents (LOSS-AUDIT 2.3, 2.5)', () => {
+    const PROJECTS = [{ id: 'p1', name: 'Kantoorverhuizing', icon: '🏢' }, { id: 'p2', name: 'Jaarplan', icon: '' }] as never[];
+    const AGENTS = [{ id: 'a1', name: 'Legal reviewer' }, { id: 'a2', name: 'Tax helper' }];
+
+    it('has no Pinned section while nothing is pinned', () => {
+        renderSidebar({ projects: PROJECTS, agents: AGENTS, favorites: [] });
+        expect(screen.queryByTestId('sidebar-pinned')).toBeNull();
+    });
+
+    it('lists the pinned projects and the favourite agents, one click away', async () => {
+        const user = userEvent.setup();
+        fetchMock.answers['/api/projects/sidebar-pins'] = { projectIds: ['p2'] };
+        const onOpenProject = vi.fn();
+        const onSelectAgent = vi.fn();
+        renderSidebar({ projects: PROJECTS, agents: AGENTS, favorites: ['a2'], onOpenProject, onSelectAgent });
+        const pinned = await screen.findByTestId('sidebar-pinned');
+        await waitFor(() => expect(within(pinned).getByText('Jaarplan')).toBeTruthy());
+        expect(within(pinned).queryByText('Kantoorverhuizing')).toBeNull();
+        expect(within(pinned).getByText('Tax helper')).toBeTruthy();
+        await user.click(within(pinned).getByRole('button', { name: /Jaarplan/ }));
+        expect(onOpenProject).toHaveBeenCalledWith(PROJECTS[1]);
+        await user.click(within(pinned).getByRole('button', { name: /^.?Tax helper$/ }));
+        expect(onSelectAgent).toHaveBeenCalledWith(AGENTS[1]);
+    });
+
+    it('takes a favourite agent out from its row', async () => {
+        const user = userEvent.setup();
+        const onToggleFavorite = vi.fn();
+        renderSidebar({ agents: AGENTS, favorites: ['a1'], onToggleFavorite });
+        // The translation stub leaves {name} in place.
+        await user.click(screen.getByRole('button', { name: /from favourite agents/ }));
+        expect(onToggleFavorite).toHaveBeenCalledWith('a1');
+    });
+
+    it('reads no pins where Projects is not a place', () => {
+        licenseMock.hasFeature = (f) => f !== 'projects';
+        fetchMock.answers['/api/projects/sidebar-pins'] = { projectIds: ['p1'] };
+        renderSidebar({ projects: PROJECTS, agents: AGENTS, favorites: [] });
+        expect(screen.queryByTestId('sidebar-pinned')).toBeNull();
+    });
+
+    it('shows them as icons with a name on the collapsed rail', async () => {
+        fetchMock.answers['/api/projects/sidebar-pins'] = { projectIds: ['p1'] };
+        renderSidebar({ isOpen: false, projects: PROJECTS, agents: AGENTS, favorites: ['a1'] });
+        expect(await screen.findByRole('button', { name: 'Kantoorverhuizing' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Legal reviewer' })).toBeTruthy();
+    });
+});

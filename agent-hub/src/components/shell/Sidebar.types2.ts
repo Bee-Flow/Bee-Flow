@@ -6,6 +6,7 @@ import { useStudioMenuHidden } from '../../hooks/useStudioChrome';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useTheme } from '../appearance/ThemeContext';
 import { useWorkCounts } from '../cowork/workCounts';
+import { usePinnedPlaces } from './sidebar/usePinnedPlaces';
 import type { ResolvedSidebarProps } from './Sidebar.types';
 
 /**
@@ -36,15 +37,25 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // place's count) and what runs now, from the reads the bell counts with,
     // so the two always show the same number.
     const workCounts = useWorkCounts();
+    const simpleMode = !!p.user?.simpleMode;
+    // Projects as a place: the projects licence, the person's feature flag not
+    // off, and not the person's own Simple Mode (removed in a later round;
+    // until then it keeps meaning what it meant).
+    const showProjects = !simpleMode && access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
+    // Pinned projects (the person's own pins, read only where Projects is a
+    // place) and favourite agents: the top of the Pinned section.
+    const pinned = usePinnedPlaces({ t, projects: p.projects, favorites: p.favorites, agents: p.agents, showProjects });
     // The refs travel apart from the rest, which render reads freely.
     const s = {
         t, locale, showProfileMenu, setShowProfileMenu, studioMenuHidden, access,
         flyouts,
         workCounts,
+        pinned,
+        showProjects,
         // The person's own Simple Mode (until it is removed) hides Projects
         // and Meetings. A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).
-        simpleMode: !!p.user?.simpleMode,
+        simpleMode,
     };
     return { s, profileRef, scrollRef };
 }

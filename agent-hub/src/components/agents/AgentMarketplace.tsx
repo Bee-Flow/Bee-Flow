@@ -80,7 +80,7 @@ const AgentCard = React.memo(({ agentId, name, avatar, description, typeLabel, i
                 </button>
             )}
             {/* Always visible: an outline until it is a favourite. Favourites
-                are the "Favourite agents" group in the sidebar. */}
+                are in the sidebar's Pinned section, one click to a new chat. */}
             <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onToggleFavorite(agentId); }}
@@ -221,7 +221,6 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
     // so the count doesn't claim there are 12 agents when 9 of them are hidden
     // system/swarm entries that the user can't actually see.
     const marketplaceAgents = useMemo(() => agents.filter(isNormalAgent), [agents]);
-    const favoriteAgents = useMemo(() => marketplaceAgents.filter(a => favorites.includes(a.id)), [marketplaceAgents, favorites]);
 
     const hasActiveFilters = activeCategory !== 'all';
     const isSearching = search.trim().length > 0;

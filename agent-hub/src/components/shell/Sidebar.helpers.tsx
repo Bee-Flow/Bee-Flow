@@ -99,16 +99,6 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
 }
 
 /**
- * Projects as a place: the projects licence, the person's feature flag not
- * off, and not the person's own Simple Mode (removed in a later round; until
- * then it keeps meaning what it meant). A phone is NOT Simple Mode any more:
- * the drawer has exactly the desktop places.
- */
-function projectsVisible(p: ResolvedSidebarProps, s: SidebarState): boolean {
-    return !s.simpleMode && s.access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
-}
-
-/**
  * The nav rows, as data (sidebar/sidebarNav.tsx): the six places, then the
  * one Apps row for someone who has an app or a form to open. Apps and forms
  * count only once something is published: a directory of nothing is a dead
@@ -122,7 +112,7 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
         t, onNavigate: p.onNavigate, selected: selectedPlace(p),
         onOpenAgents: p.onOpenMarketplace,
         coworkWaiting: s.workCounts.waiting,
-        showProjects: projectsVisible(p, s),
+        showProjects: s.showProjects,
         showMeetings: access.canSeeMeetings && !s.simpleMode,
     });
     const apps = buildAppsNav({
