@@ -41,7 +41,7 @@ function knownDate(draft: CoworkDraft, now = new Date()): string | undefined {
     return date;
 }
 
-export function scheduleInputs(draft: CoworkDraft) {
+function scheduleInputs(draft: CoworkDraft) {
     const { spec } = draft;
     return {
         firstDate: knownDate(draft),
@@ -289,10 +289,6 @@ export function missingDestination(draft: CoworkDraft, view: ConfirmView, choice
     if (target === 'table' || target === 'folder') return target;
     if (view.deliveryRequested && !choices.recipients && !view.recipients.me && !view.recipients.others.length) return 'recipient';
     return undefined;
-}
-
-export function canTestDraft(payload: CoworkPayload | CoworkTriggerPayload): payload is CoworkPayload {
-    return isClockPayload(payload) && !payload.agentId;
 }
 
 /**
