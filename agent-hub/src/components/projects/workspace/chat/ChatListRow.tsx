@@ -11,6 +11,7 @@ import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { Menu } from '@/ui/Menu';
 import { cx, FOCUS_RING, TEXT_MD, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { noticeExcerpt } from './SystemNotice';
+import type { ItemPin } from '../../frame/useItemPin';
 import type { ChatListItem } from './useChatList';
 
 export interface ChatRowContext {
@@ -21,6 +22,8 @@ export interface ChatRowContext {
     busyKey: string | null;
     onOpen: (item: ChatListItem) => void;
     onShare: (item: ChatListItem, share: boolean) => void;
+    /** "Pin for everyone" on the chats the members can read (editors and owners). */
+    pin?: ItemPin;
 }
 
 /** A team chat of the project, or an AI chat that was made one: every member can read it. */
@@ -60,17 +63,22 @@ function Unread({ item }: { item: ChatListItem }) {
     );
 }
 
-/** A chat of mine: make it a team chat, or private again. */
+/** A chat of mine: make it a team chat, or private again. Any chat the members can read: pin it on the Overview. */
 function RowMenu({ item, ctx }: { item: ChatListItem; ctx: ChatRowContext }) {
     const { t } = useTranslation();
-    if (item.kind !== 'ai' || !item.mine) return null;
     const { key: rowKey } = item;
     const busy = ctx.busyKey === rowKey;
-    if (item.shared) {
-        return <Menu items={[{ id: 'private', label: t('project_work.chats.make_private', 'Make private'), icon: Lock, disabled: busy, onSelect: () => ctx.onShare(item, false) }]} />;
+    const share = [];
+    if (item.kind === 'ai' && item.mine && item.shared) {
+        share.push({ id: 'private', label: t('project_work.chats.make_private', 'Make private'), icon: Lock, disabled: busy, onSelect: () => ctx.onShare(item, false) });
+    } else if (item.kind === 'ai' && item.mine && ctx.canShare) {
+        share.push({ id: 'team', label: t('project_work.chats.make_team', 'Make team chat'), icon: Users, disabled: busy, onSelect: () => ctx.onShare(item, true) });
     }
-    if (!ctx.canShare) return null;
-    return <Menu items={[{ id: 'team', label: t('project_work.chats.make_team', 'Make team chat'), icon: Users, disabled: busy, onSelect: () => ctx.onShare(item, true) }]} />;
+    // A private chat is nobody else's to see, so only a chat the members can read is pinned for everyone.
+    const pin = isTeamItem(item) && ctx.pin ? ctx.pin.menuItems('chat', item.id, item.title) : [];
+    const items = [...share, ...pin];
+    if (!items.length) return null;
+    return <Menu items={items} />;
 }
 
 export default function ChatListRow({ item, answering, ctx }: { item: ChatListItem; answering: boolean; ctx: ChatRowContext }) {

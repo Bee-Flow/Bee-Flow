@@ -18,6 +18,7 @@ import SectionToolbar from '../SectionToolbar';
 import { formatMeetingDuration, meetingStatusLabel } from './labels';
 import { MoveOutDialog } from '../../frame/MoveHomeDialogs';
 import ProjectItemRows, { type RowItem } from '../../frame/ProjectItemRows';
+import { useItemPin, type ItemPin } from '../../frame/useItemPin';
 import { MeetingPicker } from './pickers';
 import { canEditContent, canRemoveItem, type ContentTabProps } from './types';
 import { useMemberNames } from './useContentActions';
@@ -105,9 +106,9 @@ function useMeetingRows(meetings: ProjectMeeting[], ownerName: (id: string | nul
     }));
 }
 
-function MeetingsBody({ status, rows, searching, onRetry, onCapture, onOpen, onMoveOut }: {
+function MeetingsBody({ status, rows, searching, onRetry, onCapture, onOpen, onMoveOut, pin }: {
     status: 'loading' | 'error' | 'ok'; rows: RowItem[]; searching: boolean; onRetry: () => void; onCapture: (() => void) | null;
-    onOpen: (row: RowItem) => void; onMoveOut: (row: RowItem) => void;
+    onOpen: (row: RowItem) => void; onMoveOut: (row: RowItem) => void; pin: ItemPin;
 }) {
     const { t } = useTranslation();
     if (searching && status === 'ok' && rows.length === 0) return <p className="text-sm text-[var(--text-secondary)]">{t('project_content.no_matches', 'Nothing matches your search.')}</p>;
@@ -123,7 +124,7 @@ function MeetingsBody({ status, rows, searching, onRetry, onCapture, onOpen, onM
             />
         );
     }
-    return <ProjectItemRows items={rows} kindLabel={() => t('project_home.recent.meeting', 'Meeting')} onOpen={onOpen} onMoveOut={onMoveOut} testId="project-meetings" />;
+    return <ProjectItemRows items={rows} kindLabel={() => t('project_home.recent.meeting', 'Meeting')} onOpen={onOpen} onMoveOut={onMoveOut} pin={pin} testId="project-meetings" />;
 }
 
 function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent, capture }: ContentTabProps & { capture: ProjectMeetingCapture }) {
@@ -135,6 +136,7 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
     const [movingOut, setMovingOut] = useState<RowItem | null>(null);
     const section = useProjectSection<ProjectMeeting>(projectId, 'meetings');
     const ownerName = useMemberNames(projectId, me);
+    const pin = useItemPin(projectId, role);
     const items = section.items;
     useStartFromIntent(canEdit && intent === 'capture', capture.start);
     const inProject = useMemo(() => new Set(items.map(m => m.id)), [items]);
@@ -160,7 +162,7 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
             {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_content.meetings_viewer_note', 'You can read the meeting notes in this project. Ask the owner to make you an editor to add meetings.')}</ViewerNote>}
             <CaptureNotice capture={capture} />
             <MeetingsBody status={section.status} rows={rows} searching={!!needle && items.length > 0} onRetry={section.refetch}
-                onCapture={canEdit ? capture.start : null} onOpen={(row) => onOpenSub(row.id)} onMoveOut={setMovingOut} />
+                onCapture={canEdit ? capture.start : null} onOpen={(row) => onOpenSub(row.id)} onMoveOut={setMovingOut} pin={pin} />
             {pickerOpen && <MeetingPicker projectId={projectId} open onClose={() => setPickerOpen(false)} inProject={inProject} />}
             {movingOut && (
                 <MoveOutDialog projectId={projectId} projectName={project.name} kind="meeting" id={movingOut.id} name={movingOut.title} onClose={() => setMovingOut(null)} />

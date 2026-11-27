@@ -20,6 +20,7 @@ import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { projectErrorText } from '../projectErrorText';
 import { THREAD_SEP } from '../tasks/taskLinks';
 import { useTaskDialog } from '../tasks/useTaskDialog';
+import { useItemPin } from '../../frame/useItemPin';
 import { canEditProject, type ChatsTabProps } from '../types';
 import { GhostButton, LoadingRow, Notice } from '../workspaceUi';
 import ChatListRow, { isTeamItem, type ChatRowContext } from './ChatListRow';
@@ -172,11 +173,12 @@ function ChatsBody({ list, filter, search, canEdit, ctx, answering }: {
 
 function useRowContext(props: ChatsTabProps, canEdit: boolean, share: ReturnType<typeof useShareFlow>) {
     const people = useChatPeople(props.projectId, props.currentUser);
+    const pin = useItemPin(props.projectId, props.role);
     const { onOpenSub, onOpenThread } = props;
     return useMemo<ChatRowContext>(() => ({
-        nameOf: people.nameOf, peopleCount: people.people.length, canShare: canEdit, busyKey: share.busyKey, onShare: share.onShare,
+        nameOf: people.nameOf, peopleCount: people.people.length, canShare: canEdit, busyKey: share.busyKey, onShare: share.onShare, pin,
         onOpen: item => (item.kind === 'team' ? onOpenSub(item.id) : onOpenThread({ id: item.id, type: item.type, agentId: item.agentId })),
-    }), [people.nameOf, people.people.length, canEdit, share.busyKey, share.onShare, onOpenSub, onOpenThread]);
+    }), [people.nameOf, people.people.length, canEdit, share.busyKey, share.onShare, pin, onOpenSub, onOpenThread]);
 }
 
 function ChatsOverview(props: ChatsTabProps) {
@@ -185,7 +187,8 @@ function ChatsOverview(props: ChatsTabProps) {
     const canEdit = canEditProject(props.role);
     const [filter, setFilter] = useState<ChatFilter>('all');
     const [search, setSearch] = useState('');
-    const [newChat, setNewChat] = useState<NewChat>(null);
+    // The Add menu's "Private chat with Bee" lands here with the dialog open.
+    const [newChat, setNewChat] = useState<NewChat>(() => (canEdit && props.intent === 'private' ? 'private' : null));
     const list = useChatList(props.projectId, props.currentUser?.id || null, filter === 'archived');
     const answering = useAnsweringIds();
     const share = useShareFlow(props.projectId, project.name);

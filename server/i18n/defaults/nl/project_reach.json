@@ -1,0 +1,13 @@
+{
+  "translations": {
+    "project_reach.pin.pin": "Vastzetten voor iedereen",
+    "project_reach.pin.unpin": "Losmaken van het overzicht",
+    "project_reach.pin.pinned": "Vastgezet op het overzicht voor iedereen in het project.",
+    "project_reach.pin.unpinned": "Van het overzicht gehaald.",
+    "project_reach.pin.help": "Zet een teamchat, taak, vergadering of document hier vast via het ⋯-menu, zodat iedereen in het project het vindt.",
+    "project_reach.private.ask": "Vraag Bee privé",
+    "project_reach.private.hint": "Alleen jij ziet deze chat. Bee gebruikt wat het project weet.",
+    "project_reach.private.add": "Privéchat met Bee"
+  },
+  "sameAsEnglish": []
+}

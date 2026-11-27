@@ -15,7 +15,7 @@ vi.mock('@/utils/helpers', async (importOriginal) => ({
     authFetch: fetchMock,
 }));
 
-function renderTab(role: WorkspaceTabProps['role'], userId: string, routes: Record<string, unknown> = {}, projectOver: Partial<ReturnType<typeof makeProject>> = {}) {
+function renderTab(role: WorkspaceTabProps['role'], userId: string, routes: Record<string, unknown> = {}, projectOver: Partial<ReturnType<typeof makeProject>> = {}, isOrgAdmin = false) {
     const api = makeFakeApi({
         'GET /api/projects/p1/members': makeMembers(),
         'PUT /api/projects/p1': (call: { body: unknown }) => ({ ...makeProject(), ...(call.body as object), version: 4 }),
@@ -27,7 +27,7 @@ function renderTab(role: WorkspaceTabProps['role'], userId: string, routes: Reco
     const onDeleted = vi.fn();
     const onLeft = vi.fn();
     const props: WorkspaceTabProps = {
-        projectId: 'p1', project: makeProject({ role, ...projectOver }), role, currentUser: { id: userId },
+        projectId: 'p1', project: makeProject({ role, ...projectOver }), role, currentUser: { id: userId, isOrgAdmin },
         sub: null, onOpenSub: vi.fn(), onNavigate: vi.fn(),
     };
     render(withQueryClient(<SettingsTab {...props} onDeleted={onDeleted} onLeft={onLeft} />));
@@ -227,5 +227,19 @@ describe('SettingsTab: mute this project', () => {
     it('starts muted when the project row says so', () => {
         renderTab('editor', EDITOR_ID, {}, { muted: true });
         expect(screen.getByRole('switch', { name: 'Mute this project for me' })).toBeChecked();
+    });
+});
+
+describe('SettingsTab — an organisation admin rescues a project', () => {
+    it('offers a non-owner organisation admin to name a new owner', async () => {
+        const { user } = renderTab('editor', EDITOR_ID, {}, {}, true);
+        expect(screen.getByTestId('members-admin-transfer')).toBeInTheDocument();
+        await user.click(screen.getByTestId('members-admin-transfer-open'));
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('offers it to nobody else: not to an editor, and not to the owner (who has the owner card)', () => {
+        renderTab('editor', EDITOR_ID);
+        expect(screen.queryByTestId('members-admin-transfer')).toBeNull();
     });
 });

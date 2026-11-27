@@ -25,6 +25,7 @@ import { Menu } from '@/ui/Menu';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { useChatPeople } from '../chat/chatPeople';
 import { isImeEnter } from '../chat/ime';
+import { useItemPin, type ItemPin } from '../../frame/useItemPin';
 import { projectErrorText } from '../projectErrorText';
 import type { WorkspaceUser } from '../types';
 import { SelectField } from '../workspaceUi';
@@ -79,14 +80,17 @@ function SavedMark({ state }: { state: SaveState }) {
     return <span role="status" aria-live="polite" className={cx('text-[var(--ui-text-muted)]', TEXT_XS)} data-testid="task-save-state">{text}</span>;
 }
 
-function DrawerHead({ state, onClose, onDelete }: { state: SaveState; onClose: () => void; onDelete?: () => void }) {
+type HeadItem = ReturnType<ItemPin['menuItems']>[number];
+
+function DrawerHead({ state, onClose, onDelete, items = [] }: { state: SaveState; onClose: () => void; onDelete?: () => void; items?: HeadItem[] }) {
     const { t } = useTranslation();
+    const menu = [...items, ...(onDelete ? [{ id: 'delete', label: t('project_tasks.delete', 'Delete'), icon: Trash2, danger: true, onSelect: onDelete }] : [])];
     return (
         <header className="flex h-[var(--ui-height-header)] shrink-0 items-center gap-2 border-b border-[var(--ui-border)] pl-4 pr-2">
             <h2 className={cx('m-0 font-semibold text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_tasks.edit_title', 'Task')}</h2>
             <SavedMark state={state} />
             <span className="flex-1" />
-            {onDelete && <Menu label={t('project_tasks.card_actions', 'Task actions')} items={[{ id: 'delete', label: t('project_tasks.delete', 'Delete'), icon: Trash2, danger: true, onSelect: onDelete }]} />}
+            {menu.length > 0 && <Menu label={t('project_tasks.card_actions', 'Task actions')} items={menu} />}
             <IconButton icon={X} label={t('project_tasks.close', 'Close')} onClick={onClose} data-testid="task-drawer-close" />
         </header>
     );
@@ -272,13 +276,15 @@ function EditTask({ projectId, currentUser, role, canEdit, task, labelSuggestion
     const pool = useProjectTasksQuery(projectId).data?.tasks || [];
     const editor = useTaskEditor(projectId, task);
     const ai = useBee(projectId, task, editor);
+    const pin = useItemPin(projectId, role || 'viewer');
     const { f } = editor;
     const locked = !canEdit;
     // Leaving for a linked item sends what was still being typed.
     const openLink = onOpenLink ? (link: TaskLink) => { editor.flushTitle(); editor.flushDescription(); onOpenLink(link); } : undefined;
     return (
         <>
-            <DrawerHead state={editor.state} onClose={onClose} onDelete={onDelete && canEdit ? () => onDelete(task) : undefined} />
+            <DrawerHead state={editor.state} onClose={onClose} onDelete={onDelete && canEdit ? () => onDelete(task) : undefined}
+                items={canEdit ? pin.menuItems('task', task.id, task.title) : []} />
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" data-testid="task-drawer-body">
                 <div className="space-y-2">
                     <TitleField id={`${ids}-title`} editor={editor} locked={locked} />

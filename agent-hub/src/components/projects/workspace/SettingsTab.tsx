@@ -23,7 +23,7 @@ import {
 import { advancedPlanningOf } from './tasks/advancedPlanning';
 import { projectErrorText } from './projectErrorText';
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON } from './projectVisuals';
-import { ArchiveCard, EditorsInviteToggle, MuteCard, OwnershipCard } from './SettingsCollab';
+import { AdminTransferCard, ArchiveCard, EditorsInviteToggle, MuteCard, OwnershipCard } from './SettingsCollab';
 import SettingsDanger from './SettingsDanger';
 import { StudioSectionHeader } from './studioParts';
 import { canEditProject, type WorkspaceTabProps } from './types';
@@ -256,6 +256,9 @@ function SettingsSections({ form, project, role, currentUser, readOnly, canEdit,
             {role === 'owner' && (
                 <OwnerCards project={project} editorsCanInvite={draft.editorsCanInvite} onEditorsCanInvite={edit('editorsCanInvite')}
                     advancedPlanning={draft.advancedPlanning} onAdvancedPlanning={edit('advancedPlanning')} locked={locked} readOnly={readOnly} currentUserId={currentUser?.id} />
+            )}
+            {role !== 'owner' && !!currentUser?.isOrgAdmin && !readOnly && (
+                <AdminTransferCard projectId={project.id} ownerId={project.ownerId} currentUserId={currentUser.id} />
             )}
             <SettingsDanger project={project} role={role} currentUserId={currentUser?.id} onDeleted={onDeleted} onLeft={onLeft} />
         </>
