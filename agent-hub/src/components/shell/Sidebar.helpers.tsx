@@ -65,6 +65,8 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
                 studioCounts={access.data.studioCounts}
                 activeSection={p.studioRoute?.section || null}
                 onNavigate={p.onNavigate}
+                // The pill and Ctrl+K open the one search the hub shows everywhere.
+                onOpenSearch={p.onOpenSearch}
                 user={p.user}
                 onLogout={p.onLogout}
                 currentPage={p.currentPage}

@@ -653,12 +653,11 @@ const AgentHub = ({
                     }}
                 />
             </div>
-            {/* Global Search Overlay */}
+            {/* The one search (Ctrl+K here, in a project and in Studio): chats, documents, projects, agents, … */}
             <SearchOverlay
-                isOpen={showSearch}
-                onClose={() => setShowSearch(false)}
-                onSelectResult={handleSearchResultSelect}
-                agents={agents}
+                isOpen={showSearch} onClose={() => setShowSearch(false)}
+                onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
+                onOpenThread={openProjectThread} onNavigate={onNavigate}
             />
             {/* Memory Panel */}
             {

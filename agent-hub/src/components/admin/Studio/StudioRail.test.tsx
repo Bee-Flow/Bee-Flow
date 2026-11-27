@@ -160,12 +160,12 @@ describe('StudioRail — the search pill', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
     afterEach(() => cleanup());
 
-    it('opens the Studio search overlay', async () => {
+    it('opens the one search, the same overlay as everywhere else', async () => {
         const user = userEvent.setup();
-        renderRail();
-        expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+        const onOpenSearch = vi.fn();
+        renderRail({ onOpenSearch });
         await user.click(screen.getByTestId('studio-rail-search'));
-        expect(screen.getByTestId('studio-search-overlay')).toBeTruthy();
+        expect(onOpenSearch).toHaveBeenCalledTimes(1);
     });
 
     it('takes ⌘K away from the other two window listeners while it is mounted', () => {
@@ -175,11 +175,12 @@ describe('StudioRail — the search pill', () => {
         // things. The rail binds in the CAPTURE phase and stops the event
         // there, so exactly one thing opens.
         const other = vi.fn();
+        const onOpenSearch = vi.fn();
         window.addEventListener('keydown', other);
         try {
-            renderRail();
+            renderRail({ onOpenSearch });
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-            expect(screen.getByTestId('studio-search-overlay')).toBeTruthy();
+            expect(onOpenSearch).toHaveBeenCalledTimes(1);
             expect(other).not.toHaveBeenCalled();
         } finally {
             window.removeEventListener('keydown', other);
@@ -188,12 +189,13 @@ describe('StudioRail — the search pill', () => {
 
     it('leaves modifier variants alone — they belong to the browser', () => {
         const other = vi.fn();
+        const onOpenSearch = vi.fn();
         window.addEventListener('keydown', other);
         try {
-            renderRail();
+            renderRail({ onOpenSearch });
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, shiftKey: true });
             fireEvent.keyDown(document.body, { key: 'j', ctrlKey: true });
-            expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+            expect(onOpenSearch).not.toHaveBeenCalled();
             expect(other).toHaveBeenCalledTimes(2);
         } finally {
             window.removeEventListener('keydown', other);
@@ -236,14 +238,15 @@ describe('StudioRail — a surface that owns ⌘K for its own content', () => {
 
     it('keeps its hands off entirely while an owner is on screen', () => {
         const other = vi.fn();
+        const onOpenSearch = vi.fn();
         window.addEventListener('keydown', other);
         try {
-            renderRail();
+            renderRail({ onOpenSearch });
             owner();
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-            // Not the rail's overlay, and the owner's own bubble-phase
+            // Not the search, and the owner's own bubble-phase
             // listener was allowed to run.
-            expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+            expect(onOpenSearch).not.toHaveBeenCalled();
             expect(other).toHaveBeenCalledTimes(1);
         } finally {
             window.removeEventListener('keydown', other);
@@ -253,13 +256,14 @@ describe('StudioRail — a surface that owns ⌘K for its own content', () => {
     it('takes the chord back the moment the owner leaves', () => {
         // Checked per keystroke rather than once on mount: the builder mounts
         // and unmounts under a rail that never re-renders for it.
-        renderRail();
+        const onOpenSearch = vi.fn();
+        renderRail({ onOpenSearch });
         const el = owner();
         fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-        expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+        expect(onOpenSearch).not.toHaveBeenCalled();
         el.remove();
         fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-        expect(screen.getByTestId('studio-search-overlay')).toBeTruthy();
+        expect(onOpenSearch).toHaveBeenCalledTimes(1);
     });
 });
 
