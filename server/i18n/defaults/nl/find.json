@@ -1,0 +1,43 @@
+{
+  "translations": {
+    "find.placeholder": "Zoek in chats, vergaderingen, documenten, projecten en taken",
+    "find.start_hint": "Chats, vergaderingen, documenten, projecten, taken, agents en opdrachten: de titels en de woorden erin.",
+    "find.scope.meetings": "Vergaderingen",
+    "find.scope.tasks": "Taken",
+    "find.group.assignments": "Opdrachten",
+    "find.scopes_label": "Toon resultaten in",
+    "find.filters_label": "Waar zoeken",
+    "find.where_label": "Zoeken in",
+    "find.this_project": "Dit project",
+    "find.everywhere": "Overal",
+    "find.team_chat": "Teamchat",
+    "find.match.transcript": "In het transcript",
+    "find.match.notes": "In de notities",
+    "find.ask_bee": "Vraag het Bee: \"{q}\"",
+    "find.see_all": "Alle resultaten bekijken",
+    "find.page.title": "Zoekresultaten",
+    "find.page.start": "Typ wat je zoekt. Bee zoekt in de titels en de woorden van je chats, vergaderingen, documenten, projecten en taken.",
+    "find.page.where": "Waar",
+    "find.page.where_any": "Overal",
+    "find.page.where_none": "Niet in een project",
+    "find.page.when": "Gewijzigd",
+    "find.page.when_any": "Altijd",
+    "find.page.when_week": "Afgelopen week",
+    "find.page.when_month": "Afgelopen maand",
+    "find.page.when_year": "Afgelopen jaar",
+    "find.filter.placeholder": "Filteren",
+    "find.filter.documents": "Documenten filteren",
+    "find.filter.meetings": "Vergaderingen filteren",
+    "find.filter.projects": "Projecten filteren",
+    "find.filter.chats": "Chats filteren",
+    "find.filter.tasks": "Taken filteren",
+    "find.filter.memories": "Herinneringen filteren",
+    "find.filter.agents": "Agents filteren",
+    "find.filter.notebooks": "Notebooks filteren"
+  },
+  "sameAsEnglish": [
+    "find.scope_count",
+    "find.in_project",
+    "find.enter_key"
+  ]
+}

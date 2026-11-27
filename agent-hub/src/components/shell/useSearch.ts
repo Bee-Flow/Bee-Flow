@@ -30,11 +30,14 @@ function useDebouncedTerm(active: boolean, trimmed: string): string {
     return debounced;
 }
 
-function useAnswer(isOpen: boolean, trimmed: string) {
+/** Where to search: one project (`project`), and how many hits per kind (`limit`, the result page). */
+export interface SearchWhereOptions { project?: string | null; limit?: number }
+
+function useAnswer(isOpen: boolean, trimmed: string, where: SearchWhereOptions) {
     const active = isOpen && trimmed.length >= MIN_QUERY_LENGTH;
     const debounced = useDebouncedTerm(active, trimmed);
     const ready = active && debounced === trimmed;
-    const query = useSearchQuery(debounced, ready);
+    const query = useSearchQuery(debounced, ready, where);
     // Sticky until the next answer settles, so the notice does not flicker while retyping.
     const settled = ready && !query.isFetching;
     const [failedSticky, setFailedSticky] = useState<boolean>(false);
@@ -54,10 +57,10 @@ interface OlderState {
 const NO_OLDER: OlderState = { hits: [], scope: null, loading: false, failed: false };
 
 /** "Search older chats": the next window of encrypted chats, added to what is shown. */
-function useOlderChats(debounced: string, answer: SearchAnswer | null) {
-    // Older chats belong to one term: a new term starts again from the most recent ones.
+function useOlderChats(debounced: string, answer: SearchAnswer | null, project: string | null) {
+    // Older chats belong to one term and one place: a new one starts again from the most recent ones.
     const [older, setOlder] = useState<OlderState>(NO_OLDER);
-    useAdjustOnChange([debounced], () => setOlder(NO_OLDER));
+    useAdjustOnChange([debounced, project], () => setOlder(NO_OLDER));
     const chatScope: ChatScope | null = older.scope ?? answer?.scope?.chats ?? null;
     const loadOlder = useCallback(async () => {
         if (!chatScope?.truncated || older.loading || !debounced) return;
@@ -72,7 +75,7 @@ function useOlderChats(debounced: string, answer: SearchAnswer | null) {
     return { olderHits: older.hits, chatScope, olderLoading: older.loading, olderFailed: older.failed, loadOlder };
 }
 
-export function useSearch(isOpen: boolean, trimmed: string) {
-    const { debounced, answer, failed, loading } = useAnswer(isOpen, trimmed);
-    return { answer, loading, failed, ...useOlderChats(debounced, answer) };
+export function useSearch(isOpen: boolean, trimmed: string, where: SearchWhereOptions = {}) {
+    const { debounced, answer, failed, loading } = useAnswer(isOpen, trimmed, where);
+    return { answer, loading, failed, ...useOlderChats(debounced, answer, where.project || null) };
 }

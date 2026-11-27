@@ -116,6 +116,7 @@ export const INVENTORY: Row[] = [
     { page: 'forms', url: '/app/forms', shows: { heading: 'Forms' }, nav: 'forms' },
     { page: 'formView', flags: 'formViewToken', url: '/app/forms/tok1', shows: { heading: 'This form is not available' }, nav: 'forms/tok1' },
     { page: 'templates', url: '/app/templates', shows: { heading: 'Word Templates' }, nav: 'templates' },
+    { page: 'search', url: '/app/search', shows: { testId: 'search-page' }, nav: 'search' },
     { page: 'uiGallery', url: '/app/ui-gallery', shows: { heading: 'Component gallery' }, nav: 'uiGallery' },
     { page: 'reports', flags: 'a PAGE_ROUTES key no page renders', url: '/app/reports', shows: HOME, nav: 'reports' },
 ];

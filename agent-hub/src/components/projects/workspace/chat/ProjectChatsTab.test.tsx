@@ -86,7 +86,7 @@ it('filters by unread and private conversations, and searches previews', async (
     expect(screen.getByTestId('chat-row-d1')).toBeInTheDocument();
     expect(screen.queryByTestId('chat-row-t1')).not.toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /All/ }));
-    await user.type(screen.getByRole('searchbox', { name: 'Search conversations' }), 'See you at 10');
+    await user.type(screen.getByRole('searchbox', { name: 'Filter chats' }), 'See you at 10');
     expect(screen.getByTestId('chat-row-c1')).toBeInTheDocument();
     expect(screen.queryByTestId('chat-row-d1')).not.toBeInTheDocument();
 });

@@ -14,6 +14,7 @@ import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
 import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
+import SearchResultsPage from '@/components/search/SearchResultsPage';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -83,6 +84,8 @@ export interface HubMainContentProps {
     notebooksEnabled: boolean;
     projectSearchOpen: boolean;
     setProjectSearchOpen: (open: boolean) => void;
+    /** Opens one of the member's own chats (the search result page). */
+    handleSearchResultSelect?: Fn;
     /** Everything the chat slot (agent chat, direct chat, welcome) needs. */
     chat: HubChatContentProps;
     /** The Chats place: every chat, and what opening, pinning and deleting one does. */
@@ -125,6 +128,16 @@ function meetingsSlot({ user, t, initialMeetingId, meetingsAllowed, onNavigate }
     // The page writes the selected meeting into the address; every name it
     // uses for that (including its Studio form) resolves to /app/meetings.
     return <MeetingsPage user={user} initialMeetingId={initialMeetingId} onNavigate={onNavigate} />;
+}
+
+/** "See all results" of the search (/app/search): opens each result with the hub's own openers. */
+function searchSlot({ t, agents, handleSelectAgent, openProjectThread, handleSearchResultSelect, onNavigate }: HubMainContentProps) {
+    return (
+        <PhoneTopBar title={t('find.page.title', 'Search results')}>
+            <SearchResultsPage onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
+                onOpenThread={openProjectThread} onNavigate={onNavigate} />
+        </PhoneTopBar>
+    );
 }
 
 function appsSlot({ user, hasPermission, t }: HubMainContentProps) {
@@ -284,6 +297,8 @@ export default function HubMainContent(props: HubMainContentProps) {
         agentDesignerSlot(props)
     ) : showAgentWizard ? (
         agentWizardSlot(props)
+    ) : currentPage === 'search' ? (
+        searchSlot(props)
     ) : currentPage === 'cowork' ? (
         /* Cowork (/app/cowork[/:id]) — the front door for prompt
            automation and the only place it lives. Same inline slot

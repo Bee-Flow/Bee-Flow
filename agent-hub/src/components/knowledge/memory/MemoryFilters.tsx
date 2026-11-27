@@ -78,7 +78,7 @@ export default function MemoryFilters({
                     <div className="flex flex-wrap items-end gap-3">
                         <div className="relative min-w-48 flex-1">
                             <label htmlFor={`${uid}-search`} className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                                {t('knowledge.memory_search_label', 'Search memories')}
+                                {t('find.filter.memories', 'Filter memories')}
                             </label>
                             <Search className="pointer-events-none absolute bottom-2.5 left-3 h-4 w-4 text-[var(--text-tertiary)]" aria-hidden="true" />
                             <input
@@ -86,7 +86,7 @@ export default function MemoryFilters({
                                 type="search"
                                 value={input}
                                 onChange={(e) => { setInput(e.target.value); commitSearch(e.target.value); }}
-                                placeholder={t('project_content.memory_search', 'Search memories…')}
+                                placeholder={t('find.filter.placeholder', 'Filter')}
                                 className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] py-2 pl-9 pr-3 text-sm text-[var(--text-primary)]"
                             />
                         </div>

@@ -74,6 +74,19 @@ function memberDeps(over = {}) {
             ];
         },
         coworkStore: { getSchedules: async () => [{ id: 'w1', title: 'Weekly zebra digest' }, { id: 'w2', title: 'Other' }] },
+        documentBodies: async () => {
+            bump('bodies');
+            return { hits: [{ id: 'doc1', name: 'Zebra report', snippet: 'repeat' }, { id: 'doc9', name: 'Lease', snippet: '…the zebra enclosure…', docType: 'letter', projectId: null }] };
+        },
+        meetingStore: {
+            searchTranscriptions: async (/** @type {string} */ _u, /** @type {string} */ _q, /** @type {any} */ scope) => {
+                bump('meetings');
+                calls.meetingScope = scope;
+                return { hits: [{ id: 'm1', title: 'Zebra standup', snippet: null, matchIn: 'title', projectId: null }] };
+            },
+        },
+        meetingAccess: async () => ({ orgIds: ['orgA'], userGroupIds: [], isSuperAdmin: false }),
+        meetingsGate: async () => true,
         projectsGate: async () => true,
         ...over,
     };
@@ -132,23 +145,27 @@ test('every member kind answers through its own store, with excerpts, and system
     assert.strictEqual(chats[1].matchRole, 'assistant');
     assert.strictEqual(chats[0].matchRole, 'title');
     const projectChats = body.results.projectChats;
-    assert.deepStrictEqual(projectChats.map((/** @type {any} */ c) => [c.id, c.chatKind]), [['tc1', 'project'], ['sh1', 'shared'], ['c1', 'project']],
-        'a title that starts with the term first');
+    assert.deepStrictEqual(projectChats.map((/** @type {any} */ c) => [c.id, c.chatKind]), [['tc1', 'project'], ['sh1', 'shared']],
+        'a title that starts with the term first; an own chat shared into the project is listed once, as an own chat');
+    assert.deepStrictEqual({ projectId: chats[1].projectId, projectName: chats[1].projectName }, { projectId: 'p1', projectName: 'Zebra move' });
     assert.deepStrictEqual({ projectId: projectChats[0].projectId, projectName: projectChats[0].projectName }, { projectId: 'p1', projectName: 'Zebra move' });
     assert.deepStrictEqual({ threadType: projectChats[1].threadType, agentId: projectChats[1].agentId }, { threadType: 'agent', agentId: 'ag9' });
     assert.deepStrictEqual(body.results.agents.map((/** @type {any} */ a) => a.id), ['ag1', 'pub'], 'no system or swarm agents');
     assert.strictEqual(body.results.agents[1].snippet, 'Checks a zebra clause');
-    assert.deepStrictEqual(body.results.documents.map((/** @type {any} */ d) => [d.id, d.docType]), [['doc1', 'page'], ['nb1', 'notebook']]);
+    assert.deepStrictEqual(body.results.documents.map((/** @type {any} */ d) => [d.id, d.docType]), [['doc1', 'page'], ['nb1', 'notebook'], ['doc9', 'letter']],
+        'by name first, then by the text of the body, each document once');
+    assert.strictEqual(body.results.documents[2].snippet, '…the zebra enclosure…');
     assert.strictEqual(deps.calls.documentQuery, 'zebra');
     assert.deepStrictEqual(body.results.projects.map((/** @type {any} */ p) => p.id), ['p1']);
     assert.deepStrictEqual(body.results.projectItems.map((/** @type {any} */ i) => [i.id, i.itemType, i.projectId]), [['t1', 'task', 'p1']]);
     assert.deepStrictEqual(body.results.coworkTasks.map((/** @type {any} */ w) => w.id), ['w1']);
-    assert.deepStrictEqual(body.results.meetingNotes, [{ id: 'm1', name: 'Zebra standup' }]);
+    assert.deepStrictEqual(body.results.meetingNotes.map((/** @type {any} */ m) => [m.id, m.name, m.matchIn]), [['m1', 'Zebra standup', 'title']]);
+    assert.deepStrictEqual(body.scopes, { all: 13, chats: 4, meetings: 1, documents: 3, projects: 1, tasks: 1 });
     assert.ok(!('automations' in body.results), 'a gated Studio kind is left out, not an error');
     assert.ok(!('agents' in body.results && body.results.agents.some((/** @type {any} */ a) => a.id === 'x')), 'Studio\'s own agents kind is not mixed in');
     assert.strictEqual(deps.calls['catalogue:p1'], 1, 'one catalogue read per project, shared by chats and items');
     assert.strictEqual(deps.calls['catalogue:p2'], undefined, 'a project without a role is not read');
-    assert.deepStrictEqual(body.scope, { chats: { encrypted: true, scanned: 200, truncated: true, nextOffset: 200 }, projects: { scanned: 2, total: 2 } });
+    assert.deepStrictEqual(body.scope, { chats: { encrypted: true, scanned: 200, truncated: true, nextOffset: 200 }, projects: { scanned: 2, total: 2 }, project: null });
 });
 
 test('a kind that throws is named in errors; the rest still answers', async () => {
@@ -190,7 +207,10 @@ test('a short query touches no store; an unknown key is refused', async () => {
     const get = await serve(deps);
     const short = await get('?q=z');
     assert.strictEqual(short.status, 200);
-    assert.deepStrictEqual(short.body, { query: 'z', tooShort: true, results: {}, errors: [], searched: [], scope: { chats: null, projects: null } });
+    assert.deepStrictEqual(short.body, {
+        query: 'z', tooShort: true, results: {}, counts: {}, errors: [], searched: [],
+        scopes: { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 }, scope: { chats: null, projects: null, project: null },
+    });
     assert.deepStrictEqual(deps.calls, {});
     const bad = await get('?query=zebra');
     assert.strictEqual(bad.status, 400);

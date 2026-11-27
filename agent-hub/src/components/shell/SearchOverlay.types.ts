@@ -19,15 +19,10 @@ export interface SearchOverlayProps<A extends { id: string }> {
     onSelectAgent?: (agent: A) => void;
     /** Opens a chat shared into a project (the hub's project thread opener). */
     onOpenThread?: (thread: { id: string; type: string; agentId: string | null }) => void;
-    /** Goes to a page by its page name ('documents/<id>', 'projects/<id>', 'studio/…'). */
+    /** Goes to a page by its page name ('documents/<id>', 'projects/<id>', 'studio/…') or an address ('/app/search?q=…'). */
     onNavigate?: (page: string) => void;
-}
-
-export interface PillGroupProps {
-    value: string;
-    onChange: (value: string) => void;
-    options: { value: string; label: string; }[];
-    ariaLabel: string;
+    /** "Ask Bee": starts a new chat with the words of the search. */
+    onAskBee?: (query: string) => void;
 }
 
 export interface ResultRowProps {

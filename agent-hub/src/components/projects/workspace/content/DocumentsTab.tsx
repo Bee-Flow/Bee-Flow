@@ -188,7 +188,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 title={t('project_content.documents_title', 'Documents')}
                 count={section.status === 'ok' ? items.length : null}
                 search={search} onSearch={emptyProject ? undefined : setSearch}
-                searchLabel={t('project_content.documents_search', 'Search documents')}
+                searchLabel={t('find.filter.documents', 'Filter documents')}
                 primary={primary} extras={extras}
             />
             {!emptyProject && <FolderSection folders={folders} total={items.length} canEdit={canEdit} />}

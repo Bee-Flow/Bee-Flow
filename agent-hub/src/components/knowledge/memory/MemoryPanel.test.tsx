@@ -169,7 +169,7 @@ describe('MemoryPanel: filters', () => {
         await waitFor(() => expect(api.lastList()?.query.get('sort')).toBe('importance'));
 
         const before = api.calls.length;
-        await user.type(screen.getByLabelText('Search memories'), 'dutch');
+        await user.type(screen.getByLabelText('Filter memories'), 'dutch');
         expect(api.calls.length).toBe(before); // debounced: nothing yet
         await waitFor(() => expect(api.lastList()?.query.get('search')).toBe('dutch'), { timeout: 2000 });
     });

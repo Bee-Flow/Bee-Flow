@@ -197,7 +197,7 @@ function ChatsOverview(props: ChatsTabProps) {
                         <FilterBar filter={filter} onChange={setFilter} items={list.items} loading={list.loading} />
                         <label className="relative w-full sm:w-64">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-tertiary)]" aria-hidden="true" />
-                            <input type="search" value={search} onChange={e => setSearch(e.target.value)} className={`${INPUT_CLASS} pl-9`} placeholder={t('project_chat.search', 'Search conversations')} aria-label={t('project_chat.search', 'Search conversations')} />
+                            <input type="search" value={search} onChange={e => setSearch(e.target.value)} className={`${INPUT_CLASS} pl-9`} placeholder={t('find.filter.placeholder', 'Filter')} aria-label={t('find.filter.chats', 'Filter chats')} />
                         </label>
                     </div>
                     <SourceErrors sources={list.sources} />

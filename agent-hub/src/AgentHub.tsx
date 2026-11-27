@@ -22,11 +22,13 @@ import { useRememberLastChat } from './AgentHub/useHubStartup';
 import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
 import { useProjectsQuery, type Project } from './api/queries/projects';
+import { usesProjectRail } from './authedApp/appRoutes';
 import { canOpenMeetings } from './authedApp/meetingsAccess';
 import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
 import useConfirm from './components/shared/useConfirm';
 import SearchOverlay from './components/shell/SearchOverlay';
+import { openGlobalSearch } from './components/search/openSearch';
 import Sidebar from './components/shell/Sidebar';
 import { useTranslation } from './hooks/useTranslation';
 import { useViewport } from './hooks/useViewport';
@@ -37,8 +39,6 @@ import type { SessionSkill } from './components/skills/sessionSkillState';
 import type { AgentHubProps } from './AgentHub.types';
 import { logger } from './utils/logger';
 import { PhoneMenuContext } from './components/shell/phone/phoneMenuContext';
-import { conversationActions, sidebarConversations } from './components/shell/sidebar/sidebarConversations';
-import { ShellSearchContext } from './ui/shellChrome';
 
 declare global {
     interface Window {
@@ -54,6 +54,12 @@ declare global {
 // One stable empty list, so a hub without projects does not hand the sidebar
 // a new array on every render.
 const NO_PROJECTS: never[] = [];
+
+/**
+ * "Search this project" is the one search, which starts on the open project
+ * (components/search/ScopeChips.tsx projectOfPath) and widens in one click.
+ */
+const openProjectSearch = (open: boolean) => { if (open) openGlobalSearch(); };
 
 const AgentHub = ({
     onNavigate, user, onUpdateUser, onLogout, currentPage,
@@ -140,18 +146,16 @@ const AgentHub = ({
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-    // Whether the project search panel is open: the project page sets it and
-    // renders the panel.
-    const [projectSearchOpen, setProjectSearchOpen] = useState(false);
     // Collapse the main sidebar to its icon-rail whenever Studio is open OR a
     // child explicitly asks for fullscreen (legacy path used by AgentStudio's
     // edit mode). Stash the prior expanded/collapsed state so we can restore
     // it when the user navigates back out of Studio.
-    // A project opens inside the normal shell (the sidebar keeps its
-    // structure), so only Studio stashes the sidebar's open state.
-    const collapseForRail = showStudio || studioFullscreen;
-    // A search panel left open (error page, browser Back) must not outlive its project.
-    useEffect(() => { setProjectSearchOpen(false); }, [activeProjectId]);
+    // A project page does the same: its own rail replaces the sidebar, so the
+    // sidebar's open state is stashed and restored exactly as for Studio.
+    const projectRailActive = usesProjectRail(currentPage, showProjectsStore ? activeProjectId : null);
+    // On a phone the sidebar is an overlay and the rail never replaces it, so
+    // there is nothing to stash there.
+    const collapseForRail = showStudio || studioFullscreen || (projectRailActive && !isMobile);
     const sidebarOpenBeforeStudioRef = useRef<boolean>(null);
     // An Effect Event: it snapshots `sidebarOpen` at the moment the flag flips,
     // and must not run again when the user toggles the sidebar inside Studio.
@@ -288,7 +292,6 @@ const AgentHub = ({
         // Ask first: a cancelled "unsaved settings" prompt must leave view and
         // URL where they are. The workspace clears its dirty flag when the
         // reader confirms, so the host's own check afterwards passes silently.
-        setProjectSearchOpen(false);
         setShowProjectsStore(true);
         setActiveProjectId(projectId ?? null);
         if (onProjectRouteChange) onProjectRouteChange(projectId, tab, sub);
@@ -496,25 +499,6 @@ const AgentHub = ({
     });
 
 
-    // The one search: the sidebar field, Ctrl+K and the phone top bar's magnifier.
-    const openSearch = () => { closeAllOverlays({ keepPage: true }); setShowSearch(true); };
-    // The Chats place: every chat (the sidebar's list without a project
-    // filter), opened, pinned and deleted the way the sidebar's rows do it.
-    const chatHandlers = {
-        chatHistoryMode, directChatMode, currentConversation, currentDirectConversation,
-        onSelectConversation, onSelectDirectConversation, onSelectAllChatsConversation,
-        onDeleteConversation: handleDeleteConversation, onDeleteDirectConversation: handleDeleteDirectConversation,
-    };
-    const chatActions = conversationActions(chatHandlers, false);
-    const chatsPlace = {
-        chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }),
-        agents, projects,
-        onOpen: chatActions.selectConv,
-        onDelete: chatActions.deleteConv,
-        onPin: handlePinConversation,
-        onNewChat: handleDirectChat,
-    };
-
     if (designMode) {
         return (
             <Suspense fallback={<LazyFallback />}>
@@ -571,7 +555,7 @@ const AgentHub = ({
                 onDeleteConversation={handleDeleteConversation}
                 onSelectAgent={handleSelectAgent}
                 onOpenMarketplace={() => { closeAllOverlays(); setShowMarketplace(true); }}
-                onOpenSearch={openSearch}
+                onOpenSearch={() => { closeAllOverlays({ keepPage: true }); setShowSearch(true); }}
                 hasPermission={hasPermission}
                 user={user}
                 onLogout={onLogout}
@@ -580,6 +564,15 @@ const AgentHub = ({
                 // so the sidebar selects it (and not New chat) even before the address follows.
                 currentPage={showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage}
                 studioRoute={studioRoute}
+                projectRail={projectRailActive && activeProjectId ? {
+                    projectId: activeProjectId,
+                    tab: initialProjectRoute?.tab ?? null,
+                    onSelectTab: (tab: string|null|undefined) => goToProject(activeProjectId, tab),
+                    onBack: () => goToProject(null),
+                    onOpenProject: (id: string|null) => goToProject(id),
+                    onOpenSearch: openGlobalSearch,
+                    notebooksEnabled,
+                } : null}
                 showSettings={showSettings}
                 showAgentDesigner={showAgentDesigner}
                 showSkillsPanel={showSkillsPanel}
@@ -613,7 +606,6 @@ const AgentHub = ({
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col min-w-0 relative">
                 <PhoneMenuContext.Provider value={openPhoneMenu}>
-                <ShellSearchContext.Provider value={openSearch}>
                 <HubMainContent
                     {...{
                         showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
@@ -626,7 +618,7 @@ const AgentHub = ({
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
                         queryClient, activeProject, setActiveProject, openProjectThread, startProjectChat, notebooksEnabled,
-                        projectSearchOpen, setProjectSearchOpen, chatsPlace,
+                        projectSearchOpen: false, setProjectSearchOpen: openProjectSearch, handleSearchResultSelect,
                     }}
                     chat={{
                         selectedAgent, directChatMode, t, setActiveProject,
@@ -647,7 +639,6 @@ const AgentHub = ({
                         onStartDirectChat: handleDirectChat,
                     }}
                 />
-                </ShellSearchContext.Provider>
                 </PhoneMenuContext.Provider>
             </div>
             {/* The one search (Ctrl+K here, in a project and in Studio): chats, documents, projects, agents, … */}
@@ -655,6 +646,7 @@ const AgentHub = ({
                 isOpen={showSearch} onClose={() => setShowSearch(false)}
                 onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate}
+                onAskBee={(query: string) => { handleDirectChat(); setChatInput(query); }}
             />
             {/* Memory Panel */}
             {
