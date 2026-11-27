@@ -1,0 +1,11 @@
+{
+  "translations": {
+    "meetings_reach.connect_either": "Krijg automatisch notulen van je Teams- of Google Meet-vergaderingen.",
+    "meetings_reach.connect_microsoft": "Microsoft-agenda koppelen",
+    "meetings_reach.connect_google": "Google-agenda koppelen",
+    "meetings_reach.total_one": "1 vergadering",
+    "meetings_reach.total_other": "{count} vergaderingen",
+    "meetings_reach.total_filtered": "{shown} van {total} vergaderingen"
+  },
+  "sameAsEnglish": []
+}

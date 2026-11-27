@@ -7,8 +7,8 @@ import type { CalendarConnectInfo } from '@/api/queries/meetingNotesConnections'
 
 /**
  * Upcoming without a connected calendar (redesign 5.6): one way forward.
- * Connect your calendar (Microsoft when the installation has it, else
- * Google), or, when this installation has no app to connect with, a sentence
+ * Connect your calendar (Microsoft or Google, whichever the installation has;
+ * both buttons when it has both), or, when this installation has no app to connect with, a sentence
  * naming the administrator to ask. An organisation that imports the member's
  * Teams meetings itself says so instead.
  */
@@ -22,6 +22,20 @@ export default function CalendarConnect({ info, busy = false, onConnect }: Calen
     const { t } = useTranslation();
     if (info?.orgImport) {
         return <Banner message={t('meetings_page.org_imports', 'Your organisation turns your Teams meetings into notes for you. They appear under Past when the notes are ready.')} />;
+    }
+    if (info?.microsoft && info.google) {
+        // Both apps on this installation: the member's calendar may be either, so both are one click.
+        return (
+            <Banner
+                message={t('meetings_reach.connect_either', 'Get notes of your Teams or Google Meet meetings automatically.')}
+                action={(
+                    <span className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="primary" icon={CalendarPlus} busy={busy} onClick={() => onConnect('microsoft')}>{t('meetings_reach.connect_microsoft', 'Connect Microsoft calendar')}</Button>
+                        <Button size="sm" icon={CalendarPlus} busy={busy} onClick={() => onConnect('google')}>{t('meetings_reach.connect_google', 'Connect Google calendar')}</Button>
+                    </span>
+                )}
+            />
+        );
     }
     if (info && (info.microsoft || info.google)) {
         const provider = info.microsoft ? 'microsoft' : 'google';

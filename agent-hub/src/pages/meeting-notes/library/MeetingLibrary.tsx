@@ -69,6 +69,7 @@ export default function MeetingLibrary({
                     />
                 </div>
             )}
+            {meetings.length > 0 && <TotalLine total={meetings.length} shown={filtered.length} />}
             {selectMode && (
                 <div className={cx('flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]', TEXT_SM)} role="status">
                     <span className="min-w-0 flex-1">
@@ -92,6 +93,14 @@ export default function MeetingLibrary({
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
+
+/** The total, in the muted line under the toolbar (the page header carries no counts): "13 meetings", or "4 of 13 meetings" while filtering. */
+function TotalLine({ total, shown }: { total: number; shown: number }) {
+    const { t } = useTranslation();
+    let text = total === 1 ? t('meetings_reach.total_one', '1 meeting') : t('meetings_reach.total_other', '{count} meetings', { count: total });
+    if (shown !== total) text = t('meetings_reach.total_filtered', '{shown} of {total} meetings', { shown, total });
+    return <p className={cx('m-0 -mt-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="meetings-total">{text}</p>;
+}
 
 function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture, isActive, onClickRow, selectMode }: {
     t: T; meetings: MeetingNote[]; filtered: MeetingNote[]; loading: boolean; error: Error | null;

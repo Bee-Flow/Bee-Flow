@@ -52,6 +52,14 @@ describe('the Meetings list page', () => {
         expect(screen.queryByRole('button', { name: 'Overleg kantoorverhuizing' })).toBeNull();
     });
 
+    it('says how many meetings there are in the muted line under the toolbar, and how many a filter leaves', async () => {
+        const user = userEvent.setup();
+        renderPage();
+        expect(screen.getByTestId('meetings-total')).toHaveTextContent('2 meetings');
+        await user.type(screen.getByRole('searchbox'), 'klant');
+        expect(screen.getByTestId('meetings-total')).toHaveTextContent('1 of 2 meetings');
+    });
+
     it('starts a new meeting from the header', async () => {
         const user = userEvent.setup();
         const props = renderPage();
