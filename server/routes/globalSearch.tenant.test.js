@@ -53,6 +53,9 @@ before(async () => {
     await agentStore.updateDirectConversation(chat.id, [{ role: 'user', content: 'What does the okapi cost?' }], USER_B.id);
     await agentStore.updateDirectConversationTitle(chat.id, 'Budget of B', USER_B.id);
     await require('../stores/documentStore').createDocument({ userId: USER_B.id, organizationId: ORG_B, name: 'Okapi contract of B', docType: 'letter' });
+    // The word only in the text of a document, and only in what was said in a meeting.
+    await require('../stores/documentStore').createDocument({ userId: USER_B.id, organizationId: ORG_B, name: 'Lease of B', docType: 'letter', bodyHtml: '<p>The <b>okapi</b> stays in the east wing.</p>' });
+    await require('../stores/transcriptionStore').createTranscription({ userId: USER_B.id, organizationId: ORG_B, title: 'Weekly of B', fileName: 'w.m4a', fullText: 'Then we spoke about the okapi pen for a while.', transcript: '-' });
     await require('../stores/projectStore').createProject({
         name: 'Okapi project of B', description: 'tenant fixture', customInstructions: '', color: '', icon: '',
         ownerId: USER_B.id, organizationId: ORG_B, knowledgeBaseIds: [], extractMemories: false,
@@ -74,7 +77,11 @@ test('the owner in org B finds their own chat, document, project and agent', asy
     const { results } = res.body;
     assert.equal(results.chats?.length, 1, `chats: ${JSON.stringify(res.body)}`);
     assert.equal(results.chats[0].snippet, 'What does the okapi cost?', 'found by a word in a message, with that message as the excerpt');
-    assert.equal(results.documents?.length, 1, `documents: ${JSON.stringify(results.documents)}`);
+    assert.equal(results.documents?.length, 2, `documents: ${JSON.stringify(results.documents)}`);
+    assert.equal(results.documents[1].snippet, 'The okapi stays in the east wing.', 'found by a word in the body, with that sentence as the excerpt');
+    assert.equal(results.meetingNotes?.length, 1, `meetings: ${JSON.stringify(results.meetingNotes)} searched ${res.body.searched}`);
+    assert.equal(results.meetingNotes[0].snippet, 'Then we spoke about the okapi pen for a while.', 'found by a word in the transcript');
+    assert.equal(res.body.scopes.meetings, 1);
     assert.equal(results.agents?.length, 1, `agents: ${JSON.stringify(results.agents)}`);
     assert.equal(results.projects?.length, 1, `projects: ${JSON.stringify(results.projects)}`);
     assert.deepEqual(res.body.errors, []);

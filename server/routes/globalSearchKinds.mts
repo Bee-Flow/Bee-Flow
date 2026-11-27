@@ -15,9 +15,13 @@
  *      quietly: "we could not look" is not "nothing found".
  *
  * Member kinds: chats (own agent and plain chats, content searched as the chat
- * list's own search does; plus the project chats the member can see), documents,
- * projects, project items, meeting notes, agents (the member's catalogue, no
- * system agents) and Cowork tasks.
+ * list's own search does; plus the project chats the member can see), documents
+ * (name, description and the text of the body), projects, project items, meeting
+ * notes (title, notes and transcript), agents (the member's catalogue, no system
+ * agents) and Cowork assignments (title and instructions).
+ *
+ * A kind returns EVERY match it found, ranked; the runner de-duplicates across
+ * kinds, counts and only then cuts each list (routes/globalSearch.mts).
  */
 
 import { createRequire } from 'node:module';
@@ -30,6 +34,8 @@ export const MAX_PER_KIND = 8;
 export const MAX_CHATS = 20;
 /** Projects whose content (items, team chats) one search reads; the most recent first. */
 export const MAX_PROJECTS = 50;
+/** Hits per kind on the result page (`?limit=`), the most it may ask. */
+export const MAX_PAGE_LIMIT = 50;
 
 /** One result row. Every kind gives `id` and `name`; the rest says where it opens. */
 export interface SearchHit {
@@ -57,6 +63,8 @@ export interface SearchContext {
     projectScope: { scanned: number; total: number } | null;
     /** The caller's projects with their content, read once for chats and project items. */
     projectContent?: Promise<ProjectContent[]>;
+    /** Search within this one project only (`?project=`); the route has checked the caller's role. */
+    projectId?: string | null;
 }
 
 interface CatalogueItem { type: string; id: string; title: string; description?: string; threadType?: string; agentId?: string | null; archived?: boolean }
@@ -80,6 +88,14 @@ export interface GlobalSearchDeps {
     };
     catalogue: (project: Row, userId: string) => Promise<CatalogueItem[]>;
     coworkStore: { getSchedules: (userId: string) => Promise<Row[]> };
+    /** The text of the documents the member may open (documentStore.searchDocumentBodies, in the request's encryption session). */
+    documentBodies: (req: Request, q: string) => Promise<{ hits: Row[] }>;
+    /** The meeting notes the member may open, title, notes and transcript (transcriptionStore.searchTranscriptions). */
+    meetingStore: { searchTranscriptions: (userId: string, q: string, scope: Row) => Promise<{ hits: Row[]; truncated?: boolean }> };
+    /** routes/transcriptions/shared.js resolveAccessContext: who the meeting list is read for. */
+    meetingAccess: (req: Request) => Promise<Row>;
+    /** The /api/transcriptions mount gate: the meetings module and the meeting_notes capability. */
+    meetingsGate: (req: Request) => Promise<boolean>;
     /** routes/studio/shared.js solutionsGate: the /api/projects mount gate. */
     projectsGate: (req: Request) => Promise<boolean>;
 }
@@ -96,7 +112,7 @@ const contains = (value: unknown, needle: string): boolean => text(value).toLowe
 const { snippetAround } = nodeRequire('../utils/searchSnippet.mts') as typeof import('../utils/searchSnippet.mts');
 
 /** A name that starts with the term first, then the store's own order (most recent first). */
-export function rankByName<T extends { name: string }>(hits: T[], needle: string, max = MAX_PER_KIND): T[] {
+export function rankByName<T extends { name: string }>(hits: T[], needle: string, max = Number.POSITIVE_INFINITY): T[] {
     return hits
         .map((hit, i) => ({ hit, i, starts: hit.name.toLowerCase().startsWith(needle) ? 0 : 1 }))
         .sort((a, b) => (a.starts - b.starts) || (a.i - b.i))
@@ -128,7 +144,8 @@ function projectContentOf(req: Request, d: GlobalSearchDeps, ctx: SearchContext)
         ctx.projectContent = (async () => {
             const userId = userIdOf(req);
             const groups = await d.auth.resolveUserGroups(userId);
-            const projects = await d.projectStore.listUserProjects(userId, groups, { kind: 'workspace' });
+            const all = await d.projectStore.listUserProjects(userId, groups, { kind: 'workspace' });
+            const projects = ctx.projectId ? all.filter((p) => String(p.id) === ctx.projectId) : all;
             const readable = projects.slice(0, MAX_PROJECTS);
             ctx.projectScope = { scanned: readable.length, total: projects.length };
             const out: ProjectContent[] = [];
@@ -256,7 +273,7 @@ export const MEMBER_KINDS: readonly GlobalKind[] = [
         // GET /agents/conversations/search: the member's own chats, title and content.
         key: 'chats',
         gate: always,
-        search: async (req, d, ctx) => (await ownChats(req, d, ctx)).slice(0, MAX_CHATS),
+        search: (req, d, ctx) => ownChats(req, d, ctx),
     },
     {
         // The chat items of GET /api/projects/:id/search, behind the /api/projects mount gate.
@@ -265,16 +282,11 @@ export const MEMBER_KINDS: readonly GlobalKind[] = [
         search: (req, d, ctx) => projectChats(req, d, ctx),
     },
     {
-        // GET /api/studio-documents: the library list, filtered by its own query.
+        // GET /api/studio-documents: the library list, filtered by its own query,
+        // then the text of the bodies under the same read rule.
         key: 'documents',
         gate: always,
-        search: async (req, d, ctx) => {
-            const includeNotebooks = await d.notebooksVisible(req);
-            const { documents } = await d.documentStore.listDocumentsPage(userIdOf(req), { query: ctx.q, limit: 50, includeNotebooks });
-            const hits = byNameOrDescription(documents, ctx.q);
-            const typeOf = new Map(documents.map((doc) => [String(doc.id), text(doc.docType)]));
-            return hits.map((h) => ({ ...h, docType: typeOf.get(h.id) || null }));
-        },
+        search: (req, d, ctx) => searchDocuments(req, d, ctx),
     },
     {
         // GET /api/projects?kind=workspace, behind the /api/projects mount gate.
@@ -283,7 +295,8 @@ export const MEMBER_KINDS: readonly GlobalKind[] = [
         search: async (req, d, ctx) => {
             const userId = userIdOf(req);
             const projects = await d.projectStore.listUserProjects(userId, await d.auth.resolveUserGroups(userId), { kind: 'workspace' });
-            return byNameOrDescription(projects, ctx.q);
+            const updated = new Map(projects.map((p) => [String(p.id), p.updatedAt ?? p.updated_at ?? null]));
+            return byNameOrDescription(projects, ctx.q).map((h) => ({ ...h, updatedAt: updated.get(h.id) ?? null }));
         },
     },
     {
@@ -321,9 +334,51 @@ export const MEMBER_KINDS: readonly GlobalKind[] = [
         },
     },
     {
-        // GET /api/cowork: the member's own tasks.
+        // GET /api/cowork: the member's own assignments, by title and instructions.
         key: 'coworkTasks',
         gate: always,
-        search: async (req, d, ctx) => byNameOrDescription(await d.coworkStore.getSchedules(userIdOf(req)), ctx.q, 'title', 'none'),
+        search: async (req, d, ctx) => byNameOrDescription(await d.coworkStore.getSchedules(userIdOf(req)), ctx.q, 'title', 'prompt'),
+    },
+    {
+        // GET /api/transcriptions: the meeting list's read rule, behind its mount gate.
+        key: 'meetingNotes',
+        gate: (req, d) => d.meetingsGate(req),
+        search: async (req, d, ctx) => {
+            const { hits } = await d.meetingStore.searchTranscriptions(userIdOf(req), ctx.q, await d.meetingAccess(req));
+            return rankByName(hits.map((m): SearchHit => ({
+                id: String(m.id), name: text(m.title), snippet: (m.snippet as string | null | undefined) ?? null,
+                matchIn: text(m.matchIn) || 'title', projectId: m.projectId ? String(m.projectId) : null,
+                updatedAt: m.createdAt ?? null,
+            })), ctx.q);
+        },
     },
 ];
+
+/** The kinds that answer within one project (`?project=`); the rest are not about a project. */
+export const PROJECT_KINDS: ReadonlySet<string> = new Set(['projectChats', 'projectItems', 'documents', 'meetingNotes']);
+
+// ── Documents ────────────────────────────────────────────────────────────
+
+/** The library by name and description, then the body text; each document once. */
+async function searchDocuments(req: Request, d: GlobalSearchDeps, ctx: SearchContext): Promise<SearchHit[]> {
+    const includeNotebooks = await d.notebooksVisible(req);
+    const [{ documents }, bodies] = await Promise.all([
+        d.documentStore.listDocumentsPage(userIdOf(req), { query: ctx.q, limit: 200, includeNotebooks }),
+        d.documentBodies(req, ctx.q),
+    ]);
+    const info = new Map(documents.map((doc) => [String(doc.id), doc]));
+    const named = byNameOrDescription(documents, ctx.q).map((h): SearchHit => {
+        const doc = info.get(h.id) || {};
+        return { ...h, docType: text(doc.docType) || null, projectId: (doc.projectId as string | null | undefined) ?? null, updatedAt: doc.updatedAt ?? null };
+    });
+    const seen = new Set(named.map((h) => h.id));
+    const inText: SearchHit[] = [];
+    for (const b of bodies.hits) {
+        const id = String(b.id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        inText.push({ id, name: text(b.name), snippet: text(b.snippet) || null, docType: text(b.docType) || null,
+            projectId: b.projectId ? String(b.projectId) : null, updatedAt: b.updatedAt ?? null });
+    }
+    return [...named, ...inText];
+}

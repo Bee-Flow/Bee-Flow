@@ -37,11 +37,15 @@ const { shapeRow, mapRow } = createRowShape({ transcriptCrypto });
 const { readableThroughProject, canReadTranscription } = createProjectAcl({ projectRoleOf });
 const reads = createReads({ transcriptCrypto, shapeRow, mapRow, readableThroughProject });
 const writes = createWrites({ transcriptCrypto });
+const { searchTranscriptions } = require('./transcription/contentSearch.mts').createContentSearch({
+    initDB, getAll: require('../db').getAll, readAclClauses: require('./transcription/acl').readAclClauses, transcriptCrypto,
+});
 
 module.exports = {
     createTranscription: writes.createTranscription,
     getTranscriptions: reads.getTranscriptions,
     getTranscription: reads.getTranscription,
+    searchTranscriptions,
     listByTag: reads.listByTag,
     canReadTranscription,
     getTranscriptionsByAudioPaths: lookups.getTranscriptionsByAudioPaths,
