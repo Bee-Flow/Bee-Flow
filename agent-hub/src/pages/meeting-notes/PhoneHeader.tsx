@@ -8,7 +8,7 @@ import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
  */
 export default function PhoneHeader({ children }: { children: React.ReactNode }) {
     return (
-        <div className="flex shrink-0 items-stretch bg-[var(--ui-bg)]">
+        <div className="flex shrink-0 items-stretch bg-[var(--ui-bg-app)]">
             <div className="flex items-center border-b border-[var(--ui-border)] pl-2 empty:hidden md:hidden"><PhoneMenuButton /></div>
             {children}
         </div>

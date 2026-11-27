@@ -100,7 +100,7 @@ function MeetingNotesInner({ user, initialMeetingId = null, onNavigate = null, b
 
     if (selectedId) {
         return (
-            <div className="flex h-full flex-col bg-[var(--ui-bg)]">
+            <div className="flex h-full flex-col bg-[var(--ui-bg-app)]">
                 {notice}
                 <div className="min-h-0 flex-1">
                     <MeetingDetail
@@ -119,7 +119,7 @@ function MeetingNotesInner({ user, initialMeetingId = null, onNavigate = null, b
     }
 
     return (
-        <div className="h-full bg-[var(--ui-bg)]">
+        <div className="h-full bg-[var(--ui-bg-app)]">
             <MeetingsLibraryPage
                 meetings={items}
                 loading={loading}

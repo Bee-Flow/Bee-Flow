@@ -23,7 +23,7 @@ export default function MeetingMetaLine({ meeting, durationSeconds, tags }: { me
     ].filter(Boolean);
 
     return (
-        <div className={cx('flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-bg)] px-4 py-2 text-[var(--ui-text-muted)] sm:px-8', TEXT_SM)} data-testid="meeting-meta">
+        <div className={cx('flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-bg-app)] px-4 py-2 text-[var(--ui-text-muted)] sm:px-8', TEXT_SM)} data-testid="meeting-meta">
             <span>{parts.join(' · ')}</span>
             {source && <span title={source.title}>{source.label}</span>}
             {tags ? <div className="min-w-0">{tags}</div> : null}

@@ -7,9 +7,6 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./UpcomingPanel', () => ({ default: () => <div data-testid="upcoming-panel" /> }));
-vi.mock('../detail/NotesStylesDrawer', () => ({ default: () => <div data-testid="notes-styles" /> }));
-
 import { renderWithClient } from '@/test/render';
 import MeetingsLibraryPage from './MeetingsLibraryPage';
 
@@ -51,7 +48,8 @@ describe('the Meetings list page', () => {
         renderPage();
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Past', 'Upcoming']);
         await user.click(screen.getByRole('tab', { name: 'Upcoming' }));
-        expect(screen.getByTestId('upcoming-panel')).toBeTruthy();
+        expect(screen.getByRole('tab', { name: 'Upcoming' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.queryByRole('button', { name: 'Overleg kantoorverhuizing' })).toBeNull();
     });
 
     it('starts a new meeting from the header', async () => {
@@ -67,6 +65,6 @@ describe('the Meetings list page', () => {
         await user.click(screen.getByRole('button', { name: 'More' }));
         expect(screen.getByRole('menuitem', { name: 'Report across meetings' })).toBeTruthy();
         await user.click(screen.getByRole('menuitem', { name: 'Notes styles' }));
-        expect(screen.getByTestId('notes-styles')).toBeTruthy();
+        expect(await screen.findByRole('dialog', { name: 'Notes styles' })).toBeTruthy();
     });
 });
