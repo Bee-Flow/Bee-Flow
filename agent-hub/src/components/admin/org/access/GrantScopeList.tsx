@@ -31,8 +31,7 @@ function ScopeButton({ label, count, active, onSelect }: ScopeButtonProps) {
             <span className="min-w-0 flex-1 truncate">{label}</span>
             {count > 0 ? (
                 <span className="shrink-0 rounded-full bg-[var(--bg-secondary)] px-1.5 py-0.5 text-[11px] text-[var(--text-tertiary)]" title={countLabel} data-testid="grant-count">
-                    <span aria-hidden="true">{count}</span>
-                    <span className="sr-only">{countLabel}</span>
+                    {countLabel}
                 </span>
             ) : null}
         </button>
