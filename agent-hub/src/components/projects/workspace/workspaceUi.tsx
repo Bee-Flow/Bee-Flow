@@ -6,6 +6,7 @@ import { ChevronDown, Loader2, X } from 'lucide-react';
 import React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { API_BASE } from '@/utils/helpers';
+import { InProjectFrame } from './frameContext';
 import { hueOf, initialsOf } from './projectVisuals';
 
 export const INPUT_CLASS =
@@ -215,6 +216,15 @@ export function ViewerNote({ archived, children }: { archived: boolean; children
 /** The scrolling column every list view sits in; its first child is the fixed header. */
 export function WorkspaceColumn({ children, testId }: { children: React.ReactNode; testId?: string }) {
     const [header, ...body] = React.Children.toArray(children);
+    // Inside the project frame the Item page already scrolls, pads and sets the 960 width.
+    if (React.useContext(InProjectFrame)) {
+        return (
+            <div className="flex flex-col gap-4" data-testid={testId}>
+                {header}
+                {body}
+            </div>
+        );
+    }
     return (
         <div className="h-full flex flex-col min-h-0" data-testid={testId}>
             {header}

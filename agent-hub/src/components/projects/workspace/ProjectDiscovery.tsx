@@ -1,11 +1,9 @@
-import { CalendarDays, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useProjectFileContent, useProjectPins, useSetProjectPin, type ProjectItem } from '@/api/queries/projectDiscovery';
-import { useProjectTasksQuery } from '@/api/queries/projectTasks';
 import useTranslation from '@/hooks/useTranslation';
 import { canEditProject, type WorkspaceTabProps, type OpenThreadTarget } from './types';
-import { Card, ErrorText, GhostButton, LoadingRow, SecondaryButton } from './workspaceUi';
+import { Card, ErrorText, LoadingRow, SecondaryButton } from './workspaceUi';
 import { projectErrorText } from './projectErrorText';
-import { formatDue, isOverdue } from './tasks/taskText';
 
 export function itemTab(item: ProjectItem) {
     return ({ chat: 'chats', task: 'tasks', document: 'documents', notebook: 'notebooks', meeting: 'meetings', file: 'knowledge' } as const)[item.type];
@@ -48,37 +46,5 @@ export function ProjectPins({ projectId, onOpenTab, role, onOpenThread }: Pick<W
             </button>
             {canPin && <SecondaryButton disabled={pin.isPending} onClick={() => pin.mutate({ item, pinned: false })} aria-label={t('project_home.unpin', 'Unpin')}><X className="w-3 h-3" /></SecondaryButton>}
         </div>)}
-    </Card>;
-}
-export function MyProjectTasks({ projectId, currentUser, onOpenTab }: Pick<WorkspaceTabProps, 'projectId' | 'currentUser' | 'onOpenTab'>) {
-    const { t, locale } = useTranslation();
-    const query = useProjectTasksQuery(projectId);
-    const userId = currentUser?.id;
-    const tasks = userId ? (query.data?.tasks || []).filter(task => task.status !== 'done' && task.assigneeIds.includes(userId)).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999')) : [];
-    return <Card
-        title={t('project_home.my_tasks', 'My open tasks')}
-        testId="overview-my-tasks"
-        action={tasks.length > 0 ? <GhostButton onClick={() => onOpenTab?.('tasks')}>{t('project_home.overview.see_all', 'See all')}</GhostButton> : undefined}
-    >
-        {query.isPending && <LoadingRow label={t('project_home.loading', 'Loading…')} />}
-        {query.error && <ErrorText>{projectErrorText(t, query.error)}</ErrorText>}
-        {!query.isPending && !query.error && tasks.length === 0 && <p className="m-0 text-[12px] text-[var(--text-tertiary)]">{t('project_home.no_my_tasks', 'No open tasks assigned to you.')}</p>}
-        {tasks.length > 0 && <ul className="m-0 p-0 list-none -mx-1.5">
-            {tasks.slice(0, 5).map(task => {
-                const overdue = isOverdue(task.dueDate, task.status);
-                return <li key={task.id}>
-                    <button type="button" data-testid={`my-task-${task.id}`} className="w-full rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-tertiary)]" onClick={() => onOpenTab?.('tasks', task.id)}>
-                        <span className="block text-[12.5px] font-medium text-[var(--text-primary)] line-clamp-2">{task.title}</span>
-                        {task.dueDate && <span className={`flex items-center gap-1 text-[11px] ${overdue ? 'text-[var(--error-ink)] font-medium' : 'text-[var(--text-tertiary)]'}`}>
-                            <CalendarDays className="w-3 h-3" aria-hidden="true" />
-                            {overdue
-                                ? t('project_home.task_overdue', 'Overdue · {date}', { date: formatDue(task.dueDate, locale) })
-                                : t('project_home.task_due', 'Due {date}', { date: formatDue(task.dueDate, locale) })}
-                        </span>}
-                    </button>
-                </li>;
-            })}
-        </ul>}
-        {tasks.length > 5 && <p className="m-0 mt-1 text-[11px] text-[var(--text-tertiary)]">{t('project_home.more_tasks', '{n} more in Tasks', { n: tasks.length - 5 })}</p>}
     </Card>;
 }

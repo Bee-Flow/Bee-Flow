@@ -4,10 +4,12 @@
 // reads a .jsx component's destructured props as REQUIRED, so a .tsx caller
 // could not leave out a single optional slot. Their declarations below state
 // the props the components document (see each file's docblock) and re-export
-// the same component objects: no wrapper, no second implementation.
+// the same component objects (StudioSectionHeader adds only the framed toolbar row below).
 // FilterPills and RequireTier are TypeScript and pass through as they are.
 
 import type React from 'react';
+import { useContext } from 'react';
+import { InProjectFrame } from './frameContext';
 import type { UsageAdapter } from '../../shared/UsedByTab.types';
 import DangerZoneJsx from '../../shared/DangerZone';
 import FilterPillsJsx from '../../shared/FilterPills';
@@ -45,7 +47,27 @@ export interface StudioSectionHeaderProps {
     testId?: string;
 }
 
-export const StudioSectionHeader = StudioSectionHeaderJsx as unknown as React.ComponentType<StudioSectionHeaderProps>;
+const StudioSectionHeaderTyped = StudioSectionHeaderJsx as unknown as React.ComponentType<StudioSectionHeaderProps>;
+
+/**
+ * Inside the project frame a tab's section header shrinks to its one toolbar
+ * row (the actions, at the right end) without the icon tile, the title and the
+ * count. A header with a back path (an open team chat) keeps its title.
+ */
+export function StudioSectionHeader(props: StudioSectionHeaderProps) {
+    const framed = useContext(InProjectFrame);
+    if (!framed || props.onBack || props.tabs) return <StudioSectionHeaderTyped {...props} />;
+    const { capsule, extras, primary, testId, leading } = props;
+    if (!capsule && !extras && !primary && !leading) return null;
+    return (
+        <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-3 sm:px-8" data-testid={testId}>
+            {leading}
+            {capsule}
+            {extras}
+            {primary}
+        </div>
+    );
+}
 
 export const FilterPills = FilterPillsJsx;
 

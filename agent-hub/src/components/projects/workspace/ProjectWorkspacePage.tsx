@@ -8,7 +8,7 @@ import { registerNavigationGuard } from '@/utils/unsavedNavigation';
 // needs arrives as the common tab props (types.ts). The chat and content
 // sections are separate chunks, loaded when first opened.
 
-import { AlertTriangle, ArrowLeft, History, Package, Search } from 'lucide-react';
+import { AlertTriangle, History, Package, Plus } from 'lucide-react';
 import React, { Suspense, useCallback, useEffect, useRef, useState , useLayoutEffect } from 'react';
 import { ApiError } from '@/api/client';
 import { useProjectVisitQuery, type ChangeItemType } from '@/api/queries/projectChanges';
@@ -22,23 +22,27 @@ import ActivityTab from './ActivityTab';
 import ArchivedBand from './ArchivedBand';
 import { useProjectLive, type ViewTarget } from './ProjectLiveContext';
 import ConnectionBand from './ConnectionBand';
-import MembersTab from './MembersTab';
 import OverviewTab from './OverviewTab';
 import ProjectCreateForm from './ProjectCreateForm';
 import ProjectSearchPanel from './ProjectSearchPanel';
 import { projectErrorText } from './projectErrorText';
-import { projectIcon, projectTileStyle } from './projectVisuals';
 import TasksTab from './tasks/TasksTab';
 import SettingsTab from './SettingsTab';
-import { hiddenTabsFor, useRailCounts, useRailGroups } from './useProjectRailData';
 import { useChangeFeedLive, useMarkSeenWhenOpen, useProjectUnread } from './useProjectUnread';
 import {
     contentIntentOf, normalizeWorkspaceTab, roleOfProject, toWorkspaceUser,
     type ChatsTabProps, type ContentTabProps, type ProjectWorkspacePageProps, type WorkspaceIntent, type WorkspaceTabId,
     type WorkspaceTabProps, type WorkspaceUser,
 } from './types';
-import { ErrorText, LoadingRow, Notice, PrimaryButton, SecondaryButton, SelectField } from './workspaceUi';
-import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
+import { ErrorText, LoadingRow, Notice, PrimaryButton, SecondaryButton } from './workspaceUi';
+import { Banner } from '@/ui/Banner';
+import { Drawer } from '@/ui/Drawer';
+import { Menu } from '@/ui/Menu';
+import { ShareDialog } from '@/ui/ShareDialog';
+import { useAddItems, type GoTo } from '../frame/addMenu';
+import { frameTabOf, overlayOf, OVERLAY_ROUTE, type FrameTabId } from '../frame/frameTabs';
+import ProjectFrame from '../frame/ProjectFrame';
+import { useProjectShare } from '../frame/useProjectShare';
 
 /** A section in its own chunk, typed against the contract it must honour. */
 function tabChunk<P>(importer: () => Promise<{ default: React.ComponentType<P> }>): React.ComponentType<P> {
@@ -157,14 +161,15 @@ function TabContent({ route, project, role, props, onSettingsDirty }: {
     props: WorkspaceProps;
     onSettingsDirty: (dirty: boolean) => void;
 }) {
+    const { t } = useTranslation();
     const { projectId, currentUser, onNavigate, onOpenThread, onStartChat, onDeleted } = props;
     // An archived project is read-only: the content tabs get a viewer's role (so every composer and
-    // action hides itself the way it does for a viewer); members and settings keep the real role so
-    // the owner can still restore, transfer or delete.
+    // action hides itself the way it does for a viewer); settings keep the real role so the owner
+    // can still restore, transfer or delete.
     const readOnly = !!project.archivedAt;
-    const tabRole: ProjectRole = readOnly && route.tab !== 'members' && route.tab !== 'settings' ? 'viewer' : role;
+    const overlay = overlayOf(route.tab);
     const common: WorkspaceTabProps = {
-        projectId, project, role: tabRole, readOnly, currentUser, onNavigate,
+        projectId, project, role: readOnly ? 'viewer' : role, readOnly, currentUser, onNavigate,
         notebooksEnabled: props.notebooksEnabled !== false,
         sub: route.sub,
         onOpenSub: (sub) => route.go(route.tab, sub),
@@ -173,18 +178,32 @@ function TabContent({ route, project, role, props, onSettingsDirty }: {
     };
     const content: ContentTabProps = { ...common, intent: contentIntentOf(route.intent) };
     const onLeft = () => onDeleted?.(projectId);
+    const back = () => route.go('overview');
+    let page: React.ReactNode;
     switch (route.tab) {
-        case 'chats': return <ProjectChatsTab {...common} onOpenThread={onOpenThread} onStartChat={onStartChat} />;
-        case 'tasks': return <TasksTab {...common} />;
-        case 'documents': return <DocumentsTab {...content} />;
-        case 'notebooks': return <NotebooksTab {...content} />;
-        case 'meetings': return <MeetingsTab {...content} />;
-        case 'knowledge': return <KnowledgeTab {...content} />;
-        case 'members': return <MembersTab {...common} onLeft={onLeft} />;
-        case 'activity': return <ActivityTab {...common} onOpenThread={onOpenThread} />;
-        case 'settings': return <SettingsTab {...common} onDeleted={onDeleted} onLeft={onLeft} onDirtyChange={onSettingsDirty} />;
-        default: return <OverviewTab {...common} onOpenTab={route.go} onStartChat={onStartChat} onOpenThread={onOpenThread} />;
+        case 'chats': page = <ProjectChatsTab {...common} onOpenThread={onOpenThread} onStartChat={onStartChat} />; break;
+        case 'tasks': page = <TasksTab {...common} />; break;
+        case 'documents': page = <DocumentsTab {...content} />; break;
+        // A notebook is a document: the list is the Documents tab; one notebook opens in place.
+        case 'notebooks': page = route.sub ? <NotebooksTab {...content} /> : <DocumentsTab {...content} />; break;
+        case 'meetings': page = <MeetingsTab {...content} />; break;
+        case 'knowledge': page = <KnowledgeTab {...content} />; break;
+        default: page = <OverviewTab {...common} onOpenTab={route.go} onStartChat={onStartChat} onOpenThread={onOpenThread} />;
     }
+    return (
+        <>
+            {page}
+            {overlay === 'share' && <ProjectShareDialog project={project} role={role} me={currentUser?.id} onClose={back} />}
+            {overlay === 'activity' && (
+                <Drawer open onClose={back} title={t('project_home.tab.activity', 'Activity')}>
+                    <ActivityTab {...common} onOpenThread={onOpenThread} bare />
+                </Drawer>
+            )}
+            {overlay === 'settings' && (
+                <SettingsTab {...common} role={role} variant="dialog" onClose={back} onDeleted={onDeleted} onLeft={onLeft} onDirtyChange={onSettingsDirty} />
+            )}
+        </>
+    );
 }
 
 /** The item open inside a tab, as the change feed names it; null for anything else. */
@@ -287,68 +306,84 @@ function Workspace(props: WorkspaceProps) {
             window.removeEventListener('popstate', pop, true);
         };
     }, [plainRoute.tab, plainRoute.sub, leave]);
-    const route = { ...plainRoute, go };
-    const counts = useRailCounts(projectId);
-    const unread = useReadState(projectId, currentUser?.id, route.tab, route.sub);
-    const groups = useRailGroups(hiddenTabsFor(projectQuery.data ?? null, props.notebooksEnabled !== false));
+    const { tab: openTab, sub: openSub } = plainRoute;
+    useReadState(projectId, currentUser?.id, openTab, openSub);
 
     if (projectQuery.isPending) return <LoadingRow label={t('project_home.loading_project', 'Loading project…')} />;
     if (projectQuery.isError) return <ProjectUnavailable error={projectQuery.error} onBack={onClose} onRetry={() => projectQuery.refetch()} />;
     const project = projectQuery.data;
     const role = roleOfProject(project);
+    const leaveThen = (then: () => void) => { void Promise.resolve(leave()).then((ok) => { if (ok) then(); }); };
+    // The task board and an item opened in a tab take the full width and height.
+    const fill = openTab === 'tasks' || (!!openSub && FILL_WITH_ITEM.has(openTab));
+    const hidden: FrameTabId[] = project.kind === 'solution' ? ['tasks'] : [];
 
     return (
-        <div className="h-full flex min-h-0 bg-[var(--bg-primary)]" data-testid="project-workspace">
-            <main className="flex-1 min-w-0 flex flex-col min-h-0">
-                <div className="md:hidden flex items-center gap-2 p-2 border-b border-[var(--border-default)]">
-                    <PhoneMenuButton />
-                    <SecondaryButton aria-label={t('project_home.all_projects', 'All projects')} onClick={() => { void Promise.resolve(leave()).then((ok) => { if (ok) onClose(); }); }}>
-                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                    </SecondaryButton>
-                    <span className="flex items-center gap-1.5 flex-1 min-w-0" data-testid="project-bar-name">
-                        <span className="flex items-center justify-center shrink-0" style={projectTileStyle(project.color, 20)} aria-hidden="true">{projectIcon(project.icon)}</span>
-                        <span className="truncate text-sm font-medium text-[var(--text-primary)]">{project.name}</span>
-                    </span>
-                    {props.onSearchOpenChange && (
-                        <SecondaryButton onClick={() => props.onSearchOpenChange?.(true)} aria-label={t('project_home.search_project', 'Search this project')}>
-                            <Search className="w-4 h-4" aria-hidden="true" />
-                        </SecondaryButton>
-                    )}
-                    <SelectField size="sm" aria-label={t('project_home.rail.label', 'Project sections')}
-                        wrapperClassName="relative max-w-[45%]" className="w-full" value={plainRoute.tab}
-                        onChange={event => go(normalizeWorkspaceTab(event.target.value))}>
-                        {groups.every(group => group.items.every(item => item.id !== plainRoute.tab)) &&
-                            <option value={plainRoute.tab} disabled>{t(`project_home.tab.${plainRoute.tab}`, plainRoute.tab)}</option>}
-                        {groups.map(group => <optgroup key={group.id} label={group.label}>
-                            {group.items.map(item => {
-                                const badge = unread.tabs[item.id] && item.id !== plainRoute.tab ? t('project_home.rail.unread', 'New changes') : counts[item.id];
-                                return <option key={item.id} value={item.id}>{item.label}{badge != null ? ` (${badge})` : ''}</option>;
-                            })}
-                        </optgroup>)}
-                    </SelectField>
-                </div>
-                {/* An open team chat shows its own band above its composer. */}
-                {!(plainRoute.tab === 'chats' && plainRoute.sub) && <ConnectionBand className="px-4 pt-3" />}
-                {(project.kind === null || project.kind === 'solution') && (
-                    <div className="px-4 pt-3">
-                        <KindNotice project={project} role={role} onNavigate={onNavigate} />
-                    </div>
-                )}
-                {project.archivedAt && (
-                    <div className="px-4 pt-3">
-                        <ArchivedBand project={project} isOwner={role === 'owner'} />
-                    </div>
-                )}
-                <div className="flex-1 min-h-0">
-                    <Suspense fallback={<LoadingRow label={t('project_home.loading', 'Loading…')} />}>
-                        <TabContent key={route.tab} route={route} project={project} role={role} props={{ ...props, onDeleted: deleted }} onSettingsDirty={onSettingsDirty} />
-                    </Suspense>
-                </div>
-            </main>
+        <>
+            <ProjectFrame
+                project={project}
+                role={role}
+                currentUserId={currentUser?.id}
+                tab={frameTabOf(openTab)}
+                onSelectTab={(tab) => go(tab)}
+                onOverlay={(o) => go(OVERLAY_ROUTE[o])}
+                onBack={() => leaveThen(onClose)}
+                hidden={hidden}
+                fill={fill}
+                onSearch={props.onSearchOpenChange ? () => props.onSearchOpenChange?.(true) : undefined}
+                addMenu={<AddMenu project={project} role={role} go={go} />}
+                bands={<Bands project={project} role={role} onNavigate={onNavigate} chatOpen={openTab === 'chats' && !!openSub} />}
+            >
+                <Suspense fallback={<LoadingRow label={t('project_home.loading', 'Loading…')} />}>
+                    <TabContent key={frameTabOf(openTab)} route={{ ...plainRoute, go }} project={project} role={role} props={{ ...props, onDeleted: deleted }} onSettingsDirty={onSettingsDirty} />
+                </Suspense>
+            </ProjectFrame>
             {confirmDialog}
-            <ProjectSearchPanel projectId={projectId} role={project.archivedAt ? 'viewer' : role} open={!!props.searchOpen} onClose={() => props.onSearchOpenChange?.(false)} onOpenTab={route.go} onOpenThread={props.onOpenThread} />
-        </div>
+            <ProjectSearchPanel projectId={projectId} role={project.archivedAt ? 'viewer' : role} open={!!props.searchOpen} onClose={() => props.onSearchOpenChange?.(false)} onOpenTab={go} onOpenThread={props.onOpenThread} />
+        </>
     );
+}
+
+const FILL_WITH_ITEM: ReadonlySet<WorkspaceTabId> = new Set(['chats', 'documents', 'notebooks', 'meetings']);
+
+/** The bands above a tab: the connection, the project's kind, archived, and a viewer's note. */
+function Bands({ project, role, onNavigate, chatOpen }: { project: Project; role: ProjectRole; onNavigate: (page: string) => void; chatOpen: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            {/* An open team chat shows its own band above its composer. */}
+            {!chatOpen && <ConnectionBand className="px-4 pt-3" />}
+            {(project.kind === null || project.kind === 'solution') && (
+                <div className="px-4 pt-3">
+                    <KindNotice project={project} role={role} onNavigate={onNavigate} />
+                </div>
+            )}
+            {project.archivedAt && (
+                <div className="px-4 pt-3">
+                    <ArchivedBand project={project} isOwner={role === 'owner'} />
+                </div>
+            )}
+            {!project.archivedAt && role === 'viewer' && (
+                <div className="px-4 pt-3" data-testid="project-viewer-banner">
+                    <Banner message={t('project_frame.viewer_banner', 'You can read everything in this project. Ask an owner if you need to edit.')} />
+                </div>
+            )}
+        </>
+    );
+}
+
+/** The [+] of a phone's top bar. */
+function AddMenu({ project, role, go }: { project: Project; role: ProjectRole; go: GoTo }) {
+    const { t } = useTranslation();
+    const items = useAddItems(project, role, go, () => go('members'));
+    if (items.length === 0) return null;
+    return <Menu items={items} icon={Plus} label={t('project_frame.add.label', 'Add')} />;
+}
+
+/** Members: the one Share dialog, over the Overview. */
+function ProjectShareDialog({ project, role, me, onClose }: { project: Project; role: ProjectRole; me: string | null | undefined; onClose: () => void }) {
+    const share = useProjectShare(project, role, me);
+    return <ShareDialog open onClose={onClose} {...share} />;
 }
 
 export default function ProjectWorkspacePage(props: ProjectWorkspacePageProps) {

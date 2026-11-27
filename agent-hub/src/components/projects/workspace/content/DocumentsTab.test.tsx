@@ -1,10 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import { EDITOR_ID, getRouter, MEMBERS, OWNER_ID, pending, tabProps, type RouteAnswer } from './contentTestKit';
 import type { ContentTabProps } from './types';
-import { useUndoCapture } from '../undoTestKit';
 
 // Fresh spies per test (assigned in beforeEach) rather than reset ones: the
 // module mock hands out this object, and the code reads its methods per call.
@@ -58,10 +57,10 @@ beforeEach(() => {
 });
 
 describe('DocumentsTab: states', () => {
-    it('shows skeleton rows while the project content loads', () => {
+    it('says it is loading while the project content loads', () => {
         client.get.mockImplementation(routes(() => pending()));
         renderTab('editor');
-        expect(screen.getAllByTestId('table-skeleton-row').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Loading…').length).toBeGreaterThan(0);
     });
 
     it('says the documents could not be loaded, and retries, instead of showing an empty project', async () => {
@@ -100,62 +99,74 @@ describe('DocumentsTab: states', () => {
         expect(screen.queryByRole('button', { name: 'New document' })).not.toBeInTheDocument();
         expect(within(screen.getByTestId('studio-section-header')).getByRole('heading', { name: 'Documents' })).toBeInTheDocument();
         expect(screen.getByTestId('studio-section-kind')).toHaveAttribute('data-kind', 'document');
-        expect(screen.queryByRole('button', { name: 'Add existing' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Move an existing document here' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Remove .* from the project/ })).not.toBeInTheDocument();
         expect(screen.getByText(/Ask the owner for editor access/)).toBeInTheDocument();
     });
 });
 
 describe('DocumentsTab: list', () => {
-    const undo = useUndoCapture();
-    it('lists name, type and owner, and opens a document in place', async () => {
+    it('lists kind and owner in the standard row, and opens a document in place', async () => {
         const user = userEvent.setup();
         const { onOpenSub } = renderTab('editor');
         const row = await screen.findByTestId('project-document-d-theirs');
-        expect(within(row).getByText('Presentation')).toBeInTheDocument();
-        expect(within(row).getByText('Olivia Owner')).toBeInTheDocument();
-        expect(within(screen.getByTestId('project-document-d-mine')).getByText('You')).toBeInTheDocument();
-        await user.click(within(row).getByText('Kick-off deck'));
+        expect(row).toHaveTextContent(/Presentation · Olivia Owner/);
+        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Document · You/);
+        await user.click(within(row).getByRole('button', { name: 'Kick-off deck' }));
         expect(onOpenSub).toHaveBeenCalledWith('d-theirs');
     });
 
-    it('lets an editor remove only their own documents, and the owner any', async () => {
+    it('lets an editor move only their own documents out, and the owner any', async () => {
+        const user = userEvent.setup();
         renderTab('editor');
-        await screen.findByText('Budget 2027');
-        expect(screen.getByRole('button', { name: 'Remove Budget 2027 from the project' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Remove Kick-off deck from the project' })).not.toBeInTheDocument();
+        await user.click(await screen.findByRole('button', { name: 'Actions for Budget 2027' }));
+        expect(screen.getByRole('menuitem', { name: 'Move out of project' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: 'Actions for Kick-off deck' }));
+        expect(screen.queryByRole('menuitem', { name: 'Move out of project' })).not.toBeInTheDocument();
     });
 
-    it('takes a document out at once and only calls the API when the Undo toast runs out', async () => {
+    it('moves a document out after a confirmation, never deleting it', async () => {
         const user = userEvent.setup();
         renderTab('owner');
-        await user.click(await screen.findByRole('button', { name: 'Remove Kick-off deck from the project' }));
-        expect(screen.queryByText('Kick-off deck')).not.toBeInTheDocument();
+        await user.click(await screen.findByRole('button', { name: 'Actions for Kick-off deck' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Move out of project' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Move "Kick-off deck" out of Launch plan?' });
         expect(client.put).not.toHaveBeenCalled();
-        act(() => undo.last().onExpire());
-        await waitFor(() => expect(client.put).toHaveBeenCalledTimes(1));
-        expect(client.put).toHaveBeenCalledWith(
+        await user.click(within(dialog).getByRole('button', { name: 'Move out of project' }));
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith(
             '/api/projects/p1/resources', { kind: 'document', id: 'd-theirs', attach: false },
-        );
+        ));
         expect(client.delete).not.toHaveBeenCalled();
     });
 
-    it('brings the document back on Undo and never calls the API', async () => {
-        const user = userEvent.setup();
-        renderTab('owner');
-        await user.click(await screen.findByRole('button', { name: 'Remove Kick-off deck from the project' }));
-        act(() => undo.last().onUndo());
-        expect(await screen.findByText('Kick-off deck')).toBeInTheDocument();
-        expect(client.put).not.toHaveBeenCalled();
-    });
-
-    it('filters the list by name', async () => {
+    it('filters the list by name and by kind', async () => {
         const user = userEvent.setup();
         renderTab('editor');
         await screen.findByText('Budget 2027');
-        await user.type(screen.getByRole('searchbox', { name: 'Search documents' }), 'deck');
+        await user.click(screen.getByRole('button', { name: 'Presentation' }));
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         expect(screen.getByText('Kick-off deck')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Presentation' }));
+        await user.type(screen.getByRole('searchbox', { name: 'Search documents' }), 'budget');
+        expect(screen.queryByText('Kick-off deck')).not.toBeInTheDocument();
+        expect(screen.getByText('Budget 2027')).toBeInTheDocument();
+    });
+
+    it('shows the project\'s notebooks as documents of the kind Notebook, opened in the notebook pane', async () => {
+        const user = userEvent.setup();
+        client.get.mockImplementation(getRouter({
+            '/api/projects/p1/resources': { role: 'editor', documents: DOCS, notebooks: [{ id: 'nb1', name: 'Interviews', userId: EDITOR_ID }] },
+            '/api/projects/p1/members': MEMBERS,
+        }));
+        const onOpenTab = vi.fn();
+        renderTab('editor', { onOpenTab });
+        const row = await screen.findByTestId('project-notebook-nb1');
+        expect(row).toHaveTextContent(/Notebook · You/);
+        await user.click(screen.getByRole('button', { name: 'Notebook' }));
+        expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
+        await user.click(within(row).getByRole('button', { name: 'Interviews' }));
+        expect(onOpenTab).toHaveBeenCalledWith('notebooks', 'nb1');
     });
 });
 
@@ -172,7 +183,7 @@ describe('DocumentsTab: create failure and add', () => {
         expect(onOpenSub).not.toHaveBeenCalled();
     });
 
-    it('adds one of my own documents from the picker', async () => {
+    it('moves one of my own documents here from the picker', async () => {
         const user = userEvent.setup();
         client.get.mockImplementation(routes(DOCS, {
             '/api/studio-documents': { documents: [
@@ -181,10 +192,10 @@ describe('DocumentsTab: create failure and add', () => {
             ] },
         }));
         renderTab('editor', { intent: 'add' });
-        const dialog = await screen.findByRole('dialog', { name: 'Add a document' });
+        const dialog = await screen.findByRole('dialog', { name: 'Move a document here' });
         expect(await within(dialog).findByText('Draft letter')).toBeInTheDocument();
-        expect(within(dialog).queryByRole('button', { name: 'Add Budget 2027' })).not.toBeInTheDocument();
-        await user.click(within(dialog).getByRole('button', { name: 'Add Draft letter' }));
+        expect(within(dialog).queryByRole('button', { name: 'Move Budget 2027 here' })).not.toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Move Draft letter here' }));
         await waitFor(() => expect(client.put).toHaveBeenCalledWith(
             '/api/projects/p1/resources', { kind: 'document', id: 'd-other', attach: true },
         ));

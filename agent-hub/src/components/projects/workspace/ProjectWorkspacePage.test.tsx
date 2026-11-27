@@ -77,7 +77,7 @@ const lastPropsOf = (name: string) => [...sectionProps.mock.calls].reverse().fin
 beforeEach(() => { fetchMock.mockReset(); sectionProps.mockReset(); });
 
 describe('ProjectWorkspacePage — create mode', () => {
-    it('asks for a name, then creates a workspace project and hands it over', async () => {
+    it('is a dialog that asks for a name, then creates a workspace project and hands it over', async () => {
         const api = serve();
         const { props, user } = renderPage({ projectId: '' });
         await user.click(screen.getByTestId('project-create-submit'));
@@ -85,15 +85,17 @@ describe('ProjectWorkspacePage — create mode', () => {
         expect(api.callsTo('POST', '/api/projects')).toHaveLength(0);
 
         await user.type(screen.getByTestId('project-field-name'), 'Website relaunch');
+        // The icon and colour are behind the tile, not laid out in the form.
+        expect(screen.queryByRole('radio', { name: 'Teal' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Change the icon and colour' }));
         await user.click(screen.getByRole('radio', { name: 'Teal' }));
         await user.click(screen.getByRole('radio', { name: 'Rocket' }));
-        await user.click(screen.getByRole('button', { name: 'Add instructions for the AI (optional)' }));
-        await user.type(screen.getByTestId('project-field-instructions'), 'Plain language.');
+        expect(screen.getByTestId('project-create-who')).toHaveTextContent('Only you can see this project until you add people.');
         await user.click(screen.getByTestId('project-create-submit'));
 
         await waitFor(() => expect(props.onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'p-new' })));
         expect(api.callsTo('POST', '/api/projects')[0].body).toEqual({
-            name: 'Website relaunch', description: '', icon: '🚀', color: '#14b8a6', customInstructions: 'Plain language.', kind: 'workspace',
+            name: 'Website relaunch', description: '', icon: '🚀', color: '#14b8a6', kind: 'workspace',
         });
     });
 
@@ -108,73 +110,95 @@ describe('ProjectWorkspacePage — create mode', () => {
 });
 
 describe('ProjectWorkspacePage — navigation', () => {
-    it('opens on the overview with the phone bar, counts only once known, and the presence beat', async () => {
+    const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
+
+    it('opens on the overview in one frame: breadcrumb, home chip, six tabs, Share and the presence beat', async () => {
         const api = serve();
         renderPage();
         expect(await screen.findByTestId('project-overview-tab')).toBeInTheDocument();
-        const bar = within(await screen.findByRole('combobox', { name: 'Project sections' }));
-        await waitFor(() => expect(bar.getByRole('option', { name: 'Members (3)' })).toBeInTheDocument());
-        expect(bar.getByRole('option', { name: 'Documents (1)' })).toBeInTheDocument();
-        expect(bar.getByRole('option', { name: 'Meetings' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Launch plan' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Projects' })).toBeInTheDocument();
+        expect(tabNames()).toEqual(['Overview', 'Chats', 'Tasks', 'Meetings', 'Documents', 'Knowledge']);
+        await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('Launch plan · 3 members'));
+        expect(screen.getByTestId('project-share')).toBeInTheDocument();
+        // No second sidebar, no second bell, no project search field.
+        expect(screen.queryByTestId('project-rail')).toBeNull();
+        expect(screen.queryByRole('searchbox', { name: /Search this project/ })).toBeNull();
         expect(api.callsTo('POST', '/api/projects/p1/presence').length).toBeGreaterThan(0);
     });
 
-    it('leaves Notebooks out of the rail, and tells every section, for a reader who may not use notebooks', async () => {
+    it('never offers a Notebooks tab, and tells every section whether notebooks are on', async () => {
         serve();
         renderPage({ notebooksEnabled: false });
-        expect(await screen.findByRole('option', { name: /^Documents/ })).toBeInTheDocument();
-        expect(screen.queryByRole('option', { name: /^Notebooks/ })).toBeNull();
-        expect(screen.getByTestId('project-overview-tab')).toBeInTheDocument();
-        expect(screen.queryByTestId('quick-notebook')).toBeNull();
+        await screen.findByTestId('project-overview-tab');
+        expect(tabNames()).not.toContain('Notebooks');
     });
 
-    it('an old link to the Notebooks section still lands there, told that notebooks are off', async () => {
+    it('an old link to the Notebooks section lands on Documents, told that notebooks are off', async () => {
         serve();
         renderPage({ notebooksEnabled: false, initialTab: 'notebooks' });
-        expect(await screen.findByTestId('section-notebooks')).toBeInTheDocument();
-        expect(lastPropsOf('notebooks').notebooksEnabled).toBe(false);
+        expect(await screen.findByTestId('section-documents')).toBeInTheDocument();
+        expect(lastPropsOf('documents').notebooksEnabled).toBe(false);
+        expect(screen.getByRole('tab', { name: 'Documents' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('tells a section that notebooks are on when the app did not say otherwise', async () => {
+    it('opens one notebook in place under the Documents tab', async () => {
         serve();
-        renderPage({ initialTab: 'notebooks' });
-        expect(await screen.findByTestId('section-notebooks')).toBeInTheDocument();
+        renderPage({ initialTab: 'notebooks', initialSub: 'nb1' });
+        expect(await screen.findByTestId('section-notebooks')).toHaveTextContent('nb1|');
         expect(lastPropsOf('notebooks').notebooksEnabled).toBe(true);
-        expect(screen.getByRole('option', { name: /^Notebooks/ })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Documents' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('switches sections from the rail and reports the route', async () => {
+    it('switches tabs and reports the route', async () => {
         serve();
         const { props, user } = renderPage();
-        await user.selectOptions(await screen.findByRole('combobox', { name: 'Project sections' }), 'activity');
-        expect(await screen.findByTestId('project-activity-tab')).toBeInTheDocument();
-        expect(props.onRouteChange).toHaveBeenLastCalledWith('activity', null);
-        expect(screen.getByRole('combobox', { name: 'Project sections' })).toHaveValue('activity');
+        await user.click(await screen.findByRole('tab', { name: 'Meetings' }));
+        expect(await screen.findByTestId('section-meetings')).toBeInTheDocument();
+        expect(props.onRouteChange).toHaveBeenLastCalledWith('meetings', null);
+        expect(screen.getByRole('tab', { name: 'Meetings' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('asks before leaving Settings with unsaved edits, and keeps them when the person stays', async () => {
+    it('opens Members, Project settings and Activity with one click each from the frame', async () => {
+        serve();
+        const { props, user } = renderPage();
+        await user.click(await screen.findByTestId('project-share'));
+        expect(await screen.findByRole('dialog', { name: 'Share Launch plan' })).toBeInTheDocument();
+        expect(props.onRouteChange).toHaveBeenLastCalledWith('members', null);
+        await user.click(screen.getByRole('button', { name: 'Done' }));
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
+        expect(await screen.findByTestId('project-settings-dialog')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Activity' }));
+        expect(await screen.findByTestId('project-activity-tab')).toBeInTheDocument();
+        expect(props.onRouteChange).toHaveBeenLastCalledWith('activity', null);
+    });
+
+    it('asks before closing Project settings with unsaved edits, and keeps them when the person stays', async () => {
         serve();
         const { props, user } = renderPage({ initialTab: 'settings' });
         const name = await screen.findByTestId('project-field-name');
         await user.type(name, ' 2');
-        await user.selectOptions(await screen.findByRole('combobox', { name: 'Project sections' }), 'activity');
+        await user.click(screen.getByRole('tab', { name: 'Meetings' }));
         expect(await screen.findByText('Leave without saving?')).toBeInTheDocument();
         expect(props.onRouteChange).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Keep editing' }));
         expect(screen.getByTestId('project-field-name')).toHaveValue('Launch plan 2');
-        await user.selectOptions(await screen.findByRole('combobox', { name: 'Project sections' }), 'activity');
+        await user.click(screen.getByRole('tab', { name: 'Meetings' }));
         await user.click(await screen.findByRole('button', { name: 'Leave without saving' }));
-        expect(await screen.findByTestId('project-activity-tab')).toBeInTheDocument();
-        expect(props.onRouteChange).toHaveBeenLastCalledWith('activity', null);
+        expect(await screen.findByTestId('section-meetings')).toBeInTheDocument();
+        expect(props.onRouteChange).toHaveBeenLastCalledWith('meetings', null);
     });
 
-    it('protects All projects, browser traversal and reload while settings are dirty, in the page\'s own dialog', async () => {
+    it('protects the Projects crumb, browser traversal and reload while settings are dirty, in the page\'s own dialog', async () => {
         serve();
         const confirm = vi.spyOn(window, 'confirm');
         try {
             const { props, user } = renderPage({ initialTab: 'settings' });
             await user.type(await screen.findByTestId('project-field-name'), ' draft');
-            await user.click(screen.getByRole('button', { name: 'All projects' }));
+            await user.click(screen.getByRole('button', { name: 'Projects' }));
             await user.click(within(await screen.findByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', { name: 'Keep editing' }));
             expect(props.onClose).not.toHaveBeenCalled();
             const unload = new Event('beforeunload', { cancelable: true });
@@ -188,7 +212,7 @@ describe('ProjectWorkspacePage — navigation', () => {
                 expect(downstream).not.toHaveBeenCalled();
                 expect(screen.getByTestId('project-field-name')).toHaveValue('Launch plan draft');
             } finally { window.removeEventListener('popstate', downstream); }
-            await user.click(screen.getByRole('button', { name: 'All projects' }));
+            await user.click(screen.getByRole('button', { name: 'Projects' }));
             await user.click(within(await screen.findByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', { name: 'Leave without saving' }));
             await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
             expect(confirm).not.toHaveBeenCalled();
@@ -210,21 +234,23 @@ describe('ProjectWorkspacePage — navigation', () => {
         expect(mayNavigate()).toBe(true);
     });
 
-    it('never prompts for a click on the section that is already open', async () => {
+    it('never prompts when Project settings is opened again while it is open', async () => {
         serve();
         const { user } = renderPage({ initialTab: 'settings' });
         await user.type(await screen.findByTestId('project-field-name'), ' draft');
-        await user.selectOptions(await screen.findByRole('combobox', { name: 'Project sections' }), 'settings');
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
+        expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument();
     });
 
-    it('leaves Settings at once when nothing was edited', async () => {
+    it('closes Project settings at once when nothing was edited', async () => {
         serve();
-        const { user } = renderPage({ initialTab: 'settings' });
+        const { props, user } = renderPage({ initialTab: 'settings' });
         await screen.findByTestId('project-field-name');
-        await user.selectOptions(await screen.findByRole('combobox', { name: 'Project sections' }), 'activity');
-        expect(await screen.findByTestId('project-activity-tab')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByTestId('project-settings-dialog')).toBeNull());
         expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument();
+        expect(props.onRouteChange).toHaveBeenLastCalledWith('overview', null);
     });
 
     it('maps an old tab id and follows the URL on back/forward', async () => {
@@ -247,10 +273,11 @@ describe('ProjectWorkspacePage — navigation', () => {
         await waitFor(() => expect(screen.getByTestId('section-chats')).toHaveTextContent('|'));
     });
 
-    it('carries a quick action’s intent into the section it opens', async () => {
+    it('carries the Add menu’s intent into the section it opens', async () => {
         serve();
         const { props, user } = renderPage();
-        await user.click(await screen.findByTestId('quick-files'));
+        await user.click(await screen.findByRole('button', { name: 'Add' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Add knowledge' }));
         expect(await screen.findByTestId('section-knowledge')).toHaveTextContent('|upload');
         expect(props.onRouteChange).toHaveBeenLastCalledWith('knowledge', null);
     });
@@ -278,26 +305,29 @@ describe('ProjectWorkspacePage — navigation', () => {
         await user.type(await screen.findByTestId('composer-input'), 'Salary bands for the reorg');
 
         view.rerender(withQueryClient(<PageInHub {...props} projectId="p2" />, client));
-        await waitFor(() => expect(screen.getByTestId('project-bar-name')).toHaveTextContent('Budget 2027'));
+        await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Budget 2027'));
         expect(screen.getByTestId('composer-input')).toHaveValue('');
         expect(screen.queryByRole('checkbox', { name: 'Share with members' })).not.toBeInTheDocument();
     });
 });
 
-describe('ProjectWorkspacePage — phone section bar', () => {
-    it('shows which project you are in on a section other than the overview', async () => {
-        serve();
-        renderPage({ initialTab: 'settings' });
-        expect(await screen.findByTestId('project-bar-name')).toHaveTextContent('Launch plan');
+describe('ProjectWorkspacePage — tab counts', () => {
+    it('counts only above zero: Chats unread, Tasks open, nothing else', async () => {
+        serve(makeProject(), {
+            'GET /api/projects/p1/tasks': { tasks: [{ id: 't1', status: 'todo', assigneeIds: [] }, { id: 't2', status: 'done', assigneeIds: [] }] },
+            'GET /api/projects/p1/chats': { chats: [{ id: 'c1', title: 'Standup', unread: 2 }] },
+        });
+        renderPage({ notebooksEnabled: false });
+        await waitFor(() => expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(
+            ['Overview', 'Chats 1', 'Tasks 1', 'Meetings', 'Documents', 'Knowledge'],
+        ));
     });
 
-    it('lists the rail rows in rail order with the task count and skips Notebooks when they are off', async () => {
-        serve(makeProject(), { 'GET /api/projects/p1/tasks': { tasks: [{ id: 't1', status: 'todo', assigneeIds: [] }, { id: 't2', status: 'done', assigneeIds: [] }] } });
-        renderPage({ notebooksEnabled: false });
-        const bar = await screen.findByRole('combobox', { name: 'Project sections' });
-        await waitFor(() => expect(within(bar).getAllByRole('option').map((r) => r.textContent)).toEqual(
-            ['Overview', 'Chats (1)', 'Tasks (1)', 'Meetings', 'Documents (1)', 'Knowledge (0)', 'Members (3)', 'Activity', 'Settings'],
-        ));
+    it('shows a viewer a banner instead of the buttons that add things', async () => {
+        serve(makeProject({ role: 'viewer' }));
+        renderPage({ user: { id: EDITOR_ID } });
+        expect(await screen.findByTestId('project-viewer-banner')).toHaveTextContent('You can read everything in this project. Ask an owner if you need to edit.');
+        expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
     });
 });
 
@@ -392,17 +422,15 @@ describe('ProjectWorkspacePage — what changed', () => {
         ? { groups: [unreadDoc], since: 'unread', prevVisitAt: null, visitStartedAt: now }
         : { groups: [], since: 'visit', prevVisitAt: null, visitStartedAt: now });
 
-    it('posts the visit on open and marks the sections with changes the reader has not seen', async () => {
+    it('posts the visit on open and counts the team chats with something unread', async () => {
         const api = serve(makeProject(), {
             'POST /api/projects/p1/visit': { prevVisitAt: null, visitStartedAt: now },
             'GET /api/projects/p1/changes': changesRoute,
             'GET /api/projects/p1/chats': { chats: [{ id: 'c1', title: 'Standup', unread: 2 }] },
         });
         renderPage();
-        expect(await screen.findByRole('option', { name: 'Documents (New changes)' })).toBeInTheDocument();
-        expect(await screen.findByRole('option', { name: 'Chats (New changes)' })).toBeInTheDocument();
-        expect(screen.queryByRole('option', { name: /^Notebooks .*New changes/ })).toBeNull();
-        expect(api.callsTo('POST', '/api/projects/p1/visit')).toHaveLength(1);
+        expect(await screen.findByRole('tab', { name: 'Chats 1' })).toBeInTheDocument();
+        await waitFor(() => expect(api.callsTo('POST', '/api/projects/p1/visit')).toHaveLength(1));
     });
 
     it('marks a document seen once it has been open a moment', async () => {
@@ -415,23 +443,19 @@ describe('ProjectWorkspacePage — what changed', () => {
         await screen.findByTestId('section-documents');
         expect(api.callsTo('POST', '/api/projects/p1/items/document/d1/seen')).toHaveLength(0);
         await waitFor(() => expect(api.callsTo('POST', '/api/projects/p1/items/document/d1/seen')).toHaveLength(1), { timeout: 5000 });
-        // The section in view shows no dot of its own.
-        expect(screen.queryByRole('option', { name: /^Documents .*New changes/ })).toBeNull();
     });
 });
 
 describe('ProjectWorkspacePage — archived', () => {
     const archived = () => makeProject({ archivedAt: '2026-10-01T10:00:00Z', archivedBy: OWNER_ID });
 
-    it('opens project search from the compact bar and keeps archived search results read-only', async () => {
+    it('keeps archived search results read-only', async () => {
         serve(archived(), {
             'GET /api/projects/p1/search': { items: [{ type: 'task', id: 't1', title: 'Launch checklist' }], nextCursor: null },
             'GET /api/projects/p1/pins': { items: [] },
         });
-        const onSearchOpenChange = vi.fn();
-        const { props, view, user } = renderPage({ onSearchOpenChange });
-        await user.click(await screen.findByRole('button', { name: 'Search this project' }));
-        expect(onSearchOpenChange).toHaveBeenCalledWith(true);
+        const { props, view } = renderPage({ onSearchOpenChange: vi.fn() });
+        await screen.findByTestId('project-overview-tab');
         view.rerender(withQueryClient(<PageInHub {...props} searchOpen />));
         const dialog = await screen.findByRole('dialog');
         expect(await within(dialog).findByRole('button', { name: /Launch checklist/ })).toBeEnabled();

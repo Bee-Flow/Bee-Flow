@@ -15,7 +15,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AgentHub from './AgentHub';
 import { withQueryClient } from './test/queryWrapper';
 import { authFetch } from './utils/helpers';
-import { registerNavigationGuard } from './utils/unsavedNavigation';
 
 vi.mock('./utils/helpers', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./utils/helpers')>();
@@ -256,44 +255,15 @@ describe('AgentHub — the sidebar inside a project', () => {
         );
     }
 
-    it('is the rail; leaving brings the sidebar back, expanded as before', async () => {
+    it('keeps the global sidebar, expanded, next to an open project: there is no second sidebar', async () => {
         render(withQueryClient(<Host />));
         const row = await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        // Before: the ordinary sidebar, expanded.
         expect(screen.getByTestId('sidebar')).toHaveClass('w-72');
 
         await userEvent.click(within(row).getByText('Onboarding'));
-        expect(await screen.findByTestId('project-rail', {}, ARRIVES)).toBeInTheDocument();
-        expect(screen.queryByTestId('main-navigation')).toBeNull();
-
-        await userEvent.click(screen.getByTestId('project-rail-back'));
-        expect(await screen.findByTestId('main-navigation', {}, ARRIVES)).toBeInTheDocument();
+        expect(await screen.findByTestId('workspace-stub', {}, ARRIVES)).toBeInTheDocument();
         expect(screen.queryByTestId('project-rail')).toBeNull();
+        expect(screen.getByTestId('main-navigation')).toBeInTheDocument();
         expect(screen.getByTestId('sidebar')).toHaveClass('w-72');
-        expect(screen.getByTestId('sidebar')).not.toHaveClass('w-16');
-    });
-
-    it('a cancelled unsaved-changes prompt keeps the project open; a confirmed one leaves', async () => {
-        render(withQueryClient(<Host />));
-        const row = await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        await userEvent.click(within(row).getByText('Onboarding'));
-        expect(await screen.findByTestId('project-rail', {}, ARRIVES)).toBeInTheDocument();
-
-        const guard = vi.fn(() => false);
-        const unregister = registerNavigationGuard(guard);
-        try {
-            await userEvent.click(screen.getByTestId('project-rail-back'));
-            expect(guard).toHaveBeenCalled();
-            expect(screen.getByTestId('project-rail')).toBeInTheDocument();
-            expect(screen.getByTestId('workspace-stub')).toBeInTheDocument();
-            expect(screen.queryByTestId('main-navigation')).toBeNull();
-
-            guard.mockReturnValue(true);
-            await userEvent.click(screen.getByTestId('project-rail-back'));
-            expect(await screen.findByTestId('main-navigation', {}, ARRIVES)).toBeInTheDocument();
-            expect(screen.queryByTestId('project-rail')).toBeNull();
-        } finally {
-            unregister();
-        }
     });
 });
