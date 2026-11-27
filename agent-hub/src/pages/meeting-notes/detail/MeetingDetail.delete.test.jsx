@@ -133,12 +133,21 @@ describe('MeetingDetail — delete', () => {
         expect(deleteTranscription).toHaveBeenCalledTimes(1);
     });
 
-    it('the outputs bar renders the same list, and says when it could not be read', async () => {
-        usageState.usage = [];
+    it('the outputs bar renders the same list, and says when part of it could not be read', async () => {
+        usageState.usage = [{ kind: 'kb', id: 'kb-1', title: 'Sales', role: 'contains', ownerId: 'me' }];
         usageState.unchecked = ['notebook'];
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
         expect(await screen.findByTestId('meeting-outputs-unchecked')).toBeTruthy();
-        expect(screen.getByTestId('meeting-outputs-empty').textContent).not.toMatch(/Nothing picks this meeting up/i);
+        expect(screen.getAllByTestId('meeting-output-chip')).toHaveLength(1);
+    });
+
+    it('a meeting nothing uses shows no outputs line at all', async () => {
+        usageState.usage = [];
+        usageState.unchecked = ['notebook'];
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        expect(await screen.findByText(/Used by/i)).toBeTruthy();
+        expect(screen.queryByTestId('meeting-outputs')).toBeNull();
+        expect(screen.queryByTestId('meeting-outputs-unchecked')).toBeNull();
     });
 
     it('the Used-by badge shows no number when part of the answer is missing', async () => {

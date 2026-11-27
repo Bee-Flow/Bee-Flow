@@ -15,12 +15,14 @@
  * delete dialog says nothing depends on it is worse than either being
  * absent.
  *
- * ── EMPTY AND UNKNOWN ARE DIFFERENT SENTENCES ───────────────────────
- * `rows === null` is "still checking". A failed read, or a `unchecked` list
- * from the server, is "I could not check X" — said out loud, above the list,
- * never rendered as "nothing happens with this meeting". The bar is the
- * screen that would otherwise quietly claim a meeting is unused right before
- * somebody deletes it.
+ * ── ONLY WHEN SOMETHING USES THE MEETING ────────────────────────────
+ * The bar appears only when at least one thing really uses the meeting. On
+ * every other meeting a member read system words they never asked for ("Not
+ * checked: notebooks", "Nothing picks this meeting up yet") in a warning
+ * colour. The caution itself stays where it matters: the delete confirmation
+ * and the Used by tab still say "could not check X" before anything goes.
+ * With rows on screen, what could not be checked is still said, so a partial
+ * list never reads as a complete one.
  *
  * ── WHY A AUTOMATION WITH NO FILTER READS AS "EVERY MEETING" ───────────
  * `triggerBus/filters.js` has no meeting-notes matcher yet, so the only
@@ -29,7 +31,7 @@
  * this bar says so. That is not a placeholder — it is what those automations
  * do.
  */
-import { AlertTriangle, ArrowUpRight, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { kindColorVar, kindIcon } from '@/components/shared/kindColors';
 import { isForeignRow, kindLabelFor, usageHref, usageKind } from '@/components/shared/UsedByTab';
@@ -91,21 +93,15 @@ export default function MeetingOutputsBar({
     const pending = rows === null || rows === undefined;
     const kinds = Array.isArray(unchecked) ? unchecked.filter(k => typeof k === 'string') : [];
 
-    if (pending) {
-        return (
-            <p className={`flex items-center gap-1.5 text-[11px] text-[var(--text-tertiary)] ${className}`} data-testid="meeting-outputs-loading">
-                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-                {t('meetings.outputs_checking', 'Checking what happens to this meeting…')}
-            </p>
-        );
-    }
+    // Nothing (yet) uses this meeting: no bar. The delete dialog and the Used by tab keep the caution.
+    if (pending || list.length === 0) return null;
 
     const kindNames = kinds.map(k => kindLabelFor(t, k, 2)).join(', ');
     // One quiet line. What could not be checked comes FIRST, so an incomplete
     // list is never read as a complete one; the full sentence is its tooltip.
     return (
         <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-[var(--text-tertiary)] ${className}`} data-testid="meeting-outputs">
-            {list.length > 0 && <span>{t('meetings.outputs_title', 'What happens to this meeting')}</span>}
+            <span>{t('meetings.outputs_title', 'What happens to this meeting')}</span>
             {error && (
                 <span role="status" className="inline-flex items-center gap-1 text-[var(--warning-ink)]"
                     title={t('meetings.outputs_error', 'Could not check what happens to this meeting — this list may be incomplete.')}>
@@ -120,28 +116,17 @@ export default function MeetingOutputsBar({
                     {t('meetings.outputs_unchecked_short', 'Not checked: {kinds}', { kinds: kindNames })}
                 </span>
             )}
-            {list.length === 0 ? (
-                // "Nothing picks this up" only when nothing went unanswered;
-                // otherwise the honest claim is the weaker one.
-                <span data-testid="meeting-outputs-empty">
-                    {(error || kinds.length > 0) && <span aria-hidden="true">· </span>}
-                    {error || kinds.length > 0
-                        ? t('meetings.outputs_none_known', 'Nothing found so far')
-                        : t('meetings.outputs_none', 'Nothing picks this meeting up yet.')}
-                </span>
-            ) : (
-                <div className="contents" role="list" aria-label={t('meetings.outputs_title', 'What happens to this meeting')}>
-                    {list.map((row, i) => (
-                        <OutputChip
-                            key={`${usageKind(row)}:${row.id ?? i}:${row.siteLabel ?? ''}`}
-                            row={row}
-                            currentUserId={currentUserId}
-                            onNavigate={onNavigate}
-                            t={t}
-                        />
-                    ))}
-                </div>
-            )}
+            <div className="contents" role="list" aria-label={t('meetings.outputs_title', 'What happens to this meeting')}>
+                {list.map((row, i) => (
+                    <OutputChip
+                        key={`${usageKind(row)}:${row.id ?? i}:${row.siteLabel ?? ''}`}
+                        row={row}
+                        currentUserId={currentUserId}
+                        onNavigate={onNavigate}
+                        t={t}
+                    />
+                ))}
+            </div>
         </div>
     );
 }
