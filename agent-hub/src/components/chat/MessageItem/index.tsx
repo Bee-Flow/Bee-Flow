@@ -6,7 +6,7 @@ import MessageActionsRow from './MessageActionsRow';
 import type { RetryModelTiers } from './MessageActionsRow';
 import MessageAttachments from './MessageAttachments';
 import {
-    AssistantAvatar, copyWithoutBackground, FeedbackForm, GuardrailWarning, UserMessageMeta, UserPrivacyRow,
+    AssistantAvatar, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
 } from './MessageChrome';
 import MessageContentBody from './MessageContentBody';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
@@ -168,11 +168,6 @@ const MessageItem = (props: MessageItemProps) => {
     const actions = useMessageActions(msg, props.onCopy, t);
     const feedback = useMessageFeedback(feedbackContextOf(props));
     const edit = useMessageEdit(idx, onEditMessage);
-    // "Report this" (error card, thumbs-down form): one dialog per message.
-    const report = useReportFromMessage({
-        msg, allMessages, conversationId: props.conversationId, agentId: props.agentId,
-        selectedAgent: props.selectedAgent, incognito: props.incognito,
-    });
 
     // ToolOutput is called as a function, so its useState is this
     // component's — it must run before any early return.
@@ -209,10 +204,8 @@ const MessageItem = (props: MessageItemProps) => {
                         onCitationClick={props.onCitationClick || setOpenCitation}
                         actions={actions}
                         feedback={feedback}
-                        onReport={report.openReport}
                     />
                 )}
-                {report.reportDialog}
 
                 {isUser && <UserTail msg={msg} allMessages={allMessages} idx={idx} edit={edit} canEdit={!!onEditMessage} />}
 
@@ -228,23 +221,6 @@ const MessageItem = (props: MessageItemProps) => {
         </div>
     );
 };
-
-/** Above the bubble: the responding agent's name (multi-agent) and a guardrail warning. */
-function MessageHeader({ msg, isAssistant }: { msg: ChatMessage; isAssistant: boolean }) {
-    const { t } = useTranslation();
-    return (
-        <>
-            {/* Sender Info (multi-agent) — just the name; the face is in the tile. */}
-            {isAssistant && msg.respondingAgentName && (
-                <div className="flex items-center gap-1.5 ml-1 mb-1 text-xs text-[var(--text-secondary)] opacity-80">
-                    <span className="font-medium">{msg.respondingAgentName}</span>
-                </div>
-            )}
-
-            {msg.isGuardrailViolation && <GuardrailWarning msg={msg} t={t} />}
-        </>
-    );
-}
 
 /** Under a user message: the privacy line and its actions, or the inline editor. */
 function UserTail({ msg, allMessages, idx, edit, canEdit }: {
@@ -309,12 +285,13 @@ interface BubbleProps {
     onCitationClick: (source: unknown) => void;
     actions: ReturnType<typeof useMessageActions>;
     feedback: ReturnType<typeof useMessageFeedback>;
-    onReport: () => void;
 }
 
 /** The bubble (user), card (tool) or column (assistant) holding the message itself. */
-function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback, onReport }: BubbleProps) {
+function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback }: BubbleProps) {
     const { t } = useTranslation();
+    // "Report this" (error card, thumbs-down form): one dialog per message.
+    const { openReport: onReport, reportDialog } = useReportFromMessage(p);
     const { msg, idx, allMessages = [], sessionSkills = [], showSources = true, showAnswerChips = false } = p;
     const { contentRef, ...rowActions } = actions;
     const isAssistant = !isUser && !isTool;
@@ -351,6 +328,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
             )}
 
             <BubbleTail p={p} isUser={isUser} setLightboxImage={setLightboxImage} rowActions={rowActions} feedback={feedback} onReport={onReport} />
+            {reportDialog}
         </div>
     );
 }

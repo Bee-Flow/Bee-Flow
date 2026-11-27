@@ -50,10 +50,10 @@ const { validate } = require('../core/http/validate');
 const { z, typeError } = require('../utils/zod');
 const { worded, choice } = require('../core/http/schemaParts');
 const { withPersonColumn } = require('../core/privacy/personColumn');
-const { HttpError } = require('../core/http/errors');
-const { perUserRateLimit } = require('../utils/perUserRateLimit');
 const sealedText = require('../core/feedback/sealedText.mts');
 const problemReports = require('../core/feedback/problemReports.mts');
+const { sealFeedback, openFeedbackRows } = require('../core/feedback/feedbackSealing.mts');
+const { mountProblemReports } = require('./feedbackReports');
 
 const router = express.Router();
 
@@ -147,39 +147,6 @@ const orgChoice = { orgId: idText('orgId is the id of an organisation.').optiona
 const OrgRangeQuery = RangeQuery.extend(orgChoice).strict();
 const OrgListQuery = ListQuery.extend(orgChoice).strict();
 
-// ── Report a problem ────────────────────────────────────────────────────────
-const REPORT_COMMENT_TEXT = 'Say what you were trying to do (comment), in at most 4000 characters.';
-const REPORT_MESSAGES_TEXT = 'conversation is the list of messages, each with a role and its text.';
-const REFERENCE_TEXT = 'correlationIds are reference numbers: letters, digits and dashes.';
-/** A reference number as the server hands it out: letters, digits and dashes (string checks, no pattern). */
-const isReference = (/** @type {string} */ v) => v.length > 0 && v.length <= 80
-    && [...v].every((c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '-');
-const ReportBody = z.object({
-    comment: worded(REPORT_COMMENT_TEXT).trim().min(1, REPORT_COMMENT_TEXT).max(4000, REPORT_COMMENT_TEXT),
-    conversationId: idText('conversationId is the id of the conversation.').nullish(),
-    conversation: z.array(z.object({
-        role: worded(REPORT_MESSAGES_TEXT).max(20, REPORT_MESSAGES_TEXT),
-        content: worded(REPORT_MESSAGES_TEXT).max(100_000, REPORT_MESSAGES_TEXT),
-        timestamp: z.union([z.string().max(40), z.number()]).nullish(),
-    }).strict(), { error: typeError({ invalid: REPORT_MESSAGES_TEXT }) }).max(200, REPORT_MESSAGES_TEXT).nullish(),
-    correlationIds: z.array(worded(REFERENCE_TEXT).refine(isReference, REFERENCE_TEXT), { error: typeError({ invalid: REFERENCE_TEXT }) }).max(10, REFERENCE_TEXT).nullish(),
-    screen: worded('screen is the address of the page.').max(200, 'screen is the address of the page.').nullish(),
-    agentId: idText('agentId is the id of the agent.').nullish(),
-    agentName: worded('agentName is text.').max(200, 'agentName is text.').nullish(),
-    model: worded('model is the id of a model.').max(200, 'model is the id of a model.').nullish(),
-    timings: z.array(z.object({
-        stage: worded('A timing names its step (stage).').max(40, 'A timing names its step (stage).'),
-        ms: z.number({ error: typeError({ invalid: 'A timing is a number of milliseconds (ms).' }) }).min(0).max(86_400_000),
-    }).strict()).max(20, 'At most 20 timings.').nullish(),
-}, { error: typeError({ required: REPORT_COMMENT_TEXT, invalid: REPORT_COMMENT_TEXT }) }).strict();
-const STATUS_TEXT = 'status is "new", "looking" or "solved".';
-const reportStatus = () => choice(['new', 'looking', 'solved'], STATUS_TEXT);
-const ReportListQuery = z.object({ status: reportStatus().optional(), ...orgChoice }).strict();
-const ReportParams = z.object({ id: requiredIdText('id is the id of a report.') }).strict();
-const ReportOrgQuery = z.object(orgChoice).strict();
-const ReportStatusBody = z.object({ status: reportStatus() }, { error: typeError({ required: STATUS_TEXT, invalid: STATUS_TEXT }) }).strict();
-// Reports per member per hour: enough for a bad day, not for a script.
-const reportLimiter = perUserRateLimit({ windowMs: 60 * 60 * 1000, max: 20, name: 'problem-report' });
 
 /**
  * Request after validate({ query: ListQuery }): `limit` is already a clamped number.
@@ -235,48 +202,6 @@ async function lookupConversationContext(conversationId) {
     } catch (_) { return {}; }
 }
 
-/** The AAD of a sealed field of a rating row. @param {string} id @param {'comment' | 'snapshot'} field */
-const feedbackAad = (id, field) => `bffeedback:v1:${id}:${field}`;
-
-/** Refused because nothing may be stored in the clear where the organisation encrypts. */
-const notSaved = () => new HttpError(503, 'NOT_SAVED', 'This could not be saved right now because the encryption key could not be loaded. Nothing was sent. Try again in a moment.');
-
-/**
- * @param {string} id
- * @param {import('../core/feedback/sealedText.mts').SealOwner} owner
- * @param {string | null} comment
- * @param {string | null} snapshot  the conversation as JSON text
- */
-async function sealFeedback(id, owner, comment, snapshot) {
-    try {
-        return {
-            comment: await sealedText.sealText(comment, owner, feedbackAad(id, 'comment')),
-            snapshot: await sealedText.sealText(snapshot, owner, feedbackAad(id, 'snapshot')),
-        };
-    } catch (err) {
-        if (err instanceof sealedText.SealUnavailableError) throw notSaved();
-        throw err;
-    }
-}
-
-/**
- * Rating rows with their comment and conversation opened (null where they cannot be).
- * @param {Record<string, any>[]} rows
- */
-async function openFeedbackRows(rows) {
-    const out = [];
-    const keys = sealedText.requestSealDeps();
-    for (const r of rows) {
-        const owner = { userId: r.user_id || null, orgId: r.organization_id || null };
-        out.push({
-            ...r,
-            comment: await sealedText.openText(r.comment, owner, feedbackAad(r.id, 'comment'), keys),
-            conversation_snapshot: await sealedText.openText(r.conversation_snapshot, owner, feedbackAad(r.id, 'snapshot'), keys),
-        });
-    }
-    return out;
-}
-
 // POST / — submit feedback
 // requireAuth: the handler already assumes a session (it resolves userId and
 // the owning org from it), and without a gate anyone could write rows —
@@ -309,7 +234,7 @@ router.post('/', requireAuth, validate({ body: FeedbackBody }), async (req, res)
     // The comment and the conversation are stored under the organisation's encryption for message content.
     const rowId = feedbackStore.feedbackRowId({ conversationId, messageId, userId });
     const owner = { userId, orgId: organizationId };
-    const sealed = await sealFeedback(rowId, owner, comment || null, conversationSnapshot ? JSON.stringify(conversationSnapshot) : null);
+    const sealed = await sealFeedback(sealedText, rowId, owner, comment || null, conversationSnapshot ? JSON.stringify(conversationSnapshot) : null);
 
     const result = await feedbackStore.saveFeedback({
         conversationId,
@@ -343,7 +268,7 @@ router.get('/', requireSuperAdmin, requireAdvancedMonitoring, validate({ query: 
         { startDate, endDate, rating, agentId, source },
         limit ?? DEFAULT_FEEDBACK_LIMIT
     );
-    res.json(await openFeedbackRows(Array.isArray(data) ? data : []));
+    res.json(await openFeedbackRows(sealedText, Array.isArray(data) ? data : []));
 });
 
 // GET /summary — aggregated stats across ALL tenants (platform operator only).
@@ -426,7 +351,7 @@ router.get('/org', requireOwnOrgAdmin, requireAdvancedMonitoring, validate({ que
         { startDate, endDate, rating, agentId, source, organizationId: req.scopedOrgId },
         limit ?? DEFAULT_FEEDBACK_LIMIT
     );
-    const enriched = await enrichSnapshotsWithUsage(await openFeedbackRows(Array.isArray(data) ? data : []));
+    const enriched = await enrichSnapshotsWithUsage(await openFeedbackRows(sealedText, Array.isArray(data) ? data : []));
     // People are pseudonymous (the Adoption labels) unless the admin reveals them, audited first.
     const people = await withPersonColumn(enriched, {
         orgId: String(req.scopedOrgId), actorId: String(req.session?.user?.id),
@@ -444,56 +369,7 @@ router.get('/org/summary', requireOwnOrgAdmin, requireAdvancedMonitoring, valida
     res.json({ ...data, scope: await scopeOf(req.scopedOrgId || null) });
 });
 
-// ── Report a problem ────────────────────────────────────────────────────────
-
-/**
- * The organisation a member's report goes to: their own.
- * @param {import('express').Request} req
- */
-async function reporterOrgId(req) {
-    const orgIds = await resolveUserOrgIds(req);
-    const orgId = orgIds && orgIds.size > 0 ? Array.from(orgIds)[0] : null;
-    if (!orgId) throw new HttpError(400, 'NO_ORGANISATION', 'Your account is not part of an organisation, so there is no administrator to send this to.');
-    return String(orgId);
-}
-
-/** The organisation an administrator's report routes read. @param {import('express').Request & { scopedOrgId?: string }} req */
-function reportsOrgId(req) {
-    if (!req.scopedOrgId) throw new HttpError(400, 'CHOOSE_ORGANISATION', 'Choose an organisation to see its reports.');
-    return String(req.scopedOrgId);
-}
-
-// POST /report — a member reports a problem to their own administrators (every plan).
-router.post('/report', requireAuth, reportLimiter, validate({ body: ReportBody }), async (req, res) => {
-    const userId = String(req.session?.user?.id || '');
-    const orgId = await reporterOrgId(req);
-    try {
-        const { id } = await problemReports.submitReport({ orgId, userId, input: req.body }, problemReports.serverReportDeps());
-        res.status(201).json({ ok: true, id });
-    } catch (err) {
-        if (err instanceof sealedText.SealUnavailableError) throw notSaved();
-        throw err;
-    }
-});
-
-// GET /reports — the organisation's reports, newest first, and how long the Privacy Shield takes (every plan).
-router.get('/reports', requireOwnOrgAdmin, validate({ query: ReportListQuery }), async (req, res) => {
-    const status = /** @type {'new' | 'looking' | 'solved' | undefined} */ (req.query.status);
-    res.json(await problemReports.listReports(reportsOrgId(req), status, problemReports.serverReportDeps()));
-});
-
-// GET /reports/:id/conversation — the conversation the member attached, while it is kept.
-router.get('/reports/:id/conversation', requireOwnOrgAdmin, validate({ params: ReportParams, query: ReportOrgQuery }), async (req, res) => {
-    const messages = await problemReports.reportConversation(reportsOrgId(req), String(req.params.id), problemReports.serverReportDeps());
-    if (!messages) throw new HttpError(404, 'NOT_FOUND', 'This report has no attached conversation (any more).');
-    res.json({ messages });
-});
-
-// PATCH /reports/:id — new, looking or solved; the member is told when it is solved.
-router.patch('/reports/:id', requireOwnOrgAdmin, validate({ params: ReportParams, query: ReportOrgQuery, body: ReportStatusBody }), async (req, res) => {
-    const row = await problemReports.setReportStatus(reportsOrgId(req), String(req.params.id), req.body.status, problemReports.serverReportDeps());
-    if (!row) throw new HttpError(404, 'NOT_FOUND', 'There is no such report in this organisation.');
-    res.json({ ok: true, status: row.status });
-});
+// ── Report a problem (/report, /reports): routes/feedbackReports.js ──────────
+mountProblemReports(router, { requireAuth, requireOwnOrgAdmin, resolveUserOrgIds, sealedText, problemReports });
 
 module.exports = router;

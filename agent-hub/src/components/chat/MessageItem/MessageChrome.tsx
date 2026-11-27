@@ -8,6 +8,7 @@ import PrivacyLine from './PrivacyLine';
 import { findTurnTokenMap, messageTextOf, normaliseScanWarnings } from './privacyLine';
 import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import { TokenisedBadge } from './jsChildren';
+import useTranslation from '@/hooks/useTranslation';
 
 type Translate = (key: string, fallback?: string | Record<string, unknown>, params?: Record<string, unknown>) => string;
 
@@ -209,5 +210,22 @@ export function UserMessageMeta({ msg, canEdit, onEdit, t }: { msg: ChatMessage;
                 <span className="opacity-70">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             )}
         </div>
+    );
+}
+
+/** Above the bubble: the responding agent's name (multi-agent) and a guardrail warning. */
+export function MessageHeader({ msg, isAssistant }: { msg: ChatMessage; isAssistant: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            {/* Sender Info (multi-agent) — just the name; the face is in the tile. */}
+            {isAssistant && msg.respondingAgentName && (
+                <div className="flex items-center gap-1.5 ml-1 mb-1 text-xs text-[var(--text-secondary)] opacity-80">
+                    <span className="font-medium">{msg.respondingAgentName}</span>
+                </div>
+            )}
+
+            {msg.isGuardrailViolation && <GuardrailWarning msg={msg} t={t} />}
+        </>
     );
 }

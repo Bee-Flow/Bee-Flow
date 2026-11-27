@@ -103,7 +103,7 @@ function startPrivacyScanPhase(send, text, timing) {
  * The privacy check of a tool round's results, with the line "Checking the
  * results for personal data…" — but only once it has taken longer than
  * `afterMs`, so a quick check does not flicker a line on and off between two
- * tool steps. A slow one (a busy guard, a long result) is no longer dead air.
+ * tool steps. A slow one (a busy guard, a long result) shows a line instead of dead air.
  * The duration is written down for the organisation either way.
  *
  * @template T
