@@ -24,7 +24,7 @@ const { validate } = require('../../core/http/validate');
 const { HttpError } = require('../../core/http/errors');
 const { makeAgentAccess, agentAccessOf } = require('../../auth/agentAccess.mts');
 const { categoryListOrgId, withOrganizationNames } = require('./agentOrgScope.mts');
-const { AGENT_BUILD_PERMISSIONS, buildsAgentsIn } = require('./agentBuildRights.mts');
+const { AGENT_BUILD_PERMISSIONS, buildsAgentsIn } = require('../../usecases/agents/agentBuildRights.mts');
 const orgNameLookups = () => ({ getOrganization: (/** @type {string} */ id) => userStore.getOrganization(id), listOrganizations: () => userStore.getAllOrganizations() });
 
 const router = express.Router();
@@ -296,7 +296,7 @@ router.delete('/:id', requireAgentGrade('edit'), async (req, res) => {
     }
 });
 
-// Create new agent: create_agents or manage_agents (./agentBuildRights.mts).
+// Create new agent: create_agents or manage_agents (usecases/agents/agentBuildRights.mts).
 //
 // NO zod schema on this body yet. PUT /:id has one (AgentUpdateBody above):
 // it keeps `config` and `persona` open one level down — rejectUnsafeConfigKeys

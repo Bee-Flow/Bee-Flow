@@ -98,7 +98,7 @@ export type AgentEditDeps = {
     resolvePermissionsByOrg: (userId: string, session?: unknown) => Promise<OrgPermissions>;
     resolveUserOrgIds: (req: AgentRequest) => Promise<Set<string> | null>;
     getUser: (userId: string) => Promise<AgentUser | null | undefined>;
-    roles: () => { SystemRoles: { SUPER_ADMIN: string }; OrgRoles: { AGENT_EDITOR: string; AGENT_ADMIN?: string; ORG_ADMIN?: string } };
+    roles: () => { SystemRoles: { SUPER_ADMIN: string }; OrgRoles: { AGENT_EDITOR: string } };
     /** utils/bestEffort fallback: a failed read is logged and grants nothing. Absent, the read fails silently. */
     fallback?: <T>(where: string, err: unknown, value: T) => T;
 };
@@ -161,19 +161,10 @@ function sharedGroupsOf(agent: AgentRow): string[] {
     return [];
 }
 
-/** The home roles that change a colleague's draft; `admin` is the pre-rename organisation admin. */
-const DRAFT_ADMIN_ROLES: ReadonlySet<string> = new Set(['org_admin', 'admin', 'agent_admin']);
-
-/**
- * An organisation admin or an agent admin for `orgId`: by home role, or by the
- * role marker (`org_admin`, `agent_admin`) held in that organisation, which is
- * how a group's role reaches a member. The agent editor role is neither.
- */
-function isAgentAdmin(c: EditContext, orgId: string, OrgRoles: { AGENT_ADMIN?: string; ORG_ADMIN?: string }): boolean {
-    const orgRole = c.user?.orgRole;
-    if (typeof orgRole === 'string' && DRAFT_ADMIN_ROLES.has(orgRole)) return true;
-    const markers = [OrgRoles.ORG_ADMIN ?? 'org_admin', OrgRoles.AGENT_ADMIN ?? 'agent_admin'];
-    return markers.some((m) => c.permissions.holds(m, orgId));
+/** Organisation or agent admin for `orgId`: by home role (`admin` = pre-rename org admin), or by the role marker a group gives there. */
+function isAgentAdmin(c: EditContext, orgId: string): boolean {
+    return ['org_admin', 'admin', 'agent_admin'].includes(String(c.user?.orgRole))
+        || ['org_admin', 'agent_admin'].some((marker) => c.permissions.holds(marker, orgId));
 }
 
 /**
@@ -184,9 +175,8 @@ function isAgentAdmin(c: EditContext, orgId: string, OrgRoles: { AGENT_ADMIN?: s
  *   3. an agent without an organisation is its owner's;
  *   4. membership of the agent's organisation, and manage_agents held IN it (a
  *      right held in another organisation of the caller does not count);
- *   5. another person's unpublished draft is changed only by an organisation
- *      admin or an agent admin (`isAgentAdmin`); manage_agents alone reaches the
- *      published agents. create_agents never reaches past rule 1.
+ *   5. another person's unpublished draft only by an organisation or agent admin
+ *      (`isAgentAdmin`); create_agents never reaches past rule 1.
  */
 export function makeAgentEditRules(deps: AgentEditDeps) {
     const swallow = deps.fallback ?? ((_where: string, _err: unknown, value) => value);
@@ -227,15 +217,14 @@ export function makeAgentEditRules(deps: AgentEditDeps) {
 
     async function canModifyAgent(agent: AgentRow, userId: string, req: AgentRequest, ctx: EditContext | null = null): Promise<boolean> {
         if (agent.owner_id === userId) return true;
-        const { SystemRoles, OrgRoles } = deps.roles();
-        if (isSuperAdminSession(req, SystemRoles.SUPER_ADMIN)) return true;
+        if (isSuperAdminSession(req, deps.roles().SystemRoles.SUPER_ADMIN)) return true;
         if (!agent.organization_id) return false;
         const c = ctx || await contextOf(userId, req);
         // resolveUserOrgIds answers null for the super admin only (handled above);
         // the null guard keeps a degenerate context from widening access.
         if (c.orgIds === null || !c.orgIds.has(agent.organization_id)) return false;
         if (!c.permissions || !c.permissions.holds('manage_agents', agent.organization_id)) return false;
-        if (!agent.is_published && !isAgentAdmin(c, agent.organization_id, OrgRoles)) return false;
+        if (!agent.is_published && !isAgentAdmin(c, agent.organization_id)) return false;
         return true;
     }
 

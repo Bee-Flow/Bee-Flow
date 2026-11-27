@@ -186,14 +186,13 @@ const RunBody = bodyOf({
 
 const agentStore = require('../../stores/agentStore');
 const { requirePermission, resolveUserOrgIds } = require('../../auth');
-const { AGENT_BUILD_PERMISSIONS } = require('./agentBuildRights.mts');
+const { AGENT_BUILD_PERMISSIONS } = require('../../usecases/agents/agentBuildRights.mts');
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const sandbox = require('../../core/agentRuntime/testSandbox');
 const suggest = require('../../core/agentRuntime/testSuggest');
 const testAsMod = require('../../core/agentRuntime/testAs');
-// The shared gate, preflights and usage rows (./testsGuards.js), and the run
-// itself (./testsRun.js). This file keeps the schemas, the question routes,
-// the suggestion and the route table.
+// The shared gate, preflights and usage rows (./testsGuards.js), and the run itself (./testsRun.js).
+// This file keeps the schemas, the question routes, the suggestion and the route table.
 const {
     versionInfo, resolveOrgOrRefuse, checkPlanOrRefuse, resolveFastTierOrRefuse,
     SUGGEST_MODEL, logSuggestUsage, suggestMaxTokens,

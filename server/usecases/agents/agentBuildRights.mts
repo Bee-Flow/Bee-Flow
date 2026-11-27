@@ -18,7 +18,7 @@
  */
 
 /** The rights that open the agent builder; either one is enough. */
-export const AGENT_BUILD_PERMISSIONS: readonly string[] = Object.freeze(['create_agents', 'manage_agents']);
+export const AGENT_BUILD_PERMISSIONS = Object.freeze(['create_agents', 'manage_agents'] as const);
 
 export type OrgPermissions = { holds: (permission: string, orgId: string | null | undefined) => boolean };
 
@@ -36,7 +36,7 @@ export type ListedAgent = {
     organization_id?: string | null;
     organizationId?: string | null;
     organizationName?: string | null;
-    is_published?: boolean | number | null;
+    is_published?: boolean | null;
     can_edit?: boolean;
     [key: string]: unknown;
 };

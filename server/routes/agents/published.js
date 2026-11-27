@@ -16,7 +16,7 @@ require('../../stores/usageStore');
 require('../../core/entitlements/limits');
 require('../../core/http/sseHelpers');
 const { canModifyAgent, buildCanModifyContext, canReadAgent, requireAgentGrade } = require('./crud');
-const { AGENT_BUILD_PERMISSIONS, projectUnreachable } = require('./agentBuildRights.mts');
+const { AGENT_BUILD_PERMISSIONS, projectUnreachable } = require('../../usecases/agents/agentBuildRights.mts');
 const { agentAccessOf } = require('../../auth/agentAccess.mts');
 // Pure, and deliberately not reached through the store facade — see the
 // same import in ./usage.js.
@@ -242,7 +242,7 @@ router.get('/published', validate({ query: ListQuery }), async (req, res) => {
 // Get ALL agents (the builder's list and the Admin Dashboard). Requires
 // create_agents or manage_agents. A row the caller may neither change nor read
 // (a colleague's unpublished draft, for anyone but an organisation or agent
-// admin) is reduced to its name and owner (./agentBuildRights.mts), and listed
+// admin) is reduced to its name and owner (usecases/agents/agentBuildRights.mts), and listed
 // only with `?restricted=1`.
 // `?orgId` narrows a platform admin's list to one organisation; for anyone
 // else it is checked and the list stays theirs (./agentOrgScope.mts). Every

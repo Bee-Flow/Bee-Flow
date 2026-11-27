@@ -1,8 +1,8 @@
 /**
- * routes/agents/agentBuildRights.mts: either agent right opens the builder, and
+ * usecases/agents/agentBuildRights.mts: either agent right opens the builder, and
  * the builder's list reduces a row the caller cannot reach to name and owner.
  *
- * Run: cd server && node --test routes/agents/agentBuildRights.test.js
+ * Run: cd server && node --test usecases/agents/agentBuildRights.test.js
  */
 
 'use strict';
