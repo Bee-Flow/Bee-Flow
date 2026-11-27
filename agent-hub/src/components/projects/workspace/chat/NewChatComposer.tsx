@@ -35,7 +35,7 @@ export default function NewChatComposer({ project, onClose, onOpenTeamChat }: Ne
         if (taggedTasks.length > 0 && !message.trim()) { setError(t('project_chat.task_tag_needs_message', 'Add a first message to share the tagged tasks.')); return; }
         setError(null);
         try {
-            const { chat, ai } = await create.mutateAsync({ title, message, aiMode: 'mention', refs: taggedTasks.map(id => ({ kind: 'task' as const, id })) });
+            const { chat, ai } = await create.mutateAsync({ title, message, refs: taggedTasks.map(id => ({ kind: 'task' as const, id })) });
             rememberFirstAnswer(chat.id, ai, message);
             onOpenTeamChat(chat.id);
         } catch (e) { setError(projectErrorText(t, e)); }

@@ -127,3 +127,12 @@ test('there is nothing to undo for a task that was not switched from its steps, 
     again.row.planAutomationId = 'auto-2';
     await assert.rejects(chooseMode({ item: again.item(), mode: 'steps' }, again.deps), /steps again already/);
 });
+
+test('a task that starts on a new mail without an agent keeps its steps: without them nothing would answer the mail', async () => {
+    const w = world({ state: 'failed', record: { cause: 'unclear' } });
+    const onMail = { ...w.item(), triggerKind: 'app_event', agentId: null };
+    await assert.rejects(chooseMode({ item: onMail, mode: 'ai' }, w.deps), (/** @type {any} */ e) => e.status === 409 && /new e-mail/.test(e.message));
+    assert.strictEqual(w.row.setup_state, 'failed', 'nothing changed');
+    const withAgent = await chooseMode({ item: { ...onMail, agentId: 'a1' }, mode: 'ai' }, w.deps);
+    assert.strictEqual(withAgent?.steps, 'ai', 'an agent answers the mail itself');
+});

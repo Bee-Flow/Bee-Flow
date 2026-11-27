@@ -13,7 +13,7 @@ const { forbidden, notFound, conflict } = require('../../core/http/errors');
 const {
     DEFAULT_TITLE, AUTO_TRIGGERS, BACKOFF_DISMISSALS, PAUSE_MS, titleFromMessage, chatEvent, tryOpen, presentMessage,
 } = require('../../usecases/projects/chatsPresent');
-const { postMessage } = require('./chatsPost');
+const { postMessage, askAbout } = require('./chatsPost');
 
 /**
  * @typedef {ReturnType<typeof import('./chatsContext').makeChatsContext>} Ctx
@@ -73,6 +73,26 @@ async function postChatMessage(ctx, req, res) {
         project, chat, box, content, clientMsgId: clientMsgId || null, replyTo: replyTo || null, threadId: threadId || null, refs: refs || [], mentions: mentions || [], askAi: askAi === true, modelTier: modelTier || null,
     });
     res.status(out.created ? 201 : 200).json({ message: out.message, ai: out.ai });
+}
+
+/**
+ * "Ask AI about this": the AI answers a member's message that did not ask it.
+ * @param {Ctx} ctx
+ * @param {MessageReq} req
+ * @param {Res} res
+ */
+async function askAboutMessage(ctx, req, res) {
+    const project = await ctx.loadProject(req);
+    const chat = await ctx.loadChat(project, req.params.chatId);
+    if (chat.archived) throw conflict('chat_archived', 'This chat is archived. Restore it before asking the AI.');
+    const message = await loadMessage(ctx, chat, req.params.messageId);
+    if (message.authorKind !== 'user') throw conflict('not_member_message', 'The AI can only be asked about a message a member wrote.');
+    if (message.deletedAt) throw conflict('message_deleted', 'This message was deleted.');
+    const box = await ctx.chatCrypto().forProject(project);
+    const shown = presentMessage(box, message);
+    if (shown.unreadable || !shown.content.trim()) throw conflict('message_unreadable', 'This message cannot be read, so the AI cannot answer it.');
+    const ai = await askAbout(ctx, req, { project, chat, message, content: shown.content, modelTier: req.body.modelTier || null });
+    res.json({ ai });
 }
 
 /**
@@ -182,4 +202,4 @@ async function markRead(ctx, req, res) {
     res.json({ ok: true });
 }
 
-module.exports = { listMessages, postChatMessage, editMessage, deleteMessage, messageTrace, messageFeedback, markRead };
+module.exports = { listMessages, postChatMessage, askAboutMessage, editMessage, deleteMessage, messageTrace, messageFeedback, markRead };

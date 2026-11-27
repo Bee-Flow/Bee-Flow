@@ -51,7 +51,7 @@ describe('OverviewTab — the shared project composer', () => {
         expect(screen.queryByRole('radiogroup', { name: 'Chat type' })).not.toBeInTheDocument();
         await user.type(screen.getByTestId('composer-input'), 'Draft the agenda{Enter}');
         await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith('chats', 'c-new'));
-        expect(api.callsTo('POST', '/api/projects/p1/chats')[0].body).toMatchObject({ aiMode: 'mention', message: 'Draft the agenda' });
+        expect(api.callsTo('POST', '/api/projects/p1/chats')[0].body).toEqual({ message: 'Draft the agenda' });
         expect(onStartChat).not.toHaveBeenCalled();
         expect(screen.getByTestId('composer-input')).toHaveValue('');
     });

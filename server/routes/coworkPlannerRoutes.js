@@ -71,6 +71,8 @@ function failureOf(err) {
     const e = /** @type {{ status?: unknown, code?: unknown, message?: unknown }} */ (err && typeof err === 'object' ? err : {});
     if (typeof e.status === 'number' && e.status < 500 && typeof e.code === 'string' && typeof e.message === 'string') return { error: e.message, code: e.code };
     if (e.code === 'cowork_planner_timeout' && typeof e.message === 'string') return { error: e.message, code: e.code };
+    const { isAiUnavailable, AI_UNAVAILABLE_TEXT } = require('../core/cowork/aiUnavailable.mts');
+    if (isAiUnavailable(err)) return { error: AI_UNAVAILABLE_TEXT, code: 'ai_unavailable' };
     return { error: 'The plan could not be made. Try again in a moment.', code: 'cowork_planner_failed' };
 }
 

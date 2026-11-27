@@ -83,7 +83,8 @@ async function createChat(ctx, req, res) {
     }
     const agentId = req.body.agentId || null;
     if (agentId) await assertAgentAllowed(ctx, project, agentId, userId);
-    await ctx.assertModeAllowed(project, req.body.aiMode || 'mention');
+    const aiMode = req.body.aiMode || await ctx.defaultAiMode(project, userId);
+    await ctx.assertModeAllowed(project, aiMode);
     const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
     const box = await ctx.chatCrypto().forProject(project);
 
@@ -100,7 +101,7 @@ async function createChat(ctx, req, res) {
         title: box.sealTitle(chatId, title),
         titleFromMessageId: derived ? messageId : null,
         createdBy: userId,
-        aiMode: req.body.aiMode || 'mention',
+        aiMode,
         agentId,
     });
     await ctx.audit(project.id, userId, 'chat.created', chat.id);

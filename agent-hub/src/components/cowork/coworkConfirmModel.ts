@@ -53,6 +53,8 @@ export function scheduleInputs(draft: CoworkDraft) {
 export function needsScheduleAnswer(draft: CoworkDraft): boolean {
     const { payload, spec } = draft;
     if (!isClockPayload(payload)) return false;
+    // Meant to start on a new mail, which could not be offered: the owner chooses the clock themselves.
+    if (spec?.startsOn === 'new_mail') return true;
     if (spec?.oneOff === 'now' && payload.startNow) return false;
     const { knownTime, once, firstDate } = scheduleInputs(draft);
     const dated = once || ['monthly', 'quarterly', 'yearly'].includes(payload.repeatInterval ?? '');
@@ -207,6 +209,8 @@ export interface ConfirmChoices {
     apps?: string[];
     recipients?: Recipients;
     showFirst?: boolean;
+    /** The agent the owner chose under "Change"; '' for none (Bee does it itself). */
+    agentId?: string;
 }
 
 export const schedulePartOf = ({ repeatInterval, nextRunAt, daysOfWeek, timeOfDay, startNow }: CoworkPayload): SchedulePart => ({
@@ -214,6 +218,18 @@ export const schedulePartOf = ({ repeatInterval, nextRunAt, daysOfWeek, timeOfDa
 });
 
 /** The draft with a schedule chosen by hand in it. */
+/**
+ * The payload with the agent the owner chose instead (`agentId` undefined: as composed). Without an agent a task on a
+ * new mail runs as its fixed steps, so it asks for them; an agent brings its own model.
+ */
+function withAgent(payload: CoworkPayload | CoworkTriggerPayload, agentId: string | undefined): CoworkPayload | CoworkTriggerPayload {
+    if (agentId === undefined) return payload;
+    const { agentId: _was, ...rest } = payload;
+    if (isClockPayload(payload)) return agentId ? { ...rest as CoworkPayload, agentId, modelTier: 'auto' } : rest as CoworkPayload;
+    const { setup: _setup, ...trigger } = rest as CoworkTriggerPayload;
+    return agentId ? { ...trigger, agentId, modelTier: 'auto' } : { ...trigger, setup: { steps: true } };
+}
+
 function withSchedule(payload: CoworkPayload, schedule: SchedulePart): CoworkPayload {
     const rest: CoworkPayload = { ...payload };
     delete rest.startNow;
@@ -258,7 +274,7 @@ export function confirmView(draft: CoworkDraft, choices: ConfirmChoices, sentenc
     const sendsToOthers = isClockPayload(payload) && recipients.others.length > 0;
     return {
         title: choices.title ?? payload.title,
-        payload: choices.schedule && isClockPayload(payload) ? withSchedule(payload, choices.schedule) : payload,
+        payload: withAgent(choices.schedule && isClockPayload(payload) ? withSchedule(payload, choices.schedule) : payload, choices.agentId),
         apps: choices.apps ?? own ?? (named.length > 0 ? named : null),
         deliveryRequested,
         recipients,

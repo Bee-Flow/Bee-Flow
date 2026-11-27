@@ -26,6 +26,7 @@ import { ALERT, CARD, LINK_BUTTON, LIST_ROW, META } from './coworkUi';
 import useCoworkList from './useCoworkList';
 import useCoworkNeedCards from './useCoworkNeedCards';
 import useTaskSetup, { type TaskToSetUp } from './useTaskSetup';
+import { taskStatus } from './coworkTaskStatus';
 import { useCoworkHome, type CoworkHome as CoworkHomeData } from '@/api/coworkHome';
 import { useMyDesks } from '@/api/coworkDesks';
 import { useCoworkNeedsYou } from '@/api/coworkNeedsYou';
@@ -91,6 +92,32 @@ function TasksSection({ list, items, cards, home, testingId, onOpen }: TasksSect
             {items.length > 0 && <CoworkTaskRows items={items} cards={cards} home={home} testingId={testingId} onOpen={onOpen} />}
             {items.length === 0 && list.isSuccess && <p className={`m-0 ${META}`}>{t('cowork_home.tasks.empty', 'No tasks yet. Write one sentence above to start.')}</p>}
         </Section>
+    );
+}
+
+/** At most this many rows under the orb; the rest are one "Advanced" away. */
+const STRIP_ROWS = 3;
+
+/**
+ * Under the orb: the tasks that wait for the member (they need them, or failed), so a task is never only behind
+ * "Advanced" or a question to Bee. Nothing waits: nothing shows, and the orb stands alone.
+ */
+function TasksStrip({ items, cards, home, onOpen, guided, embedded }: Pick<TasksSectionProps, 'items' | 'cards' | 'home' | 'onOpen'> & { guided?: boolean; embedded: boolean }) {
+    const { t } = useTranslation();
+    // Only in the orb view of the home itself: Advanced lists every task, and an embedded Bee has a task already.
+    if (!guided || embedded) return null;
+    const waiting = items.filter((item) => {
+        const status = taskStatus(item, cards, { outcome: home?.outcomes?.[item.id] });
+        return status === 'needs' || status === 'failed';
+    });
+    if (waiting.length === 0) return null;
+    const more = waiting.length - STRIP_ROWS;
+    return (
+        <section className="flex flex-col gap-2" aria-labelledby="cowork-strip-heading" data-testid="cowork-tasks-strip">
+            <h2 id="cowork-strip-heading" className="m-0 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.tasks.heading', 'Your tasks')}</h2>
+            <CoworkTaskRows items={waiting.slice(0, STRIP_ROWS)} cards={cards} home={home} testingId={null} onOpen={onOpen} />
+            {more > 0 && <p className={`m-0 ${META}`}>{t('cowork_clarity.strip_more', 'And {count} more under Advanced.', { count: more })}</p>}
+        </section>
     );
 }
 
@@ -213,6 +240,7 @@ export default function CoworkHome({ guided, admin = false, embedded = false, co
         <div ref={homeElement} className="cowork-home flex flex-col gap-9" data-testid="cowork-home">
             <CoworkHomeComposer destinations={destinations} guided={guided} openTask={openFromBee} items={items} onAskTask={onAskTask && askFromBee} stepTypes={list.data?.stepTypes} atLimit={items.length >= maxItems} maxItems={maxItems} seed={seed}
                 onTemplates={() => onOpenPanel({ kind: 'templates' })} onCreated={created} setup={setup} readyTask={readyTask}>
+                <TasksStrip guided={guided} embedded={embedded} items={items} cards={cards} home={home} onOpen={(id) => onOpenTask(id)} />
                 {!guided && <div className="cowork-home-sections flex flex-col gap-9">
                     <FlashLine flash={flash} />
                     <CoworkHomeNotices budgetPercent={home?.budget?.percent} />

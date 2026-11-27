@@ -149,11 +149,13 @@ describe('ProjectMembersPanel — invite', () => {
         await user.keyboard('{Enter}');
         expect(screen.getByTestId('member-invite-role')).toHaveFocus();
         expect(api.callsTo('POST', '/api/projects/p1/share')).toHaveLength(0);
-        await user.selectOptions(screen.getByTestId('member-invite-role'), 'editor');
+        // A colleague is invited to take part (chat, ask the AI, add work); reading only is the choice to make.
+        expect(screen.getByTestId('member-invite-role')).toHaveValue('editor');
+        expect(within(screen.getByTestId('member-invite-role')).getAllByRole('option').map(o => o.textContent)).toEqual(['Can take part', 'Can only read']);
         await user.click(screen.getByTestId('member-invite-submit'));
         await waitFor(() => expect(api.callsTo('POST', '/api/projects/p1/share')).toHaveLength(1));
-        expect(await screen.findByText('Nina Newcomer added as Editor.')).toBeInTheDocument();
-        expect(screen.getByTestId('member-invite-role')).toHaveValue('viewer');
+        expect(await screen.findByText('Nina Newcomer can now take part.')).toBeInTheDocument();
+        expect(screen.getByTestId('member-invite-role')).toHaveValue('editor');
         expect(api.callsTo('POST', '/api/projects/p1/share')[0].body).toEqual({
             sharedWithType: 'user', sharedWithId: NEWCOMER_ID, permission: 'editor',
         });

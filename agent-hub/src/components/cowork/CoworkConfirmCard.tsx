@@ -10,6 +10,7 @@ import {
 } from './coworkConfirmModel';
 import CoworkActivity from './CoworkActivity';
 import CoworkBriefQuestion from './CoworkBriefQuestion';
+import CoworkConfirmAgent from './CoworkConfirmAgent';
 import CoworkScheduleQuestion from './CoworkScheduleQuestion';
 import CoworkTimeField from './CoworkTimeField';
 import { repeatLabel } from './coworkSchedule';
@@ -201,13 +202,15 @@ type DraftProps = CoworkConfirmCardProps & {
     draft: CoworkDraft; view: ConfirmView; steps: boolean; catalogue: RowsProps['catalogue']; t: TranslateFn;
 };
 
-function DraftReview({ advanced, onAdvanced, cowork, view, steps, catalogue, onChoose, rereading, onStart, onCancel, t }: DraftProps) {
+function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps, catalogue, onChoose, rereading, onStart, onCancel, t }: DraftProps) {
     const [changing, setChanging] = useState(false);
     const busy = cowork.submitting || rereading;
-    const fixed = steps && isClockPayload(view.payload);
+    // A task on a new mail without an agent runs as its fixed steps, set up and tested like a clock task.
+    const fixed = steps && (isClockPayload(view.payload) || !view.payload.agentId);
     if (!advanced) return <CoworkActivity message={fixed ? view.title : t('cowork_home.confirm.start_question', 'Start “{title}” on this schedule?', { title: view.title })} work={{ action: 'ask' }} tone="rest" testId="cowork-confirm">
         <div className="grid gap-3 text-center">
             <ReviewSummary view={view} steps={fixed} t={t} />
+            <CoworkConfirmAgent view={view} spec={draft.spec} chosen={choices.agentId} steps={steps} onChoose={onChoose} t={t} />
             <div className="flex justify-center gap-2">
                 <button className={LINK_INLINE} onClick={onCancel}>{t('cowork_home.confirm.cancel', 'Cancel')}</button>
                 <button className={BUTTON_PRIMARY} disabled={busy} onClick={() => onStart(startPayload(view, fixed))}>{startLabel(false, fixed, t)}</button>
@@ -218,6 +221,7 @@ function DraftReview({ advanced, onAdvanced, cowork, view, steps, catalogue, onC
         <section className={`${CARD} ${ENTER} p-4 flex flex-col gap-4`} aria-labelledby="cowork-confirm-heading" data-testid="cowork-confirm" data-tour="cowork-options">
             <h2 id="cowork-confirm-heading" className="m-0 text-[16px] leading-6 font-semibold text-[var(--text-primary)]">{t('cowork_home.confirm.heading', 'Review your task')}</h2>
             <ReviewFields view={view} steps={fixed} asking={changing} setChanging={setChanging} onChoose={onChoose} catalogue={catalogue} t={t} />
+            <CoworkConfirmAgent view={view} spec={draft.spec} chosen={choices.agentId} steps={steps} onChoose={onChoose} t={t} />
             <button type="button" aria-expanded={advanced} className={LINK_INLINE + ' self-start'} onClick={onAdvanced}>{t('cowork_overview.advanced', 'Advanced')}</button>
             <p className={META}>{hintOf(fixed, t)}</p>
             {rereading && <p role="status" className={META}>{t('cowork_home.confirm.rereading', 'Reading your sentence again…')}</p>}
@@ -252,7 +256,7 @@ function DraftQuestions(props: DraftProps) {
             const me = answer === t('cowork_home.confirm.me', 'Me');
             apply({ recipients: { me, others: me ? [] : [answer] } }, !schedule);
         }} />;
-    if (schedule) return <CoworkScheduleQuestion payload={schedule} {...scheduleInputs(draft)}
+    if (schedule) return <CoworkScheduleQuestion payload={schedule} {...scheduleInputs(draft)} mailGap={draft.spec?.mailStartGap} sentence={sentence}
         submitLabel={quick ? startLabel(false, true, t) : nextLabel} onCancel={onCancel} onAnswer={schedule => apply({ schedule }, true)} />;
     return <DraftReview {...props} />;
 }

@@ -57,7 +57,8 @@ function useInvitation(projectId: string) {
     const { t } = useTranslation();
     const invite = useInviteMember(projectId);
     const [chosen, setChosen] = useState<Principal | null>(null);
-    const [permission, setPermission] = useState<InvitePermission>('viewer');
+    // A project is for working together: an invite lets the colleague take part unless "only read" is chosen.
+    const [permission, setPermission] = useState<InvitePermission>('editor');
     const [confirmation, setConfirmation] = useState('');
     const choose = (principal: Principal | null) => {
         setChosen(principal);
@@ -69,11 +70,11 @@ function useInvitation(projectId: string) {
         e.preventDefault();
         if (!chosen || invite.isPending) return;
         invite.mutate({ sharedWithType: chosen.type, sharedWithId: chosen.id, permission }, { onSuccess: () => {
-            setConfirmation(t('project_members.added', '{name} added as {role}.', {
-                name: chosen.name, role: permission === 'viewer' ? t('project_home.role.viewer', 'Viewer') : t('project_home.role.editor', 'Editor'),
-            }));
+            setConfirmation(permission === 'viewer'
+                ? t('project_members.added_reader', '{name} can now read along.', { name: chosen.name })
+                : t('project_members.added_taking_part', '{name} can now take part.', { name: chosen.name }));
             setChosen(null);
-            setPermission('viewer');
+            setPermission('editor');
         } });
     };
 
@@ -139,8 +140,8 @@ export default function MemberInviteForm({ projectId, members, focusRequest = 0 
                     className={SELECT_CLASS}
                     data-testid="member-invite-role"
                 >
-                    <option value="editor">{t('project_home.role.editor', 'Editor')}</option>
-                    <option value="viewer">{t('project_home.role.viewer', 'Viewer')}</option>
+                    <option value="editor">{t('project_members.invite_take_part', 'Can take part')}</option>
+                    <option value="viewer">{t('project_members.invite_only_read', 'Can only read')}</option>
                 </select>
                 <PrimaryButton type="submit" disabled={!chosen} busy={invite.isPending} data-testid="member-invite-submit">
                     <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />

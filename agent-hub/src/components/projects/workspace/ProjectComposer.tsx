@@ -25,7 +25,7 @@ export default function ProjectComposer({ project, role, readOnly = false, onOpe
         if (!ready) return;
         setError(null);
         try {
-            const res = await create.mutateAsync({ aiMode: 'mention', message: text.trim() });
+            const res = await create.mutateAsync({ message: text.trim() });
             if (!res?.chat?.id) throw new Error(t('project_chat.create_failed', 'Could not start the chat.'));
             rememberFirstAnswer(res.chat.id, res.ai, text.trim());
             setText('');

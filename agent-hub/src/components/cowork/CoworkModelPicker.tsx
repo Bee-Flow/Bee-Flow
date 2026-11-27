@@ -27,9 +27,8 @@ export default function CoworkModelPicker({ tiers, value, onChange, t }: Props) 
             <select id={id} value={value} onChange={event => onChange(event.target.value)}
                 className="min-w-0 max-w-full min-h-9 cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-[13px] font-medium text-[var(--text-primary)]">
                 {!options.some(([key]) => key === value) && <option value={value} disabled>{name(value)}</option>}
-                {options.map(([key, config]) => <option key={key} value={key}>
-                    {name(key)}{config.modelId ? ` · ${config.modelId}` : ''}
-                </option>)}
+                {/* The tier by its name (Fast, Thinking…): a raw model id means nothing to a member. */}
+                {options.map(([key]) => <option key={key} value={key}>{name(key)}</option>)}
             </select>
         </div>
     );

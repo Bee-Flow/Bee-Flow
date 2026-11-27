@@ -212,8 +212,18 @@ export interface CoworkSpec {
     prompt?: string;
     repeatInterval?: string;
     agentId?: string;
+    /** Why the composer picked that agent (the brief named it); a server sentence, kept for the record. */
+    agentReason?: string | null;
+    /** The name of the agent the composer picked. */
+    agentName?: string;
+    /** The agents this person may run, offered under "Change" on the confirm card. */
+    agentChoices?: Array<{ id: string; name: string }>;
     daysOfWeek?: string[];
     timeOfDay?: string;
+    /** The brief asks for the work each time a new e-mail arrives. */
+    startsOn?: 'new_mail';
+    /** Set here, not by the server: why that start could not be offered (components/cowork/coworkMailStart.ts). */
+    mailStartGap?: 'no_mail_app' | 'no_runner';
 }
 
 /** The body buildCoworkPayload produces for POST /api/cowork. */
@@ -232,14 +242,18 @@ export interface CoworkPayload {
     setup?: CoworkSetupChoice;
 }
 
-/** The POST /api/cowork body of an agent that starts on a new email: no clock, so no `nextRunAt`. */
+/**
+ * The POST /api/cowork body of a task that starts on a new email: no clock, so no `nextRunAt`. It runs as an agent,
+ * or (no `agentId`) as its own fixed steps once they are approved, which `setup.steps` asks for.
+ */
 export interface CoworkTriggerPayload {
     title: string;
     prompt: string;
     repeatInterval: null;
     modelTier: string;
     timezone: string;
-    agentId: string;
+    agentId?: string;
+    setup?: CoworkSetupChoice;
     triggerKind: 'app_event';
     trigger: MailTrigger;
     enabledApps?: string[];

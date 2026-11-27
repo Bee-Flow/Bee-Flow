@@ -299,6 +299,7 @@ app.use('/api/org-memory', require('./routes/orgMemory'));
 app.use('/api/ai-participation', require('./routes/aiParticipation'));
 // The org switches for co-editing notebooks and pages, and for showing images to AI in automations.
 app.use('/api/org-collab', require('./routes/orgCollab'));
+app.use('/api/groups/picker', require('./routes/groupPicker.mts').makeGroupPickerRouter()); // a sharing picker's groups; requireAuth on the route
 app.use('/api/org-automation-image-ai', require('./routes/orgAutomationImageAi.mts').orgAutomationImageAiRouter);
 app.use('/api/org-integration-cache', require('./routes/orgIntegrationCache'));
 app.use('/api/org-azure-config', require('./routes/orgAzureConfig'));
@@ -406,9 +407,8 @@ app.use('/api/projects', requireModule('projects'), requireAuthedUser, requireCa
 // itself (projects/stages/stageAuth.js).
 app.use('/api/solution-stages', requireAuthedUser, require('./routes/solutionStages').makeSolutionStagesDrainRouter());
 app.use('/api/reminders', require('./routes/reminders'));
-// Cowork — scheduled work from the Chat ⇄ Work switch, with per-run history.
+// Cowork — scheduled work from the Chat ⇄ Work switch, with per-run history (the rows of the old /api/ai-tasks).
 // Ungated: running an item as an agent is beta-gated (agent_routines) per route.
-// The old /api/ai-tasks is gone; its rows moved here (agent-tasks-to-cowork-2026-10).
 app.use('/api/cowork', requireTraining('cowork'), require('./routes/cowork'));
 app.use('/api/automation/builder', requireModule('automation'), requireLicenseFeature('automations'), require('./routes/ai/automationBuilder'));
 app.use('/api/automation', requireModule('automation'), requireLicenseFeature('automations'), requireTraining('automations'), require('./routes/automation'));

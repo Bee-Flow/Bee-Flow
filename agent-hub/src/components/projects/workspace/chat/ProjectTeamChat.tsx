@@ -7,9 +7,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Lock, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
-import { discardPendingMessage, newClientMsgId, useLoadOlderMessages, useProjectChatQuery, useSendTeamChatMessage, useTeamChatAgents, useUpdateProjectChat, type PendingTeamChatMessage, type SendTeamChatMessage, type TeamChat, type TeamChatAiResult, type TeamChatMessage, type TeamChatRef } from '@/api/queries/projectChats';
+import { discardPendingMessage, newClientMsgId, useAskAiAboutMessage, useLoadOlderMessages, useProjectChatQuery, useSendTeamChatMessage, useTeamChatAgents, useUpdateProjectChat, type PendingTeamChatMessage, type SendTeamChatMessage, type TeamChat, type TeamChatAiResult, type TeamChatMessage, type TeamChatRef } from '@/api/queries/projectChats';
 import { useTeamChatMessages } from '@/api/queries/useTeamChatMessages';
-import { useProjectResourcesQuery, type Project, type ProjectRole } from '@/api/queries/projects';
+import { useProjectMembersQuery, useProjectResourcesQuery, type Project, type ProjectMembers, type ProjectRole } from '@/api/queries/projects';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
 import { projectErrorText } from '../projectErrorText';
@@ -64,13 +64,32 @@ function aiResultNotice(ai: TeamChatAiResult, askedAi: boolean, t: TranslateFn):
     return null;
 }
 
+/** A message the AI was not asked about, and how to ask it after all. */
+interface AskLater { messageId: string; modelTier: string | null }
+interface SenderNotice { text: string; threadId: string | null; askLater?: AskLater }
+
+/**
+ * Worth the hint "the AI only answers when you ask it": a question, or anything
+ * said while nobody else is in the project to answer it.
+ */
+function wantsAnswer(content: string, alone: boolean): boolean {
+    return alone || content.includes('?');
+}
+
+/** True when the project is known to hold nobody but the reader (no colleague, no group). */
+function aloneIn(members: ProjectMembers | undefined, me: string | null): boolean {
+    if (!members || !me) return false;
+    return members.ownerId === me && members.members.every(m => m.sharedWithType === 'user' && m.sharedWithId === me);
+}
+
 /** Send, resend and discard, and what the AI said about the message. */
-function useSender(projectId: string, chat: TeamChat, currentUserId: string | null, setAnswering: (on: boolean) => void) {
+function useSender(projectId: string, chat: TeamChat, currentUserId: string | null, setAnswering: (on: boolean) => void, alone: boolean) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const { mutateAsync } = useSendTeamChatMessage(projectId, chat.id, currentUserId);
+    const askAbout = useAskAiAboutMessage(projectId, chat.id);
     // The notice belongs to where the message was written: the chat, or one thread of it.
-    const [notice, setNotice] = useState<{ text: string; threadId: string | null } | null>(null);
+    const [notice, setNotice] = useState<SenderNotice | null>(null);
 
     const applyAi = useCallback((ai: TeamChatAiResult, askedAi: boolean, threadId: string | null) => {
         if (ai.status === 'queued') { setAnswering(true); return; }
@@ -80,8 +99,23 @@ function useSender(projectId: string, chat: TeamChat, currentUserId: string | nu
 
     const run = useCallback((vars: SendTeamChatMessage) => {
         setNotice(null);
-        mutateAsync(vars).then(({ ai }) => applyAi(ai, vars.askAi, vars.threadId ?? null)).catch(() => { /* the message itself shows "not sent" with a retry */ });
-    }, [mutateAsync, applyAi]);
+        mutateAsync(vars).then(({ ai, message }) => {
+            const threadId = vars.threadId ?? null;
+            if (ai.status === 'skipped' && ai.reason === 'not_mentioned' && wantsAnswer(vars.content, alone)) {
+                setNotice({ text: t('project_chat_hints.only_when_asked', 'The AI only answers when you ask it.'), threadId, askLater: { messageId: message.id, modelTier: vars.modelTier ?? null } });
+                return;
+            }
+            applyAi(ai, vars.askAi, threadId);
+        }).catch(() => { /* the message itself shows "not sent" with a retry */ });
+    }, [mutateAsync, applyAi, alone, t]);
+
+    const askNow = useCallback((pending: SenderNotice) => {
+        if (!pending.askLater) return;
+        setNotice(null);
+        askAbout.mutateAsync(pending.askLater)
+            .then(ai => applyAi(ai, true, pending.threadId))
+            .catch(() => setNotice({ ...pending, text: t('project_chat_hints.ask_failed', 'Could not ask the AI. Try again.') }));
+    }, [askAbout, applyAi, t]);
 
     const clearNotice = useCallback(() => setNotice(null), []);
     const retry = useCallback((p: PendingTeamChatMessage) => run({
@@ -91,6 +125,8 @@ function useSender(projectId: string, chat: TeamChat, currentUserId: string | nu
     return {
         notice,
         applyAi,
+        askNow,
+        asking: askAbout.isPending,
         clearNotice,
         submit: (draft: ComposerDraft, replyTo: string | null, threadId: string | null = null) => run({ clientMsgId: newClientMsgId(), ...draft, replyTo, threadId }),
         retry,
@@ -152,14 +188,17 @@ function useNames(projectId: string, chat: TeamChat, currentUser: WorkspaceUser 
     }, [people, currentUser, agents, chat.aiMode, chat.agentId, resources, taskData, t]);
 }
 
-/** What the AI said about a message its author sent, with a way to dismiss it. */
-function AiNotice({ text, onDismiss }: { text: string | null; onDismiss: () => void }) {
+/** What the AI said about a message its author sent, with a way to dismiss it (and to ask it after all). */
+function AiNotice({ text, onDismiss, onAsk, asking = false }: { text: string | null; onDismiss: () => void; onAsk?: () => void; asking?: boolean }) {
     const { t } = useTranslation();
     if (!text) return null;
     return (
         <div className="flex-shrink-0 px-4 pb-2">
-            <Notice icon={Sparkles} tone="warning" role="status"
-                action={<GhostButton onClick={onDismiss}>{t('project_chat.dismiss', 'Dismiss')}</GhostButton>}>
+            <Notice icon={Sparkles} tone={onAsk ? 'info' : 'warning'} role="status"
+                action={<div className="flex gap-2">
+                    {onAsk && <SecondaryButton busy={asking} onClick={onAsk}>{t('project_chat_hints.ask_ai', 'Ask AI about this')}</SecondaryButton>}
+                    <GhostButton onClick={onDismiss}>{t('project_chat.dismiss', 'Dismiss')}</GhostButton>
+                </div>}>
                 {text}
             </Notice>
         </div>
@@ -195,7 +234,8 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
     const { data: agents = [] } = useTeamChatAgents(projectId, canPost);
     const names = useNames(projectId, chat, currentUser, agents);
     const { typing, notifyTyping } = useProjectLive();
-    const sender = useSender(projectId, chat, me, live.setAnswering);
+    const alone = aloneIn(useProjectMembersQuery(projectId).data, me);
+    const sender = useSender(projectId, chat, me, live.setAnswering, alone);
     const [reply, setReply] = useState<TeamChatMessage | null>(null);
     const [threadId, setThreadId] = useState<string | null>(initialThreadId ?? null);
     const tier = useChatTier();
@@ -250,6 +290,8 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
     const typers = (typing[chat.id] || []).map(id => names.nameOf(id));
     const mainNotice = sender.notice?.threadId ? null : sender.notice?.text || problemNotice(live.ai.problem, t);
     const threadNotice = threadId && sender.notice?.threadId === threadId ? sender.notice.text : null;
+    const pending = sender.notice;
+    const onAsk = pending?.askLater && canPost && !chat.archived && chat.aiMode !== 'off' ? () => sender.askNow(pending) : undefined;
     const replyChip = reply ? {
         author: reply.authorKind === 'assistant' ? names.assistantName(reply.agentId) : names.nameOf(reply.authorUserId),
         excerpt: excerptOf(reply.content),
@@ -271,7 +313,7 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
                 )}
                 <ChatMessageList projectId={projectId} chatId={chat.id} base={base} footer={live.threadId ? undefined : typingLine}
                     unreadCount={unreadAtOpen} onStarter={writable ? text => setPrefill({ text, nonce: Date.now() }) : undefined} />
-                <AiNotice text={mainNotice} onDismiss={dismissNotice} />
+                <AiNotice text={mainNotice} onDismiss={dismissNotice} onAsk={sender.notice?.threadId ? undefined : onAsk} asking={sender.asking} />
                 <ConnectionBand className="px-3 pb-2" />
                 {writable ? (
                     <ChatComposer draftKey={draftKey(me, chat.id)} candidates={names.candidates} aiEnabled={chat.aiMode !== 'off'} reply={replyChip} tier={tier}
@@ -281,7 +323,7 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
             </div>
             {threadId && (
                 <ThreadPanel key={threadId} projectId={projectId} chatId={chat.id} threadId={threadId} base={threadBase} canPost={writable}
-                    footer={live.threadId === threadId ? typingLine : undefined} notice={<AiNotice text={threadNotice} onDismiss={dismissNotice} />} onClose={() => setThreadId(null)}
+                    footer={live.threadId === threadId ? typingLine : undefined} notice={<AiNotice text={threadNotice} onDismiss={dismissNotice} onAsk={threadNotice ? onAsk : undefined} asking={sender.asking} />} onClose={() => setThreadId(null)}
                     onCreateTask={onCreateTask && writable ? () => onCreateTask([{ kind: 'thread', id: threadId, chatId: chat.id }], chat.title || '') : undefined}
                     composer={{
                         candidates: names.candidates, aiEnabled: chat.aiMode !== 'off', tier, onTyping: () => notifyTyping(chat.id),
