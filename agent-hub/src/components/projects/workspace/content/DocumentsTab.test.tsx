@@ -148,7 +148,7 @@ describe('DocumentsTab: list', () => {
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         expect(screen.getByText('Kick-off deck')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Presentation' }));
-        await user.type(screen.getByRole('searchbox', { name: 'Search documents' }), 'budget');
+        await user.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'budget');
         expect(screen.queryByText('Kick-off deck')).not.toBeInTheDocument();
         expect(screen.getByText('Budget 2027')).toBeInTheDocument();
     });

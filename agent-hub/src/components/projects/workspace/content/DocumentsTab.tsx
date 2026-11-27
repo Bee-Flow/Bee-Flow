@@ -264,7 +264,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 title={t('project_content.documents_title', 'Documents')}
                 count={section.status === 'ok' ? total : null}
                 search={search} onSearch={total === 0 ? undefined : setSearch}
-                searchLabel={t('project_content.documents_search', 'Search documents')}
+                searchLabel={t('find.filter.documents', 'Filter documents')}
                 primary={canEdit && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
                 extras={canEdit && <MoveHereButtons notebooks={notebooksOn} onPick={setPicker} />}
             />

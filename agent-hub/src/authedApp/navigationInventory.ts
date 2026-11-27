@@ -102,6 +102,8 @@ export const INVENTORY: Row[] = [
     { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings/m1', shows: { current: 'nav-meetings' }, nav: 'meetings/m1' },
     { page: 'meetings', flags: '→ meetings (replace)', url: '/app/studio/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'studio/meeting-notes', navUrl: '/app/meetings' },
     { page: 'meetingNotes', flags: '→ meetings (replace)', url: '/app/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' } },
+    // ── Chats (every chat; the sidebar lists the eight most recent) ────────
+    { page: 'chats', url: '/app/chats', shows: { current: 'nav-chats' }, nav: 'chats' },
     // ── Documents, projects, published apps and forms ─────────────────────
     { page: 'documents', flags: 'initialDocumentId', url: '/app/documents', shows: { testId: 'documents-library' }, nav: 'documents' },
     { page: 'documents', flags: 'initialDocumentId', url: '/app/documents/d1', shows: { text: 'Document not found.' }, nav: 'documents/d1' },
@@ -114,6 +116,7 @@ export const INVENTORY: Row[] = [
     { page: 'forms', url: '/app/forms', shows: { heading: 'Forms' }, nav: 'forms' },
     { page: 'formView', flags: 'formViewToken', url: '/app/forms/tok1', shows: { heading: 'This form is not available' }, nav: 'forms/tok1' },
     { page: 'templates', url: '/app/templates', shows: { heading: 'Word Templates' }, nav: 'templates' },
+    { page: 'search', url: '/app/search', shows: { testId: 'search-page' }, nav: 'search' },
     { page: 'uiGallery', url: '/app/ui-gallery', shows: { heading: 'Component gallery' }, nav: 'uiGallery' },
     { page: 'reports', flags: 'a PAGE_ROUTES key no page renders', url: '/app/reports', shows: HOME, nav: 'reports' },
 ];

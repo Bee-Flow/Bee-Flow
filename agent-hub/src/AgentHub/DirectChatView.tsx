@@ -28,6 +28,7 @@ import type { ChatAttachment } from '../hooks/useChatEngine/historyAttachment';
 import type { PreviewSelection } from '../pages/webpages/preview/usePreviewToken';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type { HubUser, IdRef } from './useAgentHubData';
+import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import type { ComposerAddRow } from '../components/chat/InputArea/composerTools';
@@ -257,6 +258,7 @@ const DirectChatView = ({
                                     {onIncognitoChange && (
                                         <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
                                     )}
+                                    {isMobile && <PhoneSearchButton />}
                                 </div>
                             </div>
                         )}
