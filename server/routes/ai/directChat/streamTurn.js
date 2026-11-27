@@ -39,6 +39,7 @@ const { createTurnState } = require('./turnState');
 const { runSwarmTierTurn } = require('./swarmTurn');
 const { resolveTurnSetup } = require('./turnSetup');
 const { runSetupPhases } = require('./turnPhases');
+const { nameNewChat } = require('./finalizeAftercare');
 const { runInputGates } = require('./inputGates');
 const { countDirectTurn } = require('./chatSignalsTurn');
 const { compactConversation } = require('../../../usecases/ai/directChat/compactionPhase');
@@ -288,6 +289,8 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     try {
         if (!(await runSetupPhases(turn, body))) return;
         if (!(await runGates(turn, { message, attachments }))) return;
+        // A chat this turn created is named after its first message now, not after a model answered.
+        await nameNewChat(turn, { createdThisTurn: !conversationId });
         await compactConversation(turn);
         // ─── Tool calling loop via unified adapter.chat() ──────────
         buildChatOptions(turn);

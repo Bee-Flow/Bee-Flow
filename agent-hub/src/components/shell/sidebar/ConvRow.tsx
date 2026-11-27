@@ -9,6 +9,7 @@ import { ACCENT_BAR_CONV, CONV_ROW, TEXT_ACTIVE, TEXT_IDLE } from './sidebarToke
 import type { Project } from '@/api/queries/projects';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import useOutsideDismiss from '@/hooks/useOutsideDismiss';
+import { displayChatTitle } from '@/utils/chatTitle';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { projectChipStyle, projectIcon } from '../../projects/workspace/projectVisuals';
 import useConfirm from '../../shared/useConfirm';
@@ -154,7 +155,7 @@ const ConvRow = ({
                 </div>
             )}
             <span className={`text-[14px] truncate flex-1 leading-snug min-w-0 ${active ? TEXT_ACTIVE : TEXT_IDLE}`}>
-                {conv.title || t('sidebar.untitled_chat')}
+                {displayChatTitle(conv.title, t)}
             </span>
             {/* Which project this chat is filed under. Project chats are no
                 longer hidden from the general lists, so the chip is what keeps
