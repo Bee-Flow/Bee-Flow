@@ -128,7 +128,12 @@
     "assignments.when.every_day_of_week": "Elke {day}",
     "assignments.when.label": "Wanneer",
     "assignments.when.once": "Eén keer",
-    "assignments.when.weekdays": "Elke werkdag"
+    "assignments.when.weekdays": "Elke werkdag",
+    "assignments.drawer.unread_only": "Alleen ongelezen",
+    "assignments.drawer.age_today": "Vandaag",
+    "assignments.drawer.age_this_week": "Eerder deze week",
+    "assignments.drawer.age_older": "Ouder",
+    "assignments.drawer.no_unread": "Geen ongelezen updates."
   },
   "sameAsEnglish": [
     "assignments.drawer.updates"
