@@ -10,14 +10,10 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
  * string asserted here is the string a user actually reads — which for a few
  * keys is NOT the inline fallback in the source.
  *
- * The vault is stubbed; it has its own file (TokenVaultSection.test.tsx).
+ * The placeholder list moved to Settings → Bee and privacy (BeePrivacySection).
  */
 
 vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
-vi.mock('./TokenVaultSection', async () => {
-    const React = await import('react');
-    return { default: () => React.createElement('div', { 'data-testid': 'token-vault-stub' }) };
-});
 // The MCP tokens panel has its own tests (components/mcpAccess).
 vi.mock('../../components/mcpAccess/McpTokensPanel', async () => {
     const React = await import('react');
@@ -135,7 +131,6 @@ describe('SecuritySection — status probe', () => {
         expect(screen.queryByTestId('security-keys-stub')).toBeNull();
         // The rest of the screen does not depend on the 2FA status.
         await userEvent.setup().click(screen.getByText('Advanced'));
-        expect(screen.getByTestId('token-vault-stub')).toBeInTheDocument();
         expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
     });
 
@@ -576,12 +571,23 @@ describe('SecuritySection — change password', () => {
 });
 
 describe('SecuritySection — what else lives on this screen', () => {
-    it('keeps the placeholder list and the MCP tokens behind Advanced, loaded when opened', async () => {
+    it('keeps the MCP tokens behind Advanced, which says what it holds, loaded when opened', async () => {
         await mount({ status: jsonRes(DISABLED) });
-        expect(screen.queryByTestId('token-vault-stub')).toBeNull();
+        expect(screen.queryByTestId('mcp-tokens-stub')).toBeNull();
+        expect(screen.getByText('MCP tokens for Claude Code, Cursor and other MCP clients')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByText('Advanced'));
-        expect(screen.getByTestId('token-vault-stub')).toBeInTheDocument();
         expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
+    });
+
+    it('opens Advanced by itself on /app/settings/security#mcp-tokens', async () => {
+        window.history.replaceState(null, '', '/app/settings/security#mcp-tokens');
+        try {
+            await mount({ status: jsonRes(DISABLED) });
+            expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
+            expect(screen.getByTestId('security-advanced')).toHaveAttribute('open');
+        } finally {
+            window.history.replaceState(null, '', '/');
+        }
     });
 
     it('keeps the ISMS policy card invisible when the compliance call is refused', async () => {

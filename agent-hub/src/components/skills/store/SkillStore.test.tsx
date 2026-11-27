@@ -34,6 +34,13 @@ describe('SkillStore', () => {
         expect(screen.getByTestId('skill-store-tab-cat:Sales')).toBeTruthy();
     });
 
+    it('says how many skills it shows on the Agents page too, where it has no close X (LOSS-AUDIT 2.20)', async () => {
+        render(<SkillStore user={USER} onNavigate={vi.fn()} />);
+        await userEvent.click(await screen.findByTestId('skill-store-tab-all'));
+        await screen.findByText('Shared skill');
+        expect(screen.getByTestId('skill-store-count')).toHaveTextContent('2 of 2 skills');
+    });
+
     it('offers a copy only of a skill of someone else, and opens the copy', async () => {
         const onNavigate = vi.fn();
         render(<SkillStore user={USER} onClose={vi.fn()} onNavigate={onNavigate} />);

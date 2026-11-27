@@ -24,6 +24,10 @@ import { GOOGLE_APP_IDS, MICROSOFT_APP_IDS } from '@/utils/integrationFamilies';
 import UnavailableConnections from './connections/UnavailableConnections';
 import NextcloudIntegration from './connections/NextcloudIntegration';
 import MeetingsFromSystems from './connections/MeetingsFromSystems';
+import AdvancedDisclosure from './AdvancedDisclosure';
+
+/** The address fragments that open Advanced at the named connections. */
+const NAMED_CONNECTIONS_HASHES = ['named-connections'] as const;
 
 const GroupLabel = ({ children }: GroupLabelProps) => (
     <h3 className="m-0 mb-2 text-sm font-semibold text-[var(--text-primary)]" data-testid="integration-group-label">{children}</h3>
@@ -463,16 +467,17 @@ const IntegrationsSection = ({ statuses, onSaved, user }: IntegrationsSectionPro
             <MeetingsFromSystems />
 
             {/* Named connections (more than one login per system, lent to a
-                colleague) and the reusable HTTP credentials: behind Advanced. */}
-            <details className="rounded-xl border border-[var(--border-subtle)]" data-testid="connections-advanced">
-                <summary className="cursor-pointer list-none rounded-xl px-4 py-3 focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]">
-                    <span className="block text-sm font-medium text-[var(--text-primary)]">{t('member_settings.advanced', 'Advanced')}</span>
-                    <span className="block text-[13px] text-[var(--text-muted)]">{t('member_settings.named_connections_hint', 'Keep more than one login per system, and lend one to a colleague.')}</span>
-                </summary>
-                <div className="px-4 pb-4">
-                    <ConnectionsManager />
-                </div>
-            </details>
+                colleague) and the reusable HTTP credentials: behind Advanced.
+                The builder's "Manage credentials" link and the required-
+                connections banner open it with #named-connections. */}
+            <AdvancedDisclosure
+                testId="connections-advanced"
+                eager
+                openOn={NAMED_CONNECTIONS_HASHES}
+                hint={t('member_settings.named_connections_hint', 'Keep more than one login per system, lend one to a colleague, and manage the HTTP credentials of your automations.')}
+            >
+                <ConnectionsManager />
+            </AdvancedDisclosure>
         </div>
     );
 };

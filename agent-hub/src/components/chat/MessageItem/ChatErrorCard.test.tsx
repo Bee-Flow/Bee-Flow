@@ -16,8 +16,8 @@ const failed = (extra: Partial<ChatMessage> = {}): ChatMessage => ({
     modelId: 'mistral-small', autoSelectedTier: 'fast', timestamp: '2026-11-27T10:00:00Z', ...extra,
 });
 
-function renderFailed(msg: ChatMessage, onRetry = vi.fn()) {
-    render(<MessageItem idx={1} msg={msg} allMessages={[user, msg]} conversationId="c1" onRetry={onRetry} />);
+function renderFailed(msg: ChatMessage, onRetry = vi.fn(), modelTiers?: Record<string, { modelId?: string }>) {
+    render(<MessageItem idx={1} msg={msg} allMessages={[user, msg]} conversationId="c1" onRetry={onRetry} modelTiers={modelTiers} />);
     return onRetry;
 }
 
@@ -35,6 +35,18 @@ describe('the error card under a failed answer', () => {
         const onRetry = renderFailed(failed());
         await userEvent.click(screen.getByTestId('chat-error-retry'));
         expect(onRetry).toHaveBeenCalledWith(1);
+    });
+
+    it('offers "Try with another model" when there is more than one tier (LOSS-AUDIT 2.17)', async () => {
+        const onRetry = renderFailed(failed(), vi.fn(), { fast: { modelId: 'm-fast' }, thinking: { modelId: 'm-think' } });
+        await userEvent.click(screen.getByRole('button', { name: /Try with another model/ }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Think' }));
+        expect(onRetry).toHaveBeenCalledWith(1, 'thinking');
+    });
+
+    it('offers no other model when only Auto is there', () => {
+        renderFailed(failed(), vi.fn(), {});
+        expect(screen.queryByTestId('chat-error-retry-tier')).toBeNull();
     });
 
     it('offers Report to my administrator', () => {

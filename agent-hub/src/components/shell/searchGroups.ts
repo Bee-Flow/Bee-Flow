@@ -12,12 +12,17 @@ import { segmentForSection } from '../admin/Studio/studioRoutes';
  *
  * The server names KINDS; the search shows SECTIONS, and above them always
  * the same six SCOPES (All, Chats, Meetings, Documents, Projects, Tasks) with
- * their counts. A section lists one or more kinds: Meetings is the meeting
+ * their counts, then Agents, Assignments and Studio (the Studio kinds) while
+ * they have matches. A section lists one or more kinds: Meetings is the meeting
  * notes and the meetings filed in projects, Documents the library and the
  * documents and files of projects, Tasks the project tasks. The server lists
- * each item once (server usecases/globalSearchMerge.mts); Agents, Assignments and the
- * Studio kinds show under All only.
+ * each item once (server usecases/globalSearchMerge.mts) and counts the six;
+ * the other three are counted here, from the rows.
  */
+
+/** A scope chip: the six the server counts, and the three counted from the rows. */
+export type SearchFilterKey = SearchScopeKey | 'agents' | 'assignments' | 'studio';
+export type FilterCounts = Record<SearchFilterKey, number>;
 
 /** One kind a section lists, narrowed to some project item types. */
 export interface SearchSource {
@@ -30,8 +35,8 @@ export interface SearchGroupDef {
     sources: readonly SearchSource[];
     /** The server kinds this section lists (for "Could not search …"). */
     kinds: readonly string[];
-    /** The scope chip it belongs to; null for All only. */
-    scope: Exclude<SearchScopeKey, 'all'> | null;
+    /** The scope chip it belongs to. */
+    scope: Exclude<SearchFilterKey, 'all'>;
     labelKey: string;
     label: string;
     Icon: LucideIcon;
@@ -45,7 +50,7 @@ const studioPage = (kind: string, id?: string) => `studio/${segmentForSection(SE
 
 const group = (def: Omit<SearchGroupDef, 'kinds'>): SearchGroupDef => ({ ...def, kinds: def.sources.map((s) => s.kind) });
 const studioGroup = (key: string, labelKey: string, label: string, Icon: LucideIcon) =>
-    group({ key, sources: [{ kind: key }], scope: null, labelKey, label, Icon, listPage: studioPage(key) });
+    group({ key, sources: [{ kind: key }], scope: 'studio', labelKey, label, Icon, listPage: studioPage(key) });
 
 export const SEARCH_GROUPS: readonly SearchGroupDef[] = [
     group({ key: 'projects', sources: [{ kind: 'projects' }], scope: 'projects', labelKey: 'search.group.projects', label: 'Projects', Icon: FolderKanban, listPage: 'projects' }),
@@ -59,8 +64,8 @@ export const SEARCH_GROUPS: readonly SearchGroupDef[] = [
         labelKey: 'search.group.documents', label: 'Documents', Icon: FileText, listPage: 'documents',
     }),
     group({ key: 'tasks', sources: [{ kind: 'projectItems', itemTypes: ['task'] }], scope: 'tasks', labelKey: 'find.scope.tasks', label: 'Tasks', Icon: ListChecks }),
-    group({ key: 'agents', sources: [{ kind: 'agents' }], scope: null, labelKey: 'search.group.agents', label: 'Agents', Icon: Bot }),
-    group({ key: 'coworkTasks', sources: [{ kind: 'coworkTasks' }], scope: null, labelKey: 'find.group.assignments', label: 'Assignments', Icon: Repeat, listPage: 'cowork' }),
+    group({ key: 'agents', sources: [{ kind: 'agents' }], scope: 'agents', labelKey: 'search.group.agents', label: 'Agents', Icon: Bot, listPage: 'agents' }),
+    group({ key: 'coworkTasks', sources: [{ kind: 'coworkTasks' }], scope: 'assignments', labelKey: 'find.group.assignments', label: 'Assignments', Icon: Repeat, listPage: 'cowork' }),
     studioGroup('automations', 'search.group.automations', 'Automations', Workflow),
     studioGroup('datatables', 'search.group.datatables', 'Tables', Table2),
     studioGroup('apps', 'search.group.apps', 'Apps', AppWindow),
@@ -80,13 +85,29 @@ export const SEARCH_SCOPES: ReadonlyArray<{ key: SearchScopeKey; labelKey: strin
     { key: 'tasks', labelKey: 'find.scope.tasks', label: 'Tasks' },
 ];
 
+/** The chips after the six, each shown only while it has matches (or is the one chosen). */
+export const EXTRA_SCOPES: ReadonlyArray<{ key: Exclude<SearchFilterKey, SearchScopeKey>; labelKey: string; label: string }> = [
+    { key: 'agents', labelKey: 'search.group.agents', label: 'Agents' },
+    { key: 'assignments', labelKey: 'find.group.assignments', label: 'Assignments' },
+    { key: 'studio', labelKey: 'find.scope.studio', label: 'Studio' },
+];
+
 export const NO_COUNTS: ScopeCounts = { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 };
 
-/** The scope counts of an answer; zeros while there is none. */
-export const scopeCounts = (answer: SearchAnswer | null, extraChats: SearchHit[] = []): ScopeCounts => {
+/** The chip counts of an answer: the server's six, and Agents, Assignments and Studio counted from the rows; zeros while there is none. */
+export const scopeCounts = (answer: SearchAnswer | null, extraChats: SearchHit[] = []): FilterCounts => {
     const base = answer?.scopes || NO_COUNTS;
-    return extraChats.length ? { ...base, all: base.all + extraChats.length, chats: base.chats + extraChats.length } : base;
+    const six = extraChats.length ? { ...base, all: base.all + extraChats.length, chats: base.chats + extraChats.length } : base;
+    const counted = { agents: 0, assignments: 0, studio: 0 };
+    for (const view of buildGroups(answer)) {
+        const { scope } = view.def;
+        if (scope === 'agents' || scope === 'assignments' || scope === 'studio') counted[scope] += view.rows.length;
+    }
+    return { ...six, ...counted };
 };
+
+/** A scope a result page address may name. */
+export const FILTER_KEYS: readonly SearchFilterKey[] = ['all', 'chats', 'meetings', 'documents', 'projects', 'tasks', 'agents', 'assignments', 'studio'];
 
 /** A row with the section it is listed under and its place in the keyboard order. */
 export interface SearchRow { group: string; kind: string; hit: SearchHit; idx: number }
@@ -104,7 +125,7 @@ export function groupOfRow(kind: string, hit: SearchHit): SearchGroupDef | undef
  * keyboard. `extraChats` are the hits of "Search older chats", added after the
  * first answer's chats. `scope` narrows to one scope's sections.
  */
-export function buildGroups(answer: SearchAnswer | null, extraChats: SearchHit[] = [], scope: SearchScopeKey | string = 'all'): SearchGroupView[] {
+export function buildGroups(answer: SearchAnswer | null, extraChats: SearchHit[] = [], scope: SearchFilterKey | string = 'all'): SearchGroupView[] {
     const results = answer?.results || {};
     const views: SearchGroupView[] = [];
     let idx = 0;

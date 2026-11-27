@@ -77,7 +77,7 @@ const FIXTURES = [
             'GET /api/projects/:id/pins', 'PUT /api/projects/:id/pins', 'DELETE /api/projects/:id/pins/:type/:itemId',
             'POST /api/projects/:id/presence', 'GET /api/projects/:id/principals', 'GET /api/projects/:id/resources',
             'PUT /api/projects/:id/resources', 'POST /api/projects/:id/resources/related', 'POST /api/projects/:id/restore',
-            'GET /api/projects/:id/search', 'POST /api/projects/:id/seen', 'POST /api/projects/:id/share',
+            'GET /api/projects/:id/search', 'POST /api/projects/:id/seen', 'POST /api/projects/:id/share', 'PUT /api/projects/:id/sidebar-pin',
             'DELETE /api/projects/:id/share/:shareId', 'GET /api/projects/:id/sprints', 'POST /api/projects/:id/sprints',
             'DELETE /api/projects/:id/sprints/:sprintId', 'PATCH /api/projects/:id/sprints/:sprintId',
             'POST /api/projects/:id/sprints/:sprintId/complete', 'POST /api/projects/:id/sprints/:sprintId/items',

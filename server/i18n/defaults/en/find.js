@@ -7,6 +7,7 @@
 // field of the lists.
 module.exports = {
     'find.placeholder': 'Search chats, meetings, documents, projects and tasks',
+    "find.scope.studio": "Studio",
     'find.start_hint': 'Chats, meetings, documents, projects, tasks, agents and assignments: titles and the words inside them.',
     'find.scope.meetings': 'Meetings',
     'find.scope.tasks': 'Tasks',

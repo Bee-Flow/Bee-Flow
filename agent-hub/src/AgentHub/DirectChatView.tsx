@@ -113,9 +113,8 @@ interface DirectChatViewProps {
 
 const DirectChatView = ({
     isMobile, setSidebarOpen, user,
-    conversationStarted,
-    openDocumentInSidePanel,
-    canUseWebpagesSide, sidePanelWebpageId,
+    conversationStarted, coworkMode, setCoworkMode, coworkComposer = null,
+    openDocumentInSidePanel, canUseWebpagesSide, sidePanelWebpageId,
     webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
     messagesContainerRef, messagesEndRef, shouldForceScrollRef,
     messages, chatInput, setChatInput, sendMessage, stopGenerating, isLoading,
@@ -124,8 +123,7 @@ const DirectChatView = ({
     directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
     currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
     attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
-    retryMessage, editAndRegenerate,
-    renderSidePanels,
+    retryMessage, editAndRegenerate, renderSidePanels,
     activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
     // useChatSignals() from useAgentHubData: the chat-signals notice for the
     // endpoint this chat posts to, and the person's own switch. Both composers
@@ -200,12 +198,11 @@ const DirectChatView = ({
         onVoiceTurnComplete: handleVoiceTurnComplete,
         chatSignalsNotice: chatSignals?.notice ?? null,
         onChatSignalsCounted: chatSignals?.setCounted ?? null,
-        // Cowork has its own place in the sidebar now (redesign 5.1): the
-        // direct chat's composer only chats, so a stored "cowork" mode cannot
-        // leave the box scheduling work without a visible switch.
-        cowork: null,
-        coworkMode: 'chat' as const,
-        onCoworkModeChange: null,
+        // The Tools menu hands a brief to Cowork, as in an agent chat ("Back to chat" in the
+        // Cowork box). An incognito chat stores nothing, so it offers no Cowork.
+        cowork: incognito ? null : coworkComposer,
+        coworkMode,
+        onCoworkModeChange: setCoworkMode,
         availableKBs: directChatKbs,
         selectedKBIds: directChatKBIds,
         onChangeKBIds: setDirectChatKBIds,

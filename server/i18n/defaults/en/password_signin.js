@@ -4,7 +4,7 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
     "password_signin.admin_allow": "Also allow sign-in with a password",
-    "password_signin.admin_hint": "For a computer where the work account is not available. Always with two-step verification: the person sets it up and chooses the password in Settings › Security while signed in with their work account. Turning this off removes the password.",
+    "password_signin.admin_hint": "For a computer where the work account is not available. Always with two-step verification: the person sets it up and chooses the password in Settings › Account while signed in with their work account. Turning this off removes the password.",
     "password_signin.admin_state_not_set": "Not set up yet.",
     "password_signin.admin_state_set": "Set up by this person.",
     "password_signin.cancel": "Cancel",

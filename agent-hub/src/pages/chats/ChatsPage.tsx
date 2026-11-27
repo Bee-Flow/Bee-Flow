@@ -1,22 +1,23 @@
 import { useMemo, useState } from 'react';
-import { MessageSquare, MessagesSquare, PenLine, Pin, PinOff, Trash2, Users } from 'lucide-react';
+import { MessageSquare, MessagesSquare, PenLine, Users } from 'lucide-react';
 import type { Project } from '@/api/queries/projects';
 import DeleteConversationDialog from '@/components/shell/sidebar/DeleteConversationDialog';
-import { groupConversationsByDate, type DeleteResult, type SidebarAgent, type SidebarConversation } from '@/components/shell/sidebar/sidebarConversations';
+import { groupConversationsByDate, type DeleteResult, type SidebarAgent } from '@/components/shell/sidebar/sidebarConversations';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import { navigate, useLocation } from '@/router/history';
 import { Button } from '@/ui/Button';
 import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChip } from '@/ui/FilterChip';
 import { ListRow } from '@/ui/ListRow';
-import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
 import { displayChatTitle } from '@/utils/chatTitle';
+import { agentNameOf, agentOptions, ALL_AGENTS, filterChats, type AgentOption, type ChatRow, type Scope } from './chatFilters';
+import ChatRowMenu, { LabelChips, type ChatRowHandlers } from './ChatRowMenu';
 
-/** A chat as the Chats place lists it. */
-export type ChatRow = SidebarConversation & { title?: string | null; shared_scope?: string | null };
+export type { ChatRow } from './chatFilters';
 
 export interface ChatsPageProps {
     /** Every chat of this person, private and in projects. */
@@ -27,9 +28,9 @@ export interface ChatsPageProps {
     onDelete: (chat: ChatRow) => DeleteResult;
     onPin?: ((chat: ChatRow) => unknown) | null;
     onNewChat: () => void;
+    /** Rename, labels, move to and share with a project: what the sidebar row's menu does. */
+    rowHandlers?: ChatRowHandlers;
 }
-
-type Scope = 'all' | 'private' | 'projects';
 
 /** Where a chat lives, in words: "Private", or its project's name. */
 function homeOf(chat: ChatRow, projects: readonly Project[], t: TranslateFn): string {
@@ -37,18 +38,20 @@ function homeOf(chat: ChatRow, projects: readonly Project[], t: TranslateFn): st
     return projects.find(p => p.id === chat.project_id)?.name || t('shell.chats.in_project', 'In a project');
 }
 
-/** The chats that match the filter text and the chosen scope. */
-export function filterChats(chats: readonly ChatRow[], text: string, scope: Scope, t: TranslateFn): ChatRow[] {
-    const needle = text.trim().toLocaleLowerCase();
-    return chats.filter((c) => {
-        if (scope === 'private' && c.project_id) return false;
-        if (scope === 'projects' && !c.project_id) return false;
-        return !needle || displayChatTitle(c.title, t).toLocaleLowerCase().includes(needle);
-    });
+const FIELD = cx('h-[var(--ui-height-control)] min-w-0 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)]', TEXT_MD, FOCUS_RING);
+
+interface ToolbarProps {
+    text: string;
+    onText: (v: string) => void;
+    scope: Scope;
+    onScope: (s: Scope) => void;
+    agent: string;
+    agents: readonly AgentOption[];
+    onAgent: (a: string) => void;
 }
 
-/** The one toolbar row: the filter field and the scope chips. */
-function ChatsToolbar({ text, onText, scope, onScope }: { text: string; onText: (v: string) => void; scope: Scope; onScope: (s: Scope) => void }) {
+/** The one toolbar row: the filter field, the agent and the scope chips. */
+function ChatsToolbar({ text, onText, scope, onScope, agent, agents, onAgent }: ToolbarProps) {
     const { t } = useTranslation();
     return (
         <>
@@ -59,9 +62,13 @@ function ChatsToolbar({ text, onText, scope, onScope }: { text: string; onText: 
                 value={text}
                 onChange={(e) => onText(e.target.value)}
                 placeholder={t('shell.chats.filter', 'Filter chats')}
-                className={cx('h-[var(--ui-height-control)] w-full min-w-0 flex-1 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)] placeholder:text-[var(--ui-text-subtle)] sm:max-w-[320px]', TEXT_MD, FOCUS_RING)}
+                className={cx(FIELD, 'w-full flex-1 placeholder:text-[var(--ui-text-subtle)] sm:max-w-[320px]')}
                 data-testid="chats-filter"
             />
+            <label className="sr-only" htmlFor="chats-agent">{t('shell.chats.agent', 'Agent')}</label>
+            <select id="chats-agent" value={agent} onChange={(e) => onAgent(e.target.value)} className={cx(FIELD, 'max-w-[220px]')} data-testid="chats-agent">
+                {agents.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
             <div role="group" aria-label={t('shell.chats.scope', 'Show')} className="flex flex-wrap gap-2">
                 <FilterChip label={t('shell.chats.scope_all', 'All')} selected={scope === 'all'} onChange={() => onScope('all')} />
                 <FilterChip label={t('shell.chats.private', 'Private')} selected={scope === 'private'} onChange={(on) => onScope(on ? 'private' : 'all')} />
@@ -72,42 +79,51 @@ function ChatsToolbar({ text, onText, scope, onScope }: { text: string; onText: 
 }
 
 /**
- * Chats (proposal 3.1): a Library of every chat with Bee and with agents,
- * private and in projects, grouped by date, with a filter. The sidebar lists
- * only the eight most recent; "All chats" there opens this page.
+ * The agent filter lives in the address (/app/chats?agent=<id>, or ?agent=bee),
+ * so "Chats with this agent" in an agent chat can link here and Back returns.
  */
-export default function ChatsPage({ chats, agents, projects, onOpen, onDelete, onPin, onNewChat }: ChatsPageProps) {
+function useAgentFilter(): [string, (next: string) => void] {
+    const { pathname, search } = useLocation();
+    const agent = new URLSearchParams(search).get('agent') || ALL_AGENTS;
+    const setAgent = (next: string) => {
+        const q = new URLSearchParams(search);
+        if (next === ALL_AGENTS) q.delete('agent'); else q.set('agent', next);
+        const qs = q.toString();
+        navigate(`${pathname}${qs ? `?${qs}` : ''}`, { replace: true });
+    };
+    return [agent, setAgent];
+}
+
+/**
+ * Chats (proposal 3.1): a Library of every chat with Bee and with agents,
+ * private and in projects, grouped by date, with a filter (title or agent
+ * name), an agent choice and the scope chips. The sidebar lists only the
+ * eight most recent; "All chats" there opens this page. Every row has the
+ * sidebar row's menu: pin, rename, labels, move to and share with a project.
+ */
+export default function ChatsPage({ chats, agents, projects, onOpen, onDelete, onPin, onNewChat, rowHandlers = {} }: ChatsPageProps) {
     const { t } = useTranslation();
     const fmt = useLocaleFormat();
     const [text, setText] = useState('');
     const [scope, setScope] = useState<Scope>('all');
+    const [agent, setAgent] = useAgentFilter();
     const [deleting, setDeleting] = useState<ChatRow | null>(null);
-    const shown = useMemo(() => filterChats(chats, text, scope, t), [chats, text, scope, t]);
+    const shown = useMemo(() => filterChats(chats, { text, scope, agent }, agents, t), [chats, text, scope, agent, agents, t]);
+    const options = useMemo(() => agentOptions(chats, agents, agent, t), [chats, agents, agent, t]);
     const groups = groupConversationsByDate(shown, t);
+    const labels = rowHandlers.conversationLabels ?? [];
     const header = (
         <PageHeader
             title={t('shell.places.chats', 'Chats')}
             primary={chats.length > 0 ? <Button variant="primary" icon={PenLine} onClick={onNewChat} data-testid="chats-new-chat">{t('shell.new_chat', 'New chat')}</Button> : null}
         />
     );
-    const meta = (c: ChatRow) => {
-        const agent = c._source !== 'direct' && c.agent_id ? agents.find(a => a.id === c.agent_id)?.name || (c.agent_name as string | undefined) : null;
-        return [homeOf(c, projects, t), agent, fmt.relative(c.updated_at || c.created_at)].filter(Boolean).join(' · ');
-    };
-    const menuFor = (c: ChatRow) => (
-        <Menu
-            label={t('shell.chats.more', 'More for {title}', { title: displayChatTitle(c.title, t) })}
-            items={[
-                ...(onPin ? [{ id: 'pin', label: c.pinned ? t('shell.chats.unpin', 'Unpin') : t('shell.chats.pin', 'Pin'), icon: c.pinned ? PinOff : Pin, onSelect: () => { onPin(c); } }] : []),
-                { id: 'delete', label: t('shell.chats.delete', 'Delete'), icon: Trash2, danger: true, onSelect: () => setDeleting(c) },
-            ]}
-        />
-    );
+    const meta = (c: ChatRow) => [homeOf(c, projects, t), agentNameOf(c, agents), fmt.relative(c.updated_at || c.created_at)].filter(Boolean).join(' · ');
     return (
         <LibraryPage
             header={header}
             className="h-full"
-            toolbar={chats.length > 0 ? <ChatsToolbar text={text} onText={setText} scope={scope} onScope={setScope} /> : null}
+            toolbar={chats.length > 0 ? <ChatsToolbar text={text} onText={setText} scope={scope} onScope={setScope} agent={agent} agents={options} onAgent={setAgent} /> : null}
         >
             <div data-testid="chats-page">
                 {chats.length === 0 && (
@@ -131,8 +147,9 @@ export default function ChatsPage({ chats, agents, projects, onOpen, onDelete, o
                                     icon={row.project_id ? Users : MessageSquare}
                                     title={displayChatTitle(row.title, t)}
                                     meta={meta(row)}
+                                    trailing={labels.length > 0 ? <LabelChips chat={row} labels={labels} /> : undefined}
                                     onOpen={() => { onOpen(row); }}
-                                    menu={menuFor(row)}
+                                    menu={<ChatRowMenu chat={row} projects={projects} handlers={rowHandlers} onPin={onPin} onDelete={() => setDeleting(row)} />}
                                 />
                             );
                         })}

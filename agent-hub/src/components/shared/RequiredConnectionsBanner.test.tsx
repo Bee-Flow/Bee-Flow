@@ -31,7 +31,8 @@ describe('RequiredConnectionsBanner', () => {
         } as unknown as Response);
         renderWithClient(<RequiredConnectionsBanner resourceType="agent" resourceId="a1" providers={['google']} />);
         const link = await screen.findByRole('link', { name: 'Settings → Connections' });
-        expect(link).toHaveAttribute('href', '/app/settings/integrations');
+        // At the named connections, opened (Advanced folds them away otherwise).
+        expect(link).toHaveAttribute('href', '/app/settings/integrations#named-connections');
         expect(screen.getByText(/Connect google in/)).toBeInTheDocument();
     });
 

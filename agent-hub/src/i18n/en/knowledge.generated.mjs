@@ -353,7 +353,7 @@ export default {
     "knowledge.memory_added_toast": "Memory added",
     "knowledge.memory_add_error": "Could not add this memory. Please try again.",
     "knowledge.memory_err_identifier": "This looks like a password, account or ID number. Those are never stored.",
-    "knowledge.memory_err_sensitive": "This is about a sensitive topic. Turn on sensitive topics in Settings → Memory to keep it, if your organisation allows it.",
+    "knowledge.memory_err_sensitive": "This is about a sensitive topic. Turn on sensitive topics in Settings → Bee and privacy to keep it, if your organisation allows it.",
     "knowledge.memory_err_disabled": "Memory is turned off for your organisation, so nothing can be added.",
     "knowledge.memory_err_unreadable": "This memory can no longer be opened; you can delete it.",
     "knowledge.memory_import_err_paused": "Importing is not available while memory is paused or turned off.",

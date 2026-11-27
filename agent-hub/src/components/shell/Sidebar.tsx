@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import PinnedPlaces, { PinnedRail, type PinnedPlacesProps } from './sidebar/PinnedPlaces';
 import RecentChats from './sidebar/RecentChats';
 import RunningLine from './sidebar/RunningLine';
 import { SidebarActions, SidebarTopBar } from './sidebar/SidebarChrome';
@@ -13,7 +14,7 @@ import { accountFooter, sidebarRail, sidebarNav, navRowRenderer, orgBrandOf } fr
  * The one sidebar (proposal 4.1), the same on every screen: the logo bar with
  * the bell, "New chat", the Search field, at most the six places and one Apps
  * row (apps and forms, for someone who has either), Pinned while something is
- * pinned, Recent chats in all the height that is left, the running line and
+ * pinned (projects, favourite agents, chats), Recent chats in all the height that is left, the running line and
  * the account, with Studio beside it for someone who builds. Approvals is not
  * a row: what waits there is in the Cowork count, in Cowork's "Waiting for
  * you" and in the bell. 264 px open; collapsed a 56 px rail with the same
@@ -82,6 +83,8 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
 
             <div data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col ${isOpen ? 'border-t border-[var(--ui-border)]' : ''}`}>
                 {isOpen && <SidebarLists p={p} s={s} scrollRef={scrollRef} />}
+                {/* Collapsed: the pinned projects and favourite agents as icons, one click away. */}
+                {!isOpen && <PinnedRail {...pinnedPlacesProps(p, s)} />}
             </div>
 
             <RunningLine t={t} count={s.workCounts.running} isOpen={isOpen} onFallback={() => p.onNavigate('cowork')} />
@@ -97,9 +100,28 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     );
 }
 
+/** The pinned projects and favourite agents, opened, unpinned and unfavourited the way their places do it. */
+function pinnedPlacesProps(p: SidebarPanelProps['p'], s: SidebarPanelProps['s']): PinnedPlacesProps {
+    const closeDrawer = () => { if (p.isMobile) p.onClose?.(); };
+    return {
+        t: s.t,
+        projects: s.pinned.projects,
+        agents: s.pinned.agents,
+        activeProjectId: p.currentPage === 'projects' ? p.activeProject?.id ?? null : null,
+        activeAgentId: chatSurfaceActive(p) && !p.directChatMode ? p.selectedAgent?.id ?? null : null,
+        onOpenProject: (project) => { closeDrawer(); p.onOpenProject?.(project); },
+        onUnpinProject: s.pinned.unpinProject,
+        onOpenAgent: (agent) => { closeDrawer(); p.onSelectAgent(agent); },
+        onUnfavoriteAgent: p.onToggleFavorite ?? null,
+    };
+}
+
 function SidebarLists({ p, s, scrollRef }: SidebarListsProps) {
+    const places = pinnedPlacesProps(p, s);
+    const placesCount = places.projects.length + places.agents.length;
     return (
         <RecentChats
+            pinnedPlaces={placesCount > 0 ? { rows: <PinnedPlaces {...places} />, count: placesCount } : null}
             t={s.t}
             scrollRef={scrollRef}
             // Every chat, private and in projects: a chat filed in a project

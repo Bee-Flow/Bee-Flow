@@ -410,7 +410,7 @@ const AgentHub = ({
     } = useConversationMeta({
         t, directChatMode, selectedAgent,
         loadDirectConversations, loadConversations,
-        setDirectConversations, setConversations, setConversationLabels,
+        setDirectConversations, setConversations, setConversationLabels, setAllAgentConversations,
         confirm,
     });
 
@@ -507,6 +507,12 @@ const AgentHub = ({
         onDelete: chatActions.deleteConv,
         onPin: handlePinConversation,
         onNewChat: handleDirectChat,
+        rowHandlers: {
+            conversationLabels, projects,
+            onRenameConversation: handleRenameConversation, onLabelConversation: handleLabelConversation,
+            onCreateLabel: handleCreateLabel, onDeleteLabel: handleDeleteLabel, onEditLabel: handleEditLabel,
+            onMoveToProject: handleMoveToProject, onShareToProject: handleShareToProject,
+        },
     };
 
     if (designMode) {

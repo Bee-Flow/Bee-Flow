@@ -106,7 +106,7 @@ export default function HttpAuthPicker({ value, onChange }: HttpAuthPickerProps)
                         <Plus size={12} /> {t('automations.http_auth_picker.add_credential', 'Add credential')}
                     </button>
                     <a
-                        href="/app/settings/integrations"
+                        href="/app/settings/integrations#named-connections"
                         target="_blank"
                         rel="noreferrer"
                         className="text-xs text-[var(--text-tertiary)] underline hover:text-[var(--text-secondary)] transition"

@@ -1,6 +1,8 @@
-import { AlertTriangle, RotateCcw, Send } from 'lucide-react';
+import { AlertTriangle, RotateCcw, Send, Shuffle } from 'lucide-react';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { Menu } from '@/ui/Menu';
 import { nOf } from '@/utils/plural';
+import { TIER_META, tierI18nKey } from '../../licensing/tierMeta';
 
 /**
  * A turn that ended in an error, in the member's words.
@@ -44,10 +46,24 @@ function accountTitle(text: string): { key: string; en: string } {
     return { key: 'chat.msg.err_sub_limit', en: 'Subscription Limit Reached' };
 }
 
-/** What the card's buttons do under one message: regenerate this answer, and report it. Only an answer has them. */
-export function errorCardActions(isAssistant: boolean, idx: number, onRetry: ((idx: number) => void) | undefined, onReport: () => void) {
-    if (!isAssistant) return { onRetry: null, onReport: null };
-    return { onRetry: onRetry ? () => onRetry(idx) : null, onReport };
+/** A model tier a failed answer can be tried again on. */
+interface RetryTierChoice { id: string; label: string }
+
+/** The tiers the retry menu offers (the same ones as under an answer), in that order: Auto, and every one that has a model. */
+const RETRY_KEYS = ['auto', 'fast', 'thinking', 'writer', 'pro'];
+function retryTierChoices(modelTiers: Record<string, { modelId?: string }> | undefined, t: TranslateFn): RetryTierChoice[] {
+    return RETRY_KEYS
+        .filter(id => TIER_META[id] && (id === 'auto' || !!modelTiers?.[id]?.modelId))
+        .map(id => ({ id, label: t(tierI18nKey(id), TIER_META[id].label) }));
+}
+
+/**
+ * What the card's buttons do under one message: regenerate this answer, on
+ * the same tier or on another one, and report it. Only an answer has them.
+ */
+export function errorCardActions(isAssistant: boolean, idx: number, onRetry: ((idx: number, tierKey?: string) => void) | undefined, onReport: () => void, modelTiers?: Record<string, { modelId?: string }>) {
+    if (!isAssistant) return { onRetry: null, onReport: null, onRetryTier: null, modelTiers: undefined };
+    return { onRetry: onRetry ? () => onRetry(idx) : null, onReport, onRetryTier: onRetry ? (tierKey: string) => onRetry(idx, tierKey) : null, modelTiers };
 }
 
 export interface ChatErrorCardProps {
@@ -57,6 +73,9 @@ export interface ChatErrorCardProps {
     completedToolCount?: number;
     errorRef?: string | null;
     onRetry?: (() => void) | null;
+    /** "Try with another model": regenerate on the tier chosen; offered when there is more than one. */
+    onRetryTier?: ((tierKey: string) => void) | null;
+    modelTiers?: Record<string, { modelId?: string }>;
     onReport?: (() => void) | null;
     t: TranslateFn;
 }
@@ -78,6 +97,22 @@ function cardBody(kind: ChatErrorKind, p: ChatErrorCardProps): string {
         return p.t('trust_ui.chat_error.after_actions_body', 'The steps above were carried out. Bee stopped before it could finish.');
     }
     return p.t('trust_ui.chat_error.service_body', 'Something went wrong on our side while Bee was answering. This is not caused by your question.');
+}
+
+/** "Try with another model", over the tiers that have a model; nothing while there is only one. */
+function RetryOtherModel({ t, modelTiers, onRetryTier }: { t: TranslateFn; modelTiers?: Record<string, { modelId?: string }>; onRetryTier: (tierKey: string) => void }) {
+    const tiers = retryTierChoices(modelTiers, t);
+    if (tiers.length < 2) return null;
+    return (
+        <span data-testid="chat-error-retry-tier" className="contents">
+            <Menu
+                label={t('trust_ui.chat_error.try_other_model', 'Try with another model')}
+                icon={Shuffle}
+                button={{ variant: 'secondary', size: 'sm' }}
+                items={tiers.map(({ id, label }) => ({ id, label, onSelect: () => onRetryTier(id) }))}
+            />
+        </span>
+    );
 }
 
 const ACTION_BTN = 'inline-flex items-center gap-1.5 min-h-9 px-3 rounded-lg text-[13px] font-medium transition-colors '
@@ -113,6 +148,7 @@ export default function ChatErrorCard(p: ChatErrorCardProps) {
                                 {t('trust_ui.chat_error.try_again', 'Try again')}
                             </button>
                         )}
+                        {kind === 'service' && p.onRetryTier && <RetryOtherModel t={t} modelTiers={p.modelTiers} onRetryTier={p.onRetryTier} />}
                         {p.onReport && (
                             <button
                                 type="button"

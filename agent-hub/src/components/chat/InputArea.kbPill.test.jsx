@@ -227,8 +227,9 @@ describe('the Knowledge row — what it counts', () => {
     it('names the one base it is grounded on', async () => {
         render(<Harness availableKBs={[KB('kb1', 'Handbook'), KB('kb2', 'Policies')]} selectedKBIds={['kb1']} />);
         expect(await knowledgeRow()).toHaveTextContent(/^Handbook$/);
-        // Differs from the default: the Tools button counts it.
-        expect(screen.getByTestId('composer-tools-menu-count')).toHaveTextContent('1');
+        // The Tools button names it, so what grounds the answers is legible without opening the menu.
+        expect(screen.getByTestId('composer-tools-menu-detail')).toHaveTextContent('Handbook');
+        expect(screen.queryByTestId('composer-tools-menu-count')).toBeNull();
     });
 
     it('counts them once there is no room to name them', async () => {

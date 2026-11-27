@@ -6,7 +6,8 @@
     "trust_ui.chat_error.title": "Bee kon niet antwoorden",
     "trust_ui.chat_error.try_again": "Opnieuw proberen",
     "trust_ui.phone.open_menu": "Menu openen",
-    "trust_ui.sidebar.expand": "Zijbalk uitklappen"
+    "trust_ui.sidebar.expand": "Zijbalk uitklappen",
+    "trust_ui.chat_error.try_other_model": "Probeer met een ander model"
   },
   "sameAsEnglish": [
     "trust_ui.chat_error.details"

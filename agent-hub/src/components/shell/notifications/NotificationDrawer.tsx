@@ -3,7 +3,8 @@
  *
  *   Waiting for you   what Bee needs from the member (Cowork's "Waiting for you"), each with the one button that opens it
  *   Running           what Bee is doing now (assignments on the go, meetings being transcribed)
- *   Updates           the notification inbox as before (./NotificationRow.tsx): results, replies, reminders
+ *   Updates           the notification inbox (./NotificationRow.tsx): results, replies, reminders, grouped by age
+ *                     (Today, Earlier this week, Older), with an "Unread only" filter
  *
  * The bell's number is the count of "Waiting for you" (components/cowork/workCounts.ts), so an approval anywhere clears
  * the line here, the bell and the Cowork place together. "Mark all read" and the notification settings are in the footer,
@@ -11,13 +12,16 @@
  * people go looking for while nothing waits.
  */
 import { BellOff, Loader2, Repeat } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/ui/Button';
+import { FilterChip } from '@/ui/FilterChip';
 import { Drawer } from '@/ui/Drawer';
 import { ListRow } from '@/ui/ListRow';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { NeedCardData } from '@/components/cowork/coworkNeedsModel';
 import { needLine } from '@/components/cowork/assignments/needWords';
 import ApprovalsLine from '@/components/cowork/assignments/ApprovalsLine';
+import { groupByAge, type AgeGroup } from './notificationAge';
 import NotificationRow from './NotificationRow';
 import type { NotificationRowActions } from './NotificationRow';
 import type { AppNotification } from './useNotifications';
@@ -97,20 +101,49 @@ function Running({ running }: { running: readonly RunningEntry[] }) {
     );
 }
 
+/** The Updates heading: the section's name, and "Unread only" while there is something to narrow. */
+function UpdatesHeading({ showFilter, unreadOnly, onUnreadOnly }: { showFilter: boolean; unreadOnly: boolean; onUnreadOnly: (on: boolean) => void }) {
+    const { t } = useTranslation();
+    return (
+        <div className="mb-1 flex items-center justify-between gap-2 pr-1">
+            <Heading id="notif-updates">{t('assignments.drawer.updates', 'Updates')}</Heading>
+            {showFilter && <FilterChip label={t('assignments.drawer.unread_only', 'Unread only')} selected={unreadOnly} onChange={onUnreadOnly} />}
+        </div>
+    );
+}
+
 function Updates({ notifications, loading, expandedId, actions }: Pick<NotificationDrawerProps, 'notifications' | 'loading' | 'expandedId' | 'actions'>) {
     const { t } = useTranslation();
+    const [unreadOnly, setUnreadOnly] = useState(false);
+    const shown = useMemo(() => (unreadOnly ? notifications.filter(n => !n.read) : notifications), [notifications, unreadOnly]);
+    const runs = useMemo(() => groupByAge(shown), [shown]);
+    const ageLabel: Record<AgeGroup, string> = {
+        today: t('assignments.drawer.age_today', 'Today'),
+        this_week: t('assignments.drawer.age_this_week', 'Earlier this week'),
+        older: t('assignments.drawer.age_older', 'Older'),
+    };
     let body;
     if (loading && notifications.length === 0) body = <p role="status" className="m-0 px-3 py-4 text-[var(--ui-text-muted)]">{t('notifications.loading', 'Loading notifications...')}</p>;
-    else if (notifications.length === 0) {
+    else if (shown.length === 0) {
         body = (
             <p className="m-0 flex items-center gap-2 px-3 py-4 text-[var(--ui-text-muted)]">
-                <BellOff aria-hidden="true" className="size-4" />{t('assignments.drawer.no_updates', 'No updates yet.')}
+                <BellOff aria-hidden="true" className="size-4" />
+                {unreadOnly ? t('assignments.drawer.no_unread', 'No unread updates.') : t('assignments.drawer.no_updates', 'No updates yet.')}
             </p>
         );
-    } else body = notifications.map((n, index) => <NotificationRow key={n.id} n={n} index={index} isExpanded={expandedId === n.id} actions={actions} />);
+    } else {
+        // Numbered across the runs: a row's index is its place in the whole list.
+        let index = 0;
+        body = runs.map(run => (
+            <div key={run.group} role="group" aria-label={ageLabel[run.group]} data-testid={`notif-age-${run.group}`}>
+                <h4 className="m-0 px-7 pb-0.5 pt-2 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]">{ageLabel[run.group]}</h4>
+                {run.items.map(n => <NotificationRow key={n.id} n={n} index={index++} isExpanded={expandedId === n.id} actions={actions} />)}
+            </div>
+        ));
+    }
     return (
         <section aria-labelledby="notif-updates" data-testid="notif-updates">
-            <Heading id="notif-updates">{t('assignments.drawer.updates', 'Updates')}</Heading>
+            <UpdatesHeading showFilter={notifications.length > 0} unreadOnly={unreadOnly} onUnreadOnly={setUnreadOnly} />
             <div className="-mx-4">{body}</div>
         </section>
     );

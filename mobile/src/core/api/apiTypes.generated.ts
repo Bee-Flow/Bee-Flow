@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2050 operations. */
+/** 2052 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -4395,6 +4395,7 @@ export interface ApiOperations {
         name?: string;
         resolutions?: unknown;
     }>;
+    'GET /api/projects/sidebar-pins': Op;
     'GET /api/projects/summary': Op<NoParams, {
         checks?: '0' | '1';
         ids?: string;
@@ -4717,6 +4718,9 @@ export interface ApiOperations {
         sharedWithType: 'user' | 'group';
     }>;
     'DELETE /api/projects/{id}/share/{shareId}': Op<{ id: string | number; shareId: string | number }>;
+    'PUT /api/projects/{id}/sidebar-pin': Op<{ id: string | number }, UndeclaredQuery, {
+        pinned: boolean;
+    }>;
     'GET /api/projects/{id}/sprints': Op<{ id: string | number }>;
     'POST /api/projects/{id}/sprints': Op<{ id: string | number }, UndeclaredQuery, {
         capacityPoints?: number | null;

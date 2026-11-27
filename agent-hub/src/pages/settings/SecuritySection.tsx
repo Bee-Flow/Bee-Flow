@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import ChangePassword from './ChangePassword';
 import PolicyAcknowledgements from './PolicyAcknowledgements';
 import SecurityPasswordSignIn from './SecurityPasswordSignIn';
-import TokenVaultSection from './TokenVaultSection';
+import AdvancedDisclosure from './AdvancedDisclosure';
 import { isUsableHere, proveWithSecurityKey, securityKeyErrorCode, securityKeysSupported } from '../../api/queries/securityKeys';
 import McpTokensPanel from '../../components/mcpAccess/McpTokensPanel';
 import AuthenticatorAppSetup from '../../components/mfa/AuthenticatorAppSetup';
@@ -38,15 +38,18 @@ interface ApiError { code?: string; message?: string }
  */
 const NO_MFA: MfaStatus = { enabled: false, recoveryCodesRemaining: 0 };
 
+/** The address fragments that open Advanced at the MCP tokens. */
+const MCP_TOKENS_HASHES = ['mcp-tokens'] as const;
+
 /**
  * Sign-in and security: password, two-factor, security keys, linked sign-ins.
- * Part of Settings → Account; the placeholder list and the MCP tokens sit
- * behind "Advanced" there (few members need them).
+ * Part of Settings → Account; the MCP tokens sit behind "Advanced" there
+ * (few members need them; /app/settings/security#mcp-tokens opens it). The
+ * Privacy Shield placeholder list is in Settings → Bee and privacy.
  */
 export default function SecuritySection() {
     const { t } = useTranslation();
     const disarmId = useId();
-    const [advancedOpen, setAdvancedOpen] = useState(false);
     const statusQuery = useQuery<MfaStatus>({
         queryKey: ['auth', 'mfaStatus'],
         staleTime: 0,
@@ -346,21 +349,15 @@ export default function SecuritySection() {
             {/* ISMS policies to read & confirm (renders nothing when none published) */}
             <PolicyAcknowledgements />
 
-            {/* Few members need these two, so they sit behind Advanced: the
-                user's own Privacy Shield placeholder list (every account type
-                has one) and the named tokens for external MCP clients. */}
-            <details className="rounded-xl border border-[var(--border-subtle)]" data-testid="security-advanced" onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}>
-                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-[var(--text-primary)] rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]">
-                    {t('member_settings.advanced', 'Advanced')}
-                </summary>
-                {/* Loaded when opened: most members never need either list. */}
-                {advancedOpen && (
-                    <div className="space-y-5 px-4 pb-4">
-                        <TokenVaultSection />
-                        <McpTokensPanel />
-                    </div>
-                )}
-            </details>
+            {/* Few members need the named tokens for external MCP clients
+                (Claude Code, Cursor), so they sit behind Advanced. */}
+            <AdvancedDisclosure
+                testId="security-advanced"
+                openOn={MCP_TOKENS_HASHES}
+                hint={t('member_settings.advanced_mcp_hint', 'MCP tokens for Claude Code, Cursor and other MCP clients')}
+            >
+                <McpTokensPanel />
+            </AdvancedDisclosure>
 
         </div>
     );

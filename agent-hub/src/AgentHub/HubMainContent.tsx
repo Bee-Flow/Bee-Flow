@@ -225,7 +225,8 @@ function marketplaceSlot(props: HubMainContentProps) {
        Skills, which phones do not offer, so on mobile the store only shows. */
     return (
         <AgentsPage
-            onNewAgent={onEditAgent ? () => onEditAgent() : null}
+            // "New agent" starts a new agent (the wizard), not the list of agents.
+            onNewAgent={onEditAgent ? () => { setShowMarketplace(false); onNavigate('agentWizard'); } : null}
             agents={(
                 <AgentMarketplace
                     agents={agents}

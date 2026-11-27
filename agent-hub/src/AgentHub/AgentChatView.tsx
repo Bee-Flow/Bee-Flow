@@ -1,4 +1,4 @@
-import { EyeOff, Menu, MoreVertical, Pencil, PenLine } from 'lucide-react';
+import { EyeOff, Menu, MessagesSquare, MoreVertical, Pencil, PenLine } from 'lucide-react';
 import DocumentsHeaderButton from './DocumentsHeaderButton';
 import EmptyChatState from './EmptyChatState';
 import { useLeaveOnUnmount } from './useIncognitoSession';
@@ -6,7 +6,6 @@ import InputArea from '../components/chat/InputArea';
 import MessageItem from '../components/chat/MessageItem';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
-import CoworkModeToggle from '../components/cowork/CoworkModeToggle';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
 import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
@@ -27,7 +26,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
-// The agent-chat pane: header (avatar, agent menu, Cowork switch, documents /
+// The agent-chat pane: header (avatar, agent menu, incognito switch, documents /
 // webpage buttons) plus the chat pane and side panels. Moved verbatim from
 // the `selectedAgent` branch of AgentHub.jsx's main ternary; all state stays
 // in AgentHub and arrives via props.
@@ -201,6 +200,15 @@ const AgentChatView = ({
                                                 >
                                                     {favorites.includes(selectedAgent.id) ? t('shell_nav.agent_unfavourite', 'Remove from favourite agents') : t('shell_nav.agent_favourite', 'Add to favourite agents')}
                                                 </button>
+                                                {/* Every chat with this agent: the Chats place, filtered on it. */}
+                                                <button
+                                                    onClick={() => { setShowAgentMenu(false); onNavigate(`/app/chats?agent=${encodeURIComponent(selectedAgent.id)}`); }}
+                                                    className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--bg-secondary)] transition-colors text-left [color:var(--text-primary)]!"
+                                                    data-testid="agent-menu-past-chats"
+                                                >
+                                                    <MessagesSquare className="w-4 h-4" />
+                                                    {t('shell.chats.with_agent', 'Chats with this agent')}
+                                                </button>
                                                 {(selectedAgent.owner_id === user?.id || user?.isAdmin || (user?.permissions || []).includes('all')) && (
                                                     <>
                                                         {!isMobile && (
@@ -234,24 +242,15 @@ const AgentChatView = ({
                                     />
                                 )}
                             </div>
-                            {/* Centred on the pane, not tucked in with Notebook and
-                                Webpage: those open a panel beside the conversation,
-                                while this decides what the composer below it even
-                                does. Absolutely positioned so it stays on the
-                                header's centre line however wide the two groups
-                                either side of it grow. */}
-                            <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
-                                {/* Cowork produces a stored run: not offered in incognito. */}
-                                <CoworkModeToggle
-                                    enabled
-                                    value={coworkMode}
-                                    onChange={(mode) => setCoworkModeForAgent(mode, selectedAgent?.id)}
-                                    locked={conversationStarted || incognito}
-                                />
-                                {onIncognitoChange && (
+                            {/* Centred on the pane. Cowork is not a switch here any
+                                more: like a chat with Bee, the composer's Tools menu
+                                has "Hand it to Cowork" (not offered in incognito,
+                                which stores nothing). */}
+                            {onIncognitoChange && (
+                                <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
                                     <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
-                                )}
-                            </div>
+                                </div>
+                            )}
                             <div className="flex items-center gap-2 relative shrink-0 whitespace-nowrap">
                                 {isMobile && <PhoneSearchButton />}
                                 {!isMobile && !inCoworkMode && !incognito && (

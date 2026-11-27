@@ -19,9 +19,12 @@ interface MessageContentBodyProps {
     onRetry?: (() => void) | null;
     /** "Report to my administrator" on the error card. */
     onReport?: (() => void) | null;
+    /** "Try with another model" on the error card, over these tiers. */
+    onRetryTier?: ((tierKey: string) => void) | null;
+    modelTiers?: Record<string, { modelId?: string }>;
 }
 
-const MessageContentBody = ({ msg, reasoningVisible, sessionSkills, onRetry = null, onReport = null }: MessageContentBodyProps) => {
+const MessageContentBody = ({ msg, reasoningVisible, sessionSkills, onRetry = null, onReport = null, onRetryTier = null, modelTiers }: MessageContentBodyProps) => {
     const { t } = useTranslation();
     // NOT String(msg.content): on block content that yields the
     // literal "[object Object],[object Object]" users reported
@@ -44,6 +47,8 @@ const MessageContentBody = ({ msg, reasoningVisible, sessionSkills, onRetry = nu
             completedToolCount={msg.completedToolCount}
             errorRef={typeof msg.errorRef === 'string' ? msg.errorRef : null}
             onRetry={onRetry}
+            onRetryTier={onRetryTier}
+            modelTiers={modelTiers}
             onReport={onReport}
             t={t}
         />

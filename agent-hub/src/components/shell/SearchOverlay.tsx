@@ -3,11 +3,11 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { loadRecent, saveRecent } from './searchRecents';
 import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
-import type { ChatScope, SearchAnswer, SearchScopeKey } from '../../api/queries/shellSearch';
+import type { ChatScope, SearchAnswer } from '../../api/queries/shellSearch';
 import type { SearchOverlayProps, EmptyStateProps } from './SearchOverlay.types';
 import { ResultRow } from './ResultRow';
 import { buildGroups, groupKeys, scopeCounts, SEARCH_GROUPS, targetOf } from './searchGroups';
-import type { SearchGroupView, SearchRow, SearchTarget } from './searchGroups';
+import type { SearchFilterKey, SearchGroupView, SearchRow, SearchTarget } from './searchGroups';
 import { MIN_QUERY_LENGTH, useSearch } from './useSearch';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { IconButton } from '@/ui/IconButton';
@@ -190,7 +190,7 @@ function useOverlayState(isOpen: boolean) {
     const [query, setQuery] = useState('');
     const [selectedIdx, setSelectedIdx] = useState(0);
     const [recent, setRecent] = useState(loadRecent);
-    const [scope, setScope] = useState<SearchScopeKey>('all');
+    const [scope, setScope] = useState<SearchFilterKey>('all');
     useAdjustOnChange([isOpen], () => {
         if (isOpen) setRecent(loadRecent());
         else { setQuery(''); setSelectedIdx(0); setScope('all'); }

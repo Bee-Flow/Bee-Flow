@@ -1,5 +1,6 @@
 // The lists in the sidebar's middle (proposal 3.1): Pinned (what the person
-// pinned; absent while nothing is) and Recent chats (the eight most recent,
+// pinned: projects, favourite agents, then chats; absent while nothing is)
+// and Recent chats (the eight most recent,
 // then "All chats", which opens the Chats place). Each heading folds; the
 // choice is remembered per person under its own key ('pinned', 'recent').
 //
@@ -24,7 +25,7 @@ const ConvRow = ConvRowJs;
 /** How many recent chats the sidebar lists before "All chats". */
 export const RECENT_LIMIT = 8;
 
-/** Up to this many pinned chats the Pinned section never scrolls. */
+/** Up to this many pinned rows the Pinned section never scrolls. */
 const PINNED_FREE = 5;
 
 /** What ConvRow's menu does with a conversation (rename, pin, label, file). */
@@ -43,6 +44,8 @@ export interface RecentChatsProps {
     allChatsActive?: boolean;
     /** The element that scrolls (the recent chats): an open nav panel closes when it does. */
     scrollRef?: React.RefObject<HTMLDivElement | null>;
+    /** The pinned projects and favourite agents (PinnedPlaces), above the pinned chats, and how many rows they are. */
+    pinnedPlaces?: { rows: React.ReactNode; count: number } | null;
 }
 
 const stamp = (c: SidebarConversation) => {
@@ -79,10 +82,11 @@ function SectionHeading({ id, label, open, onToggle }: { id: string; label: stri
     );
 }
 
-export default function RecentChats({ t, convs, actions, agents, rowHandlers, onOpenAllChats, allChatsActive = false, scrollRef }: RecentChatsProps) {
+export default function RecentChats({ t, convs, actions, agents, rowHandlers, onOpenAllChats, allChatsActive = false, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
     const [pinnedOpen, togglePinned] = useFold('pinned');
     const [recentOpen, toggleRecent] = useFold('recent');
     const { pinned, recent } = splitSidebarChats(convs);
+    const pinnedCount = pinned.length + (pinnedPlaces?.count ?? 0);
     const row = (c: SidebarConversation) => (
         <ConvRow
             key={c.id}
@@ -97,14 +101,14 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, on
     );
     return (
         <div className="flex-1 min-h-0 flex flex-col gap-2 px-1.5 pt-2">
-            {pinned.length > 0 && (
+            {pinnedCount > 0 && (
                 <section
                     aria-label={t('shell.pinned', 'Pinned')}
                     data-testid="sidebar-pinned"
-                    className={`flex-shrink-0 ${pinned.length > PINNED_FREE ? 'max-h-[40%] overflow-y-auto custom-scrollbar' : ''}`}
+                    className={`flex-shrink-0 ${pinnedCount > PINNED_FREE ? 'max-h-[40%] overflow-y-auto custom-scrollbar' : ''}`}
                 >
                     <SectionHeading id="sidebar-pinned-list" label={t('shell.pinned', 'Pinned')} open={pinnedOpen} onToggle={togglePinned} />
-                    {pinnedOpen && <div id="sidebar-pinned-list" className="space-y-px">{pinned.map(row)}</div>}
+                    {pinnedOpen && <div id="sidebar-pinned-list" className="space-y-px">{pinnedPlaces?.rows}{pinned.map(row)}</div>}
                 </section>
             )}
             <section

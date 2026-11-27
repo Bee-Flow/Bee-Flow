@@ -266,6 +266,14 @@ describe('AgentHub — closing overlays when navigating', () => {
         expect(screen.getByTestId('slot-cowork')).toBeInTheDocument();
     });
 
+    it('"New agent" on the Agents page starts a new agent, not the list of agents (LOSS-AUDIT 2.19)', async () => {
+        const cb = renderHub({ currentPage: 'agents' });
+        await userEvent.click(await screen.findByTestId('nav-agents', {}, ARRIVES));
+        await screen.findByTestId('slot-marketplace', {}, ARRIVES);
+        await userEvent.click(screen.getByRole('button', { name: 'New agent' }));
+        expect(cb.onNavigate).toHaveBeenCalledWith('agentWizard');
+    });
+
     it('the marketplace hides the edit affordance from a member', async () => {
         renderHub({ user: MEMBER });
         await userEvent.click(await screen.findByTestId('nav-agents', {}, ARRIVES));

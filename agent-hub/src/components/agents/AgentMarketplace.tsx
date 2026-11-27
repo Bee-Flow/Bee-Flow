@@ -48,6 +48,9 @@ const isNormalAgent = (a: MarketAgent | null | undefined) => {
     return true;
 };
 
+/** "Made by me": the agents this person owns (not those an admin may merely edit). */
+const madeBy = (a: MarketAgent, user: { id?: string | null } | null | undefined) => !!user?.id && a.owner_id === user.id;
+
 /* ── Agent Card ── */
 const AgentCard = React.memo(({ agentId, name, avatar, description, typeLabel, isFavorite, isOwner, onSelect, onToggleFavorite, onUnpublish, onEdit }: AgentCardProps) => {
     const { t } = useTranslation();
@@ -80,7 +83,7 @@ const AgentCard = React.memo(({ agentId, name, avatar, description, typeLabel, i
                 </button>
             )}
             {/* Always visible: an outline until it is a favourite. Favourites
-                are the "Favourite agents" group in the sidebar. */}
+                are in the sidebar's Pinned section, one click to a new chat. */}
             <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onToggleFavorite(agentId); }}
@@ -154,8 +157,10 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
         const before = STATIC_CATEGORIES_BEFORE_KEYS.map(c => ({ key: c.key, label: t(c.tKey) }));
         const after = STATIC_CATEGORIES_AFTER_KEYS.map(c => ({ key: c.key, label: t(c.tKey) }));
         const dynamicCats = categories.map(c => ({ key: `cat_${c.id}`, label: `${c.icon || ''} ${c.name}`.trim() }));
-        return [...before, ...dynamicCats, ...after];
-    }, [categories, t]);
+        // "Made by me" only for someone who made an agent: an empty chip is a dead end.
+        const mine = agents.some(a => isNormalAgent(a) && madeBy(a, user)) ? [{ key: 'mine', label: t('shell.agents.tab_mine', 'Made by me') }] : [];
+        return [...before, ...dynamicCats, ...mine, ...after];
+    }, [categories, t, agents, user]);
 
     // Build a type map that includes dynamic categories
     const TYPE_MAP = useMemo(() => {
@@ -186,6 +191,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
             list = list.filter(a => a.name.toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q));
         }
         if (activeCategory === 'favorites') list = list.filter(a => favorites.includes(a.id));
+        else if (activeCategory === 'mine') list = list.filter(a => madeBy(a, user));
         else if (activeCategory === 'popular') {
             list = [...list].sort((a, b) => {
                 const diff = (usageByAgent[b.id] || 0) - (usageByAgent[a.id] || 0);
@@ -214,14 +220,13 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
             return a.name.localeCompare(b.name);
         });
         return sorted;
-    }, [agents, search, activeCategory, favorites, sortBy, usageByAgent, recents]);
+    }, [agents, search, activeCategory, favorites, sortBy, usageByAgent, recents, user]);
 
 
     // Eligible-for-marketplace total. Used as the denominator in "X of Y agents"
     // so the count doesn't claim there are 12 agents when 9 of them are hidden
     // system/swarm entries that the user can't actually see.
     const marketplaceAgents = useMemo(() => agents.filter(isNormalAgent), [agents]);
-    const favoriteAgents = useMemo(() => marketplaceAgents.filter(a => favorites.includes(a.id)), [marketplaceAgents, favorites]);
 
     const hasActiveFilters = activeCategory !== 'all';
     const isSearching = search.trim().length > 0;
@@ -250,10 +255,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
             <div className="px-6 pt-5 pb-4 border-b bg-[var(--bg-primary)] border-[var(--border-subtle)]">
                 {onClose && (
                 <div className="flex items-center justify-between mb-3">
-                    <div>
-                        <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('store.title')}</h1>
-                        {marketplaceAgents.length > 0 && <p className="text-xs mt-0.5 text-[var(--text-muted)]">{t('store.count', { visible: filtered.length, total: marketplaceAgents.length })}</p>}
-                    </div>
+                    <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('store.title')}</h1>
                     <div className="flex items-center gap-2">
                         {onEditAgent && (
                                 <button
@@ -281,6 +283,8 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                         data-testid="marketplace-search"
                     />
                 </div>
+                {/* Under the filter, on the page as in the overlay: how many of the agents it shows. */}
+                {marketplaceAgents.length > 0 && <p className="m-0 -mt-1 mb-2 text-xs text-[var(--text-muted)]" data-testid="marketplace-count">{t('store.count', { visible: filtered.length, total: marketplaceAgents.length })}</p>}
 
                 {/* Category chips */}
                 <div className="flex items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]">

@@ -27,9 +27,14 @@ describe('resolveNavigationTarget: one address per page name', () => {
         ['projects/p1/chats/c1', '/app/projects/p1/chats/c1'],
         ['documents/notebook/n1', '/app/documents/notebook/n1'],
         ['/app/d/c1', '/app/d/c1'],
+        ['/app/chats?agent=a1', '/app/chats?agent=a1'],
         ['no-such-page', '/'],
     ])('%s → %s', (page, path) => {
         expect(resolve(page).path).toBe(path);
+    });
+
+    it('opens the Chats place filtered on one agent ("Chats with this agent")', () => {
+        expect(resolve('/app/chats?agent=a1').state).toEqual({ page: 'chats' });
     });
 
     it('stamps the run a Studio address opens into the history state, for the runs panel', () => {

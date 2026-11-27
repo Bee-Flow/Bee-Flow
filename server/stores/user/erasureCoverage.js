@@ -133,6 +133,7 @@ const ERASURE_COVERAGE = Object.freeze({
     project_chat_reads: { mode: 'deleted', column: 'user_id' },
     project_item_reads: { mode: 'deleted', column: 'user_id' },
     project_member_colors: { mode: 'deleted', column: 'user_id' },
+    project_sidebar_pins: { mode: 'deleted', column: 'user_id' },
     project_member_state: { mode: 'deleted', column: 'user_id' },
     project_notification_mutes: { mode: 'deleted', column: 'user_id' },
     project_ai_feedback: { mode: 'deleted', column: 'user_id' },

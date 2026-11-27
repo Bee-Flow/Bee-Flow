@@ -75,3 +75,18 @@ describe('AgentChatView incognito', () => {
         expect(onLeaveIncognito).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('AgentChatView header (LOSS-AUDIT 2.4, section 4)', () => {
+    it('the agent menu lists every chat with this agent on the Chats place', async () => {
+        const onNavigate = vi.fn();
+        renderView({ showAgentMenu: true, onNavigate, selectedAgent: { id: 'ag 1', name: 'A' } });
+        await userEvent.click(screen.getByTestId('agent-menu-past-chats'));
+        expect(onNavigate).toHaveBeenCalledWith('/app/chats?agent=ag%201');
+    });
+
+    it('has no Chat ⇄ Cowork switch: Cowork is in the composer, as in a chat with Bee', () => {
+        renderView({ coworkComposer: { agents: [] }, coworkMode: 'chat' });
+        expect(screen.queryByTestId('cowork-mode-switch')).toBeNull();
+        expect(composer).toMatchObject({ cowork: { agents: [] }, coworkMode: 'chat' });
+    });
+});
