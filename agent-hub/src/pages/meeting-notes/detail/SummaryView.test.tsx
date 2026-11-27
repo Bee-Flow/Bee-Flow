@@ -182,3 +182,12 @@ describe('SummaryView sjabloonstempel — gedeelde notitie', () => {
         expect(el.textContent).toBe('Template: not available to you (v4)');
     });
 });
+
+describe('SummaryView pipeline notices', () => {
+    it('shows a pipeline warning as a banner in the reader\'s language, not as part of the summary', () => {
+        render(<SummaryView summary={"⚠️ Het schrijven van de samenvatting is niet gelukt. Probeer 'Opnieuw'.\n\nOude tekst"} />);
+        expect(screen.getByTestId('summary-notices')).toHaveTextContent('The summary could not be written. Use "Regenerate" to try again.');
+        expect(screen.getByText('Oude tekst')).toBeInTheDocument();
+        expect(screen.queryByText(/Probeer 'Opnieuw'/)).toBeNull();
+    });
+});

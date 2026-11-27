@@ -36,7 +36,15 @@
     "meeting_notes.failed_service": "De transcriptiedienst reageerde niet goed. Probeer het over een paar minuten opnieuw; blijft het misgaan, vraag het dan je beheerder.",
     "meeting_notes.failed_unknown": "Het transcriberen is mislukt. Probeer het opnieuw; blijft het misgaan, vraag het dan je beheerder.",
     "meeting_notes.failed_short_no_speech": "geen spraak gevonden",
-    "meeting_notes.failed_details": "Technische details"
+    "meeting_notes.failed_details": "Technische details",
+    "meeting_notes.notice_artifacts_failed": "De actiepunten, besluiten en vragen konden voor deze opname niet worden bepaald; wat er al stond is bewaard. Gebruik \"{button}\" om het opnieuw te proberen.",
+    "meeting_notes.notice_summary_failed_kept": "Er kon geen nieuwe samenvatting worden geschreven; de vorige is bewaard. Gebruik \"{button}\" om het opnieuw te proberen.",
+    "meeting_notes.notice_summary_failed": "De samenvatting kon niet worden geschreven. Gebruik \"{button}\" om het opnieuw te proberen.",
+    "meeting_notes.notice_stopped_early": "Het transcriberen stopte voortijdig op {at}; de rest van de opname ontbreekt.",
+    "meeting_notes.notice_multi_part": "Deze vergadering is in {parts} delen opgenomen; deze notitie bevat er één.",
+    "meeting_notes.notice_voiceprint_failed": "Automatische stemherkenning werkte niet voor deze opname; sprekers zijn uit het gesprek zelf herkend.",
+    "meeting_notes.notice_voiceprint_truncated": "Je organisatie heeft meer dan 50 stemprofielen; voor deze opname zijn de 50 meest waarschijnlijke gebruikt.",
+    "meeting_notes.notice_provider_fallback": "Lokale transcriptie kon deze opname niet aan, dus is een andere transcriptiedienst gebruikt."
   },
   "sameAsEnglish": []
 }

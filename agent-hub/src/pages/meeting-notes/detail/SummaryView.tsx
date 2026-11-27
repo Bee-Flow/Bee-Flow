@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, ChevronDown, Loader2, Pencil, Plus, Star } from 'lucide-react';
+import { AlertTriangle, Info, Sparkles, ChevronDown, Loader2, Pencil, Plus, Star } from 'lucide-react';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import useTranslation from '@/hooks/useTranslation';
 import { buildSummaryStamp, SUMMARY_STAMP } from '../lib/summaryStamp';
+import { noticeText, splitSummaryNotices } from '../lib/summaryNotices';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { MeetingNote } from './meetingDetailTypes';
 import type { BuiltinTemplate, CustomTemplate, SummaryTemplates } from './summaryTemplates.types';
@@ -80,6 +81,7 @@ export default function SummaryView({
     meeting = null,
 }: SummaryViewProps) {
     const { t } = useTranslation();
+    const { notices, body } = splitSummaryNotices(summary);
     const [menuOpen, setMenuOpen] = useState<boolean>(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -208,9 +210,23 @@ export default function SummaryView({
                     </div>
                 )}
             </div>
+            {/* What the pipeline had to say (a step that failed, a recording in parts) is
+                not part of the summary: a banner in the reader's language, naming the real button. */}
+            {notices.length > 0 && (
+                <ul className="list-none m-0 p-0 flex flex-col gap-1.5" data-testid="summary-notices">
+                    {notices.map((n, i) => (
+                        <li key={i} className="flex items-start gap-2 px-3 py-2 rounded-lg border text-[12px] bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--text-secondary)]">
+                            {n.tone === 'warning'
+                                ? <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--warning-ink)]" aria-hidden="true" />
+                                : <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />}
+                            <span>{noticeText(t, n)}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
             <div className="flex-1 overflow-auto rounded-xl border px-4 py-3 bg-[var(--bg-secondary)] border-[var(--border-default)]">
-                {summary ? (
-                    <MarkdownRenderer content={summary} />
+                {body ? (
+                    <MarkdownRenderer content={body} />
                 ) : (
                     <div className="text-sm text-center py-8 text-[var(--text-muted)]">
                         {t('meeting_notes.no_summary', 'No summary yet.')}
