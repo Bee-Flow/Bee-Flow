@@ -87,7 +87,7 @@ function useHeaderActions({ projectId, chat, onDeleted }: Pick<TeamChatHeaderPro
 }
 
 /** The chip next to the title: "Team chat · 3", the people who read along. */
-export function teamChatChip(t: ReturnType<typeof useTranslation>['t'], peopleCount: number): string {
+function teamChatChip(t: ReturnType<typeof useTranslation>['t'], peopleCount: number): string {
     return peopleCount > 1 ? t('project_work.chats.chip_team', 'Team chat · {count}', { count: peopleCount }) : t('project_work.chats.kind_team', 'Team chat');
 }
 

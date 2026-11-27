@@ -184,7 +184,7 @@ function PlainComments({ props, model }: { props: CommentsPanelProps; model: Com
             {model.resolvedThreads.map(thread => <ResolvedLine key={thread.id} thread={thread} model={model} currentUserId={me} targetType={props.targetType} />)}
             {model.canComment && !drafting && (
                 <button type="button" onClick={() => setDrafting(true)} data-testid="comments-add"
-                    className="h-9 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 text-left text-[13px] text-[var(--text-tertiary)] hover:border-[var(--border-strong,var(--border-default))] hover:text-[var(--text-secondary)]">
+                    className="h-9 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 text-left text-[13px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]">
                     {t('project_work.comments.write', 'Write a comment. Type @ for a colleague or Bee')}
                 </button>
             )}

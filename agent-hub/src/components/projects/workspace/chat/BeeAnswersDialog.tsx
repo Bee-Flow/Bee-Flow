@@ -22,7 +22,7 @@ export function effectiveMode(chat: Pick<TeamChat, 'aiMode' | 'effectiveAiMode'>
 }
 
 /** May this mode be picked now? The current one always may. */
-export function modeAllowed(mode: TeamChatAiMode, current: TeamChatAiMode, policy: TeamChatAiPolicy | null | undefined): boolean {
+function modeAllowed(mode: TeamChatAiMode, current: TeamChatAiMode, policy: TeamChatAiPolicy | null | undefined): boolean {
     if (mode === current || !policy) return true;
     if (mode === 'auto') return policy.autoAllowed;
     if (mode === 'always') return policy.alwaysAllowed;

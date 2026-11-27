@@ -81,7 +81,7 @@ export function InstructionsSection({ project, canEdit }: { project: Project; ca
 }
 
 /** "the 2 documents and 1 meeting": the same numbers the Documents and Meetings tabs list. */
-export function projectItemsSentence(t: TranslateFn, documents: number, meetings: number): string {
+function projectItemsSentence(t: TranslateFn, documents: number, meetings: number): string {
     const docs = documents === 1 ? t('project_work.knowledge.documents_one', '1 document') : t('project_work.knowledge.documents_other', '{count} documents', { count: documents });
     const meets = meetings === 1 ? t('project_work.knowledge.meetings_one', '1 meeting') : t('project_work.knowledge.meetings_other', '{count} meetings', { count: meetings });
     if (!documents && !meetings) return t('project_work.knowledge.everything_none', 'This project has no documents or meetings yet. Bee can read each one as soon as it is here.');

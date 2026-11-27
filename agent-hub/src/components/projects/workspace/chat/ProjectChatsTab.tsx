@@ -83,7 +83,7 @@ function SourceErrors({ sources }: { sources: ListSources }) {
 }
 
 /** The rows a filter and the filter field leave. */
-export function visibleChats(items: ChatListItem[], filter: ChatFilter, search = ''): ChatListItem[] {
+function visibleChats(items: ChatListItem[], filter: ChatFilter, search = ''): ChatListItem[] {
     const needle = search.trim().toLocaleLowerCase();
     const matches = (item: ChatListItem) => !needle
         || `${item.title} ${item.kind === 'team' ? item.chat.lastMessage?.excerpt || '' : ''}`.toLocaleLowerCase().includes(needle);

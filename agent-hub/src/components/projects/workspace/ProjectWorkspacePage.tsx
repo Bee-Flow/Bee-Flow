@@ -329,8 +329,7 @@ function Workspace(props: WorkspaceProps) {
                 onOverlay={(o) => go(OVERLAY_ROUTE[o])}
                 onBack={() => leaveThen(onClose)}
                 hidden={hidden}
-                fill={fill}
-                itemOpen={openTab === 'chats' && !!openSub}
+                fill={fill} itemOpen={openTab === 'chats' && !!openSub}
                 onSearch={props.onSearchOpenChange ? () => props.onSearchOpenChange?.(true) : undefined}
                 addMenu={<AddMenu project={project} role={role} go={go} />}
                 bands={<Bands project={project} role={role} onNavigate={onNavigate} chatOpen={openTab === 'chats' && !!openSub} />}

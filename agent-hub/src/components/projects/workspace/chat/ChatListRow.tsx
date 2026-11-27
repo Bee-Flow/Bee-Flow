@@ -27,7 +27,7 @@ export interface ChatRowContext {
 export const isTeamItem = (item: ChatListItem): boolean => item.kind === 'team' || item.shared;
 
 /** "Team chat · 3 people" or "Private with Bee": the same two words the filter uses. */
-export function kindLine(item: ChatListItem, peopleCount: number, t: TranslateFn): string {
+function kindLine(item: ChatListItem, peopleCount: number, t: TranslateFn): string {
     if (!isTeamItem(item)) return t('project_work.chats.kind_private', 'Private with Bee');
     if (peopleCount < 2) return t('project_work.chats.kind_team', 'Team chat');
     return t('project_work.chats.kind_team_people', 'Team chat · {count} people', { count: peopleCount });

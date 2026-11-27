@@ -11,7 +11,7 @@ import ComposerBox from './ComposerBox';
 import ComposerFooter from './ComposerFooter';
 import { DropOverlay, ThreadBanner } from './ComposerOverlays';
 import ComposerPills from './ComposerPills';
-import { buildComposerTools, teamChatTools } from './composerTools';
+import { buildComposerTools } from './composerTools';
 import useComposerMentions from './useComposerMentions';
 import ExternalFilePickers from './ExternalFilePickers';
 import AddMeetingDialog from './AddMeetingDialog';
@@ -119,11 +119,7 @@ const InputArea = ({
     // The source bar above the box (every file of this chat and its state),
     // what a chip opens, the page's own "Add" rows, and the handle the page
     // uses to reach the box (a starter chip, "Add again").
-    sources = null, onOpenSources = null, addRows = [], handleRef,
-    // A team chat (index.types.ts: ComposerTeamChat): the `@` menu, and menus cut to what a team message can carry.
-    teamChat = null,
-    // "Use a project" in the Tools menu of a private chat.
-    useProject = null,
+    sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null,
 }: InputAreaProps) => {
     const { t } = useTranslation();
     const [voiceMode, setVoiceMode] = useState(false);
@@ -196,7 +192,6 @@ const InputArea = ({
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dropZoneRef = useRef<HTMLDivElement>(null);
-    // A team chat's `@` menu (colleagues, Bee, items of the project); nothing where the page hands no candidates.
     const mention = useComposerMentions({ candidates: teamChat?.candidates, onPick: teamChat?.onPick, input, setInput, textareaRef });
     const isTouchDevice = typeof window !== 'undefined'
         && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
@@ -256,11 +251,9 @@ const InputArea = ({
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
     };
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        // The `@` menu takes its own keys first, then the page (a team chat's ArrowUp and Escape).
         if (mention.takeKey(e) || teamChat?.onPress?.(e, input)) return;
-        // Enter sends on desktop (incl. narrow windows). On true touch
-        // devices Enter inserts a newline — send via the button. The Enter that
-        // confirms an IME candidate belongs to the IME and never sends.
+        // Enter sends on desktop (incl. narrow windows); on true touch devices it inserts a newline (send via the
+        // button). The Enter that confirms an IME candidate belongs to the IME and never sends.
         if (e.key === 'Enter' && !e.shiftKey && !isTouchDevice && !isImeEnter(e)) {
             e.preventDefault();
             handleSend();
@@ -383,7 +376,7 @@ const InputArea = ({
         handleRef, textareaRef, setInput, openFilePicker, incognito, fill,
     });
     const canCreate = !!user && !incognito;
-    const standardTools = buildComposerTools({
+    const composerTools = buildComposerTools({
         t, onAttachClick: openFilePicker, incognito,
         addRows, onAddMeeting: user && directMode ? openMeetingPicker : null,
         canCreateImage: canCreate && externalToolsOk && orgOn('image-gen'),
@@ -393,15 +386,12 @@ const InputArea = ({
         kbLabel: kbPillLabel, kbTitle: kbPillTitle, kbCount: kbClaim?.attached.length ?? 0,
         showKBPicker, setShowKBPicker,
         canPickSkills: canShowPills && canPickSkills, activeSkillCount, skillsOpen, setSkillsOpen,
-        canPickApps, appsOpen, setAppsOpen,
-        useProject: canShowPills && !incognito ? useProject : null,
+        canPickApps, appsOpen, setAppsOpen, useProject: canShowPills && !incognito ? useProject : null,
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
-        voiceReady, voiceMode, setVoiceMode,
+        voiceReady, voiceMode, setVoiceMode, team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,
     });
-    // A team chat keeps its own short menus (composerTools.ts: teamChatTools).
-    const composerTools = teamChat ? teamChatTools(standardTools, { t, onMention: mention.start, toolRows: teamChat.toolRows }) : standardTools;
 
     /**
      * The picker itself — anchored under the pill that opens it, and built only
@@ -531,9 +521,7 @@ const InputArea = ({
                         setInput={setInput}
                         handleKeyDown={handleKeyDown}
                         handlePaste={handlePaste}
-                        composerPlaceholder={composerPlaceholder}
-                        onCaret={mention.onCaret} textareaProps={mention.textareaProps} overlay={mention.overlay} label={teamChat?.label}
-                        textareaLabel={teamChat ? t('project_chat.message_label', 'Message') : undefined}
+                        composerPlaceholder={composerPlaceholder} onCaret={mention.onCaret} textareaProps={mention.textareaProps} overlay={mention.overlay} label={teamChat?.label} textareaLabel={teamChat ? t('project_chat.message_label', 'Message') : undefined}
                         tools={toolbarExtra ? <div className="flex items-center gap-1 min-w-0">{chatToolsGroup}{toolbarExtra}</div> : chatToolsGroup}
                         actions={(
                             <ComposerActions
@@ -544,8 +532,7 @@ const InputArea = ({
                                 onTierChange={onTierChange}
                                 memoryMode={memoryMode}
                                 onMemoryModeChange={changeMemoryMode}
-                                memoryLock={memoryLock}
-                                memoryInPanel={!teamChat}
+                                memoryLock={memoryLock} memoryInPanel={!teamChat}
                                 dictation={dictation}
                                 simpleMode={false}
                                 compact={compact}

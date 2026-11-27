@@ -20,7 +20,7 @@ export const AdvancedPlanning = createContext(false);
 export const useAdvancedPlanning = (): boolean => useContext(AdvancedPlanning);
 
 /** Does this task carry something only advanced planning shows? */
-export function usesAdvancedPlanning(task: ProjectTask): boolean {
+function usesAdvancedPlanning(task: ProjectTask): boolean {
     return workItemType(task) !== 'task' || !!task.parentTaskId || storyPoints(task) !== null || !!task.sprintId || !!sprintName(task);
 }
 

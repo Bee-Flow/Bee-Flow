@@ -32,7 +32,7 @@ const PRIORITY_INK: Partial<Record<TaskPriority, string>> = {
     high: 'text-[var(--warning-ink)]',
 };
 /** The ring, in-progress dot or success tick a task shows for its status (the list's tick button draws the same). */
-export function StatusMark({ status }: { status: TaskStatus }) {
+function StatusMark({ status }: { status: TaskStatus }) {
     if (status === 'done') {
         return (
             <span className="grid place-items-center w-4 h-4 rounded-full bg-[var(--success-ink)] text-[var(--bg-card)]">

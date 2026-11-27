@@ -89,6 +89,8 @@ export interface ComposerToolsProps {
     voiceReady: boolean;
     voiceMode: boolean;
     setVoiceMode: (on: boolean) => void;
+    /** A team chat: its own short menus instead (teamChatTools). */
+    team?: { onMention: () => void; toolRows?: readonly ComposerAddRow[] } | null;
 }
 
 export interface ComposerTool {
@@ -287,7 +289,8 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
 }
 
 export function buildComposerTools(p: ComposerToolsProps): (ComposerTool | false)[] {
-    return [...addRowsOf(p), ...createRowsOf(p), ...reachRowsOf(p), ...modeRowsOf(p)];
+    const rows = [...addRowsOf(p), ...createRowsOf(p), ...reachRowsOf(p), ...modeRowsOf(p)];
+    return p.team ? teamChatTools(rows, { t: p.t, ...p.team }) : rows;
 }
 
 /**

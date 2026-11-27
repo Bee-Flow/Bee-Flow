@@ -23,8 +23,6 @@ import { readDraft, writeDraft } from './drafts';
 import { mentionsBee, mentionsCandidate, resolveMentions, type MentionCandidate } from './mentions';
 import type { ChatTier } from './useChatTier';
 
-export const MAX_MESSAGE_LENGTH = 20_000;
-
 export interface ComposerDraft { content: string; mentions: string[]; refs: TeamChatRef[]; askAi: boolean; modelTier?: string }
 
 /** A project item this chat already refers to, by the name the members know it under. */

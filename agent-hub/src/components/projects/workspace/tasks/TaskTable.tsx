@@ -14,12 +14,12 @@ import { visibleLabels, workItemType } from './taskPlanning';
 import { formatDue, isOverdue, statusLabel } from './taskText';
 
 type People = ReturnType<typeof useChatPeople>;
-export type TableSort = { column: 'title' | 'assignee' | 'due' | 'status'; down: boolean };
+type TableSort = { column: 'title' | 'assignee' | 'due' | 'status'; down: boolean };
 
 const STATUS_ORDER: Record<TaskStatus, number> = { todo: 0, doing: 1, done: 2 };
 
 /** The tasks in the order a column asks for; ties keep the board's own order. */
-export function sortForTable(tasks: ProjectTask[], sort: TableSort, nameOf: (id: string) => string, locale: string): ProjectTask[] {
+function sortForTable(tasks: ProjectTask[], sort: TableSort, nameOf: (id: string) => string, locale: string): ProjectTask[] {
     const text = (a: string, b: string) => a.localeCompare(b, locale, { sensitivity: 'base' });
     const compare: Record<TableSort['column'], (a: ProjectTask, b: ProjectTask) => number> = {
         title: (a, b) => text(a.title, b.title),
