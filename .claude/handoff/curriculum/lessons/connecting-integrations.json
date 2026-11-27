@@ -109,7 +109,7 @@
       "id": "named",
       "icon": "🏷️",
       "title": "Named connections, and the Default star",
-      "bodyMd": "Above those rows sits a block called **Named connections**: *\"Keep multiple named credentials per integration and lend a specific one to teammates.\"*\n\n**Add a connection** asks for a provider — GitHub, YouTrack, Gamma, AFAS Profit, vPlan, NMBRS and a few more, plus *HTTP API (custom)* — then a name and the same credential fields. Give it a name you will still recognise in three months, such as \"YouTrack – Inkoop\", because afterwards the name is all you see.\n\nWhy bother, when the row below already works? Two reasons: you may hold more than one credential for the same provider, and only a named connection can be lent to a colleague.\n\nThe first one you create for a provider becomes the **Default** automatically, and the Default is the one a run reaches for; **Set default** moves the star to another row.\n\nEither way the secret is encrypted and never comes back out — the screen only ever tells you that a field is filled in."
+      "bodyMd": "Below those rows, behind **Advanced** at the very bottom of the page — *\"Keep more than one login per system, and lend one to a colleague.\"* — sits a block called **Named connections**: *\"Keep multiple named credentials per integration and lend a specific one to teammates.\"*\n\n**Add a connection** asks for a provider — GitHub, YouTrack, Gamma, AFAS Profit, vPlan, NMBRS and a few more, plus *HTTP API (custom)* — then a name and the same credential fields. Give it a name you will still recognise in three months, such as \"YouTrack – Inkoop\", because afterwards the name is all you see.\n\nWhy bother, when the row above already works? Two reasons: you may hold more than one credential for the same provider, and only a named connection can be lent to a colleague.\n\nThe first one you create for a provider becomes the **Default** automatically, and the Default is the one a run reaches for; **Set default** moves the star to another row.\n\nEither way the secret is encrypted and never comes back out — the screen only ever tells you that a field is filled in."
     },
     {
       "type": "action",
@@ -117,7 +117,7 @@
       "icon": "🔑",
       "checkId": "connection-created",
       "title": "Connect one tool — we'll verify it",
-      "instruction": "Open Settings → Connections and create one named connection for a tool you genuinely need. Use Add a connection at the top of the page, pick the provider, give it a name you will recognise later such as \"GitHub – Van Dijk\", fill the credential fields and press Create connection. Leave it unshared for now — the check only looks for a connection you own.",
+      "instruction": "Open Settings → Connections and create one named connection for a tool you genuinely need. Open Advanced at the bottom of the page, use Add a connection, pick the provider, give it a name you will recognise later such as \"GitHub – Van Dijk\", fill the credential fields and press Create connection. Leave it unshared for now — the check only looks for a connection you own.",
       "launch": {
         "navigateTo": "settings/integrations",
         "label": "Open Connections"
@@ -223,7 +223,7 @@
     "facts": [
       "Settings → Connections lists only the integrations that have cleared the plan and the organisation's grant; a missing row points at one of those two, not at your credential.",
       "An integration row expands in place: you either sign in with the provider or fill in the fields it asks for, and a green Connected badge means the credential is stored.",
-      "Add a connection at the top of Settings → Connections creates a named credential; the first one you create for a provider becomes the Default, and Set default moves the star.",
+      "Add a connection, behind Advanced at the bottom of Settings → Connections, creates a named credential; the first one you create for a provider becomes the Default, and Set default moves the star.",
       "Lending a named connection is full delegation — the recipient's runs use the owner's credential, so the other system records the owner's name.",
       "The Expiry dropdown on the share panel offers No expiry, 7 days, 30 days and 90 days, and each share can be revoked from the same panel.",
       "A run looks for your own Default connection first; only when you have none does a lent credential apply, and an expired or revoked lend never matches.",
@@ -236,7 +236,7 @@
       "checkId": "connection-created",
       "existing": false,
       "label": "Connect one integration of your own",
-      "hint": "Settings → Connections → Add a connection: pick a provider, name it, fill the credential fields and press Create connection. Signing in on one of the integration rows lower down the page does not create a named connection.",
+      "hint": "Settings → Connections → Advanced → Add a connection: pick a provider, name it, fill the credential fields and press Create connection.",
       "endpoints": [
         {
           "method": "GET",
@@ -248,7 +248,7 @@
         {
           "id": "exists",
           "label": "You own at least one connection",
-          "hint": "Use Add a connection at the top of Settings → Connections, pick a provider, name it, fill the credential fields and press Create connection.",
+          "hint": "Open Advanced at the bottom of Settings → Connections, use Add a connection, pick a provider, name it, fill the credential fields and press Create connection.",
           "rule": "connections.length > 0",
           "endpoint": "/api/integrations/connections",
           "expect": {

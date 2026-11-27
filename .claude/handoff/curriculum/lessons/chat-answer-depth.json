@@ -161,7 +161,7 @@
       "id": "not-always",
       "icon": "🔒",
       "title": "When the gauge is not yours to move",
-      "bodyMd": "Three cases where you will not see the same four stops:\n\n- **Agent chat.** Talking to a saved agent, the gauge is replaced by a small pill labelled with the agent's depth — *The depth this agent runs at*. The person who built the agent chose it, and you cannot change it per message.\n- **Group limits.** An administrator can restrict which depths a user group may use — that is the *Allowed tiers* list described a moment ago, so a depth may simply be absent from your slider. If your group has no restriction, you see everything the server has configured.\n- **A phone, or Simple Mode.** Simple Mode — switched on in your settings, and forced on any screen narrower than 768 pixels — strips the composer back to attachments and web search. The gauge is hidden, and the depth is put back to Auto for you."
+      "bodyMd": "Two cases where you will not see the same four stops:\n\n- **Agent chat.** Talking to a saved agent, the gauge is replaced by a small pill labelled with the agent's depth — *The depth this agent runs at*. The person who built the agent chose it, and you cannot change it per message.\n- **Group limits.** An administrator can restrict which depths a user group may use — that is the *Allowed tiers* list described a moment ago, so a depth may simply be absent from your slider. If your group has no restriction, you see everything the server has configured."
     },
     {
       "type": "quiz",
@@ -213,7 +213,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Set a depth on purpose.** The gauge beside Send opens a slider with Auto, Fast, Think and Deep Thinking; the panel names your choice above the track.\n- **Trust Auto for ordinary messages.** It reads your message first and routes it, and tells you afterwards in the **Auto → …** pill under the answer.\n- **Read the panel for what is missing.** No slider means an agent chat, a phone, or Simple Mode; pills under the slider mean Flow, Swarm or Write is available here as well — pills, never a fifth stop.\n- **Translate the admin vocabulary.** *Thinking* on a group's Allowed tiers is the slider's **Think**; *Writer* is the **Write** pill.\n\nThe slider stays where you left it: your last choice is remembered in this browser and used for your next new chat, until you move it again."
+      "bodyMd": "- **Set a depth on purpose.** The gauge beside Send opens a slider with Auto, Fast, Think and Deep Thinking; the panel names your choice above the track.\n- **Trust Auto for ordinary messages.** It reads your message first and routes it, and tells you afterwards in the **Auto → …** pill under the answer.\n- **Read the panel for what is missing.** No slider means an agent chat; pills under the slider mean Flow, Swarm or Write is available here as well — pills, never a fifth stop.\n- **Translate the admin vocabulary.** *Thinking* on a group's Allowed tiers is the slider's **Think**; *Writer* is the **Write** pill.\n\nThe slider stays where you left it: your last choice is remembered in this browser and used for your next new chat, until you move it again."
     }
   ],
   "practiceTopic": {

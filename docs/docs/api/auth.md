@@ -88,7 +88,7 @@ The login can complete with the key in two WebAuthn steps:
 Both steps need the `Origin` header of an address listed in `CORS_ORIGIN`, over HTTPS (or
 `http://localhost`). Wrong codes and refused keys share one budget of five attempts per password
 login. A security key is a second factor on its own: keys are added and removed in
-Settings → Security, and the first key on an account without two-factor authentication turns it
+Settings → Account → Sign-in and security, and the first key on an account without two-factor authentication turns it
 on and issues recovery codes, as enabling an authenticator app does. While two-factor
 authentication is on, adding a key or an app, new recovery codes and turning it off all ask for
 proof of a factor the account already has (a code, a recovery code, or a tap of an existing key),

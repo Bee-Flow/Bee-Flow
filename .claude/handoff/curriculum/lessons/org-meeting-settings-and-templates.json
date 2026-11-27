@@ -22,7 +22,7 @@
    "id": "where",
    "icon": "🧱",
    "title": "One page, and what hides its parts",
-   "bodyMd": "**Admin dashboard → AI & agents → Meeting notes** opens with **\"Organization summary templates\"**. Without the Organisation Admin role the request comes back as *\"Org admin required\"* and the panel silently disappears rather than showing an error.\n\nBelow the templates sits one card per meeting service the organisation can use. The **Nextcloud Talk** card carries the panel **\"Talk Meeting Notes\"**. Its own description says it plainly: *\"These org settings override each member's personal settings.\"* The card only appears when your organisation is bound to a Nextcloud, so without that connection you will not find the panel at all.\n\nMembers have their own copy of the recording switches under **Settings → Preferences → \"Nextcloud Talk Meeting Notes\"**. Yours outranks theirs."
+   "bodyMd": "**Admin dashboard → AI & agents → Meeting notes** opens with **\"Organization summary templates\"**. Without the Organisation Admin role the request comes back as *\"Org admin required\"* and the panel silently disappears rather than showing an error.\n\nBelow the templates sits one card per meeting service the organisation can use. The **Nextcloud Talk** card carries the panel **\"Talk Meeting Notes\"**. Its own description says it plainly: *\"These org settings override each member's personal settings.\"* The card only appears when your organisation is bound to a Nextcloud, so without that connection you will not find the panel at all.\n\nMembers have their own copy of the recording switches in their own **Settings → Connections**, with what their meeting systems do for Meetings. Yours outranks theirs."
   },
   {
    "type": "slide",
@@ -34,7 +34,7 @@
   {
    "type": "quiz",
    "id": "q-override",
-   "question": "Bart switched \"Auto-transcribe my Talk recordings\" on in his own Preferences months ago. Marieke opens the org panel to turn Auto-record Talk meetings on, and clicks Save while Auto-transcribe on that panel is showing off. What happens to Bart's recordings?",
+   "question": "Bart switched \"Auto-transcribe my Talk recordings\" on in his own Settings → Connections months ago. Marieke opens the org panel to turn Auto-record Talk meetings on, and clicks Save while Auto-transcribe on that panel is showing off. What happens to Bart's recordings?",
    "multi": false,
    "choices": [
     {
@@ -50,7 +50,7 @@
     },
     {
      "id": "c",
-     "label": "Nothing changes for Bart until he opens his Preferences and saves them again.",
+     "label": "Nothing changes for Bart until he opens his own Connections and saves them again.",
      "correct": false,
      "feedback": "His personal screen is not consulted again. The organisation's answer is applied when a recording turns up, not when Bart last saved."
     },

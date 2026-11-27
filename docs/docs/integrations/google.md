@@ -92,7 +92,7 @@ Connect your Google account and your **recorded** Google Meet meetings become Me
 
 No bot joins your calls. Bee Flow combines three Google APIs on your own OAuth connection:
 
-1. **Calendar API** — finds upcoming and recently ended calendar events with a Meet link. They appear in **Meeting Notes → Upcoming** next to your Nextcloud Talk meetings.
+1. **Calendar API** — finds upcoming and recently ended calendar events with a Meet link. They appear in **Meetings → Upcoming** next to your Nextcloud Talk meetings.
 2. **Meet REST API v2** — after the meeting ends, resolves the conference record and waits for Google to finish generating the recording (usually minutes; Google gives no SLA).
 3. **Drive API** — downloads the recording file from the organizer's Drive.
 
@@ -130,10 +130,10 @@ Meeting Notes adds two scopes to the Google connection:
 
 ### Upcoming tab & auto-recording
 
-- Every calendar meeting with a Meet link shows in **Meeting Notes → Upcoming** with a per-meeting **record / skip toggle** — per occurrence, or for the whole series.
+- Every calendar meeting with a Meet link shows in **Meetings → Upcoming** with a per-meeting **record / skip toggle** — per occurrence, or for the whole series.
 - With **auto-record configuration** enabled in settings, toggling a meeting on pre-sets Meet's auto-recording on the conference space — but **only for meetings you organize**: Google restricts this to the host, and it requires a Workspace edition with recording. Meetings organized by someone else show **Record in Meet** instead — someone still has to press record in the call; Bee Flow picks the recording up afterwards.
-- Auto-import (off by default), import scope (only meetings you organize vs. any calendar meeting with a Meet link) and default transcription language live in **Settings → Preferences → Meeting notes**; org admins get the same controls org-wide under **the admin dashboard**.
-- Manual import always works: **New transcription → Google Meet** lists your recent recorded meetings.
+- Auto-import (off by default), import scope (only meetings you organize vs. any calendar meeting with a Meet link) and default transcription language live in **Settings → Connections**, under what your meeting systems do for Meetings; org admins get the same controls org-wide under **the admin dashboard**.
+- Manual import always works: **Meetings → New meeting → Import from Google Meet** lists your recent recorded meetings.
 
 ### Statuses & errors
 

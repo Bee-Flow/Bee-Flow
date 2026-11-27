@@ -1,0 +1,964 @@
+{
+  "reworded": {
+    "learn.admin-access-control.q-which-screen.choice.d.feedback": {
+      "nl": "Het tabblad Organisatierollen is een alleen-lezen catalogus die zegt dat je rollen toewijst op het tabblad Gebruikers, en Inloggen en beveiliging onder Instellingen → Account is je eigen account: het raakt nooit het wachtwoord of de authenticator van iemand anders.",
+      "was": [
+        "Het tabblad Organisatierollen is een alleen-lezen catalogus die zegt dat je rollen toewijst op het tabblad Gebruikers, en Instellingen → Beveiliging is je eigen account: het raakt nooit het wachtwoord of de authenticator van iemand anders.",
+        "Het tabblad Rollen is een alleen-lezen catalogus die zegt dat je rollen toewijst op het tabblad Gebruikers, en Instellingen → Beveiliging is je eigen account: het raakt nooit het wachtwoord of de authenticator van iemand anders."
+      ]
+    },
+    "learn.admin-access-control.q-which-screen.choice.d.label": {
+      "nl": "De rol op het tabblad Organisatierollen; beide resets onder je eigen Instellingen → Account.",
+      "was": [
+        "De rol op het tabblad Organisatierollen; beide resets onder Instellingen → Beveiliging.",
+        "De rol op het tabblad Rollen van Gebruikers & groepen; beide resets onder Instellingen → Beveiliging."
+      ]
+    },
+    "learn.agent-behavior-and-memory.memory-off.body": {
+      "nl": "**Geheugen** staat uit bij elke nieuwe agent, en uit betekent niet vergeetachtig.\n\nTerwijl je chat, leest een kleine achtergrondstap nog steeds elke afgeronde uitwisseling en schrijft blijvende feiten op. Met de schakelaar uit belanden die feiten in **je algemene geheugen**: de pool die Instellingen → Bee en privacy je toont, die directe chat gebruikt, en waaruit andere agents lezen tenzij je ze er bewust van afsluit.\n\nVoor Bas, de inkoper, is dat meestal wat je wilt. “We factureren op de 25e” is overal de moeite van het weten waard. Het is de verkeerde standaard zodra een agent iets behandelt wat de rest van je assistent niet hoort te herhalen.",
+      "was": [
+        "**Geheugen** staat uit bij elke nieuwe agent, en uit betekent niet vergeetachtig.\n\nTerwijl je chat, leest een kleine achtergrondstap nog steeds elke afgeronde uitwisseling en schrijft blijvende feiten op. Met de schakelaar uit belanden die feiten in **je algemene geheugen**: de pool die Instellingen → Geheugen je toont, die directe chat gebruikt, en waaruit andere agents lezen tenzij je ze er bewust van afsluit.\n\nVoor Bas, de inkoper, is dat meestal wat je wilt. “We factureren op de 25e” is overal de moeite van het weten waard. Het is de verkeerde standaard zodra een agent iets behandelt wat de rest van je assistent niet hoort te herhalen."
+      ]
+    },
+    "learn.agent-behavior-and-memory.q-bucket.explanation": {
+      "nl": "Een privévak is precies dat: geschreven door deze agent, gelezen door deze agent. Als Bas die regel overal wil, voegt hij hem zelf toe in Instellingen → Bee en privacy.",
+      "was": [
+        "Een privévak is precies dat: geschreven door deze agent, gelezen door deze agent. Als Bas die regel overal wil, voegt hij hem zelf toe in Instellingen → Geheugen."
+      ]
+    },
+    "learn.approvals-decide.intro.body": {
+      "nl": "Bij Van Dijk Groep is een automatisering midden in de uitvoering gestopt: hij heeft een inkooporder opgesteld en is bij de stap gekomen waar een mens ja moet zeggen. In die uitvoering gebeurt niets anders totdat iemand beslist — en die iemand kan jij zijn.\n\nZo’n verzoek bereikt je op drie plekken: onder **Wacht op jou** in **Cowork**, in de bel, en op de pagina **Goedkeuringen** zelf, die het **⋯**-menu van Cowork opent. Die pagina doet twee dingen.\n\nHet is je **inbox**. Het getal op de rij Cowork en op de bel telt de verzoeken mee die nog op jou wachten. Het ververst ongeveer elke 30 seconden en pauzeert terwijl het tabblad op de achtergrond staat. Een verzoek dat met naam aan jou is gericht, draagt een oranje **Jij**.\n\nHet is ook het **register**. De tabs **Wachtend**, **Goedgekeurd**, **Afgewezen**, **Verlopen** en **Gesloten** bevatten elke beslissing waar je deel van uitmaakte; een organisatiebeheerder kan naar **Organisatie** schakelen voor die van het hele bedrijf.\n\nJe hebt het canvas van de automatisering nooit nodig om ja te zeggen.",
+      "was": [
+        "Bij Van Dijk Groep is een automatisering midden in de uitvoering gestopt: hij heeft een inkooporder opgesteld en is bij de stap gekomen waar een mens ja moet zeggen. In die uitvoering gebeurt niets anders totdat iemand beslist — en die iemand kan jij zijn.\n\n**Goedkeuringen**, in de linkerzijbalk, is waar dat gebeurt, en het doet twee dingen.\n\nHet is je **inbox**. De badge op de rij in de zijbalk telt de verzoeken die nog op jou wachten. Hij ververst ongeveer elke 30 seconden en pauzeert terwijl het tabblad op de achtergrond staat. Een verzoek dat met naam aan jou is gericht, draagt een oranje **Jij**.\n\nHet is ook het **register**. De tabs **Wachtend**, **Goedgekeurd**, **Afgewezen**, **Verlopen** en **Gesloten** bevatten elke beslissing waar je deel van uitmaakte; een organisatiebeheerder kan naar **Organisatie** schakelen voor die van het hele bedrijf.\n\nJe hebt het canvas van de automatisering nooit nodig om ja te zeggen."
+      ]
+    },
+    "learn.approvals-decide.q-snapshot.choice.b.feedback": {
+      "nl": "Het ritme van 30 seconden hoort bij het wachtgetal en de tabtellers, niet bij de inhoud. Het detail leest de live uitvoering nooit opnieuw, hoe vaak je ook ververst.",
+      "was": [
+        "Het ritme van 30 seconden hoort bij de badge in de zijbalk en de tabtellers, niet bij de inhoud. Het detail leest de live uitvoering nooit opnieuw, hoe vaak je ook ververst."
+      ]
+    },
+    "learn.approvals-decide.recap.body": {
+      "nl": "- **Beslis goed.** Open **Goedkeuringen** via Wacht op jou, de bel of het ⋯-menu van Cowork, zoek naar de oranje **Jij** en naar de automatiseringen die je bezit, lees de bevroren momentopname en de **Documenten**, vul de verplichte antwoorden in en geef een reden — altijd bij afwijzen.\n- **Zeg wie nog meer had kunnen beslissen.** In een panel alleen de zetels; de eigenaar en een organisatiebeheerder mogen meekijken en intrekken. In een keten alleen de fase die wacht. Bij één beoordelaar mag ook de eigenaar beslissen.\n- **Lees de vier eindes uit elkaar.** Goedgekeurd, Afgewezen (een persoon zei nee), Verlopen (niemand zei iets) en Gesloten (de aanvrager trok de vraag in).\n\nVolgend hoofdstuk steek je naar de andere kant van het glas over en bouw je een goedkeuringsstap in een automatisering van jezelf.",
+      "was": [
+        "- **Beslis goed.** Open **Goedkeuringen**, zoek naar de oranje **Jij** en naar de automatiseringen die je bezit, lees de bevroren momentopname en de **Documenten**, vul de verplichte antwoorden in en geef een reden — altijd bij afwijzen.\n- **Zeg wie nog meer had kunnen beslissen.** In een panel alleen de zetels; de eigenaar en een organisatiebeheerder mogen meekijken en intrekken. In een keten alleen de fase die wacht. Bij één beoordelaar mag ook de eigenaar beslissen.\n- **Lees de vier eindes uit elkaar.** Goedgekeurd, Afgewezen (een persoon zei nee), Verlopen (niemand zei iets) en Gesloten (de aanvrager trok de vraag in).\n\nVolgend hoofdstuk steek je naar de andere kant van het glas over en bouw je een goedkeuringsstap in een automatisering van jezelf."
+      ]
+    },
+    "learn.chat-agents-and-skills.q-store.choice.d.feedback": {
+      "nl": "Er wordt niets gewist. Je gesprekken blijven op de pagina Chats staan onder Vandaag, Gisteren, Afgelopen 30 dagen en Ouder totdat je ze zelf verwijdert.",
+      "was": [
+        "Er wordt niets gewist. Je threads blijven in de zijbalk staan onder Vandaag, Gisteren, Laatste 30 dagen en Ouder totdat je ze verwijdert."
+      ]
+    },
+    "learn.chat-agents-and-skills.skills.body": {
+      "nl": "Een **vaardigheid** is een opgeschreven methode die iemand één keer heeft opgeslagen — stappen, altijd-en-nooit-regels en de velden die hij oplevert.\n\nIn het invoervak bevat **Hulpmiddelen** de **Vaardigheden** — *Herbruikbare instructiepakketten voor deze chat*. Open het en je kunt een vaardigheid inschakelen voor het gesprek waarin je zit, tot **vijf tegelijk actief**; daarboven worden de overige grijs en zegt hun tooltip *Maximaal 5 vaardigheden actief*.\n\nGeen Vaardigheden onder Hulpmiddelen? Dan heeft je organisatie Vaardigheden niet ingeschakeld. Dat is een functie die een beheerder toekent; in Studio is de rij dan uitgeschakeld met de hint *Niet ingeschakeld voor je organisatie — vraag het een beheerder*.",
+      "was": [
+        "Een **skill** is een opgeschreven methode die iemand één keer heeft opgeslagen — stappen, altijd-en-nooit-regels en de velden die hij oplevert.\n\nNaast de **+** in het invoervak zit een pil met het label **Skills**, met een teller erop. Zijn tooltip: *Herbruikbare instructiepakketten voor deze chat*. Open hem en je kunt een skill inschakelen voor het gesprek waarin je zit, tot **vijf tegelijk actief**; daarboven worden de overige grijs en zegt hun tooltip *Maximaal 5 skills actief*.\n\nGeen Skills-pil? Of Eenvoudige modus staat aan, die het invoervak terugbrengt tot de basis, of je organisatie heeft Skills niet ingeschakeld. Het tweede is een functie die een beheerder toekent; in Studio is de rij dan uitgeschakeld met de hint *Niet ingeschakeld voor je organisatie — vraag het een beheerder*."
+      ]
+    },
+    "learn.chat-answer-depth.not-always.body": {
+      "nl": "Twee gevallen waarin je niet dezelfde vier standen ziet:\n\n- **Agent-chat.** In gesprek met een opgeslagen agent wordt de meter vervangen door een kleine pil met de diepte van die agent — *The depth this agent runs at*. Degene die de agent bouwde koos die, en jij kunt hem niet per bericht veranderen.\n- **Groepslimieten.** Een beheerder kan beperken welke dieptes een gebruikersgroep mag gebruiken — dat is de *Allowed tiers*-lijst van zojuist, dus een diepte kan simpelweg ontbreken op jouw schuif. Heeft jouw groep geen beperking, dan zie je alles wat de server heeft ingericht.",
+      "was": [
+        "Drie gevallen waarin je niet dezelfde vier standen ziet:\n\n- **Agent-chat.** In gesprek met een opgeslagen agent wordt de meter vervangen door een kleine pil met de diepte van die agent — *The depth this agent runs at*. Degene die de agent bouwde koos die, en jij kunt hem niet per bericht veranderen.\n- **Groepslimieten.** Een beheerder kan beperken welke dieptes een gebruikersgroep mag gebruiken — dat is de *Allowed tiers*-lijst van zojuist, dus een diepte kan simpelweg ontbreken op jouw schuif. Heeft jouw groep geen beperking, dan zie je alles wat de server heeft ingericht.\n- **Een telefoon, of Simple Mode.** Simple Mode — aangezet in je instellingen, en gedwongen op elk scherm smaller dan 768 pixels — strooit het chatvak terug tot bijlagen en webzoeken. De meter is verborgen en de diepte wordt voor je teruggezet op Auto."
+      ]
+    },
+    "learn.chat-answer-depth.recap.body": {
+      "nl": "- **Bewust een diepte instellen.** De meter naast Verzenden opent een schuif met Auto, Fast, Think en Deep Thinking; het paneel noemt je keuze boven de schaal.\n- **Auto vertrouwen voor gewone berichten.** Het leest je bericht eerst en stuurt het door, en vertelt je achteraf in de **Auto → …**-pil onder het antwoord wat het koos.\n- **Het paneel lezen op wat er ontbreekt.** Geen schuif betekent een agent-chat; pillen onder de schuif betekenen dat Flow, Swarm of Write hier ook beschikbaar is — pillen, nooit een vijfde stand.\n- **De beheerderswoorden vertalen.** *Thinking* in de Allowed tiers van een groep is de **Think** van de schuif; *Writer* is de **Write**-pil.\n\nDe schuif blijft staan waar je hem liet: je laatste keuze wordt in deze browser onthouden en gebruikt voor je volgende nieuwe chat, tot je hem weer verzet.",
+      "was": [
+        "- **Bewust een diepte instellen.** De meter naast Verzenden opent een schuif met Auto, Fast, Think en Deep Thinking; het paneel noemt je keuze boven de schaal.\n- **Auto vertrouwen voor gewone berichten.** Het leest je bericht eerst en stuurt het door, en vertelt je achteraf in de **Auto → …**-pil onder het antwoord wat het koos.\n- **Het paneel lezen op wat er ontbreekt.** Geen schuif betekent een agent-chat, een telefoon of Simple Mode; pillen onder de schuif betekenen dat Flow, Swarm of Write hier ook beschikbaar is — pillen, nooit een vijfde stand.\n- **De beheerderswoorden vertalen.** *Thinking* in de Allowed tiers van een groep is de **Think** van de schuif; *Writer* is de **Write**-pil.\n\nDe schuif blijft staan waar je hem liet: je laatste keuze wordt in deze browser onthouden en gebruikt voor je volgende nieuwe chat, tot je hem weer verzet."
+      ]
+    },
+    "learn.chat-first-answer.recap.body": {
+      "nl": "- **Vragen en sturen.** Enter verstuurt, Shift+Enter breekt de regel, de rode knop stopt een ontsporend antwoord — en een vervolg in hetzelfde gesprek wint het van opnieuw beginnen.\n- **Het scherm lezen.** De regels boven een antwoord zeggen wat er gebeurt; **How I got this answer** zegt achteraf wat het gebruikte.\n- **Het eruit halen.** **Copy** of **Copy as Markdown** voor een document, **Export as PDF** voor iemand daarbuiten, **Edit message** als de vraag zelf verkeerd was.\n\nJe gesprek staat nu in de zijbalk onder **Recente chats**, en op de pagina Chats onder **Vandaag**, met een titel die Bee Flow ervoor schreef. Volgend hoofdstuk: kiezen hoe diep een antwoord moet nadenken.",
+      "was": [
+        "- **Vragen en sturen.** Enter verstuurt, Shift+Enter breekt de regel, de rode knop stopt een ontsporend antwoord — en een vervolg in hetzelfde gesprek wint het van opnieuw beginnen.\n- **Het scherm lezen.** De regels boven een antwoord zeggen wat er gebeurt; **How I got this answer** zegt achteraf wat het gebruikte.\n- **Het eruit halen.** **Copy** of **Copy as Markdown** voor een document, **Export as PDF** voor iemand daarbuiten, **Edit message** als de vraag zelf verkeerd was.\n\nJe gesprek staat nu in de zijbalk onder **Vandaag**, met een titel die Bee Flow ervoor schreef. Volgend hoofdstuk: kiezen hoe diep een antwoord moet nadenken."
+      ]
+    },
+    "learn.chat-first-answer.starters.body": {
+      "nl": "Klik op **Nieuwe chat** bovenaan de zijbalk en Bee begroet je bij het tijdstip van de dag — *“Goedemorgen, Sanne.”* — met vier chips onder het invoervak, **Begin met**: **Vragen over een document**, **Een vergadering samenvatten**, **Een sjabloon invullen** en **Een afbeelding maken**. Ze zijn bij elk bezoek hetzelfde, dus je leert waar ze staan.\n\nKlikken op een chip **opent de bijbehorende kiezer en stopt daar**: een bestand om naar te vragen, een vergadering, een sjabloon, of het begin van een afbeeldingsverzoek. Er wordt niets verstuurd. Voor al het andere typt Sanne gewoon haar eigen vraag over order 4412, en pas dan drukt ze op Enter.",
+      "was": [
+        "Klik op **New Chat** in de zijbalk en Bee Flow begroet je — *\"How can I help you today?\"* is er een van tien — met drie suggestiepillen onder het invoervak, willekeurig getrokken uit een lijst van vierentwintig. Het zijn gewone werkgerelateerde zinnen zoals *\"Summarize my latest meeting notes into action items\"*, dus de drie die jij ziet zijn niet de drie die je buurman ziet.\n\nKlikken op een pil **zet die tekst in het vak en stopt daar**. Er wordt niets verstuurd. Een suggestie is een beginzin, geen opdracht: Sanne klikt de dichtstbijzijnde, herschrijft hem in haar eigen woorden over order 4412, en drukt pas dan op Enter."
+      ]
+    },
+    "learn.chat-first-answer.starters.title": {
+      "nl": "De chips bereiden de vraag alleen voor",
+      "was": [
+        "De suggesties vullen alleen het vak"
+      ]
+    },
+    "learn.chat-first-answer.trace.body": {
+      "nl": "Onder een antwoord staat een inklapbare regel, **How I got this answer**, met kleine chips ernaast:\n\n- **\"2 tools · 5.8s\"** — hoeveel tools er draaiden, en hoe lang ze deden.\n- **\"Auto → Think\"** — je liet de diepte op **Auto** staan, en Bee Flow koos voor dit bericht de diepte Think.\n- **\"4 sources\"** — hoeveel passages uit je kennisbanken erin meegingen.\n\nKlap hem open en je ziet de stappen zelf. Met **Auto** wordt de diepte bepaald terwijl het antwoord wordt geschreven, dus die chip kan pas verschijnen als het antwoord terug is. Dit paneel je bewijs als een collega vraagt waar een getal vandaan kwam.",
+      "was": [
+        "Onder een antwoord staat een inklapbare regel, **How I got this answer**, met kleine chips ernaast:\n\n- **\"2 tools · 5.8s\"** — hoeveel tools er draaiden, en hoe lang ze deden.\n- **\"Auto → Think\"** — je liet de diepte op **Auto** staan, en Bee Flow koos voor dit bericht de diepte Think.\n- **\"4 sources\"** — hoeveel passages uit je kennisbanken erin meegingen.\n\nKlap hem open en je ziet de stappen zelf. Met **Auto** wordt de diepte bepaald terwijl het antwoord wordt geschreven, dus die chip kan pas verschijnen als het antwoord terug is, en het hele paneel is verborgen in Simple Mode, die zichzelf aanzet als je venster smal is. Op een normaal scherm is dit paneel je bewijs als een collega vraagt waar een getal vandaan kwam."
+      ]
+    },
+    "learn.chat-history-hygiene.desc": {
+      "nl": "Vastzetten, hernoemen, labelen en zoeken — de vijf minuten huishouding die chat na week één bruikbaar houden.",
+      "was": [
+        "Vastmaken, hernoemen, labelen, zoeken en filteren — de vijf minuten huishouding die chat na week één bruikbaar houden."
+      ]
+    },
+    "learn.chat-history-hygiene.filters.body": {
+      "nl": "Onder het zoekvak staat één rij chips, **Waar zoeken**: **Alles**, **Chats**, **Vergaderingen**, **Documenten**, **Projecten** en **Taken**. Kies **Chats** en de vergaderingen en documenten die toevallig hetzelfde woord gebruiken, vallen weg. Verander de chip en de zoekopdracht draait meteen opnieuw; je typt de zoekterm nooit over.\n\nBij chats leest Zoeken eerst de tekst van je meest recente gesprekken, en zegt dat ook onder de treffers: *De tekst van je … meest recente chats is doorzocht.* Is de regel die je je herinnert ouder, dan doorzoekt **Zoek in oudere chats** de rest.\n\nEn als er niets opduikt, zegt het scherm *Niets gevonden voor \"…\"* en wat er is doorzocht, zodat je weet of je de chips moet verruimen of andere woorden moet proberen.",
+      "was": [
+        "Onder het zoekvak staat één rij pillen. Van links naar rechts:\n\n- **All / Agents / Direct** — waar gezocht wordt. *Direct* zijn de chats die je met **New Chat** begon; *Agents* is alles wat je tegen een opgeslagen agent zei.\n- Een **agent**-dropdown, beginnend op **All agents**. Die wordt grijs zolang *Direct* is geselecteerd — en één benoemde agent kiezen laat elk direct gesprek uit de resultaten vallen, welke scope er ook staat.\n- Een datumdropdown: **Any time**, **Last 7 days**, **Last 30 days**, **Last 90 days**. Het is een vloer, geen venster: *Last 30 days* betekent niets ouder, het verbergt vorige week nooit.\n- Rechts de sorteerschakelaar: **Relevance** of **Date**. **Date** is waar hij begint.\n\nVerander een filter en de zoekopdracht draait meteen opnieuw; je typt de query nooit over. De standaardwaarden zijn All, All agents, Any time, Date — en als een filter je met niets achterlaat, biedt het lege scherm **Reset filters**, dat die pillen terugzet op hun standaardwaarden en je woorden met rust laat."
+      ]
+    },
+    "learn.chat-history-hygiene.filters.title": {
+      "nl": "Waar zoeken, en hoe ver terug",
+      "was": [
+        "Vier knoppen maken van veertig treffers er drie"
+      ]
+    },
+    "learn.chat-history-hygiene.menu.body": {
+      "nl": "Zweef over een chat onder **Vastgezet** of **Recente chats** in de zijbalk en er verschijnt een **⋯** op de rij. Vier items doen er vandaag toe:\n\n- **Bovenaan vastzetten** — de chat verhuist naar **Vastgezet**, bovenaan de zijbalk en bovenaan de pagina Chats. **Losmaken** zet hem terug waar hij op datum hoort.\n- **Naam wijzigen** — de titel wordt een tekstvak. Typen, Enter drukken.\n- **Labels** — klik een label aan om het toe te passen en er verschijnt een vinkje naast. Het eerste toegepaste label toont op de rij als een gekleurde naampil; extra’s worden gekleurde stippen. Zonder labels staat er *Nog geen labels*; **Nieuw label** staat er hoe dan ook onder, en vraagt om een naam en een kleur.\n- **Verwijderen** — daar komen we aan het eind op terug.",
+      "was": [
+        "Zweef over een gesprek in de zijbalk en er verschijnt een **⋯** op de rij. Vier items doen er vandaag toe:\n\n- **Pin to top** — het gesprek verhuist naar de groep **Pinned** helemaal bovenaan en houdt een klein speldpictogram op zijn rij. **Unpin** zet het terug waar het op datum hoort.\n- **Rename** — de titel wordt een tekstvak. Typen, Enter drukken.\n- **Labels** — klik een label aan om het toe te passen en er verschijnt een vinkje naast. Het eerste toegepaste label toont op de rij als een gekleurde naampil; extra's worden gekleurde stippen. Zonder labels leest de lijst *No labels yet*; **New label** staat er hoe dan ook onder, en vraagt om een naam en een kleur.\n- **Delete** — daar komen we aan het eind op terug."
+      ]
+    },
+    "learn.chat-history-hygiene.q-minchars.choice.c.feedback": {
+      "nl": "Geen Enter nodig. Het zoeken draait vanzelf ongeveer een kwart seconde nadat je stopt met typen — het heeft alleen twee tekens nodig om mee te werken.",
+      "was": [
+        "Geen Enter nodig. Het zoeken draait vanzelf grofweg een derde seconde nadat je stopt met typen — het heeft alleen twee tekens nodig om mee te werken."
+      ]
+    },
+    "learn.chat-history-hygiene.q-minchars.choice.d.feedback": {
+      "nl": "Niets verjaart. Zoeken leest eerst je meest recente chats, en Zoek in oudere chats doorzoekt de rest; een chat blijft doorzoekbaar tot je hem verwijdert.",
+      "was": [
+        "Niets verjaart. Last 90 days is één optioneel datumfilter en Any time is de standaard; een chat blijft doorzoekbaar tot je hem verwijdert."
+      ]
+    },
+    "learn.chat-history-hygiene.q-minchars.explanation": {
+      "nl": "Twee tekens is het minimum. Daaronder start het zoeken nooit, dus er kan geen resultaat aankomen hoe lang je ook wacht. Voeg nog één letter toe en de treffers verschijnen ongeveer een kwart seconde nadat je stopt met typen.",
+      "was": [
+        "Twee tekens is het minimum. Daaronder start het zoeken nooit, dus er kan geen resultaat aankomen hoe lang je ook wacht. Voeg nog één letter toe en de treffers landen circa 300 milliseconden nadat je stopt met typen."
+      ]
+    },
+    "learn.chat-history-hygiene.recap.body": {
+      "nl": "- **Wijzig de naam zodra de automatische titel mist.** Hij wordt eenmalig geschreven, vroeg, en nooit ververst — de reparatie is dus aan jou.\n- **Zet vast wat leeft, label wat bij elkaar hoort.** Vastgezet staat bovenaan de zijbalk, en de gekleurde naampil staat direct op de rij, dus een lange lijst is in één oogopslag te scannen.\n- **Vind alles terug met Ctrl+K, en verfijn dan.** Twee tekens om te starten, dan de chips onder **Waar zoeken** — **Chats** als het een gesprek was — en **Zoek in oudere chats** als het lang geleden was.\n- **Verwijder alleen wat je kwijt wilt.** Er is geen prullenbak en geen ongedaan maken.\n\nSanne besteedt daar op vrijdag twee minuten aan: vastzetten wat volgende week leeft, losmaken wat afgesloten is, de naam wijzigen van alles wat nog **New Chat** heet. Haar prijsverhogingsbrief is nu één sneltoets, één woord en één chip verwijderd — drie weken later.",
+      "was": [
+        "- **Hernoemen op het moment dat de automatische titel mist.** Hij wordt eenmalig geschreven, vroeg, en nooit ververst — de reparatie is dus aan jou.\n- **Vastmaken wat leeft, labelen wat bij elkaar hoort.** Het speldpictogram en de gekleurde naampil staan allebei direct op de rij, dus een lange lijst is scanningsbaar.\n- **Alles terugvinden met Ctrl+K, en dan verfijnen.** Twee tekens om te starten, dan de filterrij — All / Agents / Direct, één agent, Any time tot en met Last 90 days — en **Relevance** als de lijst kort is en je de chat wilt die het het beste zegt, **Date** als je de nieuwste wilt. **Reset filters** maakt de pillen ongedaan zonder je woorden kwijt te raken.\n- **Alleen verwijderen wat je kwijt wilt.** Er is geen prullenbak en geen ongedaan-maken.\n\nSanne besteedt daar op vrijdag twee minuten aan: vastmaken wat volgende week leeft, losmaken wat gesloten is, hernoemen wat nog **New Chat** heet. Haar prijsverhogingsbrief is nu één sneltoets, één woord en twee pillen verwijderd — drie weken later."
+      ]
+    },
+    "learn.chat-history-hygiene.search.body": {
+      "nl": "Klik op **Zoeken** bovenaan de zijbalk, of druk op Ctrl+K (Cmd+K op een Mac). Eén vak doorzoekt alles wat je kunt openen — *Zoek in chats, vergaderingen, documenten, projecten en taken* — en het leest de woorden erin, niet alleen de titels. Een treffer toont de zin die matchte, met jouw woorden gemarkeerd.\n\nTwee kleine regels. Er zijn **minstens twee tekens** nodig voordat hij überhaupt draait, en hij draait vanzelf ongeveer een kwart seconde nadat je stopt met typen — geen Enter nodig. Pijl omlaag door de lijst en druk op Enter om een resultaat te openen.\n\nZoeken reikt alleen ooit naar wat je zelf mag openen. Wat het niet doet is raden welke van de veertig treffers je bedoelde — dat is het werk van de rij onder het vak, en die is de volgende kaart.",
+      "was": [
+        "Klik op **Search** in de zijbalk, of druk op Ctrl+K (Cmd+K op een Mac). Het vak zegt *Search conversations and messages…* — en het meent berichten: Bee Flow kijkt in de tekst van je chats, niet alleen naar hun titels. Een treffer toont de zin die matchte, met jouw woorden gemarkeerd.\n\nTwee kleine regels. Er zijn **minstens twee tekens** nodig voordat hij überhaupt draait, en hij draait vanzelf ongeveer een derde seconde nadat je stopt met typen — geen Enter nodig. Pijl omlaag door de lijst en druk op Enter om een resultaat te openen.\n\nZoeken reikt alleen ooit naar je eigen gesprekken. Wat het niet doet is raden welke van de veertig treffers je bedoelde — dat is het werk van de filterrij, en die is de volgende kaart."
+      ]
+    },
+    "learn.chat-history-hygiene.sim-fix.pair.pin.note": {
+      "nl": "Vastzetten tilt de chat naar Vastgezet, bovenaan de zijbalk en bovenaan de pagina Chats, en houdt hem daar, wat er ook na binnenkomt.",
+      "was": [
+        "Vastmaken tilt de chat naar de groep Vastgemaakt boven elke datumgroep, en markeert zijn rij met een speldpictogram."
+      ]
+    },
+    "learn.chat-history-hygiene.sim-narrow.feedback": {
+      "nl": "Onder twee tekens draait er niets, dus een chip op een leeg vak verandert niets. De chip Chats laat de vergaderingen en documenten vallen die ook “steiger” zeggen. Een jaar terug is verder dan de recente chats die Zoeken eerst leest, dus ze vraagt om de oudere voordat ze gaat lezen. Dan leest ze bij elke treffer de zin die matchte, niet de titel, en opent de juiste met Enter.",
+      "was": [
+        "Onder twee tekens draait er niets, dus filteren met een leeg vak verandert niets. Scope en datum komen daarna: allebei draaien de query opnieuw. Relevance als laatste — sorteren herschikt alleen treffers die je al hebt, en zet de chat die \"steiger\" het vaakst zegt bovenaan. Aan de agent-dropdown komt ze niet: een agent benoemen zou juist het directe gesprek dat ze zoekt laten wegvallen."
+      ]
+    },
+    "learn.chat-history-hygiene.sim-narrow.instruction": {
+      "nl": "Sanne weet nog dat ze ongeveer een jaar geleden in een chat één regel over steigerkosten schreef. Alleen “steiger” vindt ook vergaderingen en documenten. Zet haar zes stappen in de volgorde die haar er met de minste verspilde klikken brengt.",
+      "was": [
+        "Sanne herinnert zich één regel over steigerkosten, in een chat met de kale assistent, grofweg twee weken geleden. Alleen \"steiger\" geeft achtendertig treffers. Zet haar zes stappen in de volgorde die haar er met de minste verspilde klikken brengt."
+      ]
+    },
+    "learn.chat-history-hygiene.sim-narrow.item.scope.label": {
+      "nl": "Klik op de chip Chats onder Waar zoeken",
+      "was": [
+        "Klik op de pil Direct om elke agent-chat weg te laten vallen"
+      ]
+    },
+    "learn.chat-history-hygiene.tidy.instruction": {
+      "nl": "Zweef in de zijbalk over een chat onder Vastgezet of Recente chats — een die je met Nieuwe chat begon — die je deze week weer nodig hebt. Gebruik ⋯ → Bovenaan vastzetten. Open daarna ⋯ op een andere chat, kies Nieuw label, typ een naam, kies een kleur en voeg hem toe, en klik dan op dat label zodat er een vinkje naast verschijnt. Wijzig meteen de naam van elke chat waarvan de titel niet meer zegt wat hij is geworden.",
+      "was": [
+        "Open je chatlijst en zweef over een direct gesprek — eentje die je met New Chat begon — die je deze week weer nodig hebt. Gebruik ⋯ → Pin to top. Open dan ⋯ bij een ander direct gesprek, kies New label, typ een naam, kies een kleur en voeg het toe, en klik dat label dan aan zodat er een vinkje naast staat. Hernoem terwijl je daar bent elke chat waarvan de titel niet meer zegt wat het werd."
+      ]
+    },
+    "learn.chat-history-hygiene.where.body": {
+      "nl": "**Chats** in de zijbalk opent elk gesprek dat je ooit hebt gevoerd, gegroepeerd als Vastgezet, Vandaag, Gisteren, Afgelopen 30 dagen en Ouder. Onder de plekken houdt de zijbalk zelf je **Vastgezet**-chats en een korte lijst **Recente chats** bij, met **Alle chats** eronder. Alles in deze les gebeurt in die lijsten.",
+      "was": [
+        "Verder naar beneden in de zijbalk staat elk gesprek dat je hebt gevoerd, gegroepeerd als Vastgemaakt, Vandaag, Gisteren, Laatste 30 dagen en Ouder. Alles in deze les gebeurt in die lijst."
+      ]
+    },
+    "learn.chat-history-hygiene.why.body": {
+      "nl": "Sanne van Van Dijk Groep vraagt Bee op een dinsdag een prijsverhogingsbrief op te stellen. Het werkt. Drie weken later reageert de klant, en ze wil dat concept weer.\n\nTegen die tijd heeft ze veertig gesprekken. Bee Flow geeft elk gesprek wél een naam voor je: in een direct gesprek leest een snel model zodra het eerste antwoord klaar is die wisseling en schrijft het een titel van circa vijf woorden — en hernoemt hem daarna **nooit meer**, hoe ver het gesprek later ook afdwaalt. Een chat die met een vage vraag opende draagt in maart nog steeds die vage titel, en eentje waarvan het benoemen mislukte blijft gewoon **New Chat** heten.\n\nVijf minuten huishouding is het verschil tussen die brief terugvinden en hem twee keer schrijven.",
+      "was": [
+        "Sanne van Van Dijk Groep vraagt de assistent op een dinsdag een prijsverhogingsbrief te opstellen. Het werkt. Drie weken later reageert de klant, en ze wil dat concept weer.\n\nTegen die tijd telt de zijbalk veertig gesprekken. Bee Flow geeft elk gesprek wél een naam voor je: in een direct gesprek leest een snel model zodra het eerste antwoord klaar is die wisseling en schrijft het een titel van circa vijf woorden — en hernoemt hem daarna **nooit meer**, hoe ver het gesprek later ook afdwaalt. Een chat die met een vage vraag opende draagt in maart nog steeds die vage titel, en eentje waarvan het benoemen mislukte blijft gewoon **New Chat** heten.\n\nVijf minuten huishouding is het verschil tussen die brief terugvinden en hem twee keer schrijven."
+      ]
+    },
+    "learn.chat-voice-and-dictation.gates.body": {
+      "nl": "**Spraakmodus is voor jou niet aangezet.** Het is een bètafunctie: het moet voor je account zijn aangezet, de licentie moet het bevatten, en een beheerder moet een Mistral-API-sleutel op de server hebben gezet. Mis er een en **Spraakmodus** ontbreekt simpelweg in het menu **Hulpmiddelen** van het invoervak en Verzenden blijft een pijl.\n\n**Je bent op een onbeveiligde pagina.** Browsers geven een microfoon alleen aan een pagina die via HTTPS of op localhost wordt geladen. Geopend via een gewoon adres op het kantoornetwerk verschijnt de microfoonknop niet — het is geen toestemming die je kunt verlenen.\n\n**Je zit in een chat die het niet kan.** Een incognitochat en een teamchat in een project hebben geen spraakmodus: spraak draait een eigen sessie, en die bewaren zulke chats niet.",
+      "was": [
+        "**Voice mode is voor jou niet aangezet.** Het is een bètafunctie: het moet voor je account zijn aangezet, de licentie moet het bevatten, en een beheerder moet een Mistral-API-sleutel op de server hebben gezet. Mis er een en de rij ontbreekt simpelweg in het **+**-menu en Verzenden blijft een pijl.\n\n**Je bent op een onbeveiligde pagina.** Browsers geven een microfoon alleen aan een pagina die via HTTPS of op localhost wordt geserveerd. Geopend via een gewoon adres op het kantoornetwerk rendert de microfoonknop niet — het is geen toestemming die je kunt verlenen.\n\n**Simple Mode staat aan.** Die strooit het invoervak terug tot bijlagen en webzoeken, en verstopt microfoon en spraak daarmee.\n\n**Je bent op een telefoon.** Simple Mode is gedwongen op elk scherm smaller dan 768 pixels, wat je instelling ook zegt."
+      ]
+    },
+    "learn.chat-voice-and-dictation.gates.title": {
+      "nl": "Drie redenen waarom er geen microfoon is",
+      "was": [
+        "Vier redenen dat er geen microfoon is"
+      ]
+    },
+    "learn.chat-voice-and-dictation.q-nomic.choice.a.label": {
+      "nl": "De bladwijzer opent een gewoon http://-adres, en een browser geeft alleen een microfoon aan een pagina die via HTTPS wordt geladen",
+      "was": [
+        "Zijn telefoonscherm is smaller dan 768 pixels, dus Simple Mode is gedwongen aan — en Simple Mode verbergt de microfoon"
+      ]
+    },
+    "learn.chat-voice-and-dictation.q-nomic.explanation": {
+      "nl": "Browsers geven alleen een microfoon aan een pagina die via HTTPS (of op localhost) wordt geladen. Op het gewone http://-adres wordt de microfoonknop helemaal niet getekend, dus er valt niets toe te staan. Open ook op de tablet het https://-adres, en werk de bladwijzer bij.",
+      "was": [
+        "Onder 768 pixels is Simple Mode gedwongen, ongeacht de opgeslagen voorkeur, en het verbergt bewust de dieptemeter, de pillen, apps en spraak. Plan op een telefoon om te typen — of dicteer vanaf een laptop of tablet."
+      ]
+    },
+    "learn.chat-voice-and-dictation.q-nomic.q": {
+      "nl": "In de bus opent Ruben Bee Flow op de tablet via een oude bladwijzer, en er staat geen microfoon in het invoervak. Op zijn laptop op kantoor is hij er elke keer, met hetzelfde account. De bladwijzer begint met http://, zijn laptop opent het https://-adres. Wat is er aan de hand?",
+      "was": [
+        "In de bus opent Ruben Bee Flow op zijn telefoon en er is geen microfoon in het invoervak. Op zijn laptop op kantoor is hij er elke keer, zelfde account, zelfde adres. Wat is er aan de hand?"
+      ]
+    },
+    "learn.chat-voice-and-dictation.trouble.body": {
+      "nl": "Een mislukking toont als een klein regeltje tekst naast de microfoon. Klik erop om het weg te klikken. De formulering vertelt wie het moet herstellen:\n\n- **\"No speech detected.\"** — de opname bevatte niets herkenbaars. Gedempte invoer, of te ver van de microfoon.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — je weigerde ooit de browserprompt. Bee Flow kan niet opnieuw vragen; verander het in de instellingen van je browser voor deze site.\n- **\"Speech recognition is not available on this server right now.\"** — het spraakmodel van je server antwoordt niet. Eentje voor wie jouw Bee Flow beheert.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — splits het in takes.\n\nEn is er helemaal geen microfoon om op te klikken, dan is dat geen foutmelding maar een van de drie redenen op de vorige kaart — de bèta, het adres, of het soort chat.",
+      "was": [
+        "Een mislukking toont als een klein regeltje tekst naast de microfoon. Klik erop om het weg te klikken. De formulering vertelt wie het moet herstellen:\n\n- **\"No speech detected.\"** — de opname bevatte niets herkenbaars. Gedempte invoer, of te ver van de microfoon.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — je weigerde ooit de browserprompt. Bee Flow kan niet opnieuw vragen; verander het in de instellingen van je browser voor deze site.\n- **\"Speech recognition is not available on this server right now.\"** — het spraakmodel van je server antwoordt niet. Eentje voor wie jouw Bee Flow beheert.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — splits het in takes.\n\nEn is er helemaal geen microfoon om op te klikken, dan is dat geen foutmelding maar een van de vier redenen op de vorige kaart — het adres, Simple Mode, de schermbreedte, of de bèta."
+      ]
+    },
+    "learn.check.appearance-personalised.own-theme.hint": {
+      "nl": "Kies in Instellingen → Weergave Licht, Donker of Systeem, of zet Hoog contrast aan — het wordt meteen bij je account opgeslagen. Zegt de pagina dat je organisatie de weergave heeft vergrendeld, dan kan deze stap niet worden voltooid.",
+      "was": [
+        "Open Instellingen › Weergave en klik op een themakaart — het wordt meteen bij je account opgeslagen, zonder opslaanknop. Als je een hangslot ziet in plaats van de kaarten, heeft je beheerder persoonlijke thema's uitgezet en kan deze stap niet worden voltooid."
+      ]
+    },
+    "learn.check.chat-first.conversation.hint": {
+      "nl": "Klik op Nieuwe chat in de zijbalk en stuur een bericht; het gesprek verschijnt dan onder Recente chats.",
+      "was": [
+        "Klik op New Chat in de zijbalk en stuur een bericht; het gesprek verschijnt dan onder Vandaag."
+      ]
+    },
+    "learn.check.chat-organised.pinned.hint": {
+      "nl": "Zweef in de zijbalk over een chat (een die je met Nieuwe chat begon), open ⋯ en kies Bovenaan vastzetten — hij springt naar Vastgezet",
+      "was": [
+        "Zweef over een direct gesprek (begonnen via New Chat), open ⋯ en kies Bovenaan vastmaken — het springt naar de groep Vastgemaakt"
+      ]
+    },
+    "learn.check.chat-spoken.conversation.hint": {
+      "nl": "Klik op Nieuwe chat in de zijbalk; het gesprek verschijnt zodra het eerste bericht verstuurd is. Of je het typte of insprak is hier niet zichtbaar — de woorden die in het vak landden zijn je bewijs.",
+      "was": [
+        "Klik op New Chat in de zijbalk; het gesprek verschijnt zodra het eerste bericht verstuurd is. Of je het typte of insprak is hier niet zichtbaar — de woorden die in het vak landden zijn je bewijs."
+      ]
+    },
+    "learn.check.connection-created.exists.hint": {
+      "nl": "Open Geavanceerd onderaan Instellingen → Koppelingen, gebruik Verbinding toevoegen, kies een aanbieder, geef de verbinding een naam, vul de velden voor de inloggegevens in en druk op Verbinding aanmaken.",
+      "was": [
+        "Gebruik Koppeling toevoegen bovenaan Instellingen › Koppelingen, kies een provider, geef de koppeling een naam, vul de velden voor de inloggegevens in en druk op Koppeling aanmaken."
+      ]
+    },
+    "learn.check.meeting-captured.owned.hint": {
+      "nl": "Klik in Vergaderingen op Nieuwe vergadering en neem audio op of upload die.",
+      "was": [
+        "Druk op Opnemen in Vergadernotities en neem audio op of upload die."
+      ]
+    },
+    "learn.check.meeting-tagged.tagged.hint": {
+      "nl": "Open de vergadering in Vergaderingen en gebruik \"Tag toevoegen\" onder de samenvatting.",
+      "was": [
+        "Open de notitie in Vergadernotities en gebruik \"Tag toevoegen\" onder de samenvatting."
+      ]
+    },
+    "learn.check.meeting-tagged.vocabulary.hint": {
+      "nl": "Het filter Tag op het tabblad Afgelopen leest dezelfde lijst — open Vergaderingen opnieuw als je de tag nog niet ziet.",
+      "was": [
+        "De filterlabels lezen dezelfde lijst — open Vergadernotities opnieuw als je het label nog niet ziet."
+      ]
+    },
+    "learn.check.memory-instruction.has-memory.hint": {
+      "nl": "De teller Opgeslagen herinneringen bij Instellingen → Bee en privacy staat boven nul.",
+      "was": [
+        "De teller Opgeslagen herinneringen bij Instellingen → Geheugen staat boven nul."
+      ]
+    },
+    "learn.check.project-created.owned.hint": {
+      "nl": "Open Projecten in de zijbalk, klik op Nieuw project, geef het een naam en klik op Project maken — het project dat je maakt is van jou. De instructies die je in Projectinstellingen typt worden in het project opgeslagen, waar deze controle niet kan kijken.",
+      "was": [
+        "Klik op Nieuw project in de zijbalk, geef het een naam en klik op Project aanmaken — het project dat je aanmaakt is van jou. De instructies die je op Instellingen typt worden in het project opgeslagen, waar deze controle niet kan kijken."
+      ]
+    },
+    "learn.connecting-integrations.connect.instruction": {
+      "nl": "Open Instellingen → Koppelingen en maak één benoemde verbinding voor een tool die je echt nodig hebt. Open Geavanceerd onderaan de pagina, gebruik Verbinding toevoegen, kies de aanbieder, geef hem een naam die je later herkent, zoals “GitHub – Van Dijk”, vul de velden voor inloggegevens in en klik op Verbinding aanmaken. Laat hem voorlopig ongedeeld: de controle kijkt alleen naar een verbinding die van jou is.",
+      "was": [
+        "Open Instellingen → Koppelingen en maak één benoemde koppeling voor een tool die je echt nodig hebt. Gebruik Koppeling toevoegen bovenaan de pagina, kies de aanbieder, geef hem een naam die je later herkent, zoals “GitHub – Van Dijk”, vul de velden voor inloggegevens in en klik op Koppeling maken. Laat hem voorlopig ongedeeld: de controle kijkt alleen naar een koppeling die van jou is."
+      ]
+    },
+    "learn.connecting-integrations.named.body": {
+      "nl": "Onder die rijen, achter **Geavanceerd** helemaal onderaan de pagina — *“Bewaar meer dan één login per systeem, en leen er een uit aan een collega.”* — staat een blok dat **Benoemde verbindingen** heet: *“Bewaar meerdere benoemde inloggegevens per integratie en leen een specifieke aan teamgenoten uit.”*\n\n**Verbinding toevoegen** vraagt om een aanbieder — GitHub, YouTrack, Gamma, AFAS Profit, vPlan, NMBRS en nog een paar, plus *HTTP API (aangepast)* — daarna een naam en dezelfde velden voor inloggegevens. Geef hem een naam die je over drie maanden nog herkent, zoals “YouTrack – Inkoop”, want daarna is de naam alles wat je ziet.\n\nWaarom de moeite, als de rij hierboven al werkt? Twee redenen: je kunt meer dan één inlogset voor dezelfde aanbieder hebben, en alleen een benoemde verbinding kan aan een collega worden uitgeleend.\n\nDe eerste die je voor een aanbieder maakt wordt automatisch de **Standaard**, en de Standaard is degene waar een uitvoering naar grijpt; met **Als standaard instellen** verplaats je de ster naar een andere rij.\n\nHoe dan ook is het geheim versleuteld en komt het nooit meer naar buiten: het scherm vertelt je alleen dat een veld is ingevuld.",
+      "was": [
+        "Boven die rijen staat een blok dat **Benoemde verbindingen** heet: *“Bewaar meerdere benoemde inloggegevens per integratie en leen een specifieke aan teamgenoten uit.”*\n\n**Verbinding toevoegen** vraagt om een aanbieder — GitHub, YouTrack, Gamma, AFAS Profit, vPlan, NMBRS en nog een paar, plus *HTTP API (aangepast)* — daarna een naam en dezelfde velden voor inloggegevens. Geef hem een naam die je over drie maanden nog herkent, zoals “YouTrack – Inkoop”, want daarna is de naam alles wat je ziet.\n\nWaarom de moeite, als de rij hieronder al werkt? Twee redenen: je kunt meer dan één inlogset voor dezelfde aanbieder hebben, en alleen een benoemde verbinding kan aan een collega worden uitgeleend.\n\nDe eerste die je voor een aanbieder maakt wordt automatisch de **Standaard**, en de Standaard is degene waar een uitvoering naar grijpt; met **Als standaard instellen** verplaats je de ster naar een andere rij.\n\nHoe dan ook is het geheim versleuteld en komt het nooit meer naar buiten: het scherm vertelt je alleen dat een veld is ingevuld.",
+        "Boven die rijen staat een blok dat ook **Koppelingen** heet: *“Bewaar meerdere benoemde inloggegevens per integratie en leen een specifieke aan teamgenoten uit.”*\n\n**Verbinding toevoegen** vraagt om een aanbieder — GitHub, YouTrack, Gamma, AFAS Profit, vPlan, NMBRS en nog een paar, plus *HTTP API (aangepast)* — daarna een naam en dezelfde velden voor inloggegevens. Geef hem een naam die je over drie maanden nog herkent, zoals “YouTrack – Inkoop”, want daarna is de naam alles wat je ziet.\n\nWaarom de moeite, als de rij hieronder al werkt? Twee redenen: je kunt meer dan één inlogset voor dezelfde aanbieder hebben, en alleen een benoemde koppeling kan aan een collega worden uitgeleend.\n\nDe eerste die je voor een aanbieder maakt wordt automatisch de **Standaard**, en de Standaard is degene waar een uitvoering naar grijpt; met **Als standaard instellen** verplaats je de ster naar een andere rij.\n\nHoe dan ook is het geheim versleuteld en komt het nooit meer naar buiten: het scherm vertelt je alleen dat een veld is ingevuld."
+      ]
+    },
+    "learn.course.power.desc": {
+      "nl": "Je eigen instellingen, je eigen gekoppelde accounts, agents van collega’s — en hoe deze Academy echt werkt.",
+      "was": [
+        "Voorkeuren, je eigen gekoppelde accounts, agents van collega’s — en hoe deze Academy echt werkt."
+      ]
+    },
+    "learn.meetings-actions-and-sharing.route-it.launch": {
+      "nl": "Vergaderingen openen",
+      "was": [
+        "Vergadernotities openen"
+      ]
+    },
+    "learn.meetings-capture.do.instruction": {
+      "nl": "Open Vergaderingen en klik op Nieuwe vergadering. Kies Audio opnemen, vul in wie er aanwezig is, controleer de taal achter Geavanceerd en neem dan een kort onderdeel live op of upload een bestaand audiobestand. Wacht tot de rij niet meer \"transcriberen…\" zegt — kom dan hier terug en we controleren of het is aangekomen.",
+      "was": [
+        "Open Vergadernotities en druk op Opnemen. Vul in wie er aanwezig is, controleer de taal achter Geavanceerd en neem dan een kort onderdeel live op of upload een bestaand audiobestand. Wacht tot de rij niet meer \"transcriberen…\" zegt — kom dan hier terug en we controleren of het is aangekomen."
+      ]
+    },
+    "learn.meetings-capture.do.launch": {
+      "nl": "Vergaderingen openen",
+      "was": [
+        "Vergadernotities openen"
+      ]
+    },
+    "learn.meetings-capture.finding.body": {
+      "nl": "Een maand later herinnert Sandra zich een zin, geen titel. Er zijn twee zoekvelden, en het verkeerde kiezen is waarom mensen zeggen \"het staat er niet in\".\n\n- **Op het tabblad Afgelopen**: **\"Filter op titel, tag of wat er gezegd is…\"**. Dit zoekt in je lijst met vergaderingen — titels, bestandsnamen, tags en het korte transcriptfragment dat een rij meedraagt. Zo vind je *welke* vergadering, niet elk woord dat ooit is gezegd.\n- **In een notitie, op het tabblad Transcript**: **\"Zoek in transcriptie…\"**. Deze doorloopt de eigen beurten van die vergadering; als er niets overeenkomt krijg je **\"Geen overeenkomende fragmenten.\"**\n\nOp het tabblad Transcript is elk tijdstempel een zoekknop: klik erop en de speler springt naar dat moment, zodat je de zin kunt horen in plaats van de tekst te geloven.",
+      "was": [
+        "Een maand later herinnert Sandra zich een zin, geen titel. Er zijn twee zoekvelden, en het verkeerde kiezen is waarom mensen zeggen \"het staat er niet in\".\n\n- **In de bibliotheekkolom**: **\"Zoek op titel, tag of tekst…\"**. Dit zoekt in je lijst met vergaderingen — titels, bestandsnamen, tags en het korte transcriptfragment dat een rij meedraagt. Zo vind je *welke* vergadering, niet elk woord dat ooit is gezegd.\n- **In een notitie, op het tabblad Transcript**: **\"Zoek in transcriptie…\"**. Deze doorloopt de eigen beurten van die vergadering; als er niets overeenkomt krijg je **\"Geen overeenkomende fragmenten.\"**\n\nOp het tabblad Transcript is elk tijdstempel een zoekknop: klik erop en de speler springt naar dat moment, zodat je de zin kunt horen in plaats van de tekst te geloven."
+      ]
+    },
+    "learn.meetings-capture.q-ask.choice.a.label": {
+      "nl": "\"Rapport over vergaderingen\" in het ⋯-menu van Vergaderingen: kies de vier vergaderingen, druk op \"Rapport schrijven\" en typ de vraag — het rapport vermeldt de vergaderingen die het gebruikte.",
+      "was": [
+        "\"AI-rapport\" in de bibliotheekkolom: klik op de vier vergaderingen, dan op \"AI vragen\" en typ de vraag — het rapport vermeldt de vergaderingen die het gebruikte."
+      ]
+    },
+    "learn.meetings-capture.q-ask.choice.b.feedback": {
+      "nl": "Dat werkt, maar het is de lange weg. \"Vraag Bee\" in de kop van een vergadering is beperkt tot dat ene transcript — voor een vraag over meerdere vergaderingen leest \"Rapport over vergaderingen\" ze samen en antwoordt het één keer.",
+      "was": [
+        "Dat werkt, maar het is de lange weg. \"AI vragen\" in de notitiekop is beperkt tot dat ene transcript — voor een vraag over meerdere vergaderingen leest het \"AI-rapport\" in de kolom ze samen en antwoordt het één keer."
+      ]
+    },
+    "learn.meetings-capture.q-ask.choice.b.label": {
+      "nl": "Open elke vergadering om de beurt en gebruik de knop \"Vraag Bee\", en voeg de vier antwoorden dan zelf samen.",
+      "was": [
+        "Open elke notitie om de beurt en gebruik de schakelaar \"AI vragen\", en voeg de vier antwoorden dan zelf samen."
+      ]
+    },
+    "learn.meetings-capture.q-ask.choice.c.label": {
+      "nl": "Typ de vraag in het veld \"Filter op titel, tag of wat er gezegd is…\" op het tabblad Afgelopen.",
+      "was": [
+        "Typ de vraag in het veld \"Zoek op titel, tag of tekst…\" van de bibliotheek."
+      ]
+    },
+    "learn.meetings-capture.q-ask.choice.d.feedback": {
+      "nl": "Een rapport neemt maximaal tien notities; de regel boven de lijst zegt \"Kies tot 10 vergaderingen voor het rapport ({selected} gekozen).\" terwijl je klikt. Notities die nog worden getranscribeerd of mislukt zijn, kun je helemaal niet kiezen.",
+      "was": [
+        "Een rapport neemt maximaal tien notities; de teller toont \"{selected}/10 geselecteerd\" terwijl je klikt. Notities die nog worden getranscribeerd of mislukt zijn, kun je helemaal niet kiezen — ze zijn grijs met \"Deze vergadering is nog niet klaar\"."
+      ]
+    },
+    "learn.meetings-capture.q-ask.explanation": {
+      "nl": "Twee verschillende hulpmiddelen die op elkaar lijken: **Vraag Bee** in de kop van een vergadering bevraagt alleen dat transcript, terwijl **Rapport over vergaderingen**, in het ⋯-menu van Vergaderingen, tot tien gekozen vergaderingen tegelijk aan Bee voorlegt en een rapport teruggeeft dat vermeldt op welke notities het is gebaseerd.",
+      "was": [
+        "Twee verschillende tools met bijna dezelfde naam: \"AI vragen\" in de kop van een notitie bevraagt alleen dat transcript, terwijl \"AI-rapport\" in de kolom tot tien geselecteerde vergaderingen tegelijk aan de AI voorlegt en een rapport teruggeeft dat vermeldt op welke notities het is gebaseerd."
+      ]
+    },
+    "learn.meetings-capture.recap.body": {
+      "nl": "- **Start een opname via een van de vier ingangen** — opnemen, uploaden, Talk of Meet — en weet dat ze allemaal in dezelfde notitie eindigen.\n- **Stel de twee velden in die de kwaliteit bepalen voordat je op de microfoon drukt**: wie er in de vergadering zit, en de taal achter Geavanceerd (Nederlands tenzij je dat wijzigt).\n- **Lees de status eerlijk**: \"transcriberen…\" blijft doorlopen nadat je het tabblad sluit, een rode rij draagt zijn eigen reden, en een nieuwe poging wordt aangeboden zodra de audio bewaard is gebleven.\n- **Kom terug in een afgeronde notitie**: het filter op Afgelopen vindt welke vergadering, \"Transcript doorzoeken…\" vindt de regel, \"Wat is deze regel?\" slaat hem op, Inzichten leest het gesprek, en \"Vraag Bee\" of \"Rapport over vergaderingen\" beantwoordt vragen over één vergadering of over maximaal tien.\n- **Zeg het voorbehoud hardop**: het transcript, de samenvatting, de sprekers en de deelnemers worden versleuteld opgeslagen (titels, bestandsnamen, actiepunten en besluiten blijven leesbare tekst), maar de sleutel is van de organisatie — dus zelfs bij Zero-knowledge blijft een transcript leesbaar voor wie de server beheert. Als dat voor een vergadering niet acceptabel is, neem hem dan niet op.\n\nVolgend hoofdstuk: een bestaande notitie repareren — de juiste namen, de juiste vorm.",
+      "was": [
+        "- **Start een opname via een van de vier ingangen** — opnemen, uploaden, Talk of Meet — en weet dat ze allemaal in dezelfde notitie eindigen.\n- **Stel de twee velden in die de kwaliteit bepalen voordat je op de microfoon drukt**: wie er in de vergadering zit, en de taal achter Geavanceerd (Nederlands tenzij je dat wijzigt).\n- **Lees de status eerlijk**: \"transcriberen…\" blijft doorlopen nadat je het tabblad sluit, een rode rij draagt zijn eigen reden, en een nieuwe poging wordt aangeboden zodra de audio bewaard is gebleven.\n- **Kom terug in een afgeronde notitie**: de zoekopdracht in de kolom vindt welke vergadering, \"Transcript doorzoeken…\" vindt de regel, \"Wat is deze regel?\" slaat hem op, Inzichten leest het gesprek, en \"AI vragen\" of \"AI-rapport\" beantwoordt vragen over één vergadering of over maximaal tien.\n- **Zeg het voorbehoud hardop**: het transcript, de samenvatting, de sprekers en de deelnemers worden versleuteld opgeslagen (titels, bestandsnamen, actiepunten en besluiten blijven leesbare tekst), maar de sleutel is van de organisatie — dus zelfs bij Zero-knowledge blijft een transcript leesbaar voor wie de server beheert. Als dat voor een vergadering niet acceptabel is, neem hem dan niet op.\n\nVolgend hoofdstuk: een bestaande notitie repareren — de juiste namen, de juiste vorm."
+      ]
+    },
+    "learn.meetings-capture.upcoming.body": {
+      "nl": "Sandra wil helemaal niet aan Opnemen hoeven denken. Naast **Afgelopen** staat het tabblad **Komend**: de vergaderingen in haar agenda voor de komende 48 uur met een Nextcloud Talk-gesprek of een Google Meet-link, elk met een eigen opnameschakelaar — dus de beslissing geldt per vergadering, niet eenmalig voor alles.\n\nChips tonen waar elke vergadering staat: **\"Wordt opgenomen\"**, **\"Opname bezig\"**, **\"Notitie aangemaakt\"** (klik erop om de notitie te openen), of **\"Beslist bij de start\"** — Bee Flow telt wie er in het gesprek zit wanneer het begint, omdat de uitnodiging dat niet zegt.\n\nAutomatisch opnemen, automatisch transcriberen en automatisch importeren staan allemaal **uit** totdat iemand ze aanzet. Alleen Talk en Meet verschijnen hier; geen enkel ander vergaderplatform is gekoppeld.",
+      "was": [
+        "Sandra wil helemaal niet aan Opnemen hoeven denken. Naast **Bibliotheek** in de kolom staat **Binnenkort**: de vergaderingen in haar agenda voor de komende 48 uur met een Nextcloud Talk-gesprek of een Google Meet-link, elk met een eigen opnameschakelaar — dus de beslissing geldt per vergadering, niet eenmalig voor alles.\n\nChips tonen waar elke vergadering staat: **\"Wordt opgenomen\"**, **\"Opname bezig\"**, **\"Notitie aangemaakt\"** (klik erop om de notitie te openen), of **\"Beslist bij de start\"** — Bee Flow telt wie er in het gesprek zit wanneer het begint, omdat de uitnodiging dat niet zegt.\n\nAutomatisch opnemen, automatisch transcriberen en automatisch importeren staan allemaal **uit** totdat iemand ze aanzet. Alleen Talk en Meet verschijnen hier; geen enkel ander vergaderplatform is gekoppeld."
+      ]
+    },
+    "learn.meetings-capture.where.body": {
+      "nl": "**Vergaderingen** in de zijbalk is waar elke vergadering staat. **Nieuwe vergadering** bovenaan start een opname — opnemen, uploaden of een gesprek importeren — en twee tabbladen, **Afgelopen** en **Komend**, bevatten de rest. Overal in de app opent Ctrl+Shift+M een klein palet met snelle opnameacties — \"Opname starten\", \"Audiobestand uploaden\" — en je vijf meest recente vergaderingen.",
+      "was": [
+        "Vergadernotities is een onderdeel van Studio — \"Transcripten, sprekers en acties\". De linkerkolom toont je vergaderingen en bevat de knop Opnemen. Overal in de app opent Ctrl+Shift+M een klein palet met snelle opnameacties — \"Opname starten\", \"Audiobestand uploaden\" — en je vijf meest recente vergaderingen."
+      ]
+    },
+    "learn.meetings-capture.where.title": {
+      "nl": "Vergaderingen is een eigen plek",
+      "was": [
+        "Vergadernotities zit in Studio"
+      ]
+    },
+    "learn.meetings-insights-and-transcript.askai.body": {
+      "nl": "**Vraag Bee** in de kop van de vergadering opent **Vraag over deze vergadering**, een chat waarvan het invoerveld *\"Vraag alles over deze vergadering…\"* zegt. Hij is beperkt tot dit transcript en niets anders — geen andere notitie, geen kennisbank.\n\nEr worden drie startpunten aangeboden: **Vat de belangrijkste besluiten samen**, **Noem openstaande vragen** en **Schrijf een opvolgmail** — die de op de notitie opgeslagen deelnemers noemt als die er zijn. Het concept blijft in de chat: je kopieert het eruit en verstuurt het vanuit je eigen mailprogramma.\n\nOmdat de chat alleen dit ene transcript ziet, is hij het juiste hulpmiddel voor \"wat hebben we afgesproken\" en het verkeerde voor \"wat hebben we de afgelopen drie keer afgesproken\". Het antwoord op die vraag staat elders, en de volgende twee stappen zijn allebei dat: de kaart **Eerder in deze reeks** voor de vergadering vóór deze, en **Rapport over vergaderingen** voor een reeks vergaderingen.",
+      "was": [
+        "De schakelaar **Vraag de AI** in de notitiekop opent **Vraag over deze vergadering**, een chat waarvan het invoerveld *\"Vraag alles over deze vergadering…\"* zegt. Hij is beperkt tot dit transcript en niets anders — geen andere notitie, geen kennisbank.\n\nEr worden drie startpunten aangeboden: **Vat de belangrijkste besluiten samen**, **Noem openstaande vragen** en **Schrijf een opvolgmail** — die de op de notitie opgeslagen deelnemers noemt als die er zijn. Het concept blijft in de chat: je kopieert het eruit en verstuurt het vanuit je eigen mailprogramma.\n\nOmdat de chat alleen dit ene transcript ziet, is hij het juiste hulpmiddel voor \"wat hebben we afgesproken\" en het verkeerde voor \"wat hebben we de afgelopen drie keer afgesproken\". Het antwoord op die vraag staat elders, en de volgende twee stappen zijn allebei dat: de kaart **Eerder in deze reeks** voor de vergadering vóór deze, en het **AI-rapport** voor een reeks vergaderingen."
+      ]
+    },
+    "learn.meetings-insights-and-transcript.do.launch": {
+      "nl": "Vergaderingen openen",
+      "was": [
+        "Vergadernotities openen"
+      ]
+    },
+    "learn.meetings-insights-and-transcript.ex.instruction": {
+      "nl": "Maandeinde bij Van Dijk Groep. Schrijf twee korte regels. Regel 1: de vraag die je zou typen in Vraag Bee bij het ene pijplijngesprek dat je open hebt. Regel 2: noem het hulpmiddel dat je in plaats daarvan zou gebruiken als een collega een prijs betwist en je de exacte zin nodig hebt waarin die werd genoemd — en zeg in één bijzin waarom dat hulpmiddel en niet het andere. Een sterk antwoord laat zien dat je weet dat Vraag Bee beperkt is tot één transcript, dat een rapport over vergaderingen tot tien notities omvat en ze vermeldt, en dat letterlijke bewoordingen uit het zoeken in het transcript komen.",
+      "was": [
+        "Maandeinde bij Van Dijk Groep. Schrijf twee korte regels. Regel 1: de vraag die je zou typen in AI vragen bij het ene pijplijngesprek dat je open hebt. Regel 2: noem het hulpmiddel dat je in plaats daarvan zou gebruiken als een collega een prijs betwist en je de exacte zin nodig hebt waarin die werd genoemd — en zeg in één bijzin waarom dat hulpmiddel en niet het andere. Een sterk antwoord laat zien dat je weet dat AI vragen beperkt is tot één transcript, dat een AI-rapport tot tien notities omvat en ze vermeldt, en dat letterlijke bewoordingen uit het zoeken in het transcript komen."
+      ]
+    },
+    "learn.meetings-insights-and-transcript.ex.placeholder": {
+      "nl": "bijv. Vraag Bee: \"Welke bezwaren had de klant tegen de gestaffelde prijs, en wat hebben we in ruil beloofd?\" — Voor de exacte bewoordingen zou ik Transcript doorzoeken… in de notitie gebruiken, omdat het de woorden zoals gesproken vindt in plaats van ze samen te vatten.",
+      "was": [
+        "bijv. AI vragen: \"Welke bezwaren had de klant tegen de gestaffelde prijs, en wat hebben we in ruil beloofd?\" — Voor de exacte bewoordingen zou ik Transcript doorzoeken… in de notitie gebruiken, omdat het de woorden zoals gesproken vindt in plaats van ze samen te vatten."
+      ]
+    },
+    "learn.meetings-insights-and-transcript.recap.body": {
+      "nl": "- Lees **Balans**, **Interactiviteit** en **Stilte** boven een samenvatting, en open **Inzichten** voor de vijf weergaven erachter: **Overzicht**, **Mensen**, **Verloop**, **Onderwerpen**, **Opvolging** — en weet dat een grijs tabblad betekent dat de notitie daar niets te tonen heeft.\n- Gebruik **Zoek in transcriptie…** als je woorden nodig hebt zoals ze gesproken zijn, en **Wat is deze regel?** om van een van die regels een actie, een besluit, een kennisitem, een tabelrij of gewoon een gekopieerd citaat te maken.\n- Bevraag één notitie met **Vraag Bee**, en tot tien notities tegelijk met **Rapport over vergaderingen** in het ⋯-menu van Vergaderingen.\n- Laat een terugkerende vergadering haar eigen geschiedenis dragen: **Eerder in deze reeks** op het tabblad Samenvatting toont de vorige aflevering en wat die openliet. Voor een lezer buiten Bee Flow: ⋯ **Meer acties** → **Exporteren als Markdown** of **Exporteren als tekst**.",
+      "was": [
+        "- Lees **Balans**, **Interactiviteit** en **Stilte** boven een samenvatting, en open **Inzichten** voor de vijf weergaven erachter: **Overzicht**, **Mensen**, **Verloop**, **Onderwerpen**, **Opvolging** — en weet dat een grijs tabblad betekent dat de notitie daar niets te tonen heeft.\n- Gebruik **Zoek in transcriptie…** als je woorden nodig hebt zoals ze gesproken zijn, en **Wat is deze regel?** om van een van die regels een actie, een besluit, een kennisitem, een tabelrij of gewoon een gekopieerd citaat te maken.\n- Bevraag één notitie met **Vraag de AI**, en tot tien notities tegelijk met **AI-rapport** in de bibliotheek.\n- Laat een terugkerende vergadering haar eigen geschiedenis dragen: **Eerder in deze reeks** op het tabblad Samenvatting toont de vorige aflevering en wat die openliet. Voor een lezer buiten Bee Flow: ⋯ **Meer acties** → **Exporteren als Markdown** of **Exporteren als tekst**."
+      ]
+    },
+    "learn.meetings-insights-and-transcript.report.body": {
+      "nl": "Een vraag die vergaderingen overstijgt heeft het andere hulpmiddel nodig. In het **⋯**-menu van Vergaderingen zet **Rapport over vergaderingen** de lijst in een selectie — *\"Kies tot 10 vergaderingen voor het rapport ({selected} gekozen).\"* — en **Rapport schrijven** opent *Vraag Bee over deze vergaderingen*: typ je vraag, druk op **Rapport genereren**, en je krijgt één rapport dat de gebruikte vergaderingen vermeldt.\n\nDe limieten zijn het onthouden waard: maximaal **10** notities per rapport, en een vraag van maximaal **4000** tekens. Notities die nog worden getranscribeerd of die mislukt zijn, kunnen niet worden gekozen.",
+      "was": [
+        "Een vraag die vergaderingen overstijgt heeft het andere hulpmiddel nodig. In de bibliotheekkolom zet **AI-rapport** de lijst in selectiemodus — de teller meldt *\"{selected}/10 geselecteerd — klik op vergaderingen om te selecteren\"* — waarna **Vraag de AI** je vraag neemt en één rapport teruggeeft dat de gebruikte vergaderingen vermeldt. **Selectie annuleren** stapt eruit.\n\nDe limieten zijn het onthouden waard: maximaal **10** notities per rapport, en een vraag van maximaal **4000** tekens. Notities die nog worden getranscribeerd of die mislukt zijn, kunnen niet worden gekozen; ze zijn grijs met de tooltip *\"Deze vergadering is nog niet klaar\"*."
+      ]
+    },
+    "learn.meetings-insights-and-transcript.series.body": {
+      "nl": "Vraag Bee kan het gesprek van vorige maand niet bereiken — maar een terugkerende notitie heeft dat vaak niet nodig. Vergaderingen die met dezelfde **Meet-code of dezelfde Talk-ruimte** zijn opgenomen vormen een **reeks**, en op het tabblad **Samenvatting** van de nieuwste notitie staat een kaart met de kop **Eerder in deze reeks**: de titel en datum van de vorige notitie, twee regels van de samenvatting, en onder **Nog open** de actiepunten van die vergadering die niemand heeft afgevinkt (vijf, daarna een `+n`). **Notitie openen** springt er direct heen.\n\nDe kaart plaatst zichzelf, en alleen als er iets te tonen is — een geïmporteerde Talk- of Meet-notitie, met een eerdere notitie in dezelfde ruimte die je mag lezen. Een microfoonopname of een geüpload bestand hoort bij geen enkele ruimte, dus krijgt er nooit een, en de eerste vergadering van een reeks ook niet.\n\nLees hem voordat de vergadering begint: het is het vaste antwoord op *\"wat lieten we de vorige keer open?\"*. Hij reikt wel precies één vergadering terug — *\"wat hebben we de afgelopen drie keer afgesproken\"* is nog steeds een klus voor het rapport in de volgende stap.",
+      "was": [
+        "AI vragen kan het gesprek van vorige maand niet bereiken — maar een terugkerende notitie heeft dat vaak niet nodig. Vergaderingen die met dezelfde **Meet-code of dezelfde Talk-ruimte** zijn opgenomen vormen een **reeks**, en op het tabblad **Samenvatting** van de nieuwste notitie staat een kaart met de kop **Eerder in deze reeks**: de titel en datum van de vorige notitie, twee regels van de samenvatting, en onder **Nog open** de actiepunten van die vergadering die niemand heeft afgevinkt (vijf, daarna een `+n`). **Notitie openen** springt er direct heen.\n\nDe kaart plaatst zichzelf, en alleen als er iets te tonen is — een geïmporteerde Talk- of Meet-notitie, met een eerdere notitie in dezelfde ruimte die je mag lezen. Een microfoonopname of een geüpload bestand hoort bij geen enkele ruimte, dus krijgt er nooit een, en de eerste vergadering van een reeks ook niet.\n\nLees hem voordat de vergadering begint: het is het vaste antwoord op *\"wat lieten we de vorige keer open?\"*. Hij reikt wel precies één vergadering terug — *\"wat hebben we de afgelopen drie keer afgesproken\"* is nog steeds een klus voor het rapport in de volgende stap."
+      ]
+    },
+    "learn.meetings-speakers-and-summary.do-it.launch": {
+      "nl": "Vergaderingen openen",
+      "was": [
+        "Vergadernotities openen"
+      ]
+    },
+    "learn.meetings-speakers-and-summary.voice.body": {
+      "nl": "Er is een manier om je eigen naam niet meer te hoeven corrigeren: **Instellingen → Bee en privacy → “Stemprofiel”**. Je neemt eenmalig ongeveer 25 seconden van je stem op, en vanaf dan komt je naam op je eigen beurten in vergaderingen die door iedereen in je organisatie worden opgenomen.\n\nDe regels eromheen zijn bewust streng, want een stemafdruk is biometrische data:\n\n- **alleen jij** kunt hem opnemen of opnieuw opnemen, en niemand kan hem teruglezen. De enige uitzondering is verwijdering: een organisatiebeheerder kan het profiel van een collega intrekken, voor iemand die is vertrokken of om verwijdering vraagt\n- je vinkt een toestemmingsvakje aan voordat de opname begint\n- het onderdeel verschijnt alleen als de transcriptie-engine van je werkruimte stemafdrukken ondersteunt\n\nEen spreker die door een stemprofiel is vastgesteld, is vergrendeld, precies als een naam die je met de hand typte.",
+      "was": [
+        "Er is een manier om je eigen naam niet meer te hoeven corrigeren: **Instellingen → Voorkeuren → Stemprofiel\"**. Je neemt eenmalig ongeveer 25 seconden van je stem op, en vanaf dan komt je naam op je eigen beurten in vergaderingen die door iedereen in je organisatie worden opgenomen.\n\nDe regels eromheen zijn bewust streng, want een stemafdruk is biometrische data:\n\n- **alleen jij** kunt hem opnemen of opnieuw opnemen, en niemand kan hem teruglezen. De enige uitzondering is verwijdering: een organisatiebeheerder kan het profiel van een collega intrekken, voor iemand die is vertrokken of om verwijdering vraagt\n- je vinkt een toestemmingsvakje aan voordat de opname begint\n- het onderdeel verschijnt alleen als de transcriptie-engine van je werkruimte stemafdrukken ondersteunt\n\nEen spreker die door een stemprofiel is vastgesteld, is vergrendeld, precies als een naam die je met de hand typte."
+      ]
+    },
+    "learn.org-meeting-settings-and-templates.q-override.choice.c.label": {
+      "nl": "Er verandert niets voor Bart totdat hij zijn eigen Koppelingen opent en opnieuw opslaat.",
+      "was": [
+        "Er verandert niets voor Bart totdat hij zijn Voorkeuren opent en opnieuw opslaat."
+      ]
+    },
+    "learn.org-meeting-settings-and-templates.q-override.q": {
+      "nl": "Bart heeft maanden geleden \"Mijn Talk-opnamen automatisch transcriberen\" aangezet in zijn eigen Instellingen → Koppelingen. Marieke opent het organisatiepaneel om Talk-vergaderingen automatisch opnemen aan te zetten, en klikt op Opslaan terwijl Automatisch transcriberen op dat paneel uit staat. Wat gebeurt er met de opnamen van Bart?",
+      "was": [
+        "Bart heeft maanden geleden \"Mijn Talk-opnamen automatisch transcriberen\" aangezet in zijn eigen Voorkeuren. Marieke opent het organisatiepaneel om Talk-vergaderingen automatisch opnemen aan te zetten, en klikt op Opslaan terwijl Automatisch transcriberen op dat paneel uit staat. Wat gebeurt er met de opnamen van Bart?"
+      ]
+    },
+    "learn.org-meeting-settings-and-templates.where.body": {
+      "nl": "**Beheerdashboard → AI en agents → Vergadernotities** opent met **\"Samenvattingssjablonen van de organisatie\"**. Zonder de rol Organisatiebeheerder komt het verzoek terug als *\"Organisatiebeheerder vereist\"* en verdwijnt het paneel stilletjes in plaats van een fout te tonen.\n\nOnder de sjablonen staat één kaart per vergaderdienst die de organisatie kan gebruiken. De kaart **Nextcloud Talk** heeft het paneel **\"Talk-vergadernotities\"**. De eigen beschrijving zegt het duidelijk: *\"Deze organisatie-instellingen gaan boven de persoonlijke instellingen van elk lid.\"* De kaart verschijnt alleen als je organisatie aan een Nextcloud is gekoppeld, dus zonder die koppeling vind je het paneel helemaal niet.\n\nLeden hebben hun eigen kopie van de opnameschakelaars in hun eigen **Instellingen → Koppelingen**, bij wat hun vergadersystemen voor Vergaderingen doen. Die van jou gaat boven die van hen.",
+      "was": [
+        "**Beheerdashboard → AI en agents → Vergadernotities** opent met **\"Samenvattingssjablonen van de organisatie\"**. Zonder de rol Organisatiebeheerder komt het verzoek terug als *\"Organisatiebeheerder vereist\"* en verdwijnt het paneel stilletjes in plaats van een fout te tonen.\n\nOnder de sjablonen staat één kaart per vergaderdienst die de organisatie kan gebruiken. De kaart **Nextcloud Talk** heeft het paneel **\"Talk-vergadernotities\"**. De eigen beschrijving zegt het duidelijk: *\"Deze organisatie-instellingen gaan boven de persoonlijke instellingen van elk lid.\"* De kaart verschijnt alleen als je organisatie aan een Nextcloud is gekoppeld, dus zonder die koppeling vind je het paneel helemaal niet.\n\nLeden hebben hun eigen kopie van de opnameschakelaars onder **Instellingen › Voorkeuren › \"Nextcloud Talk-vergadernotities\"**. Die van jou gaat boven die van hen.",
+        "**Instellingen › Organisatie › Nextcloud Sync** heeft het paneel **\"Talk-vergadernotities\"**, onder de Nextcloud-synchronisatie-instellingen. De eigen beschrijving zegt het duidelijk: *\"Deze organisatie-instellingen gaan boven de persoonlijke instellingen van elk lid.\"* Het item **Nextcloud Sync** zelf verschijnt alleen als je organisatie aan een Nextcloud is gekoppeld, dus zonder die koppeling vind je het paneel helemaal niet.\n\n**Instellingen › Organisatie › Vergadersjablonen** heeft **\"Samenvattingssjablonen van de organisatie\"**. Zonder de rol Organisatiebeheerder komt het verzoek terug als *\"Organisatiebeheerder vereist\"* en verdwijnt het paneel stilletjes in plaats van een fout te tonen.\n\nLeden hebben hun eigen kopie van de opnameschakelaars onder **Instellingen › Voorkeuren › \"Nextcloud Talk-vergadernotities\"**. Die van jou gaat boven die van hen.",
+        "**Beheerdashboard › Organisatie › Nextcloud Sync** heeft het paneel **\"Talk-vergadernotities\"**, onder de Nextcloud-synchronisatie-instellingen. De eigen beschrijving zegt het duidelijk: *\"Deze organisatie-instellingen gaan boven de persoonlijke instellingen van elk lid.\"* Het item **Nextcloud Sync** zelf verschijnt alleen als je organisatie aan een Nextcloud is gekoppeld, dus zonder die koppeling vind je het paneel helemaal niet.\n\n**Beheerdashboard › Organisatie › Vergadersjablonen** heeft **\"Samenvattingssjablonen van de organisatie\"**. Zonder de rol Organisatiebeheerder komt het verzoek terug als *\"Organisatiebeheerder vereist\"* en verdwijnt het paneel stilletjes in plaats van een fout te tonen.\n\nLeden hebben hun eigen kopie van de opnameschakelaars onder **Instellingen › Voorkeuren › \"Nextcloud Talk-vergadernotities\"**. Die van jou gaat boven die van hen."
+      ]
+    },
+    "learn.playbooks-describe-your-own.match.pair.approval.note": {
+      "nl": "Een goedkeuring wordt nooit in de app ingebouwd. Het is een tweede automatisering die de rij parkeert en om een beslissing vraagt op de pagina Goedkeuringen. Daarvoor is een statuskolom nodig, plus de Enterprise-functie.",
+      "was": [
+        "Een goedkeuring wordt nooit in de app ingebouwd. Het is een tweede automatisering die de rij parkeert en om een beslissing vraagt in Studio → Goedkeuringen. Daarvoor is een statuskolom nodig, plus de Enterprise-functie."
+      ]
+    },
+    "learn.playbooks-run-a-recipe.sim-order.feedback": {
+      "nl": "Elke fase voedt de volgende. De tabel levert zijn echte id en kolomsleutels; de automatisering wordt tegen die sleutels geschreven; één keer draaien zet er echte rijen in; de ontwerper werkt aan een app met data erachter; de app wordt op dat ontwerp gebouwd; en de goedkeuringsautomatisering heeft een statuskolom in dezelfde tabel nodig. Goedkeuringen worden beslist op de pagina Goedkeuringen, niet in de app.",
+      "was": [
+        "Elke fase voedt de volgende. De tabel levert zijn echte id en kolomsleutels; de automatisering wordt tegen die sleutels geschreven; één keer draaien zet er echte rijen in; de ontwerper werkt aan een app met data erachter; de app wordt op dat ontwerp gebouwd; en de goedkeuringsautomatisering heeft een statuskolom in dezelfde tabel nodig. Goedkeuringen worden beslist in Studio → Goedkeuringen, niet in de app."
+      ]
+    },
+    "learn.projects-shared-workspace.content-and-remove.body": {
+      "nl": "Hier struikelen mensen, omdat meerdere knoppen als ongedaan maken klinken.\n\n- Bij **Documenten** (notitieboeken inbegrepen) en **Vergaderingen** haalt **Uit project halen** in het ⋯-menu van een rij een item eruit zonder het te wissen: het blijft bij zijn eigenaar, en leden van dit project zien het niet meer. Het wordt aangeboden aan de eigenaar van het item en aan de projecteigenaar; een Lezer ziet het nooit. Bij **Kennis** zorgt **Ontkoppelen** ervoor dat chats een kennisbank niet meer doorzoeken, zonder de kennisbank zelf te wijzigen.\n- Bij een privéchat die met het project is gedeeld, maakt **Delen stoppen** hem weer privé maar laat hem in het project staan; **Uit project verwijderen** in het ⋯-menu van de chat haalt hem eruit; alleen **Verwijderen** wist hem. Een teamchat verwijderen haalt zijn berichten weg voor iedereen.\n- Onderaan **Projectinstellingen** vraagt **Dit project verwijderen** van de eigenaar om de naam van het project en waarschuwt: *“Teamchats worden samen met het project verwijderd. Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt. Chats die met het project zijn gedeeld, moeten eerst privé worden gemaakt.”* Alle anderen zien daar in plaats daarvan **Dit project verlaten?**.",
+      "was": [
+        "Hier struikelen mensen, omdat meerdere knoppen als ongedaan maken klinken.\n\n- Bij **Documenten**, **Notitieboeken** en **Vergaderingen** haalt **Uit project verwijderen** een item eruit zonder het te wissen: *“blijft bij zijn eigenaar. Leden van dit project zien het niet meer.”* De knop verschijnt voor de eigenaar van het item en voor de projecteigenaar; een Lezer ziet hem nooit. Bij **Kennis** zorgt **Ontkoppelen** ervoor dat chats een kennisbank niet meer doorzoeken, zonder de kennisbank zelf te wijzigen.\n- Bij een AI-chat maakt **Delen stoppen** hem weer privé maar laat hem in het project staan; **Uit project verwijderen** in het ⋯-menu van de zijbalk haalt hem eruit; alleen **Verwijderen** wist hem. Een teamchat verwijderen haalt zijn berichten weg voor iedereen.\n- Onderaan **Instellingen** vraagt **Dit project verwijderen** van de eigenaar om de naam van het project en waarschuwt: *“Teamchats worden samen met het project verwijderd. Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt. Chats die met het project zijn gedeeld, moeten eerst privé worden gemaakt.”* Alle anderen zien daar in plaats daarvan **Dit project verlaten?**."
+      ]
+    },
+    "learn.projects-shared-workspace.desc": {
+      "nl": "Projecten als plek: drie rollen, teamchats versus gedeelde privéchats, projectgeheugen, en wat het verwijderen van een project meeneemt.",
+      "was": [
+        "De groep Projecten in de zijbalk en de balk erachter: drie rollen, teamchats versus gedeelde AI-chats, projectgeheugen, en wat het verwijderen van een project meeneemt."
+      ]
+    },
+    "learn.projects-shared-workspace.do.instruction": {
+      "nl": "Open Projecten in de zijbalk, klik op Nieuw project, geef het project een naam (Marieke zou de naam van de klus gebruiken) en klik op Project maken. Open ⋯ → Projectinstellingen, plak de instructies die je zojuist schreef in Instructies voor Bee en klik op Opslaan. Klik daarna op Delen en nodig één collega uit als Lezer of Bewerker.",
+      "was": [
+        "Klik in de zijbalk op de plus naast de kop Projecten (of op de rij Nieuw project als je er nog geen hebt), geef het project een naam (Marieke zou de naam van de klus gebruiken) en klik op Project maken. Open Instellingen in de balk van het project, plak de instructies die je zojuist schreef in Instructies voor de AI en klik op Opslaan. Open daarna Leden en nodig één collega uit als Lezer of Bewerker."
+      ]
+    },
+    "learn.projects-shared-workspace.do.launch": {
+      "nl": "Projecten openen",
+      "was": [
+        "De werkruimte openen"
+      ]
+    },
+    "learn.projects-shared-workspace.ex-instructions.instruction": {
+      "nl": "Schrijf de Instructies voor Bee voor Mariekes aanbestedingsproject: de tekst die onder AI in dit project in Projectinstellingen komt en aan elke AI-chat in het project wordt toegevoegd. Drie tot vijf zinnen. Maak er vaste regels van die de assistent elke keer moet volgen (taal, toon, eenheden, wat er altijd in moet, wat nooit), geen taak voor vandaag. Houd klantnamen, adressen en rekeningnummers erbuiten: elk lid van het project kan deze tekst lezen.",
+      "was": [
+        "Schrijf de Instructies voor de AI voor Mariekes aanbestedingsproject: de tekst die onder AI in dit project bij Instellingen komt en aan elke AI-chat in het project wordt toegevoegd. Drie tot vijf zinnen. Maak er vaste regels van die de assistent elke keer moet volgen (taal, toon, eenheden, wat er altijd in moet, wat nooit), geen taak voor vandaag. Houd klantnamen, adressen en rekeningnummers erbuiten: elk lid van het project kan deze tekst lezen."
+      ]
+    },
+    "learn.projects-shared-workspace.ex-instructions.title": {
+      "nl": "Jouw beurt: schrijf de instructies voor Bee van het project",
+      "was": [
+        "Jouw beurt: schrijf de instructies voor de AI van het project"
+      ]
+    },
+    "learn.projects-shared-workspace.q-roles.q": {
+      "nl": "Marieke wil dat Bas een kennisbank kan koppelen en de instructies voor Bee van het project kan aanpassen, maar ze wil niet dat hij de rest van kantoor uitnodigt. Welke rol kiest ze als ze hem uitnodigt?",
+      "was": [
+        "Marieke wil dat Bas een kennisbank kan koppelen en de instructies voor de AI van het project kan aanpassen, maar ze wil niet dat hij de rest van kantoor uitnodigt. Welke rol kiest ze als ze hem uitnodigt?"
+      ]
+    },
+    "learn.projects-shared-workspace.recap.body": {
+      "nl": "- **Een klus als project inrichten.** Nieuw project op de pagina Projecten, daarna Projectinstellingen voor de naam, de kleur en de Instructies voor Bee. Die bereiken elke AI-chat in het project zonder dat iemand ze plakt.\n- **Mensen op de juiste sport zetten.** De eigenaar nodigt uit, wijzigt rollen en verwijdert; een Bewerker start chats en beheert taken, inhoud en instellingen; een Lezer leest alles en wijzigt niets.\n- **Delen met open ogen.** Een teamchat hoort vanaf het begin bij het project. Een privéchat sluit zich pas aan als de eigenaar op Delen met project klikt, wat hem opnieuw versleutelt met de projectsleutel; Delen stoppen zet hem weer op jouw sleutel.\n\nÉén gewoonte om mee te nemen: projectgeheugen onder Kennis is een prikbord voor het team, geen privénotitieboek. Zet er afspraken in, houd klantgegevens eruit, en zet Nuttige feiten uit chats onthouden alleen aan als je wilt dat het project zelf gaat leren.",
+      "was": [
+        "- **Een klus als project inrichten.** Nieuw project in de zijbalk, daarna Instellingen voor de naam, de kleur en de Instructies voor de AI. Die bereiken elke AI-chat in het project zonder dat iemand ze plakt.\n- **Mensen op de juiste sport zetten.** De eigenaar nodigt uit, wijzigt rollen en verwijdert; een Bewerker start chats en beheert taken, inhoud en instellingen; een Lezer leest alles en wijzigt niets.\n- **Delen met open ogen.** Een teamchat hoort vanaf het begin bij het project. Een privé-AI-chat sluit zich pas aan als de eigenaar op Delen met leden klikt, wat hem opnieuw versleutelt met de projectsleutel; Delen stoppen zet hem weer op jouw sleutel.\n\nÉén gewoonte om mee te nemen: projectgeheugen onder Kennis is een prikbord voor het team, geen privénotitieboek. Zet er afspraken in, houd klantgegevens eruit, en zet Nuttige feiten uit chats onthouden alleen aan als je wilt dat het project zelf gaat leren."
+      ]
+    },
+    "learn.projects-shared-workspace.sharing.body": {
+      "nl": "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @Bee als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer Bee antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **privéchat met Bee** die je in het project indeelt, gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen open je zijn **⋯**-menu in de zijbalk en klik je op **Delen met project**. De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd.",
+      "was": [
+        "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @Bee als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer Bee antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **AI-chat** die je start met de plus naast het project in de zijbalk gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen klik je op **Delen met leden** op zijn rij (het ⋯-menu van de zijbalk noemt het **Delen met project**). De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd.",
+        "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @AI als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer de AI antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **AI-chat** die je start met de plus naast het project in de zijbalk gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen klik je op **Delen met leden** op zijn rij (het ⋯-menu van de zijbalk noemt het **Delen met project**). De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd."
+      ]
+    },
+    "learn.projects-shared-workspace.sidebar.body": {
+      "nl": "**Projecten** in de zijbalk opent elk project waarin je zit, als kaarten. Erboven staan **Nieuw project**, een veld **Projecten filteren…**, de chips **Van mij** en **Gedeeld met mij** (en **Gearchiveerd** zodra er een is), en een sortering, **Recent** of **Alfabetisch**. Een kaart zegt wat er voor jou op wacht, zoals *2 open taken voor jou*.",
+      "was": [
+        "Dit is de bovenkant van de zijbalk. Zodra je een project hebt, staat lager een groep met de kop Projecten: een plus met de titel Nieuw project, een rij per project (gemarkeerd als gedeeld als een collega de eigenaar is; beweeg erover voor een plus waarmee je daar een chat start) en Alle projecten. Tot die tijd is het één rij Nieuw project. Geen van beide verschijnt in de Eenvoudige modus. De lijstpagina voegt zoeken, sorteren en de filters Alle, Van mij en Gedeeld met mij toe."
+      ]
+    },
+    "learn.projects-shared-workspace.sidebar.title": {
+      "nl": "Projecten is een van je plekken",
+      "was": [
+        "Het deel van de zijbalk waar je langs bent gescrold"
+      ]
+    },
+    "learn.projects-shared-workspace.tabs.body": {
+      "nl": "Open een project en er lopen zes tabbladen langs de bovenkant, onder de naam:\n\n- **Overzicht**: begin een gesprek, zie wat er is veranderd sinds je laatste bezoek, voeg werk toe, en een samenvatting van de instructies, leden en kennis.\n- **Chats** (teamchats, en privéchats die in het project zijn ingedeeld), **Taken**, en **Vergaderingen** voor opgenomen of geüploade vergaderingen met hun notities.\n- **Documenten** om samen te schrijven, notitieboeken inbegrepen, en **Kennis**: de bestanden, kennisbanken en het projectgeheugen waaruit elke chat kan putten.\n\nWie er in het project zit, zie je als avatars naast **Delen**, waar je mensen uitnodigt en hun rol wijzigt. Het **⋯**-menu bevat **Projectinstellingen** — naam, beschrijving, pictogram en kleur, de instructies voor Bee, en onderaan verwijderen (eigenaar) of verlaten (iedereen anders) — daarna **Activiteit** en het dempen van de meldingen van het project.\n\n**Instructies voor Bee**, in Projectinstellingen, zijn het stille werkpaard: *“Wordt meegegeven aan elke AI-chat in dit project: toon, context en waar Bee op moet letten.”* De huisstijl schrijf je één keer op in plaats van vier keer per dag te plakken.",
+      "was": [
+        "Open een project en er loopt een balk langs de linkerkant, onder de naam van het project en jouw rol:\n\n- **Samenwerken**: eerst het **Overzicht**: begin een gesprek, zie wat er is veranderd sinds je laatste bezoek, voeg werk toe, en een samenvatting van de instructies, leden en kennis. Dan **Chats** (teamchats en AI-chats in het project), **Taken**, en **Vergaderingen** voor opgenomen of geüploade vergaderingen met hun notities.\n- **Inhoud**: **Documenten** om samen te schrijven, **Notitieboeken**, en **Kennis**: de bestanden, kennisbanken en het projectgeheugen waaruit elke chat kan putten.\n- **Beheren**: **Leden**, **Activiteit** en **Instellingen**: naam, beschrijving, pictogram en kleur, de instructies voor de AI, en onderaan verwijderen (eigenaar) of verlaten (iedereen anders).\n\nNotitieboeken ontbreekt in de balk voor wie in zijn plan of rol geen notitieboeken heeft.\n\n**Instructies voor de AI**, onder Instellingen, zijn het stille werkpaard: *“Toegevoegd aan elke AI-chat in dit project: toon, context, waar je rekening mee moet houden.”* De huisstijl schrijf je één keer op in plaats van vier keer per dag te plakken."
+      ]
+    },
+    "learn.projects-shared-workspace.tabs.title": {
+      "nl": "Zes tabbladen, en drie dingen achter ⋯",
+      "was": [
+        "Eén balk, tien onderdelen"
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.instruction": {
+      "nl": "Zes dingen die het aanbestedingsteam nodig heeft. Koppel elk aan het tabblad, of de plek achter ⋯, dat erover gaat.",
+      "was": [
+        "Zes dingen die het aanbestedingsteam nodig heeft. Koppel elk aan het onderdeel van de projectbalk dat erover gaat."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p1.note": {
+      "nl": "Chats toont elk gesprek van het project: teamchats, chats die leden met het project hebben gedeeld, en je eigen privéchats die hier zijn ingedeeld.",
+      "was": [
+        "Chats toont elk gesprek van het project: teamchats, AI-chats die leden hebben gedeeld, en je eigen privéchats die hier zijn ingedeeld. Het filter biedt Alle, Ongelezen, Gedeeld en Privé."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p4.note": {
+      "nl": "Activiteit, in het ⋯-menu van het project, is het logboek van het project: wie wie met welke rol heeft uitgenodigd, wie van wie de rol heeft gewijzigd, wie is vertrokken, wie de instructies voor Bee heeft bijgewerkt, welke chats zijn gedeeld of weer privé zijn gemaakt. Je kunt filteren op Chats, Inhoud, Mensen of Project.",
+      "was": [
+        "Activiteit is het logboek van het project: wie wie met welke rol heeft uitgenodigd, wie van wie de rol heeft gewijzigd, wie is vertrokken, wie de instructies voor de AI heeft bijgewerkt, welke AI-chats zijn gedeeld of weer privé zijn gemaakt. Je kunt filteren op Chats, Inhoud, Mensen of Project."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p5.note": {
+      "nl": "Een vaste regel voor Bee hoort bij Instructies voor Bee in Projectinstellingen (achter ⋯), die aan elke AI-chat in het project wordt meegegeven. Een feit dat het team steeds herhaalt past beter in het projectgeheugen onder Kennis.",
+      "was": [
+        "Een vaste regel voor de AI hoort bij Instructies voor de AI onder Instellingen, die aan elke AI-chat in het project wordt toegevoegd. Een feit dat het team steeds herhaalt past beter in het projectgeheugen onder Kennis."
+      ]
+    },
+    "learn.projects-shared-workspace.which-tab.pair.p5.right": {
+      "nl": "Projectinstellingen",
+      "was": [
+        "Instellingen"
+      ]
+    },
+    "learn.projects-shared-workspace.why.body": {
+      "nl": "Marieke is projectleider bij **Van Dijk Groep**, het installatiebedrijf met zestig medewerkers in de buurt van Zwolle. Samen met drie collega's bereidt ze een aanbesteding voor een woningrenovatie voor, en op dit moment leeft de klus in vier afzonderlijke hoofden: Bas heeft de leveranciersprijzen in zijn chatgeschiedenis, Karin heeft de tekeningen in een notitieboek dat alleen zij kan openen, en Marieke plakt steeds dezelfde huisstijl in elke prompt.\n\nEr is niets kapot. Een gesprek in Bee Flow is standaard gewoon van één persoon, en bijna al het andere ook.\n\nEen **project** is de uitzondering. Het is een werkruimte met een naam die meerdere collega's op gelijke voet openen: teamchats, taken, documenten, notitieboeken en vergadernotities, de bestanden en kennisbanken waaruit de antwoorden moeten putten, en een set instructies die elke AI-chat erin volgt. Projecten maken deel uit van de Enterprise-editie, dus de plek verschijnt alleen in je zijbalk als jouw organisatie die heeft.",
+      "was": [
+        "Marieke is projectleider bij **Van Dijk Groep**, het installatiebedrijf met zestig medewerkers in de buurt van Zwolle. Samen met drie collega's bereidt ze een aanbesteding voor een woningrenovatie voor, en op dit moment leeft de klus in vier afzonderlijke hoofden: Bas heeft de leveranciersprijzen in zijn chatgeschiedenis, Karin heeft de tekeningen in een notitieboek dat alleen zij kan openen, en Marieke plakt steeds dezelfde huisstijl in elke prompt.\n\nEr is niets kapot. Een gesprek in Bee Flow is standaard gewoon van één persoon, en bijna al het andere ook.\n\nEen **project** is de uitzondering. Het is een werkruimte met een naam die meerdere collega's op gelijke voet openen: teamchats, taken, documenten, notitieboeken en vergadernotities, de bestanden en kennisbanken waaruit de antwoorden moeten putten, en een set instructies die elke AI-chat erin volgt. Projecten maken deel uit van de Enterprise-editie, dus de rij verschijnt alleen als jouw organisatie die heeft."
+      ]
+    },
+    "learn.research-grounded-chat.no-pill.body": {
+      "nl": "Elk ingelogd account krijgt de keuzelijst in een directe chat; het is geen beheerders- of bètaprivilege meer. Als het label ontbreekt, is een van twee dingen waar.\n\n**Je praat met een agent.** Een agent doorzoekt de kennisbanken die zijn bouwer heeft gekoppeld; er valt voor jou niets te kiezen.\n\n**De lijst is niet geladen.** Het label blijft weg in plaats van “geen kennisbanken” te beweren als hij niet kon vragen. Laad de chat opnieuw.\n\n**Je kunt één vraag onderbouwen zonder dit alles.** Klik op **+** → **Bestanden uploaden** en voeg het document zelf bij, tot 20 MB per bestand. Dat is één document voor één gesprek in plaats van een doorzoekbare bibliotheek, maar voor “wat zeggen onze voorwaarden hierover” vaak genoeg.",
+      "was": [
+        "Elk ingelogd account krijgt de keuzelijst in een directe chat; het is geen beheerders- of bètaprivilege meer. Als het label ontbreekt, is een van drie dingen waar.\n\n**Je zit in de Eenvoudige modus.** De invoerbalk bewaart daar alleen het hoogstnodige (een smal scherm zit altijd in de Eenvoudige modus), dus het label komt terug als je de Eenvoudige modus in je voorkeuren uitzet.\n\n**Je praat met een agent.** Een agent doorzoekt de kennisbanken die zijn bouwer heeft gekoppeld; er valt voor jou niets te kiezen.\n\n**De lijst is niet geladen.** Het label blijft weg in plaats van “geen kennisbanken” te beweren als hij niet kon vragen. Laad de chat opnieuw.\n\n**Je kunt één vraag onderbouwen zonder dit alles.** Klik op **+** → **Foto's en bestanden toevoegen** en voeg het document zelf bij, tot 20 MB per bestand. Dat is één document voor één gesprek in plaats van een doorzoekbare bibliotheek, maar voor “wat zeggen onze voorwaarden hierover” vaak genoeg."
+      ]
+    },
+    "learn.research-notebooks.build.instruction": {
+      "nl": "Open Documenten, klik op Nieuw document en kies Notitieboek (noem het iets als “Leverancierscheck Staal BV”). Voeg twee bronnen toe: één Bestand en één URL of Tekst. Wacht tot de voettekst van Bronnen zegt dat ze allemaal klaar zijn, stel dan je vraag in de AI-chat en voeg het antwoord in dat je vertrouwt.",
+      "was": [
+        "Open Notitieboeken in de zijbalk en klik op Nieuw notitieboek (noem het iets als “Leverancierscheck Staal BV”). Voeg twee bronnen toe: één Bestand en één URL of Tekst. Wacht tot de voettekst van Bronnen zegt dat ze allemaal klaar zijn, stel dan je vraag in de AI-chat en voeg het antwoord in dat je vertrouwt."
+      ]
+    },
+    "learn.research-notebooks.build.launch": {
+      "nl": "Documenten openen",
+      "was": [
+        "Bee Flow openen"
+      ]
+    },
+    "learn.research-notebooks.project-tabs.body": {
+      "nl": "Zodra het notitieboek is ingedeeld, bepaalt het project wie het leest. Een project heeft zes tabbladen — Overzicht, Chats, Taken, Vergaderingen, Documenten (waar het notitieboek nu staat), Kennis — en drie dingen die bepalen wie het leest:\n\n- **Delen** — alleen de **Eigenaar** van het project nodigt uit: een persoon of een groep, als **Bewerker** of **Lezer**. Voor het ingedeelde notitieboek is de regel kort: *“Iedereen in het project kan het lezen; bewerkers kunnen erin schrijven.”*\n- **Activiteit**, in het ⋯-menu van het project — het logboek: *“Bart heeft Nadia uitgenodigd als bewerker”*, *“Bart heeft de rol van Joost gewijzigd in bewerker”*, *“Joost heeft het project verlaten”*.\n- **Projectinstellingen**, achter dezelfde ⋯ — onderaan **Dit project verwijderen** van de eigenaar, met de waarschuwing: *“Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt.”* Je ingedeelde notitieboek komt bij jou terug, niet verwijderd.",
+      "was": [
+        "Zodra het notitieboek is ondergebracht, bepaalt het project wie het leest. Een project heeft links een balk: Overzicht, Chats, Taken, Vergaderingen, Documenten, Notitieboeken, Kennis, Leden, Activiteit, Instellingen. De sectie maakt deel uit van het adres, dus “kijk bij Leden” is een link, geen instructie.\n\n- **Leden**: alleen de projecteigenaar (**Eigenaar**) ziet **Mensen uitnodigen**: kies **Persoon** of **Groep**, dan **Bewerker** of **Lezer**. Voor het ondergebrachte notitieboek is de regel kort: *“Iedereen in het project kan het lezen; bewerkers kunnen erin schrijven.”*\n- **Activiteit**: het grootboek: *“Bart nodigde Nadia uit als bewerker”*, *“Bart wijzigde de rol van Joost naar bewerker”*, *“Joost verliet het project”*.\n- **Instellingen**: onderaan **Dit project verwijderen** van de eigenaar, dat waarschuwt: *“Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt.”* Je ondergebrachte notitieboek komt bij je terug, niet verwijderd."
+      ]
+    },
+    "learn.research-notebooks.project-tabs.title": {
+      "nl": "Delen, Activiteit, Projectinstellingen — de drie plekken die de rest bepalen",
+      "was": [
+        "Leden, Activiteit, Instellingen: de drie secties die de rest bepalen"
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.audit.right": {
+      "nl": "Activiteit, in het ⋯-menu van het project",
+      "was": [
+        "Activiteit, in de balk van het project"
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.viewer.right": {
+      "nl": "Delen → uitnodigen als Lezer",
+      "was": [
+        "Leden → Mensen uitnodigen → Lezer"
+      ]
+    },
+    "learn.research-notebooks.who-reads.pair.winddown.right": {
+      "nl": "Projectinstellingen → Dit project verwijderen",
+      "was": [
+        "Instellingen → Dit project verwijderen"
+      ]
+    },
+    "learn.research-notebooks.why.body": {
+      "nl": "Bart doet de inkoop bij **Van Dijk Groep**. Op zijn bureau: een offerte van een nieuwe staalleverancier (pdf), de algemene voorwaarden van de leverancier (een webpagina) en de notitie van het werkbezoek van vorige week. Zijn manager wil één pagina: *waar wijkt deze offerte af van onze standaardvoorwaarden?*\n\nEen **notitieboek** is een soort document: open **Documenten**, klik op **Nieuw document** en kies **Notitieboek** (*“Voeg bestanden, websites en notities toe als bronnen; Bee antwoordt op basis daarvan en helpt je schrijven.”*), en een notitieboek geeft hem alle drie de onderdelen van die klus op één scherm:\n\n- **Bronnen** (links): het materiaal, verwerkt en geïndexeerd\n- het **document** (midden): wat hij uiteindelijk overhandigt\n- **AI-chat** (rechts): vragen die uit die bronnen worden beantwoord, met bronvermeldingen\n\nDe twee zijpanelen klap je weg met **Bronnen tonen/verbergen** en **AI-chat tonen/verbergen**. Ernaast staat het **Opdrachtpalet (⌘K)**, met de plaatshouder **“Typ een opdracht…”**, zodat je een opdracht kunt typen in plaats van naar de knop te zoeken; het antwoordt **“Geen overeenkomende opdrachten”** als niets past.",
+      "was": [
+        "Bart doet de inkoop bij **Van Dijk Groep**. Op zijn bureau: een offerte van een nieuwe staalleverancier (pdf), de algemene voorwaarden van de leverancier (een webpagina) en de notitie van het werkbezoek van vorige week. Zijn manager wil één pagina: *waar wijkt deze offerte af van onze standaardvoorwaarden?*\n\nOpen **Notitieboeken** in de zijbalk (*“Upload bronnen, chat met je documenten en genereer inhoud”*) en een notitieboek geeft hem alle drie de onderdelen van die klus op één scherm:\n\n- **Bronnen** (links): het materiaal, verwerkt en geïndexeerd\n- het **document** (midden): wat hij uiteindelijk overhandigt\n- **AI-chat** (rechts): vragen die uit die bronnen worden beantwoord, met bronvermeldingen\n\nDe twee zijpanelen klap je weg met **Bronnen tonen/verbergen** en **AI-chat tonen/verbergen**. Ernaast staat het **Opdrachtpalet (⌘K)**, met de plaatshouder **“Typ een opdracht…”**, zodat je een opdracht kunt typen in plaats van naar de knop te zoeken; het antwoordt **“Geen overeenkomende opdrachten”** als niets past."
+      ]
+    },
+    "learn.settings-account-security.do.instruction": {
+      "nl": "Open Instellingen → Account en scrol naar Inloggen en beveiliging. Klik op Inschakelen op de kaart voor tweefactorauthenticatie, scan de QR-code met je authenticator-app en bevestig met de zescijferige code. Kopieer de tien herstelcodes naar je wachtwoordbeheerder voordat je op “Ik heb ze opgeslagen” klikt: ze worden maar één keer getoond.",
+      "was": [
+        "Open Instellingen → Beveiliging, klik op Inschakelen op de kaart voor tweestapsverificatie, scan de QR-code met je authenticator-app en bevestig met de zescijferige code. Kopieer de tien herstelcodes naar je wachtwoordbeheerder voordat je op “Ik heb ze opgeslagen” klikt: ze worden maar één keer getoond."
+      ]
+    },
+    "learn.settings-account-security.do.launch": {
+      "nl": "Inloggen en beveiliging openen",
+      "was": [
+        "Beveiliging openen"
+      ]
+    },
+    "learn.settings-account-security.done.body": {
+      "nl": "- **Tweefactorauthenticatie zelf inschakelen en opnieuw aanmelden** via Instellingen → Account → Inloggen en beveiliging, ook bij de overstap naar een nieuwe telefoon: Uitschakelen met een code, dan Inschakelen en opnieuw scannen.\n- **Behandel de tien herstelcodes als sleutels.** Eén keer opgeslagen, afgeteld op de kaart, opnieuw gegenereerd zolang je er nog een hebt.\n- **Vraag om de juiste redding.** “Tweestapsverificatie resetten?” is de veilige; een wachtwoordreset door een beheerder kost je je versleutelde inhoud, tenzij je je herstelsleutel hebt.",
+      "was": [
+        "- **Tweestapsverificatie zelf inschakelen en opnieuw aanmelden** via Instellingen → Beveiliging, ook bij de overstap naar een nieuwe telefoon: Uitschakelen met een code, dan Inschakelen en opnieuw scannen.\n- **Behandel de tien herstelcodes als sleutels.** Eén keer opgeslagen, afgeteld op de kaart, opnieuw gegenereerd zolang je er nog een hebt.\n- **Vraag om de juiste redding.** “Tweestapsverificatie resetten?” is de veilige; een wachtwoordreset door een beheerder kost je je versleutelde inhoud, tenzij je je herstelsleutel hebt."
+      ]
+    },
+    "learn.settings-account-security.q-admin.choice.d.label": {
+      "nl": "Joost zeggen dat hij zelf Inloggen en beveiliging in zijn eigen Instellingen opent en op Uitschakelen drukt.",
+      "was": [
+        "Joost zeggen dat hij zelf Instellingen → Beveiliging opent en op Uitschakelen drukt."
+      ]
+    },
+    "learn.settings-account-security.q-lostphone.choice.a.label": {
+      "nl": "Inloggen met één herstelcode, dan in Instellingen → Account → Inloggen en beveiliging Uitschakelen gebruiken en tweefactorauthenticatie opnieuw inschakelen door op de nieuwe telefoon een nieuwe QR-code te scannen.",
+      "was": [
+        "Inloggen met één herstelcode, dan in Instellingen → Beveiliging Uitschakelen gebruiken en tweestapsverificatie opnieuw inschakelen door op de nieuwe telefoon een nieuwe QR-code te scannen."
+      ]
+    },
+    "learn.settings-account-security.q-nopw.q": {
+      "nl": "Bilal van Van Dijk Groep logt in met zijn Microsoft-account. Hij opent Inloggen en beveiliging in Instellingen → Account om zijn wachtwoord te wijzigen en ziet alleen de kaart voor tweefactorauthenticatie. Waarom?",
+      "was": [
+        "Bilal van Van Dijk Groep logt in met zijn Microsoft-account. Hij opent Instellingen → Beveiliging om zijn wachtwoord te wijzigen en ziet alleen de kaart voor tweestapsverificatie. Waarom?"
+      ]
+    },
+    "learn.settings-account-security.tab.body": {
+      "nl": "Instellingen opent op **Account**, en verderop staat het deel met de kop **Inloggen en beveiliging**, met één regel over het doel: *“Voeg een tweede factor toe om je account te beschermen bij het inloggen.”*\n\nDaarin staan twee kaarten die hier van belang zijn:\n\n- **Tweefactorauthenticatie**: standaard uit, met een korte regel: *“Gebruik een authenticator-app voor een extra beveiligingslaag.”* en een knop **Inschakelen**.\n- **Wachtwoord wijzigen**: de velden **Huidig wachtwoord**, **Nieuw wachtwoord**, **Nieuw wachtwoord bevestigen** en de knop **Wachtwoord bijwerken**.\n\nDe tweede kaart is er niet altijd. Hij verschijnt alleen voor accounts die in Bee Flow echt een wachtwoord hebben. Log je in met Google of Microsoft, dan valt er voor Bee Flow niets te wijzigen: je wachtwoord staat bij die aanbieder.",
+      "was": [
+        "De pagina opent met de kop **Beveiliging** en één regel over het doel: *“Voeg een tweede factor toe om je account bij het inloggen te beschermen.”*\n\nDaaronder staan twee kaarten die hier van belang zijn:\n\n- **Tweestapsverificatie**: standaard uit, met een korte regel: *“Gebruik een authenticator-app voor een extra beveiligingslaag.”* en een knop **Inschakelen**.\n- **Wachtwoord wijzigen**: de velden **Huidig wachtwoord**, **Nieuw wachtwoord**, **Nieuw wachtwoord bevestigen** en de knop **Wachtwoord bijwerken**.\n\nDe tweede kaart is er niet altijd. Hij verschijnt alleen voor accounts die in Bee Flow echt een wachtwoord hebben. Log je in met Google of Microsoft, dan valt er voor Bee Flow niets te wijzigen: je wachtwoord staat bij die aanbieder."
+      ]
+    },
+    "learn.settings-account-security.tab.title": {
+      "nl": "Wat er staat op Instellingen → Account → Inloggen en beveiliging",
+      "was": [
+        "Wat er staat op Instellingen → Beveiliging"
+      ]
+    },
+    "learn.settings-account-security.where.body": {
+      "nl": "Alles in deze les staat onder je eigen account, niet onder de organisatie. Vanaf hier kom je bij Instellingen, en binnen Instellingen bij het onderdeel Account, met daarin Inloggen en beveiliging.",
+      "was": [
+        "Alles in deze les staat onder je eigen account, niet onder de organisatie. Vanaf hier kom je bij Instellingen, en binnen Instellingen bij de rij Beveiliging."
+      ]
+    },
+    "learn.settings-preferences.account-row.body": {
+      "nl": "De rij onderaan de zijbalk toont je avatar, je naam en een pijltje. Klik erop voor **Instellingen**, **Help**, **Probleem melden** en **Uitloggen** — plus **Beheerdashboard** voor wie de organisatie beheert. Wie bouwt, vindt naast deze rij ook een kleine **Studio**-knop. Dit is de weg naar Instellingen vanuit elke plek in de app.",
+      "was": [
+        "De rij onderaan de zijbalk toont je avatar, je weergavenaam en een pijltje. Klik erop en er opent een klein menu met Instellingen en Uitloggen — plus een rij Beheerdashboard voor accounts die de hele installatie beheren. Dit is de weg naar Instellingen vanuit elke plek in de app, dus het is goed om hem blindelings te kennen."
+      ]
+    },
+    "learn.settings-preferences.appearance.body": {
+      "nl": "**Weergave** houdt het kort. Onder **Thema** kies je **Licht**, **Donker** of **Systeem**, en Systeem volgt de lichte of donkere instelling van je apparaat.\n\nErnaast staat één schakelaar die een beslissing is in plaats van smaak: **Hoog contrast** — *“Sterkere tekst en randen. Makkelijker te lezen in fel licht of als je slechter ziet.”* Dat is de keuze voor een tablet die je in daglicht omhooghoudt, of voor iedereen die al de hele week naar het scherm zit te turen.\n\nDe kleuren en het logo van je organisatie blijven zoals ze zijn; die horen bij de beheerder, zodat de organisatie er nog steeds uitziet als één product. Een beheerder kan de weergave ook helemaal vergrendelen — dan zegt de pagina *“Je organisatie heeft de weergave vergrendeld op …”* en is er niets te kiezen.\n\nJe keuze wordt *“opgeslagen bij je account, op elk apparaat”*, dus hij begroet je op de volgende machine waarop je inlogt.",
+      "was": [
+        "Kleur zit niet in Voorkeuren; het heeft het tabblad eronder. **Weergave** biedt acht thema’s — **Licht**, **Papier**, **Sepia**, **Glas**, **Glas donker**, **Donker**, **Obsidian** en **Hoog contrast**.\n\nZeven daarvan zijn voorkeur. Het achtste is een beslissing: **Hoog contrast** is gebouwd voor leesbaarheid in plaats van smaak, en is degene voor een tablet die je in daglicht omhoog houdt, of voor iedereen die de hele week naar het scherm heeft zitten turen. Kies je **Glas** of **Glas donker**, dan verschijnt eronder een rij **Sfeer** voor het palet achter de doorschijnende panelen.\n\nAccentkleur en lettertype stel je niet zelf in; die blijven bij de beheerder zodat de organisatie als één product blijft ogen. Een beheerder kan het thema ook helemaal vergrendelen — dan toont het tabblad een slotje en de naam van het thema waaraan je bent gebonden in plaats van de kaarten, en valt er niets te klikken.\n\nJe thema wordt bij je account opgeslagen, dus het begroet je op de volgende machine waarop je inlogt."
+      ]
+    },
+    "learn.settings-preferences.appearance.title": {
+      "nl": "Weergave, en de ene schakelaar die niet over smaak gaat",
+      "was": [
+        "Weergave, en het ene thema dat niet om smaak gaat"
+      ]
+    },
+    "learn.settings-preferences.desc": {
+      "nl": "Account, Weergave, Bee en privacy, Meldingen en Koppelingen — de vijf onderdelen van Instellingen die bepalen hoe je dag in Bee Flow begint.",
+      "was": [
+        "Opstarten, Chatgeschiedenis, Eenvoudige modus, weergave en tweestapsverificatie — de instellingen die bepalen hoe je dag in Bee Flow begint."
+      ]
+    },
+    "learn.settings-preferences.make-it-yours.instruction": {
+      "nl": "Zet in Instellingen → Weergave Bee Flow opent op op de optie waarvoor je net hebt gepleit. Kies daarna het Thema waarin je wilt werken — Licht, Donker of Systeem — en zet Hoog contrast aan als je Bee Flow op een tablet in daglicht leest. We controleren het thema en niet de startpagina, omdat het thema bij je account wordt opgeslagen in plaats van in deze browser.",
+      "was": [
+        "Stel in Instellingen › Voorkeuren Opstarten en Chatgeschiedenis in op het paar waarvoor je net hebt gepleit. Open daarna Weergave en kies het thema waarin je wilt werken — Hoog contrast als je Bee Flow op een tablet in daglicht leest. We verifiëren het thema in plaats van de andere twee, omdat dat degene is die bij je account wordt opgeslagen in plaats van in deze browser."
+      ]
+    },
+    "learn.settings-preferences.make-it-yours.title": {
+      "nl": "Verander twee dingen — wij controleren het thema",
+      "was": [
+        "Wijzig twee dingen — we controleren er één"
+      ]
+    },
+    "learn.settings-preferences.morning-shape.instruction": {
+      "nl": "Denk na over hoe je werkdag met Bee Flow echt begint. Noem in twee of drie zinnen de optie bij Bee Flow opent op die je gaat instellen (Waar ik was gebleven, Nieuwe chat of Een vaste agent) en het Thema waarin je gaat werken (Licht, Donker of Systeem, met of zonder Hoog contrast) — en zeg wat er aan je dagen dat paar de juiste maakt. Is een van beide de standaard en houd je die, zeg dan waarom hij al past.",
+      "was": [
+        "Denk na over hoe je werkdag met Bee Flow echt begint. Noem in twee of drie zinnen de optie bij Opstarten die je gaat instellen (Doorgaan waar je was gebleven, Altijd een specifieke agent openen of Starten met Directe chat) en de optie bij Chatgeschiedenis die je gaat instellen (Per agent of Alle chats) — en zeg wat aan je ochtenden dat paar de juiste keuze maakt. Is een van de twee de standaard en houd je die, zeg dan waarom die al past."
+      ]
+    },
+    "learn.settings-preferences.morning-shape.placeholder": {
+      "nl": "Bee Flow opent op: … omdat mijn ochtenden meestal beginnen met … · Thema: … omdat ik vooral werk …",
+      "was": [
+        "Opstarten: … omdat mijn ochtenden meestal beginnen met … · Chatgeschiedenis: … omdat ik, als ik het werk van gisteren zoek, …"
+      ]
+    },
+    "learn.settings-preferences.q-recovery.q": {
+      "nl": "Inloggen en beveiliging meldt Sanne dat tweefactorauthenticatie aan staat, met een oranje waarschuwing en “nog 2 herstelcodes over”. Vrijdag stapt ze over op een nieuwe werktelefoon. Wat moet ze doen voordat ze dat doet?",
+      "was": [
+        "Beveiliging meldt Sanne dat tweestapsverificatie aan staat, met een oranje waarschuwing en “nog 2 herstelcodes over”. Vrijdag stapt ze over op een nieuwe werktelefoon. Wat moet ze doen voordat ze dat doet?"
+      ]
+    },
+    "learn.settings-preferences.q-travels.choice.a.label": {
+      "nl": "Haar thema kwam mee met haar account. De taal en wat er eerst opent op die machine horen bij de machine, dus wie hem gebruikt stelt die één keer in en iedereen na hem neemt ze over.",
+      "was": [
+        "Haar thema en Eenvoudige modus kwamen mee met haar account. De taal, Chatgeschiedenis en Opstarten op die machine horen bij de machine, dus wie hem gebruikt stelt die één keer in en iedereen daarna erft ze."
+      ]
+    },
+    "learn.settings-preferences.q-travels.choice.b.feedback": {
+      "nl": "Te somber. Je thema, Hoog contrast en je profielfoto worden op de server bij je account opgeslagen — die komen met haar mee waar ze ook inlogt.",
+      "was": [
+        "Te somber. Eenvoudige modus, je weergave en je profielfoto worden op de server bij je account opgeslagen — die drie komen met haar mee, waar ze ook inlogt."
+      ]
+    },
+    "learn.settings-preferences.q-travels.choice.c.feedback": {
+      "nl": "Er is niets te melden. Taal en Bee Flow opent op worden bewust door de browser bewaard, en daardoor kan een gedeelde machine in één taal blijven terwijl haar eigen laptop in een andere staat.",
+      "was": [
+        "Er valt niets te melden. Interfacetaal, Chatgeschiedenis en Opstarten worden bewust door de browser bewaard, en dat laat een gedeelde machine in één taal blijven terwijl haar eigen laptop in een andere staat."
+      ]
+    },
+    "learn.settings-preferences.q-travels.choice.d.feedback": {
+      "nl": "Op precies één punt half waar: een thema dat ze op de magazijnmachine kiest, volgt haar account wel terug naar haar laptop. De twee instellingen die de browser bewaart, reizen nooit mee, in geen van beide richtingen.",
+      "was": [
+        "Op precies één plek half waar: een thema dat ze op de magazijnmachine kiest, volgt haar account wel terug naar haar laptop. De drie door de browser bewaarde instellingen reizen nooit, in geen van beide richtingen."
+      ]
+    },
+    "learn.settings-preferences.q-travels.explanation": {
+      "nl": "Twee thuishavens, en het verschil is het waard om te kennen voordat je de tool de schuld geeft. De server bewaart je thema, Hoog contrast en je profielfoto bij de persoon. De browser bewaart Taal en Bee Flow opent op bij de machine — op een gedeelde machine in vijf seconden geregeld, en een instelling die niemand als kwijt hoeft te melden als hij nooit van huis is geweest.",
+      "was": [
+        "Twee thuisbases, en het verschil is goed om te kennen voordat je de tool de schuld geeft. De server bewaart Eenvoudige modus, je weergave en je profielfoto bij de persoon. De browser bewaart Interfacetaal, Chatgeschiedenis en Opstarten bij de machine — een oplossing van vijf seconden op een gedeelde computer, en een instelling die niemand als kwijt hoeft te melden terwijl hij nooit van huis is geweest."
+      ]
+    },
+    "learn.settings-preferences.recap.body": {
+      "nl": "- **Geef je eigen ochtend vorm.** Bee Flow opent op bepaalt wat er eerst opent, en je hebt nu hardop gezegd welke keuze past bij hoe je dag begint. Het staat op Weergave, en er hoeft niets te worden opgeslagen.\n- **Stuur elke andere persoonlijke wijziging naar de juiste plek.** Account voor je profiel, taal en Inloggen en beveiliging, Weergave voor het scherm, Bee en privacy voor wat Bee over je onthoudt, Meldingen voor wat je bereikt, Koppelingen voor je eigen gekoppelde accounts — en Help, in hetzelfde menu, als er iets mis is.\n- **Kies een weergave die werkt.** Licht, Donker of Systeem, en Hoog contrast als leesbaarheid zwaarder weegt dan smaak.\n- **Weet wat meereist.** Je thema volgt je account naar elke machine. Taal en Bee Flow opent op blijven in de browser waarin je ze instelt, en daarom gedraagt een gedeelde machine zich nooit als je eigen.",
+      "was": [
+        "- **Geef je eigen ochtend vorm.** Opstarten bepaalt wat opent, Chatgeschiedenis bepaalt wat de zijbalk toont, en je hebt nu hardop gezegd welk paar past bij hoe je dag begint. Beide staan in Voorkeuren, en er hoeft niets te worden opgeslagen.\n- **Stuur elke andere persoonlijke wijziging de juiste kant op.** Weergave voor het scherm, Beveiliging voor tweestapsverificatie en je wachtwoord, Geheugen voor wat Bee Flow over je gelooft, Koppelingen voor je eigen gekoppelde accounts, Help & support om Bee Flow zelf te vragen.\n- **Lees een uitgekleed scherm goed.** Eenvoudige modus verbergt Studio, Vergadernotities, Notitieboeken en Webpagina’s, haalt de rijen Chatgeschiedenis en Opstarten van dit scherm en laat Voorkeuren als enige instellingenrij over — en alles smaller dan 768 pixels draait hem, of je erom vroeg of niet.\n- **Weet wat meereist.** Eenvoudige modus en je weergave volgen je account naar elke machine. Taal, Chatgeschiedenis en Opstarten blijven in de browser waarin je ze instelde, en daarom gedraagt een gedeelde machine zich nooit als je eigen machine."
+      ]
+    },
+    "learn.settings-preferences.security-row.body": {
+      "nl": "Verderop in **Account** staat **Inloggen en beveiliging** — *“Voeg een tweede factor toe om je account te beschermen bij het inloggen.”* Het gaat over jou, niet over het beleid van de organisatie.\n\nMet tweefactorauthenticatie uit staat op de kaart **Tweefactorauthenticatie staat uit** met de knop **Inschakelen**: installeer een willekeurige authenticator-app op je telefoon, scan de QR-code en typ de zes cijfers die hij toont. Bee Flow toont daarna **eenmalig een set herstelcodes** — de weg terug naar binnen als je telefoon er niet is. Loopt de klok van je apparaat meer dan ongeveer dertig seconden af, dan waarschuwt het scherm je, omdat anders elke code als ongeldig zou worden afgewezen.\n\nIs hij eenmaal aan, dan staat op de kaart **Tweefactorauthenticatie staat aan** met **{n} herstelcodes resterend**, met de knoppen **Herstelcodes opnieuw genereren** en **Uitschakelen**. Beide vragen je eerst te bevestigen met een zescijferige code of een herstelcode — niets hier kan worden uitgezet door iemand die je scherm alleen maar heeft geleend.\n\nAccounts die met een wachtwoord inloggen krijgen eronder ook een kaart **Wachtwoord wijzigen**.",
+      "was": [
+        "Twee rijen lager staat **Beveiliging** — *“Voeg een tweede factor toe om je account bij het inloggen te beschermen.”* Het gaat over jou, niet over het beleid van de organisatie.\n\nMet tweestapsverificatie uit staat op de kaart **Tweestapsverificatie staat uit** met de knop **Inschakelen**: installeer een willekeurige authenticator-app op je telefoon, scan de QR-code en typ de zes cijfers die hij toont. Bee Flow toont daarna **eenmalig een set herstelcodes** — de weg terug naar binnen als je telefoon er niet is. Loopt de klok van je apparaat meer dan ongeveer dertig seconden af, dan waarschuwt het scherm je, omdat anders elke code als ongeldig zou worden afgewezen.\n\nIs hij eenmaal aan, dan staat op de kaart **Tweestapsverificatie staat aan** met **{n} herstelcodes over**, met de knoppen **Herstelcodes opnieuw genereren** en **Uitschakelen**. Beide vragen je eerst te bevestigen met een zescijferige code of een herstelcode — niets hier kan worden uitgezet door iemand die je scherm alleen maar heeft geleend.\n\nAccounts die met een wachtwoord inloggen krijgen eronder ook een kaart **Wachtwoord wijzigen**."
+      ]
+    },
+    "learn.settings-preferences.security-row.title": {
+      "nl": "Inloggen en beveiliging is je eigen aanmelding",
+      "was": [
+        "Beveiliging is je eigen inlog"
+      ]
+    },
+    "learn.settings-preferences.what-travels.body": {
+      "nl": "Niet elke keuze wordt op dezelfde plek bewaard.\n\n**Je thema**, **Hoog contrast** en je profielfoto worden op de server bij je account opgeslagen en volgen je overal. **Taal** en **Bee Flow opent op** worden onthouden door de browser waarin je ze instelt.\n\nDus als Sanne inlogt op de gedeelde machine in het magazijn, is haar thema er meteen, maar die machine houdt zijn eigen taal, en wat er eerst opent is wat er het laatst in die browser is gekozen — in een browser die ze nooit heeft gebruikt, begint het gewoon bij de standaard, Waar ik was gebleven.",
+      "was": [
+        "Twee van die rijen verschijnen nooit in Instellingen op een telefoon: **Koppelingen** en **Leercentrum**. Beide zijn bureauwerk — je Google- of Microsoft-account koppelen, een les doorlopen — dus de telefoon houdt de rijen waar hij recht aan doet.\n\nEr is een tweede, stillere snoeiing. **Eenvoudige modus**, **Weergave** en je profielfoto worden op de server bij je account opgeslagen en volgen je overal. **Interfacetaal**, **Chatgeschiedenis** en **Opstarten** worden onthouden door de browser waarin je ze instelde.\n\nAls Sanne dus inlogt op de gedeelde machine in het magazijn, houdt die machine zijn eigen interfacetaal, en wachten haar keuzes voor Chatgeschiedenis en Opstarten niet op haar: in een browser die ze nooit heeft gebruikt, beginnen die gewoon op hun standaardwaarden."
+      ]
+    },
+    "learn.settings-preferences.what-travels.title": {
+      "nl": "Wat met je meereist, en wat achterblijft",
+      "was": [
+        "Wat je telefoon verbergt, en wat achterblijft"
+      ]
+    },
+    "learn.settings-preferences.where-settings.body": {
+      "nl": "Sanne zit in haar tweede week bij **Van Dijk Groep**, een installatiebedrijf met zestig mensen bij Zwolle. Ze is nu vlot in Bee Flow, en toch kost het haar elke ochtend een minuut: het heropent de agent van gisteravond terwijl haar dag begint met een nieuwe vraag, en op de tablet in de bus is het scherm te bleek om in daglicht te lezen.\n\nNiets daarvan is kapot en niets daarvan heeft een beheerder nodig. Beide zijn aan haar om in te stellen, waardoor deze les een paar beslissingen is in plaats van een rondleiding: **wat er eerst moet openen**, **hoe het scherm eruit moet zien** en **waar elke andere persoonlijke wijziging thuishoort**.\n\n**Instellingen** opent via haar eigen naam onderaan de zijbalk en komt altijd uit op **Account**. Bij jou kan het er iets anders uitzien — Koppelingen toont alleen wat je organisatie je heeft toegekend, en wie de organisatie beheert vindt in datzelfde menu ook **Beheerdashboard**.",
+      "was": [
+        "Sanne zit in haar tweede week bij **Van Dijk Groep**, een installatiebedrijf met zestig mensen bij Zwolle. Ze is nu vlot in Bee Flow, en toch kost het haar elke ochtend een minuut: het heropent de agent van gisteravond terwijl haar dag begint in Directe chat, de zijbalk toont alleen de gesprekken van die ene agent, en op de tablet in de bus is het scherm te bleek om in daglicht te lezen.\n\nNiets daarvan is kapot en niets daarvan heeft een beheerder nodig. Alle drie zijn aan haar om in te stellen, waardoor deze les drie beslissingen is in plaats van een rondleiding: **wat er eerst moet openen**, **welke gesprekken de zijbalk moet tonen** en **hoe het scherm eruit moet zien**.\n\n**Instellingen** opent via haar eigen naam onderaan de zijbalk en komt altijd uit op **Voorkeuren**, waar de eerste twee staan. Bij jou kan het er iets anders uitzien — een zelfgehoste werkruimte heeft geen rij Help & support, niet elke organisatie opent het Leercentrum voor iedereen, en een beheerder krijgt eronder een extra groep **Organisatie**."
+      ]
+    },
+    "learn.settings-preferences.which-row.instruction": {
+      "nl": "Zes collega’s bij Van Dijk Groep willen iets veranderd hebben. Stuur elk naar de plek die erover gaat. Instellingen heeft vijf onderdelen, altijd in deze volgorde: Account, Weergave, Bee en privacy, Meldingen, Koppelingen. Help is een eigen pagina, in hetzelfde menu als Instellingen.",
+      "was": [
+        "Zes collega’s bij Van Dijk Groep willen iets veranderd hebben. Stuur elk naar de rij die erover gaat. De lijst loopt in een vaste volgorde: Voorkeuren, Weergave, Beveiliging, Geheugen, Koppelingen, Leercentrum, Help & support."
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p1.left": {
+      "nl": "“Op de tablet in de bus is het scherm te flets om in daglicht te lezen.”",
+      "was": [
+        "“Ik wil dat Bee Flow opent op Directe chat, niet op de agent van gisteravond.”"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p1.note": {
+      "nl": "Weergave bevat het Thema (Licht, Donker of Systeem) en de schakelaar Hoog contrast, die precies hiervoor bestaat. Bee Flow opent op, de keuze wat er eerst opent, staat op dezelfde pagina.",
+      "was": [
+        "Voorkeuren bevat de dagelijkse rijen — Interfacetaal, Chatgeschiedenis, Opstarten en Eenvoudige modus — plus je avatar en de knop Uitloggen. Hier komt Instellingen ook standaard uit."
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p1.right": {
+      "nl": "Weergave",
+      "was": [
+        "Voorkeuren"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p2.left": {
+      "nl": "“Ik heb een nieuwe werktelefoon en mijn authenticator-app is met de oude verdwenen.”",
+      "was": [
+        "“Op de tablet in de bus is het scherm te flets om in daglicht te lezen.”"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p2.note": {
+      "nl": "Account is wie je bent en hoe je inlogt: je foto, naam en rol, de Taal, en Inloggen en beveiliging met tweefactorauthenticatie, herstelcodes en — als je account een wachtwoord heeft — Wachtwoord wijzigen.",
+      "was": [
+        "Kleur heeft een eigen tabblad, één onder Voorkeuren. Hoog contrast bestaat precies hiervoor."
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p2.right": {
+      "nl": "Account",
+      "was": [
+        "Weergave"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p3.left": {
+      "nl": "“Hij blijft schrijven alsof ik nog bij verkoop zit. Ik ben in juni naar planning overgestapt.”",
+      "was": [
+        "“Ik heb een nieuwe werktelefoon en mijn authenticator-app is met de oude verdwenen.”"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p3.note": {
+      "nl": "Bee en privacy is wat Bee over je onthoudt: elke opgeslagen herinnering kun je daar lezen, verbeteren of verwijderen. Verbeter het één keer in plaats van de correctie in elke chat te herhalen.",
+      "was": [
+        "Beveiliging is je eigen inlog: tweestapsverificatie, herstelcodes en — als je account met een wachtwoord inlogt — Wachtwoord wijzigen."
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p3.right": {
+      "nl": "Bee en privacy",
+      "was": [
+        "Beveiliging"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p4.left": {
+      "nl": "“Mijn mailbox werkt niet meer in Bee Flow — hij vraagt me opnieuw in te loggen.”",
+      "was": [
+        "“Het blijft schrijven alsof ik nog in de verkoop zit. Ik ben in juni naar planning verhuisd.”"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p4.note": {
+      "nl": "Je eigen gekoppelde accounts staan in **Instellingen → Koppelingen** — zo heet het overal in Bee Flow. Een verlopen account opnieuw koppelen is jouw taak, niet die van een beheerder.",
+      "was": [
+        "In de rij Geheugen kun je elk feit dat Bee Flow over je heeft opgeslagen lezen, corrigeren of verwijderen. Herstel het daar in plaats van de correctie in elke chat te herhalen."
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p4.right": {
+      "nl": "Koppelingen",
+      "was": [
+        "Geheugen"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p5.left": {
+      "nl": "“Ik krijg een e-mail elke keer dat er in een project een taak aan mij wordt toegewezen. De bel is genoeg.”",
+      "was": [
+        "“Mijn mailbox werkt niet meer in Bee Flow — hij vraagt me opnieuw in te loggen.”"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p5.note": {
+      "nl": "Meldingen somt op wat er kan gebeuren — een taak die aan je wordt toegewezen, een vermelding in een teamchat, een goedkeuring die wacht — met een kolom Bel en, voor projecten, een kolom E-mail. Vink op die ene rij E-mail uit en de bel laat het je nog steeds weten.",
+      "was": [
+        "Je eigen gekoppelde accounts staan in **Instellingen → Koppelingen** — zo heet het overal in Bee Flow. Een verlopen account opnieuw koppelen is jouw taak, niet die van een beheerder."
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p5.right": {
+      "nl": "Meldingen",
+      "was": [
+        "Koppelingen"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p6.left": {
+      "nl": "“Ik denk dat ik een fout heb gevonden en ik wil het iemand laten weten.”",
+      "was": [
+        "“Ik denk dat ik een bug heb gevonden en ik wil dat aan iemand bij Bee Flow vragen.”"
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p6.note": {
+      "nl": "Help, in het menu onder je naam, noemt het aanspreekpunt dat je organisatie voor vragen heeft ingesteld en biedt **Probleem melden**. Er staan ook de sneltoetsen en de weg naar Leren.",
+      "was": [
+        "Help & support is een gesprek, geen formulier: *“Vraag Bee Flow alles. Onze AI antwoordt eerst; indien nodig neemt een mens het over.”* Klik op **Nieuwe vraag** en je thread blijft daar staan met zijn status."
+      ]
+    },
+    "learn.settings-preferences.which-row.pair.p6.right": {
+      "nl": "Help",
+      "was": [
+        "Help & support"
+      ]
+    },
+    "learn.shield-habits.memory.body": {
+      "nl": "Terwijl je chat, noteert Bee stilletjes blijvende feiten over je werk en bewaart ze onder Instellingen → Bee en privacy. Die notities worden met hun echte waarden opgeslagen; persoonsgegevens erin worden alleen onderweg naar een model door labels als `[IBAN]` vervangen.\n\nHet bankrekeningnummer, BSN of thuisadres van een klant hoort dus niet in een geheugen — niet met de hand ingevoerd, en niet achtergelaten in een chat waar het kan worden opgepikt.\n\nWat er wel hoort, is de regel achter het geval. In **Herinneringen beheren → Geheugen toevoegen** slaat Bas van Van Dijk Groep een **Instructie** op: “Inkooporders boven € 5.000 hebben de goedkeuring van Karin nodig.” Dat werkt voor elke leverancier, voor altijd, en noemt niemands privégegevens.",
+      "was": [
+        "Terwijl je chat, noteert Bee Flow stilletjes blijvende feiten over je werk en bewaart ze onder Instellingen › Geheugen. Die notities worden met hun echte waarden opgeslagen; persoonsgegevens erin worden alleen onderweg naar een model door labels als `[IBAN]` vervangen.\n\nHet bankrekeningnummer, BSN of thuisadres van een klant hoort dus niet in een geheugen — niet met de hand ingevoerd, en niet achtergelaten in een chat waar het kan worden opgepikt.\n\nWat er wel hoort, is de regel achter het geval. In **Herinneringen beheren → Geheugen toevoegen** slaat Bas van Van Dijk Groep een **Instructie** op: “Inkooporders boven € 5.000 hebben de goedkeuring van Karin nodig.” Dat werkt voor elke leverancier, voor altijd, en noemt niemands privégegevens."
+      ]
+    },
+    "learn.using-memory.bulk-tools.body": {
+      "nl": "In **Manage memories** krijg je **Search memories...**, een **All**-chip plus een kleine chip per type dat je echt hebt (met pictogram en telling), en **Select** voor meervoudige selectie met **Select All** en **Delete n**. Lange lijsten pagineren met **Load more**.\n\nIn de voettekst: **Export JSON** downloadt tot 1.000 regels als een bestand dat je bewaart, en **Clear All** wist je hele persoonlijke geheugen — onomkeerbaar, dus exporteer eerst. De eigen pot van een project is apart en blijft ongemoeid.\n\nKom je over van een andere assistent? Instellingen → Bee en privacy → **Import** geeft je een kant-en-klare prompt om in je oude tool te draaien. Plak het antwoord daarvan terug (tot 50.000 tekens) en klik op **Add to memory**. Je krijgt een telling van wat landde — *\"Added 31 memories\"* — plus hoeveel er zijn overgeslagen. Het is alleen plakken; er is geen bestandsupload.",
+      "was": [
+        "In **Manage memories** krijg je **Search memories...**, een **All**-chip plus een kleine chip per type dat je echt hebt (met pictogram en telling), en **Select** voor meervoudige selectie met **Select All** en **Delete n**. Lange lijsten pagineren met **Load more**.\n\nIn de voettekst: **Export JSON** downloadt tot 1.000 regels als een bestand dat je bewaart, en **Clear All** wist je hele persoonlijke geheugen — onomkeerbaar, dus exporteer eerst. De eigen pot van een project is apart en blijft ongemoeid.\n\nKom je over van een andere assistent? Instellingen → Geheugen → **Import** geeft je een kant-en-klare prompt om in je oude tool te draaien. Plak het antwoord daarvan terug (tot 50.000 tekens) en klik op **Add to memory**. Je krijgt een telling van wat landde — *\"Added 31 memories\"* — plus hoeveel er zijn overgeslagen. Het is alleen plakken; er is geen bestandsupload."
+      ]
+    },
+    "learn.using-memory.manage.body": {
+      "nl": "Instellingen → Bee en privacy toont de opgeslagen herinneringen met een lopende telling en een chip per type. Manage memories opent de volledige lijst, waar elke regel kan worden doorzocht, aangepast of verwijderd. Niets is voor je verborgen.",
+      "was": [
+        "Instellingen → Geheugen toont de opgeslagen herinneringen met een lopende telling en een chip per type. Manage memories opent de volledige lijst, waar elke regel kan worden doorzocht, aangepast of verwijderd. Niets is voor je verborgen."
+      ]
+    },
+    "learn.using-memory.recap.body": {
+      "nl": "Je bent de hele kring rond geweest: geschreven, opgeslagen, opgehaald.\n\n- **Lees en herstel wat er staat.** Instellingen → Bee en privacy → **Manage memories** toont elke regel. Doorzoek hem, corrigeer er een die verouderd is, verwijder er een die er nooit had mogen staan.\n- **Voeg de regels toe die ertoe doen.** **Add Memory**, type **Instruction**, één idee per regel — en hij telt mee vanaf je allereerste volgende vraag.\n- **Houd het veilig.** Pauzeer het opslaan vóór een gesprek dat je liever niet bewaart, bewaar de regel en nooit de persoon, en **Export JSON** voordat je ooit aan **Clear All** komt.\n\nBas zei zijn goedkeuringsregel één keer. Vanaf hier doe jij dat ook.",
+      "was": [
+        "Je bent de hele kring rond geweest: geschreven, opgeslagen, opgehaald.\n\n- **Lees en herstel wat er staat.** Instellingen → Geheugen → **Manage memories** toont elke regel. Doorzoek hem, corrigeer er een die verouderd is, verwijder er een die er nooit had mogen staan.\n- **Voeg de regels toe die ertoe doen.** **Add Memory**, type **Instruction**, één idee per regel — en hij telt mee vanaf je allereerste volgende vraag.\n- **Houd het veilig.** Pauzeer het opslaan vóór een gesprek dat je liever niet bewaart, bewaar de regel en nooit de persoon, en **Export JSON** voordat je ooit aan **Clear All** komt.\n\nBas zei zijn goedkeuringsregel één keer. Vanaf hier doe jij dat ook."
+      ]
+    },
+    "learn.using-memory.save-it.instruction": {
+      "nl": "Open Instellingen → Bee en privacy en klik op Manage memories. Klik op Add Memory, kies de typeknop Instruction, typ de regel die je zojuist schreef en klik op Save. Kom hier terug en wij bevestigen dat er nu minstens één Instruction voor je is opgeslagen.",
+      "was": [
+        "Open Instellingen → Geheugen en klik op Manage memories. Klik op Add Memory, kies de typeknop Instruction, typ de regel die je zojuist schreef en klik op Save. Kom hier terug en wij bevestigen dat er nu minstens één Instruction voor je is opgeslagen."
+      ]
+    }
+  }
+}

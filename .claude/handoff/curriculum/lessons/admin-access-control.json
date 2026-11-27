@@ -295,9 +295,9 @@
         },
         {
           "id": "d",
-          "label": "The role on the Organisation roles tab; both resets under Settings → Security.",
+          "label": "The role on the Organisation roles tab; both resets under your own Settings → Account.",
           "correct": false,
-          "feedback": "The Organisation roles tab is a read-only catalogue that tells you to assign roles in the Users tab, and Settings → Security is your own account — it never touches somebody else's password or authenticator."
+          "feedback": "The Organisation roles tab is a read-only catalogue that tells you to assign roles in the Users tab, and Sign-in and security under Settings → Account is your own account — it never touches somebody else's password or authenticator."
         }
       ],
       "explanation": "One page, four tabs. The Users tab is where accounts are added, edited, unlocked and deleted, and where a role is set; Organisation roles only explains the roles. Knowing which tab you are on saves you hunting for a button that was never there.",

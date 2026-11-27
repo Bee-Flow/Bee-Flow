@@ -101,7 +101,7 @@
      "app",
      "approvals"
     ],
-    "feedback": "Each phase feeds the next. The table hands over its real id and column keys; the automation is written against those keys; running it once puts real rows there; the designer works on an app with data behind it; the app is built on that design; and the approval automation needs a status column in the same table. Approvals are decided in Studio → Approvals, not in the app."
+    "feedback": "Each phase feeds the next. The table hands over its real id and column keys; the automation is written against those keys; running it once puts real rows there; the designer works on an app with data behind it; the app is built on that design; and the approval automation needs a status column in the same table. Approvals are decided on the Approvals page, not in the app."
    }
   },
   {

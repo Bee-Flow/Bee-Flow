@@ -3,7 +3,9 @@
 // PDF and Print; the three-dot menu holds rename, outline, find, Bee's
 // suggestions, comments, history, filing and, beside a chat, the full screen.
 // Between the name and the controls: live presence, or the save state of a
-// page saved by revision.
+// page saved by revision, and, while Bee has open suggestions on the page
+// (also ones left from an earlier chat), a chip with their count that opens
+// and closes the suggestions panel.
 
 import { FileDown, History, ListTree, Maximize2, MessageSquare, Printer, Search, Sparkles } from 'lucide-react';
 import CollabPresence from '@/editor/react/CollabPresence';
@@ -57,6 +59,18 @@ function useMoreItems(props: PageToolbarProps): EditorMenuItem[] {
     return items.filter((x): x is EditorMenuItem => !!x);
 }
 
+/** "Suggestions (3)": status beside the save state, so waiting suggestions are seen without the menu. */
+function SuggestionsChip({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+    const { t } = useTranslation();
+    if (count <= 0) return null;
+    return (
+        <button type="button" onClick={onToggle} aria-pressed={open} data-testid="document-suggestions-toggle"
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-[var(--ui-accent-soft)] px-2 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-accent-ink)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ui-accent)]">
+            <Sparkles size={12} aria-hidden="true" />{t('suggestions.open_count', 'Suggestions ({count})', { count })}
+        </button>
+    );
+}
+
 export default function PageToolbar(props: PageToolbarProps) {
     const { t } = useTranslation();
     const { doc, isPanel } = props;
@@ -68,9 +82,15 @@ export default function PageToolbar(props: PageToolbarProps) {
         { id: 'print', label: t('documents.print', 'Print'), icon: Printer, disabled: props.downloading, onSelect: props.onPrint },
     ];
     const more = [...(rename.item ? [rename.item] : []), ...useMoreItems(props), ...(filing.item ? [filing.item] : [])];
-    const status = props.live
-        ? <CollabPresence handle={props.live} />
-        : <SaveStatusChip state={props.save.state} lastSavedAt={props.save.lastSavedAt} onRetry={props.save.onRetry} onResolve={props.save.onResolve} />;
+    const status = (
+        <>
+            {props.live
+                ? <CollabPresence handle={props.live} />
+                : <SaveStatusChip state={props.save.state} lastSavedAt={props.save.lastSavedAt} onRetry={props.save.onRetry} onResolve={props.save.onResolve} />}
+            <SuggestionsChip count={props.openSuggestions ?? 0} open={props.side === 'suggestions'}
+                onToggle={() => props.onSide(props.side === 'suggestions' ? null : 'suggestions')} />
+        </>
+    );
     return (
         <div className="shrink-0" data-testid="page-toolbar">
             <EditorBar name={doc.name} isPanel={isPanel} onLeave={props.onLeave} status={status} {...share.bar}

@@ -282,7 +282,7 @@ Everything above lets Bee Flow act *on* Nextcloud. This does the reverse: it
 makes Bee Flow's tools and automations callable from Nextcloud's own **Assistant**,
 via the Model Context Protocol.
 
-1. In Bee Flow, open **Settings → Security → MCP tokens** and create a token
+1. In Bee Flow, open **Settings → Account → Sign-in and security → Advanced → MCP tokens** and create a token
    with the **Integrations** server switched on. It is shown once — Bee Flow
    stores only its hash, so it cannot be displayed again. Each token can be
    revoked on its own.

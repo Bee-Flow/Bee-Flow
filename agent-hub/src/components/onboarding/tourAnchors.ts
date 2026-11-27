@@ -20,6 +20,11 @@ export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     'nav-cowork': { selector: '[data-tour="nav-cowork"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'nav-studio': { selector: '[data-tour="nav-studio"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'nav-agents': { selector: '[data-tour="nav-agents"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
+    // The places of the sidebar (shell/sidebar/sidebarNav.tsx buildPlaces, drawn by NavRow as data-tour="nav-<key>").
+    // Projects and Meetings only render for someone who has them; the lessons that point at them carry that gate.
+    'nav-chats': { selector: '[data-tour="nav-chats"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
+    'nav-projects': { selector: '[data-tour="nav-projects"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
+    'nav-meetings': { selector: '[data-tour="nav-meetings"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
     'account': { selector: '[data-tour="account"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'settings-nav-preferences': { selector: '[data-testid="settings-nav-preferences"]', owner: 'Settings nav', reveal: {} },
 

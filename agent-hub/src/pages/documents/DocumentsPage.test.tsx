@@ -473,6 +473,61 @@ beforeEach(() => {
         expect(await screen.findByTestId('documents-text-blocks')).toBeInTheDocument();
     });
 
+    it('files own templates together: a box on the cards the reader owns, and the bar adds categories', async () => {
+        api.updateDocument.mockResolvedValue({});
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await templatesTab(u);
+        await screen.findByTestId('library-row-mine');
+        expect(screen.queryByRole('checkbox', { name: 'Select Doc org' })).not.toBeInTheDocument();
+        await u.click(screen.getByRole('checkbox', { name: 'Select Doc mine' }));
+        expect(screen.getByTestId('library-bulk')).toHaveTextContent('1 selected');
+        await u.type(screen.getByRole('textbox', { name: 'Categories' }), 'Sales');
+        await u.click(screen.getByRole('button', { name: 'Add categories' }));
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('mine', { categories: ['Sales'] }));
+    });
+
+    it('files text blocks together: a ticked box brings the bar', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await templatesTab(u);
+        await u.click(await screen.findByRole('radio', { name: 'Text blocks' }));
+        await u.click(await screen.findByRole('checkbox', { name: 'Select Doc a' }));
+        expect(screen.getByTestId('library-bulk')).toHaveTextContent('1 selected');
+    });
+
+    it('finds a built-in template by its name while filtering, and hides the built-ins under another filter', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await templatesTab(u);
+        await screen.findByRole('region', { name: 'Built in' });
+        const field = screen.getByRole('textbox', { name: 'Filter documents' });
+        await u.type(field, 'offer');
+        expect(await screen.findByRole('button', { name: /Offerte/ })).toBeInTheDocument();
+        await u.clear(field);
+        await u.type(field, 'invoice');
+        await waitFor(() => expect(screen.queryByRole('region', { name: 'Built in' })).not.toBeInTheDocument());
+        await u.clear(field);
+        await u.type(screen.getByRole('textbox', { name: 'Category' }), 'Legal');
+        await waitFor(() => expect(screen.queryByRole('region', { name: 'Built in' })).not.toBeInTheDocument());
+    });
+
+    it('narrows the templates by folder once a folder exists', async () => {
+        folders.list = [{ id: 'f1', name: 'Klanten', parentId: null }];
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        expect(screen.queryByRole('combobox', { name: 'Folder' })).not.toBeInTheDocument();
+        await templatesTab(u);
+        await u.selectOptions(await screen.findByRole('combobox', { name: 'Folder' }), 'f1');
+        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', folderId: 'f1' })));
+        await u.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), 'root');
+        await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', folderId: '' })));
+    });
+
     it('"New document" groups the choices, says "From a template", and leads to every template', async () => {
         renderPage();
         const u = userEvent.setup();
