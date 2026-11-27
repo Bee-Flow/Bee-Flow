@@ -2,6 +2,7 @@ import { AlertTriangle, Loader2, X } from 'lucide-react';
 import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ApiError } from './meetingDetailTypes';
+import { failureText } from '../lib/failureText';
 
 /** Placeholder while the first load of a note is in flight. */
 export function DetailSkeleton({ t }: { t: TranslateFn }) {
@@ -98,8 +99,13 @@ export function MeetingProcessingBody({ t, failed, reason, audioGone, canRetry, 
         <>
             <AlertTriangle className="w-10 h-10 [color:var(--error)]" aria-hidden="true" />
             <p className="text-lg font-semibold text-[var(--text-primary)]">{t('meetings.failed_title', 'Transcription failed')}</p>
+            <p className="text-sm max-w-md text-[var(--text-primary)]" data-testid="meeting-failure-text">{failureText(t, reason)}</p>
             {reason ? (
-                <p className="text-sm max-w-md [color:var(--error)]!">{reason}</p>
+                // The engine's own words, for whoever helps: folded away, never the headline.
+                <details className="text-[11px] max-w-md text-[var(--text-tertiary)]">
+                    <summary className="cursor-pointer">{t('meeting_notes.failed_details', 'Technical details')}</summary>
+                    <p className="mt-1 break-words">{reason}</p>
+                </details>
             ) : null}
             <p className="text-sm max-w-md text-[var(--text-tertiary)]">
                 {audioGone

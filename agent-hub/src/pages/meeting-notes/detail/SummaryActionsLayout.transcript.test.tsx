@@ -12,7 +12,7 @@
  * Running: cd agent-hub && npx vitest run src/pages/meeting-notes/detail/SummaryActionsLayout.transcript.test.jsx
  */
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationParamsMock'));
 
@@ -62,5 +62,29 @@ describe('the transcript tab', () => {
     it('keeps the panel off the summary tab — it belongs to the transcript', () => {
         render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.SUMMARY} usage={[]} />);
         expect(screen.queryByTestId('extracted-panel')).toBeNull();
+    });
+});
+
+// The summary tab stacks by the width of its PANE, not of the window: beside
+// the library list a 1024px window leaves the detail pane about 460px, and the
+// 380px actions track then left the summary one letter wide.
+describe('summary tab width', () => {
+    afterEach(() => vi.restoreAllMocks());
+    const paneWidth = (width: number) =>
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width } as DOMRect);
+    const layoutOf = () => {
+        const { container } = render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={{ ...meeting, summary: 'Short summary.' }} tab={TABS.SUMMARY} />);
+        return container.querySelector('[data-layout]')?.getAttribute('data-layout');
+    };
+
+    it('stacks the summary above the actions in a 460px pane', () => {
+        paneWidth(460);
+        expect(layoutOf()).toBe('stacked');
+        expect(screen.getByText('Short summary.')).toBeInTheDocument();
+    });
+
+    it('puts them side by side in a wide pane', () => {
+        paneWidth(1100);
+        expect(layoutOf()).toBe('split');
     });
 });

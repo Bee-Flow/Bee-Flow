@@ -5,6 +5,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { openGoogleConsentPopup, openMicrosoftConsentPopup } from '@/api/oauthPopupLaunchers';
 import TagRow from '../detail/TagRow';
 import ReconnectBanner from './ReconnectBanner';
+import TeamsAutoImportStatus from './TeamsAutoImportStatus';
 import { setMeetingRecord, setGoogleMeetMeetingRecord, setTeamsMeetingRecord } from '@/api/transcriptionsApi';
 import { useUpcomingGmeetMeetings, useUpcomingTalkMeetings, useUpcomingTeamsMeetings } from '@/api/queries/upcomingMeetings';
 import { metaSegments, meetingTags, dateBlockParts, recordReasonHint, toggleStateLabel, attendeeNotices, autoRecordingHint } from '../lib/upcomingMeta';
@@ -186,14 +187,12 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
     const recordingMode = talk.data?.recordingMode || 'audio';
     const connection = gmeet.data?.connection || null;
     const meetScopesGranted = connection?.meetScopesGranted === true;
-    // The Google grant is gone (Google refused the refresh, or it was revoked):
-    // the server answers an empty list with needsReauth, as for Teams.
+    // The Google grant is gone (refused refresh, or revoked): the server answers needsReauth, as for Teams.
     const gmeetNeedsReauth = !gmeet.loading && !gmeet.error && connection?.needsReauth === true;
     const autoImport = !!gmeet.data?.autoImport;
     const teamsConnection = teams.data?.connection || null;
     const teamsScopesGranted = teamsConnection?.teamsScopesGranted === true;
-    // Granted once, but the grant is gone (expired or revoked): the server
-    // answers an empty list with needsReauth, and the way out is a reconnect.
+    // Granted once, but gone (expired or revoked): the server answers needsReauth; the way out is a reconnect.
     const teamsNeedsReauth = teamsConnection?.needsReauth === true;
     const teamsAutoImport = !!teams.data?.autoImport;
     const teamsAutoRecordArmed = teams.data?.autoRecordConfig === true && teamsConnection?.hasMeetingWriteScope === true;
@@ -432,6 +431,7 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
                 />
             )}
 
+            {!teams.loading && !teams.error && !teamsNeedsReauth && teamsScopesGranted && <TeamsAutoImportStatus autoImport={teamsAutoImport} orgOff={teams.data?.autoImportOrgOff === true} />}
             <div className="flex-1 overflow-y-auto px-3 pb-3">
                 {loading && (
                     <div className="flex items-center gap-2 px-3 py-6 justify-center">

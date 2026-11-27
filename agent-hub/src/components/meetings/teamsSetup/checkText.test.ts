@@ -25,13 +25,14 @@ const CHECK_IDS = [
     'app.config', 'app.token', 'app.redirect_uris', 'app.configured', 'product.access',
     'a.connection', 'a.scope_calendar', 'a.scope_recordings', 'a.scope_transcripts', 'a.auto_record',
     'a.calendar', 'a.meeting_lookup', 'a.recordings', 'a.transcripts', 'a.transcript_content',
-    'a.background_access', 'a.auto_import', 'org.consent_link', 'org.admin_consent',
+    'a.background_access', 'a.auto_import', 'a.recording_content', 'org.consent_link', 'org.admin_consent',
     'b.instance', 'b.org_tenant', 'b.app_credentials', 'b.app_token', 'b.role_meetings', 'b.role_recordings',
     'b.role_calendar', 'b.role_transcripts', 'b.role_unused', 'b.enabled', 'b.coverage', 'b.probe_user', 'b.calendar',
-    'b.access_policy', 'b.recordings', 'b.transcripts',
+    'b.access_policy', 'b.recordings', 'b.transcripts', 'b.recording_content', 'b.auto_import',
 ];
 
 const CODES = [
+    'recording_not_ready', 'no_recording_to_probe', 'covered_by_org_import',
     'ok', 'prerequisite_failed', 'client_id_missing', 'client_id_invalid', 'secret_missing', 'tenant_invalid',
     'tenant_consumers', 'tenant_needed', 'secret_invalid', 'secret_expired', 'app_not_in_tenant',
     'resource_principal_missing', 'tenant_not_found', 'app_disabled', 'consent_missing', 'admin_consent_required',

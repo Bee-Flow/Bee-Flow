@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatRelativeDate } from './format';
+import { formatRelativeDate, formatSpeakerLabel } from './format';
 
 /**
  * formatRelativeDate takes `now - d` in seconds. Pinned so the Date arithmetic
@@ -28,33 +28,48 @@ describe('formatRelativeDate', () => {
         expect(formatRelativeDate(NaN)).toBe('');
     });
 
-    it('walks the ladder', () => {
-        expect(formatRelativeDate(ago(0))).toBe('just now');
-        expect(formatRelativeDate(ago(44))).toBe('just now');
-        expect(formatRelativeDate(ago(45))).toBe('0m ago');
-        expect(formatRelativeDate(ago(60))).toBe('1m ago');
-        expect(formatRelativeDate(ago(3599))).toBe('59m ago');
-        expect(formatRelativeDate(ago(3600))).toBe('1h ago');
-        expect(formatRelativeDate(ago(86399))).toBe('23h ago');
-        expect(formatRelativeDate(ago(86400))).toBe('1d ago');
-        expect(formatRelativeDate(ago(604799))).toBe('6d ago');
+    it('walks the ladder in English', () => {
+        expect(formatRelativeDate(ago(0))).toBe('now');
+        expect(formatRelativeDate(ago(59))).toBe('now');
+        expect(formatRelativeDate(ago(60))).toBe('1 min ago');
+        expect(formatRelativeDate(ago(3599))).toBe('59 min ago');
+        expect(formatRelativeDate(ago(3600))).toBe('1 hr ago');
+        expect(formatRelativeDate(ago(86400))).toBe('yesterday');
+        expect(formatRelativeDate(ago(604799))).toBe('6 days ago');
     });
 
-    it('a future date is "just now"', () => {
-        expect(formatRelativeDate(new Date(NOW.getTime() + 86400 * 1000))).toBe('just now');
+    it('speaks Dutch on a Dutch screen', () => {
+        expect(formatRelativeDate(ago(10), 'nl')).toBe('nu');
+        expect(formatRelativeDate(ago(180), 'nl')).toBe('3 min. geleden');
+        expect(formatRelativeDate(ago(86400), 'nl')).toBe('gisteren');
+    });
+
+    it('a future date is "now"', () => {
+        expect(formatRelativeDate(new Date(NOW.getTime() + 86400 * 1000))).toBe('now');
     });
 
     it('accepts a Date, an ISO string and an epoch number', () => {
         const then = ago(7200);
-        expect(formatRelativeDate(then)).toBe('2h ago');
-        expect(formatRelativeDate(then.toISOString())).toBe('2h ago');
-        expect(formatRelativeDate(then.getTime())).toBe('2h ago');
+        expect(formatRelativeDate(then)).toBe('2 hr ago');
+        expect(formatRelativeDate(then.toISOString())).toBe('2 hr ago');
+        expect(formatRelativeDate(then.getTime())).toBe('2 hr ago');
     });
 
     it('older than a week: the short date, with the year only when it is not this year', () => {
         const sameYear = new Date('2026-03-02T10:00:00Z');
         const otherYear = new Date('2025-03-02T10:00:00Z');
-        expect(formatRelativeDate(sameYear)).toBe(sameYear.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
-        expect(formatRelativeDate(otherYear)).toBe(otherYear.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }));
+        expect(formatRelativeDate(sameYear)).toBe(sameYear.toLocaleDateString('en-GB', { month: 'short', day: 'numeric' }));
+        expect(formatRelativeDate(otherYear)).toBe(otherYear.toLocaleDateString('en-GB', { month: 'short', day: 'numeric', year: 'numeric' }));
+    });
+});
+
+describe('formatSpeakerLabel', () => {
+    const t = (_key: string | undefined, fallback?: unknown, params?: Record<string, unknown> | null) =>
+        String(_key === 'meeting_notes.speaker_n' ? 'Spreker {n}' : fallback).replace('{n}', String(params?.n ?? ''));
+
+    it('names a numbered speaker in the language of the screen', () => {
+        expect(formatSpeakerLabel('SPEAKER_01', t)).toBe('Spreker 01');
+        expect(formatSpeakerLabel('SPEAKER_01')).toBe('Speaker 01');
+        expect(formatSpeakerLabel('anna')).toBe('Anna');
     });
 });

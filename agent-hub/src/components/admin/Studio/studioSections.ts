@@ -756,6 +756,8 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
             onBack: null,
             initialMeetingId,
             onNavigate,
+            // Mounted inside Studio: the selection is written under Studio's own route.
+            basePath: 'studio/meeting-notes',
         }),
     },
 ];

@@ -117,6 +117,7 @@ test('FROZEN_LEGACY: every notification/email link shape, verbatim', () => {
         [p.automationRunPath('a1', 'r9'), '/app/studio/automations/a1?view=runs&run=r9'], // automationRunner/execution.js
         [p.automationRunStepPath('a1', 'r9', 's2'), '/app/studio/automations/a1?view=runs&run=r9&step=s2'], // execution.js, routes/automation/approvals.js
         [p.coworkTaskPath('t7'), '/app/cowork/t7'], // core/aiTaskRunner.js
+        [p.meetingPath('m3'), '/app/meetings/m3'], // core/meetingNotes/meetingAudience.mts
         [p.supportThreadPath('th1'), '/app/settings/help_support?thread=th1'], // routes/support/threads.js
         [p.adminSupportInboxPath(), '/app/admin/support'], // outboundChatNotifier test card
         [p.adminSupportTicketPath('th1'), '/app/admin/support/th1'], // issueEgress (BFSF-441 ticket ref), supportIssueSync, outboundChatNotifier

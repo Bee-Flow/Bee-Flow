@@ -158,7 +158,7 @@ export default function CaptureModal() {
         if (!open) return null;
         return (
             <>
-                <Modal open onClose={close} variant="bare" placement="bottom" size="auto" label={t('meetings.capture_title', 'New transcription')}>
+                <Modal open onClose={close} variant="bare" placement="bottom" size="auto" label={t('meetings.capture_title', 'New meeting')}>
                     <div
                         className="w-full rounded-t-2xl shadow-2xl border-t flex flex-col max-h-[92vh] bg-[var(--bg-secondary)] border-[var(--border-subtle)] text-[var(--text-primary)]"
                     >
@@ -181,7 +181,7 @@ export default function CaptureModal() {
             <Modal
                 open={open}
                 onClose={close}
-                title={t('meetings.capture_title', 'New transcription')}
+                title={t('meetings.capture_title', 'New meeting')}
                 description={t('meetings.capture_desc', 'Record or upload audio to a meeting.')}
                 size="lg"
             >

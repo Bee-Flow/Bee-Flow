@@ -66,7 +66,7 @@ export default function MeetingPicker({
     const error = notes.error ? notes.error.message : null;
     const [query, setQuery] = useState('');
     const [hoveredId, setHoveredId] = useState<string | null>(null);
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
 
     const filtered = useMemo(() => {
         if (!query) return meetings;
@@ -145,7 +145,7 @@ export default function MeetingPicker({
                                 <div className="flex-1 min-w-0">
                                     <div className="text-sm truncate text-[var(--text-primary)]">{m.title || 'Untitled meeting'}</div>
                                     <div className="flex items-center gap-3 text-[11px] mt-0.5 text-[var(--text-muted)]">
-                                        <span>{formatRelativeDate(m.createdAt)}</span>
+                                        <span>{formatRelativeDate(m.createdAt, resolvedLocale)}</span>
                                         <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{formatDuration(m.durationSeconds)}</span>
                                         {m.speakerCount > 0 && (
                                             <span className="inline-flex items-center gap-1"><Users className="w-3 h-3" />{m.speakerCount}</span>

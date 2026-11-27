@@ -2,6 +2,7 @@ import { AudioLines, Loader2, Share2, TriangleAlert } from 'lucide-react';
 import { kindColorVar, kindTint } from '@/components/shared/kindColors';
 import useTranslation from '@/hooks/useTranslation';
 import { formatDuration, formatRelativeDate } from '../lib/format';
+import { failureShort } from '../lib/failureText';
 import { getSourceMeta } from '../lib/sourceMeta';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
@@ -53,10 +54,8 @@ interface MeetingRowProps {
 export function actionsPhrase(meeting: LibraryMeeting, t: TranslateFn): string {
     const status = meeting.status || 'completed';
     if (status === 'processing') return t('meetings.row_transcribing', 'transcribing…');
-    if (status === 'failed') {
-        const reason = String(meeting.failureReason || '').replace(/^Transcription failed:\s*/i, '').trim();
-        return reason || t('meetings.row_failed', 'transcription failed');
-    }
+    // The engine's own sentence stays out of the list: a plain phrase in the reader's language.
+    if (status === 'failed') return failureShort(t, meeting.failureReason);
     const total = Number(meeting.actionsTotal) || 0;
     const open = Number(meeting.actionsOpen) || 0;
     if (open > 0) return t('meetings.row_actions_open', '{count} actions open', { count: open });
@@ -65,7 +64,7 @@ export function actionsPhrase(meeting: LibraryMeeting, t: TranslateFn): string {
 }
 
 export default function MeetingRow({ meeting, active, onClick }: MeetingRowProps) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     const status = meeting.status || 'completed';
     const sourceMeta = getSourceMeta(meeting.source);
     const failed = status === 'failed';
@@ -78,7 +77,7 @@ export default function MeetingRow({ meeting, active, onClick }: MeetingRowProps
         : '';
 
     const phrase = actionsPhrase(meeting, t);
-    const meta = [formatRelativeDate(meeting.createdAt), formatDuration(meeting.durationSeconds), phrase].filter(Boolean);
+    const meta = [formatRelativeDate(meeting.createdAt, resolvedLocale), formatDuration(meeting.durationSeconds), phrase].filter(Boolean);
 
     const tile = failed
         ? { background: 'var(--bg-tertiary)', color: 'var(--error)' }

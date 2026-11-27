@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { BookOpen, Loader2, Table, Trash2, Workflow, type LucideIcon } from 'lucide-react';
+import { BookOpen, CheckSquare, Loader2, MoreHorizontal, Table, Trash2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { kindColorVar, kindTint } from '@/components/shared/kindColors';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -125,16 +125,20 @@ interface DestinationPickerProps {
     meeting: MeetingNote | null;
     onPicked: (destination: DestinationRecord | null) => void;
     disabled?: boolean;
+    /** Opens "Make tasks" (a task in a project, given to a colleague); with it the builder destinations move under More. */
+    onMakeTasks?: () => void;
 }
 
-export default function DestinationPicker({ item, meeting, onPicked, disabled = false }: DestinationPickerProps) {
+export default function DestinationPicker({ item, meeting, onPicked, disabled = false, onMakeTasks }: DestinationPickerProps) {
     const { t } = useTranslation();
     const anchorRef = useRef<HTMLButtonElement>(null);
     const [open, setOpen] = useState(false);
+    // The builder destinations (automation, table, knowledge base) sit under "More" once tasks are offered first.
+    const [more, setMore] = useState(false);
     const branches = useDestinationBranches({ t });
     const { view, lists, loading, error, busy, table, mapping, setMapping, reset, back, openBranch, pickTable, runWrite, api } = branches;
 
-    const close = useCallback(() => { setOpen(false); reset(); }, [reset]);
+    const close = useCallback(() => { setOpen(false); setMore(false); reset(); }, [reset]);
     /** The write first; the chip only if it answered. */
     const send = useCallback((write: () => Promise<void>) => runWrite(write, close), [runWrite, close]);
 
@@ -193,18 +197,8 @@ export default function DestinationPicker({ item, meeting, onPicked, disabled = 
                     </div>
                 )}
                 {!busy && view === VIEW.ROOT && (
-                    <>
-                        <MenuRow icon={Workflow} kind="automation" chevron onClick={() => openBranch(VIEW.AUTOMATION)}
-                            label={t('meetings.dest_automation', 'Start an automation')} />
-                        <MenuRow icon={Table} kind="datatable" chevron onClick={() => openBranch(VIEW.TABLE)}
-                            label={t('meetings.dest_datatable', 'Row in a table')} />
-                        <MenuRow icon={BookOpen} kind="kb" chevron onClick={() => openBranch(VIEW.KB)}
-                            label={t('meetings.dest_kb', 'To a knowledge base')} />
-                        {!!item?.destination && (
-                            <MenuRow icon={Trash2} kind={null} onClick={writes.onClear}
-                                label={t('meetings.dest_clear', 'Remove destination')} />
-                        )}
-                    </>
+                    <RootMenu t={t} onMakeTasks={onMakeTasks ? () => { close(); onMakeTasks(); } : undefined} more={more} onMore={() => setMore(true)}
+                        openBranch={openBranch} onClear={item?.destination ? writes.onClear : undefined} />
                 )}
                 {!busy && view === VIEW.COLUMNS && (
                     <ColumnMapping
@@ -222,6 +216,38 @@ export default function DestinationPicker({ item, meeting, onPicked, disabled = 
                     <BranchList t={t} view={view as 'automation' | 'table' | 'kb'} lists={lists} loading={loading} onBack={back} onPick={pick} />
                 )}
             </AnchoredMenu>
+        </>
+    );
+}
+
+/**
+ * The first level of "Where should this action go?": with tasks offered, "Task in project…" and
+ * "Assign to colleague" come first and the builder destinations wait under More.
+ */
+function RootMenu({ t, onMakeTasks, more, onMore, openBranch, onClear }: {
+    t: TranslateFn; onMakeTasks?: () => void; more: boolean; onMore: () => void;
+    openBranch: (view: typeof VIEW.AUTOMATION | typeof VIEW.TABLE | typeof VIEW.KB) => void; onClear?: () => void;
+}) {
+    return (
+        <>
+            {onMakeTasks && (
+                <>
+                    <MenuRow icon={CheckSquare} kind={null} onClick={onMakeTasks} label={t('meeting_notes.dest_task', 'Task in project…')} />
+                    <MenuRow icon={UserPlus} kind={null} onClick={onMakeTasks} label={t('meeting_notes.dest_assign', 'Assign to colleague')} />
+                    {!more && <MenuRow icon={MoreHorizontal} kind={null} chevron onClick={onMore} label={t('meeting_notes.dest_more', 'More')} />}
+                </>
+            )}
+            {(!onMakeTasks || more) && (
+                <>
+                    <MenuRow icon={Workflow} kind="automation" chevron onClick={() => openBranch(VIEW.AUTOMATION)}
+                        label={t('meetings.dest_automation', 'Start an automation')} />
+                    <MenuRow icon={Table} kind="datatable" chevron onClick={() => openBranch(VIEW.TABLE)}
+                        label={t('meetings.dest_datatable', 'Row in a table')} />
+                    <MenuRow icon={BookOpen} kind="kb" chevron onClick={() => openBranch(VIEW.KB)}
+                        label={t('meetings.dest_kb', 'To a knowledge base')} />
+                </>
+            )}
+            {onClear && <MenuRow icon={Trash2} kind={null} onClick={onClear} label={t('meetings.dest_clear', 'Remove destination')} />}
         </>
     );
 }

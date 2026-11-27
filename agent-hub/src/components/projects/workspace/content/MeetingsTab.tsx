@@ -4,7 +4,7 @@
 // meeting opened in place (sub = meeting id).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckSquare, Loader2, Mic, Plus } from 'lucide-react';
+import { AlertTriangle, Loader2, Mic, Plus } from 'lucide-react';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectSection, type ProjectMeeting } from '@/api/queries/projectContent';
 import { projectKeys } from '@/api/queries/projects';
@@ -35,13 +35,6 @@ function MeetingPane({ projectId, meetingId, currentUser, onOpenSub, onNavigate,
     const refresh = () => { qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }); };
     return (
         <div className="h-full min-h-0 flex flex-col" data-testid="project-meeting-pane">
-            {canMakeTasks && (
-                <div className="flex-shrink-0 flex items-center justify-end gap-2 px-4 py-2 border-b border-[var(--border-subtle)]">
-                    <SecondaryButton icon={CheckSquare} onClick={() => setTasksOpen(true)} testId="meeting-make-tasks">
-                        {t('project_tasks.make_from_meeting', 'Make tasks from action items')}
-                    </SecondaryButton>
-                </div>
-            )}
             {tasksOpen && (
                 <MeetingTasksDialog projectId={projectId} currentUser={currentUser} meetingId={meetingId} onClose={() => setTasksOpen(false)}
                     onCreated={() => onOpenTab?.('tasks')} />
@@ -58,6 +51,8 @@ function MeetingPane({ projectId, meetingId, currentUser, onOpenSub, onNavigate,
                     onDeleted={() => { refresh(); onOpenSub(null); }}
                     onOpenNote={(id: string) => onOpenSub(id)}
                     onNavigate={onNavigate}
+                    // "Make tasks (n)" sits in the Action items header; every editor of the project may use it.
+                    onMakeTasks={canMakeTasks ? () => setTasksOpen(true) : null}
                 />
             </Suspense>
             </div>

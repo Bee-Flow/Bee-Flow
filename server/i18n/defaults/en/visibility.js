@@ -34,4 +34,8 @@ module.exports = {
     "visibility.project": "Project",
     "visibility.project_members": "Project members",
     "visibility.project_locked": "This note is in a project, so it is open to the whole project and cannot be shared another way. Take it out of the project to change that.",
+    'visibility.plus_people': '{label} + {names}',
+    'visibility.n_people': '{count} people',
+    'visibility.personal_desc_person': 'Only you. {name} loses access.',
+    'visibility.personal_desc_people': 'Only you. The {count} people below lose access.',
 };

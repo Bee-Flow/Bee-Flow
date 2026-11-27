@@ -4,10 +4,13 @@
  * to work on an existing notebook changes that notebook instead of making a
  * second one with the same title:
  *
- *   list_project_items   the project's notebooks and documents, as cards: kind,
- *                        id, name and when it changed, nothing of the content
+ *   list_project_items   the project's notebooks, documents and meeting notes,
+ *                        as cards: kind, id, name and when it changed, nothing
+ *                        of the content
  *   read_project_item    one of them by id: a notebook as Markdown (outline,
- *                        section, search or full), a document as plain text
+ *                        section, search or full), a document as plain text, a
+ *                        meeting note as its summary, decisions, open
+ *                        questions, action items and then the transcript
  *   edit_notebook        insert into, or replace text in, one notebook
  *
  * Every call runs as the member who asked and is checked again when it runs:
@@ -53,7 +56,7 @@ const EDIT_TEXT_MAX = 60_000;
 const HIDDEN_MARK = /\[blocked:[^\]]*\]/;
 const NOT_HERE = 'There is no such item in this project, or the person who asked cannot open it.';
 
-type Kind = 'notebook' | 'document';
+type Kind = 'notebook' | 'document' | 'meeting';
 type Role = 'owner' | 'editor' | 'viewer' | null;
 type Project = { id: string, kind?: string | null, organizationId?: string | null };
 type Who = { project: Project, userId: string, orgId?: string | null, session?: unknown };
@@ -78,6 +81,11 @@ type NotebookPort = {
     recordVersion: (id: string, v: { html: string, markdown: string | null, source: string, createdBy: string,
         contributors: Contributor[] }) => Promise<{ id?: string, deduped?: boolean } | null>,
 };
+type MeetingRow = { id: string, title?: string | null, projectId?: string | null, status?: string | null };
+type MeetingPort = {
+    listProjectMeetings: (projectId: string, opts?: { limit?: number }) => Promise<Array<{ id: string, title?: string | null, updatedAt?: string | null, createdAt?: string | null, status?: string | null }>>,
+    getTranscription: (id: string, userId: string, ctx: object) => Promise<MeetingRow | null>,
+};
 type DocumentPort = {
     listProjectDocuments: (projectId: string, opts?: { limit?: number }) => Promise<Card[]>,
     getDocument: (id: string, context: { userId: string }) => Promise<DocumentRow | null>,
@@ -98,16 +106,19 @@ export type ItemToolDeps = {
     projectOrg: () => { projectOrgOf: (p: Project) => Promise<string>, belongsToProjectOrg: (userId: string, org: string) => Promise<boolean> },
     notebooks?: NotebookPort,
     documents?: DocumentPort,
+    meetings?: MeetingPort,
     readCurrent?: (nb: NotebookRow) => Promise<Current>,
     makeWriter?: (o: { notebookId: string, userId: string, baseHtml: string, expectedVersion: number | null }) => Writer,
     feed?: FeedPort,
     markdownToHtml?: (md: string) => string,
 };
 
-type Ports = Omit<Required<ItemToolDeps>, 'notebooks' | 'documents' | 'feed'> & {
+type Ports = Omit<Required<ItemToolDeps>, 'notebooks' | 'documents' | 'meetings' | 'feed'> & {
     // Resolved when used, as chatTools.js resolves its stores.
     notebooks: () => NotebookPort,
     documents: () => DocumentPort,
+    meetings: () => MeetingPort,
+    meetingText: (note: MeetingRow) => string,
     feed: () => FeedPort,
     htmlToMarkdown: (html: string) => string,
     htmlToText: (html: unknown) => string,
@@ -119,7 +130,7 @@ type Run = Ports & { who: Who, state: { reads: number, edits: number, edited: Ed
 const refuse = (error: string): string => JSON.stringify({ ok: false, error });
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const raw = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
-const kindOf = (v: unknown): Kind | null => (v === 'notebook' || v === 'document' ? v : null);
+const kindOf = (v: unknown): Kind | null => (v === 'notebook' || v === 'document' || v === 'meeting' ? v : null);
 const canEdit = (nb: NotebookRow): boolean => nb.role === 'owner' || nb.role === 'editor';
 
 function iso(v: unknown): string | null {
@@ -135,6 +146,8 @@ function resolvePorts(deps: ItemToolDeps): Ports {
         ...deps,
         notebooks: () => deps.notebooks || nodeRequire('../stores/notebookStore'),
         documents: () => deps.documents || nodeRequire('../stores/documentStore'),
+        meetings: () => deps.meetings || nodeRequire('../stores/transcriptionStore'),
+        meetingText: (note) => nodeRequire('./chatTaggedItems').meetingText(note),
         readCurrent: deps.readCurrent || ((nb) => collab().readCurrentContent(nb, collab().defaultFacade())),
         makeWriter: deps.makeWriter || ((o) => nodeRequire('../agents/notebooks/aiDocWriter').makeAiDocWriter(o)),
         feed: () => deps.feed || nodeRequire('../agents/notebooks/notebookFeed').makeNotebookFeed(),
@@ -177,7 +190,7 @@ async function listItems(run: Run, args: Args): Promise<string> {
     const spent = overBudget(run);
     if (spent) return refuse(spent);
     const asked = kindOf(args.kind);
-    const kinds: Kind[] = asked ? [asked] : ['notebook', 'document'];
+    const kinds: Kind[] = asked ? [asked] : ['notebook', 'document', 'meeting'];
     const open: Kind[] = [];
     let reason: string | null = null;
     for (const kind of kinds) {
@@ -192,6 +205,10 @@ async function listItems(run: Run, args: Args): Promise<string> {
     const cards = [
         ...(open.includes('notebook') ? (await run.notebooks().listProjectNotebooks(projectId, { limit: LIST_FETCH })).map(card('notebook')) : []),
         ...(open.includes('document') ? (await run.documents().listProjectDocuments(projectId, { limit: LIST_FETCH })).map(card('document')) : []),
+        // Meeting notes filed in the project; one still being transcribed has nothing to read yet.
+        ...(open.includes('meeting') ? (await run.meetings().listProjectMeetings(projectId, { limit: LIST_FETCH }))
+            .filter((m) => (m.status ?? 'completed') === 'completed')
+            .map((m) => card('meeting')({ id: m.id, name: m.title, updatedAt: m.updatedAt ?? m.createdAt })) : []),
     ];
     const query = str(args.query, QUERY_MAX).toLowerCase();
     const hits = cards.filter((c) => !query || c.name.toLowerCase().includes(query))
@@ -225,15 +242,24 @@ async function readDocument(run: Run, id: string): Promise<string> {
     return JSON.stringify({ ok: true, kind: 'document', id: doc.id, name: doc.name || '', readOnly: true, ...cut(run.htmlToText(doc.bodyHtml)) });
 }
 
+/** A meeting note filed in THIS project, read as the asker (a filed note is open to every member). */
+async function readMeeting(run: Run, id: string): Promise<string> {
+    const note = await run.meetings().getTranscription(id, run.who.userId, {});
+    if (!note || note.projectId !== run.who.project.id) return refuse(NOT_HERE);
+    if ((note.status ?? 'completed') !== 'completed') return refuse('This meeting note is not ready yet.');
+    return JSON.stringify({ ok: true, kind: 'meeting', id: note.id, name: note.title || '', readOnly: true, ...cut(run.meetingText(note)) });
+}
+
 async function readItem(run: Run, args: Args): Promise<string> {
     const spent = overBudget(run);
     if (spent) return refuse(spent);
     const kind = kindOf(args.kind);
     const id = str(args.id, ID_MAX);
-    if (!kind || !id) return refuse('Give the kind ("notebook" or "document") and the id list_project_items returned.');
+    if (!kind || !id) return refuse('Give the kind ("notebook", "document" or "meeting") and the id list_project_items returned.');
     const why = await denied(run, kind);
     if (why) return refuse(why);
     run.state.reads += 1;
+    if (kind === 'meeting') return readMeeting(run, id);
     return kind === 'notebook' ? readNotebook(run, id, args) : readDocument(run, id);
 }
 

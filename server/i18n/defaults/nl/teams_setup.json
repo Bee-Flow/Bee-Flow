@@ -1,0 +1,15 @@
+{
+  "translations": {
+    "teams_setup.app_import.auto_import_toggle": "Opgenomen vergaderingen automatisch importeren",
+    "teams_setup.app_import.auto_import_toggle_desc": "Opgenomen Teams-vergaderingen van de gedekte leden worden vanzelf vergadernotities, gedeeld met de uitgenodigde collega's. Zonder dit wordt er niets automatisch geïmporteerd.",
+    "teams_setup.app_import.confirm_auto_import": "Opgenomen vergaderingen van de gedekte leden worden ook automatisch geïmporteerd en gedeeld met de uitgenodigde collega's.",
+    "teams_setup.check.a_recording_content": "Een opname kan worden gelezen",
+    "teams_setup.check.b_recording_content": "Een opname van dat lid kan worden gelezen",
+    "teams_setup.check.b_auto_import": "Automatisch importeren staat aan voor de organisatie",
+    "teams_setup.code.recording_not_ready": "Microsoft verwerkt de nieuwste opname nog. Probeer het over een tijdje opnieuw.",
+    "teams_setup.code.no_recording_to_probe": "Die vergadering heeft geen opname om mee te testen.",
+    "teams_setup.code.covered_by_org_import": "Import voor de hele organisatie dekt dit account, dus een opgeslagen koppeling is niet nodig.",
+    "teams_setup.members.ready_auto_import_off": "Bereikbaar, maar automatisch importeren staat uit"
+  },
+  "sameAsEnglish": []
+}

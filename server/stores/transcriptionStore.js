@@ -56,6 +56,7 @@ module.exports = {
     heartbeatProcessing: lifecycle.heartbeatProcessing,
     failInterruptedRuns: lifecycle.failInterruptedRuns,
     setPublished: lifecycle.setPublished,
+    setSharedWith: lifecycle.setSharedWith,
     deleteTranscription: lifecycle.deleteTranscription,
     setTranscriptionProject: projects.setTranscriptionProject,
     detachTranscriptionFromProject: projects.detachTranscriptionFromProject,

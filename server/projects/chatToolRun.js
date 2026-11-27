@@ -17,7 +17,8 @@ const MAKE_PROMPT = 'You can create documents and notebooks in this project with
     + 'When they want a styled or designed document (an invoice, letter, report, a nicely laid-out page), make a designed document with complete HTML and CSS; when they want a reusable template, make it a template with {{placeholders}}. '
     + 'Never say you made or changed something unless a tool call succeeded, and afterwards say so in one or two sentences with its name, without repeating its text. ';
 // Without these, the only action left for "add this to our notebook" is a second notebook of the same name.
-const FIND_PROMPT = 'Before you create a notebook or document, call list_project_items. When one on the same subject exists, or the member refers to an existing one, read it with read_project_item and work on that one instead of making a new one. Documents can be read but not changed. ';
+const FIND_PROMPT = 'Before you create a notebook or document, call list_project_items. When one on the same subject exists, or the member refers to an existing one, read it with read_project_item and work on that one instead of making a new one. Documents can be read but not changed. '
+    + 'The meeting notes filed in this project are a source too: when a question is about what was discussed, decided or agreed, list them and read the meeting that fits. ';
 const EDIT_PROMPT = 'Change an existing notebook with edit_notebook, never by making a second one. Before a replace, read the part with read_project_item mode "search" or "section" and copy find_text exactly. ';
 const SEARCH_PROMPT = 'You can search the web with agent_search when a member asks you to look something up or research it, or the answer needs current facts: search with a short, specific query, and copy any Privacy Shield placeholders into it verbatim. '
     + 'Answer from what the results say, name the sources with their links, and say so when the results do not answer the question. ';

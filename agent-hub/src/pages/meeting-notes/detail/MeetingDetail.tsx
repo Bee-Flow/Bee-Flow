@@ -16,6 +16,7 @@ import useMeetingEdits from './useMeetingEdits';
 import useMeetingPaneState from './useMeetingPaneState';
 import useMeetingUsage, { useProcessingSettled } from './useMeetingUsage';
 import WaveformPlayer from './WaveformPlayer';
+import MakeTasksFlow from './MakeTasksFlow';
 import DangerZone from '@/components/shared/DangerZone';
 import Modal from '@/components/shared/Modal';
 import { toast } from '@/components/shared/Toast';
@@ -104,12 +105,20 @@ interface MeetingDetailProps {
     onDeleted: (id: string) => void;
     onOpenNote: (id: string) => void;
     onNavigate?: ((href: string) => void) | null;
+    /** Where "Make tasks" goes when the host decides (a project's own dialog); else the owner gets MakeTasksFlow. */
+    onMakeTasks?: (() => void) | null;
 }
 
-export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null }: MeetingDetailProps) {
+export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null, onMakeTasks = null }: MeetingDetailProps) {
     const m = useMeetingDetail({ id, currentUserName, onChanged, onDeleted });
     const { t, confirmDialog, data, loading, error, refresh, setLocal, usage, commands, panes, edits, audioGone } = m;
     const isMobile = useMediaQuery('(max-width: 767px)');
+    const [tasksOpen, setTasksOpen] = React.useState(false);
+    // The length the player knows once the audio loaded: the header follows it, not the stored estimate.
+    const [played, setPlayed] = React.useState<{ id: string; seconds: number } | null>(null);
+    const onDuration = React.useCallback((seconds: number) => {
+        if (id) setPlayed((p) => (p?.id === id && p.seconds === seconds ? p : { id, seconds }));
+    }, [id]);
 
     if (loading && !data) return <DetailSkeleton t={t} />;
     if (error && !data) return <MeetingLoadError t={t} error={error as ApiError} onRetry={refresh} />;
@@ -135,8 +144,9 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
         <MeetingVisibility
             meeting={data}
             canManage={isOwner}
-            onChange={({ isPublished, sharedGroups }) => {
-                setLocal((p) => ({ ...p, isPublished, sharedGroups }));
+            onChange={({ isPublished, sharedGroups, sharedWith, sharedWithPeople }) => {
+                const people = sharedWith ? { sharedWith, sharedWithPeople } : {};
+                setLocal((p) => ({ ...p, isPublished, sharedGroups, ...people }));
                 onChanged?.(data.id, { isPublished, sharedGroups });
             }}
         />
@@ -146,7 +156,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
         <div className="h-full flex">
             <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
                 <MeetingHeader
-                    meeting={data}
+                    meeting={played && played.id === data.id ? { ...data, durationSeconds: played.seconds } : data}
                     onBack={isMobile ? onBack : undefined}
                     onRename={edits.handleRename}
                     // Owner-only, like the server (403 'Only the owner can
@@ -182,7 +192,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 )}
                 <MeetingMediaStrip
                     data={data} isOwner={isOwner} usage={usage} edits={edits} panes={panes} busy={commands.busy}
-                    refresh={refresh} currentUserId={currentUserId} onNavigate={onNavigate}
+                    refresh={refresh} currentUserId={currentUserId} onNavigate={onNavigate} onDuration={onDuration}
                 />
                 <div className="flex-1 overflow-auto px-4 sm:px-6 py-4">
                     {panes.seriesPrevious && panes.tab === TABS.SUMMARY && (
@@ -228,11 +238,16 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                         usageUnchecked={usage.uncheckedKinds}
                         currentUserId={currentUserId}
                         onNavigate={onNavigate}
+                        onMakeTasks={onMakeTasks || (isOwner && currentUserId ? () => setTasksOpen(true) : undefined)}
                     />
                     {isOwner && dangerZone}
                 </div>
             </div>
             <MeetingSidePanels t={t} data={data} isMobile={isMobile} panes={panes} edits={edits} />
+            {tasksOpen && currentUserId && (
+                <MakeTasksFlow meeting={data} currentUser={{ id: currentUserId, name: currentUserName }} onClose={() => setTasksOpen(false)}
+                    onFiled={(projectId) => { setLocal((p) => ({ ...p, projectId })); onChanged?.(data.id, { projectId }); }} />
+            )}
             {confirmDialog}
         </div>
     );
@@ -290,9 +305,10 @@ interface MeetingMediaStripProps {
     refresh: () => Promise<void>;
     currentUserId?: string | null;
     onNavigate: ((href: string) => void) | null;
+    onDuration?: (seconds: number) => void;
 }
 
-function MeetingMediaStrip({ data, isOwner, usage, edits, panes, busy, refresh, currentUserId, onNavigate }: MeetingMediaStripProps) {
+function MeetingMediaStrip({ data, isOwner, usage, edits, panes, busy, refresh, currentUserId, onNavigate, onDuration }: MeetingMediaStripProps) {
     return (
         <div className="px-4 sm:px-6 pt-3 flex flex-col gap-3">
             <TagRow
@@ -324,6 +340,7 @@ function MeetingMediaStrip({ data, isOwner, usage, edits, panes, busy, refresh, 
                     <WaveformPlayer
                         audioSrc={api.audioUrl(data.id)}
                         onReady={panes.player.onPlayerReady}
+                        onDuration={onDuration}
                         markers={panes.player.timelineMarkers}
                         mentionMarkers={panes.player.mentionMarkers}
                         segments={data.segments || []}

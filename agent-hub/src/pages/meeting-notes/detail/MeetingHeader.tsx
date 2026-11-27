@@ -81,12 +81,12 @@ export default function MeetingHeader({
     usedByCount,
     capsule = null,
 }: MeetingHeaderProps) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     const sourceMeta = getSourceMeta(meeting.source as string);
     const canEdit = meeting.isOwner !== false;
 
     const metaParts = [
-        formatRelativeDate(meeting.createdAt as string | undefined),
+        formatRelativeDate(meeting.createdAt as string | undefined, resolvedLocale),
         formatDuration(meeting.durationSeconds),
         (meeting.speakerCount as number) > 0
             ? (meeting.speakerCount === 1

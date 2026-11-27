@@ -30,18 +30,24 @@ const CONNECTION_INK: Record<TeamsMemberRow['microsoft'], string> = {
     none: 'text-[var(--text-muted)]',
 };
 
-/**
- * Whether Bee Flow can make Teams meeting notes for this member now: Meeting Notes access,
- * and a way to reach their meetings (an own connection with the Teams permissions, or
- * organisation-wide import covering them).
- */
-function isReady(row: TeamsMemberRow): boolean {
+/** Bee Flow can reach this member's meetings: an own connection with the Teams permissions, or organisation-wide import. */
+function reachable(row: TeamsMemberRow): boolean {
     return row.meetingNotesAccess && (row.teamsReady || row.appImportCovered);
+}
+
+/**
+ * Whether Bee Flow makes Teams meeting notes for this member by itself now: Meeting Notes
+ * access, a way to reach their meetings, and automatic import switched on for the
+ * organisation. Reachable alone imports nothing, so it is not "Ready".
+ */
+function isReady(row: TeamsMemberRow, orgAutoImport: boolean | null): boolean {
+    return reachable(row) && orgAutoImport === true;
 }
 
 /** The first thing that stands between this member and their notes, in the order to fix it. */
 function notReadyText(t: TranslateFn, row: TeamsMemberRow): string {
     if (!row.meetingNotesAccess) return t('teams_setup.members.ready_needs_access');
+    if (reachable(row)) return t('teams_setup.members.ready_auto_import_off');
     switch (row.microsoft) {
         case 'none': return t('teams_setup.members.ready_not_connected');
         case 'needs_reauth': return t('teams_setup.members.ready_expired');
@@ -50,9 +56,9 @@ function notReadyText(t: TranslateFn, row: TeamsMemberRow): string {
     }
 }
 
-function ReadyCell({ row }: { row: TeamsMemberRow }) {
+function ReadyCell({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoImport: boolean | null }) {
     const { t } = useTranslation();
-    if (isReady(row)) return <span className={CHIP_SUCCESS}>{t('teams_setup.members.ready_yes')}</span>;
+    if (isReady(row, orgAutoImport)) return <span className={CHIP_SUCCESS}>{t('teams_setup.members.ready_yes')}</span>;
     return <span className="text-[var(--warning-ink)]">{notReadyText(t, row)}</span>;
 }
 
@@ -85,7 +91,7 @@ function MemberRow({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoImport:
                     {row.appImportCovered && <span className={COVERED_BADGE}>{t('teams_setup.members.app_import_covered')}</span>}
                 </span>
             </td>
-            <td className={TD} data-cell="ready"><ReadyCell row={row} /></td>
+            <td className={TD} data-cell="ready"><ReadyCell row={row} orgAutoImport={orgAutoImport} /></td>
             <td className={`${TD} ${CONNECTION_INK[row.microsoft] ?? CONNECTION_INK.none}`}>{connectionText(t, row.microsoft)}</td>
             <td className={TD}>
                 {connected && (row.missingPermissions.length > 0
@@ -157,7 +163,7 @@ export default function TeamsMembersOverview() {
                     {data.checks.length > 0 && <DiagnosticsChecklist checks={data.checks} />}
                     {!data.truncated && data.members.length > 0 && (
                         <p className="text-[13px] font-medium text-[var(--text-primary)]" data-testid="teams-members-ready">
-                            {t('teams_setup.members.ready_summary', { ready: data.members.filter(isReady).length, members: data.members.length })}
+                            {t('teams_setup.members.ready_summary', { ready: data.members.filter((row) => isReady(row, data.settings?.autoImport ?? null)).length, members: data.members.length })}
                         </p>
                     )}
                     <p className="text-[12px] text-[var(--text-secondary)]" data-testid="teams-members-totals">

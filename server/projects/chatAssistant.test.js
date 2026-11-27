@@ -837,6 +837,7 @@ test('BFSF-489: "add this to our notebook" finds the existing notebook and chang
                 recordVersion: async () => ({ id: 'v1' }),
             },
             documents: { listProjectDocuments: async () => [], getDocument: async () => null },
+            meetings: { listProjectMeetings: async () => [], getTranscription: async () => null },
             readCurrent: async (nb) => ({ html: nb.documentContent, markdown: nb.documentMd, live: false, active: false }),
             makeWriter: (o) => ({ contributors: [{ userId: o.userId, kind: 'ai' }], write: async (html, md) => { writes.push({ id: o.notebookId, md }); return { ok: true }; } }),
             feed: { contentChanged: async () => {} },

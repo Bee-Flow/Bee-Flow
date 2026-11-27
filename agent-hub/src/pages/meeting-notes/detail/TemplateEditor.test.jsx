@@ -23,6 +23,13 @@ describe('TemplateEditor', () => {
         api.updateSummaryTemplate.mockResolvedValue({ id: 'tpl-1', name: 'Renamed' });
     });
 
+    it('names a built-in template to start from in the reader\'s language, not the server\'s English name', () => {
+        renderWithClient(<TemplateEditor open onClose={() => {}} canManageOrg={false}
+            builtins={[{ id: 'general', name: 'Raw server name', nameKey: 'meeting_notes.template_general', prompt: 'p' }]} />);
+        expect(screen.getByRole('option', { name: 'General meeting' })).toBeTruthy();
+        expect(screen.queryByRole('option', { name: 'Raw server name' })).toBeNull();
+    });
+
     it('hides organization/group scope for non-admins', () => {
         renderWithClient(<TemplateEditor open onClose={() => {}} canManageOrg={false} builtins={[]} />);
         expect(screen.getByText('Just me')).toBeTruthy();

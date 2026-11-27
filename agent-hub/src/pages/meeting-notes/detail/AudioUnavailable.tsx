@@ -1,5 +1,5 @@
 import useTranslation from '@/hooks/useTranslation';
-import { AlertTriangle, Download, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Download, Info, RefreshCw } from 'lucide-react';
 import type { MeetingNote } from './meetingDetailTypes';
 
 /**
@@ -16,8 +16,9 @@ import type { MeetingNote } from './meetingDetailTypes';
  *                        unreachable → offer Retry
  *   capture 'recording'  the bytes existed only here and are gone → say so, and
  *                        do NOT ask for a file the user cannot produce
- *   an import            Teams / Meet / Talk / Nextcloud: there was never a file
- *                        the user held, and Bee Flow keeps no copy → say so
+ *   an import            Teams / Meet / Talk / Nextcloud: the original stays at
+ *                        the source; Bee Flow's copy cannot be reached here →
+ *                        say so calmly (an info note, not a loss warning)
  *   otherwise            an uploaded file → asking for the original is fair
  */
 
@@ -45,8 +46,8 @@ export default function AudioUnavailable({ audio, onRetry }: { audio?: MeetingNo
         title = t('meeting_notes.audio_gone_title', 'This recording is no longer available');
         detail = t('meeting_notes.audio_gone_detail', 'It was recorded in your browser, so no other copy of the audio exists. The transcript and summary below are what remains.');
     } else if (importedFrom) {
-        title = t('meeting_notes.audio_saved_gone_title', 'The saved audio is no longer available');
-        detail = t('meeting_notes.audio_imported_gone_detail', 'This meeting was imported from {source}, and Bee Flow holds no copy of its audio. The transcript and summary below are what remains.', { source: importedFrom });
+        title = t('meeting_notes.audio_imported_title', 'Audio not available here');
+        detail = t('meeting_notes.audio_imported_gone_detail', 'Bee Flow cannot play its copy of this recording right now. The original recording stays in {source}. The transcript and summary below are complete.', { source: importedFrom });
     } else {
         title = t('meeting_notes.audio_saved_gone_title', 'The saved audio is no longer available');
         detail = t('meeting_notes.audio_saved_gone_detail', 'Upload the original file again to restore playback and re-transcribe it.');
@@ -56,7 +57,11 @@ export default function AudioUnavailable({ audio, onRetry }: { audio?: MeetingNo
         <div
             className="flex flex-col items-center justify-center gap-2 rounded-xl border px-4 py-6 text-center bg-[var(--bg-secondary)] border-[var(--border-default)]"
         >
-            <AlertTriangle className="w-6 h-6" style={{ color: recoverable ? '#f59e0b' : '#ef4444' }} />
+            {importedFrom && !recoverable ? (
+                <Info data-testid="audio-unavailable-icon" data-tone="info" className="w-6 h-6 text-[var(--text-muted)]" />
+            ) : (
+                <AlertTriangle data-testid="audio-unavailable-icon" data-tone="warning" className="w-6 h-6" style={{ color: recoverable ? '#f59e0b' : '#ef4444' }} />
+            )}
             <p className="text-sm font-semibold text-[var(--text-primary)]">{title}</p>
             <p className="text-xs max-w-md text-[var(--text-muted)]">{detail}</p>
             {recoverable && onRetry && (

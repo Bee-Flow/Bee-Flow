@@ -49,7 +49,10 @@ export interface UserDiagnosticsDeps {
         listRecordings: (session: unknown, meetingId: string) => Promise<Artifact[]>;
         listTranscripts: (session: unknown, meetingId: string) => Promise<Artifact[]>;
         fetchTranscriptVtt: (session: unknown, a: { meetingId: string; transcriptId: string }) => Promise<unknown>;
+        probeRecordingContent: (session: unknown, a: { meetingId: string; recordingId: string }) => Promise<unknown>;
     };
+    /** Whether organisation-wide import (option B) covers the user: then no stored connection is needed. */
+    coverage: { coverageForUser: (userId: string, orgId: string, opts?: { fresh?: boolean }) => Promise<{ covered: boolean }> };
     log: { warn: (...args: unknown[]) => void };
 }
 
@@ -62,6 +65,7 @@ const lazy = lazyDeps<UserDiagnosticsDeps>({
     candidate: () => nodeRequire('./autoImportCandidate.mts'),
     calendar: () => nodeRequire('../teamsCalendar.js'),
     artifacts: () => nodeRequire('../teamsArtifacts.js'),
+    coverage: () => nodeRequire('../teamsAppImport/coverage.mts'),
     log: () => nodeRequire('../../../telemetry/log.js'),
 });
 
@@ -121,6 +125,7 @@ interface Ctx {
     probe: { joinUrl: string; kind: 'ended' | 'upcoming' } | null;
     meetingId: string | null;
     transcripts: Artifact[];
+    recordings: Artifact[];
 }
 
 interface Spec {
@@ -237,7 +242,22 @@ async function transcriptionAllowed(ctx: Ctx): Promise<Outcome> {
 async function recordings(ctx: Ctx): Promise<Outcome> {
     const meetingId = String(ctx.meetingId);
     return probe(ctx, 'meeting', () => lazy.deps.artifacts.listRecordings(ctx.input.session, meetingId),
-        (list) => ({ status: 'pass', code: 'ok', params: { count: Array.isArray(list) ? list.length : 0, probe: ctx.probe?.kind || 'ended' } }));
+        (list) => {
+            ctx.recordings = Array.isArray(list) ? list.filter((r) => r && typeof r.id === 'string') : [];
+            return { status: 'pass', code: 'ok', params: { count: Array.isArray(list) ? list.length : 0, probe: ctx.probe?.kind || 'ended' } };
+        });
+}
+
+/** The step the import fails on when listing works: the newest recording's content (a 404 is still processing). */
+async function recordingContent(ctx: Ctx): Promise<Outcome> {
+    const newest = [...ctx.recordings].sort((a, b) => timeOf(b.createdDateTime) - timeOf(a.createdDateTime))[0];
+    if (!newest?.id) return { status: 'unknown', code: 'no_recording_to_probe', fix: null, fixer: null };
+    const ids = { meetingId: String(ctx.meetingId), recordingId: newest.id };
+    const r = await raceProbe(() => lazy.deps.artifacts.probeRecordingContent(ctx.input.session, ids), ctx.timeoutMs);
+    if (r.ok) return { status: 'pass', code: 'ok' };
+    if (r.timedOut) return { ...PROBE_TIMEOUT };
+    if ((r.error as { code?: string } | null)?.code === 'not_found') return { status: 'warn', code: 'recording_not_ready', fix: 'try_again_later', fixer: 'user' };
+    return fromGraphError(r.error, { context: 'meeting' });
 }
 
 async function transcripts(ctx: Ctx): Promise<Outcome> {
@@ -258,13 +278,28 @@ async function transcriptContent(ctx: Ctx): Promise<Outcome> {
         () => ({ status: 'pass', code: 'ok' })));
 }
 
+async function coveredByOrgImport(ctx: Ctx): Promise<boolean> {
+    if (!ctx.input.orgId) return false;
+    return lazy.deps.coverage.coverageForUser(ctx.input.userId, ctx.input.orgId).then((c) => c.covered === true, (err: unknown) => {
+        lazy.deps.log.warn('[TeamsSetup] organisation-wide import coverage unreadable:', (err as Error).message);
+        return false;
+    });
+}
+
+/**
+ * Automatic import runs without the user: it needs a stored connection with the Teams permissions, unless
+ * organisation-wide import covers them. With automatic import on a missing one fails: nothing would be imported.
+ */
 async function backgroundAccess(ctx: Ctx): Promise<Outcome> {
+    const autoImportOn = (await settingsOf(ctx)).autoImport;
+    if (await coveredByOrgImport(ctx)) return { status: 'pass', code: 'covered_by_org_import' };
+    const status = autoImportOn ? 'fail' : 'warn';
     const cred = ctx.input.credential;
-    if (!cred) return { status: 'warn', code: 'no_stored_connection', fix: 'connect_for_background', fixer: 'user' };
-    if (cred.status === 'needs_reauth') return { status: 'warn', code: 'stored_connection_expired', fix: 'reconnect_microsoft', fixer: 'user' };
-    if (cred.status !== 'active') return { status: 'warn', code: 'no_stored_connection', fix: 'connect_for_background', fixer: 'user' };
+    if (!cred) return { status, code: 'no_stored_connection', fix: 'connect_for_background', fixer: 'user' };
+    if (cred.status === 'needs_reauth') return { status, code: 'stored_connection_expired', fix: 'reconnect_microsoft', fixer: 'user' };
+    if (cred.status !== 'active') return { status, code: 'no_stored_connection', fix: 'connect_for_background', fixer: 'user' };
     const missing = lazy.deps.settings.missingTeamsPermissions(cred.scope ?? null);
-    if (missing.length) return { status: 'warn', code: 'stored_connection_missing_scopes', params: { missing }, fix: 'reconnect_to_grant', fixer: 'user' };
+    if (missing.length) return { status, code: 'stored_connection_missing_scopes', params: { missing }, fix: 'reconnect_to_grant', fixer: 'user' };
     return { status: 'pass', code: 'ok' };
 }
 
@@ -299,7 +334,7 @@ async function autoImport(ctx: Ctx): Promise<Outcome> {
     if (skip) {
         const { fix, fixer } = skipRemediation(skip.reason);
         const missing = Array.isArray(skip.missingPermissions) ? skip.missingPermissions : [];
-        return { status: 'warn', code: 'auto_import_skipped', params: { reason: skip.reason, at: skip.at, ...(missing.length ? { missing } : {}) }, fix, fixer };
+        return { status: 'fail', code: 'auto_import_skipped', params: { reason: skip.reason, at: skip.at, ...(missing.length ? { missing } : {}) }, fix, fixer };
     }
     if (autoImportOn) return { status: 'pass', code: 'ok' };
     let orgOff = false;
@@ -309,8 +344,8 @@ async function autoImport(ctx: Ctx): Promise<Outcome> {
         }
     }
     return orgOff
-        ? { status: 'warn', code: 'auto_import_off', fix: 'turn_on_auto_import_org', fixer: 'org_admin' }
-        : { status: 'warn', code: 'auto_import_off', fix: 'turn_on_auto_import', fixer: 'user' };
+        ? { status: 'fail', code: 'auto_import_off', fix: 'turn_on_auto_import_org', fixer: 'org_admin' }
+        : { status: 'fail', code: 'auto_import_off', fix: 'turn_on_auto_import', fixer: 'user' };
 }
 
 const noMeetingInstead = (done: Map<string, TeamsCheck>): Outcome | null => {
@@ -332,6 +367,7 @@ const CATALOGUE: readonly Spec[] = Object.freeze([
     { id: 'a.recordings', option: 'A', dependsOn: ['a.meeting_lookup', 'a.scope_recordings'], run: recordings },
     { id: 'a.transcripts', option: 'A', dependsOn: ['a.meeting_lookup', 'a.scope_transcripts'], run: transcripts },
     { id: 'a.transcript_content', option: 'A', dependsOn: ['a.transcripts'], run: transcriptContent },
+    { id: 'a.recording_content', option: 'A', dependsOn: ['a.recordings'], run: recordingContent },
     { id: 'a.background_access', option: 'A', dependsOn: ['a.connection'], run: backgroundAccess },
     { id: 'a.auto_import', option: 'A', dependsOn: [], run: autoImport },
 ] as Spec[]);
@@ -349,6 +385,7 @@ export async function runUserDiagnostics(input: UserDiagnosticsInput): Promise<T
         probe: null,
         meetingId: null,
         transcripts: [],
+        recordings: [],
     };
     const done = new Map<string, TeamsCheck>();
     for (const spec of CATALOGUE) {

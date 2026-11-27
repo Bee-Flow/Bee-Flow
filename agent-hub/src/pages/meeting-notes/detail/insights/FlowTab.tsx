@@ -56,7 +56,7 @@ export default function FlowTab({ model, colorFor, onSeek, t }: FlowTabProps) {
                         ariaLabel={t('meeting_notes.insights_airtime', 'Airtime over time')}
                         onSeek={onSeek}
                         formatTitle={(w) => `${windowLabel(w.start)} — ${w.shares
-                            .map((s) => `${formatSpeakerLabel(s.speakerId)} ${Math.round(s.share * 100)}%`)
+                            .map((s) => `${formatSpeakerLabel(s.speakerId, t)} ${Math.round(s.share * 100)}%`)
                             .join(' · ') || t('meeting_notes.insights_silence', 'Silence')}`}
                     />
                 </div>
@@ -72,7 +72,7 @@ export default function FlowTab({ model, colorFor, onSeek, t }: FlowTabProps) {
                             // Index, not the names: a display name can contain
                             // anything, so a composed key is not reliably unique.
                             key={`handoff-${i}`}
-                            label={`${formatSpeakerLabel(h.from)} → ${formatSpeakerLabel(h.to)}`}
+                            label={`${formatSpeakerLabel(h.from, t)} → ${formatSpeakerLabel(h.to, t)}`}
                             value={`${h.count}×`}
                         />
                     ))}

@@ -138,3 +138,24 @@ describe('ActionItemsList checkbox and item handles', () => {
         expect(onEdit).toHaveBeenCalledWith('legacy-index:0', 'X');
     });
 });
+
+describe('Make tasks in the Action items header', () => {
+    afterEach(cleanup);
+
+    it('offers "Make tasks (n)" with the number of open items, and opens the flow', async () => {
+        const user = userEvent.setup();
+        const onMakeTasks = vi.fn();
+        render(<ActionItemsList onMakeTasks={onMakeTasks} items={[
+            { id: 'ai-0', text: 'Send the offer' }, { id: 'ai-1', text: 'Book the room' }, { id: 'ai-2', text: 'Done already', done: true },
+        ]} />);
+        await user.click(screen.getByRole('button', { name: 'Make tasks (2)' }));
+        expect(onMakeTasks).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not offered when every item is done, or when the viewer may not make tasks', () => {
+        const { rerender } = render(<ActionItemsList onMakeTasks={vi.fn()} items={[{ id: 'ai-0', text: 'Done', done: true }]} />);
+        expect(screen.queryByTestId('action-items-make-tasks')).toBeNull();
+        rerender(<ActionItemsList items={[{ id: 'ai-0', text: 'Open' }]} />);
+        expect(screen.queryByTestId('action-items-make-tasks')).toBeNull();
+    });
+});
