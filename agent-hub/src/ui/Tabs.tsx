@@ -1,0 +1,66 @@
+import { cx, FOCUS_RING, TEXT_MD } from './cx';
+import { onRovingKeyDown } from './rovingFocus';
+
+/**
+ * Tabs (underline): the sections of one page (project tabs, meeting tabs,
+ * Documents / Templates, Agents / Skills). The only tab style.
+ *
+ * Renders the tab list; the caller renders the panel of the chosen tab with
+ * `id={tabPanelId(idPrefix, value)}` and `aria-labelledby={tabId(idPrefix, value)}`.
+ */
+interface TabItem<T extends string> {
+    id: T;
+    label: string;
+}
+
+interface TabsProps<T extends string> {
+    items: readonly TabItem<T>[];
+    value: T;
+    onChange: (id: T) => void;
+    /** What the tabs switch between, for a screen reader ("Project sections"). */
+    label: string;
+    idPrefix: string;
+    className?: string;
+}
+
+export const tabId = (prefix: string, id: string) => `${prefix}-tab-${id}`;
+export const tabPanelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
+
+export function Tabs<T extends string>({ items, value, onChange, label, idPrefix, className }: TabsProps<T>) {
+    const ids = items.map((item) => item.id);
+    return (
+        <div
+            role="tablist"
+            aria-label={label}
+            className={cx('flex min-w-0 gap-6 overflow-x-auto border-b border-[var(--ui-border)]', className)}
+        >
+            {items.map((item) => {
+                const selected = item.id === value;
+                return (
+                    <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        data-roving=""
+                        onKeyDown={(e) => onRovingKeyDown(e, ids, value, onChange)}
+                        id={tabId(idPrefix, item.id)}
+                        aria-selected={selected}
+                        aria-controls={tabPanelId(idPrefix, item.id)}
+                        tabIndex={selected ? 0 : -1}
+                        onClick={() => onChange(item.id)}
+                        className={cx(
+                            '-mb-px h-[var(--ui-height-toolbar)] shrink-0 whitespace-nowrap border-b-2 font-medium transition-colors',
+                            selected
+                                ? 'border-[var(--ui-text)] text-[var(--ui-text)]'
+                                : 'border-transparent text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]',
+                            TEXT_MD,
+                            FOCUS_RING,
+                        )}
+                    >
+                        {item.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}

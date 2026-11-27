@@ -18,6 +18,7 @@ export function writeBootstrap(theme: ThemeState) {
     try {
         localStorage.setItem(BOOTSTRAP_KEY, JSON.stringify({
             preset: theme.preset,
+            highContrast: theme.highContrast,
             accent: theme.accent,
             radiusScale: theme.radiusScale,
             font: theme.font,

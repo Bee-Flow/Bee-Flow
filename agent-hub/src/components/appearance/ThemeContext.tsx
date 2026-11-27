@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useEffectEvent } from 'react';
 import { isDemoPath } from '../../utils/helpers';
 import WallpaperLayer from './WallpaperLayer';
-import { applyThemeToDocument } from '../theme/applyTheme';
-import type { ThemeProviderProps, ThemeSettings, ThemeState } from './ThemeContext.types';
+import { applyThemeToDocument, prefersDarkScheme } from '../theme/applyTheme';
+import type { ThemeProviderProps, ThemeSettings, ThemeState, UserThemePatch } from './ThemeContext.types';
 import { messageOf } from '../../utils/caughtError';
 import { logger } from '../../utils/logger';
 import { errorBody, RefusedError } from '../../api/mutate';
@@ -92,6 +92,15 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
     // (the sign-in screens, pages/login/useSignInLook). Only the document
     // changes: the saved baseline below keeps the real preset.
     const [screenPreset, setScreenPreset] = useState<{ of: (preset: string) => string } | null>(null);
+    // System follows the device: a change of the device's setting draws the page again.
+    const [systemDark, setSystemDark] = useState(() => prefersDarkScheme());
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+        const query = window.matchMedia('(prefers-color-scheme: dark)');
+        const onChange = () => setSystemDark(query.matches);
+        query.addEventListener?.('change', onChange);
+        return () => query.removeEventListener?.('change', onChange);
+    }, []);
     const applyStateToDocument = useEffectEvent(() => {
         applyThemeToDocument(screenPreset ? { ...state, preset: screenPreset.of(state.preset) } : state);
         // In preview mode AND when running under an initialOverride (e.g. the
@@ -105,6 +114,7 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
         state.wallpaperPreset, state.glassTint, state.glassLens,
         state.glassAnimation, state.glassGrain, state.glassBorder,
         state.glassTierSubtle, state.glassTierDefault, state.glassTierOpaque,
+        state.highContrast, systemDark,
         inPreview, screenPreset,
     ]);
 
@@ -152,6 +162,8 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
                     glassTierDefault: data.glassTierDefault !== undefined ? data.glassTierDefault : s.glassTierDefault,
                     glassTierOpaque:  data.glassTierOpaque  !== undefined ? data.glassTierOpaque  : s.glassTierOpaque,
                     allowUserOverride: data.allowUserOverride !== undefined ? data.allowUserOverride : s.allowUserOverride,
+                    highContrast: data.highContrast === true,
+                    themeMovedFrom: typeof data.themeMovedFrom === 'string' ? data.themeMovedFrom : null,
                     source: data.source || 'default',
                     loading: false,
                     error: null,
@@ -206,7 +218,7 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
         };
     }, [inPreview]);
 
-    const setUserOverride = useCallback(async (patch: Partial<ThemeSettings>) => {
+    const setUserOverride = useCallback(async (patch: UserThemePatch) => {
         let r: Response;
         try {
             r = await apiRequest('PUT /api/branding/user', { init: { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) } });

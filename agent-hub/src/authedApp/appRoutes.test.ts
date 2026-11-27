@@ -71,6 +71,7 @@ describe('PAGE_ROUTES is frozen', () => {
             notebooks: '/app/notebooks',
             projects: '/app/projects',
             webpages: '/app/webpages',
+            uiGallery: '/app/ui-gallery',
         });
     });
 

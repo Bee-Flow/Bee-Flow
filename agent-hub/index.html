@@ -60,7 +60,17 @@
     (function () {
       function applyTheme(t, root) {
         if (!t || typeof t !== 'object') return;
-        if (t.preset) root.setAttribute('data-theme', t.preset);
+        // Same rule as resolveThemeMode in components/theme/applyTheme.ts:
+        // System follows the device, High contrast pairs with light or dark.
+        var preset = t.preset;
+        if (preset === 'system') {
+          preset = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        if (t.highContrast) {
+          preset = (preset === 'light' || preset === 'paper' || preset === 'sepia' || preset === 'glass') ? 'light' : 'dark';
+          root.setAttribute('data-contrast', 'high');
+        }
+        if (preset) root.setAttribute('data-theme', preset);
         if (t.accent) root.style.setProperty('--accent-primary', t.accent);
         if (t.radiusScale) root.style.setProperty('--radius-scale', String(t.radiusScale));
         if (t.glassIntensity != null) root.style.setProperty('--glass-intensity', String(t.glassIntensity));

@@ -35,15 +35,36 @@ function renderWith(theme: Record<string, unknown>) {
 }
 
 describe('AppearanceSection', () => {
-    it('names the page with an h2 and offers the theme presets', async () => {
+    it('names the page with an h2 and offers exactly Light, Dark and System and a High contrast switch', async () => {
         const setUserOverride = vi.fn().mockResolvedValue(undefined);
-        renderWith({ allowUserOverride: true, preset: 'dark', setUserOverride });
+        const user = userEvent.setup();
+        renderWith({ allowUserOverride: true, preset: 'dark', highContrast: false, setUserOverride });
 
         expect(screen.getByRole('heading', { level: 2, name: 'Appearance' })).toBeInTheDocument();
-        expect(screen.getByText('Customise how Bee Flow looks on this device. Only you see your choice.')).toBeInTheDocument();
+        const group = screen.getByRole('radiogroup', { name: 'Theme' });
+        expect(Array.from(group.querySelectorAll('[role="radio"]')).map((r) => r.textContent)).toEqual(['Light', 'Dark', 'System']);
+        expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+        for (const gone of ['Paper', 'Sepia', 'Glass', 'Glass Dark', 'Obsidian']) expect(screen.queryByText(gone)).toBeNull();
 
-        await userEvent.setup().click(screen.getByRole('button', { name: /Light/ }));
-        expect(setUserOverride).toHaveBeenCalledWith({ preset: 'light' });
+        await user.click(screen.getByRole('radio', { name: 'System' }));
+        expect(setUserOverride).toHaveBeenCalledWith({ preset: 'system' });
+
+        await user.click(screen.getByRole('switch', { name: /High contrast/ }));
+        expect(setUserOverride).toHaveBeenCalledWith({ highContrast: true });
+    });
+
+    it('says why the theme changed for a member moved off a removed theme, until dismissed', async () => {
+        const setUserOverride = vi.fn().mockResolvedValue(undefined);
+        renderWith({ allowUserOverride: true, preset: 'light', themeMovedFrom: 'paper', setUserOverride });
+        expect(screen.getByText('The Paper theme is no longer available, so Bee Flow now uses Light.')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Dismiss' }));
+        expect(setUserOverride).toHaveBeenCalledWith({ themeNoticeSeen: true });
+    });
+
+    it('shows the organisation theme as no choice of their own yet', () => {
+        renderWith({ allowUserOverride: true, preset: 'paper', setUserOverride: vi.fn() });
+        expect(screen.getAllByRole('radio').every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true);
+        expect(screen.getByText("You use your organisation's theme. Pick one to use your own.")).toBeInTheDocument();
     });
 
     it('keeps the same title when the organisation locked the appearance', () => {
@@ -51,7 +72,7 @@ describe('AppearanceSection', () => {
 
         expect(screen.getByRole('heading', { level: 2, name: 'Appearance' })).toBeInTheDocument();
         expect(screen.getByText('Paper')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Light/ })).toBeNull();
+        expect(screen.queryByRole('radio', { name: /Light/ })).toBeNull();
     });
 
     it('shows no icon-pack choice while the person has no pack of their own', async () => {

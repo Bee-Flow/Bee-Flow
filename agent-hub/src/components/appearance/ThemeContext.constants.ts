@@ -22,6 +22,8 @@ export const DEFAULTS: ThemeSettings = Object.freeze({
     glassTierOpaque: null,
     wallpaperUrl: null,
     allowUserOverride: true,
+    highContrast: false,
+    themeMovedFrom: null,
     source: 'default',
 });
 
