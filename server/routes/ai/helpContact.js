@@ -11,19 +11,13 @@
 
 const express = require('express');
 const router = express.Router();
-const configStore = require('../../stores/configStore');
 const { requireAuth, requirePrimaryOrgAdmin } = require('../../auth/permissions');
 const { orgScope } = require('../../auth/orgScope');
 const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
+const { readHelpContact, writeHelpContact } = require('../../core/support/orgHelpContact.mts');
 
 const MAX = 300;
-
-/** @param {string} orgId */
-const contactKey = (orgId) => `org_help_contact_${orgId}`;
-
-/** @param {unknown} value */
-const contactOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 const ContactBody = z.object({
     contact: z.string({ error: typeError({ invalid: 'contact is text.' }) })
@@ -32,13 +26,11 @@ const ContactBody = z.object({
 
 router.get('/', requireAuth, async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const { homeOrgId } = await orgScope(req);
-    res.json({ contact: homeOrgId ? contactOf(await configStore.getConfig(contactKey(homeOrgId))) : null });
+    res.json({ contact: await readHelpContact(homeOrgId) });
 });
 
 router.put('/', requireAuth, requirePrimaryOrgAdmin(), validate({ body: ContactBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const contact = contactOf(req.body.contact);
-    await configStore.setConfig(contactKey(/** @type {string} */ (req.primaryOrgId)), contact);
-    res.json({ contact });
+    res.json({ contact: await writeHelpContact(/** @type {string} */ (req.primaryOrgId), req.body.contact) });
 });
 
 module.exports = router;

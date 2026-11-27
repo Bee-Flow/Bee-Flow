@@ -6,7 +6,7 @@ import HubMainContent from './AgentHub/HubMainContent';
 import { createHubNavigation } from './AgentHub/hubNavigation';
 import { createCloseAllOverlays } from './AgentHub/hubOverlays';
 import { themePreviewHints, updateAgentUrl, updateDirectChatUrl } from './AgentHub/hubUrl';
-import { rememberSidebarOpen, rememberedSidebarOpen } from './AgentHub/sidebarMemory';
+import { useRememberedSidebar } from './AgentHub/sidebarMemory';
 import useAgentCatalog from './AgentHub/useAgentCatalog';
 import useAgentFavorites from './AgentHub/useAgentFavorites';
 import useAgentHubActions from './AgentHub/useAgentHubActions';
@@ -123,7 +123,6 @@ const AgentHub = ({
     const canUseNotebooksPerm = !!(user?.permissions?.includes('all') || user?.permissions?.includes('use_notebooks'));
     const notebooksEnabled = !simpleMode && user?.featureFlags?.notebooks !== false && hasLicenseFeature('notebooks') && canUseNotebooksPerm;
     const projectsEnabled = user?.featureFlags?.projects !== false;
-    // Meetings: the same gate as its sidebar row (authedApp/meetingsAccess).
     const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
     // Core State
     const [selectedAgent, setSelectedAgent] = useState<AgentLike | null>(null);
@@ -131,16 +130,8 @@ const AgentHub = ({
     // Sidebar defaults to its full-width state only on true desktops (>=1280).
     // Default to expanded on anything wider than a tablet; only small screens
     // start in icon-rail mode. The user can still toggle it.
-    // A collapse the person chose is remembered (per person) and wins on
-    // every width that has a rail; phones always start closed.
-    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && !themePreviewHints().collapseSidebar
-        && rememberedSidebarOpen(user?.id, true));
-    const toggleSidebar = useCallback(() => {
-        setSidebarOpen(open => {
-            if (window.innerWidth >= 768) rememberSidebarOpen(user?.id, !open);
-            return !open;
-        });
-    }, [user?.id]);
+    // A collapse the person chose is remembered per person (AgentHub/sidebarMemory).
+    const { sidebarOpen, setSidebarOpen, toggleSidebar } = useRememberedSidebar(user?.id, themePreviewHints().collapseSidebar);
     const [studioFullscreen, setStudioFullscreen] = useState(false);
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
@@ -215,7 +206,7 @@ const AgentHub = ({
         const onEnsureSidebar = () => { if (!isMobile) setSidebarOpen(true); };
         window.addEventListener('beeflow:tour-ensure-sidebar-open', onEnsureSidebar);
         return () => window.removeEventListener('beeflow:tour-ensure-sidebar-open', onEnsureSidebar);
-    }, [isMobile]);
+    }, [isMobile, setSidebarOpen]);
 
     // When Simple Mode is turned ON, force-close any open side panels — the
     // panel buttons disappear in the same frame so we'd otherwise leave the
@@ -372,9 +363,7 @@ const AgentHub = ({
     });
 
 
-    // The chat on screen, remembered on the server for the next device.
-    useRememberLastChat(selectedAgent?.id ?? null, directChatMode);
-
+    useRememberLastChat(selectedAgent?.id ?? null, directChatMode); // for the next device (server)
     // "All Chats" aggregation + window-event listeners (chat-history-mode
     // switch, NotificationCenter's "Open in Direct Chat"). Same hook order as
     // the inline effects it replaces.
@@ -533,42 +522,14 @@ const AgentHub = ({
     // The notebook / gamma-preview / webpage panels are mutually exclusive and
     // render identically in both modes apart from which conversation id the
     // notebook binds to (and the onAskAI debug log's mode tag).
-    const renderSidePanels = (mode: 'agent' | 'direct') => (
-        <ChatSidePanels
-            mode={mode}
-            isMobile={isMobile}
-            notebooksEnabled={notebooksEnabled}
-            notebookWrapperClass={notebookWrapperClass}
-            showNotebook={showNotebook}
-            setShowNotebook={setShowNotebook}
-            showGammaPreview={showGammaPreview}
-            setShowGammaPreview={setShowGammaPreview}
-            notebookContent={notebookContent}
-            setNotebookContent={setNotebookContent}
-            setNotebookSelection={setNotebookSelection}
-            saveNotebook={saveNotebook}
-            handleOpenInNotebook={handleOpenInNotebook}
-            isLoading={isLoading}
-            selectedAgent={selectedAgent}
-            sendMessage={sendMessage}
-            user={user}
-            currentConversation={currentConversation}
-            currentDirectConversation={currentDirectConversation}
-            notebookLinkedId={notebookLinkedId}
-            setNotebookLinkedId={setNotebookLinkedId}
-            gammaPreview={gammaPreview}
-            setGammaPreview={setGammaPreview}
-            sidePanelWebpageId={sidePanelWebpageId}
-            closeWebpagePanel={closeWebpagePanel}
-            setSidePanelWebpage={setSidePanelWebpage}
-            setSidePanelWebpageFiles={setSidePanelWebpageFiles}
-            setAttachedWebpageSelection={setAttachedWebpageSelection}
-            sidePanelReloadKey={sidePanelReloadKey}
-            onNavigate={onNavigate}
-            sidePanelDocumentId={sidePanelDocumentId}
-            closeDocumentPanel={closeDocumentPanel}
-        />
-    );
+    const sidePanelProps = {
+        isMobile, notebooksEnabled, notebookWrapperClass, showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
+        notebookContent, setNotebookContent, setNotebookSelection, saveNotebook, handleOpenInNotebook, isLoading, selectedAgent,
+        sendMessage, user, currentConversation, currentDirectConversation, notebookLinkedId, setNotebookLinkedId, gammaPreview,
+        setGammaPreview, sidePanelWebpageId, closeWebpagePanel, setSidePanelWebpage, setSidePanelWebpageFiles,
+        setAttachedWebpageSelection, sidePanelReloadKey, onNavigate, sidePanelDocumentId, closeDocumentPanel,
+    };
+    const renderSidePanels = (mode: 'agent' | 'direct') => <ChatSidePanels mode={mode} {...sidePanelProps} />;
     return (
         <Suspense fallback={<LazyFallback />}>
         <ProjectLiveProvider projectId={showProjectsStore && activeProjectId ? activeProjectId : null} currentUserId={user?.id ?? null}>

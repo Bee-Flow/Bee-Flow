@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react';
 import { scopedKey } from '../utils/scopedStorage';
 import { logger } from '../utils/logger';
 
@@ -24,4 +25,22 @@ export function rememberedSidebarOpen(userId: string | null | undefined, fallbac
 export function rememberSidebarOpen(userId: string | null | undefined, open: boolean): void {
     if (!userId) return;
     try { localStorage.setItem(scopedKey(userId, KEY), open ? '1' : '0'); } catch (err) { logger.debug('sidebar memory not saved', err); }
+}
+
+/**
+ * The hub's sidebar state: open on every width that has a rail (768 px and
+ * up) unless the person collapsed it last time or a preview asks for it
+ * collapsed; phones start closed. Only an explicit toggle is remembered, not
+ * the automatic collapse while Studio or a project rail is on screen.
+ */
+export function useRememberedSidebar(userId: string | null | undefined, previewCollapsed: boolean) {
+    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && !previewCollapsed
+        && rememberedSidebarOpen(userId, true));
+    const toggleSidebar = useCallback(() => {
+        setSidebarOpen((open) => {
+            if (window.innerWidth >= 768) rememberSidebarOpen(userId, !open);
+            return !open;
+        });
+    }, [userId]);
+    return { sidebarOpen, setSidebarOpen, toggleSidebar };
 }
