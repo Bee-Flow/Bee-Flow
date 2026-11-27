@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, Shield, Users } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ORG_ROLES, permissionsForRole } from '@/config/orgRoles';
+import { translatePermission } from '@/config/permissionCopy';
 import { useTranslation } from '@/hooks/useTranslation';
 import RolePermissionEditor from '../RolePermissionEditor';
 import { CHIP } from '@/components/shared/adminUi';
@@ -31,7 +32,7 @@ interface RoleRowProps extends Omit<RolesSectionProps, 'users' | 'expandedRole' 
 
 function RoleRow({ role, assignedCount, isExpanded, onToggle, orgRolePerms, editablePermissions, canEditRoles, onRolePermissionsSaved }: RoleRowProps) {
     const { t } = useTranslation();
-    const rolePermissions: Array<{ id: string; label: string }> = permissionsForRole(role.id, orgRolePerms);
+    const rolePermissions: Array<{ id: string; label: string }> = permissionsForRole(role.id, orgRolePerms).map((p) => translatePermission(t, p));
     return (
         <div className="group">
             <button

@@ -485,7 +485,7 @@ describe('`permission` — the gate\'s role leg, declared', () => {
     // open, or be refused a section the sidebar lists.
     const licensed = { features: ALL_FEATURES, canUseIds: ALL_FEATURES, canIds: [...ALL_FEATURES, 'skills'] };
 
-    it.each(STUDIO_APPS.map((a) => [a.id, a]))('%s: declares exactly the permissions its gate asks for', (_id, a) => {
+    it.each(STUDIO_APPS.filter((a) => !a.permission?.anyOf).map((a) => [a.id, a]))('%s: declares exactly the permissions its gate asks for', (_id, a) => {
         const declared = a.permission == null ? [] : [].concat(a.permission);
         const open = a.gate(ctx({ ...licensed, perms: ALL_PERMS }));
         expect(open).toBe(true);
@@ -495,6 +495,22 @@ describe('`permission` — the gate\'s role leg, declared', () => {
         }
         // …and holding ONLY the declared ones opens it: no undeclared leg.
         expect(a.gate(ctx({ ...licensed, perms: declared }))).toBe(true);
+    });
+
+    it.each(STUDIO_APPS.filter((a) => a.permission?.anyOf).map((a) => [a.id, a]))('%s: any one of its declared permissions opens it, none closes it', (_id, a) => {
+        const { anyOf } = a.permission;
+        const rest = [...ALL_PERMS, ...anyOf].filter((x) => !anyOf.includes(x));
+        expect(a.gate(ctx({ ...licensed, perms: rest }))).toBe(false);
+        for (const p of anyOf) {
+            expect(a.gate(ctx({ ...licensed, perms: [p] })), p).toBe(true);
+            expect(studioPermissionHeld(a, (x) => x === p), p).toBe(true);
+        }
+        expect(studioPermissionHeld(a, (x) => rest.includes(x))).toBe(false);
+    });
+
+    it('agents: a member who may create agents reaches the builder', () => {
+        expect(app('agents').permission).toEqual({ anyOf: ['create_agents', 'manage_agents'] });
+        expect(app('agents').gate(ctx({ ...licensed, perms: ['create_agents'] }))).toBe(true);
     });
 
     it('studioPermissionHeld: no declaration or no resolver is a yes, a throwing resolver a no', () => {

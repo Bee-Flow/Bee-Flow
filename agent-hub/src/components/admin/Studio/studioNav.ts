@@ -111,7 +111,7 @@ export function studioNavSections<T extends StudioNavDescriptor & { hiddenFromNa
 export function isStudioBuilder(user: StudioNavUser | null | undefined): boolean {
     const perms = user?.permissions || [];
     return !!user?.isAdmin || perms.includes('all')
-        || perms.includes('manage_agents') || perms.includes('manage_skills')
+        || perms.includes('create_agents') || perms.includes('manage_agents') || perms.includes('manage_skills')
         || user?.orgRole === 'admin' || user?.orgRole === 'org_admin';
 }
 

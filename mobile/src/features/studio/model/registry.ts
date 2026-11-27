@@ -60,7 +60,8 @@ export const STUDIO_SECTIONS: readonly StudioSection[] = [
         id: 'agents', segment: 'agents', category: 'ai', icon: 'Bot', kind: 'agent', countKey: 'agents',
         labelKey: 'studio.tab.agents', labelFallback: 'Agents',
         descKey: 'studio.tab.agents_desc', descFallback: 'Create and manage your agents',
-        requires: { perms: ['manage_agents'] },
+        // Either agent right (create_agents: their own agents; manage_agents: all).
+        requires: { anyPerm: ['create_agents', 'manage_agents'] },
         // "New" opens the phone's own create flow, as the Agents list's New
         // menu does: "Create with AI" (app/agents/new.tsx, `?ai=1`), which is
         // where the web's AgentStudio root lands too.

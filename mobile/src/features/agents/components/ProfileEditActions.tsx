@@ -8,11 +8,11 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useHasPermission } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { Button } from '@/shared/ui';
 
+import { useBuildsAgents } from '../hooks/useBuildsAgents';
 import { canEditAgent } from '../model/permissions';
 import type { Agent } from '../model/types';
 
@@ -23,7 +23,7 @@ export function ProfileEditActions({ agent }: { agent: Agent }) {
     const t = useTranslation();
     const router = useRouter();
     const styles = useThemedStyles(makeStyles);
-    const manage = useHasPermission('manage_agents');
+    const manage = useBuildsAgents();
     if (!canEditAgent(agent, manage)) return null;
     return (
         <View style={styles.row}>

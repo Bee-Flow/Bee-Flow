@@ -28,7 +28,7 @@ import { categoryTab, isDynamic, storeSkills, type StoreSkill } from './skillSto
  *
  * No new rights: what is shown is what the list already returns, a copy is
  * `POST /api/skills/:id/copy` behind `manage_skills`, and attaching is
- * `PUT /agents/:id` behind `manage_agents` and the agent's edit grade.
+ * `PUT /agents/:id` behind an agent right (`create_agents` or `manage_agents`) and the agent's edit grade.
  */
 export interface SkillStoreProps {
     user: { id?: string; isAdmin?: boolean; permissions?: string[] | null } | null | undefined;
@@ -62,7 +62,8 @@ export default function SkillStore({ user, onClose, onNavigate = null }: SkillSt
     const shown = useMemo(() => storeSkills(skills, { tab, query, stats: stats.data, favorites }), [skills, tab, query, stats.data, favorites]);
 
     const canManageSkills = holds(user, 'manage_skills');
-    const canManageAgents = holds(user, 'manage_agents');
+    // Either agent right: the save is PUT /agents/:id, and its edit grade decides per agent.
+    const canManageAgents = holds(user, 'create_agents') || holds(user, 'manage_agents');
     const open = (id: string) => { onClose(); onNavigate?.(`studio/skills/${id}`); };
 
     const toggleFavorite = (id: string) => {

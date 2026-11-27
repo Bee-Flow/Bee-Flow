@@ -44,6 +44,9 @@ export interface AgentListRow {
     is_published?: boolean | number;
     shared_groups?: string[] | string | null;
     avatar?: string | null;
+    /** Sent as name and owner only: the viewer may not open this agent (GET /agents/all?restricted=1). */
+    restricted?: boolean;
+    owner_name?: string | null;
 }
 
 /** A category as the list reads it. */

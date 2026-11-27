@@ -32,10 +32,12 @@ const fx = require('./orgScope.testkit');
 
 const { db, api, agentStore, userStore, swaps } = fx.boot(() => require('./published'));
 
+// Published, so the rows a caller cannot change are still theirs to read: the
+// reduction of unreadable drafts is published.buildRights.test.js.
 const AGENTS = [
-    { id: 'a1', name: 'Agent A', organization_id: 'orgA', owner_id: 'someone', config: {} },
-    { id: 'b1', name: 'Agent B', organization_id: 'orgB', owner_id: 'someone', config: {} },
-    { id: 'n1', name: 'Agent without organisation', organization_id: null, owner_id: 'someone', config: {} },
+    { id: 'a1', name: 'Agent A', organization_id: 'orgA', owner_id: 'someone', is_published: 1, config: {} },
+    { id: 'b1', name: 'Agent B', organization_id: 'orgB', owner_id: 'someone', is_published: 1, config: {} },
+    { id: 'n1', name: 'Agent without organisation', organization_id: null, owner_id: 'someone', is_published: 1, config: {} },
 ];
 
 test.before(async () => {

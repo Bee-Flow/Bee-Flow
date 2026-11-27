@@ -41,6 +41,7 @@ export type StudioSectionId =
  *   canUse   canUse(id)             is this ORGANISATION in the programme
  *   can      can(id)                the effective entitlement set
  *   perms    hasPermission(id)      may this PERSON reach it (org role)
+ *   anyPerm  hasPermission(id)      the same, but ANY one of these is enough
  *
  * An empty requirement is the web's `gate: () => true`.
  */
@@ -49,6 +50,7 @@ export interface StudioRequirements {
     canUse?: readonly string[];
     can?: readonly string[];
     perms?: readonly string[];
+    anyPerm?: readonly string[];
 }
 
 /**

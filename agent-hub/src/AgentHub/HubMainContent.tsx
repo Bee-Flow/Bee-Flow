@@ -10,6 +10,7 @@ import type { Project } from '../api/queries/projects';
 import ProjectsView, { type ProjectsRoute } from './ProjectsView';
 import StoreSwitch from '../components/skills/store/StoreSwitch';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
+import { buildsAgents } from '@/utils/agentRights';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -84,7 +85,7 @@ export interface HubMainContentProps {
 // one AgentHub rendered inline (each slot directly in the main column), so
 // nothing remounts that did not before.
 
-/** Shown in place of the agent editor to someone without manage_agents. */
+/** Shown in place of the agent editor to someone without an agent right (create_agents or manage_agents). */
 function noEditorAccess({ t, onNavigate }: HubMainContentProps) {
     return (
         <div className="flex flex-col items-center justify-center h-full gap-3 p-8 text-center">
@@ -126,7 +127,7 @@ function agentDesignerSlot(props: HubMainContentProps) {
        /agents/all, so a user without the permission reaching here
        (via the marketplace pencil or a direct URL) just saw a broken
        load-error/retry loop (BFSF-181). Block the mount instead. */
-    return props.hasPermission('manage_agents') ? (
+    return buildsAgents(props.hasPermission) ? (
         <AgentStudio
             user={user}
             initialAgentId={initialDesignerAgentId}
@@ -148,7 +149,7 @@ function agentWizardSlot(props: HubMainContentProps) {
        to Agents" button: a user without manage_agents landed full-screen on a grid whose /agents/all
        returns 403 — only an error banner, no action at all. Not a data leak (the server refuses), but
        precisely the broken state that BFSF-181 closed at the other door. */
-    return props.hasPermission('manage_agents') ? (
+    return buildsAgents(props.hasPermission) ? (
         <AgentStudio
             user={user}
             initialAgentId={null}
@@ -180,7 +181,7 @@ function marketplaceSlot(props: HubMainContentProps) {
                routing the user into a studio that 403s (BFSF-181).
                Hidden on mobile entirely: phones are view/chat-only, the
                agent editor route is blocked there. */
-            onEditAgent={(!isMobile && props.hasPermission('manage_agents'))
+            onEditAgent={(!isMobile && buildsAgents(props.hasPermission))
                 ? (agent?: { id: string } | null) => { setShowMarketplace(false); onNavigate(agent ? `agentDesigner:${agent.id}` : 'agentDesigner'); }
                 : undefined}
             user={user}

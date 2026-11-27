@@ -157,8 +157,10 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         category: 'ai',
         // No licence — agents are Community — but an organisation still decides
         // WHO builds them, from Settings → Users & Groups → Roles.
-        gate: ({ hasPermission }) => hasPermission('manage_agents'),
-        permission: 'manage_agents',
+        // Either agent right opens the builder (the rule of utils/agentRights.ts, inline:
+        // this registry imports nothing but icons).
+        gate: ({ hasPermission }) => hasPermission('create_agents') || hasPermission('manage_agents'),
+        permission: { anyOf: ['create_agents', 'manage_agents'] },
         // AgentStudio's own "new" entry (createDraft) has no route of its own
         // yet; the section root is where its wizard landing lives.
         create: { labelKey: 'studio.new.agent', labelFallback: 'Agent', onCreate: navigateTo('studio/agents') },

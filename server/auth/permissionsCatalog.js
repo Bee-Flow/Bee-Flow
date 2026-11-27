@@ -69,6 +69,9 @@ const Permissions = Object.freeze({
     ADMIN_SUBSCRIPTIONS: 'admin_subscriptions',
     ADMIN_SUPPORT: 'admin_support',
     MANAGE_USERS: 'manage_users',
+    // Create agents and change the ones you made yourself. MANAGE_AGENTS is the
+    // organisation-wide right: every agent of the organisation.
+    CREATE_AGENTS: 'create_agents',
     MANAGE_AGENTS: 'manage_agents',
     MANAGE_SKILLS: 'manage_skills',
     MANAGE_COMPONENTS: 'manage_components',
@@ -119,7 +122,8 @@ const SYSTEM_PERMISSIONS = [
 
     // ── Actions ──
     { id: 'manage_users', name: 'Manage Users', description: 'Create, edit, and delete users', group: 'actions' },
-    { id: 'manage_agents', name: 'Manage Agents', description: 'Create, edit, delete, and publish agents', group: 'actions' },
+    { id: 'create_agents', name: 'Create agents', description: 'Create agents and edit, publish and delete your own', group: 'actions' },
+    { id: 'manage_agents', name: 'Manage all agents', description: 'Create agents and edit, publish and delete every published agent in the organisation; admins also reach colleagues\' drafts', group: 'actions' },
     { id: 'manage_skills', name: 'Manage Skills', description: 'Create, edit, delete, and share skills', group: 'actions' },
     { id: 'manage_components', name: 'Manage Components', description: 'Create and edit workflow components', group: 'actions' },
     { id: 'manage_knowledge', name: 'Manage Knowledge', description: 'Create, edit, delete, and ingest knowledge bases', group: 'actions' },

@@ -29,6 +29,9 @@ export interface StudioCreateCtx {
     user?: unknown;
 }
 
+/** A section's role leg: one permission, every one of several, or any one of several (`anyOf`). */
+type StudioPermission = string | readonly string[] | { readonly anyOf: readonly string[] };
+
 /** The part of a Studio descriptor the functions below read; runtime modules carry the same fields. */
 export interface StudioNavDescriptor {
     id?: string;
@@ -36,7 +39,7 @@ export interface StudioNavDescriptor {
     gate: (ctx: StudioGateCtx) => unknown;
     gateCapability?: string | null;
     lockOn?: string;
-    permission?: string | readonly string[];
+    permission?: StudioPermission;
     trainingArea?: string | null;
 }
 
@@ -215,8 +218,9 @@ export function resolveStudioNav<T extends StudioNavDescriptor>(
 
 /**
  * Does this person hold the section's role permission(s)? `permission` is the
- * descriptor's declaration of the hasPermission leg of its gate (a string, or
- * an array when the gate asks for several); studioApps.test.jsx holds the two
+ * descriptor's declaration of the hasPermission leg of its gate (a string, an
+ * array when the gate asks for several, `{ anyOf }` when any one of several
+ * opens it); studioApps.test.jsx holds the two
  * in lockstep. A section without one (Documents, runtime modules) has no
  * permission leg, so the answer is yes — as it is when no resolver is passed.
  */
@@ -225,10 +229,13 @@ export function studioPermissionHeld(
     hasPermission?: ((permission: string) => unknown) | null,
 ): boolean {
     if (!app?.permission || typeof hasPermission !== 'function') return true;
-    const needed: readonly string[] = typeof app.permission === 'string' ? [app.permission] : app.permission;
-    return needed.every((p) => {
+    const held = (p: string) => {
         try { return !!hasPermission(p); } catch { return false; }
-    });
+    };
+    const perm = app.permission;
+    if (typeof perm === 'string') return held(perm);
+    if ('anyOf' in perm) return perm.anyOf.some(held);
+    return perm.every(held);
 }
 
 /**

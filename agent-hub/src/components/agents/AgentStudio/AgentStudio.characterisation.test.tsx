@@ -108,7 +108,7 @@ describe('AgentStudio — the card grid', () => {
         expect(screen.getByRole('heading', { name: /^Agents/ })).toHaveTextContent('Agents3');
         expect(screen.getByTestId('agent-overview-count')).toHaveTextContent('3');
         expect(cardNames()).toEqual(['Helpdesk', 'Quote writer', 'Scratchpad']);
-        expect(listCalls()).toEqual(['/agents/all?usage=1']);
+        expect(listCalls()).toEqual(['/agents/all?usage=1&restricted=1']);
     });
 
     it('shows a busy region first, then replaces it with the cards', async () => {
