@@ -1,4 +1,4 @@
-import { FileText, Globe, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import DocumentPickerPopover from './DocumentPickerPopover';
 import EmptyChatState from './EmptyChatState';
@@ -34,7 +34,7 @@ import type { HubUser, IdRef } from './useAgentHubData';
 import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
-import type { ComposerAddRow } from '../components/chat/InputArea/composerTools';
+import { directChatAddRows } from './directChatAddRows';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -111,7 +111,6 @@ interface DirectChatViewProps {
     onOpenConversation?: ((id: string) => void) | null;
 }
 
-
 const DirectChatView = ({
     isMobile, setSidebarOpen, user,
     conversationStarted,
@@ -163,20 +162,11 @@ const DirectChatView = ({
     // "From Documents" and "Webpage" in the "+" menu open their pickers above the composer.
     const pickerAnchorRef = useRef<HTMLDivElement>(null);
     const [documentPickerOpen, setDocumentPickerOpen] = useState(false);
-    const addRows: ComposerAddRow[] = incognito ? [] : [
-        {
-            id: 'add-document', icon: FileText,
-            label: t('chat_state.add_document', 'From Documents'),
-            hint: t('chat.documents_picker_hint', 'The AI only reads the document you open here.'),
-            onSelect: () => { setWebpagePickerOpen(false); setDocumentPickerOpen(true); },
-        },
-        ...(canUseWebpagesSide ? [{
-            id: 'add-webpage', icon: Globe,
-            label: t('chat_state.add_webpage', 'A webpage'),
-            hint: t('chat_state.add_webpage_hint', 'Open one of your webpages next to the chat'),
-            onSelect: () => { setDocumentPickerOpen(false); setWebpagePickerOpen(true); },
-        }] : []),
-    ];
+    const addRows = directChatAddRows({
+        t, incognito: !!incognito, webpages: !!canUseWebpagesSide,
+        openDocuments: () => { setWebpagePickerOpen(false); setDocumentPickerOpen(true); },
+        openWebpages: () => { setDocumentPickerOpen(false); setWebpagePickerOpen(true); },
+    });
     const onChip = (chip: StarterChipId) => {
         const composer = composerRef.current;
         if (!composer) return;

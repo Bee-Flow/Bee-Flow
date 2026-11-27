@@ -95,4 +95,5 @@ module.exports = {
     "ui_kit.role.owner": "Owner",
     "ui_kit.role.editor": "Editor",
     "ui_kit.role.viewer": "Viewer",
+    "ui_kit.save": "Save",
 };

@@ -44033,6 +44033,7 @@ const EN_DEFAULTS = {
     "ui_kit.role.owner": "Owner",
     "ui_kit.role.editor": "Editor",
     "ui_kit.role.viewer": "Viewer",
+    "ui_kit.save": "Save",
     "wizard_skills.title": "Suggested skills",
     "wizard_skills.intro": "Choose the skills to add to this agent. You can change them later in the skill editor.",
     "wizard_skills.static": "Always on",

@@ -90,7 +90,8 @@
     "ui_kit.share.edit_audience": "Wijzigen wie dit kan openen…",
     "ui_kit.role.owner": "Eigenaar",
     "ui_kit.role.editor": "Bewerker",
-    "ui_kit.role.viewer": "Lezer"
+    "ui_kit.role.viewer": "Lezer",
+    "ui_kit.save": "Opslaan"
   },
   "sameAsEnglish": []
 }
