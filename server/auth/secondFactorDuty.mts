@@ -224,8 +224,10 @@ type Handler = (req: never, res: never, next: Next) => unknown;
  * The gate of the enrolment routes: a signed-in session goes through the
  * normal `requireAuth`; a parked sign-in reaches only ENROLMENT_ALLOWED_PATHS,
  * as its parked user (`actAs`, request-scoped, never written to the session).
- * Once the stored account has a factor the parked sign-in is promoted and
- * the request goes on as a normal one.
+ * Only the enrolment this sign-in completes promotes it (/enable, the first
+ * security key). When the stored account has a factor this sign-in did not
+ * enrol, it proved none: it is dropped and the person signs in again, with
+ * that factor.
  */
 export function createEnrolmentGate({ requireAuth, getUser, actAs, isBlocked }: {
     requireAuth: Handler;
@@ -243,13 +245,9 @@ export function createEnrolmentGate({ requireAuth, getUser, actAs, isBlocked }: 
         }
         if (!allowedWhileEnrolling(req)) return res.status(401).json({ error: 'Not authenticated' });
         const row = await getUser(blob.user.id);
-        if (isBlocked(row)) {
+        if (isBlocked(row) || row?.mfa_enabled) {
             delete session.mfaEnrolment;
             return res.status(401).json({ error: 'Not authenticated' });
-        }
-        if (row?.mfa_enabled) {
-            promoteEnrolledSession(session);
-            return signedIn(req, res, next);
         }
         actAs(req, blob.user);
         return next();

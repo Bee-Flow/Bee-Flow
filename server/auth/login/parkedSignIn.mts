@@ -4,13 +4,14 @@
  * nothing else. Asked first by GET /auth/user (login/currentUserRoutes.js),
  * which answers every other session.
  *
- * Once the account has a factor (enrolled in another tab, or with a security
- * key) the sign-in is promoted here and the normal answer follows. A parked
- * sign-in that waited too long is dropped: the person signs in again.
+ * Only the enrolment this sign-in completes signs it in (/auth/mfa/enable,
+ * the first security key). When the account has a factor this sign-in did
+ * not enrol, or the sign-in waited too long, it is dropped: the person signs
+ * in again.
  */
 
 import { createRequire } from 'node:module';
-import { parkedEnrolment, promoteEnrolledSession } from '../secondFactorDuty.mts';
+import { parkedEnrolment } from '../secondFactorDuty.mts';
 import type { EnrolmentSession, AccountRow } from '../secondFactorDuty.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -38,7 +39,8 @@ export function parkedSignInAnswerer(deps: ParkedDeps) {
         }
         const row = await deps.getUser(parked.user.id);
         if (row?.mfa_enabled) {
-            promoteEnrolledSession(session);
+            // A factor this sign-in did not enrol: it proved none.
+            delete session.mfaEnrolment;
             return false;
         }
         res.json({

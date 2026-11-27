@@ -21,7 +21,7 @@ const { auditLoginFailure, auditLoginBlocked } = require('../loginAudit');
 const { loginIpLimiter } = require('../authRateLimits');
 const { finalizeLogin, prepareLoginDek } = require('./finalizeLogin');
 const { mfaMethodsFor, parkPendingLogin } = require('./pendingMfa');
-const { ssoPasswordSignInRefusal, SSO_PASSWORD_REFUSAL } = require('../secondFactorDuty.mts');
+const { ssoPasswordSignInRefusal, SSO_PASSWORD_REFUSAL, isSsoAccount } = require('../secondFactorDuty.mts');
 const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
@@ -180,8 +180,11 @@ router.post('/admin-login', loginIpLimiter, validate({ body: LoginBody }), async
             if (!accountGate.allowed) return refuseLockedAccount(req, res, { username, startedAt, retryAfterSec: accountGate.retryAfterSec });
         }
         if (storedUser && storedUser.passwordHash) {
-            // If user has migrated to OPAQUE, reject legacy login
-            if (storedUser.kdfMode === 'opaque_v1') {
+            // If user has migrated to OPAQUE, reject legacy login. On an
+            // account an identity provider created, opaque_v1 is its
+            // encryption PIN, not its password (auth/opaqueRoutes.js
+            // /pin/register), so its password is checked here.
+            if (storedUser.kdfMode === 'opaque_v1' && !isSsoAccount(storedUser)) {
                 // Burn the hash first. This response body necessarily differs
                 // from a generic 401 — the client has to be told to switch
                 // protocols — so it remains a (much narrower) existence signal

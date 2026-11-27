@@ -113,13 +113,15 @@ test('a parked sign-in reaches the enrolment routes as its user, and nothing els
     assert.ok(duty.allowedWhileEnrolling({ originalUrl: '/auth/mfa/security-keys/registration/verify?x=1' }));
 });
 
-test('once the account has a factor the parked sign-in is promoted and checked as usual', async () => {
+test('a factor the parked sign-in did not enrol itself drops it instead of signing it in', async () => {
     const { gate, calls } = gateWith({ id: 'u1', passwordHash: 'h', mfa_enabled: true });
     const session = parkedSession();
     const out = await run(gate, { session, originalUrl: '/auth/mfa/status' });
-    assert.equal(out.status, 'next');
-    assert.deepEqual(calls, ['requireAuth']);
-    assert.equal(session.isAuthenticated, true);
+    assert.equal(out.status, 401);
+    assert.deepEqual(calls, []);
+    assert.notEqual(session.isAuthenticated, true);
+    assert.equal(session.user, undefined);
+    assert.equal(session.mfaEnrolment, undefined);
 });
 
 test('a blocked account, or one that waited too long, gets no further', async () => {

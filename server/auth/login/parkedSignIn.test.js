@@ -3,7 +3,8 @@
 /**
  * GET /auth/user for a password sign-in parked at second-factor enrolment
  * (auth/logi./parkedSignIn.mts): who it is and that it must enrol,
- * nothing more; promoted once a factor exists; dropped when it waited too long.
+ * nothing more; dropped when the account has a factor it did not enrol, or
+ * when it waited too long.
  *
  * Run: cd server && node --test auth/login/parkedSignIn.test.js
  */
@@ -36,13 +37,14 @@ test('a parked sign-in learns who it is and that it must enrol, and nothing else
     });
 });
 
-test('once a factor exists the sign-in is promoted and the normal answer follows', async () => {
+test('a factor this sign-in did not enrol drops it: it is not signed in', async () => {
     const session = parked();
     const out = await call({ id: 'p1', mfa_enabled: true }, session);
     assert.equal(out.next, true);
-    assert.equal(session.isAuthenticated, true);
-    assert.equal(session.isAdmin, true);
-    assert.deepEqual(session.user, { id: 'p1', displayName: 'Pat' });
+    assert.equal(session.isAuthenticated, false);
+    assert.equal(session.isAdmin, false);
+    assert.equal(session.user, undefined);
+    assert.equal(session.mfaEnrolment, undefined);
 });
 
 test('a parked sign-in that waited too long is dropped; other sessions pass through', async () => {

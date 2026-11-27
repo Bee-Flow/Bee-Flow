@@ -347,3 +347,15 @@ test('a work account allowed a password, with a second factor, is asked for that
     assert.deepEqual(res.body, { mfaRequired: true, mfaMethods: ['totp'] });
     assert.equal(finalized.length, 0);
 });
+
+test('a work account with an encryption PIN (opaque_v1) still has its password checked here, then its factor asked', async () => {
+    const hash = await realPasswords.hash('Work-Account-4');
+    users.set('wop', { id: 'wop', role: 'user', provider: 'microsoft', kdfMode: 'opaque_v1', opaqueRecord: 'pin', passwordHash: hash, password_signin_allowed: 1, mfa_enabled: true, mfa_secret: 'sealed' });
+    const session = { user: null, cookie: { maxAge: 1000 }, save: (cb) => cb() };
+    const res = await dispatch({ method: 'POST', url: '/admin-login', body: { username: 'wop', password: 'Work-Account-4' }, session });
+    assert.deepEqual(res.body, { mfaRequired: true, mfaMethods: ['totp'] });
+
+    const wrong = await login('wop', 'Not-The-Password-4');
+    assert.equal(wrong.statusCode, 401, 'a wrong password is refused like any other');
+    assert.equal(finalized.length, 0);
+});
