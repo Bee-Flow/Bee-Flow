@@ -122,6 +122,8 @@ function createTurnState({
         documentScope: /** @type {ReturnType<typeof import('../../../core/documents/aiDocumentScope').createDocumentScope>} */ (UNSET),
         // The earlier files of this conversation read_attachment may read (core/documents/chatFiles.mts).
         chatFiles: /** @type {import('../../../core/documents/chatFiles.mts').ChatFile[]} */ ([]),
+        // What each of those files is worth now (core/documents/chatSources.mts): sent as `chat_sources`, kept on the answer.
+        chatSources: /** @type {import('../../../core/documents/chatSources.mts').ChatSource[]} */ ([]),
         clientHistoryProvided: /** @type {PromptAndHistory['clientHistoryProvided']} */ (UNSET),
         validProjectId: /** @type {PromptAndHistory['validProjectId']} */ (UNSET),
         extractMemoriesEnabled: /** @type {PromptAndHistory['extractMemoriesEnabled']} */ (UNSET),
