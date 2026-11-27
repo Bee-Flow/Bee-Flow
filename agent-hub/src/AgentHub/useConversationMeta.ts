@@ -47,18 +47,46 @@ interface UseConversationMetaArgs {
     setDirectConversations: Dispatch<SetStateAction<ConversationRow[]>>;
     setConversations: Dispatch<SetStateAction<ConversationRow[]>>;
     setConversationLabels: Dispatch<SetStateAction<ConversationLabel[]>>;
+    /** The all-chats timeline the sidebar and the Chats place list. */
+    setAllAgentConversations?: Dispatch<SetStateAction<ConversationRow[]>>;
     confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
 
-// Conversation bookkeeping shared by the sidebar rows: project filing/sharing,
-// rename, pin and labels. Plain closures (no hooks) moved verbatim from
-// AgentHub.jsx; they are recreated per render exactly as before.
+/**
+ * A chat with Bee (a direct conversation) rather than with an agent. A row of
+ * the all-chats timeline says so itself (`_source`); a row of a per-mode list
+ * does not, and is what the hub's mode lists.
+ */
+export function isDirectRow(conv: ConversationRow, directChatMode: boolean): boolean {
+    if (conv._source) return conv._source === 'direct';
+    return directChatMode;
+}
+
+// Conversation bookkeeping shared by the sidebar rows and the Chats place:
+// project filing/sharing, rename, pin and labels. Plain closures (no hooks);
+// they are recreated per render.
 const useConversationMeta = ({
     t, directChatMode, selectedAgent,
     loadDirectConversations, loadConversations,
-    setDirectConversations, setConversations, setConversationLabels,
+    setDirectConversations, setConversations, setConversationLabels, setAllAgentConversations,
     confirm,
 }: UseConversationMetaArgs) => {
+    /** Write a change to the row in every list that holds it (the timeline and its own list). */
+    const patchRow = (conv: ConversationRow, patch: Partial<ConversationRow>) => {
+        const apply = (prev: ConversationRow[]) => prev.map(c => (c.id === conv.id ? { ...c, ...patch } : c));
+        setAllAgentConversations?.(apply);
+        if (isDirectRow(conv, directChatMode)) setDirectConversations(apply);
+        else setConversations(apply);
+    };
+    /** Save title / pinned / labels on the server, on the route of the conversation's own kind. */
+    const saveRow = async (conv: ConversationRow, body: { title?: string; pinned?: boolean; labels?: string[] }) => {
+        if (isDirectRow(conv, directChatMode)) {
+            await apiRequest('PATCH /ai/direct/conversations/{id}', { params: { id: conv.id }, body });
+        } else {
+            const agentId = conv.agent_id || selectedAgent?.id;
+            await apiRequest('PATCH /agents/{id}/conversations/{convId}', { params: { id: String(agentId), convId: conv.id }, body });
+        }
+    };
     /**
      * Share a conversation into the project it is filed under — or stop.
      *
@@ -97,6 +125,7 @@ const useConversationMeta = ({
                 return;
             }
             // Refresh so the row picks up its new shared_scope.
+            patchRow(conv, { shared_scope: currentlyShared ? null : 'project' });
             if (directChatMode) loadDirectConversations();
             else if (selectedAgent) loadConversations(selectedAgent.id);
         } catch (e) {
@@ -130,6 +159,7 @@ const useConversationMeta = ({
                 return;
             }
             // Refresh conversation lists to reflect project_id changes
+            patchRow(conv, targetProject ? { project_id: targetProject.id } : { project_id: null, shared_scope: null });
             if (directChatMode) loadDirectConversations();
             else if (selectedAgent) loadConversations(selectedAgent.id);
         } catch {
@@ -139,14 +169,8 @@ const useConversationMeta = ({
 
     const handleRenameConversation = async (conv: ConversationRow, newTitle: string) => {
         try {
-            if (directChatMode) {
-                await apiRequest('PATCH /ai/direct/conversations/{id}', { params: { id: conv.id }, body: { title: newTitle } });
-                setDirectConversations(prev => prev.map(c => c.id === conv.id ? { ...c, title: newTitle } : c));
-            } else {
-                const agentId = conv.agent_id || selectedAgent?.id;
-                await apiRequest('PATCH /agents/{id}/conversations/{convId}', { params: { id: String(agentId), convId: conv.id }, body: { title: newTitle } });
-                setConversations(prev => prev.map(c => c.id === conv.id ? { ...c, title: newTitle } : c));
-            }
+            await saveRow(conv, { title: newTitle });
+            patchRow(conv, { title: newTitle });
         } catch (e) {
             console.error('Failed to rename conversation:', e);
             toast.error(errorMessage(e));
@@ -156,14 +180,8 @@ const useConversationMeta = ({
     const handlePinConversation = async (conv: ConversationRow) => {
         const newPinned = !conv.pinned;
         try {
-            if (directChatMode) {
-                await apiRequest('PATCH /ai/direct/conversations/{id}', { params: { id: conv.id }, body: { pinned: newPinned } });
-                setDirectConversations(prev => prev.map(c => c.id === conv.id ? { ...c, pinned: newPinned } : c));
-            } else {
-                const agentId = conv.agent_id || selectedAgent?.id;
-                await apiRequest('PATCH /agents/{id}/conversations/{convId}', { params: { id: String(agentId), convId: conv.id }, body: { pinned: newPinned } });
-                setConversations(prev => prev.map(c => c.id === conv.id ? { ...c, pinned: newPinned } : c));
-            }
+            await saveRow(conv, { pinned: newPinned });
+            patchRow(conv, { pinned: newPinned });
         } catch (e) {
             console.error('Failed to pin/unpin conversation:', e);
             toast.error(errorMessage(e));
@@ -173,18 +191,12 @@ const useConversationMeta = ({
     const handleLabelConversation = async (conv: ConversationRow, label: string) => {
         // Toggle label: if already has it, remove; otherwise add
         const currentLabels = (() => { try { return JSON.parse(conv.labels_json || '[]'); } catch { return []; } })();
-        const newLabels = currentLabels.includes(label)
+        const newLabels: string[] = currentLabels.includes(label)
             ? currentLabels.filter((l: string) => l !== label)
             : [...currentLabels, label];
         try {
-            if (directChatMode) {
-                await apiRequest('PATCH /ai/direct/conversations/{id}', { params: { id: conv.id }, body: { labels: newLabels } });
-                setDirectConversations(prev => prev.map(c => c.id === conv.id ? { ...c, labels_json: JSON.stringify(newLabels) } : c));
-            } else {
-                const agentId = conv.agent_id || selectedAgent?.id;
-                await apiRequest('PATCH /agents/{id}/conversations/{convId}', { params: { id: String(agentId), convId: conv.id }, body: { labels: newLabels } });
-                setConversations(prev => prev.map(c => c.id === conv.id ? { ...c, labels_json: JSON.stringify(newLabels) } : c));
-            }
+            await saveRow(conv, { labels: newLabels });
+            patchRow(conv, { labels_json: JSON.stringify(newLabels) });
         } catch (e) {
             console.error('Failed to update conversation labels:', e);
             toast.error(errorMessage(e));

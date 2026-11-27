@@ -13,6 +13,7 @@ export default {
     "cowork.agent.sheet_title": "Who does the work?",
     "cowork.agent.untitled": "Untitled agent",
     "cowork.composer.apps_unavailable": "App list unavailable — this run follows your workspace list",
+    "cowork.composer.back_to_chat": "Back to chat",
     "cowork.composer.brief_aria": "Cowork brief",
     "cowork.composer.form_aria": "Cowork brief input",
     "cowork.composer.placeholder": "Describe the work — Bee Flow runs it and reports back",

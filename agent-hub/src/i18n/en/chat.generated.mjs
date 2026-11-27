@@ -6,6 +6,9 @@
  */
 
 export default {
+    "chat.composer.tools_cowork": "Hand it to Cowork",
+    "chat.composer.tools_cowork_hint": "Bee does the work as an assignment, now or on a schedule, and reports back",
+    "chat.composer.tools_kb_count": "{count} knowledge bases",
     "chat.earlierMessagesSummarised": "Earlier messages were summarised",
     "chat.input_placeholder": "Type a message...",
     "chat.error.generic": "Error generating response.",
