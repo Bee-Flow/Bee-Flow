@@ -68,7 +68,9 @@ import MeetingDetail from './MeetingDetail';
 async function open() {
     const user = userEvent.setup();
     renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" onDeleted={() => {}} />);
-    await user.click(screen.getByText(/Delete this meeting/i));
+    // Delete lives in the meeting's menu (never a red link in the content) and asks in a dialog.
+    await user.click(screen.getByRole('button', { name: 'More for this meeting' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete meeting' }));
 }
 
 async function press() {
@@ -145,17 +147,8 @@ describe('MeetingDetail — delete', () => {
         usageState.usage = [];
         usageState.unchecked = ['notebook'];
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
-        expect(await screen.findByText(/Used by/i)).toBeTruthy();
+        expect(await screen.findByTestId('body')).toBeTruthy();
         expect(screen.queryByTestId('meeting-outputs')).toBeNull();
         expect(screen.queryByTestId('meeting-outputs-unchecked')).toBeNull();
-    });
-
-    it('the Used-by badge shows no number when part of the answer is missing', async () => {
-        // An under-count reads as a complete count. Better no number at all.
-        usageState.usage = [{ kind: 'kb', id: 'kb-1', title: 'Sales', role: 'contains', ownerId: 'me' }];
-        usageState.unchecked = ['automation'];
-        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
-        const tab = (await screen.findByText(/Used by/i)).closest('button') || screen.getByText(/Used by/i);
-        expect(tab.textContent).not.toMatch(/\b1\b/);
     });
 });

@@ -1,5 +1,4 @@
 import React from 'react';
-import UsedByTab from '@/components/shared/UsedByTab';
 import useTranslation from '@/hooks/useTranslation';
 import SummaryView from './SummaryView';
 import ActionItemsList from './ActionItemsList';
@@ -7,7 +6,7 @@ import DecisionsQuestionsPanel from './DecisionsQuestionsPanel';
 import ExtractedPanel from './ExtractedPanel';
 import InsightsPanel from './InsightsPanel';
 import TranscriptView from './TranscriptView';
-import { TABS } from './MeetingHeader';
+import { TABS } from './meetingTabs';
 import useMediaQuery from '../hooks/useMediaQuery';
 import useContainerWidth from '@/components/shared/useContainerWidth';
 import type { MeetingNote, MeetingActionItem } from './meetingDetailTypes';
@@ -18,25 +17,18 @@ import type { PlayerSegment } from './player/player.types';
 import type { UsageRow } from '@/hooks/useUsage';
 
 /**
- * The body under the meeting head, driven by the head's tab strip (Meeting
- * Notes artboard 1a/1b; Track M1). One model on every width — the phone
- * strip that used to live here folded into the head's own narrow-width menu:
+ * The body of the Notes and Transcript tabs (redesign 5.6).
  *
- *   summary     the three Insights StatChips (headline mode — kept visible
- *               above the summary on purpose; the artboard hides them
- *               behind the Insights tab) · Summary · Actions + Decisions
- *   transcript  the transcript — a tab on desktop too, not a section below;
- *               from M4 every line has a popover and a classification column,
- *               with the "Pulled from this transcript" panel beside it (M4
- *               step 2): what those popovers have produced so far
- *   insights    the full InsightsPanel, unfolded
- *   usedby      the shared UsedByTab over `usage` (M2 lands the endpoint;
- *               until then the tab says it could not load who uses this)
+ *   notes       a reading column with the summary, and beside it the action
+ *               items (with "Add to tasks") and the decisions. Nothing comes
+ *               before the summary: no statistics, no audio warning.
+ *   transcript  the transcript with the "pulled from this transcript" panel
+ *               beside it, and the meeting statistics folded away at the
+ *               bottom ("Meeting statistics").
  */
 interface SummaryActionsLayoutProps {
     meeting: MeetingNote;
     tab?: string;
-    onShowInsights: () => void;
     onSeek: (tsOrSec: number | string) => void;
     onEditSpeakers: (() => void) | undefined;
     // Owner-only: without it the checkbox is drawn read-only.
@@ -53,13 +45,16 @@ interface SummaryActionsLayoutProps {
     viewerName: string;
     perPersonInsights?: boolean;
     usage?: UsageRow[] | null;
-    usageLoading?: boolean;
     usageError?: string | null;
     usageUnchecked?: string[];
     currentUserId?: string | null;
     onNavigate?: ((href: string) => void) | null;
-    /** "Make tasks (n)" in the Action items header (and first in each item's menu). */
+    /** "Add to tasks" in the Action items header (and first in each item's send menu). */
     onMakeTasks?: () => void;
+    /** Items that already became a task, each shown as "In tasks" (see ActionItemsList). */
+    taskLinks?: ReadonlyMap<string, string>;
+    taskHref?: (taskId: string) => string;
+    onOpenTask?: (taskId: string) => void;
 }
 
 // Below this pane width the summary and the actions stack: the actions track
@@ -68,8 +63,7 @@ const STACK_BELOW_PX = 720;
 
 export default function SummaryActionsLayout({
     meeting,
-    tab = TABS.SUMMARY,
-    onShowInsights,
+    tab = TABS.NOTES,
     onSeek,
     onEditSpeakers,
     onToggleActionItem,
@@ -85,7 +79,6 @@ export default function SummaryActionsLayout({
     viewerName,
     perPersonInsights = true,
     usage = null,
-    usageLoading = false,
     usageError = null,
     // The kinds the server could NOT answer for. Threaded through rather than
     // re-derived: "I could not check knowledge bases" and "no knowledge base
@@ -95,6 +88,9 @@ export default function SummaryActionsLayout({
     currentUserId = null,
     onNavigate = null,
     onMakeTasks,
+    taskLinks,
+    taskHref,
+    onOpenTask,
 }: SummaryActionsLayoutProps) {
     const { t } = useTranslation();
     const isMobile = useMediaQuery('(max-width: 767px)');
@@ -135,40 +131,23 @@ export default function SummaryActionsLayout({
                 onEditSpeakers={onEditSpeakers}
             />
         );
+        const statistics = (
+            <MeetingStatistics t={t}>
+                <InsightsPanel meeting={meeting} onSeek={onSeek} viewerName={viewerName} perPersonEnabled={perPersonInsights} mode="full" />
+            </MeetingStatistics>
+        );
         // The panel is a RAIL beside the transcript, and under it on a phone —
         // the transcript is what the tab is for, so it keeps the width.
         return stacked ? (
-            <div ref={paneRef} data-layout="stacked" className="flex flex-col gap-4">{transcript}{extracted}</div>
+            <div ref={paneRef} data-layout="stacked" className="flex flex-col gap-4">{transcript}{extracted}{statistics}</div>
         ) : (
-            <div ref={paneRef} data-layout="split" className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
-                {transcript}
-                {extracted}
+            <div ref={paneRef} className="flex flex-col gap-4">
+                <div data-layout="split" className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
+                    {transcript}
+                    {extracted}
+                </div>
+                {statistics}
             </div>
-        );
-    }
-
-    if (tab === TABS.INSIGHTS) {
-        return (
-            <InsightsPanel
-                meeting={meeting}
-                onSeek={onSeek}
-                viewerName={viewerName}
-                perPersonEnabled={perPersonInsights}
-                mode="full"
-            />
-        );
-    }
-
-    if (tab === TABS.USED_BY) {
-        return (
-            <UsedByTab
-                rows={usage}
-                loading={usageLoading}
-                error={usageError}
-                currentUserId={currentUserId}
-                onNavigate={onNavigate}
-                emptyText={t('meetings.used_by_empty', 'Nothing uses this meeting yet.')}
-            />
         );
     }
 
@@ -196,6 +175,9 @@ export default function SummaryActionsLayout({
                 onSeek={onSeek}
                 onSetDestination={onSetActionDestination}
                 onMakeTasks={onMakeTasks}
+                taskLinks={taskLinks}
+                taskHref={taskHref}
+                onOpenTask={onOpenTask}
             />
             <DecisionsQuestionsPanel decisions={meeting.decisions || []} questions={meeting.questions || []} onSeek={onSeek} />
         </div>
@@ -203,16 +185,6 @@ export default function SummaryActionsLayout({
 
     return (
         <div ref={paneRef} data-layout={stacked ? 'stacked' : 'split'} className="flex flex-col gap-4">
-            {/* The three headline numbers stay above the summary; "Show
-                details" opens the Insights tab in the head. */}
-            <InsightsPanel
-                meeting={meeting}
-                onSeek={onSeek}
-                viewerName={viewerName}
-                perPersonEnabled={perPersonInsights}
-                mode="headline"
-                onShowDetails={onShowInsights}
-            />
             {stacked ? (
                 <>
                     {summary}
@@ -225,5 +197,20 @@ export default function SummaryActionsLayout({
                 </div>
             )}
         </div>
+    );
+}
+
+/**
+ * "Meeting statistics" (speaking time, balance, interactivity): useful to
+ * some, so kept, but folded away at the bottom of the transcript.
+ */
+function MeetingStatistics({ t, children }: { t: ReturnType<typeof useTranslation>['t']; children: React.ReactNode }) {
+    return (
+        <details className="group rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]" data-testid="meeting-statistics">
+            <summary className="cursor-pointer select-none px-4 py-3 font-medium text-[var(--ui-text)] focus-visible:outline-[length:var(--ui-focus-width)] focus-visible:outline-solid focus-visible:outline-[color:var(--ui-focus)]">
+                {t('meetings_page.statistics', 'Meeting statistics')}
+            </summary>
+            <div className="border-t border-[var(--ui-border)] p-4">{children}</div>
+        </details>
     );
 }

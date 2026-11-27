@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { BookOpen, CheckSquare, Loader2, MoreHorizontal, Table, Trash2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
+import { BookOpen, CheckSquare, Loader2, MoreHorizontal, Send, Table, Trash2, UserPlus, Workflow, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { kindColorVar, kindTint } from '@/components/shared/kindColors';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -81,11 +81,29 @@ const DestinationChip = React.forwardRef<HTMLButtonElement, DestinationChipProps
 ) {
     const set = !!destination;
     const interactive = !!onClick;
-    const kind = set ? (COLOR_KIND[destination.kind] || null) : null;
-    const Icon = set ? (DEST_ICON[destination.kind] || null) : null;
-    const skin = set
-        ? { background: kindTint(kind, 14), border: '1px solid transparent', color: kindColorVar(kind) }
-        : { background: 'transparent', border: '1px dashed var(--border-default)', color: 'var(--text-tertiary)' };
+    // No destination yet: a quiet "send" button, never a dashed "Pick a destination" chip on every
+    // action (the redesign: "Add to tasks" is the one bridge; the builder destinations wait here).
+    if (!set) {
+        return (
+            <button
+                ref={ref}
+                type="button"
+                onClick={onClick || undefined}
+                disabled={disabled || !interactive}
+                aria-haspopup={interactive ? 'menu' : undefined}
+                aria-expanded={interactive ? open : undefined}
+                aria-label={t('meetings_page.send_action', 'Send this action to an automation, a table or a knowledge base')}
+                title={t('meetings_page.send_action', 'Send this action to an automation, a table or a knowledge base')}
+                data-testid="action-destination-chip"
+                className="ml-auto grid place-items-center w-6 h-6 rounded-md text-[var(--ui-text-subtle)] opacity-60 hover:opacity-100 hover:bg-[var(--ui-bg-subtle)] focus-visible:opacity-100 group-hover:opacity-100"
+            >
+                <Send className="w-3 h-3" aria-hidden="true" />
+            </button>
+        );
+    }
+    const kind = COLOR_KIND[destination.kind] || null;
+    const Icon = DEST_ICON[destination.kind] || null;
+    const skin = { background: kindTint(kind, 14), border: '1px solid transparent', color: kindColorVar(kind) };
     return (
         <button
             ref={ref}
@@ -99,9 +117,7 @@ const DestinationChip = React.forwardRef<HTMLButtonElement, DestinationChipProps
             style={{ padding: '1px 7px', borderRadius: 999, cursor: interactive ? 'pointer' : 'default', ...skin }}
         >
             {Icon && <Icon className="w-2.5 h-2.5 flex-shrink-0" aria-hidden="true" />}
-            <span className="truncate">
-                {set ? destinationLabel(t, destination) : t('meetings.pick_destination', 'Pick a destination')}
-            </span>
+            <span className="truncate">{destinationLabel(t, destination)}</span>
         </button>
     );
 });

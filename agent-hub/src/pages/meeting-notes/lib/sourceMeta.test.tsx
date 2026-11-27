@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 
 import { getSourceMeta } from './sourceMeta';
-import MeetingHeader from '../detail/MeetingHeader';
+import MeetingMetaLine from '../detail/MeetingMetaLine';
 import LibraryEmptyState from '../library/LibraryEmptyState';
 import MeetingCard from '../library/MeetingCard';
 import MeetingRow from '../library/MeetingRow';
@@ -52,11 +52,11 @@ const meeting = (source: string) => ({
 });
 
 describe('source badges', () => {
-    it('MeetingRow shows a Meet chip for gmeet and none for uploads', () => {
+    it('MeetingRow names Meet for gmeet and no source for uploads', () => {
         const { rerender } = render(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('gmeet')} onClick={() => {}} />);
-        expect(screen.getByText('Meet')).toBeTruthy();
+        expect(screen.getByTestId('meeting-row').textContent).toMatch(/· Meet/);
         rerender(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('upload')} onClick={() => {}} />);
-        expect(screen.queryByText('Meet')).toBeNull();
+        expect(screen.getByTestId('meeting-row').textContent).not.toMatch(/Meet/);
     });
 
     it('MeetingCard shows a Talk chip with the auto-import tooltip for talk-auto', () => {
@@ -65,8 +65,8 @@ describe('source badges', () => {
         expect(chip.closest('[title="Imported automatically"]')).toBeTruthy();
     });
 
-    it('MeetingHeader shows the source chip in its meta line', () => {
-        render(<MeetingHeader meeting={meeting('nextcloud')} />);
+    it('the meeting page shows the source in its meta line', () => {
+        render(<MeetingMetaLine meeting={meeting('nextcloud')} />);
         expect(screen.getByText('Nextcloud')).toBeTruthy();
     });
 });

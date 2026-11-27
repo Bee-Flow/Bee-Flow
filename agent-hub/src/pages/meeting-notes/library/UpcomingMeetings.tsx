@@ -111,7 +111,7 @@ function UpcomingMeetingRow({ provider, icon: Icon, meeting, status, noteId, onO
                         on={record}
                         disabled={toggleDisabled}
                         onClick={onToggle}
-                        label={t('meetings.upcoming_toggle_label', 'Record {title}', { title })}
+                        label={t('meetings_page.make_notes_of', 'Make notes of {title}', { title })}
                         title={recordReasonHint(meeting.recordReason, record, t, {
                             recordDecided: meeting.recordDecided,
                             overridden,
@@ -368,7 +368,7 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
         <div className="flex flex-col h-full overflow-hidden">
             <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="text-[11px] text-[var(--text-tertiary)]">
-                    {t('meetings.upcoming_intro', 'Your upcoming meetings — toggle which ones to auto-record.')}
+                    {t('meetings_page.upcoming_intro', 'Switch on “Make notes” for each meeting Bee should make notes of.')}
                 </span>
                 <button
                     type="button" onClick={load} disabled={loading}

@@ -1,25 +1,25 @@
-import { AudioLines, Loader2, Share2, TriangleAlert } from 'lucide-react';
-import { kindColorVar, kindTint } from '@/components/shared/kindColors';
+import { AudioLines, TriangleAlert } from 'lucide-react';
+import { ListRow } from '@/ui/ListRow';
+import { Tag } from '@/ui/Tag';
 import useTranslation from '@/hooks/useTranslation';
-import { formatDuration, formatRelativeDate } from '../lib/format';
+import { formatDuration } from '../lib/format';
 import { failureShort } from '../lib/failureText';
+import { meetingDate } from '../lib/meetingDates';
 import { getSourceMeta } from '../lib/sourceMeta';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 /**
- * One row of the library rail (Meeting Notes artboard 1a, lines 33-37):
+ * One meeting in the Meetings list (redesign 5.6):
  *
- *   [32px tile]  Update Bee Flow KNLTB
- *                27 jul · 1:01 · 14 acties open
+ *   Overleg kantoorverhuizing                                Notes ready
+ *   27 Nov · 39:00 · Teams · 3 actions open
  *
- * The tile is `audio-lines` on `kindTint('meeting', 16)` in `--kind-meet`
- * for the SELECTED row and a neutral `--bg-tertiary` tile otherwise; a failed
- * note swaps the glyph for `triangle-alert` in `--error`, a note still
- * transcribing shows a spinner. The meta line is date · duration · one
- * status phrase, read from the list aggregates the server computes
- * (`actionsOpen` / `actionsTotal` / `failureReason` — transcriptionStore
- * LIST_AGGREGATES), never from an action_items array a list row does not
- * carry.
+ * The meta line is date · duration · source · one status phrase, read from
+ * the list aggregates the server computes (`actionsOpen` / `actionsTotal` /
+ * `failureReason`, transcriptionStore LIST_AGGREGATES), never from an
+ * action_items array a list row does not carry. On the right the background
+ * status: "Transcribing" while Bee works on it, "Notes ready" for a day after
+ * it finished, "Failed" when it did not.
  */
 
 /** One note as the library list carries it (GET /api/transcriptions, list aggregates). */
@@ -51,9 +51,21 @@ interface MeetingRowProps {
     onClick: () => void;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The background status a row shows: null for a finished meeting older than a day. */
+export function meetingStatus(meeting: LibraryMeeting, now: number = Date.now()): 'transcribing' | 'ready' | 'failed' | null {
+    const status = meeting.status || 'completed';
+    if (status === 'processing') return 'transcribing';
+    if (status === 'failed') return 'failed';
+    // From when the meeting came in, not its last edit: ticking an action item is not "notes ready" again.
+    const added = Date.parse(meeting.createdAt || '');
+    return Number.isFinite(added) && now - added < DAY_MS ? 'ready' : null;
+}
+
 export function actionsPhrase(meeting: LibraryMeeting, t: TranslateFn): string {
     const status = meeting.status || 'completed';
-    if (status === 'processing') return t('meetings.row_transcribing', 'transcribing…');
+    if (status === 'processing') return '';
     // The engine's own sentence stays out of the list: a plain phrase in the reader's language.
     if (status === 'failed') return failureShort(t, meeting.failureReason);
     const total = Number(meeting.actionsTotal) || 0;
@@ -65,69 +77,35 @@ export function actionsPhrase(meeting: LibraryMeeting, t: TranslateFn): string {
 
 export default function MeetingRow({ meeting, active, onClick }: MeetingRowProps) {
     const { t, resolvedLocale } = useTranslation();
-    const status = meeting.status || 'completed';
-    const sourceMeta = getSourceMeta(meeting.source);
-    const failed = status === 'failed';
-    const processing = status === 'processing';
-    const groupCount = Array.isArray(meeting.sharedGroups) ? meeting.sharedGroups.length : 0;
-    const publishTitle = meeting.isPublished
-        ? (groupCount > 0
-            ? t('meetings.row_shared_groups', 'Shared with {count} groups', { count: groupCount })
-            : t('meetings.row_shared_org', 'Shared with your organisation'))
+    const status = meetingStatus(meeting);
+    const source = getSourceMeta(meeting.source);
+    const groups = Array.isArray(meeting.sharedGroups) ? meeting.sharedGroups.length : 0;
+    const shared = meeting.isPublished
+        ? (groups > 0 ? t('meetings.row_shared_groups', 'Shared with {count} groups', { count: groups }) : t('meetings.row_shared_org', 'Shared with your organisation'))
         : '';
-
-    const phrase = actionsPhrase(meeting, t);
-    const meta = [formatRelativeDate(meeting.createdAt, resolvedLocale), formatDuration(meeting.durationSeconds), phrase].filter(Boolean);
-
-    const tile = failed
-        ? { background: 'var(--bg-tertiary)', color: 'var(--error)' }
-        : active
-            ? { background: kindTint('meeting', 16), color: kindColorVar('meeting') }
-            : { background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' };
+    const meta = [
+        meetingDate(meeting.createdAt, resolvedLocale),
+        formatDuration(meeting.durationSeconds),
+        source?.label,
+        shared,
+        actionsPhrase(meeting, t),
+    ].filter(Boolean).join(' · ');
+    const label = status === 'transcribing'
+        ? t('meetings_page.status_transcribing', 'Transcribing')
+        : status === 'ready'
+            ? t('meetings_page.status_ready', 'Notes ready')
+            : status === 'failed' ? t('meetings_page.status_failed', 'Failed') : null;
 
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-current={active ? 'true' : undefined}
-            data-testid="meeting-row"
-            className="w-full flex items-center gap-2.5 p-2 rounded-lg text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] hover:bg-[var(--bg-secondary)]"
-            style={{
-                background: active ? 'var(--bg-card)' : 'transparent',
-                boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                color: 'var(--text-primary)',
-            }}
-        >
-            <div className="w-8 h-8 rounded-lg grid place-items-center flex-shrink-0" style={tile} aria-hidden="true">
-                {failed
-                    ? <TriangleAlert className="w-[15px] h-[15px]" />
-                    : processing
-                        ? <Loader2 className="w-[15px] h-[15px] animate-spin" />
-                        : <AudioLines className="w-[15px] h-[15px]" />}
-            </div>
-            <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[13px] font-medium truncate">{meeting.title || t('meetings.untitled', 'Untitled meeting')}</span>
-                    {sourceMeta && (
-                        <span
-                            className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-px rounded-full flex-shrink-0"
-                            title={sourceMeta.title}
-                            style={{ color: sourceMeta.color, background: `color-mix(in srgb, ${sourceMeta.color} 12%, transparent)` }}
-                        >
-                            <sourceMeta.Icon className="w-2.5 h-2.5" aria-hidden="true" />
-                            {sourceMeta.label}
-                        </span>
-                    )}
-                    {meeting.isPublished && (
-                        <span className="inline-flex flex-shrink-0 text-[var(--text-tertiary)]" title={publishTitle} aria-label={publishTitle} role="img">
-                            <Share2 className="w-3 h-3" aria-hidden="true" />
-                        </span>
-                    )}
-                </div>
-                <div className="text-[11px] truncate" style={{ color: failed ? 'var(--error)' : 'var(--text-tertiary)' }} data-testid="meeting-row-meta">
-                    {meta.join(' · ')}
-                </div>
-            </div>
-        </button>
+        <div data-testid="meeting-row" data-status={status || undefined}>
+            <ListRow
+                icon={status === 'failed' ? TriangleAlert : AudioLines}
+                title={meeting.title || t('meetings.untitled', 'Untitled meeting')}
+                meta={meta}
+                trailing={label ? <Tag label={label} /> : undefined}
+                selected={active}
+                onOpen={onClick}
+            />
+        </div>
     );
 }
