@@ -6,6 +6,7 @@ import { ACCESS_KIND_SECTIONS, notSetUpOnServer } from './access/accessTypes';
 import type { AccessCapability, AccessData } from './access/accessTypes';
 import { AccessStatus, CapabilityGroup, CapabilityRow, CategorisedRows } from './access/AccessParts';
 import GrantScopeList from './access/GrantScopeList';
+import { AllMembersHint, InheritedNote, LockedNote } from './access/GrantNotes';
 import { EVERYONE, useGroupAccess } from './access/useGroupAccess';
 import SectionHeader from '@/components/shared/SectionHeader';
 import Spinner from '@/components/shared/Spinner';
@@ -56,7 +57,7 @@ function availabilityUnknown(data: AccessData): boolean {
 // line and the save status stay.
 export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = null, hideLocked = false, heading, subtitle, hideHeading = false, platformAdmin = false }: GroupAccessMatrixProps) {
     const { t } = useTranslation();
-    const { loading, data, message, everyone, groupGrants, ceiling, groups, betaReadOnly, toggle: toggleIn } = useGroupAccess(orgIdProp);
+    const { loading, data, message, everyone, groupGrants, ceiling, groups, betaReadOnly, toggle: toggleIn, onlyFor } = useGroupAccess(orgIdProp);
     const [scope, setScope] = useState(EVERYONE);
     const [groupQuery, setGroupQuery] = useState('');
     const isEveryoneScope = scope === EVERYONE;
@@ -91,6 +92,14 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
     // Unknown availability: an organisation admin's integration toggles fail closed.
     const closedByPolicy = (cap: AccessCapability) => unknown && !platformAdmin && cap.kind === 'integration';
 
+    const cloud = data.mode === 'cloud';
+    /** The line under a row: why it is locked, or that the group has it through All members. */
+    const noteFor = (cap: AccessCapability, locked: boolean, inherited: boolean) => {
+        if (locked) return <LockedNote cloud={cloud} />;
+        if (!inherited) return undefined;
+        return <InheritedNote cap={cap} groupName={activeGroup?.name || ''} planGoverned={!!betaReadOnly(cap)} onOnlyThisGroup={() => onlyFor(scope, cap)} />;
+    };
+
     // One capability in the current scope: on, inherited from All members, or outside the ceiling.
     const renderCapability = (cap: AccessCapability) => {
         const locked = !ceiling.has(cap.id);
@@ -108,7 +117,7 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
                 locked={locked}
                 notSetUp={cap.kind === 'integration' && notSetUpOnServer(data, cap.id)}
                 onActivate={locked || readOnly ? undefined : () => toggle(cap)}
-                note={inherited ? <p className="m-0 text-xs text-[var(--info-ink)]">{t('admin_org.access_matrix_granted_all', 'Granted to all members')}</p> : undefined}
+                note={noteFor(cap, locked, inherited)}
                 trailing={locked
                     ? <Lock className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden="true" />
                     : <Toggle size="sm" checked={checked} disabled={readOnly} ariaLabel={cap.name} onChange={() => toggle(cap)} />}
@@ -124,12 +133,7 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
     // The save status sits next to the heading, or next to the intro line
     // when the heading is hidden.
     const status = <AccessStatus message={message} />;
-    const intro = subtitle || (
-        <>
-            {t('admin_org.access_matrix_pick', 'Pick')} <strong>{t('admin_org.access_matrix_all_members', 'All members')}</strong> {t('admin_org.access_matrix_or_a', 'or a')} <strong>{t('admin_org.access_matrix_group', 'group')}</strong>{t('admin_org.access_matrix_intro_a', ", then grant the features and integrations it should have. A user gets a capability if it's granted to All members")}{' '}
-            <em>{t('admin_org.access_matrix_or', 'or')}</em> {t('admin_org.access_matrix_intro_b', 'any group they belong to. Locked items (')}<Lock className="-mt-0.5 inline h-3 w-3" aria-hidden="true" />{t('admin_org.access_matrix_intro_c', ") are outside your organisation's access.")}
-        </>
-    );
+    const intro = subtitle || t('admin_access.intro', "Switch a feature or integration on for All members to give it to everyone, or on a group to give it only to that group's members. A member gets what All members has plus what each of their groups has. Locked items are not available to your organisation; the line under each says why.");
 
     return (
         <section className="flex flex-col gap-5">
@@ -160,6 +164,7 @@ export default function GroupAccessMatrix({ orgId: orgIdProp = null, kinds = nul
                         {!isEveryoneScope ? <span className="text-xs text-[var(--text-tertiary)]">{t('admin_org.access_matrix_stack', 'grants stack on top of All members')}</span> : null}
                         {data.betaGoverned ? <span className="ml-auto text-xs text-[var(--text-tertiary)]">{t('admin_org.access_matrix_beta_follow', 'Beta features follow your subscription')}</span> : null}
                     </div>
+                    {isEveryoneScope && <AllMembersHint />}
                     {sections.length === 0 ? (
                         <p className={ALERT_INFO}>
                             {kinds && kinds.length === 1 && kinds[0] === 'integration'

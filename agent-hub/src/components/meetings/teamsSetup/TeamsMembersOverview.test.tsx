@@ -52,8 +52,14 @@ describe('TeamsMembersOverview', () => {
         expect(await screen.findByText('Member One')).toBeTruthy();
         expect(screen.getByText('An admin consent link can be made')).toBeTruthy();
         expect(screen.getByText('Admin consent was recorded')).toBeTruthy();
-        expect(screen.getByTestId('teams-members-totals').textContent)
-            .toBe('2 of 3 connected, 1 missing permissions, 1 expired, 1 skipped, 3 failed imports');
+        // One line per problem that has a fix, not a row of raw counts.
+        const lines = [...screen.getByTestId('teams-members-totals').querySelectorAll('li')].map((li) => li.textContent);
+        expect(lines).toEqual([
+            '1 must connect Microsoft 365 again themselves, under Settings › Connections. Until then Bee Flow cannot read their meetings.',
+            '1 connected Microsoft 365 without the Teams permissions. They connect again under Settings › Connections and accept them.',
+            'In this period: 1 skipped and 3 failed imports. The table shows why.',
+        ]);
+        expect(screen.getByText('The checks above are for the whole organisation. The table below shows each member.')).toBeTruthy();
 
         const one = rowOf('u1');
         expect(within(one).getByText('Connected')).toBeTruthy();
@@ -193,6 +199,29 @@ describe('TeamsMembersOverview', () => {
         fetchMock.mockResolvedValue(answer(overview({ members: [], totals: { members: 0, connected: 0, missingPermissions: 0, needsReauth: 0, skipped: 0, failedImports: 0 } })));
         renderWithClient(<TeamsMembersOverview />);
         expect(await screen.findByText('No members yet.')).toBeTruthy();
+    });
+
+    it('a covered member\'s own connection reads "not needed", and optional permissions are named as what the member goes without', async () => {
+        fetchMock.mockResolvedValue(answer(overview({
+            totals: { members: 2, connected: 1, missingPermissions: 0, needsReauth: 0, skipped: 0, failedImports: 0 },
+            members: [
+                member({ userId: 'covered', microsoft: 'needs_reauth', teamsReady: false, appImportCovered: true, missingPermissions: ['OnlineMeetingRecording.Read.All'] }),
+                member({
+                    userId: 'optional', missingPermissions: ['OnlineMeetingTranscript.Read.All', 'OnlineMeetings.ReadWrite'],
+                    missingPurposes: [{ purpose: 'transcripts', required: false }, { purpose: 'auto_record', required: false }],
+                }),
+            ],
+        })));
+        renderWithClient(<TeamsMembersOverview />);
+        await vi.waitFor(() => expect(rowOf('covered')).toBeTruthy());
+        const covered = rowOf('covered');
+        expect(within(covered).getByText('Not needed (organisation-wide import)')).toBeTruthy();
+        expect(within(covered).queryByText('Expired')).toBeNull();
+        expect(within(covered).getByText('Not needed')).toBeTruthy();
+        const optional = rowOf('optional');
+        expect(within(optional).getByText('Without: Meeting transcripts, Switch on Teams recording')).toBeTruthy();
+        expect(within(optional).queryByText(/OnlineMeetingTranscript/)).toBeNull();
+        expect(screen.queryByTestId('teams-members-totals')).toBeNull();
     });
 
     it('a failed load says so', async () => {

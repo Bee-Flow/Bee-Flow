@@ -9,7 +9,14 @@
     "teams_setup.code.recording_not_ready": "Microsoft verwerkt de nieuwste opname nog. Probeer het over een tijdje opnieuw.",
     "teams_setup.code.no_recording_to_probe": "Die vergadering heeft geen opname om mee te testen.",
     "teams_setup.code.covered_by_org_import": "Import voor de hele organisatie dekt dit account, dus een opgeslagen koppeling is niet nodig.",
-    "teams_setup.members.ready_auto_import_off": "Bereikbaar, maar automatisch importeren staat uit"
+    "teams_setup.members.ready_auto_import_off": "Bereikbaar, maar automatisch importeren staat uit",
+    "teams_setup.members.connection_not_needed": "Niet nodig (import voor de hele organisatie)",
+    "teams_setup.members.not_needed": "Niet nodig",
+    "teams_setup.members.without_purposes": "Zonder: {purposes}",
+    "teams_setup.members.problem_expired": "{count} moeten Microsoft 365 zelf opnieuw koppelen, onder Instellingen › Koppelingen. Tot die tijd kan Bee Flow hun vergaderingen niet lezen.",
+    "teams_setup.members.problem_permissions": "{count} hebben Microsoft 365 gekoppeld zonder de Teams-machtigingen. Ze koppelen opnieuw onder Instellingen › Koppelingen en accepteren ze.",
+    "teams_setup.members.problem_imports": "In deze periode: {skipped} overgeslagen en {failed} mislukte imports. De tabel laat zien waarom.",
+    "teams_setup.members.org_vs_members_hint": "De controles hierboven gelden voor de hele organisatie. De tabel hieronder toont elk lid."
   },
   "sameAsEnglish": []
 }

@@ -4027,7 +4027,9 @@ export interface ApiOperations {
         ssoClientSecret?: string;
         ssoTenantId?: string;
     }>;
-    'POST /api/org-azure-config/{orgId}/sync-groups': Op<{ orgId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/org-azure-config/{orgId}/sync-groups': Op<{ orgId: string | number }, UndeclaredQuery, {
+        confirmRemovals?: boolean;
+    }>;
     'PUT /api/org-azure-config/{orgId}/sync-groups/settings': Op<{ orgId: string | number }, UndeclaredQuery, {
         autoActivateUsers?: boolean;
         destructiveSync?: boolean;

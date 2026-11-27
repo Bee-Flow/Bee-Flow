@@ -17,9 +17,18 @@ export interface GroupSyncStatus {
     errors?: unknown[];
     /** GET …/sync-groups/status answers the number of errors of the last run, not their text. */
     errorCount?: number;
+    /** What the brake on mass removal held back in the last run, or null. */
+    heldBack?: HeldBack | null;
+}
+
+/** A run that would remove this many of the synced group memberships at once removed nothing. */
+export interface HeldBack {
+    removals: number;
+    memberships: number;
 }
 
 export interface SyncResult {
     synced?: { groups?: number; users?: number };
     details?: string[];
+    heldBack?: HeldBack;
 }

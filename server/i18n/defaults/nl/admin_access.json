@@ -1,0 +1,24 @@
+{
+  "translations": {
+    "admin_access.all_members_hint": "Alles wat hier aan staat, staat aan voor elk lid. Wil je iets aan maar een deel van de mensen geven, open dan hun groep en kies Alleen deze groep.",
+    "admin_access.allowed_nobody": "Toegestaan. Nog niemand heeft het: geef het aan Alle leden of een groep onder Wie krijgt het.",
+    "admin_access.everyone_has_it": "Iedereen heeft dit al.",
+    "admin_access.give_out": "Uitdelen",
+    "admin_access.intro": "Zet een functie of integratie aan bij Alle leden om hem aan iedereen te geven, of bij een groep om hem alleen aan de leden van die groep te geven. Een lid krijgt wat Alle leden heeft plus wat elk van zijn groepen heeft. Vergrendelde onderdelen zijn niet beschikbaar voor je organisatie; de regel eronder zegt waarom.",
+    "admin_access.locked_plan": "Niet in je abonnement",
+    "admin_access.locked_server": "Niet beschikbaar voor deze organisatie: niet in de licentie, of uitgezet door de serverbeheerder",
+    "admin_access.only_confirm_body": "Leden die niet in {group} zitten, verliezen {name}. Je kunt het altijd weer aanzetten voor Alle leden.",
+    "admin_access.only_confirm_title": "{name} alleen aan {group} geven?",
+    "admin_access.only_this_group": "Alleen deze groep",
+    "admin_access.plan_includes": "Voor iedereen inbegrepen in je abonnement",
+    "admin_access.reach_everyone": "Aan voor iedereen",
+    "admin_access.reach_groups": "Aan voor {count} groepen",
+    "admin_access.reach_nobody": "Toegestaan, nog aan niemand gegeven",
+    "admin_access.reach_one_group": "Aan voor 1 groep",
+    "admin_access.restrict": "Beperken…",
+    "admin_access.single_org_unrestricted": "Deze organisatie mag alles gebruiken wat de licentie bevat.",
+    "admin_access.tab_available": "Wat de organisatie mag gebruiken",
+    "admin_access.tab_grants": "Wie krijgt het"
+  },
+  "sameAsEnglish": []
+}

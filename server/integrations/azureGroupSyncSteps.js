@@ -13,6 +13,7 @@ const crypto = require('crypto');
 
 const { isMemberOfOrg } = require('../auth/orgMembership');
 const { GUID } = require('../auth/microsoftIdentity');
+const { envInt } = require('../utils/envNumber.mts');
 
 /**
  * @typedef {{ principalType?: string, principalId: string }} Assignment  one app-role assignment; the id is checked before use
@@ -46,8 +47,10 @@ const { GUID } = require('../auth/microsoftIdentity');
  *   graph: Graph,
  * }} SyncDeps
  * @typedef {{ orgId: string, tenantId: string, settings: { destructiveSync?: boolean, autoActivateUsers?: boolean },
- *   details: string[], errors: string[], syncedGroups: number, syncedUsers: number, allGroups: Group[], managed: Group[] }} SyncRun
- *   one sync: its target, what it reports and the local groups it read
+ *   details: string[], errors: string[], syncedGroups: number, syncedUsers: number, allGroups: Group[], managed: Group[],
+ *   confirmRemovals?: boolean, assignmentCount?: number, heldBack?: { removals: number, memberships: number } | null }} SyncRun
+ *   one sync: its target, what it reports and the local groups it read; `confirmRemovals` lets an administrator
+ *   apply removals the brake held back, `heldBack` is what the brake held back in this run
  */
 
 /**
@@ -223,13 +226,48 @@ async function syncEntry(deps, run, entry) {
  */
 async function removeDeparted({ userStore, membershipStore }, run, cleanup, assignedIds) {
     for (const group of run.managed) if (!assignedIds.has(/** @type {string} */ (group.azureGroupId))) cleanup.push({ group, memberIds: new Set() });
-    const users = await userStore.getAllUsers();
+    const users = (await userStore.getAllUsers()).filter(user => user.azureTenantId === run.tenantId && isMemberOfOrg(user, run.allGroups, run.orgId));
+    const held = removalBrake(run, { users, cleanup, assignedNothing: run.assignmentCount === 0 });
+    if (held) { run.heldBack = held; return; }
     for (const { group, memberIds } of cleanup) {
         for (const user of users) {
-            if (user.azureTenantId !== run.tenantId || !isMemberOfOrg(user, run.allGroups, run.orgId)) continue;
             if (!memberIds.has(user.azureUserId)) await membershipStore.remove(user.id, group, user.azureUserId);
         }
     }
+}
+
+/** @param {User} user  the group ids the user is in, whatever way they are stored */
+function groupIdsOf(user) {
+    const raw = user.groups;
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw !== 'string' || !raw) return [];
+    try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed.map(String) : []; } catch { return []; }
+}
+
+/**
+ * The brake on mass removal. An answer from Microsoft that assigns nothing at
+ * all, or that would take away more than AZURE_SYNC_REMOVAL_BRAKE_PERCENT of
+ * the synced memberships (and at least AZURE_SYNC_REMOVAL_BRAKE_MIN of them),
+ * removes nothing until an administrator confirms the run. Answers what was
+ * held back, or null when the removals may go ahead.
+ * @param {SyncRun} run
+ * @param {{ users: User[], cleanup: Cleanup[], assignedNothing: boolean }} plan
+ * @returns {{ removals: number, memberships: number } | null}
+ */
+function removalBrake(run, { users, cleanup, assignedNothing }) {
+    if (run.confirmRemovals) return null;
+    const managedIds = new Set(run.managed.map(g => g.id));
+    let memberships = 0;
+    for (const user of users) memberships += groupIdsOf(user).filter(id => managedIds.has(id)).length;
+    let removals = 0;
+    for (const { group, memberIds } of cleanup) {
+        for (const user of users) if (!memberIds.has(user.azureUserId) && groupIdsOf(user).includes(group.id)) removals++;
+    }
+    if (!removals) return null;
+    const percent = envInt('AZURE_SYNC_REMOVAL_BRAKE_PERCENT', 25, { min: 0, max: 100 });
+    const minimum = envInt('AZURE_SYNC_REMOVAL_BRAKE_MIN', 5, { min: 1 });
+    const tooMany = percent > 0 && removals >= minimum && removals * 100 > memberships * percent;
+    return assignedNothing || tooMany ? { removals, memberships } : null;
 }
 
 /**
@@ -247,6 +285,7 @@ async function syncDirectory(deps, run) {
     const token = await graph.getClientCredentialsToken(ms.clientId, ms.clientSecret, tenantId);
     const assignments = /** @type {Assignment[]} */ ((await graph.getAppRoleAssignments(token, ms.clientId)).map(assignment => ({ ...assignment,
         principalId: typeof assignment.principalId === 'string' ? assignment.principalId.toLowerCase() : assignment.principalId })));
+    run.assignmentCount = assignments.length;
     const directory = await readDirectory(graph, token, assignments, errors);
     run.allGroups = await userStore.getAllGroups();
     run.managed = run.allGroups.filter(g => g.source === 'azure' && g.organizationId === orgId && g.azureTenantId === tenantId);

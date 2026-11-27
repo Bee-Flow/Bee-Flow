@@ -229,4 +229,5 @@ module.exports = {
     'adoption.usage_recordings': 'recordings',
     'adoption.usage_runs': 'runs',
     'adoption.usage_submissions': 'submissions',
+    'adoption.kind_project': 'Projects',
 };

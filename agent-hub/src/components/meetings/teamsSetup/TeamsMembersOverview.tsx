@@ -4,8 +4,8 @@ import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { useTeamsOrgOverview } from '@/api/queries/teamsSetup';
 import { CHIP_SUCCESS } from '@/components/shared/adminUi';
 import DiagnosticsChecklist from './DiagnosticsChecklist';
-import { failureText, skipText } from './checkText';
-import type { TeamsMemberRow } from './types';
+import { failureText, purposeText, skipText } from './checkText';
+import type { TeamsMemberRow, TeamsOrgOverview } from './types';
 
 const WINDOWS = [7, 14, 30] as const;
 
@@ -78,9 +78,57 @@ function AutoImportCell({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoIm
     return <span className="text-[var(--text-muted)]">{t('teams_setup.members.auto_import_member_decides')}</span>;
 }
 
+/**
+ * The member's own Microsoft 365 connection. Organisation-wide import reaches a covered member's
+ * meetings without it, so for them anything but a working connection is "not needed", not a warning.
+ */
+function ConnectionCell({ row }: { row: TeamsMemberRow }) {
+    const { t } = useTranslation();
+    if (row.appImportCovered && row.microsoft !== 'active') {
+        return <td className={`${TD} text-[var(--text-muted)]`}>{t('teams_setup.members.connection_not_needed')}</td>;
+    }
+    return <td className={`${TD} ${CONNECTION_INK[row.microsoft] ?? CONNECTION_INK.none}`}>{connectionText(t, row.microsoft)}</td>;
+}
+
+/**
+ * The permissions the member's own connection lacks, in words: required ones (notes cannot be
+ * made) in warning ink, optional ones muted as what the member goes without. The Graph names are
+ * in the tooltip. A covered member does not need them.
+ */
+function PermissionsCell({ row }: { row: TeamsMemberRow }) {
+    const { t } = useTranslation();
+    if (row.microsoft === 'none') return <td className={TD} />;
+    if (row.missingPermissions.length === 0) return <td className={TD}><span className="text-[var(--text-muted)]">{t('teams_setup.members.none')}</span></td>;
+    if (row.appImportCovered) return <td className={TD}><span className="text-[var(--text-muted)]">{t('teams_setup.members.not_needed')}</span></td>;
+    const purposes = row.missingPurposes;
+    if (!purposes) return <td className={TD}><span className="font-mono text-[11px] text-[var(--warning-ink)]">{row.missingPermissions.join(', ')}</span></td>;
+    const required = purposes.filter((p) => p.required).map((p) => purposeText(t, p.purpose));
+    const optional = purposes.filter((p) => !p.required).map((p) => purposeText(t, p.purpose));
+    return (
+        <td className={TD} title={row.missingPermissions.join(', ')}>
+            {required.length > 0 && <span className="block text-[var(--warning-ink)]">{required.join(', ')}</span>}
+            {optional.length > 0 && <span className="block text-[var(--text-muted)]">{t('teams_setup.members.without_purposes', { purposes: optional.join(', ') })}</span>}
+        </td>
+    );
+}
+
+/** What stands between members and their notes, one line per problem that has a fix. */
+function ProblemLines({ totals }: { totals: TeamsOrgOverview['totals'] }) {
+    const { t } = useTranslation();
+    const lines: string[] = [];
+    if (totals.needsReauth > 0) lines.push(t('teams_setup.members.problem_expired', { count: totals.needsReauth }));
+    if (totals.missingPermissions > 0) lines.push(t('teams_setup.members.problem_permissions', { count: totals.missingPermissions }));
+    if (totals.skipped > 0 || totals.failedImports > 0) lines.push(t('teams_setup.members.problem_imports', { skipped: totals.skipped, failed: totals.failedImports }));
+    if (lines.length === 0) return null;
+    return (
+        <ul className="flex flex-col gap-0.5 text-[12px] text-[var(--text-secondary)]" data-testid="teams-members-totals">
+            {lines.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+    );
+}
+
 function MemberRow({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoImport: boolean | null }) {
     const { t } = useTranslation();
-    const connected = row.microsoft !== 'none';
     return (
         <tr data-user-id={row.userId}>
             <td className={TD}>
@@ -92,12 +140,8 @@ function MemberRow({ row, orgAutoImport }: { row: TeamsMemberRow; orgAutoImport:
                 </span>
             </td>
             <td className={TD} data-cell="ready"><ReadyCell row={row} orgAutoImport={orgAutoImport} /></td>
-            <td className={`${TD} ${CONNECTION_INK[row.microsoft] ?? CONNECTION_INK.none}`}>{connectionText(t, row.microsoft)}</td>
-            <td className={TD}>
-                {connected && (row.missingPermissions.length > 0
-                    ? <span className="font-mono text-[11px] text-[var(--warning-ink)]">{row.missingPermissions.join(', ')}</span>
-                    : <span className="text-[var(--text-muted)]">{t('teams_setup.members.none')}</span>)}
-            </td>
+            <ConnectionCell row={row} />
+            <PermissionsCell row={row} />
             <td className={TD}>
                 {row.autoImportSkip
                     ? <span className="text-[var(--warning-ink)]">{skipText(t, row.autoImportSkip.reason, row.autoImportSkip.missingPermissions)}</span>
@@ -161,17 +205,13 @@ export default function TeamsMembersOverview() {
             {data && (
                 <>
                     {data.checks.length > 0 && <DiagnosticsChecklist checks={data.checks} />}
+                    {data.checks.length > 0 && <p className="text-[12px] text-[var(--text-muted)]">{t('teams_setup.members.org_vs_members_hint')}</p>}
                     {!data.truncated && data.members.length > 0 && (
                         <p className="text-[13px] font-medium text-[var(--text-primary)]" data-testid="teams-members-ready">
                             {t('teams_setup.members.ready_summary', { ready: data.members.filter((row) => isReady(row, data.settings?.autoImport ?? null)).length, members: data.members.length })}
                         </p>
                     )}
-                    <p className="text-[12px] text-[var(--text-secondary)]" data-testid="teams-members-totals">
-                        {t('teams_setup.members.totals', {
-                            connected: data.totals.connected, members: data.totals.members, missing: data.totals.missingPermissions,
-                            expired: data.totals.needsReauth, skipped: data.totals.skipped, failed: data.totals.failedImports,
-                        })}
-                    </p>
+                    <ProblemLines totals={data.totals} />
                     {data.truncated && (
                         <p className="text-[12px] text-[var(--warning-ink)]">{t('teams_setup.members.truncated', { count: data.members.length })}</p>
                     )}

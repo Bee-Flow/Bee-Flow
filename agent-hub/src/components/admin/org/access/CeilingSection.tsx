@@ -15,6 +15,10 @@ interface CeilingSectionProps {
     onCeilingChanged?: () => void;
     /** Shown in place of the organisation's part when no organisation is chosen (a platform admin on all organisations). */
     chooseOrg?: ReactNode;
+    /** The server has one organisation: its access menu equals the licence, so it starts folded to one line. */
+    singleOrg?: boolean;
+    /** Open "Who gets it", to give out a capability that reaches nobody yet. */
+    onGiveOut?: () => void;
 }
 
 /**
@@ -33,7 +37,7 @@ interface CeilingSectionProps {
  * whole server and comes last, under a "Whole server" divider. The grant layer
  * (Grants section) then distributes within the organisation's menu.
  */
-export default function CeilingSection({ mode, isSuperAdmin, orgId, orgName, onCeilingChanged, chooseOrg = null }: CeilingSectionProps) {
+export default function CeilingSection({ mode, isSuperAdmin, orgId, orgName, onCeilingChanged, chooseOrg = null, singleOrg = false, onGiveOut }: CeilingSectionProps) {
     const { t } = useTranslation();
     if (!isSuperAdmin) return <CeilingReadOnly orgId={orgId} />;
     const selfHosted = mode === 'self-hosted';
@@ -47,7 +51,7 @@ export default function CeilingSection({ mode, isSuperAdmin, orgId, orgName, onC
                         {t('admin.scope_org_named', 'Organisation: {name}', { name: orgName || orgId })}
                     </h3>
                     {selfHosted ? null : <CloudCeilingEditor orgId={orgId} orgName={orgName} />}
-                    <OrgAccessEditor orgId={orgId} onChanged={onCeilingChanged} />
+                    <OrgAccessEditor orgId={orgId} onChanged={onCeilingChanged} foldWhenUnrestricted={singleOrg} onGiveOut={onGiveOut} />
                 </section>
             ) : chooseOrg}
             {selfHosted && (
