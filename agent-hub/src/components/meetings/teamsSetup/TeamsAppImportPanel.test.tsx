@@ -142,7 +142,7 @@ describe('TeamsAppImportPanel', () => {
         serve({ state: appState({ settings: { enabled: true, coverage: 'selected', selectedUserIds: ['u2'] } }) });
         renderWithClient(<TeamsAppImportPanel />);
         await screen.findByText('Choose members');
-        await user.click(screen.getByRole('radio', { name: 'All members with Meeting Notes' }));
+        await user.click(screen.getByRole('radio', { name: 'All members with Meetings' }));
         expect(screen.queryByText('Choose members')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Save' }));
         await vi.waitFor(() => expect(callsTo('/api/teams-setup/org/app-import', 'PUT')).toHaveLength(1));
@@ -165,7 +165,7 @@ describe('TeamsAppImportPanel', () => {
         serve({ state: appState({ settings: { enabled: true } }), autoImport: false });
         renderWithClient(<TeamsAppImportPanel />);
         expect((await screen.findByTestId('teams-app-import-counts')).textContent)
-            .toBe('1 covered. 1 not signed in with Microsoft, 0 from another tenant, 1 without Meeting Notes, 0 not selected.');
+            .toBe('1 covered. 1 not signed in with Microsoft, 0 from another tenant, 1 without Meetings, 0 not selected.');
         expect(await screen.findByText(/Automatic import is off, so only meetings that members mark for recording are imported/)).toBeTruthy();
     });
 
@@ -175,7 +175,7 @@ describe('TeamsAppImportPanel', () => {
         // they switch it on themselves.
         serve({ state: appState({ settings: { enabled: true } }), autoImport: null });
         const { unmount } = renderWithClient(<TeamsAppImportPanel />);
-        expect(await screen.findByText(/Automatic import is not switched on for everyone\. Covered members who did not connect get nothing imported unless they switch it on in their own settings\. Switch it on for everyone in the Microsoft Teams settings of Meeting notes\./)).toBeTruthy();
+        expect(await screen.findByText(/Automatic import is not switched on for everyone\. Covered members who did not connect get nothing imported unless they switch it on in their own settings\. Switch it on for everyone in the Microsoft Teams settings of Meetings\./)).toBeTruthy();
         unmount();
         serve({ state: appState({ settings: { enabled: true } }), autoImport: true });
         renderWithClient(<TeamsAppImportPanel />);

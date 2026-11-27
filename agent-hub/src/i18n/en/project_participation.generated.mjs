@@ -32,7 +32,7 @@ export default {
     "project_participation.org_cooldown": "Quiet time after an answer (minutes)",
     "project_participation.org_intro": "Whether the AI may take part in team conversations on its own, and how much. It never interrupts: it answers in the conversation, briefly, and says why it joined.",
     "project_participation.org_limits": "Limits",
-    "project_participation.org_limits_hint": "The AI stays within these even when it could say more. An answer somebody asks for with @ai does not count, but it does start the quiet time.",
+    "project_participation.org_limits_hint": "Bee stays within these even when it could say more. An answer somebody asks for with @Bee does not count, but it does start the quiet time.",
     "project_participation.org_load_failed": "Could not load these settings.",
     "project_participation.org_loading": "Loading…",
     "project_participation.org_max_chat_hour": "Answers per chat, per hour",

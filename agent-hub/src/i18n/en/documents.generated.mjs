@@ -338,7 +338,7 @@ export default {
     "documents.workspace.all_conditions": "All conditions",
     "documents.workspace.any_condition": "Any condition",
     "documents.workspace.apply_reviewed_changes": "Apply reviewed changes",
-    "documents.workspace.assistant_mode": "Assistant mode",
+    "documents.workspace.assistant_mode": "What Bee may change",
     "documents.workspace.automatic_rules": "Automatic (rules)",
     "documents.workspace.choices_one_per_line": "Choices (one per line)",
     "documents.workspace.choose_parameter": "Choose parameter",

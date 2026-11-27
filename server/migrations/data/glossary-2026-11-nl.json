@@ -1570,6 +1570,12 @@
         "AI-assistent"
       ]
     },
+    "documents.workspace.assistant_mode": {
+      "nl": "Wat Bee mag aanpassen",
+      "was": [
+        "Assistentmodus"
+      ]
+    },
     "documents.workspace.for_custom_layouts_ask_the_ai": {
       "nl": "Vraag Bee bij een eigen opmaak om de stylesheet om te zetten naar deze instellingen. Bekijk het voorbeeld voordat je het toepast.",
       "was": [
@@ -1712,6 +1718,12 @@
       "nl": "Lesprogramma",
       "was": [
         "Curriculum"
+      ]
+    },
+    "learn.projects-shared-workspace.sharing.body": {
+      "nl": "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @Bee als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer Bee antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **AI-chat** die je start met de plus naast het project in de zijbalk gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen klik je op **Delen met leden** op zijn rij (het ⋯-menu van de zijbalk noemt het **Delen met project**). De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd.",
+      "was": [
+        "Een project bevat twee soorten chat, en ze beginnen verschillend.\n\n**Nieuwe chat** onder Chats, of *Een gesprek starten* op het Overzicht, opent een **teamchat**: *“Iedereen in dit project kan meelezen. Noem @AI als je zijn hulp wilt.”* Hij begint op **Bij vermelding**, en **Wanneer de AI antwoordt** bovenaan de chat kan dat veranderen.\n\nEen **AI-chat** die je start met de plus naast het project in de zijbalk gebruikt de instructies en kennis van het project, maar staat onder Chats als *Privé: alleen jij kunt hem zien*. Om het team erbij te halen klik je op **Delen met leden** op zijn rij (het ⋯-menu van de zijbalk noemt het **Delen met project**). De bevestiging is het lezen waard: *“Elk lid kan hem dan lezen, en bewerkers kunnen hem voortzetten. Hij is versleuteld met de projectsleutel in plaats van je eigen sleutel; je andere chats blijven privé.”*\n\nDat is letterlijk: delen versleutelt de berichten ter plekke opnieuw, en **Delen stoppen** zet ze weer op jouw sleutel. Alleen de eigenaar van een chat kan een van beide doen. Bij het zero-knowledge-niveau bestaat de sleutel voor de privéversie alleen zolang de eigenaar is ingelogd."
       ]
     },
     "learn.rail.capstone": {
@@ -2342,6 +2354,12 @@
       "nl": "Je liet Bee uit zichzelf meedoen in deze chat. Hij antwoordt als hij kan helpen, en zegt waarom.",
       "was": [
         "Je liet de AI uit zichzelf meedoen in deze chat. Hij antwoordt als hij kan helpen, en zegt waarom."
+      ]
+    },
+    "project_participation.org_limits_hint": {
+      "nl": "Bee blijft hierbinnen, ook als hij meer zou kunnen zeggen. Een antwoord waar iemand met @Bee om vraagt, telt niet mee, maar start wel de rusttijd.",
+      "was": [
+        "De AI blijft hierbinnen, ook als hij meer zou kunnen zeggen. Een antwoord waar iemand met @ai om vraagt, telt niet mee, maar start wel de rusttijd."
       ]
     },
     "project_participation.paused_title": {
