@@ -81,7 +81,7 @@ const EXPECTED = {
 
 test('the exported surface is exactly this', () => {
     assert.deepStrictEqual(Object.keys(store), [
-        'createTranscription', 'getTranscriptions', 'getTranscription', 'listByTag',
+        'createTranscription', 'getTranscriptions', 'getTranscription', 'searchTranscriptions', 'listByTag',
         'canReadTranscription', 'getTranscriptionsByAudioPaths', 'getTranscriptionBySourceUri',
         'getTranscriptionByTalkRoomToken', 'getTranscriptionByMeetMeetingCode', 'getSeriesPrevious',
         'updateTranscription', 'claimForProcessing', 'finishProcessing', 'timeoutStuckTranscriptions',

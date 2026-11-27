@@ -57,7 +57,6 @@
     "project_work.knowledge.add_kb": "Een kennisbank koppelen",
     "project_work.knowledge.add_memory": "Een herinnering toevoegen",
     "project_work.knowledge.changed_meanwhile": "Iemand anders heeft dit project zojuist gewijzigd. Bekijk die versie en probeer het opnieuw.",
-    "project_work.knowledge.documents_one": "1 document",
     "project_work.knowledge.documents_other": "{count} documenten",
     "project_work.knowledge.everything": "Bee kan de {documents} en {meetings} van dit project lezen.",
     "project_work.knowledge.everything_loading": "Tellen wat er in dit project staat…",
@@ -125,6 +124,7 @@
   },
   "sameAsEnglish": [
     "project_work.chats.filter_team",
+    "project_work.knowledge.documents_one",
     "project_work.tasks.date_value",
     "project_work.tasks.start",
     "project_work.use_project.chip"
