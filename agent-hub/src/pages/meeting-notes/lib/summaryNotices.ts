@@ -1,7 +1,7 @@
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 /** The pipeline's notices that lead a stored summary (server: buildPipelineNotices, summaryFailedNotice). */
-export type NoticeCode =
+type NoticeCode =
     | 'artifacts_failed' | 'summary_failed' | 'summary_failed_kept' | 'stopped_early' | 'multi_part'
     | 'voiceprint_failed' | 'voiceprint_truncated' | 'provider_fallback';
 

@@ -16,7 +16,7 @@ const NO_GROUPS: OrgGroup[] = [];
 const NO_PEOPLE: MeetingPerson[] = [];
 
 /** What the capsule reports back after a save: the publish state, and the people when those changed. */
-export interface MeetingAudienceChange {
+interface MeetingAudienceChange {
     isPublished: boolean;
     sharedGroups: string[];
     sharedWith?: string[];

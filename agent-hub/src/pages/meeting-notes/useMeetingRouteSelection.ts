@@ -5,7 +5,7 @@ import useAdjustOnChange from '../../hooks/useAdjustOnChange';
  * The page's own route in the hub shell (`/app/meetings`); `<base>/<id>`
  * addresses one meeting. A host that mounts the page elsewhere passes its own.
  */
-export const MEETINGS_PATH = 'meetings';
+const MEETINGS_PATH = 'meetings';
 
 /**
  * Studio's New -> "Record or upload a meeting" lands on `<base>/new`: the cue
