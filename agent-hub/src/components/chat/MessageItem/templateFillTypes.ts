@@ -23,4 +23,4 @@ export interface TemplateFillField {
 }
 
 /** The sum of the `field` column of the list field `list`. */
-export interface FieldCalculation { op: 'sum'; list: string; field: string }
+interface FieldCalculation { op: 'sum'; list: string; field: string }

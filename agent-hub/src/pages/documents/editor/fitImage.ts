@@ -8,7 +8,7 @@
  */
 
 /** A decoded picture: its size and something the encoder can draw. */
-export interface DecodedImage {
+interface DecodedImage {
     width: number;
     height: number;
     source: CanvasImageSource;
