@@ -101,12 +101,15 @@ export default function TemplateEditor({
         return opts;
     }, [canManageOrg, t]);
 
+    // A built-in template's name in the reader's language (its nameKey), never the English one.
+    const builtinName = (b: BuiltinTemplate) => (b.nameKey ? t(b.nameKey, b.name || '') : (b.name || ''));
+
     function applySeed(id: string) {
         setSeedId(id);
         const b = builtins.find((x: BuiltinTemplate) => x.id === id);
         if (b) {
             setPrompt(b.prompt || '');
-            if (!name.trim()) setName(b.name || '');
+            if (!name.trim()) setName(builtinName(b));
         }
     }
 
@@ -224,7 +227,7 @@ export default function TemplateEditor({
                         >
                             <option value="">{t('meeting_notes.template_start_blank', 'Blank')}</option>
                             {builtins.map((b: BuiltinTemplate) => (
-                                <option key={b.id} value={b.id}>{b.name}</option>
+                                <option key={b.id} value={b.id}>{builtinName(b)}</option>
                             ))}
                         </select>
                     </label>

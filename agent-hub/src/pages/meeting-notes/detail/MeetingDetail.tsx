@@ -117,6 +117,12 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
     const { t, confirmDialog, data, loading, error, refresh, setLocal, usage, commands, panes, edits, audioGone } = m;
     const isMobile = useMediaQuery('(max-width: 767px)');
     const [tasksOpen, setTasksOpen] = React.useState(false);
+    // The length the player knows once the audio has loaded. The stored duration is
+    // computed when the note is made and can differ by seconds; the header follows the player.
+    const [played, setPlayed] = React.useState<{ id: string; seconds: number } | null>(null);
+    const onDuration = React.useCallback((seconds: number) => {
+        if (id) setPlayed((p) => (p?.id === id && p.seconds === seconds ? p : { id, seconds }));
+    }, [id]);
 
     if (loading && !data) return <DetailSkeleton t={t} />;
     if (error && !data) return <MeetingLoadError t={t} error={error as ApiError} onRetry={refresh} />;
@@ -154,7 +160,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
         <div className="h-full flex">
             <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
                 <MeetingHeader
-                    meeting={data}
+                    meeting={played && played.id === data.id ? { ...data, durationSeconds: played.seconds } : data}
                     onBack={isMobile ? onBack : undefined}
                     onRename={edits.handleRename}
                     // Owner-only, like the server (403 'Only the owner can
@@ -190,7 +196,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 )}
                 <MeetingMediaStrip
                     data={data} isOwner={isOwner} usage={usage} edits={edits} panes={panes} busy={commands.busy}
-                    refresh={refresh} currentUserId={currentUserId} onNavigate={onNavigate}
+                    refresh={refresh} currentUserId={currentUserId} onNavigate={onNavigate} onDuration={onDuration}
                 />
                 <div className="flex-1 overflow-auto px-4 sm:px-6 py-4">
                     {panes.seriesPrevious && panes.tab === TABS.SUMMARY && (
@@ -308,9 +314,10 @@ interface MeetingMediaStripProps {
     refresh: () => Promise<void>;
     currentUserId?: string | null;
     onNavigate: ((href: string) => void) | null;
+    onDuration?: (seconds: number) => void;
 }
 
-function MeetingMediaStrip({ data, isOwner, usage, edits, panes, busy, refresh, currentUserId, onNavigate }: MeetingMediaStripProps) {
+function MeetingMediaStrip({ data, isOwner, usage, edits, panes, busy, refresh, currentUserId, onNavigate, onDuration }: MeetingMediaStripProps) {
     return (
         <div className="px-4 sm:px-6 pt-3 flex flex-col gap-3">
             <TagRow
@@ -342,6 +349,7 @@ function MeetingMediaStrip({ data, isOwner, usage, edits, panes, busy, refresh, 
                     <WaveformPlayer
                         audioSrc={api.audioUrl(data.id)}
                         onReady={panes.player.onPlayerReady}
+                        onDuration={onDuration}
                         markers={panes.player.timelineMarkers}
                         mentionMarkers={panes.player.mentionMarkers}
                         segments={data.segments || []}
