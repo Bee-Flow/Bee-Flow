@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatDuration, formatSpeakerLabel } from '../../lib/format';
+import useTranslation from '@/hooks/useTranslation';
 import type { AirtimeWindow } from './insights.types';
 
 interface StatChipProps { label: React.ReactNode; value: React.ReactNode; hint?: string }
@@ -110,10 +111,11 @@ export function MetricRow({ label, value, detail, onClick, title, flagged = fals
 
 /** Speaker chip: the palette dot plus a humanised name. */
 function SpeakerName({ speakerId, color, className = '' }: SpeakerNameProps) {
+    const { t } = useTranslation();
     return (
         <span className={`inline-flex items-center gap-1.5 min-w-0 ${className}`}>
             <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
-            <span className="truncate text-[var(--text-primary)]">{formatSpeakerLabel(speakerId)}</span>
+            <span className="truncate text-[var(--text-primary)]">{formatSpeakerLabel(speakerId, t)}</span>
         </span>
     );
 }

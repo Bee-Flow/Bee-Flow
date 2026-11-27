@@ -6,6 +6,7 @@ import MarkerRail from './MarkerRail';
 import PlayerTooltip from './PlayerTooltip';
 import SpeakerRows, { TRACK_INDENT_CLASS, TRACK_LEFT_CLASS } from './SpeakerRows';
 import { formatDuration, formatSpeakerLabel } from '../../lib/format';
+import useTranslation from '@/hooks/useTranslation';
 import { segmentNearTime, segmentSpeakerId, speakerColor } from '../../lib/playerData';
 import type { OthersRow, PlayerChapter, PlayerSegment, SeekToFn, SpeakerTimelineRow, TimelineMarker } from './player.types';
 
@@ -162,6 +163,7 @@ export default function TimelineStack({
 function WaveformHoverChip({ hover, duration, segments, colorMap }: { hover: WaveformHover | null; duration: number; segments: PlayerSegment[]; colorMap: Record<string, string> }) {
     const hoverSegment = hover && duration ? segmentNearTime(segments, hover.frac * duration) as PlayerSegment | null : null;
     const hoverSpeaker = hoverSegment ? segmentSpeakerId(hoverSegment) : null;
+    const { t } = useTranslation();
     return (
         <PlayerTooltip x={hover?.x || 0} containerWidth={hover?.width || 0} visible={!!hover}>
             {hover && (
@@ -175,7 +177,7 @@ function WaveformHoverChip({ hover, duration, segments, colorMap }: { hover: Wav
                                 className="w-2 h-2 rounded-full shrink-0"
                                 style={{ background: speakerColor(colorMap, hoverSpeaker) }}
                             />
-                            <span className="font-medium">{formatSpeakerLabel(hoverSpeaker)}</span>
+                            <span className="font-medium">{formatSpeakerLabel(hoverSpeaker, t)}</span>
                         </div>
                     )}
                     {hoverSegment?.text && (

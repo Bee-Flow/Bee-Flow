@@ -46,7 +46,7 @@ interface MeetingCommandPaletteProps {
 const NO_RECENT: LibraryMeeting[] = [];
 
 export default function MeetingCommandPalette({ user, onNavigate }: MeetingCommandPaletteProps) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     const { openCapture } = useCapture();
     const { hasFeature: hasLicenseFeature } = useLicenseContext();
     // The same gate as the Meetings row: licence, the organisation's access
@@ -185,7 +185,7 @@ export default function MeetingCommandPalette({ user, onNavigate }: MeetingComma
                                     <Row key={r.id} active={active} onMouseEnter={() => setActiveIdx(idx)} onClick={() => runItem({ kind: 'recent', payload: r })}>
                                         <FileAudio className="w-4 h-4 text-[var(--text-muted)]" />
                                         <span className="text-sm flex-1 truncate">{r.title || t('meetings.untitled', 'Untitled meeting')}</span>
-                                        <span className="text-[11px] text-[var(--text-muted)]">{formatRelativeDate(r.createdAt)}</span>
+                                        <span className="text-[11px] text-[var(--text-muted)]">{formatRelativeDate(r.createdAt, resolvedLocale)}</span>
                                     </Row>
                                 );
                             })}

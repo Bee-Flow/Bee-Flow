@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "meeting_notes.audio_imported_gone_detail": "Bee Flow kan zijn kopie van deze opname nu niet afspelen. De oorspronkelijke opname blijft in {source}. Het transcript en de samenvatting hieronder zijn compleet.",
+    "meeting_notes.audio_imported_title": "Audio hier niet beschikbaar",
+    "meeting_notes.speaker_n": "Spreker {n}",
+    "meeting_notes.speaker_unknown": "Spreker",
+    "meeting_notes.auto_title": "Vergadering {date} {time}"
+  },
+  "sameAsEnglish": []
+}

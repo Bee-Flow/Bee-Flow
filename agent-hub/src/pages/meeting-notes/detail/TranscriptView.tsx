@@ -152,7 +152,7 @@ export default function TranscriptView({
                     anchorRef={{ current: (menu as OpenMenu).el }}
                     segment={openSegment}
                     segmentIndex={(menu as OpenMenu).index}
-                    speakerLabel={formatSpeakerLabel(segmentSpeakerId(openSegment))}
+                    speakerLabel={formatSpeakerLabel(segmentSpeakerId(openSegment), t)}
                     meeting={meeting}
                     onAddAction={onAddLineAction}
                     onAddDecision={onAddLineDecision}
@@ -212,7 +212,7 @@ function TranscriptRow({ segment, index, query, color, marks, selected, menuOpen
                 <span className="inline-flex items-center gap-1 mt-0.5">
                     <span className="w-2 h-2 rounded-full" style={{ background: color }} />
                     <span className="truncate text-[var(--text-secondary)]">
-                        {formatSpeakerLabel(segmentSpeakerId(segment))}
+                        {formatSpeakerLabel(segmentSpeakerId(segment), t)}
                     </span>
                 </span>
             </div>

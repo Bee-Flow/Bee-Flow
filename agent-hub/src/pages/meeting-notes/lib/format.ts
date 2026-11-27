@@ -1,3 +1,6 @@
+import { intlLocale } from '@/hooks/useLocaleFormat';
+import type { TranslateFn } from '@/hooks/useTranslation';
+
 export function formatDuration(seconds?: number | null): string {
     // `Infinity` reaches here from `<audio>.duration` on containers with no
     // duration in the header (MediaRecorder WebM), and rendered literally as
@@ -10,18 +13,25 @@ export function formatDuration(seconds?: number | null): string {
     return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function formatRelativeDate(input?: Date | string | number | null): string {
-    if (!input) return '';
+/**
+ * "just now" / "3 min. ago" / "2 days ago" within a week, then the short date,
+ * in the language on screen (`locale` is the app locale: useTranslation's
+ * resolvedLocale). English is written the British way, like the rest of the UI.
+ */
+export function formatRelativeDate(input?: Date | string | number | null, locale: string = 'en'): string {
+    if (!input && input !== 0) return '';
     const d = new Date(input);
     if (Number.isNaN(d.getTime())) return '';
+    const tag = intlLocale(locale);
     const now = new Date();
     const diff = (now.getTime() - d.getTime()) / 1000;
-    if (diff < 45) return 'just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
+    const rel = new Intl.RelativeTimeFormat(tag, { numeric: 'auto', style: 'short' });
+    if (diff < 60) return rel.format(0, 'second');
+    if (diff < 3600) return rel.format(-Math.floor(diff / 60), 'minute');
+    if (diff < 86400) return rel.format(-Math.floor(diff / 3600), 'hour');
+    if (diff < 604800) return rel.format(-Math.floor(diff / 86400), 'day');
     const sameYear = d.getFullYear() === now.getFullYear();
-    return d.toLocaleDateString(undefined, {
+    return d.toLocaleDateString(tag, {
         month: 'short',
         day: 'numeric',
         ...(sameYear ? {} : { year: 'numeric' }),
@@ -38,18 +48,24 @@ export function parseTimestampToSeconds(str?: string | number | null): number {
     return parts[0] || 0;
 }
 
-export function formatSpeakerLabel(id?: string | number | null): string {
-    if (!id) return 'Speaker';
+/**
+ * A diarised speaker id as a name: "SPEAKER_01" → "Speaker 01" ("Spreker 01").
+ * Pass `t` wherever the label is on screen; without it the label is English
+ * (quotes copied into an English export, tests).
+ */
+export function formatSpeakerLabel(id?: string | number | null, t?: TranslateFn): string {
+    if (!id) return t ? t('meeting_notes.speaker_unknown', 'Speaker') : 'Speaker';
     const cleaned = String(id).replace(/^speaker[_\s-]?/i, '');
-    if (/^\d+$/.test(cleaned)) return `Speaker ${cleaned}`;
+    if (/^\d+$/.test(cleaned)) return t ? t('meeting_notes.speaker_n', 'Speaker {n}', { n: cleaned }) : `Speaker ${cleaned}`;
     return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
-export function generateAutoTitle(): string {
+export function generateAutoTitle(t?: TranslateFn, locale: string = 'en'): string {
     const now = new Date();
-    const date = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-    const time = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-    return `Meeting ${date} ${time}`;
+    const tag = intlLocale(locale);
+    const date = now.toLocaleDateString(tag, { month: 'short', day: 'numeric', year: 'numeric' });
+    const time = now.toLocaleTimeString(tag, { hour: '2-digit', minute: '2-digit', hour12: false });
+    return t ? t('meeting_notes.auto_title', 'Meeting {date} {time}', { date, time }) : `Meeting ${date} ${time}`;
 }
 
 // Speaker colors moved to buildSpeakerColorMap in lib/playerData.js: the old

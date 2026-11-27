@@ -37,7 +37,7 @@ export default function SpeakerLegend({ speakers = [], colorMap = {}, activeId, 
                         }}
                     >
                         <span className="w-2 h-2 rounded-full" style={{ background: color }} />
-                        {formatSpeakerLabel(s.id)}
+                        {formatSpeakerLabel(s.id, t)}
                         {s.speakingTime && (
                             <span className="opacity-60">· {s.speakingTime}</span>
                         )}

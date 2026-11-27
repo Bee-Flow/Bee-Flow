@@ -110,6 +110,7 @@ function Track({ blocks, color, label, rowIdx, focusPos, setFocusPos, onSeekTo, 
 
 /** The rows' floating chip: time + who + (matching) spoken text. */
 function RowsHoverChip({ hover, colorMap }: { hover: RowsHover | null; colorMap: Record<string, string> }) {
+    const { t } = useTranslation();
     return (
         <PlayerTooltip x={hover?.x || 0} containerWidth={hover?.width || 0} visible={!!hover}>
             {hover && (
@@ -123,7 +124,7 @@ function RowsHoverChip({ hover, colorMap }: { hover: RowsHover | null; colorMap:
                                 className="w-2 h-2 rounded-full shrink-0"
                                 style={{ background: speakerColor(colorMap, hover.speakerId) }}
                             />
-                            <span className="font-medium">{formatSpeakerLabel(hover.speakerId)}</span>
+                            <span className="font-medium">{formatSpeakerLabel(hover.speakerId, t)}</span>
                         </div>
                     )}
                     {hover.text && (
@@ -191,7 +192,7 @@ function SpeakerRows({ rows = [], others = null, colorMap = {}, duration = 0, se
         >
             <div className={`flex flex-col gap-[3px] ${expanded ? 'max-h-[170px] overflow-y-auto pr-0.5' : ''}`}>
                 {visibleRows.map((row: SpeakerTimelineRow, rowIdx: number) => {
-                    const label = formatSpeakerLabel(row.speakerId);
+                    const label = formatSpeakerLabel(row.speakerId, t);
                     return (
                         <div key={row.speakerId} className="flex items-center">
                             <span

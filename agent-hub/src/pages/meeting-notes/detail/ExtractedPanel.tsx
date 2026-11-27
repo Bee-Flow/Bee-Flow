@@ -299,7 +299,7 @@ function Speakers({ model, check, colorFor, perPersonEnabled, onEditSpeakers, t 
                 rows.map((s) => (
                     <BarRow
                         key={s.speakerId}
-                        label={formatSpeakerLabel(s.speakerId)}
+                        label={formatSpeakerLabel(s.speakerId, t)}
                         fraction={s.share}
                         value={duration(s.speakingSeconds)}
                         color={colorFor(s.speakerId)}

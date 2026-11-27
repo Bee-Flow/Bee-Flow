@@ -65,7 +65,7 @@ export function actionsPhrase(meeting: LibraryMeeting, t: TranslateFn): string {
 }
 
 export default function MeetingRow({ meeting, active, onClick }: MeetingRowProps) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     const status = meeting.status || 'completed';
     const sourceMeta = getSourceMeta(meeting.source);
     const failed = status === 'failed';
@@ -78,7 +78,7 @@ export default function MeetingRow({ meeting, active, onClick }: MeetingRowProps
         : '';
 
     const phrase = actionsPhrase(meeting, t);
-    const meta = [formatRelativeDate(meeting.createdAt), formatDuration(meeting.durationSeconds), phrase].filter(Boolean);
+    const meta = [formatRelativeDate(meeting.createdAt, resolvedLocale), formatDuration(meeting.durationSeconds), phrase].filter(Boolean);
 
     const tile = failed
         ? { background: 'var(--bg-tertiary)', color: 'var(--error)' }

@@ -85,7 +85,7 @@ function SpeakerRow({ stat, color, isViewer, onSeek, expanded, onToggle, t }: Sp
             <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
                 <span className="w-28 truncate font-medium text-[var(--text-primary)]">
-                    {formatSpeakerLabel(stat.speakerId)}
+                    {formatSpeakerLabel(stat.speakerId, t)}
                     {isViewer && (
                         <span
                             className="ml-1.5 px-1 py-px rounded text-[9px] font-semibold align-middle [background:color-mix(in_srgb,var(--accent-primary)_15%,transparent)] [color:var(--accent-primary)]!"
