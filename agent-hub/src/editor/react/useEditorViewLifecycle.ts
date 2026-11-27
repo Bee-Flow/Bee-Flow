@@ -6,7 +6,7 @@ import { chainOf } from './beeEditorHelpers';
 import { isSafeImageSrc, uploadNotebookImage } from './imageUpload';
 import type { EditorSync } from './useEditorSync';
 
-type ImageUploader = (file: File) => Promise<{ src?: unknown; alt?: string } | null>;
+type ImageUploader = NonNullable<BeeEditorProps['onUploadImage']>;
 
 /** A failed upload, logged without its message; the notice stays until it is dismissed or the next picture goes in (a timed one was gone before it was read). */
 function uploadErrorKind(err: unknown): 'too_large' | 'failed' {
@@ -15,7 +15,7 @@ function uploadErrorKind(err: unknown): 'too_large' | 'failed' {
 }
 
 /** The caller's uploader, else the notebook's endpoint; null when neither can take the picture. */
-function pickUploader(own: ImageUploader | null | undefined, notebookId: string | null | undefined): ImageUploader | null {
+function pickUploader(own: ImageUploader | null | undefined, notebookId: string | number | null | undefined): ImageUploader | null {
   if (own) return own;
   return notebookId ? (f: File) => uploadNotebookImage(notebookId, f) : null;
 }

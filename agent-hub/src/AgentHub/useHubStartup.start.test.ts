@@ -1,23 +1,25 @@
 import { renderHook } from '@testing-library/react';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import scopedStorage from '../utils/scopedStorage';
+import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import { storedStart, startFromLastUsed, useRememberLastChat } from './useHubStartup';
 
 // Where the hub opens when the address names no chat. With nothing stored,
 // the composer (direct chat) — never the empty "pick an agent" screen. What
 // the person opened last is also kept on the server for a new browser.
 
-const { saved } = vi.hoisted(() => ({ saved: [] as unknown[] }));
-vi.mock('../api/lastUsedChat', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../api/lastUsedChat')>()),
-    saveLastUsedChat: (chat: unknown) => { saved.push(chat); return Promise.resolve(null); },
-}));
+// The network is the seam: what reaches the server is the body of each POST /ai/user-settings.
+let calls: RecordedCall[] = [];
+const savedChats = () => calls
+    .filter((c) => c.method === 'POST' && c.url.includes('/ai/user-settings'))
+    .map((c) => (c.body as { lastUsedChat?: unknown }).lastUsedChat);
 
 beforeEach(() => {
     localStorage.clear();
     scopedStorage.setCurrentUser('u1');
-    saved.length = 0;
+    calls = stubRecordingFetch(() => jsonResponse({ success: true }));
 });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('storedStart', () => {
     it('opens the composer when nothing is stored, and says the server may know more', () => {
@@ -61,22 +63,22 @@ describe('useRememberLastChat', () => {
         const { rerender } = renderHook(({ agentId, direct }) => useRememberLastChat(agentId, direct), {
             initialProps: { agentId: null as string | null, direct: false },
         });
-        expect(saved).toEqual([]);
+        expect(savedChats()).toEqual([]);
         rerender({ agentId: null, direct: true });
         rerender({ agentId: null, direct: true });
         rerender({ agentId: 'ag1', direct: false });
-        expect(saved).toEqual([{ mode: 'direct-chat', agentId: null }, { mode: 'agent', agentId: 'ag1' }]);
+        expect(savedChats()).toEqual([{ mode: 'direct-chat', agentId: null }, { mode: 'agent', agentId: 'ag1' }]);
     });
 
     it('does not store what the server already has from this browser', () => {
         scopedStorage.setItem('lastUsedChatSynced', JSON.stringify({ mode: 'direct-chat', agentId: null }));
         const { rerender } = renderHook(({ direct }) => useRememberLastChat(null, direct), { initialProps: { direct: false } });
         rerender({ direct: true });
-        expect(saved).toEqual([]);
+        expect(savedChats()).toEqual([]);
     });
 
     it('does not store the state the hub mounts with', () => {
         renderHook(() => useRememberLastChat(null, true));
-        expect(saved).toEqual([]);
+        expect(savedChats()).toEqual([]);
     });
 });

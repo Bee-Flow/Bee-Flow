@@ -1,6 +1,6 @@
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 /**
  * Settings › Security, the password next to a work account: shown only when
@@ -9,13 +9,13 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
  * said in plain words afterwards.
  */
 
-vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
-
 import SecurityPasswordSignIn from './SecurityPasswordSignIn';
 import { renderWithClient } from '../../test/render';
-import { authFetch } from '../../utils/helpers';
+import { jsonResponse } from '../../test/recordingFetch';
 
-const jsonRes = (body: object, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+// The network is the seam: a stubbed global fetch answers /auth/password-signin.
+const fetchMock: Mock = vi.fn();
+const jsonRes = (body: object, status = 200) => jsonResponse(body, status);
 
 const READY = {
     applies: true, allowed: true, passwordSet: false, setAt: null, secondFactor: true, authenticatorApp: true,
@@ -23,27 +23,28 @@ const READY = {
 };
 
 function serve(status: object, put: object = { success: true, signInName: 'anna@example.com' }) {
-    (authFetch as Mock).mockImplementation(async (url: string, init?: { method?: string }) => {
+    fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
         if (!String(url).includes('/auth/password-signin')) throw new Error(`unrouted call: ${url}`);
         if (init?.method === 'PUT') return jsonRes(put, 'code' in put ? 400 : 200);
         if (init?.method === 'DELETE') return jsonRes({ success: true });
         return jsonRes(status);
     });
 }
-const sent = (method: string) => (authFetch as Mock).mock.calls.filter((c) => c[1]?.method === method);
+const sent = (method: string) => fetchMock.mock.calls.filter((c) => c[1]?.method === method);
 
-beforeEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => { cleanup(); vi.clearAllMocks(); vi.stubGlobal('fetch', fetchMock); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('SecurityPasswordSignIn', () => {
     it('shows nothing for a password account, or when the administrator did not allow it', async () => {
         serve({ ...READY, applies: false });
         const a = renderWithClient(<SecurityPasswordSignIn />);
-        await waitFor(() => expect(authFetch).toHaveBeenCalled());
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
         expect(a.container.textContent).toBe('');
         cleanup();
         serve({ ...READY, allowed: false });
         const b = renderWithClient(<SecurityPasswordSignIn />);
-        await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
         expect(b.container.textContent).toBe('');
     });
 

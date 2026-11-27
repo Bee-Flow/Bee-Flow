@@ -1,18 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
-
-vi.mock('@/utils/helpers', () => ({
-    API_BASE: '',
-    authFetch: vi.fn(async () => ({
-        ok: true, status: 200,
-        json: async () => ({ bindings: [{ agentId: 'agt1', name: 'Help desk', canEdit: true }], isAgentCall: true }),
-    })),
-}));
-
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import AgentLiveHint from './AgentLiveHint';
 import type { LiveState } from './liveState';
+
+// The network is the seam: GET /api/automation/:id/agent-bindings answers one agent.
+beforeEach(() => {
+    stubRecordingFetch(({ url }) => (url.includes('/agent-bindings')
+        ? jsonResponse({ bindings: [{ agentId: 'agt1', name: 'Help desk', canEdit: true }], isAgentCall: true })
+        : jsonResponse({ error: 'unexpected' }, 404)));
+});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const ahead: LiveState = { kind: 'live', liveVersion: 3, workingVersion: 4, pendingChanges: 2, primary: 'publish', canPause: true, managed: false, notDeployed: false };
 

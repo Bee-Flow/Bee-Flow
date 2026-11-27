@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeFakeApi } from '../../components/projects/workspace/workspaceTestApi';
 import { withQueryClient } from '../../test/queryWrapper';
 import SelfHostedHelpSection from './SelfHostedHelpSection';
@@ -8,23 +8,17 @@ import SelfHostedHelpSection from './SelfHostedHelpSection';
 // Help on a self-hosted install: the organisation's own contact for its
 // members (its admins write it here) and the Learning Center.
 
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
-vi.mock('../../utils/helpers', async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    API_BASE: '',
-    authFetch: fetchMock,
-}));
-
+// The network is the seam: a fake of the help-contact API behind the global fetch.
 const serve = (contact: string | null) => {
     const api = makeFakeApi({
         'GET /ai/help-contact': { contact },
         'PUT /ai/help-contact': (call: { body: { contact: string } }) => ({ contact: call.body.contact || null }),
     });
-    fetchMock.mockImplementation(api.fetchImpl);
+    vi.stubGlobal('fetch', vi.fn(api.fetchImpl));
     return api;
 };
 
-beforeEach(() => { fetchMock.mockReset(); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('SelfHostedHelpSection', () => {
     it('shows the organisation\'s contact to a member, without an editor', async () => {

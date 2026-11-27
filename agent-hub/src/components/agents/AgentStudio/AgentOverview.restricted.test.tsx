@@ -6,14 +6,7 @@
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
-
-vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationMock'));
-vi.mock('../AgentWizard/AgentEditorBootstrapContext', () => ({
-    AgentEditorBootstrapProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
-    useAgentEditorBootstrap: () => ({ categories: [], orgGroups: [] }),
-}));
-
+// No AgentEditorBootstrapProvider: the overview then reads the context's empty default (no categories, no groups).
 import AgentOverview from './AgentOverview';
 
 const t = ((key: string, fallback: string, params?: Record<string, string>) => {

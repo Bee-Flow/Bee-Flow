@@ -1,19 +1,19 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
-
-const { people } = vi.hoisted(() => ({ people: { count: 20 } }));
-
-vi.mock('@/utils/helpers', () => ({
-    API_BASE: '',
-    authFetch: vi.fn(async () => ({
-        ok: true, status: 200,
-        json: async () => ({ users: Array.from({ length: people.count }, (_, i) => ({ id: `u${i}`, name: `Colleague ${i}` })), groups: [] }),
-    })),
-}));
-
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
 import PrincipalPicker from './PrincipalPicker';
+
+const people = { count: 20 };
+
+// The network is the seam: GET /api/automation/:id/principals answers `people.count` colleagues.
+beforeEach(() => {
+    stubRecordingFetch(({ url }) => (url.includes('/principals')
+        ? jsonResponse({ users: Array.from({ length: people.count }, (_, i) => ({ id: `u${i}`, name: `Colleague ${i}` })), groups: [] })
+        : jsonResponse({ error: 'unexpected' }, 404)));
+});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('PrincipalPicker', () => {
     it('lists more than eight people without typing, and invites typing', async () => {

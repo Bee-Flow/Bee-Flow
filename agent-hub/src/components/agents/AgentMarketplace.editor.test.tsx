@@ -7,9 +7,6 @@
 import { render, screen, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationMock'));
-
 import AgentMarketplace from './AgentMarketplace';
 
 const member = { id: 'u1', permissions: ['create_agents'], orgRole: 'member' };

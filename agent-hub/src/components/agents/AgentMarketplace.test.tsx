@@ -3,9 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { withQueryClient } from '@/test/queryWrapper';
-
-vi.mock('../../hooks/useTranslation', () => import('@/test/useTranslationMock'));
-
 import AgentMarketplace from './AgentMarketplace';
 
 // The Agents overlay as a member meets it: the favourite heart is always
@@ -49,7 +46,7 @@ describe('AgentMarketplace', () => {
     it('has no developer keyword chips, and translated sort labels', async () => {
         const user = userEvent.setup();
         renderStore();
-        await user.click(screen.getByText('store.advanced'));
+        await user.click(screen.getByText('Advanced'));
         expect(screen.queryByText('Coding')).toBeNull();
         expect(screen.queryByText('Data & APIs')).toBeNull();
         expect(screen.getByRole('option', { name: 'Recommended' })).toBeTruthy();
