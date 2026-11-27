@@ -1,30 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dispatchSSEEvent } from '../dispatch';
 import { asChatSources, withBasedOn } from './attachments';
-import type { ChatMessage, SseDispatchContext, SseDispatchIds, SseEventData } from '../../types';
-
-const noop = () => {};
-const ids: SseDispatchIds = {
-    assistantMsgId: 'a',
-    userMsgId: 'u',
-    activeIdRef: { current: 'a' },
-    contentRef: { current: '' },
-    flusher: { schedule: noop, flushNow: noop, cancel: noop },
-    workRef: { current: null },
-};
-
-function harness(initial: ChatMessage[]) {
-    let messages = initial;
-    const ctx = {
-        setMessages: (next: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => { messages = typeof next === 'function' ? next(messages) : next; },
-        tRef: { current: (key: string | undefined) => key ?? '' },
-    } as unknown as SseDispatchContext;
-    return {
-        send: (event: string, data: Record<string, unknown>) => dispatchSSEEvent(ctx, event, data as SseEventData, ids),
-        get: (id: string) => messages.find(m => m.id === id),
-    };
-}
+import { messagesHarness as harness } from '@/test/sseHarness';
 
 describe('the files an answer is based on', () => {
     it('chat_sources puts the earlier files on the answer, the usable ones under Based on', () => {
