@@ -6,7 +6,7 @@ import MessageActionsRow from './MessageActionsRow';
 import type { RetryModelTiers } from './MessageActionsRow';
 import MessageAttachments from './MessageAttachments';
 import {
-    AssistantAvatar, copyWithoutBackground, FeedbackForm, GuardrailWarning, UserMessageMeta, UserPrivacyRow,
+    AssistantAvatar, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
 } from './MessageChrome';
 import MessageContentBody from './MessageContentBody';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
@@ -21,6 +21,7 @@ import UserEditComposer from './UserEditComposer';
 import useTranslation from '@/hooks/useTranslation';
 import CitationOverlay from '@/pages/documents/notebook/CitationOverlay';
 import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
+import { ErrorReportLine, useReportFromMessage } from './ReportFromMessage';
 
 // C9 — the reading column. Messages and composer belong in ONE column; they
 // stood at two widths one above the other (messages 900px, composer 768px),
@@ -221,23 +222,6 @@ const MessageItem = (props: MessageItemProps) => {
     );
 };
 
-/** Above the bubble: the responding agent's name (multi-agent) and a guardrail warning. */
-function MessageHeader({ msg, isAssistant }: { msg: ChatMessage; isAssistant: boolean }) {
-    const { t } = useTranslation();
-    return (
-        <>
-            {/* Sender Info (multi-agent) — just the name; the face is in the tile. */}
-            {isAssistant && msg.respondingAgentName && (
-                <div className="flex items-center gap-1.5 ml-1 mb-1 text-xs text-[var(--text-secondary)] opacity-80">
-                    <span className="font-medium">{msg.respondingAgentName}</span>
-                </div>
-            )}
-
-            {msg.isGuardrailViolation && <GuardrailWarning msg={msg} t={t} />}
-        </>
-    );
-}
-
 /** Under a user message: the privacy line and its actions, or the inline editor. */
 function UserTail({ msg, allMessages, idx, edit, canEdit }: {
     msg: ChatMessage;
@@ -306,6 +290,8 @@ interface BubbleProps {
 /** The bubble (user), card (tool) or column (assistant) holding the message itself. */
 function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback }: BubbleProps) {
     const { t } = useTranslation();
+    // "Report this" (error card, thumbs-down form): one dialog per message.
+    const { openReport: onReport, reportDialog } = useReportFromMessage(p);
     const { msg, idx, allMessages = [], sessionSkills = [], showSources = true, showAnswerChips = false } = p;
     const { contentRef, ...rowActions } = actions;
     const isAssistant = !isUser && !isTool;
@@ -322,6 +308,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 {isTool ? renderToolOutput() : (
                     <MessageContentBody msg={msg} reasoningVisible={reasoningVisible} sessionSkills={sessionSkills} />
                 )}
+                {isAssistant && <ErrorReportLine msg={msg} onReport={onReport} t={t} />}
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
             </div>
 
@@ -340,18 +327,20 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 />
             )}
 
-            <BubbleTail p={p} isUser={isUser} setLightboxImage={setLightboxImage} rowActions={rowActions} feedback={feedback} />
+            <BubbleTail p={p} isUser={isUser} setLightboxImage={setLightboxImage} rowActions={rowActions} feedback={feedback} onReport={onReport} />
+            {reportDialog}
         </div>
     );
 }
 
 /** The bottom of the bubble: attachments, the action row and the feedback form. */
-function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback }: {
+function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onReport }: {
     p: MessageItemProps;
     isUser: boolean;
     setLightboxImage: (img: unknown) => void;
     rowActions: Omit<ReturnType<typeof useMessageActions>, 'contentRef'>;
     feedback: ReturnType<typeof useMessageFeedback>;
+    onReport: () => void;
 }) {
     const { t } = useTranslation();
     const { msg, idx, modelTiers = {} } = p;
@@ -377,7 +366,9 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback }: {
                 />
             )}
 
-            {feedback.showFeedbackForm && !isUser && <FeedbackForm t={t} {...feedback} />}
+            {feedback.showFeedbackForm && !isUser && (
+                <FeedbackForm t={t} {...feedback} onReport={feedback.feedbackRating === 'down' ? onReport : undefined} />
+            )}
         </>
     );
 }

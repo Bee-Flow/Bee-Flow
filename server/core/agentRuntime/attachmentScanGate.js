@@ -132,7 +132,40 @@ function createAttachmentScanGate({ orgShield, conversationId, provider, userId,
         return r;
     }
 
-    return { maybeScan, summaries };
+    /**
+     * A picture (an uploaded image, or the page images of a scanned PDF on the vision fallback) goes to the model as
+     * it is: the Privacy Shield reads text, not pictures. With the shield on, say so (the "not checked" line under
+     * the message, and an audit row), never silently.
+     * @param {string} filename
+     */
+    function noteUncheckedImage(filename) {
+        const row = uncheckedImageRow(orgShield, filename);
+        if (row) summaries.push(row);
+    }
+
+    return { maybeScan, noteUncheckedImage, summaries };
+}
+
+/** The reason a picture carries: the Privacy Shield did not read it. */
+const IMAGE_NOT_CHECKED = 'image_not_checked';
+
+/**
+ * The summary row for a picture that went to the model unchecked, or null when no Privacy Shield is on.
+ * @param {unknown} orgShield
+ * @param {string} filename
+ */
+function uncheckedImageRow(orgShield, filename) {
+    const shield = /** @type {{ enabled?: boolean } | null | undefined} */ (orgShield);
+    if (!shield || shield.enabled === false) return null;
+    return {
+        filename,
+        action: 'pass',
+        count: 0,
+        mentions: 0,
+        byCategory: {},
+        pages: {},
+        ...summaryTail({}, IMAGE_NOT_CHECKED),
+    };
 }
 
 /**
@@ -152,4 +185,4 @@ function safeTextOf(scanned, original) {
     return typeof scanned?.text === 'string' ? scanned.text : original;
 }
 
-module.exports = { createAttachmentScanGate, safeTextOf };
+module.exports = { createAttachmentScanGate, safeTextOf, uncheckedImageRow, IMAGE_NOT_CHECKED };

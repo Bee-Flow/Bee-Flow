@@ -228,7 +228,7 @@ describe('AdminDashboard scope groups', () => {
         // With "All organisations" chosen there is no organisation to read: a platform admin's rows fail open.
         // Changed on purpose (wave 2): the target tree of the organisation block.
         expect(rowNames(nav.getByTestId('admin-rail-section-org'))).toEqual([
-            'Organisation info', 'Licence & usage', 'People', 'Projects', 'Learning Center', 'Usage & monitoring',
+            'Organisation info', 'Licence & usage', 'People', 'Projects', 'Learning Center', 'Usage & monitoring', 'Reported problems',
             'Agents', 'Knowledge bases', 'Models', 'Conversations', 'Memory', 'Meeting notes', 'Cowork',
             'Preferred sign-in method', 'Access', 'Privacy Shield', 'Encryption', 'MCP client access', 'Compliance',
             'Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'GitHub sync', 'Automations',
@@ -261,7 +261,7 @@ describe('AdminDashboard scope groups', () => {
         // Changed on purpose (wave 2): the target tree; the Privacy Shield needs an admin of the home organisation.
         // Changed on purpose (wave 3): Nextcloud for the admin's own unbound organisation while pairing is offered.
         expect(rowNames(rail())).toEqual([
-            'Organisation info', 'Licence & usage', 'People', 'Projects', 'Usage & monitoring',
+            'Organisation info', 'Licence & usage', 'People', 'Projects', 'Usage & monitoring', 'Reported problems',
             'Agents', 'Models', 'Conversations', 'Memory', 'Cowork',
             'Preferred sign-in method', 'Access', 'Encryption', 'MCP client access', 'Compliance',
             'Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'Automations',
@@ -284,7 +284,7 @@ describe('AdminDashboard scope groups', () => {
         // No 'org_admin' permission: the organisation-admin role opens it (and Access and People, which take org_admin too).
         // Changed on purpose (wave 3): Nextcloud for the admin's own unbound organisation while pairing is offered.
         expect(rowNames(rail())).toEqual([
-            'Organisation info', 'Licence & usage', 'People', 'Projects', 'Usage & monitoring',
+            'Organisation info', 'Licence & usage', 'People', 'Projects', 'Usage & monitoring', 'Reported problems',
             'Models', 'Conversations', 'Memory', 'Cowork',
             'Preferred sign-in method', 'Access', 'Encryption', 'MCP client access',
             'Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'Automations',

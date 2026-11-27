@@ -53,7 +53,13 @@ const WARN_INK = 'var(--warning-ink, var(--warning))';
 
 type BadgeT = (key: string, en: string, params?: string | TranslateParams) => string;
 
+/** The Privacy Shield reads text: a picture (an upload, or a scanned PDF's pages) went to the AI unchecked. */
+const IMAGE_NOT_CHECKED = 'image_not_checked';
+
 function warningLine(w: { filename?: string; reason?: string; scannedPages?: number; totalPages?: number }, t: BadgeT) {
+    if (w.reason === IMAGE_NOT_CHECKED) {
+        return t('trust.image_not_checked_line', 'a picture: Privacy Shield cannot read pictures, so it went to the AI as it is');
+    }
     if (w.reason === 'overflow') {
         return t('dlp.attachment_overflow_truncated', 'too large to fully check; the rest was left out');
     }
@@ -84,6 +90,11 @@ export default function TokenisedBadge({ warnings = [], t = FALLBACK_T }: Tokeni
     if (!hasWarnings) return null;
 
     const close = () => setOpen(false);
+    // Only pictures: say exactly that, not "Scan incomplete".
+    const onlyPictures = warnings.every(w => w.reason === IMAGE_NOT_CHECKED);
+    const label = onlyPictures
+        ? t('trust.image_not_checked', 'Picture not checked')
+        : t('dlp.badge_scan_incomplete', 'Scan incomplete');
 
     return (
         <span className="relative inline-flex items-center gap-1.5">
@@ -94,10 +105,12 @@ export default function TokenisedBadge({ warnings = [], t = FALLBACK_T }: Tokeni
                 data-testid="scan-incomplete-pill"
                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium transition-colors"
                 style={{ background: WARN_TINT, color: WARN_INK, border: `1px solid ${WARN_EDGE}` }}
-                title={t('dlp.badge_scan_incomplete_tooltip', 'Some uploaded content could not be scanned and was sent to the AI unredacted.')}
+                title={onlyPictures
+                    ? t('trust.image_not_checked_tooltip', 'Privacy Shield checks text, not pictures. The picture went to the AI as it is.')
+                    : t('dlp.badge_scan_incomplete_tooltip', 'Some uploaded content could not be scanned and was sent to the AI unredacted.')}
             >
                 <AlertTriangle className="w-2.5 h-2.5" aria-hidden="true" />
-                <span>{t('dlp.badge_scan_incomplete', 'Scan incomplete')}</span>
+                <span>{label}</span>
             </button>
 
             <AnchoredMenu
@@ -114,7 +127,7 @@ export default function TokenisedBadge({ warnings = [], t = FALLBACK_T }: Tokeni
             >
                 <div className="flex items-start justify-between mb-1.5">
                     <span className="font-semibold" style={{ color: WARN_INK }}>
-                        {t('dlp.badge_scan_incomplete', 'Scan incomplete')}
+                        {label}
                     </span>
                     <button onClick={close} className="p-0.5 rounded hover:bg-[var(--bg-tertiary)]" aria-label={t('common.close', 'Close')}>
                         <X className="w-3 h-3" />

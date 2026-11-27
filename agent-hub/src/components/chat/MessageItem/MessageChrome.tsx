@@ -8,6 +8,7 @@ import PrivacyLine from './PrivacyLine';
 import { findTurnTokenMap, messageTextOf, normaliseScanWarnings } from './privacyLine';
 import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import { TokenisedBadge } from './jsChildren';
+import useTranslation from '@/hooks/useTranslation';
 
 type Translate = (key: string, fallback?: string | Record<string, unknown>, params?: Record<string, unknown>) => string;
 
@@ -89,6 +90,11 @@ export interface FeedbackFormProps {
     canIncludeConversation?: boolean;
     handleFeedbackSubmit: () => void;
     handleFeedbackSkip: () => void;
+    /** The last send did not arrive. */
+    submitError?: boolean;
+    sending?: boolean;
+    /** After a thumbs down: report the problem to the organisation's administrator instead. */
+    onReport?: () => void;
 }
 
 /** The optional comment after a thumbs up/down. */
@@ -114,10 +120,26 @@ export function FeedbackForm(p: FeedbackFormProps) {
                     {t('chat.msg.feedback_include', 'Include conversation')} <span className="text-[var(--text-tertiary)]">{t('chat.msg.feedback_include_hint', '— helps us reproduce the issue')}</span>
                 </span>
             </label>}
+            {p.onReport && (
+                <button
+                    type="button"
+                    onClick={p.onReport}
+                    className="mt-2 block text-[11px] underline text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    data-testid="feedback-report-problem"
+                >
+                    {t('trust.feedback_report_link', 'Something not working? Report it to your administrator')}
+                </button>
+            )}
+            {p.submitError && (
+                <p role="alert" className="mt-2 text-[11px] text-[var(--error-ink)]" data-testid="feedback-not-sent">
+                    {t('trust.feedback_not_sent', 'Not sent. Check your connection and try again.')}
+                </p>
+            )}
             <div className="flex items-center gap-2 mt-2">
                 <button
                     onClick={p.handleFeedbackSubmit}
-                    className="px-3 py-1 text-[11px] font-semibold rounded-md bg-[var(--accent-primary)] text-white hover:brightness-110 transition-all"
+                    disabled={p.sending}
+                    className="px-3 py-1 text-[11px] font-semibold rounded-md bg-[var(--accent-primary)] text-white hover:brightness-110 transition-all disabled:opacity-60"
                 >
                     {t('chat.msg.feedback_submit', 'Submit')}
                 </button>
@@ -188,5 +210,22 @@ export function UserMessageMeta({ msg, canEdit, onEdit, t }: { msg: ChatMessage;
                 <span className="opacity-70">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             )}
         </div>
+    );
+}
+
+/** Above the bubble: the responding agent's name (multi-agent) and a guardrail warning. */
+export function MessageHeader({ msg, isAssistant }: { msg: ChatMessage; isAssistant: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            {/* Sender Info (multi-agent) — just the name; the face is in the tile. */}
+            {isAssistant && msg.respondingAgentName && (
+                <div className="flex items-center gap-1.5 ml-1 mb-1 text-xs text-[var(--text-secondary)] opacity-80">
+                    <span className="font-medium">{msg.respondingAgentName}</span>
+                </div>
+            )}
+
+            {msg.isGuardrailViolation && <GuardrailWarning msg={msg} t={t} />}
+        </>
     );
 }

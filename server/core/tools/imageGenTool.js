@@ -228,7 +228,11 @@ async function registerAsset(key, mimeType, owner) {
  * @param {(import('./mediaUsage').MediaCaller & { convId?: string | null, incognito?: boolean }) | null} [caller] the dispatch context
  */
 async function executeImageGenTool(args, send, req, caller = null) {
-    const prompt = typeof args.prompt === 'string' ? args.prompt : '';
+    // The provider is outside Bee Flow: real values the Privacy Shield has a placeholder for go as the placeholder.
+    const prompt = require('../privacy/imagePrompt.mts').tokeniseImagePrompt(
+        typeof args.prompt === 'string' ? args.prompt : '',
+        caller?.conversationId || caller?.convId || null,
+    );
     const who = mediaUsageFields(/** @type {any} */ (req), caller ? { ...caller, conversationId: caller.conversationId || caller.convId || null } : caller);
     let result;
     try {

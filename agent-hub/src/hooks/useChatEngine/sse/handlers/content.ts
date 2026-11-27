@@ -1,6 +1,7 @@
 import { appendPhase } from '../../phaseTrail';
 import { completedTools, summarizeWorkItem } from '../../workSummary';
 import { logger } from '@/utils/logger';
+import { noteFailedReference, referenceOf } from '@/api/recentFailures';
 import type { SseHandlerMap } from '../handlerTypes';
 
 /**
@@ -166,6 +167,10 @@ export const contentHandlers: SseHandlerMap = {
         const errMsg = typeof data.error === 'string'
             ? data.error
             : (data.error?.message || JSON.stringify(data.error) || 'An error occurred');
+        // The server's reference for this failure (core/http/sseError.mts): kept on the message, shown under the
+        // error card and carried by "Report a problem" (api/recentFailures).
+        const errorRef = referenceOf(data);
+        noteFailedReference(errorRef);
         // If work was already produced before the error, lead with what
         // was created so the error doesn't read as "nothing happened"
         // and trigger a duplicate retry (BFSF-221).
@@ -182,6 +187,7 @@ export const contentHandlers: SseHandlerMap = {
                 isError: true,
                 ...(correlationId ? { correlationId } : {}),
                 ...(errorCode ? { errorCode } : {}),
+                ...(errorRef ? { errorRef } : {}),
                 ...(summary ? { workItem: workRef.current } : {}),
             };
             // Tools that already finished in this turn (a ticket created,

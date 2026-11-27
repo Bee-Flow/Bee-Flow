@@ -2729,6 +2729,28 @@ declare namespace DbRow {
         user_id: string;
         version: number;
     }
+    /** Row of `privacy_check_timings`. */
+    interface PrivacyCheckTimings {
+        created_at: Date;
+        duration_ms: number;
+        id: string;
+        kind: string;
+        organization_id: string;
+    }
+    /** Row of `problem_reports`. */
+    interface ProblemReports {
+        comment: string;
+        context_json: string;
+        conversation_id: string | null;
+        created_at: Date;
+        id: string;
+        organization_id: string;
+        snapshot: string | null;
+        solved_at: Date | null;
+        status: string;
+        updated_at: Date;
+        user_id: string | null;
+    }
     /** Row of `project_activity`. */
     interface ProjectActivity {
         action: string;

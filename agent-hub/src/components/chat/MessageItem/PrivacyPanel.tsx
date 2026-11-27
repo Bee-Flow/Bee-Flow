@@ -116,7 +116,9 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
                                     .map(([cat, n]: [string, number]) => `${n} ${cat.toLowerCase()}${n > 1 ? 's' : ''}`).join(', ');
                                 const pageEntries = Object.entries(att.pages || {});
                                 const incompleteReason = att.reason || (att.timeout ? 'timeout' : (att.overflow ? 'overflow' : null));
-                                const incompleteMsg = incompleteReason === 'overflow'
+                                const incompleteMsg = incompleteReason === 'image_not_checked'
+                                    ? t('trust.image_not_checked_line', 'a picture: Privacy Shield cannot read pictures, so it went to the AI as it is')
+                                    : incompleteReason === 'overflow'
                                     ? t('dlp.attachment_overflow_truncated', 'too large to fully check; the rest was left out')
                                     : incompleteReason === 'timeout'
                                         ? t('dlp.attachment_timeout_truncated', 'check ran out of time; the rest was left out')

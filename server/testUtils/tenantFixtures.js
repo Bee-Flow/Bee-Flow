@@ -339,6 +339,7 @@ const FIXTURES = [
     ...require('./tenantFixtures/chat').FIXTURES,
     ...require('./tenantFixtures/compliance').FIXTURES,
     ...require('./tenantFixtures/support').FIXTURES,
+    ...require('./tenantFixtures/feedback').FIXTURES,
     ...require('./tenantFixtures/authAdmin').FIXTURES,
 ];
 

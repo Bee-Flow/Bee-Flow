@@ -1,8 +1,9 @@
-import { ChevronDown, LifeBuoy, LogOut, Settings, Shield, User } from 'lucide-react';
-import React from 'react';
+import { ChevronDown, Flag, LifeBuoy, LogOut, Settings, Shield, User } from 'lucide-react';
+import React, { useState } from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { API_BASE } from '@/utils/helpers';
+import ReportProblemDialog from '@/components/feedback/ReportProblemDialog';
 import NavLink from '../NavLink';
 import { ACCENT_BAR, ICON_ACTIVE, ICON_IDLE, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
 
@@ -55,6 +56,8 @@ const SidebarFooter = ({
     // organisation admin, a DPO, an ISMS auditor, a user manager), by the gates
     // the dashboard itself applies.
     const { canOpenDashboard } = useAdminTabAccess(user);
+    // "Report a problem" to the organisation's own administrators (components/feedback).
+    const [reporting, setReporting] = useState(false);
     return (
             <div className={`flex-shrink-0 mt-auto relative ${isOpen ? 'border-t border-[var(--border-subtle)]' : 'flex justify-center flex-shrink-0 border-t border-[var(--border-subtle)]'}`} ref={profileRef}>
                 <div
@@ -147,6 +150,15 @@ const SidebarFooter = ({
                                 <LifeBuoy className={`w-4 h-4 ${ICON_IDLE}`} strokeWidth={1.75} />
                                 <span className={`text-[13px] ${TEXT_IDLE}`}>{t('shell_nav.help', 'Help')}</span>
                             </NavLink>
+                            <button
+                                type="button"
+                                onClick={() => { setShowProfileMenu(false); setReporting(true); }}
+                                className="w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left hover:bg-[var(--item-hover-bg)]"
+                                data-testid="profile-menu-report-problem"
+                            >
+                                <Flag className={`w-4 h-4 ${ICON_IDLE}`} strokeWidth={1.75} />
+                                <span className={`text-[13px] ${TEXT_IDLE}`}>{t('trust.report_title', 'Report a problem')}</span>
+                            </button>
 
                         </div>
 
@@ -166,6 +178,7 @@ const SidebarFooter = ({
                         </div>
                     </div>
                 )}
+                {reporting && <ReportProblemDialog open onClose={() => setReporting(false)} />}
             </div>
     );
 };

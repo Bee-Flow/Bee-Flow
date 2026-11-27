@@ -135,6 +135,8 @@ export interface ChatMessage {
     /** A failed turn: the reference the server logged it under, and the error's code. */
     correlationId?: string;
     errorCode?: string;
+    /** The server's reference of the failure (SSE `error` correlationId), shown under the error card. */
+    errorRef?: string;
     [key: string]: unknown;
 }
 
