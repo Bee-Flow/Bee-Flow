@@ -9,7 +9,7 @@
 // width and height under the same header and tabs.
 
 import { Activity, Archive, Bell, BellOff, Settings, Share2, Trash2, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type React from 'react';
 import { useSetProjectMute } from '@/api/queries/notificationPrefs';
 import { useArchiveProject, useProjectMembersQuery, type Project, type ProjectRole } from '@/api/queries/projects';
@@ -25,6 +25,7 @@ import { cx } from '@/ui/cx';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
 import { FrameItemHeaderSlot, InProjectFrame } from '../workspace/frameContext';
+import { useProjectUnread } from '../workspace/useProjectUnread';
 import { FRAME_TABS, useFrameCounts, type FrameOverlay, type FrameTabId } from './frameTabs';
 import ProjectAvatars from './ProjectAvatars';
 import ProjectSwitcher from './ProjectSwitcher';
@@ -79,6 +80,14 @@ function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameO
     return { items, confirmDialog };
 }
 
+/** The tabs where somebody else changed something since I last looked (notebooks count as Documents). */
+function useChangedTabs(projectId: string): Partial<Record<FrameTabId, boolean>> {
+    const { tabs } = useProjectUnread(projectId);
+    return useMemo(() => ({
+        chats: tabs.chats, meetings: tabs.meetings, documents: tabs.documents || tabs.notebooks, knowledge: tabs.knowledge,
+    }), [tabs]);
+}
+
 export interface ProjectFrameProps {
     project: Project;
     role: ProjectRole;
@@ -117,8 +126,12 @@ export default function ProjectFrame({
     const members = useProjectMembersQuery(project.id);
     const more = useMoreItems(project, role, onOverlay, isMobile);
     const share = () => onOverlay('share');
+    const changed = useChangedTabs(project.id);
+    const newChanges = t('project_reach.tab.new_changes', 'New changes');
+    // A tab with a count says it already; the others get a dot when somebody else changed something there.
     const items = FRAME_TABS.filter((id) => !hidden.includes(id)).map((id) => ({
         id, label: counts[id] ? `${labels[id]} ${counts[id]}` : labels[id],
+        dot: !counts[id] && changed[id] ? newChanges : undefined,
     }));
 
     // On a phone the page header brings the menu button and the one search, which starts on this project.

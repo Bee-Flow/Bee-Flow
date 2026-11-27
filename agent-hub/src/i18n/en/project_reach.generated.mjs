@@ -19,4 +19,6 @@ export default {
     "project_reach.undo": "Undo",
     "project_reach.colour.label": "Your colour in this project",
     "project_reach.colour.hint": "Your messages and your avatar in the team chats show in it.",
+    "project_reach.tab.new_changes": "New changes",
+    "project_reach.edited_by_you": "edited by you",
 };

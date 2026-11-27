@@ -116,6 +116,18 @@ describe('DocumentsTab: list', () => {
         expect(onOpenSub).toHaveBeenCalledWith('d-theirs');
     });
 
+    it('says who changed a document last when that is not its owner', async () => {
+        client.get.mockImplementation(routes([
+            { ...DOCS[1], updatedBy: EDITOR_ID },
+            { ...DOCS[0], id: 'd-edited', name: 'Plan', updatedBy: OWNER_ID },
+            { ...DOCS[0], id: 'd-own', name: 'Notes', updatedBy: EDITOR_ID },
+        ]));
+        renderTab('editor');
+        expect(await screen.findByTestId('project-document-d-theirs')).toHaveTextContent(/Presentation · Olivia Owner · edited by you/);
+        expect(screen.getByTestId('project-document-d-edited')).toHaveTextContent(/Document · You · edited by Olivia Owner/);
+        expect(screen.getByTestId('project-document-d-own')).not.toHaveTextContent(/edited by/);
+    });
+
     it('lets an editor move only their own documents out, and the owner any', async () => {
         const user = userEvent.setup();
         renderTab('editor');

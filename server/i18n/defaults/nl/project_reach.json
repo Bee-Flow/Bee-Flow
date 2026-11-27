@@ -12,7 +12,9 @@
     "project_reach.switch.all": "Alle projecten",
     "project_reach.undo": "Ongedaan maken",
     "project_reach.colour.label": "Jouw kleur in dit project",
-    "project_reach.colour.hint": "Je berichten en je avatar in de teamchats krijgen deze kleur."
+    "project_reach.colour.hint": "Je berichten en je avatar in de teamchats krijgen deze kleur.",
+    "project_reach.tab.new_changes": "Nieuwe wijzigingen",
+    "project_reach.edited_by_you": "bewerkt door jou"
   },
   "sameAsEnglish": []
 }

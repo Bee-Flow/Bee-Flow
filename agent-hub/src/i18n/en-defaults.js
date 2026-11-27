@@ -42312,6 +42312,8 @@ const EN_DEFAULTS = {
     "project_reach.undo": "Undo",
     "project_reach.colour.label": "Your colour in this project",
     "project_reach.colour.hint": "Your messages and your avatar in the team chats show in it.",
+    "project_reach.tab.new_changes": "New changes",
+    "project_reach.edited_by_you": "edited by you",
     "project_work.chats.add_from_project": "From this project",
     "project_work.chats.add_from_project_hint": "Mention a document, a meeting or a task: Bee reads it for this message",
     "project_work.chats.bee_always": "after every message",

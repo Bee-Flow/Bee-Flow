@@ -144,11 +144,18 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
     const ownerName = useMemberNames(projectId, me);
     const q = search.trim().toLowerCase();
     const match = (name: string) => !q || name.toLowerCase().includes(q);
+    // Who changed it last, when that is not its owner: "edited by Eddie" (nothing for a name the project does not know).
+    const editedBy = (d: ProjectDocument): string => {
+        if (!d.updatedBy || d.updatedBy === d.userId) return '';
+        if (d.updatedBy === me) return t('project_reach.edited_by_you', 'edited by you');
+        const name = ownerName(d.updatedBy);
+        return name ? t('documents.library.edited_by', 'edited by {name}', { name }) : '';
+    };
     const docs: RowItem[] = kind === 'notebook' ? [] : documents
         .filter((d) => (kind === 'all' || kindOfDoc(d) === kind) && match(d.name || ''))
         .map((d) => ({
             id: d.id, kind: 'document', title: d.name, docType: d.docType,
-            details: [ownerName(d.userId)], at: d.updatedAt || d.createdAt || null,
+            details: [ownerName(d.userId), editedBy(d)], at: d.updatedAt || d.createdAt || null,
             unread: isUnread(d.id), movable: canRemoveItem(role, d.userId, me),
             trailing: (
                 <>
