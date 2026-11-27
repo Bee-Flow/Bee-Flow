@@ -312,6 +312,21 @@ router.post('/:id/run-now', validate({ body: NoBody }), async (req, res) => {
     }
 });
 
+// POST /:id/stop — stop the run that is on the go now. Only a run in this server process can be reached; another one
+// (fixed steps, another replica) ends by itself at its time limit, and the answer says so.
+router.post('/:id/stop', validate({ body: NoBody }), async (req, res) => {
+    try {
+        const existing = await loadOwned(req.params.id, req.session.user.id);
+        if (existing.lastStatus !== 'running') throw new HttpError(409, 'cowork_not_running', 'Nothing of this assignment is running now.');
+        if (!require('../core/cowork/runDeadline.mts').stopLiveRun(existing.id)) {
+            throw new HttpError(409, 'cowork_not_stoppable', 'This run cannot be stopped from here. It ends by itself at its time limit.');
+        }
+        res.json({ stopped: true });
+    } catch (err) {
+        fail(res, err, 'Stop');
+    }
+});
+
 // POST /compose — turn a spoken-language brief into a cowork spec.
 // Read-only: it creates nothing, so the client can show what it worked out
 // before the user commits. The agent list comes from the server, never the

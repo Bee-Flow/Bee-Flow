@@ -41,7 +41,7 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
     /** @type {{ runId: string | null, agent: RuntimeAgent | null, conversationId: string | null, parts: ReturnType<typeof eventRunParts> | null }} */
     const run = { runId: trigger?.runId ?? null, agent: null, conversationId: null, parts: null };
     // The time limit of this run (./runDeadline.mts): the agent runtime takes the signal and stops the turn on it.
-    const deadline = startRunDeadline(maxMs);
+    const deadline = startRunDeadline(maxMs, { itemId: task.id });
 
     try {
         // The claim (./runClaim.mts): refused when another attempt holds this schedule or (`due`, the tick) its

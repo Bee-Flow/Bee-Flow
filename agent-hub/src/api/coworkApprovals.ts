@@ -3,7 +3,7 @@
 // (POST /api/automation/approvals/:id/decide). Nothing here is Cowork's own route: an approval step of a plan is an
 // ordinary approval of the automation the plan is made from.
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson } from './typedRequest';
 
 /** The parts of a pending approval the card shows. */
@@ -38,9 +38,17 @@ export function usePendingApproval(automationId: string | null | undefined) {
     });
 }
 
-/** Approve it (the run goes on and sends) or reject it (nothing is sent). */
+/**
+ * Approve it (the run goes on and sends) or reject it (nothing is sent). Every Cowork read and the shell's approvals
+ * count are read again, so "Waiting for you", the bell and the Cowork place clear together.
+ */
 export function useDecideApproval() {
+    const client = useQueryClient();
     return useMutation<unknown, Error, { id: string; decision: 'approve' | 'reject' }>({
         mutationFn: ({ id, decision }) => apiJson('POST /api/automation/approvals/{id}/decide', { params: { id }, body: { decision } }),
+        onSuccess: () => Promise.all([
+            client.invalidateQueries({ queryKey: ['cowork'] }),
+            client.invalidateQueries({ queryKey: ['shell', 'approvals'] }),
+        ]),
     });
 }

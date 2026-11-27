@@ -1,16 +1,15 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { IconTrigger, NotificationStyles, ResultModal, RowTrigger } from './notifications/NotificationChrome';
 import type { ResultModalData } from './notifications/NotificationChrome';
-import NotificationPanel from './notifications/NotificationPanel';
-import type { NotifFilter } from './notifications/NotificationPanel';
+import NotificationDrawer from './notifications/NotificationDrawer';
 import { isResult } from './notifications/NotificationRow';
 import type { NotificationRowActions } from './notifications/NotificationRow';
 import { resolveChatTarget, startReconnect, useNotifications } from './notifications/useNotifications';
 import type { AppNotification } from './notifications/useNotifications';
 import { useOptionalNavigation } from '../../authedApp/NavigationContext';
-import useOutsideDismiss from '../../hooks/useOutsideDismiss';
-import { useViewport } from '../../hooks/useViewport';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { navigate } from '@/router/history';
+import { useWork } from '../cowork/workCounts';
 
 /** Hand a finished run to the chat surface, on the thread it belongs to. */
 async function continueInChat(n: AppNotification | null | undefined, title: string | undefined, content: string) {
@@ -21,34 +20,28 @@ async function continueInChat(n: AppNotification | null | undefined, title: stri
 }
 
 /**
- * Notifications panel: trigger + inbox popover.
+ * The bell and the notifications drawer (proposal 5.9).
  *
- * Two variants:
+ * Two trigger variants:
  *  - 'row'  (default): full-width sidebar-style row with icon + label + badge.
- *                      Popover floats above the trigger.
- *  - 'icon'           : compact icon-only button (badge overlaid). Popover
- *                       drops downward from the trigger. Use this when the
- *                       trigger sits in a top bar.
+ *  - 'icon'           : compact icon-only button (badge overlaid), for a top bar.
  *
- * The inbox itself lives in notifications/: the data in useNotifications.ts,
- * the popover in NotificationPanel.tsx, one row in NotificationRow.tsx.
+ * The number on the bell is what waits for the member ("Waiting for you"); unread updates show as a dot. The drawer
+ * itself is notifications/NotificationDrawer.tsx: Waiting for you, Running, Updates. The inbox data is
+ * notifications/useNotifications.ts, one update row notifications/NotificationRow.tsx.
  */
 export default function NotificationCenter({ variant = 'row' }: { variant?: 'row' | 'icon' } = {}) {
-    const { isMobile } = useViewport();
     const [open, setOpen] = useState(false);
     const [expandedId, setExpandedId] = useState<string | null>(null);
-    const [notifFilter, setNotifFilter] = useState<NotifFilter>('all');
     const [resultModal, setResultModal] = useState<ResultModalData | null>(null);
-    const panelRef = useRef<HTMLDivElement>(null);
     const inbox = useNotifications();
+    const work = useWork();
     const { notifications, fetchNotifications, markRead } = inbox;
 
     useAdjustOnChange([open], () => { if (open) setExpandedId(null); });
     useEffect(() => {
         if (open) fetchNotifications();
     }, [open, fetchNotifications]);
-
-    useOutsideDismiss(panelRef, () => setOpen(false), { enabled: open, defer: false });
 
     const openInDirectChat = useCallback(async (title: string | undefined, content: string, notifId?: string) => {
         setResultModal(null);
@@ -63,26 +56,32 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
     const isIcon = variant === 'icon';
     const Trigger = isIcon ? IconTrigger : RowTrigger;
 
-    return (
-        <div ref={panelRef} className="[position:relative]">
-            <Trigger open={open} unreadCount={inbox.unreadCount} onToggle={() => setOpen(o => !o)} />
+    // The assignment's page, by its address: what waits is at the top of its Overview.
+    const openAssignment = (id: string) => {
+        setOpen(false);
+        navigate(`/app/cowork/${encodeURIComponent(id)}`);
+    };
 
-            {/* Dropdown panel */}
-            {open && (
-                <NotificationPanel
-                    isMobile={isMobile}
-                    isIcon={isIcon}
-                    notifications={notifications}
-                    unreadCount={inbox.unreadCount}
-                    loading={inbox.loading}
-                    filter={notifFilter}
-                    setFilter={setNotifFilter}
-                    onMarkAllRead={inbox.markAllRead}
-                    expandedId={expandedId}
-                    actions={actions}
-                    onOpenSettings={openSettings}
-                />
-            )}
+    return (
+        <div className="relative">
+            <Trigger open={open} count={{ waiting: work.waiting.total, unread: inbox.unreadCount }} onToggle={() => setOpen(o => !o)} />
+
+            <NotificationDrawer
+                open={open}
+                onClose={() => setOpen(false)}
+                waiting={work.cards}
+                otherApprovals={work.waiting.otherApprovals}
+                running={work.running}
+                notifications={notifications}
+                unreadCount={inbox.unreadCount}
+                loading={inbox.loading}
+                onMarkAllRead={inbox.markAllRead}
+                expandedId={expandedId}
+                actions={actions}
+                onOpenAssignment={openAssignment}
+                onOpenApprovals={() => { setOpen(false); navigate('/app/approvals'); }}
+                onOpenSettings={openSettings}
+            />
 
             {/* AI Task Result Modal (still surfaced from notifications) */}
             {resultModal && (
