@@ -175,8 +175,10 @@ function makeProjectChatTools(deps = {}) {
             if (membership().isAllowedIn('document', project.kind ?? null)) out.push(DEFINITIONS.create_document);
             const notebooksHere = membership().isAllowedIn('notebook', project.kind ?? null) && await notebooksAllowed({ userId, orgId, session });
             if (notebooksHere) out.push(DEFINITIONS.create_notebook);
-            // Whatever can be made can first be looked for; only a notebook can be changed.
-            if (out.length) out.push(ITEM_DEFINITIONS.list_project_items, ITEM_DEFINITIONS.read_project_item);
+            // Whatever can be made can first be looked for, and the meeting notes filed here can be
+            // read to answer from; only a notebook can be changed.
+            const meetingsHere = membership().isAllowedIn('meeting', project.kind ?? null);
+            if (out.length || meetingsHere) out.push(ITEM_DEFINITIONS.list_project_items, ITEM_DEFINITIONS.read_project_item);
             if (notebooksHere) out.push(ITEM_DEFINITIONS.edit_notebook);
             out.push(...await fillTools.offered(project, userId));
             if (await searchAvailable()) out.push(searchDefinition());

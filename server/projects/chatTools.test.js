@@ -46,6 +46,10 @@ function kit(over = {}) {
                 listProjectDocuments: async () => over.docCards ?? [{ id: 'd1', name: 'Pricing page', docType: 'page', userId: 'bob', updatedAt: new Date('2026-10-01T00:00:00Z') }],
                 getDocument: async (id) => (over.docRows || { d1: { id: 'd1', name: 'Pricing page', projectId: 'p1', bodyHtml: '<h1>Prices</h1><p>From 10 a month</p>' } })[id] || null,
             },
+            meetings: {
+                listProjectMeetings: async () => over.meetingCards ?? [],
+                getTranscription: async () => null,
+            },
             readCurrent: async (nb) => {
                 calls.reads.push(nb.id);
                 return over.current ? over.current(nb) : { html: nb.documentContent || '', markdown: nb.documentMd ?? null, live: false, active: false };
