@@ -1,9 +1,9 @@
 /**
- * The sidebar's nav rows as data: the pinned core nav and the secondary nav
- * that scrolls away, each row a descriptor NavRow / FlyoutRow render. Split
- * out of Sidebar.jsx without a change in behaviour.
+ * The sidebar's nav rows as data, each a descriptor NavRow / FlyoutRow render:
+ * the six places, the one "Apps" row (apps and forms) for people who have
+ * either, and the Studio entry of the footer.
  */
-import { AppWindow, Bot, ClipboardList, FileText, FolderOpen, Handshake, LayoutGrid, MessagesSquare, Mic, ShieldCheck } from 'lucide-react';
+import { AppWindow, Bot, ClipboardList, FileText, FolderOpen, Handshake, LayoutGrid, MessagesSquare, Mic } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
 import { appAccent } from './sidebarTokens';
@@ -78,7 +78,7 @@ export interface PlacesOptions {
     selected: Place | null;
     /** Opens the Agents page (it keeps its own address, /app/agents). */
     onOpenAgents?: (() => void) | null;
-    /** Cowork assignments that wait for this person: the only count on a place. */
+    /** What waits for this person (assignments and approvals): the only count on a place. */
     coworkWaiting: number;
     /** Projects' gate (licence and the person's feature flag). */
     showProjects: boolean;
@@ -106,15 +106,6 @@ export function buildPlaces(o: PlacesOptions): NavRowItem[] {
         place('cowork', t('shell.places.cowork', 'Cowork'), Handshake, go(onNavigate, 'cowork'), o.coworkWaiting),
         place('agents', t('shell.places.agents', 'Agents'), Bot, o.onOpenAgents),
     ];
-}
-
-/**
- * Approvals: below the six places, only for someone who is part of ANY
- * approval (useApprovalsNav), pending or not: the decided ones are a record
- * people go looking for. Not behind a builder gate: deciding is a member act.
- */
-export function approvalsNavItem(t: Translate, onNavigate: Navigate, currentPage: string | undefined, studioSection: string | null | undefined, pending: number | undefined): NavRowItem {
-    return { key: 'approvals', label: t('sidebar.approvals', 'Approvals'), icon: ShieldCheck, onClick: go(onNavigate, 'studio/approvals'), active: currentPage === 'studio' && studioSection === 'approvals', badge: pending };
 }
 
 interface StudioRowContext {
@@ -159,11 +150,12 @@ function studioFlyoutRow(app: StudioSection, c: StudioRowContext): NavItem {
 }
 
 /**
- * Studio — a flyout, not a screen: its sections (registry-gated) open from
- * the side panel and each deep-links straight into the shell. The row's own
- * onClick (compact strip / mobile fallback) lands on the first visible
- * UNLOCKED section — a locked row is a signpost, not a door. Grouped, not
- * flat: Build · AI · Bundle for the first-party sections, Add-ons for
+ * Studio — not a place: one compact entry in the sidebar's footer, beside the
+ * account, for builders only. A flyout, not a screen: its sections
+ * (registry-gated) open from the side panel and each deep-links straight into
+ * the shell. The entry's own onClick (the collapsed rail) lands on the first
+ * visible UNLOCKED section — a locked row is a signpost, not a door. Grouped,
+ * not flat: Build · AI · Bundle for the first-party sections, Add-ons for
  * installed modules (declared in the registry, studioApps.jsx).
  */
 function studioNavItem(sections: StudioSection[], user: StudioNavUser | null | undefined, c: StudioRowContext): NavRowItem {
@@ -193,94 +185,75 @@ export interface PublishedForm { id: string; title?: string; description?: strin
 
 const pathIs = (test: (path: string) => boolean) => typeof window !== 'undefined' && test(window.location.pathname);
 
-/**
- * Apps — the published-apps directory PLUS every published app the user can
- * open, as its own flyout row. On phones the row navigates to the directory.
- */
-function appsNavItem(publishedApps: PublishedApp[], t: Translate, onNavigate: Navigate, currentPage?: string): NavRowItem {
-    return {
-        key: 'apps',
-        label: t('sidebar.apps', 'Apps'),
-        icon: AppWindow,
-        onClick: go(onNavigate, 'apps'),
-        active: currentPage === 'apps' || currentPage === 'appRun',
-        flyout: {
-            children: [
-                {
-                    key: 'apps-all',
-                    label: t('sidebar.all_apps', 'All apps'),
-                    desc: t('sidebar.all_apps_desc', 'Browse everything published for you'),
-                    icon: AppWindow,
-                    onClick: go(onNavigate, 'apps'),
-                    active: currentPage === 'apps',
-                },
-                ...publishedApps.map(app => ({
-                    key: `app-${app.id}`,
-                    label: app.name || 'Untitled app',
-                    desc: app.description || null,
-                    iconNode: (
-                        <AppIcon
-                            name={app.icon || 'LayoutGrid'}
-                            className="w-4 h-4 flex-shrink-0 mt-0.5"
-                            style={{ color: appAccent(app.accentColor) }}
-                        />
-                    ),
-                    onClick: go(onNavigate, `apps/${app.id}`),
-                    active: currentPage === 'appRun' && pathIs(p => p.startsWith(`/app/apps/${app.id}`)),
-                })),
-            ],
+/** "All apps", then every published app this person can open. */
+function appRows(publishedApps: PublishedApp[], t: Translate, onNavigate: Navigate, currentPage?: string): NavItem[] {
+    return [
+        {
+            key: 'apps-all',
+            label: t('sidebar.all_apps', 'All apps'),
+            desc: t('sidebar.all_apps_desc', 'Browse everything published for you'),
+            icon: AppWindow,
+            onClick: go(onNavigate, 'apps'),
+            active: currentPage === 'apps',
         },
-    };
+        ...publishedApps.map(app => ({
+            key: `app-${app.id}`,
+            label: app.name || 'Untitled app',
+            desc: app.description || null,
+            iconNode: (
+                <AppIcon
+                    name={app.icon || 'LayoutGrid'}
+                    className="w-4 h-4 flex-shrink-0 mt-0.5"
+                    style={{ color: appAccent(app.accentColor) }}
+                />
+            ),
+            onClick: go(onNavigate, `apps/${app.id}`),
+            active: currentPage === 'appRun' && pathIs(p => p.startsWith(`/app/apps/${app.id}`)),
+        })),
+    ];
 }
 
 /**
- * Forms — every form published in the organisation, built the same way Apps
- * is. At most five rows, because an organisation can publish far more than a
- * menu can hold: the ones THIS user opens, most recent first, then
- * newest-published. Rows open the form in this tab: forms are signed-in only
- * now, so /f/<token> is just a redirect back here.
+ * "All forms", then at most five forms, because an organisation can publish
+ * far more than a menu can hold: the ones THIS user opens, most recent first,
+ * then newest-published. Rows open the form in this tab: forms are signed-in
+ * only now, so /f/<token> is just a redirect back here.
  */
-function formsNavItem(publishedForms: PublishedForm[], t: Translate, onNavigate: Navigate, currentPage?: string): NavRowItem {
-    return {
-        key: 'forms',
-        label: t('sidebar.forms', 'Forms'),
-        icon: ClipboardList,
-        onClick: go(onNavigate, 'forms'),
-        active: currentPage === 'forms' || currentPage === 'formView',
-        flyout: {
-            children: [
-                {
-                    key: 'forms-all',
-                    label: t('sidebar.all_forms', 'All forms'),
-                    desc: t('sidebar.all_forms_desc', 'Every form published in your organisation'),
-                    icon: ClipboardList,
-                    onClick: go(onNavigate, 'forms'),
-                    active: currentPage === 'forms',
-                },
-                ...(recentForms(publishedForms, 5) as PublishedForm[]).map(form => ({
-                    key: `form-${form.id}`,
-                    label: form.title || 'Untitled form',
-                    // A paused or draft automation answers 404 to its visitors,
-                    // so say so rather than let someone hand out a dead link.
-                    desc: form.live
-                        ? (form.description || null)
-                        : t('sidebar.form_not_live', 'Not live — the automation is paused or still a draft'),
-                    icon: ClipboardList,
-                    onClick: () => {
-                        rememberFormOpened(form.id);
-                        if (onNavigate) onNavigate(`forms/${form.id}`);
-                    },
-                    active: currentPage === 'formView' && pathIs(p => p === `/app/forms/${form.id}`),
-                })),
-            ],
+function formRows(publishedForms: PublishedForm[], t: Translate, onNavigate: Navigate, currentPage?: string): NavItem[] {
+    return [
+        {
+            key: 'forms-all',
+            label: t('sidebar.all_forms', 'All forms'),
+            desc: t('sidebar.all_forms_desc', 'Every form published in your organisation'),
+            icon: ClipboardList,
+            onClick: go(onNavigate, 'forms'),
+            active: currentPage === 'forms',
         },
-    };
+        ...(recentForms(publishedForms, 5) as PublishedForm[]).map(form => ({
+            key: `form-${form.id}`,
+            label: form.title || 'Untitled form',
+            // A paused or draft automation answers 404 to its visitors,
+            // so say so rather than let someone hand out a dead link.
+            desc: form.live
+                ? (form.description || null)
+                : t('sidebar.form_not_live', 'Not live — the automation is paused or still a draft'),
+            icon: ClipboardList,
+            onClick: () => {
+                rememberFormOpened(form.id);
+                if (onNavigate) onNavigate(`forms/${form.id}`);
+            },
+            active: currentPage === 'formView' && pathIs(p => p === `/app/forms/${form.id}`),
+        })),
+    ];
 }
 
-export interface SecondaryNavOptions extends StudioRowContext {
-    user: StudioNavUser | null | undefined;
-    /** Studio sections this person sees; the row needs both the right and something in it. */
-    studioSections: StudioSection[] | null;
+/** The pages behind the Apps row: the two directories, an app that runs, a form being filled in. */
+const APPS_PAGES: ReadonlySet<string> = new Set(['apps', 'appRun', 'forms', 'formView']);
+
+export interface AppsNavOptions {
+    t: Translate;
+    onNavigate: Navigate;
+    currentPage?: string;
     /** app_studio + use_apps, and at least one published app to open. */
     publishedApps: PublishedApp[] | null;
     /** Forms visible, use_forms, a published form, and not a phone. */
@@ -288,15 +261,42 @@ export interface SecondaryNavOptions extends StudioRowContext {
 }
 
 /**
- * The rows under the six places, each only for someone who has it: Studio,
- * Apps, Forms. A null list means the row is not shown. Notebooks are a
- * document type in Documents.
+ * Apps — ONE row for the published apps and the published forms (Forms is a
+ * tab inside the Apps page), only for someone who has either; null otherwise.
+ * Its panel lists what the two rows listed: the apps this person can open and
+ * the forms they use, under a heading each when there are both. The row's own
+ * onClick (the collapsed rail, a phone) opens the directory they have.
  */
-export function buildSecondaryNav(o: SecondaryNavOptions): NavRowItem[] {
+export function buildAppsNav(o: AppsNavOptions): NavRowItem | null {
     const { t, onNavigate, currentPage } = o;
-    const items: NavRowItem[] = [];
-    if (o.studioSections) items.push(studioNavItem(o.studioSections, o.user, o));
-    if (o.publishedApps) items.push(appsNavItem(o.publishedApps, t, onNavigate, currentPage));
-    if (o.publishedForms) items.push(formsNavItem(o.publishedForms, t, onNavigate, currentPage));
-    return items;
+    if (!o.publishedApps && !o.publishedForms) return null;
+    const apps = o.publishedApps ? appRows(o.publishedApps, t, onNavigate, currentPage) : null;
+    const forms = o.publishedForms ? formRows(o.publishedForms, t, onNavigate, currentPage) : null;
+    const flyout: NavRowItem['flyout'] = apps && forms
+        ? {
+            groups: [
+                { key: 'apps', label: t('shell.apps.tab_apps', 'Apps'), children: apps },
+                { key: 'forms', label: t('shell.apps.tab_forms', 'Forms'), children: forms },
+            ],
+        }
+        : { children: apps ?? forms ?? [] };
+    return {
+        key: 'apps',
+        label: t('sidebar.apps', 'Apps'),
+        icon: AppWindow,
+        onClick: go(onNavigate, apps ? 'apps' : 'forms'),
+        active: !!currentPage && APPS_PAGES.has(currentPage),
+        flyout,
+    };
+}
+
+export interface StudioEntryOptions extends StudioRowContext {
+    user: StudioNavUser | null | undefined;
+    /** Studio sections this person sees; the entry needs both the right and something in it. */
+    studioSections: StudioSection[] | null;
+}
+
+/** The footer's Studio entry, or null for someone who does not build. */
+export function buildStudioEntry(o: StudioEntryOptions): NavRowItem | null {
+    return o.studioSections ? studioNavItem(o.studioSections, o.user, o) : null;
 }

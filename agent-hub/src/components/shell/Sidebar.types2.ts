@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useActiveCoworkCount } from './sidebar/useActiveCoworkCount';
 import { useSidebarAccess } from './sidebar/useSidebarAccess';
 import { useSidebarFlyouts } from './sidebar/useSidebarFlyouts';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import { useStudioMenuHidden } from '../../hooks/useStudioChrome';
 import { useTranslation } from '../../hooks/useTranslation';
 import { useTheme } from '../appearance/ThemeContext';
+import { useWorkCounts } from '../cowork/workCounts';
 import type { ResolvedSidebarProps } from './Sidebar.types';
 
 /**
@@ -32,12 +32,15 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     useEffect(() => { closeFlyout(); }, [closeFlyout, p.isOpen, p.currentPage, railKey]);
     // Close profile menu on outside click
     useOutsideDismiss(profileRef, () => setShowProfileMenu(false), { enabled: showProfileMenu, defer: false });
-    const coworkCounts = useActiveCoworkCount(p.currentPage);
+    // What waits for this person (assignments and approvals: the Cowork
+    // place's count) and what runs now, from the reads the bell counts with,
+    // so the two always show the same number.
+    const workCounts = useWorkCounts();
     // The refs travel apart from the rest, which render reads freely.
     const s = {
         t, locale, showProfileMenu, setShowProfileMenu, studioMenuHidden, access,
         flyouts,
-        coworkCounts,
+        workCounts,
         // The person's own Simple Mode (until it is removed) hides Projects
         // and Meetings. A phone is not Simple Mode: its drawer has exactly
         // the desktop places (proposal 4.8).
@@ -48,7 +51,7 @@ export function useSidebarState(p: ResolvedSidebarProps) {
 
 export type SidebarState = ReturnType<typeof useSidebarState>['s'];
 
-/** The sidebar itself: logo bar, pinned nav, the scrolling middle and the account footer. */
+/** The sidebar itself: logo bar, the places, the chat lists and the account footer. */
 export interface SidebarPanelProps {
     p: ResolvedSidebarProps;
     s: SidebarState;
@@ -56,8 +59,9 @@ export interface SidebarPanelProps {
     scrollRef: React.RefObject<HTMLDivElement | null>;
 }
 
-/** Pinned and the recent chats, in the scrolling middle. */
+/** Pinned (when something is pinned) and the recent chats, which scroll. */
 export interface SidebarListsProps {
     p: ResolvedSidebarProps;
     s: SidebarState;
+    scrollRef: React.RefObject<HTMLDivElement | null>;
 }

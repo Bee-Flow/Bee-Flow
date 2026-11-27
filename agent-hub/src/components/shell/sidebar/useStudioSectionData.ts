@@ -7,7 +7,8 @@ import { rankStudioItems } from '@/utils/studioRecents';
 import { STUDIO_RECENT_SOURCES, normaliseRecentItems } from '@/utils/studioRecentSources';
 import { usePublishedStudioApps, type AppDirectoryScope } from '@/api/queries/publishedStudioApps';
 import { studioAppsApi } from '@/components/admin/Studio/AppStudio/studioAppsApi';
-import { makeCanUse } from '../../admin/Studio/studioApps';
+import type { makeCanUse } from '../../admin/Studio/studioApps';
+import { canSeeForms as canSeeFormsFor } from '@/authedApp/appsAccess';
 import type { RecentItem } from '@/utils/studioRecentSources.types';
 import type { PublishedForm } from './sidebarNav';
 import { logger } from '@/utils/logger';
@@ -28,7 +29,7 @@ interface StudioSectionDataOptions {
 }
 
 /* Published apps, published forms, per-section recent items AND the
-   per-section counts for the sidebar's Studio/Apps/Forms flyouts. Extracted
+   per-section counts for the sidebar's Studio and Apps flyouts. Extracted
    verbatim from Sidebar — the hook runs on Sidebar's fiber, in the exact
    position the inline code held.
 
@@ -63,7 +64,7 @@ export function useStudioSectionData({ currentPage, canSeeApps, hasPermission, h
     // findable while they are away. Same refresh discipline as the apps above —
     // once, then on entering Forms or returning from Studio, where forms are
     // built.
-    const canSeeForms = hasPermission('use_forms') && hasLicenseFeature('automations') && makeCanUse(user)('automations');
+    const canSeeForms = canSeeFormsFor({ user, hasLicenseFeature, hasPermission });
     const [publishedForms, setPublishedForms] = useState<PublishedForm[]>([]);
     // Same idea as hasApps: the licence says forms are allowed here, this says
     // the organisation has actually published one.

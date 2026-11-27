@@ -6,7 +6,9 @@
  *   Updates           the notification inbox as before (./NotificationRow.tsx): results, replies, reminders
  *
  * The bell's number is the count of "Waiting for you" (components/cowork/workCounts.ts), so an approval anywhere clears
- * the line here, the bell and the Cowork place together. "Mark all read" and the notification settings are in the footer.
+ * the line here, the bell and the Cowork place together. "Mark all read" and the notification settings are in the footer,
+ * with "Approvals" for someone who is part of one: the sidebar has no Approvals row, and the decided ones are a record
+ * people go looking for while nothing waits.
  */
 import { BellOff, Loader2, Repeat } from 'lucide-react';
 import { Button } from '@/ui/Button';
@@ -27,6 +29,8 @@ export interface NotificationDrawerProps {
     waiting: readonly NeedCardData[];
     /** Approvals that wait on this person and are not one of Cowork's own messages: one line to Approvals. */
     otherApprovals: number;
+    /** This person is part of an approval (waiting or decided): the footer keeps a way to the Approvals page. */
+    hasApprovals?: boolean;
     running: readonly CoworkItem[];
     notifications: AppNotification[];
     unreadCount: number;
@@ -106,8 +110,9 @@ function Updates({ notifications, loading, expandedId, actions }: Pick<Notificat
 
 export default function NotificationDrawer(p: NotificationDrawerProps) {
     const { t } = useTranslation();
-    const footer = (p.unreadCount > 0 || p.onOpenSettings) ? (
+    const footer = (p.unreadCount > 0 || p.onOpenSettings || p.hasApprovals) ? (
         <>
+            {p.hasApprovals && <Button variant="ghost" size="sm" onClick={p.onOpenApprovals} data-testid="notification-approvals">{t('sidebar.approvals', 'Approvals')}</Button>}
             {p.onOpenSettings && <Button variant="ghost" size="sm" onClick={p.onOpenSettings} data-testid="notification-settings">{t('shell_nav.notif_settings', 'Notification settings')}</Button>}
             {p.unreadCount > 0 && <Button variant="secondary" size="sm" onClick={p.onMarkAllRead}>{t('notifications.mark_all_read_title', 'Mark all as read')}</Button>}
         </>

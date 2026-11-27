@@ -78,8 +78,9 @@ export const PAGE_ROUTES: Record<string, string> = {
 // reading the result later is the case Cowork exists for. The page collapses
 // to the list, with a selected item taking the whole screen.
 // 'approvals' is the /app/studio/approvals slice only (see mobilePageKey and
-// MobileRouteGuard): deciding an approval from the phone the notification
-// landed on is the point of assignable approvals.
+// MobileRouteGuard), and /app/approvals, which forwards to it: deciding an
+// approval from the phone the notification landed on is the point of
+// assignable approvals.
 //
 // 'documents' and 'meetings' are two of the six places a member uses every
 // week, and a bounce to the chat home reads as "this does not exist here".
@@ -211,6 +212,12 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // Studio's sections are not routes: /app/studio/<segment> is read by
     // components/admin/Studio/studioRoutes.ts from the Studio app registry.
     { pattern: '/app/studio/*', page: 'studio' },
+    // Approvals by its short name: there is no Approvals row in the sidebar
+    // any more, so this is the address people type and pass on. It forwards
+    // to the one every notification carries (/app/studio/approvals[/<id>]).
+    // Its page key is the phone allow-list's own, so a phone is let through.
+    { pattern: '/app/approvals', page: 'approvals', redirect: '/app/studio/approvals' },
+    { pattern: '/app/approvals/:approvalId/*', page: 'approvals', redirect: '/app/studio/approvals/:approvalId' },
     // The old standalone automations page, under its three names. Kept for
     // good: a link in someone's mailbox does not expire when we ship.
     { pattern: '/app/automations/*', page: 'studio' },

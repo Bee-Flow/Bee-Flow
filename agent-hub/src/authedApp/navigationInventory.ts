@@ -83,6 +83,7 @@ export const INVENTORY: Row[] = [
     { page: 'studio', flags: 'showStudio, studioRoute', url: '/app/studio/webpages', shows: { current: 'rail-webpages' }, nav: 'webpages' },
     { page: 'studio', flags: 'showStudio, studioRoute (id)', url: '/app/studio/webpages/w1', shows: { current: 'rail-webpages' }, nav: 'webpages/w1' },
     { page: 'studio', flags: 'showStudio, studioRoute (approval)', url: '/app/studio/approvals/apr1', shows: { text: 'All approvals' }, nav: 'studio/approvals/apr1' },
+    { page: 'approvals', flags: '→ studio/approvals (replace)', url: '/app/approvals/apr1', lands: '/app/studio/approvals/apr1', shows: { text: 'All approvals' } },
     { page: 'studio', flags: 'legacy automations page', url: '/app/automations/t1', shows: { current: 'rail-aiTasks' }, nav: 'aiTasks:t1', navUrl: '/app/studio/automations/t1' },
     { page: 'studio', flags: 'legacy automations page', url: '/app/routines', shows: { current: 'rail-aiTasks' } },
     { page: 'studio', flags: 'legacy automations page', url: '/app/ai-tasks', shows: { current: 'rail-aiTasks' } },

@@ -30,15 +30,15 @@ describe('deleting an assignment', () => {
         expect(said).toHaveBeenCalledWith('Assignment deleted');
     });
 
-    it('reads the sidebar count again after a delete, a pause or a run', async () => {
+    it('reads the assignments again (the sidebar and the bell count from them) after a delete, a pause or a run', async () => {
         stubRecordingFetch(() => jsonResponse({ success: true }));
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        client.setQueryData(['shell', 'sidebar', 'coworkCount'], 1);
+        client.setQueryData(['cowork', 'list'], { items: [] });
         const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
         const gone = vi.fn();
         const { result } = renderHook(() => useCoworkItemActions('w1', { onRemoved: gone }), { wrapper });
         await act(async () => { await result.current.remove.mutateAsync(); });
         expect(gone).toHaveBeenCalledTimes(1);
-        expect(client.getQueryState(['shell', 'sidebar', 'coworkCount'])?.isInvalidated).toBe(true);
+        expect(client.getQueryState(['cowork', 'list'])?.isInvalidated).toBe(true);
     });
 });

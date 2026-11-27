@@ -9,6 +9,7 @@ import type { MarketCategory } from '../components/agents/AgentMarketplace.types
 import type { Project } from '../api/queries/projects';
 import ProjectsView, { type ProjectsRoute } from './ProjectsView';
 import AgentsPage from '../pages/agents/AgentsPage';
+import AppsPlace, { type AppsTab } from '../pages/apps/AppsPlace';
 import ChatsPage, { type ChatsPageProps } from '../pages/chats/ChatsPage';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
@@ -145,6 +146,24 @@ function appsSlot({ user, hasPermission, t }: HubMainContentProps) {
         return <NotAvailable feature={t('sidebar.apps', 'Apps')} />;
     }
     return <AppsHomePage scope={user} key={JSON.stringify([user?.id, user?.organizationId])} mayManageApps={hasPermission('manage_apps')} />;
+}
+
+/**
+ * The Apps place: the published-apps directory (/app/apps) and the
+ * published-forms directory (/app/forms) as two tabs of one page (AppsPlace).
+ * Same inline slot as Cowork, for the same reason: the sidebar stays. An app
+ * tile links on to the standalone run view at /app/apps/:id, which IS
+ * full-viewport; a form tile opens the form in this tab, at /app/forms/:token.
+ */
+function appsPlaceSlot(props: HubMainContentProps, tab: AppsTab) {
+    const { t, user, hasPermission, onNavigate } = props;
+    return (
+        <PhoneTopBar title={t('sidebar.apps', 'Apps')}>
+            <AppsPlace tab={tab} user={user} hasPermission={hasPermission} onNavigate={onNavigate}>
+                {tab === 'apps' ? appsSlot(props) : <FormsHomePage />}
+            </AppsPlace>
+        </PhoneTopBar>
+    );
 }
 
 function agentDesignerSlot(props: HubMainContentProps) {
@@ -323,15 +342,9 @@ export default function HubMainContent(props: HubMainContentProps) {
     ) : currentPage === 'meetings' ? (
         meetingsSlot(props)
     ) : currentPage === 'apps' ? (
-        /* Published-apps directory (/app/apps). Same inline slot as
-           Cowork, for the same reason: the sidebar stays. Tiles
-           link on to the standalone run view at /app/apps/:id,
-           which IS full-viewport. */
-        <PhoneTopBar title={t('sidebar.apps', 'Apps')}>{appsSlot(props)}</PhoneTopBar>
+        appsPlaceSlot(props, 'apps')
     ) : currentPage === 'forms' ? (
-        /* Published-forms directory (/app/forms). A tile opens the
-           form itself, in this tab, at /app/forms/:token. */
-        <PhoneTopBar title={t('sidebar.forms', 'Forms')}><FormsHomePage /></PhoneTopBar>
+        appsPlaceSlot(props, 'forms')
     ) : currentPage === 'formView' ? (
         <PhoneTopBar title={t('sidebar.forms', 'Forms')}>
         <div className="h-full overflow-y-auto custom-scrollbar px-4 py-8">

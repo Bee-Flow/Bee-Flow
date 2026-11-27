@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * The Forms row in the sidebar — where a published form is actually found.
+ * Forms in the sidebar's Apps row — where a published form is actually found.
+ * Forms has no row of its own: apps and forms share the one "Apps" row (and
+ * the Apps page, where Forms is a tab). Here nothing is published as an app,
+ * so the row's panel is the forms alone.
  *
  * The directory at /app/forms is the full list; this menu is the shortcut, and
  * it has to choose: at most five, "the ones YOU open" first (formRecents),
@@ -90,9 +93,9 @@ const renderSidebar = (props = {}) => render(
 
 // The row waits for the published-forms answer before it joins the menu, so
 // the click has to wait for it too.
-const openForms = async () => fireEvent.click(await screen.findByTestId('nav-forms'));
+const openForms = async () => fireEvent.click(await screen.findByTestId('nav-apps'));
 
-describe('Sidebar — the Forms row', () => {
+describe('Sidebar — forms in the Apps row', () => {
     beforeEach(() => {
         cleanup();
         licenseMock.hasFeature = () => true;
@@ -111,7 +114,7 @@ describe('Sidebar — the Forms row', () => {
         // desktop the only way to the directory is the first child of the
         // flyout; the row's own onClick is reached on phones alone (NavRow
         // falls back to it when there is no flyout).
-        expect(screen.getByTestId('flyout-forms')).toBeTruthy();
+        expect(screen.getByTestId('flyout-apps')).toBeTruthy();
         expect(onNavigate).not.toHaveBeenCalled();
 
         await user.click(screen.getByTestId('nav-forms-all'));
@@ -191,6 +194,6 @@ describe('Sidebar — the Forms row', () => {
         serveForms([form('f1', 'Offerte-controle')]);
         licenseMock.hasFeature = (f) => f !== 'automations';
         renderSidebar();
-        expect(screen.queryByTestId('nav-forms')).toBeNull();
+        expect(screen.queryByTestId('nav-apps')).toBeNull();
     });
 });

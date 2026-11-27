@@ -34,7 +34,7 @@ import useCoworkNeedCards from '../useCoworkNeedCards';
 import AssignmentRow from './AssignmentRow';
 import { filterAssignments, statusesOf, type AssignmentFilter } from './assignmentModel';
 import ApprovalsLine from './ApprovalsLine';
-import { useWork } from '../workCounts';
+import { APPROVALS_PATH, useWork } from '../workCounts';
 import { navigate } from '@/router/history';
 import ExampleChips from './ExampleChips';
 import { MUTED, PANEL, SECTION_HEAD } from './assignmentUi';
@@ -64,7 +64,7 @@ function WaitingForYou({ cards, waiting, onOpenTask, onDone }: {
         <section aria-labelledby="cowork-waiting-heading" className="mb-8 flex flex-col gap-2" data-testid="cowork-waiting">
             <h2 id="cowork-waiting-heading" className={SECTION_HEAD}>{t('assignments.waiting.heading', 'Waiting for you ({count})', { count: waiting.total })}</h2>
             <div className={`${PANEL} divide-y divide-[var(--ui-border)] overflow-hidden`}>
-                {waiting.otherApprovals > 0 && <ApprovalsLine count={waiting.otherApprovals} onOpen={() => navigate('/app/approvals')} />}
+                {waiting.otherApprovals > 0 && <ApprovalsLine count={waiting.otherApprovals} onOpen={() => navigate(APPROVALS_PATH)} />}
                 <NeedsOverview.Provider value>{shown.map((need) => <CoworkNeedCard key={need.key} need={need} onOpenTask={onOpenTask} onDone={onDone} />)}</NeedsOverview.Provider>
             </div>
             {cards.length > NEEDS_SHOWN && (
@@ -131,13 +131,15 @@ export default function CoworkLibrary({ admin, onOpenTask, onOpenPanel, onNew }:
     const { t } = useTranslation();
     const [filter, setFilter] = useState<LibraryFilter>('all');
     const [flash, setFlash] = useState('');
-    const { cards, waiting } = useWork();
+    const { cards, waiting, hasApprovals } = useWork();
     const home = useCoworkHome().data;
     const newOne = useCallback(() => onNew(), [onNew]);
     const more = [
         { id: 'templates', label: pageName('templates', t), onSelect: () => onOpenPanel({ kind: 'templates' }) },
         { id: 'teamwork', label: pageName('teamwork', t), onSelect: () => onOpenPanel({ kind: 'teamwork' }) },
         { id: 'preferences', label: pageName('settings', t), onSelect: () => onOpenPanel({ kind: 'settings' }) },
+        // The approvals this person is part of, decided ones too: what waits is a line under "Waiting for you".
+        ...(hasApprovals ? [{ id: 'approvals', label: t('sidebar.approvals', 'Approvals'), onSelect: () => navigate(APPROVALS_PATH) }] : []),
         ...(admin ? [{ id: 'org', label: pageName('org', t), onSelect: () => onOpenPanel({ kind: 'org' }) }] : []),
     ];
     const header = <PageHeader title={t('sidebar.cowork', 'Cowork')}

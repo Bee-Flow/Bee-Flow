@@ -4,6 +4,8 @@
     "shell.agents.shelves": "Wat je ziet",
     "shell.agents.skills": "Vaardigheden",
     "shell.all_chats": "Alle chats",
+    "shell.apps.tab_forms": "Formulieren",
+    "shell.apps.tabs_label": "Apps en formulieren",
     "shell.back_to": "Terug naar {place}",
     "shell.breadcrumb": "Kruimelpad",
     "shell.chats.delete": "Verwijderen",
@@ -31,6 +33,7 @@
     "shell.search": "Zoeken"
   },
   "sameAsEnglish": [
+    "shell.apps.tab_apps",
     "shell.menu",
     "shell.places.agents",
     "shell.places.chats",

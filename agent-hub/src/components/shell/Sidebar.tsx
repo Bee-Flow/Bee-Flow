@@ -7,15 +7,18 @@ import { conversationActions, sidebarConversations } from './sidebar/sidebarConv
 import { withDefaults } from './sidebar/sidebarDefaults';
 import type { SidebarProps } from './Sidebar.types';
 import { useSidebarState, type SidebarPanelProps, type SidebarListsProps } from './Sidebar.types2';
-import { accountFooter, sidebarRail, sidebarNav, rowRenderers, orgBrandOf } from './Sidebar.helpers';
+import { accountFooter, sidebarRail, sidebarNav, navRowRenderer, orgBrandOf } from './Sidebar.helpers';
 
 /**
  * The one sidebar (proposal 4.1), the same on every screen: the logo bar with
- * the bell, "New chat", the Search field, the six places, then what only some
- * people have (Approvals, Studio, Apps, Forms), Pinned, Recent chats, the
- * running line and the account. 264 px open; collapsed a 56 px rail with the
- * same controls as icons, each with a tooltip. On a phone it is the drawer the
- * top bar's menu button opens, with exactly the same content.
+ * the bell, "New chat", the Search field, at most the six places and one Apps
+ * row (apps and forms, for someone who has either), Pinned while something is
+ * pinned, Recent chats in all the height that is left, the running line and
+ * the account, with Studio beside it for someone who builds. Approvals is not
+ * a row: what waits there is in the Cowork count, in Cowork's "Waiting for
+ * you" and in the bell. 264 px open; collapsed a 56 px rail with the same
+ * controls as icons, each with a tooltip. On a phone it is the drawer the top
+ * bar's menu button opens, with exactly the same content.
  */
 const Sidebar = (props: SidebarProps) => {
     const p = withDefaults(props);
@@ -51,8 +54,8 @@ function SidebarDrawer({ label, onClose, children }: { label: string; onClose: (
 function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     const { t } = s;
     const { isOpen } = p;
-    const { places, secondaryNav } = sidebarNav(p, s);
-    const renderNavRow = rowRenderers(p, s);
+    const { places, apps } = sidebarNav(p, s);
+    const renderNavRow = navRowRenderer(p, s);
     // On a phone the drawer closes itself before it opens something.
     const closeDrawer = () => { if (p.isMobile) p.onClose?.(); };
     return (
@@ -70,18 +73,18 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
                 onOpenSearch={p.onOpenSearch ? () => { closeDrawer(); p.onOpenSearch?.(); } : null}
             />
 
-            {/* The places never scroll away; only the lists below them do. */}
+            {/* The places never scroll away; only the recent chats below them do. */}
             <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" className={`px-2 pt-1 pb-2 flex-shrink-0 flex flex-col gap-0.5 ${isOpen ? '' : 'items-center pt-2'}`}>
                 {places.map(renderNavRow)}
-                {secondaryNav.length > 0 && <div aria-hidden="true" className={`my-1 border-t border-[var(--ui-border)] ${isOpen ? 'mx-1' : 'w-8'}`} />}
-                {secondaryNav.map(renderNavRow)}
+                {apps && <div aria-hidden="true" className={`my-1 border-t border-[var(--ui-border)] ${isOpen ? 'mx-1' : 'w-8'}`} />}
+                {apps && renderNavRow(apps)}
             </nav>
 
-            <div ref={scrollRef} data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar ${isOpen ? 'border-t border-[var(--ui-border)]' : ''}`}>
-                {isOpen && <SidebarLists p={p} s={s} />}
+            <div data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col ${isOpen ? 'border-t border-[var(--ui-border)]' : ''}`}>
+                {isOpen && <SidebarLists p={p} s={s} scrollRef={scrollRef} />}
             </div>
 
-            <RunningLine t={t} count={s.coworkCounts.running} isOpen={isOpen} onFallback={() => p.onNavigate('cowork')} />
+            <RunningLine t={t} count={s.workCounts.running} isOpen={isOpen} onFallback={() => p.onNavigate('cowork')} />
             {accountFooter(p, s, isOpen, profileRef)}
 
             <style>{`
@@ -94,10 +97,11 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     );
 }
 
-function SidebarLists({ p, s }: SidebarListsProps) {
+function SidebarLists({ p, s, scrollRef }: SidebarListsProps) {
     return (
         <RecentChats
             t={s.t}
+            scrollRef={scrollRef}
             // Every chat, private and in projects: a chat filed in a project
             // wears its project chip (ConvRow), it is not hidden.
             convs={sidebarConversations({ ...p, activeProject: null })}
