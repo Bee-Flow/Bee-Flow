@@ -92,7 +92,7 @@ function isPartial(d: Data): boolean {
 interface BodyProps { sub: SubId; setSub: (s: SubId) => void; d: Data; props: AdoptionTabProps; qs: string; scopeLabel: string; reveal: boolean; setReveal: (v: boolean) => void }
 
 /** Projects stay in "Where the AI goes" while the organisation has projects, also without AI use. */
-function keptAreas(studio: AdoptionStudio | undefined): string[] {
+function keptAreas(studio: AdoptionStudio | null | undefined): string[] {
     return (studio?.kinds || []).some(k => k.kind === 'project' && k.total > 0) ? ['projects'] : [];
 }
 
