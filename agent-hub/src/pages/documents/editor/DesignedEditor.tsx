@@ -172,6 +172,7 @@ function UnsavedLeaveDialog({ e }: { e: DesignedEditorState }) {
 
 function Header({ e, isPanel, onBack, onOpenInStudio, currentUser }: { e: DesignedEditorState; isPanel: boolean; onBack?: () => void; onOpenInStudio?: (id: string) => void; currentUser: DesignedEditorProps['currentUser'] }) {
     const { s, frame, conflicts, leaving } = e;
+    const editTemplate = s.readOnly ? undefined : () => { leaving.attempt(e.editTemplate, 'switch')(); };
     return (
         <>
             <DesignedToolbar
@@ -182,9 +183,14 @@ function Header({ e, isPanel, onBack, onOpenInStudio, currentUser }: { e: Design
                 downloading={s.downloading} onLeave={leaving.attempt(() => onBack?.())} onRename={s.rename} nameKey={s.nameKey} onToggleHouseStyle={s.toggleHouseStyle}
                 onOpenInStudio={onOpenInStudio ? leaving.attempt(() => onOpenInStudio(s.doc.id)) : undefined}
                 onPrint={s.print} onDownload={s.download} onBeforeExport={s.saveAll} currentUserId={currentUser?.id ?? null}
+                onAskBee={() => { leaving.attempt(() => e.setTab(e.tab === 'assistant' ? null : 'assistant'), 'switch')(); }} askBeeOpen={e.tab === 'assistant'}
+                fillOnly={e.fillOnly} onEditTemplate={editTemplate}
             />
-            <WorkspaceTabs isDeck={s.isDeck} tab={e.tab} slideCount={e.slideCount} onTab={(next) => { leaving.attempt(() => e.setTab(next), 'switch')(); }}
-                fillOnly={e.fillOnly} onEditTemplate={s.readOnly ? undefined : () => { leaving.attempt(e.editTemplate, 'switch')(); }} />
+            {/* While a template is filled in, "Fill in & preview" is the steps of the panel itself: no tab row repeating it. */}
+            {!(e.fillOnly && e.tab === 'preview') && (
+                <WorkspaceTabs isDeck={s.isDeck} tab={e.tab} slideCount={e.slideCount} onTab={(next) => { leaving.attempt(() => e.setTab(next), 'switch')(); }}
+                    fillOnly={e.fillOnly} onEditTemplate={editTemplate} />
+            )}
             <EditorNotices
                 readOnly={s.readOnly} readOnlyReason={readOnlyReasonOf(s.doc)} error={s.error} onDismissError={s.clearError}
                 inputNeeded={s.inputNeeded ? { reason: s.inputNeeded, onFill: () => { s.clearInputNeeded(); e.setTab('preview'); }, onDismiss: s.clearInputNeeded } : null}

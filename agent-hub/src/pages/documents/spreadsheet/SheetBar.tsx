@@ -1,0 +1,54 @@
+// The bar of a spreadsheet: the one editor bar (EditorBar) with the same five
+// controls as a page or a designed document. Ask Bee opens the sheet's
+// assistant; Download holds Excel and CSV; the three-dot menu holds rename,
+// filing and, beside a chat, the full screen. The sheet's own tools (formula
+// bar, chart) are a row under it, in SpreadsheetEditor.
+
+import { FileDown, FileSpreadsheet, Maximize2 } from 'lucide-react';
+import type React from 'react';
+import useTranslation from '@/hooks/useTranslation';
+import type { StudioDocument } from '../documentQueries';
+import EditorBar, { type EditorBarProps, type EditorMenuItem } from '../editor/EditorBar';
+import { useEditorShare, useFilingItem, useRenameItem } from '../editor/editorBarParts';
+
+export interface SheetBarProps {
+    initial: StudioDocument;
+    name: string;
+    isPanel: boolean;
+    readOnly: boolean;
+    ready: boolean;
+    currentUserId: string | null;
+    status: React.ReactNode;
+    onLeave: () => void;
+    onRename: (name: string) => void;
+    askBee: EditorBarProps['askBee'];
+    downloading: boolean;
+    onDownload: (format: 'xlsx' | 'csv') => void;
+    onOpenInStudio?: () => void;
+}
+
+export default function SheetBar(props: SheetBarProps) {
+    const { t } = useTranslation();
+    const { initial, readOnly, ready, downloading } = props;
+    const share = useEditorShare({ ...initial, name: props.name }, props.currentUserId);
+    const rename = useRenameItem(props.name, !readOnly, props.onRename);
+    const filing = useFilingItem(initial, props.currentUserId);
+    const downloads: EditorMenuItem[] = [
+        { id: 'xlsx', label: t('spreadsheet.download_xlsx', 'Download Excel'), icon: FileSpreadsheet, disabled: downloading || !ready, onSelect: () => props.onDownload('xlsx') },
+        { id: 'csv', label: t('spreadsheet.download_csv', 'Download CSV'), icon: FileDown, disabled: downloading || !ready, onSelect: () => props.onDownload('csv') },
+    ];
+    const more: EditorMenuItem[] = [
+        ...(rename.item ? [rename.item] : []),
+        ...(filing.item ? [filing.item] : []),
+        ...(props.onOpenInStudio ? [{ id: 'full-screen', label: t('doc_redesign.menu.full_screen', 'Open full screen'), icon: Maximize2, onSelect: props.onOpenInStudio }] : []),
+    ];
+    return (
+        <div className="shrink-0" data-testid="sheet-bar">
+            <EditorBar name={props.name} isPanel={props.isPanel} onLeave={props.onLeave} status={props.status} {...share.bar}
+                askBee={props.askBee} downloads={downloads} more={more} />
+            {share.dialog}
+            {rename.dialog}
+            {filing.dialog}
+        </div>
+    );
+}

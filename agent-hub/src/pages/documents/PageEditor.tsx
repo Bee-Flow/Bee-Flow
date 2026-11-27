@@ -23,6 +23,7 @@ import EditorNotices, { readOnlyReasonOf } from './editor/EditorNotices';
 import EditorStatusBar from './editor/EditorStatusBar';
 import PageToolbar from './editor/PageToolbar';
 import usePageDocument from './editor/usePageDocument';
+import { askBeeBeside } from './editor/editorBarParts';
 import { useSaveUnsent } from './editor/usePageRecovery';
 
 export interface PageEditorProps {
@@ -90,6 +91,13 @@ function usePageSuggestions(documentId: string, side: SidePanel, setSide: (s: Si
     return { open: query.data?.open ?? 0, focusedId, setFocusedId };
 }
 
+/** Ask Bee: what was typed is saved first, then the page opens beside a chat. */
+async function askBee(editor: NotebookEditorHandle | null, autosave: { flush: () => Promise<unknown> }, id: string, isPanel: boolean) {
+    editor?.flush?.();
+    await autosave.flush().catch(() => undefined);
+    askBeeBeside(id, isPanel);
+}
+
 export default function PageEditor({ initial, people, variant, currentUser, onBack, onRenamed, onOpenInStudio }: PageEditorProps) {
     const { t } = useTranslation();
     const editorRef = useRef<NotebookEditorHandle>(null);
@@ -120,6 +128,7 @@ export default function PageEditor({ initial, people, variant, currentUser, onBa
                 side={side} onSide={setSide} canComment={canComment} openSuggestions={sug.open} downloading={p.downloading}
                 onLeave={leave} onRename={p.rename} onFind={() => editorRef.current?.openFind?.()} onPrint={p.print} onDownload={p.download}
                 onOpenInStudio={onOpenInStudio ? () => { leave().then(() => onOpenInStudio(initial.id)); } : undefined}
+                onAskBee={() => { void askBee(editorRef.current, p.autosave, initial.id, isPanel); }}
             />
             <PageNotices p={p} onOpenConflict={() => setConflictOpen(true)} onOpenHistory={() => setSide('history')} />
             <div className="relative flex-1 min-h-0 flex">
