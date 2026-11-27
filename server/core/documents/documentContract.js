@@ -30,7 +30,8 @@ const OPERATORS = ['equals', 'not_equals', 'contains', 'greater_than', 'less_tha
  */
 const bad = (message) => Object.assign(new Error(message), { status: 422, errorClass: 'document_contract_invalid' });
 /**
- * @param {string} path
+ * @param {unknown} path
+ * @returns {path is string}
  */
 function safePath(path) {
     return typeof path === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(path)
@@ -128,7 +129,7 @@ function normalizeContract(raw = {}) {
 const CALCULATED = 'A calculated field must be a number that adds up one column of a list field.';
 /**
  * A field the document works out itself: today the sum of one number column of a list (a quote's total).
- * @param {any} p @param {boolean} nested
+ * @param {{ type?: unknown, calculate?: { op?: unknown, list?: unknown, field?: unknown } | null }} p @param {boolean} nested
  * @returns {Calculation}
  */
 function calculation(p, nested) {

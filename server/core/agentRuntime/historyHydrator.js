@@ -181,7 +181,7 @@ function emitExtractedText(att, name, { fullText, readable }) {
  * the full text was loaded for this turn (`fullTexts`), that goes in instead.
  * @param {Array<Record<string, any>>} attachments
  * @param {string | null} userId
- * @param {Map<object, string>} [fullTexts]
+ * @param {Map<unknown, string>} [fullTexts]
  */
 async function attachmentsToContentBlocks(attachments, userId, fullTexts = new Map()) {
     const blocks = [];
@@ -279,10 +279,10 @@ async function loadReadableText(att, userId, load) {
  * @param {number} end  messages[0..end) are history
  * @param {string | null} userId
  * @param {{ budget?: number, load?: (key: string) => Promise<string | null> }} [opts]
- * @returns {Promise<Map<object, string>>}
+ * @returns {Promise<Map<unknown, string>>}
  */
 async function planFullTexts(messages, end, userId, opts = {}) {
-    /** @type {Map<object, string>} */
+    /** @type {Map<unknown, string>} */
     const plan = new Map();
     const budget = opts.budget ?? HISTORY_FILE_CHARS;
     let remaining = budget === 0 ? Infinity : budget;

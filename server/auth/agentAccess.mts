@@ -39,12 +39,9 @@
  *                                public page (so the two cannot be told
  *                                apart), 403 for a signed-in person outside
  *                                the audience.
- * Pure: every dependency comes in through `deps`; core/agentRuntime/agentAccess.js wires
- * the real stores and auth lazily (`defaultAgentAccess`), and
- * routes/agents/crud.js builds the router's instance from its own, mockable
- * imports. The per-request lookups (organisations, groups, permissions) are
- * memoised on the request, so a list endpoint asking about many agents pays
- * for them once.
+ * Pure: every dependency comes in through `deps` (core/agentRuntime/agentAccess.js wires the
+ * real stores lazily, routes/agents/crud.js its own mockable imports). Per-request lookups are
+ * memoised on the request, so a list endpoint asking about many agents pays for them once.
  */
 
 import { createRequire } from 'node:module';

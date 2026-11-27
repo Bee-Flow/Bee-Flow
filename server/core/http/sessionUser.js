@@ -15,12 +15,12 @@ const { unauthorized } = require('./errors');
  * The user a request acts as while its sign-in is parked at the second-factor
  * enrolment step (auth/secondFactorDuty.mts createEnrolmentGate). Request-
  * scoped: set by that gate for the enrolment routes only, never on the session.
- * @type {WeakMap<object, NonNullable<Express.Session['user']>>}
+ * @type {WeakMap<WeakKey, NonNullable<Express.Session['user']>>}
  */
 const enrolmentUsers = new WeakMap();
 
 /**
- * @param {object} req
+ * @param {WeakKey} req the request, as the key of its enrolling user
  * @param {NonNullable<Express.Session['user']>} user
  */
 function actAsEnrollingUser(req, user) {
