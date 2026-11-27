@@ -52,7 +52,8 @@ function isImageGenTool(name) {
  * @param {import('./mediaUsage').MediaCaller | null} [caller] the dispatch context: who and which agent/conversation
  */
 async function executeImageGenTool(args, imageGenSettings, send, /** @type {import('express').Request} */ req, caller = null) {
-    const prompt = args.prompt;
+    // The provider is outside Bee Flow: real values the Privacy Shield has a placeholder for go as the placeholder.
+    const prompt = require('../privacy/imagePrompt.mts').tokeniseImagePrompt(args.prompt, caller?.conversationId || null);
     const aspectRatio = args.aspect_ratio || imageGenSettings?.aspectRatio || '1:1';
 
     // One path for every backend (Google, Azure): it checks the user's image

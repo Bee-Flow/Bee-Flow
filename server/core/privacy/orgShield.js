@@ -345,6 +345,8 @@ function classifyToolClass(toolName, toolArgs = {}) {
     // integration 'internal': the org's "Outside tools" rules never applied.
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- an anchored literal prefix: constant time
     if (/^cint_/.test(toolName || '')) return 'external';
+    // The image prompt goes to an image provider outside Bee Flow (core/privacy/imagePrompt.mts).
+    if (toolName === 'generate_image') return 'external';
     let meta = null;
     try { meta = require('../integrations/integrationToolMap').resolveIntegration(toolName, toolArgs || {}); } catch (err) { fallback('privacy/orgShield:classifyTool', err); return 'external'; /* unknown is not internal */ }
     if (!meta) return 'internal';            // internal/unknown tools (notebook_*, workspace_*, set_*, regex_*)

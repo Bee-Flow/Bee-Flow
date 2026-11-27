@@ -85,6 +85,7 @@ const { processToolResults } = require('./toolRound/results');
 // the call sites) — the store is no longer used directly here.
 const usageStore = require('../../stores/usageStore');
 const { untokeniseToolArgs } = require('../dlp/applyTokenMapToOutbound');
+const { keepsTokensInArgs } = require('../privacy/imagePrompt.mts');
 const { decideToolCall, previewToolArgs, mayLendOwnerConnection } = require('./toolPolicy');
 const { scanCategoriesFor } = require('../privacy/customTypes/plan');
 const log = require('../../telemetry/log');
@@ -134,7 +135,8 @@ async function runToolCall(rc, toolCall) {
     if (_nameRefusal) return _nameRefusal;
 
     const policy = resolveToolPiiPolicy(rc, deps, toolName, toolArgs);
-    toolArgs = restoreDlpArgs(rc, deps, toolArgs);
+    // The image tool keeps the placeholders: its prompt leaves Bee Flow (core/privacy/imagePrompt.mts).
+    if (!keepsTokensInArgs(toolName)) toolArgs = restoreDlpArgs(rc, deps, toolArgs);
 
     const fixedParams = toolParamsMap[toolName] || null;
     // Don't log fixedParams directly — they often contain secrets (API keys,
