@@ -101,8 +101,9 @@ edited", and it is in no graph, Blueprint or export.
 | `/app/studio/forms` | The person who **builds** forms — is it live, is anything coming in, which automation is behind it |
 | `/app/forms` | The person who **fills one in** — a tile is the form, and nothing else is on show |
 
-Both rows exist on purpose. On `/app/studio*` the Studio rail replaces the sidebar
-entirely, so only one of the two is ever on screen at a time.
+Both exist on purpose. In the app sidebar, `/app/forms` is the **Forms** tab of the one
+**Apps** row (shown to people who have apps or forms). On `/app/studio*` the Studio rail
+replaces the sidebar entirely, so only one of the two is ever on screen at a time.
 
 ## An empty list and a failed read are different screens
 

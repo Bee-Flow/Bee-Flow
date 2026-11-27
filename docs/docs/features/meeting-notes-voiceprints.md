@@ -22,7 +22,7 @@ unless an administrator has selected **pyannoteAI** as the transcription engine 
 
 ## Recording yours
 
-*Settings → Preferences → Voice profile → **Record voice profile***.
+*Settings → Bee and privacy → Voice profile → **Record voice profile***.
 
 You are shown a short passage and asked to read it aloud at your normal pace. That is deliberate:
 pyannoteAI wants roughly 25 seconds of one clear voice, and left to improvise most people say

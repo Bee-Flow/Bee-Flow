@@ -163,7 +163,7 @@ Only templates you can read are offered, another organisation's never; values ar
 
 ## Memory
 
-Per-user memory is automatically populated by the **Memory Extractor** agent — facts like preferred timezone, current project, recurring tasks. The user manages it under **Settings → Account → Memory** (delete individual entries or clear all). Memory is injected into the system prompt for every conversation that opts in.
+Per-user memory is automatically populated by the **Memory Extractor** agent — facts like preferred timezone, current project, recurring tasks. The user manages it under **Settings → Bee and privacy** (delete individual entries or clear all). Memory is injected into the system prompt for every conversation that opts in.
 
 ## Where to next
 
