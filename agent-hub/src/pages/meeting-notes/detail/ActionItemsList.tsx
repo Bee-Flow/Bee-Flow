@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Check, History, ListChecks, Clock, Pencil } from 'lucide-react';
+import { CalendarDays, Check, CheckSquare, History, ListChecks, Clock, Pencil } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 // The strict parser (null for junk), NOT parseTimestampToSeconds (junk → 0):
 // an unreadable model timestamp must lose its chip, not seek to 0:00.
@@ -17,6 +17,8 @@ interface ActionItemsListProps {
     onEdit?: (id: string | undefined, text: string) => void;
     onSeek?: (seconds: number) => void;
     onSetDestination?: (id: string | undefined, destination: DestinationRecord | null) => void;
+    /** Opens "Make tasks": the button is drawn only with it, and only while an item is open. */
+    onMakeTasks?: () => void;
 }
 
 interface ActionItemRowProps {
@@ -35,6 +37,7 @@ interface ActionItemRowProps {
     canEdit: boolean;
     meeting: MeetingNote | null;
     onSetDestination?: (id: string | undefined, destination: DestinationRecord | null) => void;
+    onMakeTasks?: () => void;
     t: TranslateFn;
 }
 
@@ -44,6 +47,7 @@ interface ActionItemMetaProps {
     onSeek?: (seconds: number) => void;
     meeting: MeetingNote | null;
     onSetDestination?: (id: string | undefined, destination: DestinationRecord | null) => void;
+    onMakeTasks?: () => void;
     t: TranslateFn;
 }
 
@@ -59,7 +63,7 @@ interface ActionItemMetaProps {
  * `redactForeign` withholds the title of anything owned by someone else: the
  * existence of a link is not what needs hiding, the NAME is.
  */
-export default function ActionItemsList({ items = [], meeting = null, onToggle, onEdit, onSeek, onSetDestination }: ActionItemsListProps) {
+export default function ActionItemsList({ items = [], meeting = null, onToggle, onEdit, onSeek, onSetDestination, onMakeTasks }: ActionItemsListProps) {
     const { t } = useTranslation();
     // Keyed by actionItemKey (the id, or the position for a legacy item
     // without one), never by `item.id` alone: id-less items all share
@@ -97,15 +101,29 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
         cancelEdit();
     };
 
+    const open = items.filter((i) => !i.done).length;
     return (
         <div className="flex flex-col gap-3 h-full">
-            <h2 className="text-sm font-semibold flex items-center gap-2 text-[var(--text-primary)]">
-                <ListChecks className="w-4 h-4" aria-hidden="true" />
-                {t('meetings.action_items', 'Action items')}
-                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
-                    {items.filter((i) => !i.done).length}
-                </span>
-            </h2>
+            <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold flex items-center gap-2 text-[var(--text-primary)]">
+                    <ListChecks className="w-4 h-4" aria-hidden="true" />
+                    {t('meetings.action_items', 'Action items')}
+                    <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]">
+                        {open}
+                    </span>
+                </h2>
+                {onMakeTasks && open > 0 && (
+                    <button
+                        type="button"
+                        onClick={onMakeTasks}
+                        data-testid="action-items-make-tasks"
+                        className="ml-auto inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+                    >
+                        <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                        {t('meeting_notes.make_tasks_n', 'Make tasks ({count})', { count: open })}
+                    </button>
+                )}
+            </div>
             <div className="flex-1 overflow-auto rounded-xl border bg-[var(--bg-secondary)] border-[var(--border-default)]">
                 {items.length === 0 ? (
                     <div className="text-sm text-center py-10 px-4 text-[var(--text-muted)]">
@@ -130,6 +148,7 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
                                 canEdit={!!onEdit}
                                 meeting={meeting}
                                 onSetDestination={onSetDestination}
+                                onMakeTasks={onMakeTasks}
                                 t={t}
                             />
                         ))}
@@ -140,7 +159,7 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
     );
 }
 
-function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle, canToggle, onStartEdit, onCommit, onCancel, onSeek, canEdit, meeting, onSetDestination, t }: ActionItemRowProps) {
+function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle, canToggle, onStartEdit, onCommit, onCancel, onSeek, canEdit, meeting, onSetDestination, onMakeTasks, t }: ActionItemRowProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
         if (editing && inputRef.current) {
@@ -196,6 +215,7 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
                     onSeek={onSeek}
                     meeting={meeting}
                     onSetDestination={onSetDestination}
+                    onMakeTasks={onMakeTasks}
                     t={t}
                 />
             </div>
@@ -204,7 +224,7 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
 }
 
 /** The line under the sentence: who, when, by when — and where it went. */
-function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, t }: ActionItemMetaProps) {
+function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, onMakeTasks, t }: ActionItemMetaProps) {
     return (
         <div className="flex items-center gap-2 mt-1 text-[11px] text-[var(--text-muted)]">
             {item.assignee && (
@@ -234,6 +254,7 @@ function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, t }:
                     item={item}
                     meeting={meeting}
                     onPicked={(destination: DestinationRecord | null) => onSetDestination(itemKey, destination)}
+                    onMakeTasks={onMakeTasks}
                 />
             )}
         </div>

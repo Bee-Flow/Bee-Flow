@@ -58,6 +58,8 @@ interface SummaryActionsLayoutProps {
     usageUnchecked?: string[];
     currentUserId?: string | null;
     onNavigate?: ((href: string) => void) | null;
+    /** "Make tasks (n)" in the Action items header (and first in each item's menu). */
+    onMakeTasks?: () => void;
 }
 
 // Below this pane width the summary and the actions stack: the actions track
@@ -92,6 +94,7 @@ export default function SummaryActionsLayout({
     usageUnchecked = [],
     currentUserId = null,
     onNavigate = null,
+    onMakeTasks,
 }: SummaryActionsLayoutProps) {
     const { t } = useTranslation();
     const isMobile = useMediaQuery('(max-width: 767px)');
@@ -192,6 +195,7 @@ export default function SummaryActionsLayout({
                 onEdit={onEditActionItem}
                 onSeek={onSeek}
                 onSetDestination={onSetActionDestination}
+                onMakeTasks={onMakeTasks}
             />
             <DecisionsQuestionsPanel decisions={meeting.decisions || []} questions={meeting.questions || []} onSeek={onSeek} />
         </div>

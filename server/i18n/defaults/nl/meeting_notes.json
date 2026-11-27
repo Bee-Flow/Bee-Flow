@@ -15,7 +15,17 @@
     "meeting_notes.shared_with_you_by": "Met je gedeeld door {name}",
     "meeting_notes.project_plus_people_hint": "Ook open voor: {names}.",
     "meeting_notes.project_plus_person": "Projectleden + {name}",
-    "meeting_notes.project_plus_people": "Projectleden + {count} personen"
+    "meeting_notes.project_plus_people": "Projectleden + {count} personen",
+    "meeting_notes.make_tasks_n": "Taken maken ({count})",
+    "meeting_notes.tasks_made": "{count} taken gemaakt",
+    "meeting_notes.tasks_target_failed": "De vergadering kon daar niet worden toegevoegd",
+    "meeting_notes.my_tasks_project": "Mijn taken",
+    "meeting_notes.my_tasks_desc": "Alleen jij",
+    "meeting_notes.tasks_target_title": "Waar moeten de taken heen?",
+    "meeting_notes.tasks_target_hint": "Taken staan in een project. De vergadering wordt toegevoegd aan de plek die je kiest, zodat de mensen daar hem kunnen lezen.",
+    "meeting_notes.dest_task": "Taak in project…",
+    "meeting_notes.dest_assign": "Toewijzen aan collega",
+    "meeting_notes.dest_more": "Meer"
   },
   "sameAsEnglish": []
 }

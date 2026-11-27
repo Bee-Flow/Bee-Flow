@@ -16,6 +16,7 @@ import useMeetingEdits from './useMeetingEdits';
 import useMeetingPaneState from './useMeetingPaneState';
 import useMeetingUsage, { useProcessingSettled } from './useMeetingUsage';
 import WaveformPlayer from './WaveformPlayer';
+import MakeTasksFlow from './MakeTasksFlow';
 import DangerZone from '@/components/shared/DangerZone';
 import Modal from '@/components/shared/Modal';
 import { toast } from '@/components/shared/Toast';
@@ -104,12 +105,18 @@ interface MeetingDetailProps {
     onDeleted: (id: string) => void;
     onOpenNote: (id: string) => void;
     onNavigate?: ((href: string) => void) | null;
+    /**
+     * Where "Make tasks" goes, when the host decides (the project workspace opens its own
+     * task dialog for every editor of the project). Without it the owner gets the built-in flow.
+     */
+    onMakeTasks?: (() => void) | null;
 }
 
-export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null }: MeetingDetailProps) {
+export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null, onMakeTasks = null }: MeetingDetailProps) {
     const m = useMeetingDetail({ id, currentUserName, onChanged, onDeleted });
     const { t, confirmDialog, data, loading, error, refresh, setLocal, usage, commands, panes, edits, audioGone } = m;
     const isMobile = useMediaQuery('(max-width: 767px)');
+    const [tasksOpen, setTasksOpen] = React.useState(false);
 
     if (loading && !data) return <DetailSkeleton t={t} />;
     if (error && !data) return <MeetingLoadError t={t} error={error as ApiError} onRetry={refresh} />;
@@ -229,11 +236,21 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                         usageUnchecked={usage.uncheckedKinds}
                         currentUserId={currentUserId}
                         onNavigate={onNavigate}
+                        onMakeTasks={onMakeTasks || (isOwner && currentUserId ? () => setTasksOpen(true) : undefined)}
                     />
                     {isOwner && dangerZone}
                 </div>
             </div>
             <MeetingSidePanels t={t} data={data} isMobile={isMobile} panes={panes} edits={edits} />
+            {tasksOpen && currentUserId && (
+                <MakeTasksFlow
+                    meeting={data}
+                    currentUser={{ id: currentUserId, name: currentUserName }}
+                    onClose={() => setTasksOpen(false)}
+                    // Filed on the way: the note is in that project now, and says so.
+                    onFiled={(projectId) => { setLocal((p) => ({ ...p, projectId })); onChanged?.(data.id, { projectId }); }}
+                />
+            )}
             {confirmDialog}
         </div>
     );

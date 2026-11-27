@@ -26,11 +26,13 @@ vi.mock('@/api/client', async (importOriginal) => ({
 vi.mock('@/pages/meeting-notes/capture/CaptureContext', () => ({ useCapture: () => capture }));
 vi.mock('@/pages/meeting-notes/hooks/RecorderContext', () => ({ useRecorder: () => recorder }));
 vi.mock('@/pages/meeting-notes/detail/MeetingDetail', () => ({
-    default: ({ id, onBack, onDeleted }: { id: string; onBack: () => void; onDeleted: () => void }) => (
+    default: ({ id, onBack, onDeleted, onMakeTasks }: { id: string; onBack: () => void; onDeleted: () => void; onMakeTasks?: (() => void) | null }) => (
         <div data-testid="meeting-detail">
             meeting {id}
             <button type="button" onClick={onBack}>detail back</button>
             <button type="button" onClick={onDeleted}>detail deleted</button>
+            {/* The real detail draws "Make tasks (n)" in its Action items header with this handler. */}
+            {onMakeTasks && <button type="button" data-testid="action-items-make-tasks" onClick={onMakeTasks}>Make tasks</button>}
         </div>
     ),
 }));
@@ -286,7 +288,7 @@ describe('MeetingsTab: one meeting', () => {
         it('offers it to an editor, whoever recorded the meeting, and opens the review', async () => {
             const user = userEvent.setup();
             renderTab('editor', { sub: 'm-2' });
-            await user.click(await screen.findByTestId('meeting-make-tasks'));
+            await user.click(await screen.findByTestId('action-items-make-tasks'));
             expect(await screen.findByRole('dialog')).toBeInTheDocument();
         });
 
@@ -294,7 +296,7 @@ describe('MeetingsTab: one meeting', () => {
             const user = userEvent.setup();
             const onOpenTab = vi.fn();
             renderTab('editor', { sub: 'm-1', onOpenTab });
-            await user.click(await screen.findByTestId('meeting-make-tasks'));
+            await user.click(await screen.findByTestId('action-items-make-tasks'));
             await user.click(await screen.findByRole('button', { name: 'Make 1 tasks' }));
             await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/projects/p1/tasks/batch', expect.objectContaining({
                 items: [expect.objectContaining({ title: 'Send the offer', source: { kind: 'meeting', id: 'm-1', itemId: 'ai-1' } })],
@@ -305,7 +307,7 @@ describe('MeetingsTab: one meeting', () => {
         it('is not offered to a viewer, who can read the meeting but not add to the project', async () => {
             renderTab('viewer', { sub: 'm-1' });
             expect(await screen.findByTestId('meeting-detail')).toBeInTheDocument();
-            expect(screen.queryByTestId('meeting-make-tasks')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('action-items-make-tasks')).not.toBeInTheDocument();
         });
     });
 });
