@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { directChatViewProps, renderDirectChatView, stubEmptyFetch } from '../test/directChatViewKit';
+import { directChatViewProps, renderDirectChatView, stubEmptyFetch, type DirectChatViewProps } from '../test/directChatViewKit';
 
 /**
  * The chat that shows its state (redesign 5.2), rendered whole with the real
@@ -11,15 +11,18 @@ import { directChatViewProps, renderDirectChatView, stubEmptyFetch } from '../te
  */
 stubEmptyFetch();
 
-function renderView(messages: unknown[], extra: Record<string, unknown> = {}) {
+type Messages = DirectChatViewProps['messages'];
+
+function renderView(messages: Messages, extra: Partial<DirectChatViewProps> = {}) {
     return renderDirectChatView({ ...directChatViewProps(messages), ...extra });
 }
 
 const FILE = { name: 'Planning.docx', type: 'application/msword', read: { state: 'read', pages: 2 } };
+const GONE = { chatSources: [{ name: 'Planning.docx', state: 'unavailable' as const }] };
 
 describe('DirectChatView: the chat shows its sources', () => {
     it('keeps a file in the source bar ten messages later, and an answer names it under Based on', () => {
-        const messages: unknown[] = [{ id: 'u0', role: 'user', content: 'Lees dit', attachments: [FILE] }, { id: 'a0', role: 'assistant', content: 'Gelezen.', basedOn: ['Planning.docx'] }];
+        const messages: Messages = [{ id: 'u0', role: 'user', content: 'Lees dit', attachments: [FILE] }, { id: 'a0', role: 'assistant', content: 'Gelezen.', basedOn: ['Planning.docx'] }];
         for (let i = 1; i <= 10; i++) {
             messages.push({ id: `u${i}`, role: 'user', content: `vraag ${i}` });
             messages.push({ id: `a${i}`, role: 'assistant', content: `antwoord ${i}`, basedOn: ['Planning.docx'], chatSources: [{ name: 'Planning.docx', state: 'ready' }] });
@@ -38,11 +41,10 @@ describe('DirectChatView: the chat shows its sources', () => {
 
     it('says where a file stopped being usable, once, with Add again', async () => {
         const user = userEvent.setup();
-        const gone = { chatSources: [{ name: 'Planning.docx', state: 'unavailable' }] };
         renderView([
             { id: 'u0', role: 'user', content: 'Lees dit', attachments: [FILE] }, { id: 'a0', role: 'assistant', content: 'ok' },
-            { id: 'u1', role: 'user', content: 'en nu?' }, { id: 'a1', role: 'assistant', content: 'hm', ...gone },
-            { id: 'u2', role: 'user', content: 'nog eens' }, { id: 'a2', role: 'assistant', content: 'hm', ...gone },
+            { id: 'u1', role: 'user', content: 'en nu?' }, { id: 'a1', role: 'assistant', content: 'hm', ...GONE },
+            { id: 'u2', role: 'user', content: 'nog eens' }, { id: 'a2', role: 'assistant', content: 'hm', ...GONE },
         ]);
         const notices = screen.getAllByTestId('source-lost-notice');
         expect(notices).toHaveLength(1);

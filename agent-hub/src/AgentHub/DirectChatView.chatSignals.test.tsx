@@ -23,11 +23,11 @@ const MESSAGES = [
 
 stubEmptyFetch();
 
-function renderView(conversation: Record<string, unknown>) {
+function renderView(conversation: NonNullable<Parameters<typeof directChatViewProps>[1]>) {
     return renderDirectChatView({
         ...directChatViewProps(MESSAGES, conversation),
         user: { id: 'u1', name: 'Tester', betaFeatures: [] },
-        chatSignals: { notice: NOTICE, setCounted: vi.fn() },
+        chatSignals: { notice: NOTICE, setCounted: vi.fn(), payloadFor: vi.fn() },
     });
 }
 

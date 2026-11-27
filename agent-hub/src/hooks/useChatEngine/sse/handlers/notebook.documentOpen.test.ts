@@ -1,23 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { dispatchSSEEvent } from '../dispatch';
 import type { ChatMessage, SseDispatchContext, SseEventData } from '../../types';
-import { turnIds } from '@/test/sseHarness';
+import { quietContext, turnIds } from '@/test/sseHarness';
 
-const noop = () => {};
 const ids = turnIds();
-const ctx: SseDispatchContext = {
-    setMessages: noop,
-    tRef: { current: (key) => key ?? '' },
-    onGammaPreviewRef: { current: undefined },
-    onNotebookDocUpdateRef: { current: undefined },
-    onNotebookSourceAddedRef: { current: undefined },
-    onHistoryLockedRef: { current: undefined },
-    onNotebookThemeUpdateRef: { current: undefined },
-    onWebpageDocUpdateRef: { current: undefined },
-    onWebpageSourceAddedRef: { current: undefined },
-    onWebpageExtraUpdateRef: { current: undefined },
-    onWebpageExtraDeletedRef: { current: undefined },
-};
+const ctx = quietContext();
 const send = (data: Record<string, unknown>) => dispatchSSEEvent(ctx, 'document_open', data as SseEventData, ids);
 const detailOf = (fn: ReturnType<typeof vi.fn>) => (fn.mock.calls[0][0] as CustomEvent<{ id: string }>).detail;
 
