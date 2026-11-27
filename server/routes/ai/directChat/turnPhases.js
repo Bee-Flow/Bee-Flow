@@ -19,6 +19,18 @@ const { swapModelForActiveStage } = require('../../../usecases/ai/directChat/sta
 const { processAttachmentsAndUserMessage } = require('./attachmentIntake');
 
 /**
+ * What the earlier files of this conversation are worth to this answer, for
+ * the chat's source bar and "Based on" line (core/documents/chatSources.mts).
+ * @param {{ resolvedHistory: unknown, chatSources: import('../../../core/documents/chatSources.mts').ChatSource[], send: (event: string, data: unknown) => void }} turn
+ * @param {string} userId
+ */
+function announceChatSources(turn, userId) {
+    const { describeChatSources } = require('../../../core/documents/chatSources.mts');
+    turn.chatSources = describeChatSources(turn.resolvedHistory, userId);
+    if (turn.chatSources.length > 0) turn.send('chat_sources', { files: turn.chatSources });
+}
+
+/**
  * The earlier files of this conversation, and the tool that reads them back
  * (core/documents/chatFiles.mts). Offered only when there is a file to read.
  * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[] }} turn
@@ -65,6 +77,7 @@ async function runSetupPhases(turn, body) {
         sidePanelDocument, history: turn.resolvedHistory, message,
     });
     offerChatFiles(turn, userId);
+    announceChatSources(turn, userId);
 
     const claimedThread = await claimSharedThreadTurn(turn);
     if (!claimedThread) return false;
@@ -104,4 +117,4 @@ async function runSetupPhases(turn, body) {
     return true;
 }
 
-module.exports = { runSetupPhases, offerChatFiles };
+module.exports = { runSetupPhases, offerChatFiles, announceChatSources };

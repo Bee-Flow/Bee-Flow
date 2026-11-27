@@ -8,6 +8,22 @@ import type { KnowledgeBase } from '@/hooks/useKnowledgeBases';
 import type { ChatMessage } from '@/hooks/useChatEngine/types';
 import type { UseCoworkComposerReturn } from '../../cowork/useCoworkComposer';
 import type { NoticeModel } from '../chatSignals/chatSignalsModel';
+import type { ChatSourceItem } from '../sources/chatSources';
+import type { ComposerAddRow } from './composerTools';
+
+/** What a page may do with its composer: a starter chip, "Add again" in the conversation. */
+export interface ComposerHandle {
+    /** The file picker (call it from a click: browsers only open it inside a gesture). */
+    openFilePicker: () => void;
+    /** The "+" menu with the template picker open; nothing where templates are not offered. */
+    openTemplates: () => void;
+    /** The meeting picker: a meeting's notes become a file of this chat. */
+    openMeetingPicker: () => void;
+    /** Put the start of a request in the box and the cursor after it. */
+    seed: (text: string) => void;
+    /** Whether "Fill in a template" is offered here. */
+    canFillTemplate: boolean;
+}
 
 export interface InputAreaProps {
     onSendMessage: (input: string, attachments: ComposerAttachment[], activeThreadParent?: { id: string }) => unknown;
@@ -58,4 +74,12 @@ export interface InputAreaProps {
      * which runs its own session, is not offered.
      */
     incognito?: boolean;
+    /** Every file of this chat with its state: the source bar above the box. Null: this surface has none. */
+    sources?: readonly ChatSourceItem[] | null;
+    /** What a source chip opens (the chat's Sources drawer, at that file). */
+    onOpenSources?: ((name?: string) => void) | null;
+    /** Rows the page adds under "Add" in the "+" menu (From Documents, a webpage). */
+    addRows?: readonly ComposerAddRow[];
+    /** The page's handle on this composer (ComposerHandle). */
+    handleRef?: React.Ref<ComposerHandle>;
 }

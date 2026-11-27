@@ -19,6 +19,8 @@ interface Props {
     open: boolean;
     onClose: () => void;
     onSelect: (id: string) => void;
+    /** 'above': opens upwards from its parent's left edge (the chat composer's "+" menu). */
+    placement?: 'below' | 'above';
 }
 
 /**
@@ -26,7 +28,7 @@ interface Props {
  * "Documents" button. Choosing one opens it in the side panel; the AI reads
  * only that document. Same shape as WebpagePickerPopover.
  */
-export default function DocumentPickerPopover({ anchorRef, open, onClose, onSelect }: Props) {
+export default function DocumentPickerPopover({ anchorRef, open, onClose, onSelect, placement = 'below' }: Props) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const popoverRef = useRef<HTMLDivElement>(null);
@@ -99,7 +101,7 @@ export default function DocumentPickerPopover({ anchorRef, open, onClose, onSele
             data-solid-popover
             aria-label={t('chat.documents_picker_title', 'Open a document')}
             onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
-            className="absolute z-30 right-0 top-full mt-1 w-[320px] rounded-xl border shadow-xl overflow-hidden bg-[var(--bg-primary)] border-[var(--border-default)]"
+            className={`absolute z-30 ${placement === 'above' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-1'} w-[320px] max-w-[calc(100vw-32px)] rounded-xl border shadow-xl overflow-hidden bg-[var(--bg-primary)] border-[var(--border-default)]`}
         >
             <div className="px-3 py-2 border-b border-[var(--border-subtle)]">
                 <div className="text-xs font-medium text-[var(--text-primary)]">

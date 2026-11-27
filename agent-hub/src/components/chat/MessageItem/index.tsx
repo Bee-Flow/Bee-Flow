@@ -85,6 +85,8 @@ interface MessageItemProps {
      * without every caller wiring one up.
      */
     onCitationClick?: ((source: unknown) => void) | null;
+    /** A name in the answer's "Based on" line: opens the chat's Sources drawer at that file. */
+    onOpenSource?: ((name: string) => void) | null;
     /**
      * (argsKey, 'approve'|'decline', call) — what happens to a held call (A4).
      * WITHOUT a handler ToolConfirmCard renders no buttons: a surface where a
@@ -327,6 +329,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                     onCitationClick={onCitationClick}
                     showSources={showSources}
                     showAnswerChips={showAnswerChips}
+                    onOpenSource={p.onOpenSource ?? null}
                     simpleMode={simpleMode}
                     hasPrivacyInfo={hasPrivacyInfoOf(msg)}
                     t={t}

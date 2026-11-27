@@ -221,10 +221,8 @@ describe('InputArea — what survives the switch', () => {
         expect(plus).not.toBeVisible();
         expect(plus).toBeInTheDocument();
 
-        // The pills ride in the same group, so they leave and return with it.
-        // Skills rather than the tier: in direct mode the gauge beside Send
-        // owns the tier and the pill stands down (see InputArea's C2 note).
-        expect(screen.getByTestId('composer-pill-skills')).not.toBeVisible();
+        // The Tools menu rides in the same group, so it leaves and returns with it.
+        expect(screen.getByTestId('composer-tools-menu-button')).not.toBeVisible();
     });
 
     it('brings them all back when the user switches to Chat', async () => {
@@ -244,20 +242,20 @@ describe('InputArea — what survives the switch', () => {
         await user.click(screen.getByTestId('cowork-mode-chat'));
 
         expect(screen.getByTestId('composer-tools-button')).toBeVisible();
-        expect(screen.getByTestId('composer-pill-skills')).toBeVisible();
+        expect(screen.getByTestId('composer-tools-menu-button')).toBeVisible();
     });
 
     it('keeps apps reachable in plain chat, from the tools menu', async () => {
         const user = userEvent.setup();
         // In Cowork the picker keeps its own button; in chat it is a row in the
-        // "+" menu. Either way "which apps may this touch" is one click away —
+        // Tools menu. Either way "which apps may this touch" is one click away —
         // the switch must not strand it.
         render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} />);
-        const plus = await screen.findByTestId('composer-tools-button');
-        expect(plus).toBeVisible();
+        const tools = await screen.findByTestId('composer-tools-menu-button');
+        expect(tools).toBeVisible();
 
-        await user.click(plus);
-        const menu = await screen.findByTestId('composer-tools-panel');
+        await user.click(tools);
+        const menu = await screen.findByTestId('composer-tools-menu-panel');
         expect(within(menu).getByTestId('composer-tool-apps')).toBeInTheDocument();
     });
 });

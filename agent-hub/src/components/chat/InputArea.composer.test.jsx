@@ -97,27 +97,51 @@ function Harness(props = {}) {
 }
 
 describe('InputArea — what is on the toolbar', () => {
-    it('keeps every tool one click deep, behind a single button', async () => {
+    it('keeps every tool one click deep: Add and Create behind "+", the rest behind Tools', async () => {
         const user = userEvent.setup();
         render(<Harness />);
         const plus = await screen.findByTestId('composer-tools-button');
 
-        // Shut, the menu shows nothing but itself.
+        // Shut, the menus show nothing but themselves.
         expect(screen.queryByTestId('composer-tool-attach')).not.toBeInTheDocument();
         expect(screen.queryByTestId('composer-tool-apps')).not.toBeInTheDocument();
 
         await user.click(plus);
         expect(screen.getByTestId('composer-tool-attach')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tools-panel')).toHaveTextContent(/Add.*Upload files/);
+        await user.click(plus);
+
         // Apps waits for the integration read; each render here starts with an
         // empty query cache, where the app would usually have it already.
+        await user.click(await screen.findByTestId('composer-tools-menu-button'));
         expect(await screen.findByTestId('composer-tool-apps')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tool-web-search')).toHaveTextContent('Search the internet');
     });
 
-    it('lets exactly four things back onto the toolbar', async () => {
-        // The closed list: what the next message runs on, what it brings with
-        // it, what it is grounded on, and what it can look things up in.
-        // Everything else stays behind the "+", or the row is back and the
-        // redesign was for nothing.
+    it('has the same controls in the same order: "+", Tools, the model, then Send', async () => {
+        render(<Harness modelTiers={TIERS} selectedTier="auto" input="hello" />);
+        const plus = await screen.findByTestId('composer-tools-button');
+        const tools = screen.getByTestId('composer-tools-menu-button');
+        const model = screen.getByTestId('tier-slider-trigger');
+        const send = screen.getByTestId('send-message-button');
+        const order = [plus, tools, model, send];
+        for (let i = 1; i < order.length; i++) {
+            expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
+        expect(model).toHaveTextContent('Auto');
+        expect(tools).toHaveTextContent('Tools');
+    });
+
+    it('keeps the same controls on a phone and in Simple Mode', async () => {
+        render(<Harness isMobile user={{ id: 1, name: 'Tester', simpleMode: true }} modelTiers={TIERS} selectedTier="fast" />);
+        expect(await screen.findByTestId('composer-tools-button')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tools-menu-button')).toBeInTheDocument();
+        expect(screen.getByTestId('tier-slider-trigger')).toBeInTheDocument();
+    });
+
+    it('lets only two statements back onto the toolbar, beside the two menus', async () => {
+        // Knowledge and Skills moved into Tools; what stays is what needs no
+        // menu: a notebook's source count (and, in agent chat, the tier).
         render(
             <Harness
                 modelTiers={TIERS}
@@ -131,45 +155,21 @@ describe('InputArea — what is on the toolbar', () => {
             />,
         );
         await screen.findByTestId('composer-tools-button');
-
         const toolbar = screen.getByTestId('composer-tools-button').closest('.justify-between');
-        // `:not([…$="-count"])` because a pill's own badge carries
-        // `composer-pill-<x>-count`. Without it, giving a pill a number counts
-        // as a fifth thing on the toolbar and this test fails for a change it
-        // has no opinion about.
         const pills = toolbar.querySelectorAll('[data-testid^="composer-pill-"]:not([data-testid$="-count"])');
-        // No tier pill: this is direct mode, where the gauge beside Send is
-        // the control AND carries the same four names. See the C2 block.
-        expect(Array.from(pills).map(p => p.dataset.testid).sort()).toEqual([
-            'composer-pill-kb',
-            'composer-pill-skills',
-            'composer-pill-sources',
-        ]);
+        expect(Array.from(pills).map(p => p.dataset.testid).sort()).toEqual(['composer-pill-sources']);
     });
 
-    it('groups the pills with the "+", not loose across the row', async () => {
+    it('groups both menus on the left, not loose across the row', async () => {
         // The toolbar is justify-between with two children. A third gets
         // pushed to the middle of the composer — which is where the apps
         // picker once ended up floating.
-        // Needs a pill to locate, and direct mode no longer draws the tier
-        // one (the gauge owns that), so this asks for Skills.
-        render(
-            <Harness
-                modelTiers={TIERS}
-                selectedTier="fast"
-                onToggleSkill={vi.fn()}
-                user={{ id: 1, name: 'Tester', betaFeatures: ['skills'] }}
-            />,
-        );
+        render(<Harness modelTiers={TIERS} selectedTier="fast" />);
         const plus = await screen.findByTestId('composer-tools-button');
         const row = plus.closest('.justify-between');
         const groupOf = (el) => Array.from(row.children).find(child => child.contains(el));
 
-        expect(groupOf(screen.getByTestId('composer-pill-skills'))).toBe(groupOf(plus));
-        // The comment above is the assertion: two children, so `justify-between`
-        // pushes them apart instead of stranding a third in the middle. Without
-        // this line a third child passes, because colocating two of them stays
-        // true no matter how many there are.
+        expect(groupOf(screen.getByTestId('composer-tools-menu-button'))).toBe(groupOf(plus));
         expect(row.children).toHaveLength(2);
     });
 });
@@ -306,25 +306,27 @@ describe('InputArea — the tier it will run on (C2)', () => {
 
 describe('InputArea — Skills (C4)', () => {
     const skillUser = { id: 1, name: 'Tester', betaFeatures: ['skills'] };
+    const openTools = async (user) => {
+        await user.click(await screen.findByTestId('composer-tools-menu-button'));
+    };
 
-    it('opens the skills picker, and is the only thing that does', async () => {
+    it('opens the skills picker from the Tools menu, and only from there', async () => {
         const user = userEvent.setup();
         render(<Harness user={skillUser} onToggleSkill={vi.fn()} />);
-        const pill = await screen.findByTestId('composer-pill-skills');
-
-        await user.click(pill);
+        await openTools(user);
+        await user.click(screen.getByTestId('composer-tool-skills'));
         expect(await screen.findByTestId('skills-popover')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tool-skills')).toHaveAttribute('aria-expanded', 'true');
 
         // The "+" menu must NOT keep a second door to the same state: two
         // owners means one opens the picker and the other shuts it again.
+        expect(screen.queryByTestId('composer-pill-skills')).not.toBeInTheDocument();
         await user.click(screen.getByTestId('composer-tools-button'));
-        expect(screen.queryByTestId('composer-tool-skills')).not.toBeInTheDocument();
-
-        await user.click(pill);
-        await waitFor(() => expect(screen.queryByTestId('skills-popover')).not.toBeInTheDocument());
+        expect(screen.getByTestId('composer-tools-panel').querySelector('[data-testid="composer-tool-skills"]')).toBeNull();
     });
 
     it('counts the skills that will actually apply to the next send', async () => {
+        const user = userEvent.setup();
         render(
             <Harness
                 user={skillUser}
@@ -334,19 +336,24 @@ describe('InputArea — Skills (C4)', () => {
             />,
         );
         // The union, not the sum — a skill both attached and switched on is one.
-        expect(await screen.findByTestId('composer-pill-skills-count')).toHaveTextContent('3');
+        await openTools(user);
+        expect(screen.getByTestId('composer-tool-skills')).toHaveTextContent(/^Skills3$/);
+        // And while the menu is shut, the Tools button says one setting is on.
+        expect(screen.getByTestId('composer-tools-menu-count')).toHaveTextContent('1');
     });
 
-    it('shows no pill where the beta is off — an empty promise is worse', async () => {
+    it('shows no Skills row where the beta is off — an empty promise is worse', async () => {
+        const user = userEvent.setup();
         render(<Harness onToggleSkill={vi.fn()} user={{ id: 1, betaFeatures: [] }} />);
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-skills')).not.toBeInTheDocument();
+        await openTools(user);
+        expect(screen.queryByTestId('composer-tool-skills')).not.toBeInTheDocument();
     });
 
-    it('shows no pill where the call site wired no toggle', async () => {
+    it('shows no Skills row where the call site wired no toggle', async () => {
+        const user = userEvent.setup();
         render(<Harness user={skillUser} />);
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-skills')).not.toBeInTheDocument();
+        await openTools(user);
+        expect(screen.queryByTestId('composer-tool-skills')).not.toBeInTheDocument();
     });
 });
 

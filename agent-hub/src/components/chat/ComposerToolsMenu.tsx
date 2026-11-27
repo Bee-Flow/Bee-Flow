@@ -49,13 +49,14 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Plus, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import useTranslation from '../../hooks/useTranslation';
+import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest } from './ComposerMenuParts';
 import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
 
-const GROUP_ORDER = ['add', 'reach', 'mode'];
+const GROUP_ORDER = ['add', 'create', 'reach', 'mode'];
 
 const MENU_WIDTH = 236;
 const FLYOUT_GAP = 8;
@@ -159,9 +160,22 @@ interface ComposerToolsMenuProps {
     items?: (boolean | ToolRow | null)[];
     className?: string;
     children?: React.ReactNode;
+    /**
+     * A labelled trigger ("Tools", "Tools · 2") instead of the "+". The count
+     * says how many settings differ from the default while the menu is shut.
+     */
+    trigger?: { label: string; count?: number } | null;
+    /** A heading above a group of rows ("Add", "Create"). */
+    headings?: Partial<Record<string, string>>;
+    /** The test id stem of the trigger and the panel (`<stem>-button`, `<stem>-panel`). */
+    testId?: string;
+    /** The accessible name of the menu; "Message tools" by default. */
+    menuLabel?: string;
+    /** Opens the menu from outside (a starter chip): every new value opens it once. */
+    openRequest?: number;
 }
 
-export default function ComposerToolsMenu({ items = [], className = '', children = null }: ComposerToolsMenuProps) {
+export default function ComposerToolsMenu({ items = [], className = '', children = null, trigger, headings, testId = 'composer-tools', menuLabel, openRequest }: ComposerToolsMenuProps) {
     const { t } = useTranslation();
     const rows = items.filter(Boolean) as ToolRow[];
     const [open, setOpen] = useState(false);
@@ -193,6 +207,8 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     }, []);
 
     useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
+    useOpenRequest(openRequest, setOpen);
 
     useOutsideDismiss(rootRef, () => { setOpen(false); closePanels(); }, { enabled: open, defer: false });
 
@@ -285,8 +301,9 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     if (rows.length === 0) return <div className={`relative ${className}`}>{flyout}</div>;
 
     // Collapsed, the button still has to admit that something is switched on —
-    // otherwise hiding the row hides the state with it.
-    const showDot = rows.some(r => r.dot);
+    // otherwise hiding the row hides the state with it. A labelled trigger says
+    // it with its count instead.
+    const name = menuNameOf(t, menuLabel);
 
     const groups = GROUP_ORDER
         .map(g => rows.filter(r => (r.group || 'mode') === g))
@@ -294,45 +311,13 @@ export default function ComposerToolsMenu({ items = [], className = '', children
 
     return (
         <div className={`relative ${className}`} ref={rootRef}>
-            <button
-                type="button"
-                onClick={() => setOpen(v => !v)}
-                aria-haspopup="menu"
-                aria-expanded={open}
-                aria-label={t('chat.composer.tools_menu', 'Message tools')}
-                title={t('chat.composer.tools_menu', 'Message tools')}
-                data-testid="composer-tools-button"
-                style={{
-                    position: 'relative',
-                    // Block-level, not inline-flex: the root is this component's
-                    // positioning context for the menu and the flyout, and an
-                    // inline button would add line-box leading to its height,
-                    // dropping both of them onto the composer row.
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    width: '34px', height: '34px', borderRadius: '9999px',
-                    border: '1px solid var(--border-subtle)', padding: 0, cursor: 'pointer',
-                    background: open ? 'var(--bg-tertiary)' : 'transparent',
-                    color: open ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                    transition: 'background 0.15s ease, color 0.15s ease',
-                }}
-            >
-                <Plus
-                    className={`w-[18px] h-[18px] [transition:transform_0.18s_cubic-bezier(0.22,_1,_0.36,_1)] ${open ? '[transform:rotate(45deg)]' : '[transform:none]'}`}
-                />
-                {showDot && !open && (
-                    <span
-                        aria-hidden="true"
-                        data-testid="composer-tools-dot"
-                        className="[position:absolute] [top:2px] [right:2px] w-[6px] h-[6px] [border-radius:9999px] [background:var(--accent-primary)] [box-shadow:0_0_0_2px_var(--bg-primary)]"
-                    />
-                )}
-            </button>
+            <MenuTrigger trigger={trigger} open={open} onToggle={() => setOpen(v => !v)} name={name} testId={testId} showDot={rows.some(r => r.dot)} />
 
             {open && (
                 <div
                     role="menu"
-                    aria-label={t('chat.composer.tools_menu', 'Message tools')}
-                    data-testid="composer-tools-panel"
+                    aria-label={name}
+                    data-testid={`${testId}-panel`}
                     data-solid-popover
                     onMouseLeave={() => clearTimeout(hoverTimer.current)}
                     style={{
@@ -345,14 +330,7 @@ export default function ComposerToolsMenu({ items = [], className = '', children
                         transformOrigin: 'bottom left',
                     }}
                 >
-                    {groups.map((group, gi) => (
-                        <React.Fragment key={group[0].id}>
-                            {gi > 0 && (
-                                <div className="h-[1px] [margin:5px_9px] [background:var(--border-subtle)]" />
-                            )}
-                            {group.map(item => <Row key={item.id} item={item} onPick={pick} onHover={hover} t={t} />)}
-                        </React.Fragment>
-                    ))}
+                    <MenuGroups groups={groups} headings={headings} renderRow={item => <Row item={item} onPick={pick} onHover={hover} t={t} />} />
                 </div>
             )}
 
