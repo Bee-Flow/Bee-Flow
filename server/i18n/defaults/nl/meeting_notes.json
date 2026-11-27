@@ -29,7 +29,14 @@
     "meeting_notes.teams_auto_on": "Teams: opgenomen vergaderingen die jij organiseert worden automatisch geïmporteerd.",
     "meeting_notes.teams_auto_off": "Teams: opgenomen vergaderingen die jij organiseert worden niet automatisch geïmporteerd.",
     "meeting_notes.teams_auto_org_off": "Teams: je beheerder heeft automatisch importeren uitgezet.",
-    "meeting_notes.teams_auto_turn_on": "Aanzetten"
+    "meeting_notes.teams_auto_turn_on": "Aanzetten",
+    "meeting_notes.failed_no_speech": "Er is geen spraak gevonden in de opname. Controleer of het juiste bestand is gebruikt en of het geluid hoorbaar is, en probeer het opnieuw.",
+    "meeting_notes.failed_interrupted": "De verwerking stopte voordat die klaar was. Probeer het opnieuw: de opname is bewaard.",
+    "meeting_notes.failed_too_long": "Het transcriberen duurde te lang. Probeer het later opnieuw, of splits een heel lange opname.",
+    "meeting_notes.failed_service": "De transcriptiedienst reageerde niet goed. Probeer het over een paar minuten opnieuw; blijft het misgaan, vraag het dan je beheerder.",
+    "meeting_notes.failed_unknown": "Het transcriberen is mislukt. Probeer het opnieuw; blijft het misgaan, vraag het dan je beheerder.",
+    "meeting_notes.failed_short_no_speech": "geen spraak gevonden",
+    "meeting_notes.failed_details": "Technische details"
   },
   "sameAsEnglish": []
 }

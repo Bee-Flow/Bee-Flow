@@ -46,16 +46,16 @@ describe('MeetingRow meta line', () => {
         expect(meta()).not.toContain('actions');
     });
 
-    it('a failed note shows WHY, from failureReason — not a summary that is not one', () => {
+    it('a failed note says what happened in plain words, never the engine\'s own sentence', () => {
         render(
             <MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()}
-                meeting={{ ...BASE, status: 'failed', failureReason: 'Transcription failed: audio too short' }}
+                meeting={{ ...BASE, status: 'failed', failureReason: 'Transcription failed: pyannote returned no speech. Check the audio and try again.' }}
                 onClick={() => {}}
             />,
         );
-        expect(meta()).toContain('audio too short');
-        // The stored prefix is noise in a 300px rail.
-        expect(meta()).not.toContain('Transcription failed:');
+        expect(meta()).toContain('no speech found');
+        // Internal component names and the stored prefix stay out of the rail.
+        expect(meta()).not.toMatch(/pyannote|Transcription failed:/);
     });
 
     it('a failed note with no reason still says it failed', () => {
