@@ -11,6 +11,7 @@ import ContactsDraftCard from './ContactsDraftCard';
 import EmailDraftCard from './EmailDraftCard';
 import { GeneratedImages, GeneratedAudio, GeneratedVideos, GeneratedFiles } from './GeneratedMedia';
 import HowIGotThisAnswer from './HowIGotThisAnswer';
+import BasedOnLine from '../sources/BasedOnLine';
 import { AnswerChips, ChatActivity, ToolConfirmCard } from './jsChildren';
 import type { ToolDecisionHandler } from './ToolConfirmCard';
 import KeepDraftCard from './KeepDraftCard';
@@ -163,6 +164,8 @@ export interface AnswerFooterProps {
     onCitationClick: (source: unknown) => void;
     showSources: boolean;
     showAnswerChips: boolean;
+    /** Opens the chat's Sources drawer at a file of the "Based on" line. */
+    onOpenSource?: ((name: string) => void) | null;
     simpleMode: boolean;
     hasPrivacyInfo: boolean;
     t: Translate;
@@ -185,15 +188,24 @@ export interface AnswerFooterProps {
  * while the answer was still being written. Simple Mode does NOT fold the
  * chips away: they are the simple form of the same information.
  */
+/**
+ * Whether "How I got this answer" has anything to show. Sources only count
+ * when they may be shown at all — otherwise a turn whose ONLY extra is its
+ * sources opens an empty disclosure.
+ */
+function hasProcessOf(p: AnswerFooterProps): boolean {
+    const { msg } = p;
+    return !!(msg.thinking || (msg.toolHistory?.length || 0) > 0 || msg.autoSelectedTier || msg.modelId
+        || (p.showSources && (msg.kbSources?.length || 0) > 0) || p.hasPrivacyInfo);
+}
+
 export function AnswerFooter(p: AnswerFooterProps): ReactNode {
     const { msg, t } = p;
-    // Sources only count towards "is there anything to show" when they may be
-    // shown at all — otherwise a turn whose ONLY extra is its sources opens an
-    // empty disclosure.
-    const hasProcess = msg.thinking || (msg.toolHistory?.length || 0) > 0 || msg.autoSelectedTier || msg.modelId
-        || (p.showSources && (msg.kbSources?.length || 0) > 0) || p.hasPrivacyInfo;
+    const hasProcess = hasProcessOf(p);
     return (
         <>
+            {/* The chat's files Bee had in front of it for this answer (gated like the source chips). */}
+            {p.showSources && <BasedOnLine names={msg.basedOn ?? []} onOpen={p.onOpenSource ?? null} />}
             <AnswerChips
                 msg={msg}
                 sessionSkills={p.sessionSkills}

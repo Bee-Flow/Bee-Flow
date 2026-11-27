@@ -24,9 +24,6 @@ import EmptyChatState, { EMPTY_CHAT_STATE_CLASS } from './EmptyChatState';
 vi.mock('../components/chat/InputArea', () => ({ default: () => <div data-testid="composer" /> }));
 vi.mock('../components/chat/MessageItem', () => ({ default: () => null }));
 vi.mock('../components/cowork/CoworkModeToggle', () => ({ default: () => null }));
-vi.mock('../components/chat/DirectChatWelcome', () => ({
-    default: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-}));
 vi.mock('../components/shell/WelcomeScreen', () => ({
     default: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));

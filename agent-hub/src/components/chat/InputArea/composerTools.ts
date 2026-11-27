@@ -1,23 +1,27 @@
 /**
  * Everything the composer can do besides typing, as DATA.
  *
- * The row of loose icons this replaced had grown to eight glyphs;
- * ComposerToolsMenu renders these as named rows behind one "+", grouped by
- * what they act on (add / reach / mode).
+ * Two menus render these rows (ComposerToolsMenu), split by group:
+ *
+ *   "+"      Add      what goes INTO this chat     (files, a document, a meeting)
+ *            Create   what Bee should make         (image, document, template, media)
+ *   Tools    Reach    what Bee may draw ON          (knowledge, skills, apps)
+ *            Mode     how the next turn behaves     (web search, memory, voice)
  *
  * Each condition is applied here, next to the row it gates, rather than inside
  * the menu — so a row and the panel it hands off to can never disagree about
  * whether they exist. The FLAGS themselves come from the composer, which
- * derives them once for both these rows and the pills beside them. A falsy
- * entry is simply dropped by the menu, which is why the `flag && { … }` shape
- * is used instead of a filter afterwards.
+ * derives them once. A falsy entry is simply dropped by the menu, which is why
+ * the `flag && { … }` shape is used instead of a filter afterwards.
  *
- * Two rows that used to be here are deliberately gone, and both for the same
- * reason: knowledge bases and Skills are PILLS now, and an open-state may have
- * exactly one owner. A row and a pill both flipping it is the "the picker will
- * not open" bug — one opens it, the other closes it inside the same click.
+ * Every open-state has exactly one owner: the Knowledge and Skills rows own
+ * `showKBPicker` and `skillsOpen` outright (their pills are gone). Two owners
+ * flipping one state is the "the picker will not open" bug — one opens it, the
+ * other closes it inside the same click.
  */
-import { Brain, FilePen, Globe, LayoutGrid, Paperclip, Phone } from 'lucide-react';
+import {
+    BookOpen, Brain, FilePen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
+} from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
 import scopedStorage from '@/utils/scopedStorage';
@@ -26,18 +30,47 @@ import type { ComponentType } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { MemoryLock, MemoryMode } from '@/utils/memoryMode';
 
+/** A row the page adds to the "Add" group (From Documents, a webpage): it knows where those live. */
+export interface ComposerAddRow {
+    id: string;
+    label: string;
+    icon: ComponentType<{ size?: number }>;
+    onSelect: () => void;
+    hint?: string;
+}
+
 export interface ComposerToolsProps {
     t: TranslateFn;
     onAttachClick: () => void;
     /** An incognito chat takes no attachments: the row stays, inert, and says why. */
     incognito?: boolean;
+    /** Rows the page adds under "Add". */
+    addRows?: readonly ComposerAddRow[];
+    /** "From Meetings": pick a meeting and add its notes as a file. */
+    onAddMeeting?: (() => void) | null;
+    /** "Create": an image, a document, a spreadsheet, a presentation — each starts the request in the box. */
+    canCreateImage?: boolean;
+    canCreateFiles?: boolean;
+    onSeed?: ((text: string) => void) | null;
     canCreateMedia: boolean;
     mediaMenuOpen?: boolean;
     setMediaMenuOpen?: (open: boolean) => void;
-    /** "Fill in a template": pick a template and fill it in with the assistant (useTemplateFill). */
+    /** "Fill in a template": pick a template and fill it in with Bee (useTemplateFill). */
     canFillTemplate?: boolean;
     templatesOpen?: boolean;
     setTemplatesOpen?: (open: boolean) => void;
+    /** Knowledge: pick the knowledge bases (a picker), or only read which ones apply (a statement). */
+    canPickKBs?: boolean;
+    kbStatementOnly?: boolean;
+    kbLabel?: string;
+    kbTitle?: string;
+    kbCount?: number;
+    showKBPicker?: boolean;
+    setShowKBPicker?: (open: boolean) => void;
+    canPickSkills?: boolean;
+    activeSkillCount?: number;
+    skillsOpen?: boolean;
+    setSkillsOpen?: (open: boolean) => void;
     canPickApps: boolean;
     appsOpen?: boolean;
     setAppsOpen?: (open: boolean) => void;
@@ -66,13 +99,31 @@ export interface ComposerTool {
     beta?: boolean;
     on?: boolean;
     dot?: boolean;
+    /** A count chip (attached knowledge bases, active skills). */
+    badge?: number;
+    /** Differs from the default: the Tools button counts it. */
+    changed?: boolean;
     disabled?: boolean;
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
     onSelect?: () => void;
 }
 
-/** An incognito chat keeps the attach row, inert, with the reason as its hint. */
+/** The groups of the "+" menu; the rest is the Tools menu. */
+const PLUS_GROUPS = new Set(['add', 'create']);
+
+/** The rows of each menu, in order. */
+export function splitComposerTools(rows: readonly (ComposerTool | false)[]): { plus: ComposerTool[]; tools: ComposerTool[] } {
+    const real = rows.filter((r): r is ComposerTool => !!r);
+    return { plus: real.filter(r => PLUS_GROUPS.has(r.group)), tools: real.filter(r => !PLUS_GROUPS.has(r.group)) };
+}
+
+/** How many Tools settings differ from the default: "Tools · 2". */
+export function changedToolCount(rows: readonly ComposerTool[]): number {
+    return rows.filter(r => r.changed).length;
+}
+
+/** An incognito chat keeps the add rows, inert, with the reason as their hint. */
 function incognitoAttach(t: TranslateFn, incognito: boolean): Partial<ComposerTool> {
     if (!incognito) return {};
     return { disabled: true, hint: t('incognito.attachments_off', 'Attachments are off in an incognito chat: a file would have to be stored to be read.') };
@@ -81,71 +132,107 @@ function incognitoAttach(t: TranslateFn, incognito: boolean): Partial<ComposerTo
 /** "Fill in a template" (useTemplateFill), or false where the composer may not offer it. */
 function fillTemplateRow(t: TranslateFn, { canFillTemplate, templatesOpen, setTemplatesOpen }: Pick<ComposerToolsProps, 'canFillTemplate' | 'templatesOpen' | 'setTemplatesOpen'>): ComposerTool | false {
     return !!canFillTemplate && {
-        id: 'fill-template', group: 'add', kind: 'panel', icon: FilePen,
+        id: 'fill-template', group: 'create', kind: 'panel', icon: FilePen,
         label: t('chat_templates.menu_label', 'Fill in a template'),
         hint: t('chat_templates.menu_hint', 'Pick one of your templates and fill it in together with the assistant'),
         open: templatesOpen, onOpenChange: setTemplatesOpen,
     };
 }
 
-export function buildComposerTools({
-    t,
-    onAttachClick,
-    incognito = false,
-    canCreateMedia,
-    mediaMenuOpen,
-    setMediaMenuOpen,
-    canPickApps,
-    appsOpen,
-    setAppsOpen,
-    canWebSearch,
-    webSearchEnabled,
-    webSearchBlocked,
-    webSearchUnavailable = null,
-    setWebSearchEnabled,
-    simpleMode,
-    showTierSlider,
-    memoryMode,
-    changeMemoryMode,
-    memoryLock = null,
-    voiceReady,
-    voiceMode,
-    setVoiceMode, ...fill
-}: ComposerToolsProps): (ComposerTool | false)[] {
+/** The "Add" group: files from this computer, then what the page and the meetings add. */
+function addRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
+    const { t, incognito = false } = p;
     return [
         {
             id: 'attach', group: 'add', kind: 'action', icon: Paperclip,
-            label: t('chat.composer.tools_attach', 'Add photos & files'),
+            label: t('chat_state.add_files', 'Upload files'),
             ...incognitoAttach(t, incognito),
-            onSelect: onAttachClick,
+            onSelect: p.onAttachClick,
         },
-        canCreateMedia && {
-            id: 'media', group: 'add', kind: 'panel', icon: '🎨',
+        ...(p.addRows ?? []).map((row): ComposerTool => ({
+            id: row.id, group: 'add', kind: 'action', icon: row.icon, label: row.label, hint: row.hint,
+            ...incognitoAttach(t, incognito), onSelect: row.onSelect,
+        })),
+        !!p.onAddMeeting && {
+            id: 'add-meeting', group: 'add', kind: 'action', icon: Mic,
+            label: t('chat_state.add_meeting', 'From Meetings'),
+            hint: t('chat_state.add_meeting_hint', 'Add the notes of a meeting to this chat'),
+            ...incognitoAttach(t, incognito),
+            onSelect: p.onAddMeeting,
+        },
+    ];
+}
+
+/** A "Create" row that starts the request in the box: Bee asks nothing first. */
+function seedRow(p: ComposerToolsProps, id: string, icon: ComponentType<{ size?: number }>, label: string, seed: string): ComposerTool | false {
+    const { onSeed } = p;
+    return !!onSeed && { id, group: 'create', kind: 'action', icon, label, onSelect: () => onSeed(seed) };
+}
+
+/** The "Create" group. */
+function createRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
+    const { t } = p;
+    return [
+        !!p.canCreateImage && seedRow(p, 'create-image', ImagePlus, t('chat_state.create_image', 'Image'), t('chat_state.seed_image', 'Create an image of ')),
+        !!p.canCreateFiles && seedRow(p, 'create-document', FileText, t('chat_state.create_document', 'Document'), t('chat_state.seed_document', 'Write a document about ')),
+        !!p.canCreateFiles && seedRow(p, 'create-spreadsheet', FileSpreadsheet, t('chat_state.create_spreadsheet', 'Spreadsheet'), t('chat_state.seed_spreadsheet', 'Make a spreadsheet of ')),
+        !!p.canCreateFiles && seedRow(p, 'create-presentation', Presentation, t('chat_state.create_presentation', 'Presentation'), t('chat_state.seed_presentation', 'Make a presentation about ')),
+        fillTemplateRow(t, p),
+        p.canCreateMedia && {
+            id: 'media', group: 'create', kind: 'panel', icon: '🎨',
             // Images are asked for in the chat itself; this row opens music and video.
             label: t('image_gen.media_menu', 'Create music or video'),
-            open: mediaMenuOpen, onOpenChange: setMediaMenuOpen,
+            open: p.mediaMenuOpen, onOpenChange: p.setMediaMenuOpen,
         },
-        fillTemplateRow(t, fill),
-        // Knowledge bases are NOT a row here any more — they are a pill of
-        // their own (C3), for the same reason Skills is: `showKBPicker` may
-        // have exactly one owner. A row and a pill both flipping it is the
-        // "the picker will not open" bug, one opening it and the other closing
-        // it inside the same click.
-        canPickApps && {
+    ];
+}
+
+/** Knowledge and Skills: the pickers that used to be pills under the box. */
+function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
+    const { t } = p;
+    const kbCount = p.kbCount ?? 0;
+    const skills = p.activeSkillCount ?? 0;
+    return [
+        // Named after the one base it is grounded on, counted once there is no room to name them.
+        !!p.canPickKBs && {
+            id: 'knowledge', group: 'reach', kind: 'panel', icon: BookOpen,
+            label: p.kbLabel || t('chat_state.tools_knowledge', 'Knowledge'), hint: p.kbTitle,
+            badge: kbCount > 1 ? kbCount : 0, changed: kbCount > 0,
+            open: p.showKBPicker, onOpenChange: p.setShowKBPicker,
+        },
+        // Someone who may not pick still learns what the chat is grounded on.
+        !p.canPickKBs && !!p.kbStatementOnly && {
+            id: 'knowledge', group: 'reach', kind: 'action', icon: BookOpen,
+            label: p.kbLabel || t('chat_state.tools_knowledge', 'Knowledge'), hint: p.kbTitle,
+            badge: kbCount > 1 ? kbCount : 0, disabled: true,
+        },
+        !!p.canPickSkills && {
+            id: 'skills', group: 'reach', kind: 'panel', icon: Zap,
+            label: t('chat.composer.skills', 'Skills'),
+            hint: t('chat.composer.skills_hint', 'Reusable instruction packs for this chat'),
+            badge: skills, changed: skills > 0,
+            open: p.skillsOpen, onOpenChange: p.setSkillsOpen,
+        },
+        p.canPickApps && {
             id: 'apps', group: 'reach', kind: 'panel', icon: LayoutGrid,
             label: t('chat.composer.tools_apps', 'Apps'),
             hint: t('chat.composer.tools_apps_hint', 'What this chat may reach — Drive, Gmail, and the rest'),
-            open: appsOpen, onOpenChange: setAppsOpen,
+            open: p.appsOpen, onOpenChange: p.setAppsOpen,
         },
-        // Skills is NOT a row here any more — it is a pill of its own (C4), and
-        // `skillsOpen` may only have one owner. A row and a pill both flipping
-        // it is the "the picker will not open" bug: one opens it, the other
-        // closes it in the same click.
-        canWebSearch && {
+    ];
+}
+
+/** Web search, memory and voice: how the next turn behaves. */
+function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
+    const { t, webSearchEnabled, webSearchBlocked, webSearchUnavailable = null, memoryMode, memoryLock = null } = p;
+    const webOn = webSearchEnabled && !webSearchBlocked && !webSearchUnavailable;
+    return [
+        p.canWebSearch && {
             id: 'web-search', group: 'mode', kind: 'toggle', icon: Globe,
-            label: t('chat.composer.tools_web_search', 'Web search'),
-            on: webSearchEnabled && !webSearchBlocked && !webSearchUnavailable,
-            dot: webSearchEnabled && !webSearchBlocked && !webSearchUnavailable,
+            label: t('chat_state.tools_web_search', 'Search the internet'),
+            on: webOn,
+            dot: webOn,
+            changed: !webSearchEnabled,
             disabled: webSearchBlocked || !!webSearchUnavailable,
             // The server's reason wins: it is the one that actually refused.
             hint: webSearchUnavailable || t(
@@ -156,29 +243,35 @@ export function buildComposerTools({
             ),
             onSelect: () => {
                 const next = !webSearchEnabled;
-                setWebSearchEnabled(next);
+                p.setWebSearchEnabled(next);
                 scopedStorage.setItem('webSearchEnabled', String(next));
             },
         },
-        // In direct mode the memory switch rides in the tier slider's panel —
-        // both answer "how much does the assistant bring to the next turn?".
-        // This is the agent-chat fallback, where no slider is rendered.
-        !simpleMode && !showTierSlider && {
+        // In direct mode the memory switch rides in the model choice's panel —
+        // both answer "how much does Bee bring to the next turn?". This is the
+        // agent-chat fallback, where no model choice is rendered.
+        !p.simpleMode && !p.showTierSlider && {
             id: 'memory', group: 'mode', kind: 'toggle', icon: Brain,
             label: t('chat.composer.tools_memory', 'Memory'),
             on: memoryMode === 'on' && !memoryLock,
             dot: memoryMode !== 'on' || !!memoryLock,
+            changed: memoryMode !== 'on' && !memoryLock,
             disabled: !!memoryLock,
             hint: memoryHint(t, memoryMode, memoryLock),
-            onSelect: () => changeMemoryMode(nextMemoryMode(memoryMode)),
+            onSelect: () => p.changeMemoryMode(nextMemoryMode(memoryMode)),
         },
-        !simpleMode && voiceReady && {
+        !p.simpleMode && p.voiceReady && {
             id: 'voice', group: 'mode', kind: 'toggle', icon: Phone,
             label: t('chat.composer.tools_voice', 'Voice mode'), beta: true,
-            on: voiceMode,
-            dot: voiceMode,
+            on: p.voiceMode,
+            dot: p.voiceMode,
+            changed: p.voiceMode,
             hint: t('chat.composer.tools_voice_hint', 'Talk with your assistant instead of typing'),
-            onSelect: () => setVoiceMode(!voiceMode),
+            onSelect: () => p.setVoiceMode(!p.voiceMode),
         },
     ];
+}
+
+export function buildComposerTools(p: ComposerToolsProps): (ComposerTool | false)[] {
+    return [...addRowsOf(p), ...createRowsOf(p), ...reachRowsOf(p), ...modeRowsOf(p)];
 }

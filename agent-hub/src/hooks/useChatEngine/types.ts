@@ -16,6 +16,12 @@ import type { TranslateFn } from '../useTranslation';
  * renders it is the one that has to say what it is.
  */
 
+/** One earlier file of a chat and what it is worth to the next answer (server: core/documents/chatSources.mts). */
+export interface ChatSourceRecord {
+    name: string;
+    state: 'ready' | 'partial' | 'unavailable';
+}
+
 /** The live status line above the typing dots. */
 interface CurrentPhase {
     stage?: string;
@@ -103,6 +109,10 @@ export interface ChatMessage {
     browserPreview?: BrowserPreview | null;
     // knowledge and skills
     kbSources?: KbSource[];
+    /** The chat's files this answer was based on (SSE `chat_sources` / `attachments_read`, persisted on the answer). */
+    basedOn?: string[];
+    /** The state of each earlier file of the chat as this answer saw it (SSE `chat_sources`, persisted on the answer). */
+    chatSources?: ChatSourceRecord[];
     /** The memories this turn drew on (SSE `memory_used`, persisted on the message). */
     memoryUsed?: MemoryUsedItem[];
     /** Set when the finished turn may have saved memories; the "Remembered" chip polls on it. */
@@ -297,7 +307,7 @@ export interface SseEventData {
     sheetIndex?: number;
     notebookspaceContent?: string;
     attachments?: PiiAttachment[];
-    /** `attachments_read`: per file of the user turn, what the chat could read of it. */
+    /** `attachments_read`: per file of the user turn, what the chat could read of it. `chat_sources`: per earlier file, its state. */
     files?: unknown[];
 
     // ── knowledge and attribution ──────────────────────────────────────

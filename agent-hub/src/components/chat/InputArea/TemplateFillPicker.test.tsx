@@ -34,9 +34,9 @@ function rows(canFillTemplate: boolean): ComposerTool[] {
 }
 
 describe('the "Fill in a template" row', () => {
-    it('is a panel row in the add group, only when the composer may offer it', () => {
+    it('is a panel row in the Create group, only when the composer may offer it', () => {
         const row = rows(true).find((r) => r.id === 'fill-template');
-        expect(row).toMatchObject({ group: 'add', kind: 'panel', label: 'Fill in a template' });
+        expect(row).toMatchObject({ group: 'create', kind: 'panel', label: 'Fill in a template' });
         expect(rows(false).some((r) => r.id === 'fill-template')).toBe(false);
     });
 });

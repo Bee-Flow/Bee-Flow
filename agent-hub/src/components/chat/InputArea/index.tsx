@@ -13,11 +13,15 @@ import ComposerFooter from './ComposerFooter';
 import ComposerPills from './ComposerPills';
 import { buildComposerTools } from './composerTools';
 import ExternalFilePickers from './ExternalFilePickers';
+import AddMeetingDialog from './AddMeetingDialog';
+import SourceBar from '../sources/SourceBar';
 import KnowledgeBasePanel from './KnowledgeBasePanel';
 import useComposerClaims from './useComposerClaims';
 import useFileIntake from './useFileIntake';
 import useKnowledgeBaseSelection from './useKnowledgeBaseSelection';
 import usePasteAttachments from './usePasteAttachments';
+import useComposerHandle from './useComposerHandle';
+import { composerPlaceholderOf } from './composerPlaceholder';
 import useTemplateFill from './useTemplateFill';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import useAppsCatalog from '@/hooks/useAppsCatalog';
@@ -110,6 +114,11 @@ const InputArea = ({
     // Null everywhere else, so no other composer announces anything.
     chatSignalsNotice = null,
     onChatSignalsCounted = null, kbNoticeIds = null, incognito = false,
+    // ── The chat's state (redesign 5.2) ──────────────────────────────────
+    // The source bar above the box (every file of this chat and its state),
+    // what a chip opens, the page's own "Add" rows, and the handle the page
+    // uses to reach the box (a starter chip, "Add again").
+    sources = null, onOpenSources = null, addRows = [], handleRef,
 }: InputAreaProps) => {
     const { t } = useTranslation();
     const [voiceMode, setVoiceMode] = useState(false);
@@ -121,16 +130,14 @@ const InputArea = ({
     const handleVoiceTurn = useCallback((turn: VoiceTurn) => {
         if (onVoiceTurnComplete) onVoiceTurnComplete(turn);
     }, [onVoiceTurnComplete]);
-    // Simple Mode strips the composer toolbar to attachment + web search.
-    // Model tier defaults to 'auto' (server resolves) and the secondary icons
-    // (memory, KB, voice, skills, apps) are hidden until the user turns it off.
-    // Phone-sized screens (isMobile) always run the simplified surface — see
-    // AgentHub's `simpleMode` derivation — regardless of the stored preference.
-    const _simpleMode = !!user?.simpleMode || isMobile;
+    // One composer everywhere (redesign 5.1): the same controls in the same
+    // order on the home screen, in a conversation and on a phone. Simple Mode
+    // and the phone no longer strip the toolbar; nothing is hidden by screen size.
+    //
     // Only direct chat picks a tier — an agent runs on the tier it was saved
-    // with. Where the slider isn't rendered, the memory switch stays in the
-    // composer's icon row instead of moving into its panel.
-    const showTierSlider = !_simpleMode && !!directMode && !!modelTiers;
+    // with. Where the model choice isn't rendered, the memory switch stays in
+    // the Tools menu instead of moving into its panel.
+    const showTierSlider = !!directMode && !!modelTiers;
     const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
     const [isDragOver, setIsDragOver] = useState(false);
     const [drivePickerOpen, setDrivePickerOpen] = useState(false);
@@ -279,7 +286,7 @@ const InputArea = ({
     // Any signed-in account may pick (the knowledge_bases_beta gate is gone);
     // the server re-authorises every id on every read and every turn anyway,
     // so `!!user` only keeps the picker away from the anonymous embed widget.
-    const canPickKBs = !_simpleMode && directMode && typeof onChangeKBIds === 'function'
+    const canPickKBs = !!directMode && typeof onChangeKBIds === 'function'
         && !!kbClaim && !!user;
     // Someone who may NOT pick still deserves to know. Reading a conversation
     // loads its attached bases whether or not this account has the picker, and
@@ -287,11 +294,11 @@ const InputArea = ({
     // real and invisible. A statement pill (no onClick, no chevron) says what
     // the chat is grounded on without promising a picker that is not coming.
     // Nothing attached means nothing to state, and no pill.
-    const kbStatementOnly = !_simpleMode && directMode && !canPickKBs
+    const kbStatementOnly = !!directMode && !canPickKBs
         && !!kbClaim && kbClaim.attached.length > 0;
-    const canPickSkills = !_simpleMode && typeof onToggleSkill === 'function'
+    const canPickSkills = typeof onToggleSkill === 'function'
         && Array.isArray(user?.betaFeatures) && user.betaFeatures.includes('skills');
-    const canPickApps = !_simpleMode && externalToolsOk && availableApps.length > 0;
+    const canPickApps = externalToolsOk && availableApps.length > 0;
     const activeSkillCount = new Set([...activeSkillIds, ...agentAttachedSkillIds]).size;
 
     // ── The pills: what this box can say about the next message ──────────
@@ -308,7 +315,7 @@ const InputArea = ({
     // this organisation's internal configuration — not something to hand to an
     // anonymous visitor on a customer's website. Simple Mode (and every phone)
     // strips the toolbar to its essentials, so the pills stay out there too.
-    const canShowPills = !_simpleMode && !!user;
+    const canShowPills = !!user;
 
     // C2 (the tier), C3 (the knowledge bases), C5 (the privacy line) and C11
     // (the footer), in the order they were computed here — the block moved
@@ -327,12 +334,10 @@ const InputArea = ({
     // "Ask about your sources" would contradict the "Replying to…" above it.
     // (The rest of this file's English is still hard-coded — see C12; these
     // three moved because NB-8 had to touch the expression anyway.)
-    const composerPlaceholder = activeThreadParent
-        ? t('chat.composer.placeholder_thread', 'Reply to thread...')
-        : placeholder
-            || (directMode
-                ? t('chat.composer.placeholder_direct', 'Message AI...')
-                : t('chat.composer.placeholder_agent', 'Message {name}...', { name: selectedAgent?.name || t('chat.composer.agent_fallback', 'Agent') }));
+    const composerPlaceholder = composerPlaceholderOf({
+        t, inThread: !!activeThreadParent, placeholder, directMode: !!directMode,
+        started: !!messages && messages.length > 0, agentName: selectedAgent?.name,
+    });
 
     // Two apps open an attachment picker rather than seeding text; everything
     // else just starts the sentence for you.
@@ -364,14 +369,25 @@ const InputArea = ({
     // The attach row opens the hidden <input type="file"> — handed over as a
     // callback rather than as the ref itself, so nothing outside the composer
     // can read `.current` while it renders.
-    const openFilePicker = () => { fileInputRef.current?.click(); };
-    const fill = useTemplateFill({ t, directMode, simpleMode: _simpleMode, signedIn: !!user, incognito, isLoading, send: (text) => onSendMessage(text, [], activeThreadParent) });
+    const openFilePicker = () => { if (!incognito) fileInputRef.current?.click(); };
+    const fill = useTemplateFill({ t, directMode, simpleMode: false, signedIn: !!user, incognito, isLoading, send: (text) => onSendMessage(text, [], activeThreadParent) });
+    const { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker, plusOpenRequest } = useComposerHandle({
+        handleRef, textareaRef, setInput, openFilePicker, incognito, fill,
+    });
+    const canCreate = !!user && !incognito;
     const composerTools = buildComposerTools({
         t, onAttachClick: openFilePicker, incognito,
+        addRows, onAddMeeting: user && directMode ? openMeetingPicker : null,
+        canCreateImage: canCreate && externalToolsOk && orgOn('image-gen'),
+        canCreateFiles: canCreate && !!directMode, onSeed: seed,
         canCreateMedia, mediaMenuOpen, setMediaMenuOpen, ...fill,
+        canPickKBs: canShowPills && canPickKBs, kbStatementOnly: canShowPills && kbStatementOnly,
+        kbLabel: kbPillLabel, kbTitle: kbPillTitle, kbCount: kbClaim?.attached.length ?? 0,
+        showKBPicker, setShowKBPicker,
+        canPickSkills: canShowPills && canPickSkills, activeSkillCount, skillsOpen, setSkillsOpen,
         canPickApps, appsOpen, setAppsOpen,
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
-        simpleMode: _simpleMode, showTierSlider,
+        simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
         voiceReady, voiceMode, setVoiceMode,
     });
@@ -408,20 +424,18 @@ const InputArea = ({
     // shared CoworkComposer through its `chatTools` slot.
     const chatToolsGroup = (
         <ComposerPills
-            composerTools={composerTools} inCoworkMode={inCoworkMode} compact={compact} canShowPills={canShowPills}
+            composerTools={composerTools} inCoworkMode={inCoworkMode} compact={compact}
             canCreateMedia={canCreateMedia} mediaMenuOpen={mediaMenuOpen} setMediaMenuOpen={setMediaMenuOpen}
             showMusicGen={showMusicGen} showElevenLabs={showElevenLabs} showVideoGen={showVideoGen}
             canPickApps={canPickApps} availableApps={availableApps} isAppEnabled={isAppEnabled} toggleApp={toggleApp}
             appsOpen={appsOpen} setAppsOpen={setAppsOpen} onPickApp={onPickApp} {...fill}
             tierClaim={tierClaim} tierPillLabel={tierPillLabel} directMode={directMode}
-            canPickSkills={canPickSkills} activeSkillCount={activeSkillCount} skillsOpen={skillsOpen} setSkillsOpen={setSkillsOpen}
+            canPickSkills={canShowPills && canPickSkills} skillsOpen={skillsOpen} setSkillsOpen={setSkillsOpen}
             user={user} activeSkillIds={activeSkillIds} agentAttachedSkillIds={agentAttachedSkillIds}
             directConversationId={directConversationId} directSessionSkills={directSessionSkills}
             directActivatedSessionSkillIds={directActivatedSessionSkillIds} onToggleSkill={onToggleSkill}
-            canPickKBs={canPickKBs} kbStatementOnly={kbStatementOnly} kbClaim={kbClaim}
-            kbPillLabel={kbPillLabel} kbPillTitle={kbPillTitle} showKBPicker={showKBPicker}
-            setShowKBPicker={setShowKBPicker} kbPickerRef={kbPickerRef} kbPickerPanel={kbPickerPanel}
-            sourceCount={sourceCount}
+            canPickKBs={canShowPills && canPickKBs} kbPickerRef={kbPickerRef} kbPickerPanel={kbPickerPanel}
+            sourceCount={sourceCount} plusOpenRequest={plusOpenRequest}
         />
     );
     return (
@@ -460,6 +474,10 @@ const InputArea = ({
                             </button>
                         </div>
                     )}
+                    {/* The chat's sources: every file of this conversation and its state */}
+                    {sources && sources.length > 0 && onOpenSources && (
+                        <SourceBar sources={sources} onOpen={onOpenSources} onAdd={incognito ? null : openFilePicker} />
+                    )}
                     {/* Attachment Preview */}
                     <AttachmentTray
                         attachments={attachments}
@@ -492,7 +510,7 @@ const InputArea = ({
                             modelTiers={directMode ? modelTiers : null}
                             selectedTier={selectedTier}
                             onTierChange={onTierChange}
-                            simpleMode={_simpleMode}
+                            simpleMode={false}
                             disableExternalTools={!!selectedAgent?.config?.disableExternalTools}
                             agentIntegrations={agentIntegrations}
                             isMobile={isMobile}
@@ -536,7 +554,7 @@ const InputArea = ({
                                 onMemoryModeChange={changeMemoryMode}
                                 memoryLock={memoryLock}
                                 dictation={dictation}
-                                simpleMode={_simpleMode}
+                                simpleMode={false}
                                 compact={compact}
                                 isLoading={isLoading}
                                 onStopGenerating={onStopGenerating}
@@ -562,6 +580,11 @@ const InputArea = ({
                     )}
                 </div>
             </div>
+            <AddMeetingDialog
+                open={meetingPickerOpen}
+                onClose={closeMeetingPicker}
+                onFile={(file) => { void processFiles([file]); }}
+            />
             <ExternalFilePickers
                 driveOpen={drivePickerOpen}
                 onDriveClose={() => setDrivePickerOpen(false)}

@@ -10,6 +10,8 @@ interface WebpagePickerPopoverProps {
     open: boolean;
     onClose: () => void;
     onSelect: (id: string) => void;
+    /** 'above': opens upwards from its parent's left edge (the chat composer's "+" menu). */
+    placement?: 'below' | 'above';
 }
 
 /**
@@ -20,7 +22,12 @@ interface WebpagePickerPopoverProps {
  * — same ref dance so two popovers can't fight each other for the document
  * listener.
  */
-export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelect }: WebpagePickerPopoverProps) {
+/** Where the popover opens: below its parent's right edge, or above its left edge. */
+function positionClass(placement: WebpagePickerPopoverProps['placement']): string {
+    return placement === 'above' ? 'left-0 bottom-full mb-2' : 'right-0 top-full mt-1';
+}
+
+export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelect, placement }: WebpagePickerPopoverProps) {
     const { t } = useTranslation();
     const popoverRef = useRef<HTMLDivElement>(null);
     const [search, setSearch] = useState('');
@@ -65,7 +72,7 @@ export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelec
         <div
             ref={popoverRef}
             data-solid-popover
-            className="absolute z-30 right-0 top-full mt-1 w-[320px] rounded-xl border shadow-xl overflow-hidden bg-[var(--bg-primary)] border-[var(--border-default)]"
+            className={`absolute z-30 ${positionClass(placement)} w-[320px] max-w-[calc(100vw-32px)] rounded-xl border shadow-xl overflow-hidden bg-[var(--bg-primary)] border-[var(--border-default)]`}
         >
             <div className="px-3 py-2 border-b border-[var(--border-subtle)]">
                 <div className="text-xs font-medium text-[var(--text-primary)]">{t('webpages.picker.title', 'Open a webpage')}</div>

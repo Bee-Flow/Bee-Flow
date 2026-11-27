@@ -636,6 +636,7 @@ const AgentHub = ({
                         attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,
+                        onOpenConversation: (id: string) => { void handleSelectDirectConversation({ id }); },
                     }}
                 />
                 </PhoneMenuContext.Provider>

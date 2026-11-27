@@ -53,6 +53,19 @@ function stateOf(att: SidecarLike, userId: string | null | undefined, trusted: b
     return typeof read === 'string' && HAD_TEXT.has(read) ? 'unavailable' : null;
 }
 
+/** The named, non-image attachments of one message. */
+function filesOf(msg: unknown): Array<SidecarLike & { name: string }> {
+    const atts = msg && typeof msg === 'object' && Array.isArray((msg as { attachments?: unknown }).attachments)
+        ? (msg as { attachments: unknown[] }).attachments
+        : [];
+    return atts.filter((raw): raw is SidecarLike & { name: string } => {
+        if (!raw || typeof raw !== 'object') return false;
+        const att = raw as SidecarLike;
+        if (typeof att.name !== 'string' || !att.name) return false;
+        return !(typeof att.type === 'string' && att.type.startsWith('image/'));
+    });
+}
+
 /**
  * The files of a conversation and what each is worth now, oldest first. A name
  * attached twice is listed once, with the state of its latest copy.
@@ -60,14 +73,7 @@ function stateOf(att: SidecarLike, userId: string | null | undefined, trusted: b
 export function describeChatSources(messages: unknown, userId: string | null | undefined, { trusted = false }: { trusted?: boolean } = {}): ChatSource[] {
     const byName = new Map<string, ChatSource>();
     for (const msg of Array.isArray(messages) ? messages : []) {
-        const atts = msg && typeof msg === 'object' && Array.isArray((msg as { attachments?: unknown }).attachments)
-            ? (msg as { attachments: unknown[] }).attachments
-            : [];
-        for (const raw of atts) {
-            if (!raw || typeof raw !== 'object') continue;
-            const att = raw as SidecarLike;
-            if (typeof att.name !== 'string' || !att.name) continue;
-            if (typeof att.type === 'string' && att.type.startsWith('image/')) continue;
+        for (const att of filesOf(msg)) {
             const state = stateOf(att, userId, trusted);
             if (!state) continue;
             const key = att.name.toLowerCase();

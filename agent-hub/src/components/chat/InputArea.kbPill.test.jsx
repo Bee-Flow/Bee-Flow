@@ -12,8 +12,8 @@ import { queryWrapper } from '../../test/queryWrapper';
 const render = (ui, options) => rtlRender(ui, { wrapper: queryWrapper(), ...options });
 
 /**
- * The knowledge-base pill (C3): what this chat is grounded on, and the one
- * control that changes it.
+ * The Knowledge row of the composer's Tools menu (C3, was a pill): what this
+ * chat is grounded on, and the one control that changes it.
  *
  * Two claims are being made every time it renders, and both are checkable by
  * nobody but us:
@@ -97,18 +97,37 @@ function Harness({ onIdsChange, ...props } = {}) {
     );
 }
 
+/** The Tools menu, opened; null when it has no rows at all (and so no button). */
+const openTools = async () => {
+    await screen.findByTestId('composer-tools-button');
+    const button = screen.queryByTestId('composer-tools-menu-button');
+    if (!button) return null;
+    if (button.getAttribute('aria-expanded') !== 'true') await userEvent.setup().click(button);
+    return screen.getByTestId('composer-tools-menu-panel');
+};
+
+/** The Knowledge row (opening the Tools menu for it), or null. */
+const queryKnowledgeRow = async () => {
+    await openTools();
+    return screen.queryByTestId('composer-tool-knowledge');
+};
+
+const knowledgeRow = async () => {
+    const row = await queryKnowledgeRow();
+    expect(row).toBeInTheDocument();
+    return row;
+};
+
 const openPicker = async () => {
     const user = userEvent.setup();
-    const pill = await screen.findByTestId('composer-pill-kb');
-    await user.click(pill);
+    await user.click(await knowledgeRow());
     return screen.findByTestId('composer-kb-picker');
 };
 
-describe('the KB pill — when it may not speak', () => {
+describe('the Knowledge row — when it may not speak', () => {
     it('shows nothing at all while the list has not been fetched', async () => {
         render(<Harness availableKBs={null} />);
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-kb')).not.toBeInTheDocument();
+        expect(await queryKnowledgeRow()).toBeNull();
     });
 
     it('shows nothing when the fetch FAILED, even holding attached ids', async () => {
@@ -116,18 +135,16 @@ describe('the KB pill — when it may not speak', () => {
         // /api/kb passes null, and the pill that would otherwise say "none"
         // — while this chat is in fact grounded on two bases — stays away.
         render(<Harness availableKBs={null} selectedKBIds={['kb1', 'kb2']} />);
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-kb')).not.toBeInTheDocument();
+        expect(await queryKnowledgeRow()).toBeNull();
         expect(screen.queryByText(/knowledge/i)).not.toBeInTheDocument();
     });
 
     it('speaks once the list came back empty — that is an answer', async () => {
         render(<Harness availableKBs={[]} />);
-        expect(await screen.findByTestId('composer-pill-kb')).toHaveTextContent('Knowledge');
-        expect(screen.queryByTestId('composer-pill-kb-count')).not.toBeInTheDocument();
+        expect(await knowledgeRow()).toHaveTextContent(/^Knowledge$/);
     });
 
-    it('stays away from an anonymous embed and from Simple Mode', async () => {
+    it('stays away from an anonymous embed; Simple Mode no longer hides it (one composer everywhere)', async () => {
         const { rerender } = render(
             <InputArea
                 onSendMessage={vi.fn()} onStopGenerating={vi.fn()} isLoading={false} directMode
@@ -135,8 +152,7 @@ describe('the KB pill — when it may not speak', () => {
                 availableKBs={[KB('kb1', 'Handbook')]} selectedKBIds={[]} onChangeKBIds={vi.fn()}
             />,
         );
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-kb')).not.toBeInTheDocument();
+        expect(await queryKnowledgeRow()).toBeNull();
 
         rerender(
             <InputArea
@@ -145,7 +161,7 @@ describe('the KB pill — when it may not speak', () => {
                 availableKBs={[KB('kb1', 'Handbook')]} selectedKBIds={[]} onChangeKBIds={vi.fn()}
             />,
         );
-        expect(screen.queryByTestId('composer-pill-kb')).not.toBeInTheDocument();
+        expect(await knowledgeRow()).toBeInTheDocument();
     });
 
     it('says nothing where there is nothing attached and no picker to offer', async () => {
@@ -156,12 +172,11 @@ describe('the KB pill — when it may not speak', () => {
                 availableKBs={[KB('kb1', 'Handbook')]} selectedKBIds={[]}
             />,
         );
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-kb')).not.toBeInTheDocument();
+        expect(await queryKnowledgeRow()).toBeNull();
     });
 });
 
-describe('the KB pill — telling without offering', () => {
+describe('the Knowledge row — telling without offering', () => {
     /**
      * The picker needs a host that can change the list (`onChangeKBIds`); the
      * GROUNDING does not. A chat that carries bases searches them for whoever
@@ -180,20 +195,20 @@ describe('the KB pill — telling without offering', () => {
                 availableKBs={[KB('kb1', 'Handbook')]} selectedKBIds={['kb1']}
             />,
         );
-        const pill = await screen.findByTestId('composer-pill-kb');
-        expect(pill).toHaveTextContent('Handbook');
-        // A statement, not a control: no tab stop, and no picker promised.
-        expect(pill.tagName).toBe('SPAN');
-        expect(pill).not.toHaveAttribute('aria-haspopup');
-        await user.click(pill);
+        const row = await knowledgeRow();
+        expect(row).toHaveTextContent('Handbook');
+        // A statement, not a control: inert, and no picker promised.
+        expect(row).toBeDisabled();
+        expect(row).not.toHaveAttribute('aria-haspopup');
+        await user.click(row);
         expect(screen.queryByTestId('composer-kb-picker')).not.toBeInTheDocument();
     });
 
     it('stays a control for any signed-in account that may change the list', async () => {
         render(<Harness availableKBs={[KB('kb1', 'Handbook')]} selectedKBIds={['kb1']} />);
-        const pill = await screen.findByTestId('composer-pill-kb');
-        expect(pill.tagName).toBe('BUTTON');
-        expect(pill).toHaveAttribute('aria-haspopup', 'dialog');
+        const row = await knowledgeRow();
+        expect(row).toBeEnabled();
+        expect(row).toHaveAttribute('aria-haspopup', 'dialog');
     });
 
     it('says nothing where there is neither a picker nor a grounding', async () => {
@@ -204,34 +219,30 @@ describe('the KB pill — telling without offering', () => {
                 availableKBs={[KB('kb1', 'Handbook')]} selectedKBIds={[]}
             />,
         );
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-kb')).not.toBeInTheDocument();
+        expect(await queryKnowledgeRow()).toBeNull();
     });
 });
 
-describe('the KB pill — what it counts', () => {
+describe('the Knowledge row — what it counts', () => {
     it('names the one base it is grounded on', async () => {
         render(<Harness availableKBs={[KB('kb1', 'Handbook'), KB('kb2', 'Policies')]} selectedKBIds={['kb1']} />);
-        const pill = await screen.findByTestId('composer-pill-kb');
-        expect(pill).toHaveTextContent('Handbook');
-        expect(screen.queryByTestId('composer-pill-kb-count')).not.toBeInTheDocument();
+        expect(await knowledgeRow()).toHaveTextContent(/^Handbook$/);
+        // Differs from the default: the Tools button counts it.
+        expect(screen.getByTestId('composer-tools-menu-count')).toHaveTextContent('1');
     });
 
     it('counts them once there is no room to name them', async () => {
         render(<Harness availableKBs={[KB('kb1', 'Handbook'), KB('kb2', 'Policies')]} selectedKBIds={['kb1', 'kb2']} />);
-        const pill = await screen.findByTestId('composer-pill-kb');
-        expect(pill).toHaveTextContent('Knowledge');
-        expect(screen.getByTestId('composer-pill-kb-count')).toHaveTextContent('2');
-        expect(pill.getAttribute('title')).toBe('Grounded on Handbook, Policies');
+        const row = await knowledgeRow();
+        expect(row).toHaveTextContent(/^Knowledge2$/);
+        expect(row.getAttribute('title')).toBe('Grounded on Handbook, Policies');
     });
 
     it('does not count an id the server did not return', async () => {
         // 'ghost' still sits in the conversation's column; the server dropped
         // it from this read, so the pill drops it too.
         render(<Harness availableKBs={[KB('kb1', 'Handbook')]} selectedKBIds={['kb1', 'ghost']} />);
-        const pill = await screen.findByTestId('composer-pill-kb');
-        expect(pill).toHaveTextContent('Handbook');
-        expect(screen.queryByTestId('composer-pill-kb-count')).not.toBeInTheDocument();
+        expect(await knowledgeRow()).toHaveTextContent(/^Handbook$/);
     });
 
     it('does not count a base its owner kept out of chat', async () => {
@@ -241,39 +252,38 @@ describe('the KB pill — what it counts', () => {
                 selectedKBIds={['kb1', 'kb2']}
             />,
         );
-        const pill = await screen.findByTestId('composer-pill-kb');
-        expect(pill).toHaveTextContent('Handbook');
-        expect(screen.queryByTestId('composer-pill-kb-count')).not.toBeInTheDocument();
+        expect(await knowledgeRow()).toHaveTextContent(/^Handbook$/);
     });
 });
 
-describe('the KB pill — one owner for the picker', () => {
-    it('opens the picker under the pill, and offers only chat-usable bases', async () => {
+describe('the Knowledge row — one owner for the picker', () => {
+    it('opens the picker beside the Tools menu, and offers only chat-usable bases', async () => {
         render(
             <Harness availableKBs={[KB('kb1', 'Handbook'), KB('kb2', 'Agent only', { usage_contexts: ['agent'] })]} />,
         );
-        const pill = await screen.findByTestId('composer-pill-kb');
-        expect(pill).toHaveAttribute('aria-expanded', 'false');
+        const row = await knowledgeRow();
+        expect(row).toHaveAttribute('aria-expanded', 'false');
 
         const panel = await openPicker();
-        expect(pill).toHaveAttribute('aria-expanded', 'true');
-        // Under the pill, not in the "+" menu's flyout: one control owns
-        // `showKBPicker`, so the panel is a sibling of the thing clicked.
-        expect(pill.parentElement.contains(panel)).toBe(true);
+        expect(row).toHaveAttribute('aria-expanded', 'true');
+        // In the Tools menu's own flyout: the row is the one control that owns
+        // `showKBPicker`, so the panel opens beside the thing clicked.
+        expect(screen.getByTestId('composer-tools-menu-panel').parentElement.contains(panel)).toBe(true);
         expect(screen.getByText('Handbook')).toBeInTheDocument();
         expect(screen.queryByText('Agent only')).not.toBeInTheDocument();
     });
 
-    it('has no row left in the "+" menu that could fight it for the open state', async () => {
+    it('has no row in the "+" menu that could fight it for the open state', async () => {
         const user = userEvent.setup();
         render(<Harness availableKBs={[KB('kb1', 'Handbook')]} />);
         await user.click(await screen.findByTestId('composer-tools-button'));
-        expect(screen.getByTestId('composer-tool-attach')).toBeInTheDocument();
-        expect(screen.queryByTestId('composer-tool-knowledge-bases')).not.toBeInTheDocument();
+        const plus = screen.getByTestId('composer-tools-panel');
+        expect(plus).toContainElement(screen.getByTestId('composer-tool-attach'));
+        expect(plus.querySelector('[data-testid="composer-tool-knowledge"]')).toBeNull();
     });
 });
 
-describe('the KB pill — changing what a chat is grounded on', () => {
+describe('the Knowledge row — changing what a chat is grounded on', () => {
     it('saves the change and then shows what the SERVER stored', async () => {
         const user = userEvent.setup();
         // Two ticked in the UI, one stored: the server re-authorises, and the

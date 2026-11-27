@@ -113,7 +113,7 @@ const ComposerActions = ({
                         tiers={modelTiers}
                         value={selectedTier}
                         onChange={onTierChange}
-                        variant="input"
+                        variant="label"
                         memory={{ mode: memoryMode, onChange: onMemoryModeChange, lock: memoryLock }}
                     />
                 </div>
