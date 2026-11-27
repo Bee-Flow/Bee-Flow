@@ -17,13 +17,13 @@ import TaskTimeline from './TaskTimeline';
 import TimelineControls, { useTimeline, type Dates } from './TimelineControls';
 
 type Mode = 'backlog' | 'sprints' | 'timeline' | 'poker';
-type Props = { projectId: string; tasks: ProjectTask[]; canEdit: boolean; busy: boolean; people: ReturnType<typeof useChatPeople>; onOpen: (task: ProjectTask) => void; onDates: (task: ProjectTask, dates: Dates) => void; onDependency?: (task: ProjectTask, predecessor: ProjectTask) => void };
+type Props = { projectId: string; tasks: ProjectTask[]; canEdit: boolean; busy: boolean; /** Advanced planning: the backlog, sprints and poker next to the timeline. */ advanced?: boolean; people: ReturnType<typeof useChatPeople>; onOpen: (task: ProjectTask) => void; onDates: (task: ProjectTask, dates: Dates) => void; onDependency?: (task: ProjectTask, predecessor: ProjectTask) => void };
 
 const TAB = 'relative h-9 inline-flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors '
     + 'aria-selected:text-[var(--text-primary)] aria-selected:font-medium after:rounded-full '
     + 'aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:-bottom-px aria-selected:after:h-0.5 aria-selected:after:bg-[var(--accent-primary)]';
 
-export default function TaskPlanning({ projectId, tasks, canEdit, busy, people, onOpen, onDates, onDependency }: Props) {
+export default function TaskPlanning({ projectId, tasks, canEdit, busy, advanced = false, people, onOpen, onDates, onDependency }: Props) {
     const { t } = useTranslation();
     const [mode, setMode] = useState<Mode>('timeline');
     const [builder, setBuilder] = useState(false);
@@ -35,9 +35,12 @@ export default function TaskPlanning({ projectId, tasks, canEdit, busy, people, 
     // Timeline first: it is the tab Planning opens on.
     const tabs: [Mode, string, number | null][] = [
         ['timeline', t('project_tasks.planning_timeline', 'Timeline'), null],
-        ['backlog', t('project_tasks.planning_backlog', 'Backlog'), backlog.length],
-        ['sprints', t('project_tasks.planning_sprints', 'Sprints'), null],
-        ['poker', t('project_tasks.planning_poker', 'Poker'), null],
+        // Without advanced planning, Planning is the calendar of the tasks and nothing else.
+        ...(advanced ? [
+            ['backlog', t('project_tasks.planning_backlog', 'Backlog'), backlog.length],
+            ['sprints', t('project_tasks.planning_sprints', 'Sprints'), null],
+            ['poker', t('project_tasks.planning_poker', 'Poker'), null],
+        ] as [Mode, string, number | null][] : []),
     ];
     const controls = mode === 'timeline' ? <TimelineControls timeline={timeline} />
         : mode === 'backlog' && canEdit ? <BacklogControls onNewSprint={() => setMode('sprints')} onPlanWithPoker={() => setBuilder(true)} /> : null;
@@ -49,7 +52,7 @@ export default function TaskPlanning({ projectId, tasks, canEdit, busy, people, 
             ) : <>
                 {/* wrap-reverse keeps the tabs on the border line when the controls wrap on a narrow screen */}
                 <div className="flex flex-wrap-reverse items-center gap-x-4 gap-y-1 border-b border-[var(--border-subtle)]">
-                    <div className="flex items-center gap-4" role="tablist" aria-label={t('project_tasks.planning_methods', 'Planning methods')}>
+                    <div className={`flex items-center gap-4 ${tabs.length < 2 ? 'sr-only' : ''}`} role="tablist" aria-label={t('project_tasks.planning_methods', 'Planning methods')}>
                         {tabs.map(([key, label, count]) => (
                             <button key={key} id={tabId(key)} type="button" role="tab" aria-selected={mode === key} aria-controls={`${ids}-panel`}
                                 tabIndex={mode === key ? 0 : -1} onClick={() => setMode(key)} className={TAB}

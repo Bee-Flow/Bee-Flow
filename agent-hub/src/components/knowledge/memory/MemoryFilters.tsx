@@ -29,11 +29,13 @@ interface MemoryFiltersProps {
     allowedTypes?: readonly MemoryType[];
     sort: MemorySort;
     onSortChange: (sort: MemorySort) => void;
+    /** One pool only (a project's memory): no source switch and no type pills. */
+    singlePool?: boolean;
 }
 
 export default function MemoryFilters({
     view, onViewChange, showReview, pendingReview, scope, onScopeChange, hasProject, search, onSearchChange,
-    type, onTypeChange, typeCounts, allowedTypes = MEMORY_TYPE_IDS, sort, onSortChange,
+    type, onTypeChange, typeCounts, allowedTypes = MEMORY_TYPE_IDS, sort, onSortChange, singlePool = false,
 }: MemoryFiltersProps) {
     const { t } = useTranslation();
     const uid = useId();
@@ -106,7 +108,7 @@ export default function MemoryFilters({
                             </select>
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
+                    {!singlePool && <div className="flex flex-wrap items-center gap-3">
                         <SegmentedControl
                             size="sm"
                             ariaLabel={t('knowledge.memory_source_label', 'Source')}
@@ -120,7 +122,7 @@ export default function MemoryFilters({
                             onChange={(v) => onTypeChange(v as MemoryType | 'all')}
                             options={typePills}
                         />
-                    </div>
+                    </div>}
                 </>
             )}
         </div>

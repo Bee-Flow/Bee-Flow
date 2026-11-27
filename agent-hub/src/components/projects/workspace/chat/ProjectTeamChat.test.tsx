@@ -152,18 +152,121 @@ it('a viewer reads the chat but cannot post, rename or change the AI mode', asyn
     await screen.findByText('Message 1');
     expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
     expect(screen.getByText('You can read this chat. Only editors can post in it.')).toBeInTheDocument();
-    expect(screen.getByTestId('team-chat-ai-mode-readonly')).toHaveTextContent('AI on mention');
-    expect(screen.queryByRole('radiogroup', { name: 'When Bee answers' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Chat actions' })).not.toBeInTheDocument();
+    // The menu holds one thing for a viewer: how Bee takes part, to read, not to change.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Chat actions' }));
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Bee answers…']);
+    await user.click(screen.getByRole('menuitem', { name: 'Bee answers…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'When Bee answers in this chat' });
+    expect(within(dialog).getByRole('radio', { name: 'Bee answers: when mentioned' })).toBeChecked();
+    for (const radio of within(dialog).getAllByRole('radio')) expect(radio).toBeDisabled();
+});
+
+/** "Bee answers…" from the chat's menu. */
+async function openBeeAnswers(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Bee answers…' }));
+    return screen.findByRole('dialog', { name: 'When Bee answers in this chat' });
+}
+
+it('has one way back, the breadcrumb, a chip that says who reads along, and a line on how to ask Bee', async () => {
+    const user = userEvent.setup();
+    const { onBack } = renderChat();
+    await screen.findByText('Message 1');
+    const header = within(screen.getByTestId('team-chat-header'));
+    expect(header.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Projects/Launch plan/Chats/');
+    expect(header.getByTestId('home-chip')).toHaveTextContent('Team chat · 4');
+    expect(screen.queryByRole('button', { name: 'Back to chats' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('team-chat-intro')).toHaveTextContent('Everyone in Launch plan can read this chat. Type @Bee to ask Bee.');
+    await user.click(header.getByRole('button', { name: 'Chats' }));
+    expect(onBack).toHaveBeenCalled();
+});
+
+it('shows every message as a row from the left with its author and the time, my own included', async () => {
+    server.on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
+        messages: [message(1), message(2, { authorUserId: 'u-me', content: 'My own words' })], hasMore: false,
+    }));
+    renderChat();
+    await screen.findByText('My own words');
+    const groups = screen.getAllByTestId('team-chat-group');
+    expect(groups).toHaveLength(2);
+    expect(groups.map(group => within(group).getByTestId('team-chat-author').textContent)).toEqual(['Ada Lovelace', 'Tom Me']);
+    for (const group of groups) {
+        expect(group.className).not.toContain('flex-row-reverse');
+        expect(group.querySelector('time')).not.toBeNull();
+        expect(group.querySelector('.ml-auto.rounded-2xl')).toBeNull();
+    }
+});
+
+it('puts "Based on" under an answer of Bee, with the project items it was given', async () => {
+    server.on('GET', '/api/projects/p1/resources', { role: 'editor', documents: [], notebooks: [], meetings: [{ id: 'mt-1', title: 'Office move meeting' }] });
+    server.on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
+        messages: [message(1), message(2, {
+            authorKind: 'assistant', authorUserId: null, content: 'The keys are at the reception.',
+            aiMeta: { tier: null, requestedTier: null, redacted: 0, categories: [], usedSources: [{ kind: 'meeting', id: 'mt-1' }] },
+        })],
+        hasMore: false,
+    }));
+    renderChat();
+    expect(await screen.findByTestId('answer-based-on')).toHaveTextContent('Based on: Office move meeting');
+});
+
+it('has the standard composer: the plus menu, Tools and Send, and no separate Ask button', async () => {
+    const user = userEvent.setup();
+    renderChat();
+    await screen.findByText('Message 1');
+    const composer = within(screen.getByTestId('team-chat-composer'));
+    expect(composer.getByRole('form', { name: 'Message the team' })).toBeInTheDocument();
+    // The same four controls as on the home screen: "+", Tools, (the microphone where the browser has one,) Send.
+    expect(composer.getByTestId('composer-tools-button')).toBeInTheDocument();
+    expect(composer.getByTestId('send-message-button')).toBeInTheDocument();
+    expect(composer.queryByRole('button', { name: /Ask Bee/ })).not.toBeInTheDocument();
+    expect(composer.queryByRole('button', { name: 'Template' })).not.toBeInTheDocument();
+    await user.click(composer.getByTestId('composer-tools-menu-button'));
+    expect(await screen.findByTestId('composer-tool-bee-answers')).toHaveTextContent('Bee answers: when mentioned');
+    await user.click(composer.getByTestId('composer-tools-button'));
+    expect(await screen.findByTestId('composer-tool-mention-item')).toHaveTextContent('From this project');
+    expect(screen.queryByTestId('composer-tool-attach')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('composer-tool-web-search')).not.toBeInTheDocument();
+});
+
+it('adds a mentioned meeting to the source bar, and sends it as a reference', async () => {
+    server.on('GET', '/api/projects/p1/resources', { role: 'editor', documents: [], notebooks: [], meetings: [{ id: 'mt-1', title: 'Office move meeting' }] });
+    server.on('POST', `${CHAT}/messages`, { message: message(3, { authorUserId: 'u-me' }), ai: { status: 'queued' } });
+    const user = userEvent.setup();
+    renderChat();
+    await screen.findByText('Message 1');
+    expect(screen.queryByTestId('chat-source-bar')).not.toBeInTheDocument();
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, '@Bee what was agreed in @Off');
+    await user.click(within(await screen.findByRole('listbox', { name: 'Mention someone' })).getByRole('option', { name: /Office move meeting/ }));
+    const bar = within(await screen.findByTestId('chat-source-bar'));
+    expect(bar.getByText('Sources (1)')).toBeInTheDocument();
+    expect(bar.getByTestId('chat-source-chip')).toHaveTextContent('Office move meeting');
+    await user.type(box, '{Enter}');
+    await waitFor(() => expect(server.called('POST', `${CHAT}/messages`)[0]?.body).toMatchObject({
+        askAi: true, refs: [{ kind: 'meeting', id: 'mt-1' }],
+    }));
+});
+
+it('asks Bee for the older @AI too', async () => {
+    server.on('POST', `${CHAT}/messages`, { message: message(3, { authorUserId: 'u-me' }), ai: { status: 'queued' } });
+    const user = userEvent.setup();
+    renderChat();
+    await screen.findByText('Message 1');
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), '@AI summarise please{Escape}{Enter}');
+    await waitFor(() => expect(server.called('POST', `${CHAT}/messages`)[0]?.body).toMatchObject({ content: '@AI summarise please', askAi: true }));
 });
 
 it('changing the AI mode patches the chat', async () => {
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
-    await user.click(screen.getByRole('radio', { name: 'Always' }));
-    await waitFor(() => expect(server.called('PATCH', CHAT)[0]?.body).toEqual({ aiMode: 'always' }));
-    expect(screen.getByRole('radio', { name: 'Always' })).toHaveAttribute('aria-checked', 'true');
+    const dialog = await openBeeAnswers(user);
+    expect(within(dialog).getAllByRole('radio').map(radio => radio.getAttribute('value'))).toEqual(['mention', 'auto', 'off']);
+    await user.click(within(dialog).getByRole('radio', { name: 'Bee answers: never' }));
+    await waitFor(() => expect(server.called('PATCH', CHAT)[0]?.body).toEqual({ aiMode: 'off' }));
+    await waitFor(() => expect(within(dialog).getByRole('radio', { name: 'Bee answers: never' })).toBeChecked());
 });
 
 it('puts the AI mode back when the server refuses the change', async () => {
@@ -171,8 +274,10 @@ it('puts the AI mode back when the server refuses the change', async () => {
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
-    await user.click(screen.getByRole('radio', { name: 'Off' }));
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'On mention' })).toHaveAttribute('aria-checked', 'true'));
+    const dialog = await openBeeAnswers(user);
+    await user.click(within(dialog).getByRole('radio', { name: 'Bee answers: never' }));
+    await waitFor(() => expect(server.called('PATCH', CHAT)).toHaveLength(1));
+    await waitFor(() => expect(within(dialog).getByRole('radio', { name: 'Bee answers: when mentioned' })).toBeChecked());
 });
 
 it('a live "message created" event pulls the new message after the newest one held', async () => {
@@ -276,8 +381,9 @@ it('a chat whose mode the organisation withdrew says it is limited, and why Bee 
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
-    expect(screen.getByTestId('team-chat-mode-withdrawn')).toHaveTextContent('Limited');
-    expect(screen.getByTestId('team-chat-mode-withdrawn')).toHaveTextContent('Bee only answers when someone mentions it');
+    const dialog = await openBeeAnswers(user);
+    expect(within(dialog).getByTestId('team-chat-mode-withdrawn')).toHaveTextContent('Bee only answers when someone mentions it');
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello{Enter}');
     expect(await screen.findByText('Your organisation no longer lets Bee answer every message here. Mention @Bee to ask it.')).toBeInTheDocument();
 });

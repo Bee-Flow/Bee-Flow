@@ -226,3 +226,18 @@ test('a poker session walks its queue: score the current task, pop the next, com
     const done = await store.advancePokerSession('p-poker', 'sess-3', 2);
     assert.strictEqual(done.session.phase, 'completed');
 });
+
+test('a project that already plans with types, parents or points gets advanced planning switched on; an owner\'s choice is kept', async () => {
+    const flagOf = async (id) => (await pg.query('SELECT advanced_planning FROM projects WHERE id = $1', [id])).rows[0].advanced_planning;
+    for (const id of ['plain', 'epics', 'points', 'chose-off']) await pg.query('INSERT INTO projects (id, name, owner_id) VALUES ($1, $1, $2)', [id, 'owner']);
+    await make('plain');
+    await make('epics', { itemType: 'epic' });
+    await make('points', { storyPoints: 5 });
+    await make('chose-off', { itemType: 'story' });
+    await pg.query(`UPDATE projects SET advanced_planning = false WHERE id = 'chose-off'`);
+    await pg.exec(DDL);
+    assert.strictEqual(await flagOf('plain'), null);
+    assert.strictEqual(await flagOf('epics'), true);
+    assert.strictEqual(await flagOf('points'), true);
+    assert.strictEqual(await flagOf('chose-off'), false);
+});

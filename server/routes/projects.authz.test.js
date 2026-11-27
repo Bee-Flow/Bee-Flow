@@ -889,6 +889,23 @@ test('editorsCanInvite is an owner-only setting on PUT /:id', async () => {
     assert.strictEqual(fx.updated[0].editorsCanInvite, false);
 });
 
+test('advancedPlanning is an owner-only setting on PUT /:id', async () => {
+    resetFx();
+    fx.role = 'editor';
+    const refused = await dispatch({ method: 'PUT', url: '/p1', body: { advancedPlanning: true }, session: BOB });
+    assert.strictEqual(refused.statusCode, 403);
+    assert.strictEqual(refused.body.code, 'owner_only_setting');
+    assert.deepStrictEqual(fx.updated, []);
+
+    fx.role = 'owner';
+    const ok = await dispatch({ method: 'PUT', url: '/p1', body: { advancedPlanning: true }, session: ALICE });
+    assert.strictEqual(ok.statusCode, 200);
+    assert.strictEqual(fx.updated[0].advancedPlanning, true);
+
+    const bad = await dispatch({ method: 'PUT', url: '/p1', body: { advancedPlanning: 'yes' }, session: ALICE });
+    assert.strictEqual(bad.statusCode, 400);
+});
+
 test('an editor saving other settings is unaffected by the owner-only setting', async () => {
     resetFx();
     fx.role = 'editor';

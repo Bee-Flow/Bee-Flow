@@ -21,13 +21,14 @@ import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { useAddItems } from '../frame/addMenu';
 import StartChecklist from '../frame/StartChecklist';
 import TaskCheckRow from '../frame/TaskCheckRow';
-import type { OpenTab } from './OverviewCards';
 import { mergeRecent, type RecentEntry, type RecentKind } from './overviewRecent';
 import ProjectComplianceHint from './ProjectComplianceHint';
 import ProjectComposer from './ProjectComposer';
 import { ProjectPins } from './ProjectDiscovery';
 import SinceLastVisit from './SinceLastVisit';
-import { normalizeWorkspaceTab, type OpenThreadTarget, type StartChat, type WorkspaceTabProps } from './types';
+import { normalizeWorkspaceTab, type OpenThreadTarget, type StartChat, type WorkspaceIntent, type WorkspaceTabId, type WorkspaceTabProps } from './types';
+
+type OpenTab = (tab: WorkspaceTabId, sub?: string | null, intent?: WorkspaceIntent | null) => void;
 import { LoadingRow } from './workspaceUi';
 
 export interface OverviewTabProps extends WorkspaceTabProps {

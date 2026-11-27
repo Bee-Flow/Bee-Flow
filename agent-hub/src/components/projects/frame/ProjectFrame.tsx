@@ -8,6 +8,7 @@
 // width and height under the same header and tabs.
 
 import { Activity, Archive, Bell, BellOff, Settings, Share2, Trash2, Users } from 'lucide-react';
+import { useState } from 'react';
 import type React from 'react';
 import { useSetProjectMute } from '@/api/queries/notificationPrefs';
 import { useArchiveProject, useProjectMembersQuery, type Project, type ProjectRole } from '@/api/queries/projects';
@@ -22,7 +23,7 @@ import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { cx } from '@/ui/cx';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
-import { InProjectFrame } from '../workspace/frameContext';
+import { FrameItemHeaderSlot, InProjectFrame } from '../workspace/frameContext';
 import { FRAME_TABS, useFrameCounts, type FrameOverlay, type FrameTabId } from './frameTabs';
 import ProjectAvatars from './ProjectAvatars';
 import { projectHome } from './useProjectShare';
@@ -93,12 +94,18 @@ export interface ProjectFrameProps {
     bands?: React.ReactNode;
     /** The Add menu on a phone's top bar. */
     addMenu?: React.ReactNode;
+    /**
+     * An item with a page header of its own is open in the tab (a team chat): its header takes the
+     * place of the project's header and tabs (FrameItemHeaderSlot), so its breadcrumb is the one way back.
+     */
+    itemOpen?: boolean;
     children: React.ReactNode;
 }
 
 export default function ProjectFrame({
-    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, hidden = [], fill, bands, addMenu, children,
+    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, hidden = [], fill, bands, addMenu, itemOpen = false, children,
 }: ProjectFrameProps) {
+    const [itemSlot, setItemSlot] = useState<HTMLElement | null>(null);
     const { t } = useTranslation();
     const { isMobile } = useViewport();
     const labels = useTabLabels();
@@ -146,11 +153,16 @@ export default function ProjectFrame({
 
     return (
         <InProjectFrame.Provider value>
+            <FrameItemHeaderSlot.Provider value={itemOpen ? itemSlot : undefined}>
             <div className="h-full min-w-0 bg-[var(--ui-bg-surface)]" data-testid="project-workspace">
                 {fill ? (
                     <div className="flex h-full min-w-0 flex-col" data-testid="project-frame-fill">
-                        {header}
-                        <div className="shrink-0 border-b border-[var(--ui-border)] px-4 sm:px-8">{tabs}</div>
+                        {itemOpen ? <div ref={setItemSlot} className="shrink-0" data-testid="project-item-header" /> : (
+                            <>
+                                {header}
+                                <div className="shrink-0 border-b border-[var(--ui-border)] px-4 sm:px-8">{tabs}</div>
+                            </>
+                        )}
                         <div className="min-h-0 flex-1">{panel}</div>
                     </div>
                 ) : (
@@ -158,6 +170,7 @@ export default function ProjectFrame({
                 )}
                 {more.confirmDialog}
             </div>
+            </FrameItemHeaderSlot.Provider>
         </InProjectFrame.Provider>
     );
 }

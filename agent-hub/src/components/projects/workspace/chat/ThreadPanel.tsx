@@ -5,7 +5,7 @@
 import { CheckSquare, X } from 'lucide-react';
 import React from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
-import ChatComposer, { type ChatComposerProps } from './ChatComposer';
+import TeamChatComposer, { type TeamChatComposerProps } from './TeamChatComposer';
 import type { BaseMessageContext } from './ChatMessageList';
 import ChatMessageList from './ChatMessageList';
 
@@ -16,7 +16,7 @@ export interface ThreadPanelProps {
     /** The chat's message context without quote-reply and thread actions. */
     base: BaseMessageContext;
     canPost: boolean;
-    composer: Pick<ChatComposerProps, 'candidates' | 'aiEnabled' | 'onSend' | 'onTyping' | 'tier' | 'draftKey'>;
+    composer: Pick<TeamChatComposerProps, 'candidates' | 'aiEnabled' | 'onSend' | 'onTyping' | 'tier' | 'draftKey' | 'currentUser'>;
     /** What the AI said about a post made here (shown above the box, in sight of where it was typed). */
     notice?: React.ReactNode;
     footer?: React.ReactNode;
@@ -46,8 +46,8 @@ export default function ThreadPanel({ projectId, chatId, threadId, base, canPost
             <ChatMessageList projectId={projectId} chatId={chatId} base={base} threadId={threadId} footer={footer} />
             {notice}
             {canPost && (
-                <ChatComposer {...composer} reply={null} onCancelReply={() => undefined}
-                    placeholder={t('project_chat.thread_placeholder', 'Reply in the thread. Type @ to tag people, tasks, documents and more.')} />
+                <TeamChatComposer {...composer} compact
+                    placeholder={t('project_work.chats.thread_placeholder', 'Reply in the thread. Type @ for a colleague or Bee.')} />
             )}
         </aside>
     );

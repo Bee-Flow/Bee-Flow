@@ -64,6 +64,7 @@ No request schema.
 | `extractMemories` | boolean or null |  |  |
 | `version` | integer or null |  |  |
 | `editorsCanInvite` | boolean |  |  |
+| `advancedPlanning` | boolean |  |  |
 
 ### `DELETE /api/projects/:id`
 

@@ -1,143 +1,78 @@
-// The 48px Studio header of an open team chat: back to the list, the name
-// (renamed in place by editors), when the AI answers and as which agent (and,
-// in Auto, whether feedback paused it; in a mode the organisation has since
-// withdrawn, that it acts as "On mention"), and a menu for rename, archive and
-// delete. Viewers see the settings, not the controls.
+// The page header of an open team chat (redesign 5.7.7). Inside the project
+// frame it takes the place of the project's own header and tabs, so there is
+// one way back: the breadcrumb (Projects / the project / Chats / this chat).
+// Next to the title the home chip says who reads along ("Team chat · 3"), and
+// the three-dot menu holds Rename, "Bee answers…", making a task of the chat,
+// Archive and Delete. Viewers see the chip and the search, not the menu.
 
-import { Building2, MoreHorizontal, PauseCircle, Search, Users } from 'lucide-react';
-import { useRef, useState } from 'react';
-import useNow from '@/hooks/useNow';
-import type { ProjectRole } from '@/api/queries/projects';
-import {
-    useDeleteProjectChat, useTeamChatAiPolicy, useUpdateProjectChat, type TeamChat, type TeamChatPatch,
-} from '@/api/queries/projectChats';
-import { useTranslation } from '@/hooks/useTranslation';
-import AnchoredMenuJs from '@/components/shared/AnchoredMenu';
+import { Archive, ArchiveRestore, CheckSquare, PencilLine, Search, Sparkles, Trash2 } from 'lucide-react';
+import { useContext, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { Project, ProjectRole } from '@/api/queries/projects';
+import { useDeleteProjectChat, useUpdateProjectChat, type TeamChat, type TeamChatPatch } from '@/api/queries/projectChats';
 import { toast } from '@/components/shared/Toast';
 import useConfirm from '@/components/shared/useConfirm';
+import { useTranslation } from '@/hooks/useTranslation';
+import { Dialog } from '@/ui/Dialog';
+import { HomeChip } from '@/ui/HomeChip';
+import { IconButton } from '@/ui/IconButton';
+import { Menu } from '@/ui/Menu';
+import { PageHeader } from '@/ui/PageHeader';
+import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
+import { FrameItemHeaderSlot } from '../frameContext';
 import type { AgentSummary } from '../homeQueries';
-import { projectErrorText } from '../projectErrorText';
-import { StudioSectionHeader } from '../studioParts';
 import ItemViewers from '../ItemViewers';
-import { SelectField } from '../workspaceUi';
-import AiModeSelector, { aiModeBadge, aiModeHint, effectiveMode } from './AiModeSelector';
-
-const AnchoredMenu = AnchoredMenuJs;
-
-const MENU_ITEM = 'w-full text-left px-3 py-1.5 text-[13px] rounded-md text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] focus:bg-[var(--item-hover-bg)] outline-none';
+import { projectErrorText } from '../projectErrorText';
+import BeeAnswersDialog from './BeeAnswersDialog';
 
 export interface TeamChatHeaderProps {
     projectId: string;
+    project?: Project;
     chat: TeamChat;
     role: ProjectRole;
     currentUserId: string | null;
     agents: AgentSummary[];
+    /** How many people are in the project: the chip's number. */
+    peopleCount: number;
+    /** Back to the Chats list (the "Chats" crumb). */
     onBack: () => void;
+    /** The project's Overview (the project's crumb). */
+    onOpenProject?: () => void;
+    /** The Projects place (the first crumb). */
+    onOpenProjects?: () => void;
     onDeleted: () => void;
     /** Make a task about this chat. */
     onCreateTask?: () => void;
     /** Opens and closes the search row under the header. */
     onToggleSearch?: () => void;
     searchOpen?: boolean;
+    /** "Bee answers…" is open (the composer's Tools menu opens it too). */
+    beeAnswersOpen: boolean;
+    onBeeAnswers: (open: boolean) => void;
 }
 
-function AgentSelect({ chat, agents, onChange }: { chat: TeamChat; agents: AgentSummary[]; onChange: (agentId: string | null) => void }) {
+function RenameDialog({ title, onSave, onClose }: { title: string; onSave: (title: string) => void; onClose: () => void }) {
     const { t } = useTranslation();
-    const known = !chat.agentId || agents.some(a => a.id === chat.agentId);
+    const id = useId();
+    const [value, setValue] = useState(title);
+    const save = () => { onSave(value.trim().slice(0, 200)); onClose(); };
     return (
-        <SelectField
-            value={chat.agentId || ''}
-            onChange={e => onChange(e.target.value || null)}
-            aria-label={t('project_chat.agent_label', 'Who answers')}
-            className="max-w-[11rem]" wrapperClassName="relative inline-block flex-shrink-0"
-        >
-            <option value="">{t('project_chat.ai_assistant', 'Bee')}</option>
-            {!known && <option value={chat.agentId || ''} disabled>{t('project_chat.agent_other', 'An agent chosen by a colleague')}</option>}
-            {agents.map(a => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}
-        </SelectField>
+        <Dialog open onClose={onClose} title={t('project_work.chats.rename_title', 'Rename this chat')}
+            primary={{ label: t('ui_kit.save', 'Save'), onClick: save, disabled: !value.trim() }}>
+            <label htmlFor={id} className="sr-only">{t('project_work.chats.rename_label', 'Name')}</label>
+            <input id={id} value={value} maxLength={200} onChange={event => setValue(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter' && value.trim()) { event.preventDefault(); save(); } }}
+                className={cx('block h-10 w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)]', TEXT_MD, FOCUS_RING)} />
+        </Dialog>
     );
 }
 
-/** "Paused" while "not helpful" feedback holds the AI back in an Auto chat. */
-function AutoPausedChip({ chat, now: nowProp }: { chat: TeamChat; now?: number }) {
-    const { t, locale } = useTranslation();
-    const clock = useNow(30000);
-    const now = nowProp ?? clock;
-    const until = chat.autoPausedUntil ? Date.parse(chat.autoPausedUntil) : NaN;
-    if (chat.aiMode !== 'auto' || !Number.isFinite(until) || until <= now) return null;
-    const when = new Date(until).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    const why = t('project_participation.paused_title', 'After "Not helpful" feedback Bee stopped joining by itself here. It joins again from {time}. You can still ask it with @Bee.', { time: when });
-    return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-[var(--border-default)] text-[var(--text-secondary)] whitespace-nowrap"
-            title={why} data-testid="team-chat-auto-paused">
-            <PauseCircle className="w-3 h-3" aria-hidden="true" />
-            {t('project_participation.paused', 'Paused')}
-            <span className="sr-only">{why}</span>
-        </span>
-    );
-}
-
-/** "Limited" while the organisation no longer allows the chat's own mode: it then acts as "On mention". */
-function ModeWithdrawnChip({ chat }: { chat: TeamChat }) {
-    const { t } = useTranslation();
-    if (effectiveMode(chat) === chat.aiMode) return null;
-    const why = t('project_chat.ai_mode_withdrawn_title', 'Your organisation no longer allows this mode here, so Bee only answers when someone mentions it.');
-    return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-[var(--border-default)] text-[var(--text-secondary)] whitespace-nowrap"
-            title={why} data-testid="team-chat-mode-withdrawn">
-            <Building2 className="w-3 h-3" aria-hidden="true" />
-            {t('project_chat.ai_mode_withdrawn', 'Limited')}
-            <span className="sr-only">{why}</span>
-        </span>
-    );
-}
-
-function ChatMenu({ canEdit, canDelete, archived, onRename, onArchive, onDelete, onCreateTask }: {
-    onCreateTask?: () => void;
-    canEdit: boolean;
-    canDelete: boolean;
-    archived: boolean;
-    onRename: () => void;
-    onArchive: () => void;
-    onDelete: () => void;
-}) {
-    const { t } = useTranslation();
-    const anchorRef = useRef<HTMLButtonElement | null>(null);
-    const [open, setOpen] = useState(false);
-    const run = (action: () => void) => { setOpen(false); action(); };
-    if (!canEdit && !canDelete) return null;
-    return (
-        <>
-            <button ref={anchorRef} type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
-                aria-label={t('project_chat.chat_actions', 'Chat actions')} title={t('project_chat.chat_actions', 'Chat actions')}
-                className="grid place-items-center w-8 h-8 rounded-lg flex-shrink-0 text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]">
-                <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} align="right" width={200} role="menu"
-                aria-label={t('project_chat.chat_actions', 'Chat actions')} className="p-1">
-                {canEdit && onCreateTask && <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => run(onCreateTask)}>{t('project_tasks.from_chat', 'Make a task from this chat')}</button>}
-                {canEdit && <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => run(onRename)}>{t('project_chat.rename', 'Rename')}</button>}
-                {canEdit && (
-                    <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => run(onArchive)}>
-                        {archived ? t('project_chat.unarchive', 'Restore from archive') : t('project_chat.archive', 'Archive')}
-                    </button>
-                )}
-                {canDelete && (
-                    <button type="button" role="menuitem" className={`${MENU_ITEM} text-[var(--error-ink)]`} onClick={() => run(onDelete)}>
-                        {t('project_chat.delete_chat', 'Delete chat')}
-                    </button>
-                )}
-            </AnchoredMenu>
-        </>
-    );
-}
-
-function useHeaderActions({ projectId, chat, onDeleted }: TeamChatHeaderProps) {
+function useHeaderActions({ projectId, chat, onDeleted }: Pick<TeamChatHeaderProps, 'projectId' | 'chat' | 'onDeleted'>) {
     const { t } = useTranslation();
     const update = useUpdateProjectChat(projectId, chat.id);
     const remove = useDeleteProjectChat(projectId);
     const { confirm, confirmDialog } = useConfirm();
-    const patch = (body: TeamChatPatch) => update.mutate(body, { onError: e => toast.error(projectErrorText(t, e)) });
+    const patch = (body: TeamChatPatch) => update.mutate(body, { onError: failure => toast.error(projectErrorText(t, failure)) });
     const onDelete = async () => {
         const ok = await confirm({
             title: t('project_chat.delete_chat_title', 'Delete this team chat?'),
@@ -146,62 +81,79 @@ function useHeaderActions({ projectId, chat, onDeleted }: TeamChatHeaderProps) {
             cancelLabel: t('project_chat.cancel', 'Cancel'),
             destructive: true,
         });
-        if (ok) remove.mutate(chat.id, { onSuccess: onDeleted, onError: e => toast.error(projectErrorText(t, e)) });
+        if (ok) remove.mutate(chat.id, { onSuccess: onDeleted, onError: failure => toast.error(projectErrorText(t, failure)) });
     };
     return { patch, onDelete, confirmDialog };
 }
 
-export default function TeamChatHeader(props: TeamChatHeaderProps) {
+/** The chip next to the title: "Team chat · 3", the people who read along. */
+function teamChatChip(t: ReturnType<typeof useTranslation>['t'], peopleCount: number): string {
+    return peopleCount > 1 ? t('project_work.chats.chip_team', 'Team chat · {count}', { count: peopleCount }) : t('project_work.chats.kind_team', 'Team chat');
+}
+
+/** The three-dot menu: Rename, "Bee answers…", a task of the chat, Archive and Delete, each for who may. */
+function useChatMenu(props: TeamChatHeaderProps, canEdit: boolean, onRename: () => void, actions: ReturnType<typeof useHeaderActions>) {
     const { t } = useTranslation();
-    const { chat, role, currentUserId, agents, onBack } = props;
-    const canEdit = role === 'owner' || role === 'editor';
+    const { chat, role, currentUserId, onCreateTask } = props;
     // Deleting needs editor rights; then the creator may, and the owner always.
     const canDelete = role === 'owner' || (canEdit && !!currentUserId && chat.createdBy === currentUserId);
-    const [renameRequest, setRenameRequest] = useState(0);
-    const { patch, onDelete, confirmDialog } = useHeaderActions(props);
-    const policy = useTeamChatAiPolicy(props.projectId);
-    const extras = (
-        <div className="flex items-center gap-2 min-w-0">
-            {/* The header's action cluster never shrinks, so on a narrow header the controls scroll
-                sideways in a capped box instead of squeezing the title out; the menu stays in reach. */}
-            <div className="flex items-center gap-2 min-w-0 @max-[900px]/objhead:max-w-[14rem] @max-[900px]/objhead:overflow-x-auto custom-scrollbar">
-                {props.onToggleSearch && (
-                    <button type="button" onClick={props.onToggleSearch} aria-pressed={!!props.searchOpen}
-                        aria-label={t('project_chat.search_in_chat', 'Search in this chat')} title={t('project_chat.search_in_chat', 'Search in this chat')}
-                        data-testid="team-chat-search-toggle"
-                        className={`grid place-items-center w-8 h-8 rounded-lg flex-shrink-0 hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] ${props.searchOpen ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'}`}>
-                        <Search className="w-4 h-4" aria-hidden="true" />
-                    </button>
+    const archive = chat.archived
+        ? { id: 'archive', label: t('project_chat.unarchive', 'Restore from archive'), icon: ArchiveRestore, onSelect: () => actions.patch({ archived: false }) }
+        : { id: 'archive', label: t('project_chat.archive', 'Archive'), icon: Archive, onSelect: () => actions.patch({ archived: true }) };
+    const forEditors = canEdit ? [
+        ...(onCreateTask ? [{ id: 'task', label: t('project_tasks.from_chat', 'Make a task from this chat'), icon: CheckSquare, onSelect: onCreateTask }] : []),
+        archive,
+    ] : [];
+    return [
+        ...(canEdit ? [{ id: 'rename', label: t('project_chat.rename', 'Rename'), icon: PencilLine, onSelect: onRename }] : []),
+        { id: 'bee', label: t('project_work.chats.bee_answers_menu', 'Bee answers…'), icon: Sparkles, onSelect: () => props.onBeeAnswers(true) },
+        ...forEditors,
+        ...(canDelete ? [{ id: 'delete', label: t('project_chat.delete_chat', 'Delete chat'), icon: Trash2, danger: true, onSelect: () => void actions.onDelete() }] : []),
+    ];
+}
+
+export default function TeamChatHeader(props: TeamChatHeaderProps) {
+    const { t } = useTranslation();
+    const { chat, role, project } = props;
+    const slot = useContext(FrameItemHeaderSlot);
+    const canEdit = role === 'owner' || role === 'editor';
+    const [renaming, setRenaming] = useState(false);
+    const actions = useHeaderActions(props);
+    const { patch, confirmDialog } = actions;
+    const items = useChatMenu(props, canEdit, () => setRenaming(true), actions);
+    const title = chat.title || t('project_chat.untitled_team_chat', 'Team chat');
+    const header = (
+        <div data-testid="team-chat-header">
+            <PageHeader
+                title={chat.archived ? t('project_work.chats.title_archived', '{title} (archived)', { title }) : title}
+                crumbs={[
+                    { label: t('project_home.list.title', 'Projects'), onClick: props.onOpenProjects },
+                    ...(project ? [{ label: project.name, onClick: props.onOpenProject }] : []),
+                    { label: t('project_home.tab.chats', 'Chats'), onClick: props.onBack },
+                ]}
+                home={<HomeChip home={{ kind: 'project', projectName: project?.name || '' }} label={teamChatChip(t, props.peopleCount)} />}
+                secondary={(
+                    <>
+                        <ItemViewers type="chat" id={chat.id} />
+                        {props.onToggleSearch && (
+                            <IconButton icon={Search} label={t('project_chat.search_in_chat', 'Search in this chat')} pressed={!!props.searchOpen}
+                                onClick={props.onToggleSearch} data-testid="team-chat-search-toggle" />
+                        )}
+                    </>
                 )}
-                <details className="relative">
-                    <summary className="cursor-pointer text-xs text-[var(--text-secondary)] rounded-lg border border-[var(--border-default)] px-2 py-1.5">{aiModeBadge(effectiveMode(chat), t)}</summary>
-                    <div className="fixed z-50 right-4 mt-2 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] shadow-lg p-3 space-y-3">
-                        <AiModeSelector value={chat.aiMode} readOnly={!canEdit} policy={policy} onChange={aiMode => patch({ aiMode })} />
-                        <p className="text-xs text-[var(--text-secondary)]">{aiModeHint(effectiveMode(chat), t)}</p>
-                        {canEdit && chat.aiMode !== 'off' && <AgentSelect chat={chat} agents={agents} onChange={agentId => patch({ agentId })} />}
-                    </div>
-                </details>
-                <ItemViewers type="chat" id={chat.id} />
-                <AutoPausedChip chat={chat} />
-                <ModeWithdrawnChip chat={chat} />
-            </div>
-            <ChatMenu canEdit={canEdit} canDelete={canDelete} archived={chat.archived}
-                onCreateTask={props.onCreateTask} onRename={() => setRenameRequest(n => n + 1)} onArchive={() => patch({ archived: !chat.archived })} onDelete={onDelete} />
+                more={<Menu items={items} label={t('project_chat.chat_actions', 'Chat actions')} />}
+            />
         </div>
     );
     return (
         <>
-            <StudioSectionHeader
-                icon={Users}
-                title={chat.title || t('project_chat.untitled_team_chat', 'Team chat')}
-                onRename={canEdit ? (title: string) => patch({ title: title.slice(0, 200) }) : undefined}
-                renameRequest={renameRequest}
-                statusChip={chat.archived ? t('project_chat.archived', 'Archived') : undefined}
-                extras={extras}
-                onBack={onBack}
-                backLabel={t('project_chat.back_to_chats', 'Back to chats')}
-                testId="team-chat-header"
-            />
+            {/* In the frame the header sits in the frame's slot (once it is there); on its own it is drawn here. */}
+            {slot === undefined ? header : slot && createPortal(header, slot)}
+            {renaming && <RenameDialog title={chat.title || ''} onSave={next => patch({ title: next })} onClose={() => setRenaming(false)} />}
+            {props.beeAnswersOpen && (
+                <BeeAnswersDialog projectId={props.projectId} chat={chat} agents={props.agents} canEdit={canEdit}
+                    onChange={patch} onClose={() => props.onBeeAnswers(false)} />
+            )}
             {confirmDialog}
         </>
     );

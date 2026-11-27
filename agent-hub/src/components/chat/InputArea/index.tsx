@@ -12,6 +12,7 @@ import ComposerFooter from './ComposerFooter';
 import { DropOverlay, ThreadBanner } from './ComposerOverlays';
 import ComposerPills from './ComposerPills';
 import { buildComposerTools } from './composerTools';
+import useComposerMentions from './useComposerMentions';
 import ExternalFilePickers from './ExternalFilePickers';
 import AddMeetingDialog from './AddMeetingDialog';
 import SourceBar from '../sources/SourceBar';
@@ -118,7 +119,7 @@ const InputArea = ({
     // The source bar above the box (every file of this chat and its state),
     // what a chip opens, the page's own "Add" rows, and the handle the page
     // uses to reach the box (a starter chip, "Add again").
-    sources = null, onOpenSources = null, addRows = [], handleRef,
+    sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null,
 }: InputAreaProps) => {
     const { t } = useTranslation();
     const [voiceMode, setVoiceMode] = useState(false);
@@ -191,6 +192,7 @@ const InputArea = ({
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dropZoneRef = useRef<HTMLDivElement>(null);
+    const mention = useComposerMentions({ candidates: teamChat?.candidates, onPick: teamChat?.onPick, input, setInput, textareaRef });
     const isTouchDevice = typeof window !== 'undefined'
         && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
@@ -211,7 +213,7 @@ const InputArea = ({
     const {
         processFiles, handleFileSelect,
         handleDragEnter, handleDragLeave, handleDragOver, handleDrop,
-    } = useFileIntake({ attachments, setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse: incognito });
+    } = useFileIntake({ attachments, setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse: incognito || !!teamChat });
 
     // ---- Paste (Ctrl+V) ----
     // The textarea's own paste AND the document-level one, with every browser
@@ -249,9 +251,9 @@ const InputArea = ({
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
     };
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        // Enter sends on desktop (incl. narrow windows). On true touch
-        // devices Enter inserts a newline — send via the button. The Enter that
-        // confirms an IME candidate belongs to the IME and never sends.
+        if (mention.takeKey(e) || teamChat?.onPress?.(e, input)) return;
+        // Enter sends on desktop (incl. narrow windows); on true touch devices it inserts a newline (send via the
+        // button). The Enter that confirms an IME candidate belongs to the IME and never sends.
         if (e.key === 'Enter' && !e.shiftKey && !isTouchDevice && !isImeEnter(e)) {
             e.preventDefault();
             handleSend();
@@ -269,7 +271,7 @@ const InputArea = ({
     // The flags are derived HERE, once, because the rows and the pills both
     // read them: a row that opens a panel the panel's own condition would hide
     // is exactly the bug one shared derivation makes impossible.
-    const voiceReady = useVoiceChatReady(user) && !incognito; // voice runs a session of its own
+    const voiceReady = useVoiceChatReady(user) && !incognito && !teamChat; // voice runs a session of its own
     const externalToolsOk = !selectedAgent?.config?.disableExternalTools;
     const orgOn = (id: string) => !orgEnabledIntegrations || orgEnabledIntegrations.includes(id);
     const showMusicGen = externalToolsOk && orgOn('music-gen') && hasGoogleKey;
@@ -384,11 +386,11 @@ const InputArea = ({
         kbLabel: kbPillLabel, kbTitle: kbPillTitle, kbCount: kbClaim?.attached.length ?? 0,
         showKBPicker, setShowKBPicker,
         canPickSkills: canShowPills && canPickSkills, activeSkillCount, skillsOpen, setSkillsOpen,
-        canPickApps, appsOpen, setAppsOpen,
+        canPickApps, appsOpen, setAppsOpen, useProject: canShowPills && !incognito ? useProject : null,
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
-        voiceReady, voiceMode, setVoiceMode,
+        voiceReady, voiceMode, setVoiceMode, team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,
     });
 
     /**
@@ -447,7 +449,7 @@ const InputArea = ({
                 onDragOver={handleDragOver}
                 onDrop={handleDrop}
             >
-                {isDragOver && !incognito && <DropOverlay />}
+                {isDragOver && !incognito && !teamChat && <DropOverlay />}
                 {/* C9: the same reading column as the message list (760px, the measure from the artboard). It was on
                     `max-w-3xl` (768px), so the conversation ran 8px wider than its own input field. The other half
                     is COLUMN_MAX_W in MessageItem/index.tsx. */}
@@ -455,7 +457,7 @@ const InputArea = ({
                     {activeThreadParent && <ThreadBanner title={threadTitle} onExit={onExitThread} />}
                     {/* The chat's sources: every file of this conversation and its state */}
                     {sources && sources.length > 0 && onOpenSources && (
-                        <SourceBar sources={sources} onOpen={onOpenSources} onAdd={incognito ? null : openFilePicker} />
+                        <SourceBar sources={sources} onOpen={onOpenSources} onAdd={teamChat ? mention.start : incognito ? null : openFilePicker} />
                     )}
                     {/* Attachment Preview */}
                     <AttachmentTray
@@ -519,7 +521,7 @@ const InputArea = ({
                         setInput={setInput}
                         handleKeyDown={handleKeyDown}
                         handlePaste={handlePaste}
-                        composerPlaceholder={composerPlaceholder}
+                        composerPlaceholder={composerPlaceholder} onCaret={mention.onCaret} textareaProps={mention.textareaProps} overlay={mention.overlay} label={teamChat?.label} textareaLabel={teamChat ? t('project_chat.message_label', 'Message') : undefined}
                         tools={toolbarExtra ? <div className="flex items-center gap-1 min-w-0">{chatToolsGroup}{toolbarExtra}</div> : chatToolsGroup}
                         actions={(
                             <ComposerActions
@@ -530,7 +532,7 @@ const InputArea = ({
                                 onTierChange={onTierChange}
                                 memoryMode={memoryMode}
                                 onMemoryModeChange={changeMemoryMode}
-                                memoryLock={memoryLock}
+                                memoryLock={memoryLock} memoryInPanel={!teamChat}
                                 dictation={dictation}
                                 simpleMode={false}
                                 compact={compact}

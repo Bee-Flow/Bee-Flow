@@ -3101,6 +3101,7 @@ declare namespace DbRow {
     }
     /** Row of `projects`. */
     interface Projects {
+        advanced_planning: boolean | null;
         archived_at: Date | null;
         archived_by: string | null;
         color: string | null;

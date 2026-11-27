@@ -15,6 +15,8 @@ export interface ProjectForm {
     kind?: ProjectKind;
     /** Owner only. */
     editorsCanInvite?: boolean;
+    /** Owner only: work item types, story points, parents and sprints in the Tasks tab. */
+    advancedPlanning?: boolean;
     /** I muted this project's notifications (when the server says so; there is no other read for it). */
     muted?: boolean;
 }

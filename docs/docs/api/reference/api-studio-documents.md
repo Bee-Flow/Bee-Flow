@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-70 routes, 43 with a request schema. Back to the [endpoint reference](../reference.md).
+71 routes, 44 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -402,6 +402,18 @@ No request schema.
 **Access:** Signed-in user
 
 No request schema.
+
+### `POST /api/studio-documents/:id/values/propose`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `source` | object | yes |  |
+| `source.kind` | one of `"meeting"`, `"document"` | yes |  |
+| `source.id` | string | yes | min length 1; max length 200 |
 
 ### `POST /api/studio-documents/:id/values/review`
 

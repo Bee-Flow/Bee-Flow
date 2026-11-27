@@ -20,7 +20,7 @@
  * other closes it inside the same click.
  */
 import {
-    BookOpen, Brain, FilePen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
+    AtSign, BookOpen, Brain, FilePen, FolderOpen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
 } from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
@@ -67,6 +67,8 @@ export interface ComposerToolsProps {
     kbCount?: number;
     showKBPicker?: boolean;
     setShowKBPicker?: (open: boolean) => void;
+    /** "Use a project": this private chat draws on what one of my projects knows. Null: not offered here. */
+    useProject?: { name: string | null; onToggle: () => void } | null;
     canPickSkills?: boolean;
     activeSkillCount?: number;
     skillsOpen?: boolean;
@@ -87,6 +89,8 @@ export interface ComposerToolsProps {
     voiceReady: boolean;
     voiceMode: boolean;
     setVoiceMode: (on: boolean) => void;
+    /** A team chat: its own short menus instead (teamChatTools). */
+    team?: { onMention: () => void; toolRows?: readonly ComposerAddRow[] } | null;
 }
 
 export interface ComposerTool {
@@ -206,6 +210,18 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             label: p.kbLabel || t('chat_state.tools_knowledge', 'Knowledge'), hint: p.kbTitle,
             badge: kbCount > 1 ? kbCount : 0, disabled: true,
         },
+        // The chat stays private; Bee uses the project's instructions, knowledge and memory, and the source bar says so.
+        !!p.useProject && {
+            id: 'use-project', group: 'reach', kind: 'toggle', icon: FolderOpen,
+            label: p.useProject.name
+                ? t('project_work.use_project.on', 'Use a project: {name}', { name: p.useProject.name })
+                : t('project_work.use_project.off', 'Use a project'),
+            hint: p.useProject.name
+                ? t('project_work.use_project.on_hint', 'Bee uses what this project knows. The chat stays private.')
+                : t('project_work.use_project.off_hint', 'Let Bee use what one of your projects knows. The chat stays private.'),
+            on: !!p.useProject.name, dot: !!p.useProject.name, changed: !!p.useProject.name,
+            onSelect: p.useProject.onToggle,
+        },
         !!p.canPickSkills && {
             id: 'skills', group: 'reach', kind: 'panel', icon: Zap,
             label: t('chat.composer.skills', 'Skills'),
@@ -273,5 +289,28 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
 }
 
 export function buildComposerTools(p: ComposerToolsProps): (ComposerTool | false)[] {
-    return [...addRowsOf(p), ...createRowsOf(p), ...reachRowsOf(p), ...modeRowsOf(p)];
+    const rows = [...addRowsOf(p), ...createRowsOf(p), ...reachRowsOf(p), ...modeRowsOf(p)];
+    return p.team ? teamChatTools(rows, { t: p.t, ...p.team }) : rows;
+}
+
+/**
+ * The menus of a team chat's composer. A message there carries text only and
+ * goes to the members first, so of the standard rows only "Fill in a template"
+ * stays; "From this project" starts a mention (the mentioned document, meeting
+ * or task becomes a source), and the page's own rows ("Bee answers…") make up
+ * the Tools menu.
+ */
+export function teamChatTools(rows: readonly (ComposerTool | false)[], { t, onMention, toolRows = [] }: {
+    t: TranslateFn; onMention: () => void; toolRows?: readonly ComposerAddRow[];
+}): ComposerTool[] {
+    return [
+        {
+            id: 'mention-item', group: 'add', kind: 'action', icon: AtSign,
+            label: t('project_work.chats.add_from_project', 'From this project'),
+            hint: t('project_work.chats.add_from_project_hint', 'Mention a document, a meeting or a task: Bee reads it for this message'),
+            onSelect: onMention,
+        },
+        ...rows.filter((row): row is ComposerTool => !!row && row.id === 'fill-template'),
+        ...toolRows.map((row): ComposerTool => ({ id: row.id, group: 'mode', kind: 'action', icon: row.icon, label: row.label, hint: row.hint, onSelect: row.onSelect })),
+    ];
 }

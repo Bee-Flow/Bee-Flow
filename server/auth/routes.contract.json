@@ -5626,6 +5626,9 @@
     "POST /api/cowork/:id/save-as-template": {
       "gate": "auth"
     },
+    "POST /api/cowork/:id/stop": {
+      "gate": "auth"
+    },
     "POST /api/cowork/:id/toggle": {
       "gate": "auth"
     },
@@ -6962,6 +6965,9 @@
       "gate": "auth"
     },
     "POST /api/studio-documents/:id/value-requests/:requestId/close": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/:id/values/propose": {
       "gate": "auth"
     },
     "POST /api/studio-documents/:id/values/review": {

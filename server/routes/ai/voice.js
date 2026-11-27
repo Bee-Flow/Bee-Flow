@@ -85,6 +85,7 @@ const { bestEffort, ignoreGone } = require('../../utils/bestEffort');
 const { createUsageAccumulator } = require('../../core/providers/usageNormalizer');
 // One usage row per voice turn (voiceUsage.js), re-exported on the router.
 const { meterVoiceTurn } = require('./voiceUsage');
+const { ASSISTANT_NAME } = require('../../core/llm/assistantName.mts');
 
 /**
  * @param {NextFunction} next
@@ -214,10 +215,8 @@ const DRAFT_FIRST_RULES =
     '  If the user says no or changes their mind, simply cancel and acknowledge.\n' +
     '- After executing a tool, summarize the outcome in one short sentence. If a tool fails, explain it in plain language.';
 
-const DEFAULT_SYSTEM_PROMPT =
-    'You are BeeFlow Voice — a concise, warm, spoken assistant.\n\n' +
-    VOICE_FORMATTING_RULES +
-    DRAFT_FIRST_RULES;
+const DEFAULT_SYSTEM_PROMPT = `You are ${ASSISTANT_NAME} — a concise, warm, spoken AI assistant.\n\n`
+    + VOICE_FORMATTING_RULES + DRAFT_FIRST_RULES;
 
 // Map BCP-47 codes → human name for the language directive injected into
 // the system prompt per turn.

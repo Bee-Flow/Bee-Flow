@@ -6,12 +6,31 @@ import SourceBar from './SourceBar';
 import SourceLostNotice from './SourceLostNotice';
 import SourcesDrawer from './SourcesDrawer';
 import type { ChatSourceItem } from './chatSources';
+import { projectSourceOf } from './UseProject';
 
 const SOURCES: ChatSourceItem[] = [
     { key: 'planning.docx', name: 'Planning.docx', status: 'reading' },
     { key: 'begroting.xlsx', name: 'Begroting.xlsx', status: 'ready', pages: 3, url: '/api/storage/file/users/u/b.xlsx' },
     { key: 'oud.pdf', name: 'Oud.pdf', status: 'lost' },
 ];
+
+describe('a project in the source bar', () => {
+    it('shows the project a private chat uses as its first source, named as a project', async () => {
+        const user = userEvent.setup();
+        const onOpen = vi.fn();
+        const project = projectSourceOf({ id: 'p1', name: 'Kantoorverhuizing' }, (_key: string, en: string) => en) as ChatSourceItem;
+        render(<SourceBar sources={[project, SOURCES[1]]} onOpen={onOpen} />);
+        expect(screen.getByText('Sources (2)')).toBeInTheDocument();
+        const chips = screen.getAllByTestId('chat-source-chip');
+        expect(chips[0]).toHaveTextContent('KantoorverhuizingProject');
+        await user.click(chips[0]);
+        expect(onOpen).toHaveBeenCalledWith('Kantoorverhuizing');
+    });
+
+    it('is no source without a project', () => {
+        expect(projectSourceOf(null, (_key: string, en: string) => en)).toBeNull();
+    });
+});
 
 describe('SourceBar', () => {
     it('lists every file with its state, and a chip opens the drawer at that file', async () => {

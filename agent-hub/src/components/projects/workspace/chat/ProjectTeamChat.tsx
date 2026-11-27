@@ -1,5 +1,7 @@
-// One team chat inside a project: people talk to each other, and the AI (or
-// the chat's agent) joins when the chat's AI mode says so. Messages are
+// One team chat inside a project: people talk to each other, and Bee (or the
+// chat's agent) joins when "Bee answers…" says so. Its header is the page
+// header (the breadcrumb is the one way back), its message box the chat's
+// standard composer, and its source bar the project items the chat mentions. Messages are
 // stored encrypted with the project key; this view only ever sees them
 // through the chat endpoints, which refuse anyone outside the project.
 
@@ -20,7 +22,10 @@ import type { WorkspaceUser } from '../types';
 import { GhostButton, LoadingRow, Notice, SecondaryButton } from '../workspaceUi';
 import type { BaseMessageContext } from './ChatMessageList';
 import ConnectionBand from '../ConnectionBand';
-import ChatComposer, { type ComposerDraft } from './ChatComposer';
+import { beeAnswersText, effectiveMode } from './BeeAnswersDialog';
+import TeamChatComposer, { type ComposerDraft } from './TeamChatComposer';
+import { Intro, sourcesOf } from './teamChatParts';
+import { takeFirstAnswer } from './firstAnswer';
 import ChatMessageList from './ChatMessageList';
 import ChatSearchBar from './ChatSearchBar';
 import { useChatPeople } from './chatPeople';
@@ -30,7 +35,6 @@ import TeamChatHeader from './TeamChatHeader';
 import ThreadPanel from './ThreadPanel';
 import TypingIndicator from './TypingIndicator';
 import { draftKey } from './drafts';
-import { takeFirstAnswer } from './firstAnswer';
 import { aiToneFor, projectIcon } from '../projectVisuals';
 import useChatSearch from './useChatSearch';
 import { useChatTier } from './useChatTier';
@@ -43,8 +47,10 @@ export interface ProjectTeamChatProps {
     currentUser: WorkspaceUser | null;
     chatId: string;
     onBack: () => void;
-    /** The app's navigation, for the link to one's own AI settings. */
+    /** The app's navigation, for the link to one's own AI settings and the Projects crumb. */
     onNavigate?: (page: string) => void;
+    /** The project's Overview (the project's crumb in the chat's header). */
+    onOpenProject?: () => void;
     /** Opens a tagged document or notebook. */
     onOpenItem?: (ref: TeamChatRef) => void;
     /** Opens the task form with these links (the chat, or a thread of it) and a title to start from. */
@@ -184,7 +190,7 @@ function useNames(projectId: string, chat: TeamChat, currentUser: WorkspaceUser 
             candidates.push({ key: `${it.ref.kind}:${it.ref.id}`, kind: it.ref.kind, label: it.name, token: it.name, ref: it.ref });
         }
         const refTitle = (ref: TeamChatRef) => items.find(i => i.ref.kind === ref.kind && i.ref.id === ref.id)?.name || '';
-        return { nameOf, avatarOf: people.avatarOf, colorOf: people.colorOf, assistantName, candidates, refTitle, tokens: [BEE_TOKEN, ...BEE_ALIASES, ...candidates.map(c => c.token)] };
+        return { nameOf, avatarOf: people.avatarOf, colorOf: people.colorOf, assistantName, candidates, refTitle, peopleCount: people.people.length, tokens: [BEE_TOKEN, ...BEE_ALIASES, ...candidates.map(c => c.token)] };
     }, [people, currentUser, agents, chat.aiMode, chat.agentId, resources, taskData, t]);
 }
 
@@ -224,7 +230,7 @@ function ReadOnlyBar({ chat, canEdit, projectId }: { chat: TeamChat; canEdit: bo
     );
 }
 
-function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onNavigate, onOpenItem, onCreateTask, initialThreadId, live }: ProjectTeamChatProps & {
+function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onNavigate, onOpenProject, onOpenItem, onCreateTask, initialThreadId, live }: ProjectTeamChatProps & {
     chat: TeamChat;
     live: ReturnType<typeof useTeamChatLive>;
 }) {
@@ -247,6 +253,13 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
     const search = useChatSearch(allMessages);
     const [prefill, setPrefill] = useState<{ text: string; nonce: number } | null>(null);
     const [editRequest, setEditRequest] = useState<{ messageId: string; nonce: number } | null>(null);
+    const [beeAnswersOpen, setBeeAnswersOpen] = useState(false);
+    const chatSources = useMemo(() => sourcesOf(allMessages, names.refTitle), [allMessages, names.refTitle]);
+    // "Bee answers: when mentioned" in the composer's Tools menu opens the same dialog as the chat's menu.
+    const toolRows = useMemo(() => [{
+        id: 'bee-answers', icon: Sparkles, onSelect: () => setBeeAnswersOpen(true),
+        label: t('project_work.chats.bee_answers_option', 'Bee answers: {when}', { when: beeAnswersText(effectiveMode(chat), t) }),
+    }], [chat, t]);
     // The unread count only rides along from the chats list (the detail answer never carries it), so keep the one seen at open.
     const [unreadAtOpen] = useState(() => (typeof chat.unread === 'number' ? chat.unread : 0));
     // ArrowUp in an empty composer edits the latest message of your own.
@@ -255,7 +268,7 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
         if (last) setEditRequest({ messageId: last.id, nonce: Date.now() });
     }, [allMessages, me]);
 
-    // What the AI said about the first message that created this chat (the form that made it is gone).
+    // What Bee said about the first message that created this chat (the form that made it is gone).
     useEffect(() => {
         const first = takeFirstAnswer(chat.id);
         if (first) applyAi(first.ai, first.askedAi, null);
@@ -303,9 +316,11 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
     return (
         <div className="relative h-full flex min-h-0 bg-[var(--bg-primary)]" data-testid="project-team-chat">
             <div className="flex-1 min-w-0 flex flex-col min-h-0">
-                <TeamChatHeader projectId={projectId} chat={chat} role={role} currentUserId={me} agents={agents} onBack={onBack} onDeleted={onBack}
+                <TeamChatHeader projectId={projectId} project={project} chat={chat} role={role} currentUserId={me} agents={agents} peopleCount={names.peopleCount}
+                    onBack={onBack} onOpenProject={onOpenProject} onOpenProjects={onNavigate ? () => onNavigate('projects') : undefined} onDeleted={onBack}
                     onCreateTask={onCreateTask ? () => onCreateTask([{ kind: 'chat', id: chat.id }], chat.title || '') : undefined}
-                    onToggleSearch={() => setSearchOpen(o => !o)} searchOpen={searchOpen} />
+                    onToggleSearch={() => setSearchOpen(o => !o)} searchOpen={searchOpen} beeAnswersOpen={beeAnswersOpen} onBeeAnswers={setBeeAnswersOpen} />
+                {project && <Intro chat={chat} projectName={project.name} />}
                 {searchOpen && (
                     <ChatSearchBar search={search} hasOlder={!!messagesQuery.data?.hasOlder} loadingOlder={older.isPending}
                         onLoadOlder={() => older.mutate(undefined, { onError: () => toast.error(t('project_chat.older_failed', 'Could not load earlier messages.')) })}
@@ -316,7 +331,8 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
                 <AiNotice text={mainNotice} onDismiss={dismissNotice} onAsk={sender.notice?.threadId ? undefined : onAsk} asking={sender.asking} />
                 <ConnectionBand className="px-3 pb-2" />
                 {writable ? (
-                    <ChatComposer draftKey={draftKey(me, chat.id)} candidates={names.candidates} aiEnabled={chat.aiMode !== 'off'} reply={replyChip} tier={tier}
+                    <TeamChatComposer draftKey={draftKey(me, chat.id)} candidates={names.candidates} aiEnabled={chat.aiMode !== 'off'} reply={replyChip} tier={tier}
+                        currentUser={currentUser} sources={chatSources} onOpenSource={onOpenItem} toolRows={toolRows}
                         onCancelReply={() => setReply(null)} onTyping={() => notifyTyping(chat.id)} onEditLastOwn={onEditLastOwn} prefill={prefill}
                         onSend={(draft) => { sender.submit(draft, reply?.id || null); setReply(null); }} />
                 ) : <ReadOnlyBar chat={chat} canEdit={canPost} projectId={projectId} />}
@@ -326,7 +342,7 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
                     footer={live.threadId === threadId ? typingLine : undefined} notice={<AiNotice text={threadNotice} onDismiss={dismissNotice} onAsk={threadNotice ? onAsk : undefined} asking={sender.asking} />} onClose={() => setThreadId(null)}
                     onCreateTask={onCreateTask && writable ? () => onCreateTask([{ kind: 'thread', id: threadId, chatId: chat.id }], chat.title || '') : undefined}
                     composer={{
-                        candidates: names.candidates, aiEnabled: chat.aiMode !== 'off', tier, onTyping: () => notifyTyping(chat.id),
+                        candidates: names.candidates, aiEnabled: chat.aiMode !== 'off', tier, currentUser, onTyping: () => notifyTyping(chat.id),
                         draftKey: draftKey(me, chat.id, threadId),
                         onSend: (draft) => sender.submit(draft, null, threadId),
                     }} />

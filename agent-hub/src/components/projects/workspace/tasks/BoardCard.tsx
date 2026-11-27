@@ -17,6 +17,7 @@ import { AnchoredMenu, ICON_BUTTON_CLASS, MENU_PANEL_CLASS, MenuItem, MenuLabel,
 import { checklistProgress, priorityTone, statusLabel } from './taskText';
 import { storyPoints, visibleLabels, workItemType } from './taskPlanning';
 import ItemViewers from '../ItemViewers';
+import { useAdvancedPlanning } from './advancedPlanning';
 
 type People = ReturnType<typeof useChatPeople>;
 
@@ -67,7 +68,8 @@ function CardMenu({ task, columns, columnId, onMove, onOpen, onDelete }: {
 /** Type, the first two labels (then "+n") and the priority glyph; nothing at all for a plain, unlabelled task. */
 function CardChips({ task }: { task: ProjectTask }) {
     const labels = visibleLabels(task.labels);
-    const type = workItemType(task);
+    const advanced = useAdvancedPlanning();
+    const type = advanced ? workItemType(task) : 'task';
     if (type === 'task' && !labels.length && !priorityTone(task.priority)) return null;
     return (
         <div className="flex flex-wrap items-center gap-1">
@@ -90,7 +92,8 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
     const { setNodeRef: setDragNode, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({ id: task.id, disabled: !canEdit });
     const { setNodeRef: setDropNode, isOver } = useDroppable({ id: `card:${task.id}` });
     const done = task.status === 'done';
-    const facts = !!(task.dueDate || checklistProgress(task.checklist) || task.links.length || storyPoints(task) || task.assigneeIds.length);
+    const advanced = useAdvancedPlanning();
+    const facts = !!(task.dueDate || checklistProgress(task.checklist) || task.links.length || (advanced && storyPoints(task)) || task.assigneeIds.length || task.source);
     const startDrag = (e: React.MouseEvent | React.TouchEvent, kind: 'onMouseDown' | 'onTouchStart') => {
         if (!(e.target as HTMLElement).closest(NO_DRAG)) (listeners?.[kind] as ((ev: typeof e) => void) | undefined)?.(e);
     };

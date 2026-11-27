@@ -10,8 +10,6 @@ import {
     useMyProjectChatsQuery, useProjectThreadsQuery, type MyProjectChat, type ProjectThread,
 } from '@/api/queries/projects';
 
-export type ChatListFilter = 'all' | 'team' | 'ai';
-
 export type ChatListItem =
     | { kind: 'team'; key: string; id: string; title: string; at: string; chat: TeamChat }
     | {
@@ -44,11 +42,6 @@ function mergeChatItems(team: TeamChat[], threads: ProjectThread[], mine: MyProj
         });
     }
     return items.sort((a, b) => timeOf(b.at) - timeOf(a.at));
-}
-
-function filterChatItems(items: ChatListItem[], filter: ChatListFilter): ChatListItem[] {
-    if (filter === 'all') return items;
-    return items.filter(i => (filter === 'team' ? i.kind === 'team' : i.kind === 'ai'));
 }
 
 export function useChatList(projectId: string, me: string | null, showArchived: boolean) {

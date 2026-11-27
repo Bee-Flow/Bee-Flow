@@ -129,6 +129,14 @@ test('a session for someone else\'s agent is a 404 — its system prompt stays t
     assert.ok(!JSON.stringify(res.body).includes('SECRET PROMPT'));
 });
 
+test('a session without an agent is Bee, an AI assistant; an agent keeps its own prompt', async () => {
+    const res = await session({ language: 'nl' });
+    assert.strictEqual(res.status, 200);
+    assert.match(res.body.systemPrompt, /^You are Bee — a concise, warm, spoken AI assistant\./);
+    assert.doesNotMatch(res.body.systemPrompt, /BeeFlow/);
+    assert.doesNotMatch((await session({ agentId: 'mine' })).body.systemPrompt, /You are Bee/);
+});
+
 test('a session for your own agent carries its prompt', async () => {
     const res = await session({ agentId: 'mine', language: 'nl' });
     assert.strictEqual(res.status, 200);

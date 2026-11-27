@@ -109,11 +109,10 @@ describe('MeetingTasksDialog', () => {
         expect(screen.getByRole('button', { name: 'Make 0 tasks' })).toBeDisabled();
     });
 
-    it('asks which meeting when none is given', async () => {
-        const user = userEvent.setup();
+    it('shows the action items at once when the project has one meeting', async () => {
         renderDialog({ meetingId: null });
-        await user.click(await screen.findByTestId('pick-meeting-mt-1'));
         expect(await screen.findByTestId('suggestion-ai-1')).toBeInTheDocument();
+        expect(screen.queryByTestId('pick-meeting-mt-1')).not.toBeInTheDocument();
     });
 
     it('says when a meeting has no action items', async () => {

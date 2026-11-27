@@ -13,8 +13,8 @@ import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from './cx';
  * 36 high (small 28), 44 on a touch screen. A pressed button that is busy shows
  * a spinner inside and is disabled until the work is done.
  */
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
-type ButtonSize = 'md' | 'sm';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonSize = 'md' | 'sm';
 
 interface ButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'style'> {
     variant?: ButtonVariant;

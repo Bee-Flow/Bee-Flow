@@ -7,13 +7,14 @@
  * prompt, and the small helpers that guard the model call.
  */
 
+const { ASSISTANT_NAME, ASSISTANT_IDENTITY } = require('../core/llm/assistantName.mts');
+
 const CONTEXT_MESSAGES = 30;
 const PER_MESSAGE_CHARS = 4000;
 const TRANSCRIPT_CHARS = 48000;
 const ANSWER_CHARS = 40000;
 /** An explicit answer may run the tool loop, which is allowed this many model timeouts. */
 const TOOL_TIMEOUT_FACTOR = 3;
-const ASSISTANT_NAME = 'AI assistant';
 /** An automatic answer is short: about 120 words, with room for Markdown. */
 const AUTO_MAX_TOKENS = 700;
 const SKIP_SENTINEL = '[[SKIP]]';
@@ -71,7 +72,7 @@ function buildSystemPrompt({ project, persona, knowledge, tokenAddendum, auto = 
         parts.push(`You are "${persona.name}", taking part in a team chat as its AI assistant.`);
         if (persona.systemPrompt) parts.push(`[AGENT ROLE — "${persona.name}"]\n${persona.systemPrompt}`);
     } else {
-        parts.push('You are the AI assistant taking part in a team chat.');
+        parts.push(`You are ${ASSISTANT_IDENTITY} taking part in a team chat.`);
     }
     if (auto) {
         parts.push(

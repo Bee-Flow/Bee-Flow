@@ -7,6 +7,7 @@ import type { ChecklistItem, TaskPriority, TaskStatus } from '@/api/queries/proj
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { WorkItemType } from './taskPlanning';
+import { useAdvancedPlanning } from './advancedPlanning';
 import { checklistProgress, priorityLabel, priorityTone, statusLabel } from './taskText';
 
 export const MAX_LABELS = 20;
@@ -31,7 +32,7 @@ const PRIORITY_INK: Partial<Record<TaskPriority, string>> = {
     high: 'text-[var(--warning-ink)]',
 };
 /** The ring, in-progress dot or success tick a task shows for its status (the list's tick button draws the same). */
-export function StatusMark({ status }: { status: TaskStatus }) {
+function StatusMark({ status }: { status: TaskStatus }) {
     if (status === 'done') {
         return (
             <span className="grid place-items-center w-4 h-4 rounded-full bg-[var(--success-ink)] text-[var(--bg-card)]">
@@ -77,7 +78,8 @@ export function typeLabel(t: TranslateFn, type: WorkItemType): string {
 /** The type of a work item as a lone 14px glyph (epic, story, user story); a plain task shows nothing. */
 export function TypeIcon({ type, className = 'w-3.5 h-3.5' }: { type: WorkItemType; className?: string }) {
     const { t } = useTranslation();
-    if (type === 'task') return null;
+    const advanced = useAdvancedPlanning();
+    if (!advanced || type === 'task') return null;
     const Icon = TYPE_ICON[type];
     const label = typeLabel(t, type);
     return (
@@ -93,7 +95,8 @@ export function TypeIcon({ type, className = 'w-3.5 h-3.5' }: { type: WorkItemTy
  */
 export function TypeChip({ type }: { type: WorkItemType }) {
     const { t } = useTranslation();
-    if (type === 'task') return null;
+    const advanced = useAdvancedPlanning();
+    if (!advanced || type === 'task') return null;
     const Icon = TYPE_ICON[type];
     return (
         <span className={`${CHIP_CLASS} ${NEUTRAL_CHIP} flex-none`} data-type={type}>

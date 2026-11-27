@@ -25,6 +25,8 @@ export interface HomeChipProps {
     /** Opens the Share dialog; without it the chip is a plain label. */
     onClick?: () => void;
     className?: string;
+    /** The chip's own words where the home alone does not say it ("Team chat · 3", "Private with Bee"). */
+    label?: string;
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -48,10 +50,10 @@ export function homeLabel(home: ItemHome, t: T): string {
 
 const ICON = { private: Lock, people: Users, project: FolderOpen, organisation: Building2 } as const;
 
-export function HomeChip({ home, onClick, className }: HomeChipProps) {
+export function HomeChip({ home, onClick, className, label: ownLabel }: HomeChipProps) {
     const { t } = useTranslation();
     const Icon = ICON[home.kind];
-    const label = homeLabel(home, t);
+    const label = ownLabel || homeLabel(home, t);
     const body = (
         <>
             <Icon className="size-3.5 shrink-0" aria-hidden="true" />
