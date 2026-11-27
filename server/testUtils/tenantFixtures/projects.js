@@ -53,6 +53,7 @@ const FIXTURES = [
             'GET /api/projects/:id/chats/:chatId', 'PATCH /api/projects/:id/chats/:chatId', 'GET /api/projects/:id/chats/:chatId/messages',
             'POST /api/projects/:id/chats/:chatId/messages', 'DELETE /api/projects/:id/chats/:chatId/messages/:messageId',
             'PATCH /api/projects/:id/chats/:chatId/messages/:messageId',
+            'POST /api/projects/:id/chats/:chatId/messages/:messageId/ask',
             'POST /api/projects/:id/chats/:chatId/messages/:messageId/feedback',
             'GET /api/projects/:id/chats/:chatId/messages/:messageId/trace', 'POST /api/projects/:id/chats/:chatId/read',
             'GET /api/projects/:id/comments', 'POST /api/projects/:id/comments', 'DELETE /api/projects/:id/comments/:threadId',

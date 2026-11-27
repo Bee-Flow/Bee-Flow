@@ -149,4 +149,16 @@ async function postMessage(ctx, req, { project, chat, box, content, clientMsgId 
     return { created: true, message: presentMessage(box, stored, content), ai };
 }
 
-module.exports = { postMessage };
+/**
+ * "Ask AI about this": the AI answers a member's message that was posted
+ * without asking it, as if it had been asked outright.
+ * @param {Ctx} ctx
+ * @param {SessionReq} req
+ * @param {{ project: ProjectRow, chat: ChatRow, message: StoredMessage, content: string, modelTier: string | null }} opts
+ */
+async function askAbout(ctx, req, { project, chat, message, content, modelTier }) {
+    const userId = ctx.userIdOf(req);
+    return askAssistantFor(ctx, req, { project, chat, userId, stored: message, content, askAi: true, threadId: message.threadId || null, modelTier });
+}
+
+module.exports = { postMessage, askAbout };

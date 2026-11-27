@@ -355,7 +355,8 @@ test('a Privacy Shield block: no model call, status blocked, lock released', asy
     const reply = await ask(w);
     assert.deepStrictEqual(await reply.done, { status: 'blocked' });
     assert.strictEqual(w.log.llm.length, 0);
-    assert.strictEqual(w.log.appended.length, 0);
+    // No answer; only a status notice without text, so the stop survives a reload.
+    assert.deepStrictEqual(w.log.appended.map((m) => [m.authorKind, m.notice, m.content, m.authorUserId]), [['system', 'ai_blocked', '', 'ann']]);
     assert.deepStrictEqual(w.log.transient.at(-1), { projectId: 'p1', kind: 'chat.ai.finished', actorId: 'ann', chatId: 'c1', status: 'blocked', payload: { chatId: 'c1', status: 'blocked' } });
     assert.strictEqual(w.log.released.length, 1);
 });
@@ -365,8 +366,10 @@ test('a failing model: status failed, no raw error text anywhere in the feed, lo
     const w = world({ llmChat: async () => { throw new Error(secret); } });
     const reply = await ask(w);
     assert.deepStrictEqual(await reply.done, { status: 'failed' });
-    assert.strictEqual(w.log.appended.length, 0);
-    const feed = JSON.stringify([w.log.transient, w.log.durable]);
+    // No answer; a status notice without text tells the asker and colleagues, also after a reload.
+    assert.deepStrictEqual(w.log.appended.map((m) => [m.authorKind, m.notice, m.content, m.threadId]), [['system', 'ai_failed', '', null]]);
+    assert.deepStrictEqual(w.log.durable.map((e) => [e.kind, e.payload.authorKind]), [['chat.message.created', 'system']]);
+    const feed = JSON.stringify([w.log.transient, w.log.durable, w.log.appended]);
     assert.ok(!feed.includes('upstream') && !feed.includes('0612345678'));
     assert.deepStrictEqual(w.log.transient.map((e) => e.status), ['running', 'failed']);
     assert.deepStrictEqual(w.log.released, [{ conversationId: 'c1', runId: 'pc::id-1' }]);
@@ -387,8 +390,7 @@ test('a model that never answers times out, fails and frees the turn', async () 
 test('an empty answer or a chat deleted meanwhile is a failure, not an empty message', async () => {
     const empty = world({ answer: '   ' });
     assert.deepStrictEqual(await (await ask(empty)).done, { status: 'failed' });
-    assert.strictEqual(empty.log.appended.length, 0);
-    assert.deepStrictEqual(empty.log.durable, []);
+    assert.deepStrictEqual(empty.log.appended.map((m) => m.authorKind), ['system'], 'no empty answer, only the notice');
 
     const gone = world({ chatGone: true });
     assert.deepStrictEqual(await (await ask(gone)).done, { status: 'failed' });
@@ -468,6 +470,7 @@ test('an automatic answer that fails, or is blocked, is silent', async () => {
     for (const w of [failing, blocked]) {
         assert.deepStrictEqual(w.log.transient, [], 'no chat.ai.finished {failed|blocked} for an automatic answer');
         assert.deepStrictEqual(w.log.durable, []);
+        assert.deepStrictEqual(w.log.appended, [], 'no notice for an answer nobody asked for');
         assert.strictEqual(w.log.released.length, 1);
     }
     const unknownKind = world();

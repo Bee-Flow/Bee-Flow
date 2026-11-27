@@ -7,7 +7,7 @@ export type TeamChatAiMode = 'off' | 'mention' | 'auto' | 'always';
 export type TeamChatAuthorKind = 'user' | 'assistant' | 'system';
 /** Why the AI spoke: asked outright, or on its own (after a quiet moment, or an unanswered question). */
 type TeamChatAiTrigger = 'ask' | 'mention' | 'always' | 'auto_quiet' | 'auto_unanswered';
-type TeamChatNotice = 'ai_auto_on';
+type TeamChatNotice = 'ai_auto_on' | 'ai_failed' | 'ai_blocked';
 
 interface TeamChatLastMessage {
     authorKind: TeamChatAuthorKind;
@@ -128,7 +128,8 @@ export interface TeamChatMessages {
 type TeamChatAiStatus = 'queued' | 'skipped' | 'busy';
 export interface TeamChatAiResult { status: TeamChatAiStatus; reason?: string }
 
-export interface CreateTeamChat { title?: string; aiMode: TeamChatAiMode; agentId?: string | null; message?: string; refs?: TeamChatRef[] }
+/** Without `aiMode` the server picks: the AI joins by itself while the member is alone, otherwise it waits to be asked. */
+export interface CreateTeamChat { title?: string; aiMode?: TeamChatAiMode; agentId?: string | null; message?: string; refs?: TeamChatRef[] }
 
 /** An AI answer the AI gave on its own, rather than one somebody asked for. */
 export function isAutomaticAnswer(m: Pick<TeamChatMessage, 'authorKind' | 'aiTrigger'>): boolean {

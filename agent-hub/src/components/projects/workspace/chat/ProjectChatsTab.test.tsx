@@ -167,7 +167,9 @@ it('New chat → Team chat creates the chat and opens it', async () => {
     await user.type(screen.getByRole('textbox', { name: 'First message' }), 'Agenda?');
     await user.click(screen.getByTestId('new-chat-submit'));
     await waitFor(() => expect(onOpenSub).toHaveBeenCalledWith('c-new'));
-    expect(server.called('POST', `${BASE}/chats`)[0].body).toMatchObject({ aiMode: 'mention', message: 'Agenda?' });
+    const sent = server.called('POST', `${BASE}/chats`)[0].body;
+    expect(sent).toMatchObject({ message: 'Agenda?' });
+    expect(sent).not.toHaveProperty('aiMode');
 });
 
 it('New chat → Team chat carries the AI result of the first message into the chat it opens', async () => {

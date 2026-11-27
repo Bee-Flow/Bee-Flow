@@ -74,8 +74,15 @@ export function useTeamChatLive(projectId: string, chatId: string) {
         setAi({ answering, problem });
     }, [qc, detailKey]);
 
+    // The detail snapshot says whether a turn runs; an idle one keeps what the
+    // last turn ended with, or the refetch a "finished" event triggers would
+    // wipe "the AI could not answer" a moment after showing it.
     useEffect(() => {
-        if (snapshot.data?.aiState) setAnswering(snapshot.data.aiState.status === 'running');
+        if (!snapshot.data?.aiState) return;
+        if (snapshot.data.aiState.status === 'running') { setAnswering(true); return; }
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        setAi(prev => (prev.answering ? { answering: false, problem: prev.problem } : prev));
     }, [snapshot.dataUpdatedAt, snapshot.data?.aiState, setAnswering]);
     useEffect(() => {
         const refresh = () => { void qc.invalidateQueries({ queryKey: detailKey }); };

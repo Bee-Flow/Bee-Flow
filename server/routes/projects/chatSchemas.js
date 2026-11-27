@@ -90,6 +90,11 @@ const PostMessageBody = bodyOf({
 
 const EditMessageBody = bodyOf({ content }, 'Editing a message');
 
+// "Ask AI about this": the AI answers a message that was posted without asking it.
+const AskAboutMessageBody = bodyOf({
+    modelTier: worded(TIER_TEXT).trim().min(1, TIER_TEXT).max(100, TIER_TEXT).nullish(),
+}, 'Asking the AI about a message');
+
 const ReadBody = bodyOf({
     seq: wholeNumber('seq is the seq of the last message you have read.', { min: 0 }),
 }, 'Marking a chat as read');
@@ -112,6 +117,7 @@ module.exports = {
     MessagesQuery,
     PostMessageBody,
     EditMessageBody,
+    AskAboutMessageBody,
     ReadBody,
     FeedbackBody,
 };
