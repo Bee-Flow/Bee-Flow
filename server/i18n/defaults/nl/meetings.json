@@ -14,7 +14,9 @@
     "meetings.palette_import": "Een vergaderopname importeren",
     "meetings.palette_label": "Vergaderacties",
     "meetings.palette_section_capture": "Vastleggen",
-    "meetings.palette_section_recent": "Recente vergaderingen"
+    "meetings.palette_section_recent": "Recente vergaderingen",
+    "meetings.shared_notify.title": "{owner} heeft een vergadernotitie met je gedeeld",
+    "meetings.shared_notify.message": "Vergadering: {title}"
   },
   "sameAsEnglish": [
     "meetings.admin_sources.talk_title",

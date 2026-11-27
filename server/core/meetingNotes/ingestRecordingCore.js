@@ -319,6 +319,13 @@ async function ingestLocalRecording(opts) {
             } catch (e) { log.warn('[IngestCore] could not persist voiceprint matches:', e.message); }
         }
 
+        // The colleagues an import shared the note with (Teams, Google Meet)
+        // hear about it in the bell, once, now that it is ready to read.
+        const sharedWith = Array.isArray(extraStoreFields?.sharedWith) ? extraStoreFields.sharedWith : [];
+        if (sharedWith.length) {
+            await require('./meetingAudience.mts').notifyImportedAudience({ noteId: saved.id, title, ownerId: userId, orgId, userIds: sharedWith });
+        }
+
         return {
             id: saved.id, title, fileName, language,
             duration: formatTime(totalDuration), durationSeconds: Math.round(totalDuration),

@@ -183,15 +183,22 @@ const discover = kit.makeDiscovery({
 });
 
 /**
- * Attendees of the job's calendar event (speaker roster + sharing). [] on
- * failure. Rooms and other resources are no participants, and an invitee who
- * DECLINED was not there: neither gets the note shared nor becomes a speaker
- * candidate.
+ * Attendees of the job's calendar event (speaker roster + sharing), plus the
+ * Teams meeting's own participants with their Entra object id, so a colleague
+ * invited under an alias is still matched (core/meetingNotes/attendeeAccess.mts).
+ * [] on failure. Rooms and other resources are no participants, and an invitee
+ * who DECLINED was not there: neither gets the note shared nor becomes a
+ * speaker candidate.
+ * @param {any} session
+ * @param {any} job
+ * @param {string | null} [meetingId]
  */
-async function fetchEventAttendees(session, job) {
+async function fetchEventAttendees(session, job, meetingId = null) {
+    /** @type {{ email: string | null, displayName: string | null, objectId?: string | null }[]} */
+    let invited = [];
     try {
         const event = await d.graphFetch(`${d.graphUserBase(session)}/events/${encodeURIComponent(job.calendarEventId)}?$select=attendees`, session);
-        return (event?.attendees || [])
+        invited = (event?.attendees || [])
             .filter(a => String(a?.type || '').toLowerCase() !== 'resource'
                 && String(a?.status?.response || '').toLowerCase() !== 'declined')
             .map(a => ({
@@ -200,7 +207,14 @@ async function fetchEventAttendees(session, job) {
             }));
     } catch (err) {
         log.warn(`[TeamsAutoImport] attendee lookup failed for job ${job.id}: ${/** @type {Error} */ (err).message}`);
-        return [];
+    }
+    if (!meetingId) return invited;
+    try {
+        const meeting = await d.graphFetch(`${d.graphUserBase(session)}/onlineMeetings/${encodeURIComponent(meetingId)}?$select=participants`, session);
+        return [...invited, ...require('./attendeeAccess.mts').participantsOf(meeting)];
+    } catch (err) {
+        log.warn(`[TeamsAutoImport] participant lookup failed for job ${job.id}: ${/** @type {Error} */ (err).message}`);
+        return invited;
     }
 }
 
@@ -296,7 +310,7 @@ async function processJobInline({ job, session, settings = null, language = null
         return { pending: true, status: 'awaiting_artifacts' };
     }
 
-    const attendees = await fetchEventAttendees(session, job);
+    const attendees = await fetchEventAttendees(session, job, meetingId);
     const found = artifact;
     /** @param {import('./teamsArtifactChoice.mts').ChosenArtifact} chosen */
     const ingest = (chosen) => d.ingestTeamsMeeting({

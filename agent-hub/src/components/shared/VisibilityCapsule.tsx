@@ -105,6 +105,12 @@ export function audienceLabel(t: TranslateFn, mode: AudienceMode, sharedGroups?:
     return tx(t, 'visibility.n_groups', '{count} groups', { count: ids.length });
 }
 
+/** "Ann", "Ann and Bob", "3 people": the people a thing is shared with by name. */
+function peopleLabel(t: TranslateFn, people: readonly { name: string }[]): string {
+    if (people.length <= 2) return joinAudienceNames(t, people.map((p) => p.name));
+    return tx(t, 'visibility.n_people', '{count} people', { count: people.length });
+}
+
 /** Checkbox list over the org's groups — the capsule panel and the AudienceRows "+" picker share it. */
 export function GroupChecklist({ t, orgGroups = [], groupsUnavailable = false, sharedGroups = [], onToggle, disabled = false, className = '' }: GroupChecklistProps) {
     if (!orgGroups.length) {
@@ -162,6 +168,7 @@ export default function VisibilityCapsule({
     confirmWidening = false,
     disabled = false,
     className = '',
+    sharedPeople = [],
 }: VisibilityCapsuleProps) {
     const { t: tHook } = useTranslation();
     const t = tProp || tHook;
@@ -184,7 +191,17 @@ export default function VisibilityCapsule({
     const groups = Array.isArray(sharedGroups) ? sharedGroups : [];
     const mode = audienceModeOf({ isPublished, sharedGroups: groups });
     const nameOf = makeGroupNamer({ groupNames, orgGroups });
-    const label = audienceLabel(t, mode, groups, nameOf);
+    // People who can read it by name (meeting attendees) are an audience too:
+    // with any on the list, "Personal" would be untrue, so the trigger names
+    // them and Personal is not ticked.
+    const people = Array.isArray(sharedPeople) ? sharedPeople : [];
+    const withPeople = people.length > 0;
+    const onlyPeople = mode === PERSONAL && withPeople;
+    const label = onlyPeople
+        ? peopleLabel(t, people)
+        : (withPeople && mode === GROUPS
+            ? tx(t, 'visibility.plus_people', '{label} + {names}', { label: audienceLabel(t, mode, groups, nameOf), names: peopleLabel(t, people) })
+            : audienceLabel(t, mode, groups, nameOf));
     // Shown under the group list after a refused "untick the last group";
     // gone again the moment the menu closes or the audience changes. The
     // refusal records the audience it happened in, and the hint only shows
@@ -199,7 +216,8 @@ export default function VisibilityCapsule({
     });
 
     const isCapsule = variant === 'capsule';
-    const CapsuleIcon = MODE_ICON[mode];
+    const CapsuleIcon = onlyPeople ? Users : MODE_ICON[mode];
+    const shownMode = onlyPeople ? 'people' : mode;
 
     const trigger = isCapsule ? (
         <button
@@ -213,7 +231,7 @@ export default function VisibilityCapsule({
             aria-label={`${t('visibility.aria_label', 'Visibility')}: ${label}`}
             data-testid="visibility-capsule"
             data-variant="capsule"
-            data-mode={mode}
+            data-mode={shownMode}
             className={`inline-flex items-center gap-2 text-xs font-medium whitespace-nowrap transition-colors hover:bg-[var(--bg-secondary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
             style={{
                 height: 32,
@@ -238,7 +256,7 @@ export default function VisibilityCapsule({
             aria-expanded={open}
             data-testid="visibility-capsule"
             data-variant="pill"
-            data-mode={mode}
+            data-mode={shownMode}
             className={`flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-semibold transition shadow-sm disabled:opacity-50 bg-[var(--bg-secondary)] text-[var(--text-primary)] ring-1 ring-[var(--border-default)] hover:bg-[var(--bg-tertiary)] ${className}`}
         >
             {isPublished ? <Globe size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
@@ -264,7 +282,7 @@ export default function VisibilityCapsule({
                 type="button"
                 onClick={choosePersonal}
                 data-audience-option={PERSONAL}
-                aria-current={mode === PERSONAL ? 'true' : undefined}
+                aria-current={mode === PERSONAL && !withPeople ? 'true' : undefined}
                 className="w-full px-4 py-3 flex items-center gap-3 hover:bg-[var(--bg-secondary)] transition-colors text-left"
             >
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={tileStyle}>
@@ -272,9 +290,13 @@ export default function VisibilityCapsule({
                 </div>
                 <div className="flex-1">
                     <div className="text-sm font-medium text-[var(--text-primary)]">{t('visibility.personal', 'Personal')}</div>
-                    <div className="text-xs text-[var(--text-tertiary)]">{t('visibility.personal_desc', 'Only you can access')}</div>
+                    <div className="text-xs text-[var(--text-tertiary)]">
+                        {people.length === 1 && tx(t, 'visibility.personal_desc_person', 'Only you. {name} loses access.', { name: people[0].name })}
+                        {people.length > 1 && tx(t, 'visibility.personal_desc_people', 'Only you. The {count} people below lose access.', { count: people.length })}
+                        {!withPeople && t('visibility.personal_desc', 'Only you can access')}
+                    </div>
                 </div>
-                {mode === PERSONAL && <Check size={16} aria-hidden="true" className="text-[var(--text-primary)]" />}
+                {mode === PERSONAL && !withPeople && <Check size={16} aria-hidden="true" className="text-[var(--text-primary)]" />}
             </button>
 
             {/* Entire organisation — published, no group restriction. */}

@@ -135,8 +135,9 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
         <MeetingVisibility
             meeting={data}
             canManage={isOwner}
-            onChange={({ isPublished, sharedGroups }) => {
-                setLocal((p) => ({ ...p, isPublished, sharedGroups }));
+            onChange={({ isPublished, sharedGroups, sharedWith, sharedWithPeople }) => {
+                const people = sharedWith ? { sharedWith, sharedWithPeople } : {};
+                setLocal((p) => ({ ...p, isPublished, sharedGroups, ...people }));
                 onChanged?.(data.id, { isPublished, sharedGroups });
             }}
         />

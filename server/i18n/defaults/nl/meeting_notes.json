@@ -4,7 +4,18 @@
     "meeting_notes.audio_imported_title": "Audio hier niet beschikbaar",
     "meeting_notes.speaker_n": "Spreker {n}",
     "meeting_notes.speaker_unknown": "Spreker",
-    "meeting_notes.auto_title": "Vergadering {date} {time}"
+    "meeting_notes.auto_title": "Vergadering {date} {time}",
+    "meeting_notes.people_title": "Specifieke personen",
+    "meeting_notes.people_none": "Nog niemand anders. Voeg een collega toe op naam.",
+    "meeting_notes.people_remove": "{name} verwijderen",
+    "meeting_notes.people_add": "Een collega toevoegen",
+    "meeting_notes.people_add_ph": "Voeg een collega toe op naam…",
+    "meeting_notes.people_no_match": "Geen collega met die naam.",
+    "meeting_notes.people_failed": "Delen met personen is mislukt",
+    "meeting_notes.shared_with_you_by": "Met je gedeeld door {name}",
+    "meeting_notes.project_plus_people_hint": "Ook open voor: {names}.",
+    "meeting_notes.project_plus_person": "Projectleden + {name}",
+    "meeting_notes.project_plus_people": "Projectleden + {count} personen"
   },
   "sameAsEnglish": []
 }

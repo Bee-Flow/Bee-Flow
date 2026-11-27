@@ -481,4 +481,6 @@ export default {
     "meetings.palette_label": "Meeting actions",
     "meetings.palette_section_capture": "Capture",
     "meetings.palette_section_recent": "Recent meetings",
+    "meetings.shared_notify.title": "{owner} shared a meeting note with you",
+    "meetings.shared_notify.message": "Meeting: {title}",
 };

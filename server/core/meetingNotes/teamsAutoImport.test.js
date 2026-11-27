@@ -175,6 +175,7 @@ auto.init({
     hasCapability: async (_c, { userId }) => fx.entitled[userId] !== false,
     graphFetch: async (p) => {
         fx.graphPaths.push(p);
+        if (p.includes('/onlineMeetings/')) return fx.graphParticipants || {};
         return { attendees: fx.graphAttendees || [{ emailAddress: { address: 'an@x.nl', name: 'An' } }] };
     },
     resolveTeamsNotesSettings: async ({ orgId = null, userId = null } = {}) => ({
@@ -729,7 +730,7 @@ test('declined invitees and rooms are no attendees: not shared with, not speaker
     ];
     await auto.processDue();
     assert.deepStrictEqual(fx.ingestCalls[0].attendees.map((a) => a.email), ['an@x.nl']);
-    assert.deepStrictEqual(fx.graphPaths, ['/me/events/ev1?$select=attendees'], 'a delegated session reads /me');
+    assert.deepStrictEqual(fx.graphPaths, ['/me/events/ev1?$select=attendees', '/me/onlineMeetings/MSo1?$select=participants'], 'a delegated session reads /me');
 });
 
 test('the attendee lookup honours the session\'s Graph user path (option B seam)', async () => {
@@ -737,7 +738,7 @@ test('the attendee lookup honours the session\'s Graph user path (option B seam)
     fx.recordings = [{ id: 'R1' }];
     const oid = '0f0e0d0c-0b0a-4908-8706-050403020100';
     await auto.processJobInline({ job, session: { accessToken: 'at', graphUserPath: `/users/${oid}` } });
-    assert.deepStrictEqual(fx.graphPaths, [`/users/${oid}/events/ev1?$select=attendees`]);
+    assert.deepStrictEqual(fx.graphPaths, [`/users/${oid}/events/ev1?$select=attendees`, `/users/${oid}/onlineMeetings/MSo1?$select=participants`]);
 
     // A path that is not /users/<guid> is refused: no Graph call, no attendees, the import still runs.
     fx.graphPaths = [];
@@ -844,7 +845,7 @@ test('option B: a covered user without a credential is discovered and imported w
     await auto.processDue();
     assert.strictEqual(fx.store.jobs[0].status, 'ingested');
     assert.strictEqual(fx.ingestCalls[0].session.graphUserPath, `/users/${OID}`);
-    assert.deepStrictEqual(fx.graphPaths, [`/users/${OID}/events/ev1?$select=attendees`]);
+    assert.deepStrictEqual(fx.graphPaths, [`/users/${OID}/events/ev1?$select=attendees`, `/users/${OID}/onlineMeetings/MSo1?$select=participants`]);
     assert.deepStrictEqual(fx.b.tokenRequests, [T], 'one token request at the organisation tenant, reused at claim');
     assert.deepStrictEqual(fx.appCalls.map((c) => c.opts), [{}, { fresh: true }], 'claim time reads past every cache');
     assert.deepStrictEqual(fx.b.settingsReads[1], { fresh: true });
@@ -957,4 +958,17 @@ test('option B: an unexpected failure deciding coverage is a refusal', async () 
     await seeded();
     await auto.processDue();
     assert.strictEqual(fx.store.jobs[0].status, 'needs_reauth');
+});
+
+test('Teams participants with their object id join the invitees, so an alias invite is still matched', async () => {
+    await seeded();
+    fx.recordings = [{ id: 'R1' }];
+    fx.graphAttendees = [{ emailAddress: { address: 'an.alias@x.nl', name: 'An' }, status: { response: 'accepted' }, type: 'required' }];
+    fx.graphParticipants = { participants: { attendees: [{ upn: 'an@x.nl', identity: { user: { id: 'OID-AN', displayName: 'An' } } }] } };
+    try {
+        await auto.processDue();
+    } finally {
+        fx.graphParticipants = null;
+    }
+    assert.deepStrictEqual(fx.ingestCalls[0].attendees.map((a) => a.objectId || null), [null, 'oid-an']);
 });
