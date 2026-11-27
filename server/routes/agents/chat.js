@@ -326,7 +326,7 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
             log.info('[agents] Agent execution aborted by client');
         } else {
             log.error('Agent streaming chat error:', error);
-            sendEvent('error', require('../../core/http/sseError.mts').sseErrorPayload(error, { tag: '[agents/chat]', req }));
+            sendEvent('error', require('../../usecases/agents/turnErrorPayload.mts').agentTurnErrorPayload(error, { req, orgId: agent?.organization_id || orgId }));
         }
         if (!res.writableEnded) {
             markEnded();

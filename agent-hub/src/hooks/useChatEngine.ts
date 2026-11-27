@@ -8,6 +8,7 @@ import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { noteServerClock, openTurn, turnTarget } from './useChatEngine/turnStart';
 import { readTurnStream } from './useChatEngine/turnStream';
+import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
 import useTranslation from './useTranslation';
 import { authFetch } from '../utils/helpers';
@@ -18,16 +19,6 @@ import { readStoredMemoryFlags } from '../utils/memoryMode';
 export { createContentFlusher } from './useChatEngine/contentFlusher';
 export { extractMdHeading, summarizeWorkItem } from './useChatEngine/workSummary';
 export type { UseChatEngineOptions } from './useChatEngine/options';
-
-/** The turn a chat shows: `persists` when the server stores it, `detached` once another chat took the screen. */
-interface TurnOwner { detached: boolean; persists: boolean }
-
-/** A new turn takes the screen. */
-function claimTurn(ref: { current: TurnOwner | null }, persists: boolean): TurnOwner {
-    const owner: TurnOwner = { detached: false, persists };
-    ref.current = owner;
-    return owner;
-}
 
 
 /**
@@ -74,10 +65,6 @@ export default function useChatEngine({
     // Key of the stream currently owned by this component, so unmount knows
     // which registry entry to detach.
     const streamKeyRef = useRef<string | null>(null);
-    // The turn on screen. `detachTurn` marks it detached when another chat takes
-    // the screen: its stream runs on (or stops, when nothing would store it), but
-    // none of its events, its end or its error touch the chat now on screen.
-    const activeTurnRef = useRef<TurnOwner | null>(null);
 
     // Keep a ref in sync with messages so `sendMessage` can read the current
     // conversation without listing `messages` in its dep array. With `messages`
@@ -221,30 +208,7 @@ export default function useChatEngine({
         };
     }, []);
 
-    /**
-     * Another chat takes the screen (another agent, another conversation, a new
-     * chat). The running turn lets go of this screen: a stored conversation's
-     * answer finishes and is saved in the background (hooks/streamRegistry), one
-     * nothing would store is stopped, and the composer is free at once.
-     */
-    const detachTurn = useCallback(() => {
-        const owner = activeTurnRef.current;
-        if (!owner) return;
-        owner.detached = true;
-        activeTurnRef.current = null;
-        const c = abortControllerRef.current;
-        if (c) {
-            const key = streamKeyRef.current;
-            const kept = key ? detachStream(key, { canDetach: owner.persists }) : false;
-            if (!kept) c.abort();
-            abortControllerRef.current = null;
-        }
-        streamKeyRef.current = null;
-        activeFlusherRef.current?.cancel();
-        activeFlusherRef.current = null;
-        setIsLoading(false);
-    }, []);
-
+    const { claimTurn, detachTurn } = useTurnOwner({ abortControllerRef, streamKeyRef, activeFlusherRef, setIsLoading });
     // --- SSE Event Handlers ---
 
     const handleSSEEvent = useCallback((event: string, data: SseEventData, ids: SseDispatchIds) => {
@@ -301,7 +265,7 @@ export default function useChatEngine({
         registerStream(streamKey, controller);
         setIsLoading(true);
         const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
-        const owner = claimTurn(activeTurnRef, !incognitoTurn && !testChat);
+        const owner = claimTurn(!incognitoTurn && !testChat);
 
         const turn = openTurn({
             text, attachments, isHidden, isDirectMode,
@@ -376,7 +340,7 @@ export default function useChatEngine({
         // Deliberately NOT in deps: `messages` (read via messagesRef), `handleSSEEvent`
         // (invoked via handleSSEEventRef). Keeping them here would recreate
         // `sendMessage` on every streamed token and break child memoization.
-    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds]);
+    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn]);
 
     const stopGenerating = useCallback(() => {
         if (abortControllerRef.current) {
@@ -390,7 +354,6 @@ export default function useChatEngine({
             releaseStream(streamKeyRef.current);
             streamKeyRef.current = null;
         }
-        activeTurnRef.current = null;
         // Cancel any pending content frame so a late flush can't resurrect
         // streaming text after the user stopped generation.
         activeFlusherRef.current?.cancel();
@@ -467,7 +430,6 @@ export default function useChatEngine({
         detachTurn,
         retryMessage,
         editAndRegenerate,
-        // Testchat: wat er geklikt is, en de klik zelf.
         toolDecisions,
         decideTool,
     };
