@@ -21,6 +21,7 @@ const { validate } = require('../../core/http/validate');
 const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { keyMaterialForReset } = require('./passwordResetKey.mts');
+const { isSsoAccount } = require('../secondFactorDuty.mts');
 
 const EMAIL_TEXT = 'Enter the e-mail address of the account you want to reset.';
 // The constant-200 contract below is unchanged: this only refuses a request
@@ -57,8 +58,10 @@ router.post('/forgot-password', forgotPasswordIpLimiter, forgotPasswordTargetLim
 
         const user = await userStore.getUserByEmail(email);
         // Only password accounts can reset (skip OAuth-only / SSO accounts and
-        // accounts without an email on file).
-        if (!user || !user.email || !user.passwordHash) return respond();
+        // accounts without an email on file). An account an identity provider
+        // created never gets a link either, even with a password: that
+        // password is set again only while signed in with the provider.
+        if (!user || !user.email || !user.passwordHash || isSsoAccount(user)) return respond();
 
         const token = crypto.randomBytes(32).toString('hex');
         const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -88,14 +91,24 @@ router.post('/forgot-password', forgotPasswordIpLimiter, forgotPasswordTargetLim
     }
 });
 
+/**
+ * Whether the reset link of this account may still be used: not expired (an
+ * expiry that is absent or does not parse is an expired one), and not on an
+ * account an identity provider created, whose password is set only while
+ * signed in with that provider.
+ * @param {{ password_reset_expires_at?: string | null, provider?: string | null }} user
+ */
+function resetTokenUsable(user) {
+    const expiresAt = user.password_reset_expires_at ? new Date(user.password_reset_expires_at).getTime() : NaN;
+    return expiresAt > Date.now() && !isSsoAccount(user);
+}
+
 // Complete a reset with a valid token + a new password.
 router.post('/reset-password', resetPasswordIpLimiter, validate({ body: ResetBody }), async (req, res) => {
     const { token, newPassword } = req.body;
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const user = await userStore.getUserByPasswordResetToken(tokenHash);
-    // An expiry that is absent or does not parse is an expired one.
-    const expiresAt = user?.password_reset_expires_at ? new Date(user.password_reset_expires_at).getTime() : NaN;
-    if (!user || !(expiresAt > Date.now())) return res.status(400).json({ error: TOKEN_TEXT });
+    if (!user || !resetTokenUsable(user)) return res.status(400).json({ error: TOKEN_TEXT });
     // Policy is applied AFTER the token is validated, so an anonymous caller
     // cannot use this endpoint as a free oracle for what the password rules
     // are — and, more usefully, so the rules can be applied with the account's

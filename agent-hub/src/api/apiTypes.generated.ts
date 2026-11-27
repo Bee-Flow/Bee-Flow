@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2032 operations. */
+/** 2035 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -7952,6 +7952,12 @@ export interface ApiOperations {
         available?: Array<string>;
         unrestricted?: boolean;
     }>;
+    'GET /auth/password-signin': Op;
+    'PUT /auth/password-signin': Op<NoParams, UndeclaredQuery, {
+        code?: string;
+        password: string;
+    }>;
+    'DELETE /auth/password-signin': Op;
     'GET /auth/pending-invite': Op;
     'POST /auth/pending-invite/clear': Op<NoParams, UndeclaredQuery, Record<string, never>>;
     'POST /auth/pending-signup': Op<NoParams, UndeclaredQuery, {

@@ -120,6 +120,7 @@ function dispatch({ method = 'POST', url, body = {}, session }) {
         const request = {
             method,
             url,
+            originalUrl: `/auth/mfa${url}`,
             body,
             headers: {},
             session,
@@ -365,4 +366,36 @@ test('/assist requires a question and fails soft when the model is unavailable',
     res = await dispatch({ url: '/assist', body: { question: 'help' }, session: makeSession() });
     assert.strictEqual(res.statusCode, 503);
     assert.strictEqual(res.body.code, 'assist_unavailable');
+});
+
+// ═══ A password sign-in parked until its first factor ═══════════════
+
+test('a parked sign-in enrols on /setup + /enable and is signed in from then on, nowhere else', async () => {
+    resetFx();
+    fx.user = { id: 'u1', mfa_enabled: false, mfa_secret: null, mfa_recovery_codes: null, passwordHash: 'h' };
+    fx.totpOk = true;
+    const session = makeSession();
+    require('./secondFactorDuty.mts').parkForEnrolment(session);
+    assert.strictEqual(session.user, undefined);
+
+    const setup = await dispatch({ url: '/setup', body: {}, session });
+    assert.strictEqual(setup.statusCode, 200, JSON.stringify(setup.body));
+    const refused = await dispatch({ url: '/disable', body: { code: '123456' }, session });
+    assert.strictEqual(refused.statusCode, 401, 'only the enrolment routes');
+
+    const res = await dispatch({ url: '/enable', body: { code: '123456' }, session });
+    assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
+    assert.strictEqual(session.isAuthenticated, true);
+    assert.deepStrictEqual(session.user, { id: 'u1', displayName: 'User One' });
+    assert.strictEqual(session.mfaEnrolment, undefined);
+});
+
+test('turning two-step verification off on a work account takes its password along', async () => {
+    resetFx();
+    fx.user = { id: 'u1', provider: 'microsoft', mfa_enabled: true, mfa_secret: 'sealed', mfa_recovery_codes: '[]', passwordHash: 'h' };
+    fx.totpOk = true;
+    const res = await dispatch({ url: '/disable', body: { code: '123456' }, session: makeSession() });
+    assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
+    assert.strictEqual(res.body.passwordSignInRemoved, true);
+    assert.strictEqual(fx.updates.at(-1).updates.passwordHash, null);
 });

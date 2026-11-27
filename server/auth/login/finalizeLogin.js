@@ -7,7 +7,8 @@
 
 const userStore = require('../../stores/userStore');
 const { loadConfig } = require('../permissions');
-const { getOrCreateUserDEKCompat } = require('../encryption');
+const { getOrCreateUserDEKCompat, getOrCreateSSOUserDEKCompat } = require('../encryption');
+const { isSsoAccount, enrolmentAnswer } = require('../secondFactorDuty.mts');
 const { establishSession } = require('../establishSession');
 const { canSkipApproval, canSkipEmailVerification } = require('../signupGuards');
 const { recordAuthEvent } = require('../../telemetry/metrics');
@@ -31,7 +32,7 @@ const { padFailureResponse } = require('../loginThrottle');
 // with nothing but a console.error to show for it.
 //
 // One definition, shared with the admin gate and with oauthRoutes.
-const { isEncryptionEnabledForUser } = require('../../stores/encryptionAvailability');
+const { isEncryptionEnabledForUser, isSsoPinRequiredForUser } = require('../../stores/encryptionAvailability');
 const log = require('../../telemetry/log');
 const { isPlatformOperator } = require('../platformOperator');
 
@@ -125,7 +126,7 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
         } catch (err) {
             log.error('Session save error:', err);
         }
-        return res.json({ success: true, pendingApproval: true, user: sessionUser });
+        return res.json({ success: true, pendingApproval: true, user: sessionUser, ...enrolmentAnswer(req.session) });
     }
     // Derive and store encryption key — only when encryption is enabled for user's plan
     const dek = derived !== undefined ? derived : await prepareLoginDek(user, password);
@@ -140,21 +141,50 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
         } catch (err) {
             log.error('Session save error:', err);
         }
-        return res.json({ success: true, user: sessionUser });
+        return res.json({ success: true, user: sessionUser, ...enrolmentAnswer(req.session) });
     }
 
     if (dek === false) {
         return res.status(401).json({ error: 'Invalid credentials' });
     }
     await establishSession(req, {
-        user: sessionUser, isAdmin, extra: { encryptionKey: dek.encryptionKey, ...sessionExtra },
+        user: sessionUser, isAdmin, extra: { ...sessionKeyFields(dek), ...sessionExtra },
         audit: { method: 'password', organizationId: storedUser?.organizationId || null },
     });
     // Include recovery key in response if DEK was just created or migrated
-    /** @type {{ success: boolean, user: Record<string, any>, recoveryKey?: string }} */
-    const response = { success: true, user: sessionUser };
-    if (dek.recoveryKey) response.recoveryKey = dek.recoveryKey;
+    /** @type {{ success: boolean, user: Record<string, any>, recoveryKey?: string, mfaSetupRequired?: true }} */
+    const response = { success: true, user: sessionUser, ...enrolmentAnswer(req.session) };
+    if ('recoveryKey' in dek && dek.recoveryKey) response.recoveryKey = dek.recoveryKey;
     return res.json(response);
+}
+
+/**
+ * The session fields of a derived key: the key itself, or for an account an
+ * identity provider created, the same PIN/setup gates its own sign-in sets.
+ * @param {Exclude<DerivedDek, null | false>} dek
+ * @returns {Record<string, unknown>}
+ */
+function sessionKeyFields(dek) {
+    if (!('ssoKey' in dek)) return { encryptionKey: dek.encryptionKey };
+    return {
+        ...(dek.encryptionKey ? { encryptionKey: dek.encryptionKey } : {}),
+        ...(dek.needsEncryptionSetup ? { needsEncryptionSetup: true } : {}),
+        ...(dek.needsEncryptionPin ? { needsEncryptionPin: true } : {}),
+    };
+}
+
+/**
+ * The key of an account an identity provider created, signed in with its
+ * password: exactly what its own sign-in gets (auth/oauth/ssoSessionSetup.js),
+ * from the slot that sign-in keeps. The password never wraps or replaces that
+ * key, so both ways in read the same data.
+ * @param {string} userId
+ * @returns {Promise<{ ssoKey: true, encryptionKey?: string, needsEncryptionSetup?: boolean, needsEncryptionPin?: boolean }>}
+ */
+async function ssoAccountKey(userId) {
+    const pinRequired = await isSsoPinRequiredForUser(userId);
+    const result = await getOrCreateSSOUserDEKCompat(userId, pinRequired);
+    return { ssoKey: true, ...result };
 }
 
 /**
@@ -162,13 +192,14 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
  * for this account (no key, no session field), `false` when the key could not
  * be derived or created from the verified password (the login is refused),
  * else the key and — when it was just created or migrated — the recovery key
- * the person is shown once.
+ * the person is shown once. An account an identity provider created keeps
+ * its own key (ssoAccountKey).
  *
  * Run by finalizeLogin, or by the password step BEFORE it parks the login
  * for a second factor, so that what waits in the session is the key and not
  * the password.
  *
- * @typedef {null | false | { encryptionKey: string, recoveryKey?: string }} DerivedDek
+ * @typedef {null | false | { encryptionKey: string, recoveryKey?: string } | Awaited<ReturnType<typeof ssoAccountKey>>} DerivedDek
  * @param {Record<string, any>} user
  * @param {string | undefined} password
  * @returns {Promise<DerivedDek>}
@@ -176,6 +207,7 @@ async function finalizeLogin(req, res, { user, isAdmin, storedUser, password, de
 async function prepareLoginDek(user, password) {
     const encryptionEnabled = await isEncryptionEnabledForUser(user.id);
     if (!encryptionEnabled) return null;
+    if (!isPlatformOperator(user) && isSsoAccount(await userStore.getUser(user.id))) return ssoAccountKey(user.id);
 
     // Ensure admin user exists in users table (for DEK storage)
     if (isPlatformOperator(user)) {

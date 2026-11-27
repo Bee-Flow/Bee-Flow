@@ -22,6 +22,7 @@ router.use(require('./login/mfaLoginRoutes'));
 // The security-key second factor, beside the code one it shares mfaPending with.
 router.use(require('./securityKeys').loginRouter);
 router.use(require('./login/passwordResetRoutes'));
+router.use(require('./login/altPasswordRoutes'));
 router.use(require('./login/emailVerificationRoutes'));
 router.use(require('./login/instanceSettingsRoutes'));
 router.use(require('./login/currentUserRoutes'));

@@ -48,7 +48,7 @@ async function getAllUsers() {
                "dekUnwrapFailures", "dekLockoutUntil", "kdfMode", "createdAt",
                status, "activeIconPackId", "azureUserId", "azureTenantId",
                "nc_uid", "provider", "auto_provisioned",
-               mfa_enabled, last_seen_at, monthly_cost_limit, image_limits
+               mfa_enabled, last_seen_at, monthly_cost_limit, image_limits, password_signin_allowed, ("passwordHash" IS NOT NULL) AS password_set
         FROM users
     `);
     // The raw columns stay on the row (nc_uid/provider/auto_provisioned already
@@ -60,7 +60,7 @@ async function getAllUsers() {
         groups: parseJSON(u.groups, []),
         mfaEnabled: !!u.mfa_enabled,
         lastSeenAt: u.last_seen_at || null,
-        monthlyCostLimit: u.monthly_cost_limit ?? null, imageLimits: parseJSON(u.image_limits, null),
+        monthlyCostLimit: u.monthly_cost_limit ?? null, imageLimits: parseJSON(u.image_limits, null), passwordSignInAllowed: !!u.password_signin_allowed, passwordSet: !!u.password_set,
     }));
 }
 
@@ -291,7 +291,7 @@ async function updateUser(userId, updates) {
         // updateUser gets a write instead of silence.
         lastSeenAt: 'last_seen_at', passwordChangedAt: 'password_changed_at',
         // Self-hosted monthly AI budget (EUR), and the image limits as JSON text (the route serialises them); null clears.
-        monthlyCostLimit: 'monthly_cost_limit', imageLimits: 'image_limits',
+        monthlyCostLimit: 'monthly_cost_limit', imageLimits: 'image_limits', passwordSignInAllowed: 'password_signin_allowed',
     };
 
     for (const jsKey of Object.keys(colMap)) {

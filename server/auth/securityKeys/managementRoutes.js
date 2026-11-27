@@ -33,6 +33,7 @@ const { HttpError } = require('../../core/http/errors');
 const { credentialJson } = require('./schemas');
 const { saveChallenge } = require('./saveChallenge');
 const { sessionUser } = require('../../core/http/sessionUser');
+const { promoteEnrolledSession } = require('../secondFactorDuty.mts');
 
 const MAX_KEYS_PER_USER = 10;
 const NAME_MAX = 60;
@@ -212,6 +213,8 @@ function createSecurityKeyManagementRouter(deps) {
                 mfaRecoveryCodesGeneratedAt: now,
             });
             recoveryCodes = plain;
+            // A sign-in parked for this enrolment is signed in from here on.
+            promoteEnrolledSession(req.session);
         }
         res.json({ key: publicView(key), ...(recoveryCodes ? { recoveryCodes } : {}) });
     });

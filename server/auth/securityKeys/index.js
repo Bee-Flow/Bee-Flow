@@ -15,8 +15,7 @@ const mfa = require('../mfa');
 // The TOTP router owns the admin-row materialisation and builds the proof
 // check; the key routes share both rather than keep copies.
 const mfaRoutes = require('../mfaRoutes');
-const { ensureUserRow, secondFactorProof } = mfaRoutes;
-const { requireAuth } = require('../permissions');
+const { ensureUserRow, secondFactorProof, requireAuthOrEnrolment } = mfaRoutes;
 const { perUserRateLimit } = require('../../utils/perUserRateLimit');
 const { recordAuthEvent } = require('../../telemetry/metrics');
 const { auditLoginFailure } = require('../loginAudit');
@@ -40,7 +39,9 @@ const managementRouter = createSecurityKeyManagementRouter({
     proof: secondFactorProof,
     ensureUserRow,
     relyingPartyOf,
-    requireAuth,
+    // A sign-in parked until its first factor exists may add a key as that
+    // factor (auth/secondFactorDuty.mts); a signed-in session is checked as usual.
+    requireAuth: requireAuthOrEnrolment,
     // Twice the TOTP routes' budget: adding a key while 2FA is on takes three
     // requests (proof challenge, registration options, registration verify).
     codeLimiter: perUserRateLimit({ windowMs: 15 * 60_000, max: 20 }),

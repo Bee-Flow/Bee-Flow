@@ -4224,6 +4224,7 @@ declare namespace DbRow {
         password_changed_at: Date | null;
         password_reset_expires_at: Date | null;
         password_reset_token_hash: string | null;
+        password_signin_allowed: number | null;
         passwordHash: string | null;
         passwordResetRequired: number | null;
         phone: string | null;
