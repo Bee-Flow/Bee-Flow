@@ -262,8 +262,8 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
             const useAgent = touched.agent ? agentId : (spec?.agentId || '');
             // "When a client mail arrives…": a start on each new mail, where that can work; otherwise the clock, and why.
             const mail = touched.when || touched.repeat ? null : await mailStartFor(spec, { text, agentId: useAgent, steps: hasSteps, modelTier, enabledApps });
-            if (mail && 'payload' in mail) return await finish(mail.payload, spec);
-            if (mail) spec = mail.spec;
+            if (mail?.payload) return await finish(mail.payload, spec);
+            if (mail?.spec) spec = mail.spec;
             const useDays = carried?.daysOfWeek ?? (touched.when ? null : (spec?.daysOfWeek || null));
 
             // A composed time becomes a concrete first run: the next one that
