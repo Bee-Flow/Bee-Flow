@@ -2,56 +2,76 @@ import { useState } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { IntegrationRowProps, ApiKeyFieldProps, DisconnectButtonProps } from './IntegrationsSection.types';
 
-// ── Shared UI helpers ─────────────────────────────────────────────────────────
-// Pull translations from the hook directly so parents don't have to thread `t`
-// through. Historically callers forgot to pass t={t}, causing render-time
-// crashes ("TypeError: t is not a function") the moment an integration was
-// connected and this badge actually rendered.
-const ConnectedBadge = () => {
+// ── Connection state ──────────────────────────────────────────────────────────
+// Every tile says where it stands: Connected, Not connected, or Managed by your
+// organisation (the organisation set the link up; the member cannot change it).
+// A dot plus a word, like StatusPill, with the words of a connection.
+// Translations come from the hook, not a `t` prop (callers forgot to pass one).
+export type ConnectionStateKind = 'connected' | 'not_connected' | 'managed';
+
+const STATE_DOT: Record<ConnectionStateKind, string> = {
+    connected: 'bg-[var(--ui-success)]',
+    not_connected: 'border border-[var(--ui-text-subtle)] bg-transparent',
+    managed: 'bg-[var(--ui-info)]',
+};
+
+const STATE_WORD: Record<ConnectionStateKind, [key: string, english: string]> = {
+    connected: ['member_settings.state_connected', 'Connected'],
+    not_connected: ['member_settings.state_not_connected', 'Not connected'],
+    managed: ['member_settings.state_managed', 'Managed by your organisation'],
+};
+
+export const ConnectionState = ({ state }: { state: ConnectionStateKind }) => {
     const { t } = useTranslation();
+    const [key, english] = STATE_WORD[state];
     return (
-        <span className="text-[10px] px-1.5 py-0.5 rounded font-medium flex-shrink-0 [background:rgba(5,150,105,0.1)] [color:#059669]!">
-            {t('settings.connected')}
+        <span className="inline-flex flex-shrink-0 items-center gap-1.5 text-[12px] leading-4 text-[var(--text-secondary)]" data-testid="connection-state" data-state={state}>
+            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${STATE_DOT[state]}`} />
+            {t(key, english)}
         </span>
     );
 };
 
-// ── Integration row (expands inline) ─────────────────────────────────────────
-// Shared by every row of Settings → Connections (IntegrationsSection,
-// SimpleApiKeyIntegration, the OAuth cards, Microsoft 365, Scaleway billing).
-export const IntegrationRow = ({ icon, name, description, connected, badge, children, last = false }: IntegrationRowProps) => {
+// ── Integration tile (expands inline) ─────────────────────────────────────────
+// Shared by every tile of Settings → Connections (IntegrationsSection,
+// SimpleApiKeyIntegration, the OAuth cards, Microsoft 365, Scaleway billing):
+// the system, one sentence on what connecting enables, and its state.
+export const IntegrationRow = ({ icon, name, description, connected, managed = false, badge, children }: IntegrationRowProps) => {
     const [expanded, setExpanded] = useState(false);
+    const state: ConnectionStateKind = managed ? 'managed' : connected ? 'connected' : 'not_connected';
 
     return (
-        <div data-tour="integration-card" className={`${last ? '[border-bottom:none]' : '[border-bottom:1px_solid_var(--border-subtle)]'}`}>
+        <div data-tour="integration-card" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)]">
             <button
                 type="button"
                 aria-expanded={expanded}
-                className="w-full flex items-center gap-3 px-5 py-3.5 text-left transition-colors bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)]"
+                className="w-full flex items-start gap-3 px-4 py-3.5 text-left rounded-xl transition-colors hover:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
                 onClick={() => setExpanded(v => !v)}
             >
-                <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0 overflow-hidden">
+                <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 overflow-hidden">
                     {icon}
                 </div>
                 <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-medium text-[var(--text-primary)]">{name}</p>
-                    <p className="text-[11px] truncate text-[var(--text-muted)]">{description}</p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <p className="m-0 text-sm font-medium text-[var(--text-primary)]">{name}</p>
+                        <ConnectionState state={state} />
+                        {/* An explicit badge renders next to the state (e.g. "Update
+                            needed" when a connected integration needs re-consent). */}
+                        {badge || null}
+                    </div>
+                    <p className="m-0 mt-0.5 text-[13px] text-[var(--text-muted)]">{description}</p>
                 </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                    {/* An explicit badge renders alongside Connected (e.g. "Update
-                        needed" when a connected integration needs re-consent). */}
-                    {connected ? <>{badge || null}<ConnectedBadge /></> : badge || null}
-                    <svg
-                        className={`transition-transform [color:var(--text-muted)] [width:13px] [height:13px] ${expanded ? '[transform:rotate(90deg)]' : '[transform:none]'}`}
-                        fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                    >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
-                </div>
+                <svg
+                    aria-hidden="true"
+                    className={`mt-2 flex-shrink-0 transition-transform text-[var(--text-muted)] w-[13px] h-[13px] ${expanded ? 'rotate-90' : ''}`}
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
             </button>
 
             {expanded && (
-                <div className="px-5 pb-4 pt-2 space-y-3 [background:var(--bg-secondary)] [border-top:1px_solid_var(--border-subtle)]">
+                <div className="px-4 pb-4 pt-3 space-y-3 border-t border-[var(--border-subtle)]">
                     {children}
                 </div>
             )}

@@ -141,11 +141,9 @@ function createUserAppGate({ configStore, resolveOrgAllowList, webpageToolsAllow
         // this answer, so it does not pay for the beta and access lookups.
         let webpagesOn = false;
         if (!onlyAppId || onlyAppId === 'webpages') {
-            let userSimpleMode = true;
-            try { userSimpleMode = !!(await configStore.getConfig(`simple_mode_user_${userId}`)); }
-            catch (err) { fallback('core/integrations/userAppGate:buildUserAppGate#2', err); /* unknown → withhold webpages (fail closed), like a failed beta lookup */ }
+            // Simple Mode is retired: a stored choice no longer withholds webpages.
             webpagesOn = await webpageToolsAllowed({
-                userId, session, groupIds: webpageGroupIds, orgId: webpageOrgId, simpleMode: userSimpleMode,
+                userId, session, groupIds: webpageGroupIds, orgId: webpageOrgId,
             });
         }
 

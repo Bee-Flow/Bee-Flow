@@ -281,11 +281,10 @@ function TokenVaultSectionSection({ t, load, search }: { t: (key: string | undef
             <Vault className="w-5 h-5 text-[var(--accent-primary)]" />
             <div>
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                    {t('vault.title', 'Your placeholder vault')}
+                    {t('member_settings.vault_title', 'Placeholders for hidden details')}
                 </h3>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5 max-w-2xl leading-relaxed">
-                    {t('vault.description',
-                        'When Privacy Shield hides a personal detail from the AI, it stores which placeholder stood for which value here. Keeping the list means the same person or company gets the same placeholder in every conversation. Only you can see this.')}
+                    {t('member_settings.vault_desc', 'When Privacy Shield hides a name or number from Bee, it keeps here which placeholder stood for it, so the same person always gets the same placeholder. Only you can see this.')}
                 </p>
             </div>
         </div>

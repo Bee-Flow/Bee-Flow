@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * Characterisation of the SETTINGS SHELL — the screen around the sections:
- * which sidebar rows exist for which account, which panel a segment opens,
- * where the bounce effects (Simple Mode, self-hosted, phone, self-hosted
- * licence, Learning Center, Notifications) land, and where an organisation
+ * the five section rows (Account, Appearance, Bee and privacy, Notifications,
+ * Connections), Help and Learn as pages of their own, which panel a segment
+ * opens, the phone's list-then-page, where the bounce effects (phone,
+ * self-hosted licence, Learn, Notifications) land, and where an organisation
  * address goes: to the admin dashboard on a desktop (its sections' own rules
  * are pinned by components/admin/organisation), a phone keeping Compliance and
  * the no-plan licence page.
@@ -62,8 +63,14 @@ vi.mock('../components/licensing/LicenseContext', () => ({
 }));
 
 /* ── Section stubs. Each records the props the shell hands it. ───────────── */
-vi.mock('./settings/PreferencesSection', () => ({
-    default: (p) => <div data-testid="section-preferences" data-agents={JSON.stringify(p.agents)} />,
+vi.mock('./settings/account/AccountSection', () => ({
+    default: (p) => <div data-testid="section-preferences" data-focus-security={String(!!p.focusSecurity)} />,
+}));
+vi.mock('./settings/appearance/StartPageChoice', () => ({
+    default: (p) => <div data-testid="start-page-choice" data-agents={JSON.stringify(p.agents)} data-mode={p.mode} />,
+}));
+vi.mock('./settings/bee/BeePrivacySection', () => ({
+    default: (p) => <div data-testid="section-bee-privacy">{p.memory}</div>,
 }));
 vi.mock('./settings/AppearanceSection', () => ({ default: () => <div data-testid="section-appearance" /> }));
 vi.mock('./settings/SecuritySection', () => ({ default: () => <div data-testid="section-security" /> }));
@@ -91,11 +98,10 @@ vi.mock('./settings/IntegrationsSection', () => ({
     ),
 }));
 vi.mock('./settings/LearningCenterSection', () => ({ default: () => <div data-testid="section-learning" /> }));
-vi.mock('./settings/SelfHostedHelpSection', () => ({ default: () => <div data-testid="section-self-hosted-help" /> }));
-vi.mock('./settings/HelpSupportSection', () => ({
+vi.mock('./settings/help/HelpPage', () => ({
     default: (p) => (
-        <div data-testid="section-help" data-learnlink={String(p.showLearningLink)}>
-            <button onClick={() => p.onOpenLearning?.()}>open-learning</button>
+        <div data-testid="section-help" data-learnlink={String(p.showLearn)} data-selfhosted={String(p.isSelfHosted)} data-canedit={String(p.canEditContact)}>
+            <button onClick={() => p.onOpenLearn?.()}>open-learning</button>
         </div>
     ),
 }));
@@ -195,24 +201,13 @@ async function mount({ user = MEMBER, path = '/app/settings', onNavigate = vi.fn
 /** A real click (pointer + mouse + click events), settled. */
 const click = async (el) => { await userEvent.setup().click(el); };
 
-const navEl = (c) => c.querySelector('div.flex-1.overflow-y-auto');
-/** The top-level rows (NavItem), in render order. */
+const navEl = (c) => c.querySelector('[data-testid="settings-nav"]');
+/** The section rows (NavItem), in render order; consumer rows follow a thin rule. */
 const topRows = (c) => [...navEl(c).children].filter(el => el.tagName === 'BUTTON').map(b => b.textContent.trim());
-/** The top-level rows, split into groups at each thin rule. */
-const topGroups = (c) => {
-    const out = [[]];
-    for (const el of navEl(c).children) {
-        if (el.tagName === 'BUTTON') out[out.length - 1].push(el.textContent.trim());
-        else if (el.tagName === 'DIV' && el.getAttribute('aria-hidden') === 'true') out.push([]);
-    }
-    return out.filter(g => g.length > 0);
-};
-const headers = (c) => [...navEl(c).querySelectorAll('p')].map(p => p.textContent.trim());
 const rowByLabel = (c, label) => [...navEl(c).querySelectorAll('button')].find(b => b.textContent.trim() === label);
-/** The user mini-card above the nav (the phone back button comes first in DOM order). */
-const miniCard = (c) => [...c.querySelectorAll('button')].find(b => b.className.includes('py-3.5'));
 const isActive = (btn) => btn.getAttribute('aria-current') === 'page';
-const titleBar = (c) => c.querySelector('span.text-\\[15px\\]');
+/** The page title: the phone title bar, or the page header's heading on a desktop. */
+const titleBar = (c) => c.querySelector('[data-testid="settings-title"]') || c.querySelector('[data-testid="page-header"] h1');
 /** The testid of whatever the content panel is showing. */
 const panel = () => {
     const el = document.querySelector('[data-testid^="section-"]');
@@ -235,102 +230,66 @@ beforeEach(() => {
 });
 
 /* ══ Sidebar: the top-level rows ═════════════════════════════════════════ */
-describe('AdvancedSettings — top-level nav rows', () => {
-    it('shows the eight personal rows, in URL order, for an ordinary member', async () => {
+describe('AdvancedSettings — the five sections', () => {
+    it('shows the five sections, in URL order, for an ordinary member', async () => {
         const { container } = await mount();
-        expect(topRows(container)).toEqual([
-            'Preferences', 'Appearance', 'Security', 'Memory', 'Notifications',
-            'Connections', 'Learning Center', 'Help & Support',
-        ]);
-        expect(headers(container)).toEqual(['Personal']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
     });
 
-    it('draws a thin rule above the resources (Learning Center, Help & Support), and only above them', async () => {
-        const { container } = await mount();
-        expect(topGroups(container)).toEqual([
-            ['Preferences', 'Appearance', 'Security', 'Memory', 'Notifications', 'Connections'],
-            ['Learning Center', 'Help & Support'],
-        ]);
-        cleanup();
-
-        // A self-hosted install keeps Help (the Learning Center and its own
-        // IT contact)…
-        const selfHosted = await mount({ user: { ...MEMBER, ...SELF_HOSTED } });
-        expect(topGroups(selfHosted.container).at(-1)).toEqual(['Learning Center', 'Help & Support']);
-        cleanup();
-
-        // …and above Help alone when the Learning Center is not in the plan.
-        capabilities = new Set(['projects']);
-        const helpOnly = await mount({ user: { ...MEMBER, ...SELF_HOSTED } });
-        expect(topGroups(helpOnly.container)).toEqual([
-            ['Preferences', 'Appearance', 'Security', 'Memory', 'Notifications', 'Connections'],
-            ['Help & Support'],
-        ]);
+    it('shows the same five for an admin, on self-hosted, and without Learn or Projects in the plan', async () => {
+        for (const [user, caps] of [[ORG_ADMIN, null], [{ ...MEMBER, ...SELF_HOSTED }, null], [MEMBER, new Set()]]) {
+            cleanup();
+            if (caps) capabilities = caps;
+            const { container } = await mount({ user });
+            expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
+        }
     });
 
-    it('drops Learning Center when the plan does not carry the capability', async () => {
-        capabilities = new Set(['projects']);
-        const { container } = await mount();
-        expect(topRows(container)).not.toContain('Learning Center');
-        expect(topRows(container)).toContain('Connections');
+    it('ignores a stored Simple Mode: every member gets all five', async () => {
+        const { container } = await mount({ user: { ...ORG_ADMIN, simpleMode: true } });
+        expect(topRows(container)).toHaveLength(5);
     });
 
-    it('keeps Notifications without Projects: Cowork, approvals and meetings ring the bell too', async () => {
-        capabilities = new Set(['learning_center']);
-        const { container } = await mount();
-        expect(topRows(container)).toContain('Notifications');
-    });
-
-    it('keeps Help & Support on a self-hosted deployment', async () => {
-        const { container } = await mount({ user: { ...MEMBER, ...SELF_HOSTED } });
-        expect(topRows(container)).toEqual([
-            'Preferences', 'Appearance', 'Security', 'Memory', 'Notifications', 'Connections', 'Learning Center', 'Help & Support',
-        ]);
-    });
-
-    it('shows only the first row in Simple Mode — for an org admin too', async () => {
-        const { container } = await mount({ user: { ...ORG_ADMIN, simpleMode: true, isConsumerAccount: true } });
-        expect(topRows(container)).toEqual(['Preferences']);
-        expect(headers(container)).toEqual(['Personal']);
-        expect(topGroups(container)).toEqual([['Preferences']]);
-    });
-
-    it('hides Connections, Learning Center and the whole Organisation group on a phone', async () => {
+    it('shows the five on a phone too, Connections included, as a list without the profile', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: ORG_ADMIN });
-        expect(topGroups(container)).toEqual([
-            ['Preferences', 'Appearance', 'Security', 'Memory', 'Notifications'],
-            ['Help & Support'],
-        ]);
-        expect(headers(container)).toEqual(['Personal']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
+        expect(screen.queryByText('Tom Smit')).toBeNull();
+    });
+
+    it('leaves Help and Learn out of the list: they are pages of their own', async () => {
+        const { container } = await mount();
+        expect(topRows(container)).not.toContain('Help');
+        expect(topRows(container)).not.toContain('Learn');
     });
 });
 
-/* ══ Sidebar: accessibility and the tour anchor ══════════════════════════ */
-describe('AdvancedSettings — what the sidebar tells assistive tech', () => {
-    it('is a labelled navigation region whose open page is aria-current', async () => {
+/* ══ The section list: accessibility and the tour anchor ═════════════════ */
+describe('AdvancedSettings — what the section list tells assistive tech', () => {
+    it('is a labelled navigation region whose open section is aria-current', async () => {
         const { container } = await mount({ path: '/app/settings/memory' });
         const nav = screen.getByRole('navigation', { name: 'Settings' });
         expect(nav).toBe(navEl(container));
-        expect(rowByLabel(container, 'Memory').getAttribute('aria-current')).toBe('page');
-        expect(rowByLabel(container, 'Preferences').hasAttribute('aria-current')).toBe(false);
+        expect(rowByLabel(container, 'Bee and privacy').getAttribute('aria-current')).toBe('page');
+        expect(rowByLabel(container, 'Account').hasAttribute('aria-current')).toBe(false);
     });
 
-    it('titles every row with its full label, for the labels the narrow sidebar truncates', async () => {
+    it('titles every row with its full label', async () => {
         const { container } = await mount({ user: ORG_ADMIN, path: '/app/settings/memory' });
         for (const btn of navEl(container).querySelectorAll('button')) {
             expect(btn.getAttribute('title')).toBe(btn.textContent.trim());
         }
     });
 
-    it('renders the anchor the onboarding tour targets (settings-nav-preferences)', async () => {
+    it('renders the anchors the onboarding tour targets (settings-nav-<id>)', async () => {
         const { container } = await mount();
-        expect(screen.getByTestId('settings-nav-preferences')).toBe(rowByLabel(container, 'Preferences'));
+        expect(screen.getByTestId('settings-nav-preferences')).toBe(rowByLabel(container, 'Account'));
+        expect(screen.getByTestId('settings-nav-memory')).toBe(rowByLabel(container, 'Bee and privacy'));
     });
 
     it('draws row states with the theme tokens, not an inline black tint', async () => {
         const { container } = await mount({ path: '/app/settings/memory' });
-        const active = rowByLabel(container, 'Memory');
+        const active = rowByLabel(container, 'Bee and privacy');
         const idle = rowByLabel(container, 'Appearance');
         expect(active.className).toContain('bg-[var(--item-active-bg)]');
         expect(idle.className).toContain('hover:bg-[var(--item-hover-bg)]');
@@ -344,7 +303,7 @@ describe('AdvancedSettings — organisation addresses on a desktop', () => {
     it('draws no Workspace group: not for an org admin, a platform admin or a DPO', async () => {
         for (const user of [ORG_ADMIN, { ...MEMBER, permissions: ['org_admin'] }, SUPER_ADMIN, DPO]) {
             const { container } = await mount({ user });
-            expect(headers(container)).toEqual(['Personal']);
+            expect(topRows(container)).toHaveLength(5);
             expect(topRows(container)).not.toContain('Organisation');
             expect(topRows(container)).not.toContain('Compliance');
             cleanup();
@@ -381,7 +340,7 @@ describe('AdvancedSettings — organisation addresses on a desktop', () => {
     it('leaves every other address alone', async () => {
         const { onNavigate } = await mount({ user: ORG_ADMIN, path: '/app/settings/memory' });
         expect(onNavigate).not.toHaveBeenCalled();
-        expect(panel()).toBe('section-memory');
+        expect(panel()).toBe('section-bee-privacy');
     });
 
     it('never asks for the org list when the user cannot see the org', async () => {
@@ -394,7 +353,7 @@ describe('AdvancedSettings — organisation addresses on a desktop', () => {
 describe('AdvancedSettings — consumer account group', () => {
     it('shows the five account rows for an org-less cloud user', async () => {
         const { container } = await mount({ user: CONSUMER });
-        expect(headers(container)).toEqual(['Personal', 'Account']);
+        expect(topRows(container)).toHaveLength(10);
         expect(topRows(container).slice(-5)).toEqual([
             expect.stringMatching(/^Licen[cs]e & [Uu]sage$/), 'Privacy Shield', 'Usage & Monitoring', 'Integrations', 'Beta Features',
         ]);
@@ -402,14 +361,14 @@ describe('AdvancedSettings — consumer account group', () => {
 
     it('drops them again as soon as the same account can see an org', async () => {
         const { container } = await mount({ user: { ...CONSUMER, permissions: ['org_admin'] } });
-        expect(headers(container)).toEqual(['Personal']);
+        expect(topRows(container)).toHaveLength(5);
         expect(topRows(container)).not.toContain('Beta Features');
     });
 
     it('hides them on a phone', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: CONSUMER });
-        expect(headers(container)).toEqual(['Personal']);
+        expect(topRows(container)).toHaveLength(5);
     });
 });
 
@@ -418,8 +377,7 @@ describe('AdvancedSettings — the panel a segment opens', () => {
     const cases = [
         ['/app/settings/preferences', 'section-preferences'],
         ['/app/settings/appearance', 'section-appearance'],
-        ['/app/settings/security', 'section-security'],
-        ['/app/settings/memory', 'section-memory'],
+        ['/app/settings/memory', 'section-bee-privacy'],
         ['/app/settings/notifications', 'section-notifications'],
         ['/app/settings/integrations', 'section-integrations'],
         ['/app/settings/learning', 'section-learning'],
@@ -432,11 +390,20 @@ describe('AdvancedSettings — the panel a segment opens', () => {
         });
     }
 
-    it('opens Preferences on an unknown segment, and marks that row active', async () => {
+    it('opens Account at "Sign-in and security" on the old Security address', async () => {
+        await mount({ path: '/app/settings/security' });
+        expect(panel()).toBe('section-preferences');
+        expect(screen.getByTestId('section-preferences').dataset.focusSecurity).toBe('true');
+        cleanup();
+        await mount({ path: '/app/settings/preferences' });
+        expect(screen.getByTestId('section-preferences').dataset.focusSecurity).toBe('false');
+    });
+
+    it('opens Account on an unknown segment, and marks that row active', async () => {
         const { container } = await mount({ path: '/app/settings/not-a-section-2026' });
         expect(panel()).toBe('section-preferences');
-        expect(isActive(rowByLabel(container, 'Preferences'))).toBe(true);
-        expect(isActive(rowByLabel(container, 'Memory'))).toBe(false);
+        expect(isActive(rowByLabel(container, 'Account'))).toBe(true);
+        expect(isActive(rowByLabel(container, 'Bee and privacy'))).toBe(false);
         // The bogus segment is left in the address bar — nothing rewrites it.
         expect(window.location.pathname).toBe('/app/settings/not-a-section-2026');
     });
@@ -454,12 +421,12 @@ describe('AdvancedSettings — the panel a segment opens', () => {
         expect(panel()).toBeNull();
     });
 
-    it('hands Preferences an empty list when the agents call is refused, never the error body', async () => {
+    it('hands "Open Bee Flow on" an empty list when the agents call is refused, never the error body', async () => {
         // The old loader never checked res.ok: a 500's error BODY landed in `agents`,
-        // and PreferencesSection calls agents.map() once the startup mode is 'specific'.
+        // and the agent list calls agents.map() once the start mode is 'specific'.
         serve({ agentsRes: json({ error: 'boom' }, false) });
-        await mount({ path: '/app/settings/preferences' });
-        expect(screen.getByTestId('section-preferences').dataset.agents).toBe('[]');
+        await mount({ path: '/app/settings/appearance' });
+        expect(screen.getByTestId('start-page-choice').dataset.agents).toBe('[]');
     });
 });
 
@@ -497,7 +464,7 @@ describe('AdvancedSettings — Compliance Center', () => {
         // is the component that fails OPEN when entitlements are unavailable.
         capabilities = new Set([]);
         const { container } = await mount({ user: DPO, path: '/app/settings/organisation/compliance' });
-        expect(topRows(container)).not.toContain('Compliance');
+        expect(navEl(container)).toBeNull();   // the phone shows the hub's own page, not the list
         expect(screen.getByTestId('section-compliance')).toBeInTheDocument();
     });
 
@@ -544,13 +511,8 @@ describe('AdvancedSettings — Compliance is the one org section a phone keeps',
     it('promotes it to a top-level row, among the settings, while the Organisation group stays hidden', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: { ...ORG_ADMIN, permissions: ['org_admin', 'admin_compliance'] } });
-        // A setting, so above the rule that sets the resources apart.
-        expect(topGroups(container)).toEqual([
-            ['Preferences', 'Appearance', 'Security', 'Memory', 'Notifications', 'Compliance'],
-            ['Help & Support'],
-        ]);
-        // The group around it is still gone: no Workspace header, no accordion.
-        expect(headers(container)).toEqual(['Personal']);
+        // After the five sections; the organisation group around it stays gone.
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Compliance']);
         expect(topRows(container)).not.toContain('Organisation');
     });
 
@@ -572,12 +534,6 @@ describe('AdvancedSettings — Compliance is the one org section a phone keeps',
         expect(topRows(noRbac)).not.toContain('Compliance');
     });
 
-    it('keeps the row out of Simple Mode with the rest of the sidebar', async () => {
-        viewport = PHONE;
-        const { container } = await mount({ user: { ...DPO, simpleMode: true } });
-        expect(topRows(container)).toEqual(['Preferences']);
-    });
-
     it('draws the row icon in the compliance kind token, not a hex green', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: DPO });
@@ -592,7 +548,7 @@ describe('AdvancedSettings — Compliance is the one org section a phone keeps',
         await click(rowByLabel(container, 'Compliance'));
         expect(window.location.pathname).toBe('/app/settings/organisation/compliance');
         expect(panel()).toBe('section-compliance');
-        expect(navEl(container).closest('div.flex-shrink-0').className).toContain('hidden md:flex');
+        expect(navEl(container)).toBeNull();   // the list gives way to the section's own page
     });
 
     it('no longer bounces the deep link to Preferences', async () => {
@@ -678,17 +634,28 @@ describe('AdvancedSettings — the count badge on the Compliance row', () => {
 
 /* ══ The bounces ═════════════════════════════════════════════════════════ */
 describe('AdvancedSettings — bounces', () => {
-    it('bounces Simple Mode off any other section, and rewrites the URL', async () => {
+    it('no longer bounces a member with a stored Simple Mode', async () => {
         await mount({ user: { ...MEMBER, simpleMode: true }, path: '/app/settings/appearance' });
-        expect(panel()).toBe('section-preferences');
-        expect(window.location.pathname).toBe('/app/settings/preferences');
+        expect(panel()).toBe('section-appearance');
+        expect(window.location.pathname).toBe('/app/settings/appearance');
     });
 
-    it('keeps Help on self-hosted: the Learning Center and the organisation\'s IT contact', async () => {
+    it('opens Help as a page of its own, also on self-hosted', async () => {
         const { container } = await mount({ user: { ...MEMBER, ...SELF_HOSTED }, path: '/app/settings/help_support' });
         expect(window.location.pathname).toBe('/app/settings/help_support');
-        expect(panel()).toBe('section-self-hosted-help');
-        expect(topRows(container).join(' ')).toMatch(/Help/);
+        expect(screen.getByTestId('section-help').dataset.selfhosted).toBe('true');
+        expect(navEl(container)).toBeNull();
+        expect(titleBar(container).textContent).toBe('Help');
+    });
+
+    it('opens Learn under Help: a crumb back to Help, no settings column', async () => {
+        const { container } = await mount({ path: '/app/settings/learning' });
+        expect(panel()).toBe('section-learning');
+        expect(navEl(container)).toBeNull();
+        expect(titleBar(container).textContent).toBe('Learn');
+        await click(screen.getByRole('button', { name: 'Help' }));
+        expect(window.location.pathname).toBe('/app/settings/help_support');
+        expect(panel()).toBe('section-help');
     });
 
     it('bounces the per-org licence page on self-hosted to Preferences on a phone', async () => {
@@ -699,13 +666,13 @@ describe('AdvancedSettings — bounces', () => {
         expect(panel()).toBe('section-preferences');
     });
 
-    it('bounces /learning to Preferences when the capability is off', async () => {
+    it('opens Help instead of /learning when the capability is off', async () => {
         // The welcome email links here (BFSF-279); a plan without the Learning
         // Center must not land on an empty panel.
         capabilities = new Set(['projects']);
         await mount({ path: '/app/settings/learning' });
-        expect(panel()).toBe('section-preferences');
-        expect(window.location.pathname).toBe('/app/settings/preferences');
+        expect(panel()).toBe('section-help');
+        expect(window.location.pathname).toBe('/app/settings/help_support');
     });
 
     it('keeps /learning while the entitlements are still loading', async () => {
@@ -735,11 +702,14 @@ describe('AdvancedSettings — bounces', () => {
         expect(topRows(container)).toContain('Notifications');
     });
 
-    it('bounces a desktop-only tab on a phone', async () => {
+    it('opens Connections on a phone, and sends Learn (a desktop page) to Help', async () => {
         viewport = PHONE;
         await mount({ path: '/app/settings/integrations' });
-        expect(panel()).toBe('section-preferences');
-        expect(window.location.pathname).toBe('/app/settings/preferences');
+        expect(panel()).toBe('section-integrations');
+        cleanup();
+        await mount({ path: '/app/settings/learning' });
+        expect(panel()).toBe('section-help');
+        expect(window.location.pathname).toBe('/app/settings/help_support');
     });
 
     it('bounces an organisation deep link on a phone', async () => {
@@ -763,10 +733,8 @@ describe('AdvancedSettings — bounces', () => {
         expect(window.location.pathname).toBe('/app/settings/account/license');
         expect(panel()).toBe('section-consumer-license');
         // Straight into the detail view, titled with the page.
-        expect(navEl(container).closest('div.flex-shrink-0').className).toContain('hidden md:flex');
+        expect(navEl(container)).toBeNull();
         expect(titleBar(container).textContent).toMatch(/^Licen[cs]e & [Uu]sage$/);
-        // The account rows themselves stay off the phone.
-        expect(headers(container)).toEqual(['Personal']);
     });
 
     it('still bounces the consumer licence page on a phone for an account that is not a consumer', async () => {
@@ -785,7 +753,7 @@ describe('AdvancedSettings — bounces', () => {
         viewport = PHONE;
         const { container } = await mount({ user: MEMBER, path: '/app/settings/organisation/license' });
         expect(panel()).toBeNull();
-        expect(navEl(container).closest('div.flex-shrink-0').className).toContain('hidden md:flex');
+        expect(navEl(container)).toBeNull();
         expect(titleBar(container)).toBeTruthy();
     });
 });
@@ -794,10 +762,10 @@ describe('AdvancedSettings — bounces', () => {
 describe('AdvancedSettings — navigation mechanics', () => {
     it('pushes the tab URL on a nav click and switches the panel', async () => {
         const { container } = await mount();
-        await click(rowByLabel(container, 'Memory'));
+        await click(rowByLabel(container, 'Bee and privacy'));
         expect(window.location.pathname).toBe('/app/settings/memory');
-        expect(panel()).toBe('section-memory');
-        expect(isActive(rowByLabel(container, 'Memory'))).toBe(true);
+        expect(panel()).toBe('section-bee-privacy');
+        expect(isActive(rowByLabel(container, 'Bee and privacy'))).toBe(true);
     });
 
     it('follows back/forward through popstate', async () => {
@@ -811,41 +779,33 @@ describe('AdvancedSettings — navigation mechanics', () => {
         await mount({ path: '/app/settings/memory' });
         window.history.replaceState({}, '', '/app/studio');
         await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
-        expect(panel()).toBe('section-memory');
-    });
-
-    it('opens Preferences from the user mini-card', async () => {
-        const { container } = await mount({ path: '/app/settings/memory' });
-        await click(miniCard(container));
-        expect(panel()).toBe('section-preferences');
-        expect(window.location.pathname).toBe('/app/settings/preferences');
+        expect(panel()).toBe('section-bee-privacy');
     });
 
     it('titles the bar "Settings" on desktop, whatever the section', async () => {
         const { container } = await mount({ path: '/app/settings/memory' });
         expect(titleBar(container).textContent).toBe('Settings');
-        expect(screen.queryByText('Memory', { selector: 'span.text-\\[15px\\]' })).toBeNull();
     });
 
     it('drills into a section on a phone and titles the bar with it', async () => {
         viewport = PHONE;
         const { container } = await mount();
         expect(titleBar(container).textContent).toBe('Settings');
-        await click(rowByLabel(container, 'Memory'));
-        expect(titleBar(container).textContent).toBe('Memory');
+        await click(rowByLabel(container, 'Bee and privacy'));
+        expect(titleBar(container).textContent).toBe('Bee and privacy');
+        expect(navEl(container)).toBeNull();   // the section has its own page
     });
 
     it('walks the phone back button from detail to list to onClose', async () => {
         viewport = PHONE;
         const onClose = vi.fn();
         const { container } = await mount({ onClose });
-        const back = screen.getByLabelText('Back');
 
-        await click(rowByLabel(container, 'Memory'));
-        await click(back);                           // detail → list
+        await click(rowByLabel(container, 'Bee and privacy'));
+        await click(screen.getByLabelText('Back'));  // detail → list
         expect(onClose).not.toHaveBeenCalled();
         expect(titleBar(container).textContent).toBe('Settings');
-        await click(back);                           // list → out of settings
+        await click(screen.getByLabelText('Back'));  // list → out of settings
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
@@ -871,68 +831,11 @@ describe('AdvancedSettings — navigation mechanics', () => {
     });
 });
 
-/* ══ The mini-card, the footer and the memory overlay ════════════════════ */
+/* ══ Widths and the memory overlay ═══════════════════════════════════════ */
 describe('AdvancedSettings — chrome', () => {
-    it('shows the display name and the role badge from the org roles', async () => {
-        const { container } = await mount({ user: ORG_ADMIN });
-        const card = miniCard(container);
-        expect(card.textContent).toContain('Tom Smit');
-        expect(card.textContent).toContain('Organisation Admin');
-    });
-
-    it('names the two compliance roles the old table lacked', async () => {
-        const { container } = await mount({ user: { ...MEMBER, orgRole: 'dpo' } });
-        expect(miniCard(container).textContent).toContain('Data Protection Officer');
-        cleanup();
-        const auditor = await mount({ user: { ...MEMBER, orgRole: 'isms_auditor' } });
-        expect(miniCard(auditor.container).textContent).toContain('ISMS Internal Auditor');
-    });
-
-    it('shows an unmapped role as its raw name, prettified', async () => {
-        const { container } = await mount({ user: { ...MEMBER, orgRole: 'team_lead' } });
-        expect(miniCard(container).textContent).toContain('Team Lead');
-    });
-
-    it('draws the admin chip in the success tokens and the others muted, without inline colours', async () => {
-        const { container } = await mount({ user: ORG_ADMIN });
-        const chip = [...miniCard(container).querySelectorAll('span')].find(s => s.textContent === 'Organisation Admin');
-        expect(chip.className).toContain('text-[var(--success-ink)]');
-        expect(chip.getAttribute('style')).toBeNull();
-        cleanup();
-        const member = await mount({ user: MEMBER });
-        const plain = [...miniCard(member.container).querySelectorAll('span')].find(s => s.textContent === 'Member');
-        expect(plain.className).toContain('text-[var(--text-muted)]');
-    });
-
-    it('falls back to the username, then to "User", and drops the badge with no role', async () => {
-        const { container } = await mount({ user: { username: 'tom', permissions: [] } });
-        expect(miniCard(container).textContent).toBe('Ttom');   // avatar initial + name, no badge
-        cleanup();
-        const second = await mount({ user: { permissions: [] } });
-        expect(miniCard(second.container).textContent).toBe('UUser');
-    });
-
-    it('renders the avatar as an emoji, an image or an initial', async () => {
-        const { container, unmount } = await mount({ user: { ...MEMBER, avatarType: 'emoji', avatar: '🐝' } });
-        expect(container.textContent).toContain('🐝');
-        unmount();
-
-        const withUrl = await mount({ user: { ...MEMBER, avatarType: 'url', avatar: 'https://x/a.png' } });
-        expect(withUrl.container.querySelector('img[alt="Avatar"]').getAttribute('src')).toBe('https://x/a.png');
-        cleanup();
-
-        const plain = await mount({ user: { ...MEMBER, displayName: 'zoe' } });
-        expect(miniCard(plain.container).textContent).toContain('Z');
-    });
-
-    it('survives a missing user: member surface, "User" in the card', async () => {
+    it('survives a missing user: the five sections, Account open', async () => {
         const { container } = await mount({ user: null });
-        expect(topRows(container)).toEqual([
-            'Preferences', 'Appearance', 'Security', 'Memory', 'Notifications',
-            'Connections', 'Learning Center', 'Help & Support',
-        ]);
-        expect(headers(container)).toEqual(['Personal']);
-        expect(miniCard(container).textContent).toBe('UUser');
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
         expect(panel()).toBe('section-preferences');
         // No org means no org-list probe either.
         expect(authFetch.mock.calls.map(c => String(c[0]))).not.toContain('/auth/organizations');
@@ -942,7 +845,7 @@ describe('AdvancedSettings — chrome', () => {
         const widthOf = () => document.querySelector('[data-testid^="section-"]').parentElement;
 
         await mount({ path: '/app/settings/preferences' });
-        expect(widthOf().className).toContain('max-w-[640px]');
+        expect(widthOf().className).toContain('max-w-[680px]');
         cleanup();
 
         // A phone's organisation page: the no-plan licence page.
@@ -960,18 +863,10 @@ describe('AdvancedSettings — chrome', () => {
             cleanup();
         }
 
+        // Compliance on a phone owns its whole viewport.
         viewport = PHONE;
         await mount({ user: SUPER_ADMIN, path: '/app/settings/organisation/compliance' });
-        const gate = document.querySelector('[data-testid="require-tier"]').parentElement;
-        expect(gate.style.padding).toBe('0px');
-        expect(gate.style.height).toBe('100%');
-    });
-
-    it('stamps the build version in the footer', async () => {
-        const { container } = await mount();
-        const footer = container.querySelector('div.px-4.py-3 p');
-        expect(footer.textContent).toMatch(/^Bee Flow v\d+\.\d+\.\d+/);
-        expect(footer.getAttribute('title')).toContain('v');
+        expect(screen.getByTestId('settings-compliance-frame')).toContainElement(screen.getByTestId('require-tier'));
     });
 
     it('opens the memory overlay from the Memory section and refetches stats on close', async () => {

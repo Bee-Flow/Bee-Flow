@@ -43,7 +43,7 @@ function createWebpageToolsAllowed({ userHasBetaFeature, lazy }) {
      *
      * ONE rule, read by both the runtime (getIntegrationTools) and the design-time
      * gate (buildUserAppGate → automation save/activate validation, the AI builder):
-     * never in Simple Mode; otherwise the `webpages` beta feature, or — failing
+     * the `webpages` beta feature, or — failing
      * that — actually having a webpage to act on (owning one, or one org/group-
      * shared to the user). `webpages` is a beta capability, not an org integration,
      * so it can never appear in an org integration allow-list; when the design-
@@ -51,10 +51,10 @@ function createWebpageToolsAllowed({ userHasBetaFeature, lazy }) {
      * run was refused as "not in user's catalog".
      *
      * Never throws: a failed lookup answers false (fail closed).
-     * @param {{ userId?: string, session?: any, groupIds?: any[], orgId?: string|null, simpleMode?: boolean }} [opts]
+     * @param {{ userId?: string, session?: any, groupIds?: any[], orgId?: string|null }} [opts]
      */
-    async function webpageToolsAllowed({ userId, session = null, groupIds = [], orgId = null, simpleMode = false } = {}) {
-        if (!userId || simpleMode) return false;
+    async function webpageToolsAllowed({ userId, session = null, groupIds = [], orgId = null } = {}) {
+        if (!userId) return false;
         let ok = false;
         try {
             // The beta feature is the real gate for the whole Webpages capability:

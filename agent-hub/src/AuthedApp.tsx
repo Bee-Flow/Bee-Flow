@@ -29,7 +29,7 @@ const OnboardingTour = lazy(() => import('./components/onboarding/OnboardingTour
 const LessonPlayerHost = lazy(() => import('./components/onboarding/LessonPlayerHost'));
 import ErrorBoundary from './components/shell/ErrorBoundary';
 import MaintenanceBanner from './components/shell/MaintenanceBanner';
-import { ThemeMovedNotice } from './components/appearance/ThemeMovedNotice';
+import { AccountNotices } from './pages/settings/notices/AccountNotices';
 import { isPlatformAdmin } from './utils/adminAccess';
 import { LicenseProvider } from './components/licensing/LicenseContext';
 import { SubscriptionProvider } from './components/licensing/SubscriptionContext';
@@ -547,7 +547,7 @@ function AppRecorderProvider({ user, navigateToPage, isAuthenticated, currentPag
             dismissible toast. Renders nothing when no window is open, and
             only polls for signed-in users. */}
                     {isAuthenticated && <MaintenanceBanner />}
-                    {isAuthenticated && <ThemeMovedNotice />}
+                    {isAuthenticated && <AccountNotices user={user} />}
 
                     {/* No-subscription gate: org users without an active plan can
             only reach the License & Usage page so they can subscribe. */}

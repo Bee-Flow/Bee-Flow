@@ -73,7 +73,7 @@ const posts = (fragment: string) => (authFetch as Mock).mock.calls.filter(c => c
 async function mount(opts?: ServeOpts) {
     serve(opts);
     const view = renderWithClient(<SecuritySection />);
-    await screen.findByRole('heading', { name: 'Security' });
+    await screen.findByRole('heading', { name: 'Sign-in and security' });
     return view;
 }
 
@@ -100,11 +100,11 @@ describe('SecuritySection — status probe', () => {
         }));
         const { container } = renderWithClient(<SecuritySection />);
 
-        expect(screen.queryByRole('heading', { name: 'Security' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Sign-in and security' })).toBeNull();
         expect(container.querySelector('.animate-spin')).toBeTruthy();
 
         releases.forEach((release) => release());
-        await screen.findByRole('heading', { name: 'Security' });
+        await screen.findByRole('heading', { name: 'Sign-in and security' });
     });
 
     it('shows the off state with an Enable button for an account without MFA', async () => {
@@ -134,6 +134,7 @@ describe('SecuritySection — status probe', () => {
         // The security-keys card would also state an unknown 2FA status.
         expect(screen.queryByTestId('security-keys-stub')).toBeNull();
         // The rest of the screen does not depend on the 2FA status.
+        await userEvent.setup().click(screen.getByText('Advanced'));
         expect(screen.getByTestId('token-vault-stub')).toBeInTheDocument();
         expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
     });
@@ -144,7 +145,7 @@ describe('SecuritySection — status probe', () => {
             return jsonRes({}, 402);
         });
         renderWithClient(<SecuritySection />);
-        await screen.findByRole('heading', { name: 'Security' });
+        await screen.findByRole('heading', { name: 'Sign-in and security' });
 
         expect(screen.getByTestId('mfa-status-error')).toBeInTheDocument();
         expect(screen.queryByText('Two-factor authentication is off')).toBeNull();
@@ -575,9 +576,12 @@ describe('SecuritySection — change password', () => {
 });
 
 describe('SecuritySection — what else lives on this screen', () => {
-    it('always mounts the personal token vault', async () => {
+    it('keeps the placeholder list and the MCP tokens behind Advanced, loaded when opened', async () => {
         await mount({ status: jsonRes(DISABLED) });
+        expect(screen.queryByTestId('token-vault-stub')).toBeNull();
+        await userEvent.setup().click(screen.getByText('Advanced'));
         expect(screen.getByTestId('token-vault-stub')).toBeInTheDocument();
+        expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
     });
 
     it('keeps the ISMS policy card invisible when the compliance call is refused', async () => {
@@ -592,7 +596,7 @@ describe('SecuritySection — what else lives on this screen', () => {
 
     it('shows the section heading and its one-line explanation', async () => {
         await mount({ status: jsonRes(DISABLED) });
-        expect(screen.getByRole('heading', { name: 'Security' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Sign-in and security' })).toBeInTheDocument();
         expect(screen.getByText('Add a second factor to protect your account at sign-in.')).toBeInTheDocument();
     });
 });

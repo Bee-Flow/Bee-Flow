@@ -12,8 +12,11 @@ export interface IntegrationRowProps {
     name: string;
     description: string;
     connected?: boolean;
+    /** The organisation set this link up: the tile says so instead of Connected / Not connected. */
+    managed?: boolean;
     badge?: React.ReactNode;
     children?: React.ReactNode;
+    /** No longer drawn differently (each tile has its own border); kept so callers need not change. */
     last?: boolean;
 }
 

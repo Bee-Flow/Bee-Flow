@@ -34,7 +34,7 @@ function describe(status: Microsoft365Status | null, t: T): string {
     if (status.needsReauth) {
         return t('integ.microsoft_needs_reauth', 'Your Microsoft connection expired — reconnect to keep tools and automations working');
     }
-    return t('integ.microsoft_desc', 'Connect Outlook so AI tools and automations can read and send your Microsoft 365 mail');
+    return t('member_settings.enables_microsoft', 'Lets Bee read your Outlook calendar and mail, your OneDrive files and your Teams meetings.');
 }
 
 interface TileBodyProps {
@@ -170,16 +170,6 @@ export default function Microsoft365Integration({ onSaved, last = false }: { onS
  * same rule the Google Workspace group follows.
  */
 export function Microsoft365Group({ isEnabled, onSaved }: { isEnabled: (id: string) => boolean; onSaved: () => void }) {
-    const { t } = useTranslation();
     if (!MICROSOFT_APP_IDS.some(isEnabled)) return null;
-    return (
-        <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-widest px-1 mb-2 text-[var(--text-muted)]">
-                {t('integ.microsoft_group', 'Microsoft 365')}
-            </p>
-            <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)]">
-                <Microsoft365Integration onSaved={onSaved} last />
-            </div>
-        </div>
-    );
+    return <Microsoft365Integration onSaved={onSaved} last />;
 }

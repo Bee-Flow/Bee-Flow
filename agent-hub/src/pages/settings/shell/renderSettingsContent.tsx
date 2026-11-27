@@ -9,17 +9,18 @@ import ConsumerIntegrationsSection from '../ConsumerIntegrationsSection';
 import ConsumerLicenseSection from '../ConsumerLicenseSection';
 import ConsumerPrivacySection from '../ConsumerPrivacySection';
 import ConsumerUsageSection from '../ConsumerUsageSection';
-import HelpSupportSection from '../HelpSupportSection';
-import SelfHostedHelpSection from '../SelfHostedHelpSection';
+import AccountSection from '../account/AccountSection';
+import StartPageChoice from '../appearance/StartPageChoice';
+import BeePrivacySection from '../bee/BeePrivacySection';
+import EditorPreferencesSection from '../EditorPreferencesSection';
+import HelpPage from '../help/HelpPage';
 import IntegrationsSection from '../IntegrationsSection';
 import LearningCenterSection from '../LearningCenterSection';
 import MemorySection from '../MemorySection';
 import NotificationsSection from '../NotificationsSection';
 import OrganisationSection from '../OrganisationSection';
-import PreferencesSection from '../PreferencesSection';
 import type { MemoryStats } from '@/components/knowledge/memory/memoryTypes';
 import type { PreferencesAgent } from '../PreferencesSection.types';
-import SecuritySection from '../SecuritySection';
 import { MOBILE_VISIBLE_TAB_SET } from './settingsShellData';
 import type { SettingsStatuses, SettingsUser } from './settingsShellTypes';
 
@@ -55,6 +56,14 @@ export interface SettingsContentContext {
     openMemoryPanel: (view?: string) => void;
     statuses: SettingsStatuses;
     handleIntegrationSaved: (key: string) => void;
+    /** Opened from the old Security address: Account scrolls to "Sign-in and security". */
+    focusSecurity?: boolean;
+}
+
+/** Who builds automations also sets how the automation editor behaves. */
+function buildsAutomations(user: SettingsUser | null | undefined): boolean {
+    const perms = user?.permissions || [];
+    return !!user?.isAdmin || perms.includes('all') || perms.includes('use_automations');
 }
 
 /** Maps an org sub-tab id to the activeSection prop OrganisationSection expects. */
@@ -70,7 +79,7 @@ export function renderSettingsContent(ctx: SettingsContentContext): React.ReactN
         user, activeTab, setActiveTab, isMobile, phoneExemptTab, isOrgSubTab, canSeeOrg, canSeeCompliance, canUseLearning,
         isConsumerAccount, isSelfHosted, isPlatformAdmin, projectsOn, entitlementsUnknown, complianceHub,
         defaultAgentMode, setDefaultAgentMode, defaultAgentId, setDefaultAgentId, agents, onLogout, onUpdateUser,
-        memoryStats, memoryStatsStatus, fetchMemoryStats, openMemoryPanel, statuses, handleIntegrationSaved,
+        memoryStats, memoryStatsStatus, fetchMemoryStats, openMemoryPanel, statuses, handleIntegrationSaved, focusSecurity,
     } = ctx;
     const orgActiveSection = orgActiveSectionFor(activeTab, isOrgSubTab);
         // Mobile: never render a hidden section's panel (covers the one frame
@@ -105,27 +114,32 @@ export function renderSettingsContent(ctx: SettingsContentContext): React.ReactN
         if (activeTab === 'consumer_integrations' && isConsumerAccount) return <ConsumerIntegrationsSection />;
         if (activeTab === 'consumer_beta' && isConsumerAccount) return <ConsumerBetaFeaturesSection />;
         switch (activeTab) {
-            case 'preferences': return <PreferencesSection defaultAgentMode={defaultAgentMode} setDefaultAgentMode={setDefaultAgentMode} defaultAgentId={defaultAgentId} setDefaultAgentId={setDefaultAgentId} agents={agents} onLogout={onLogout} user={user} onUpdateUser={onUpdateUser} />;
-            case 'appearance': return <AppearanceSection />;
-            case 'security': return <SecuritySection />;
-            case 'memory': return <MemorySection memoryStats={memoryStats} statsStatus={memoryStatsStatus} onRetryStats={fetchMemoryStats} user={user} onUpdateUser={onUpdateUser} onOpenMemory={openMemoryPanel} onImported={fetchMemoryStats} />;
+            case 'preferences': return <AccountSection user={user} onUpdateUser={onUpdateUser} onLogout={onLogout} focusSecurity={focusSecurity} />;
+            case 'appearance': return (
+                <div className="space-y-10">
+                    <AppearanceSection />
+                    <StartPageChoice mode={defaultAgentMode} onModeChange={setDefaultAgentMode} agentId={defaultAgentId} onAgentChange={setDefaultAgentId} agents={agents} />
+                    {buildsAutomations(user) && <EditorPreferencesSection />}
+                </div>
+            );
+            case 'memory': return (
+                <BeePrivacySection
+                    projectsOn={projectsOn || entitlementsUnknown}
+                    memory={<MemorySection memoryStats={memoryStats} statsStatus={memoryStatsStatus} onRetryStats={fetchMemoryStats} user={user} onUpdateUser={onUpdateUser} onOpenMemory={openMemoryPanel} onImported={fetchMemoryStats} />}
+                />
+            );
             case 'notifications': return <NotificationsSection showProjects={projectsOn || entitlementsUnknown} />;
             case 'integrations': return <IntegrationsSection statuses={statuses} onSaved={handleIntegrationSaved} user={user} />;
             case 'learning': return canUseLearning ? <LearningCenterSection user={user} /> : null;
-            // The Learning Center link on that page only where its page opens:
-            // not on a phone (desktop-only tab) and not without the plan.
-            // Self-hosted: no Bee Flow support inbox; the Learning Center and
-            // the organisation's own help contact instead.
-            case 'help_support': return isSelfHosted ? (
-                <SelfHostedHelpSection
-                    showLearningLink={canUseLearning && !isMobile}
-                    onOpenLearning={() => setActiveTab('learning')}
+            // Help: the organisation's contact (its admins write it here) or
+            // Report a problem, Learn (not on a phone, not without the plan),
+            // the Bee Flow support inbox on cloud, shortcuts, version.
+            case 'help_support': return (
+                <HelpPage
+                    isSelfHosted={isSelfHosted}
                     canEditContact={canSeeOrg}
-                />
-            ) : (
-                <HelpSupportSection
-                    showLearningLink={canUseLearning && !isMobile}
-                    onOpenLearning={() => setActiveTab('learning')}
+                    showLearn={canUseLearning && !isMobile}
+                    onOpenLearn={() => setActiveTab('learning')}
                 />
             );
             default: return null;

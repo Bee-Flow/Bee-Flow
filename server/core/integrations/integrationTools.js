@@ -112,7 +112,7 @@ async function getIntegrationTools({ userId, session, isAdmin, agentConfig, agen
     const tools = [];
     const { T: TOOLSETS, D: GROUP_DEPS } = featureToolsets();
 
-    const { userSimpleMode, userOrgId, resolvedUserGroupIds, entSnapshot, effectiveIntegrations, isAppOn } =
+    const { userOrgId, resolvedUserGroupIds, entSnapshot, effectiveIntegrations, isAppOn } =
         await resolveRuntimeAppGate({ userId, session, isAdmin, extraEnabledApps, enabledAppsOverride });
 
     const _isToolGranted = perActionGrantFilter(agentConfig);
@@ -127,7 +127,7 @@ async function getIntegrationTools({ userId, session, isAdmin, agentConfig, agen
     // The run context every tool group reads (./integrationToolGroups,
     // ./integrationToolFeatures).
     const c = {
-        userId, session, isAdmin, agentConfig, automationStep, hideAbsentNextcloudApps, userSimpleMode, userOrgId, entSnapshot,
+        userId, session, isAdmin, agentConfig, automationStep, hideAbsentNextcloudApps, userOrgId, entSnapshot,
         isAppOn, addTools, T: TOOLSETS, D: GROUP_DEPS,
     };
 
@@ -162,7 +162,7 @@ async function getIntegrationTools({ userId, session, isAdmin, agentConfig, agen
     // per call, so this is not a fail-open — writes still require ownership or a
     // share into the caller's org/group.)
     if (await webpageToolsAllowed({
-        userId, session, groupIds: resolvedUserGroupIds, orgId: userOrgId, simpleMode: userSimpleMode,
+        userId, session, groupIds: resolvedUserGroupIds, orgId: userOrgId,
     })) {
         addTools(TOOLSETS.WEBPAGE_AUTOMATION_TOOLS);
     }

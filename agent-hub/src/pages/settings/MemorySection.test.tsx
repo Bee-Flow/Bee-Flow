@@ -49,10 +49,10 @@ const lastPost = (spy: ReturnType<typeof mockFetch>) => {
 };
 
 describe('MemorySection: page layout', () => {
-    it('names the page with an h2 and says the import heading once', () => {
+    it('names its block with an h3 under Bee and privacy, and says the import heading once', () => {
         mockFetch();
         setup();
-        expect(screen.getByRole('heading', { level: 2, name: 'Memory' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 3, name: 'Memory' })).toBeInTheDocument();
         expect(screen.getAllByText('Import memory from other AI providers')).toHaveLength(1);
     });
 });

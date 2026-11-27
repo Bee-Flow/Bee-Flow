@@ -30,7 +30,7 @@ interface SupportThread {
 type SupportView = 'list' | 'new' | 'detail';
 
 /**
- * HelpSupportSection — user-facing support inbox inside AdvancedSettings.
+ * HelpSupportSection — the Bee Flow support inbox on the Help page (cloud).
  *
  * Reuses NewThreadForm and ThreadDetail from SupportDrawer.jsx (named
  * exports). The floating Help-drawer was retired; this section is the
@@ -107,8 +107,8 @@ export default function HelpSupportSection({ showLearningLink = true, onOpenLear
             <div className="mb-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                 <div>
                     <div className="flex items-center gap-2 mb-1">
-                        <LifeBuoy className="w-5 h-5 flex-shrink-0 text-[var(--accent-primary)]" />
-                        <h2 className="text-lg font-semibold text-[var(--text-primary)]">{t('settings.help_support.title', 'Help & Support')}</h2>
+                        <LifeBuoy className="w-5 h-5 flex-shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">{t('member_settings.support_title', 'Bee Flow support')}</h2>
                     </div>
                     <p className="text-sm text-[var(--text-muted)]">
                         {t('settings.help_support.subtitle', 'Ask Bee Flow anything. Our AI replies first; a human takes over if needed.')}

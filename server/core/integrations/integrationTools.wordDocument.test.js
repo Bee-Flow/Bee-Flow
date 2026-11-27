@@ -65,9 +65,9 @@ const run = async () => {
 
     simpleMode = true;
     res = await getIntegrationTools({ userId: 'u1', session, isAdmin: false });
-    assert.ok(!toolNames(res).includes('create_word_document'), 'simple mode: no Word tool');
-    assert.ok(!toolNames(res).includes('create_presentation'), 'simple mode: no deck tool either');
-    console.log('✓ simple mode withholds both artefact tools');
+    assert.ok(toolNames(res).includes('create_word_document'), 'a stored Simple Mode no longer withholds the Word tool');
+    assert.ok(toolNames(res).includes('create_presentation'), 'nor the deck tool');
+    console.log('✓ a stored (retired) Simple Mode withholds nothing');
 
     console.log('\nALL WORD DOCUMENT INJECTION TESTS PASSED');
 };

@@ -9567,11 +9567,6 @@
       "count": 2
     }
   },
-  "src/pages/AdvancedSettings.test.jsx": {
-    "max-lines": {
-      "count": 1
-    }
-  },
   "src/pages/AdvancedSettings.tsx": {
     "complexity": {
       "count": 1
@@ -10555,17 +10550,6 @@
       "count": 1
     }
   },
-  "src/pages/settings/PreferencesSection.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
   "src/pages/settings/SecuritySection.tsx": {
     "complexity": {
       "count": 1
@@ -10679,14 +10663,6 @@
     }
   },
   "src/pages/settings/n8n/useN8nState.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/pages/settings/shell/SettingsSidebar.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
