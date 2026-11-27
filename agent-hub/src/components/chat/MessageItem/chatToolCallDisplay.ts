@@ -42,15 +42,33 @@ interface DescribeOptions {
     streaming?: boolean;
 }
 
+/** The tool the thinking panel already narrates: never a row here. */
+const HIDDEN_TOOLS = new Set<string | undefined>(['sequentialthinking']);
+
 /**
- * Tools that never get a row here: the one the thinking panel already
- * narrates, and the template-fill tools, whose form under the answer
- * (TemplateFillCard) shows what they did in the person's own terms.
+ * The template-fill tools: the form under the answer (TemplateFillCard) shows
+ * what they did in the person's own terms, so they get a row only WHILE they
+ * run, saying in plain words what the assistant is doing ("Filling in the
+ * form · 4 fields"); once done, the form takes over.
  */
-const HIDDEN_TOOLS = new Set<string | undefined>([
-    'sequentialthinking',
-    'document_templates_list', 'template_fill_start', 'template_fill_set_values', 'template_fill_status', 'template_fill_finish',
-]);
+const FILL_STEPS: Record<string, [key: string, fallback: string]> = {
+    document_templates_list: ['doc_members.step_templates', 'Looking up templates'],
+    template_fill_start: ['doc_members.step_start', 'Opening the template'],
+    template_fill_set_values: ['doc_members.step_values', 'Filling in the form'],
+    template_fill_status: ['doc_members.step_status', 'Checking what is filled in'],
+    template_fill_finish: ['doc_members.step_finish', 'Finishing the document'],
+};
+const isFillStep = (name: unknown): name is string => typeof name === 'string' && Object.hasOwn(FILL_STEPS, name);
+const shown = (e: ToolEntry): boolean => !HIDDEN_TOOLS.has(e.name) && (!isFillStep(e.name) || e.status === 'running');
+
+/** A running template-fill step's row: its plain title, and how many fields it fills in. */
+function fillStepRow(name: string, args: unknown, t: TranslateFn | null): { title: string; detail: string } {
+    const [key, fallback] = FILL_STEPS[name];
+    const values = isPlainObject(args) && isPlainObject(args.values) ? Object.keys(args.values).length : 0;
+    const count = values === 1 ? (t ? t('doc_members.step_field_one', '1 field') : '1 field')
+        : values > 1 ? (t ? t('doc_members.step_fields', '{count} fields', { count: values }) : `${values} fields`) : '';
+    return { title: t ? t(key, fallback) : fallback, detail: count };
+}
 
 const SESSION_SKILL_TOOL_NAMES = new Set<string | undefined>(['activate_session_skill', 'activate_skill']);
 
@@ -72,7 +90,7 @@ const DETAIL_MAX = 90;
 /** `msg.toolHistory` minus the rows the card must not show. */
 export function visibleToolHistory(msg: ToolMessage | null | undefined): ToolEntry[] {
     const history = Array.isArray(msg?.toolHistory) ? msg.toolHistory : [];
-    return history.filter((e: ToolEntry) => isPlainObject(e) && !HIDDEN_TOOLS.has(e.name));
+    return history.filter((e: ToolEntry) => isPlainObject(e) && shown(e));
 }
 
 /**
@@ -160,8 +178,9 @@ export function resultFor(msg: ToolMessage | null | undefined, index: number) {
  */
 export function describeChatTool(entry: ToolEntry | null | undefined, { t = null, sessionSkills = [], result = null, streaming = false }: DescribeOptions = {}) {
     const name = str(entry?.name) || '';
-    const title = skillAwareLabel(t, entry || {}, sessionSkills) || getToolLabel(name);
-    const detail = detailOf(entry?.args);
+    const step = isFillStep(name) ? fillStepRow(name, entry?.args, t) : null;
+    const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || getToolLabel(name);
+    const detail = step ? step.detail : detailOf(entry?.args);
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime
         : null;

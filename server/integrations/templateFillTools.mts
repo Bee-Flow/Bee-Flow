@@ -1,9 +1,10 @@
 /**
  * Fill in a document template together with the assistant, in the chat.
  *
- * The person picks one of their templates (Studio → Documents, kind
+ * The person picks one of their templates (Documents → Templates, kind
  * 'template': a designed document or a presentation with a contract of typed
- * fields, core/documents/documentContract.js). template_fill_start makes the
+ * fields, core/documents/documentContract.js), or a built-in one
+ * (templateFillStarters.mts). template_fill_start makes the
  * person's own private copy exactly as "Use template" does (POST
  * /api/studio-documents/:id/duplicate, routes/studioDocuments.js: same copied
  * slots, same settings through documentCopy.copySettings, so "Update available"
@@ -60,6 +61,7 @@ import { fillAnnotator, notifyCompleted, type AskDeps } from '../core/documents/
 import { findMaskedToken } from '../core/privacy/maskedTokens.mts';
 import { findActiveFill, finishedSettings, isFinished, isLinkedTo, newFillLink, type FillScope } from './templateFillActive.mts';
 import { makeTeamHandlers, teamState, type DocumentFiling, type TeamCtx } from './templateFillTeamTools.mts';
+import { isStarterId, matchingStarters, realStarters, type StarterSource } from './templateFillStarters.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -121,25 +123,36 @@ async function fillableDocument(store: TemplateFillStore, args: Args, ctx: Ctx, 
     return found;
 }
 
-type Deps = { db: () => TemplateFillStore, contract: () => ContractModule, ask?: AskDeps };
+type Deps = { db: () => TemplateFillStore, contract: () => ContractModule, ask?: AskDeps, starters: StarterSource };
 
-/** document_templates_list: the templates this user may fill in, with how many fields each has. */
-function listTemplates({ db, contract }: Deps): Handler {
+/** A template as the list names it: id, name, type and how many fields it has; null when it has no usable fields. */
+function listed(doc: TemplateDoc, c: ContractModule, builtIn: boolean): Record<string, unknown> | null {
+    let parameters: Contract['parameters'];
+    try { parameters = c.getContract(doc).parameters; } catch { return null; }
+    return {
+        templateId: doc.id, name: doc.name, docType: doc.docType, fieldCount: parameters.length,
+        requiredCount: parameters.filter((p) => p.required).length, description: String(doc.description || '').slice(0, 300),
+        ...(builtIn ? { builtIn: true } : {}),
+    };
+}
+
+/** document_templates_list: the templates this user may fill in (their own and shared ones, then the built-in ones), with how many fields each has. */
+function listTemplates({ db, contract, starters }: Deps): Handler {
     return async (args, _ctx, userId) => {
         const c = contract();
-        const rows = await db().listDocuments(userId, { kind: 'template', query: str(args.query).slice(0, 200), limit: MAX_LISTED, sort: 'updated' });
+        const query = str(args.query).slice(0, 200);
+        const rows = await db().listDocuments(userId, { kind: 'template', query, limit: MAX_LISTED, sort: 'updated' });
         const templates = [];
         for (const row of rows.filter((r) => r.kind === 'template' && r.docType !== 'spreadsheet')) {
             const doc = await db().getDocument(row.id, userId);
-            if (!doc) continue;
-            let parameters: Contract['parameters'];
-            try { parameters = c.getContract(doc).parameters; } catch { continue; }
-            templates.push({
-                templateId: doc.id, name: doc.name, docType: doc.docType, fieldCount: parameters.length,
-                requiredCount: parameters.filter((p) => p.required).length, description: String(doc.description || '').slice(0, 300),
-            });
+            const item = doc ? listed(doc, c, false) : null;
+            if (item) templates.push(item);
         }
-        return { templates, message: templates.length ? `${templates.length} template(s) found.` : 'No templates found. The user can make one in Studio → Documents.' };
+        for (const doc of matchingStarters(await starters(userId), query)) {
+            const item = listed(doc, c, true);
+            if (item) templates.push(item);
+        }
+        return { templates, message: templates.length ? `${templates.length} template(s) found.` : 'No templates found. The user can make one in Documents → Templates.' };
     };
 }
 
@@ -167,15 +180,18 @@ async function resumedFill(store: TemplateFillStore, templateId: string, ctx: Ct
 }
 
 /** The template to copy, or the tool's error. */
-async function fillableTemplate(store: TemplateFillStore, templateId: string, userId: string, c: ContractModule): Promise<TemplateDoc | { error: string }> {
-    const template = await store.getDocument(templateId, userId);
+async function fillableTemplate({ db, starters }: Deps, templateId: string, userId: string, c: ContractModule): Promise<TemplateDoc | { error: string }> {
+    const template = isStarterId(templateId)
+        ? (await starters(userId)).find((s) => s.id === templateId) || null
+        : await db().getDocument(templateId, userId);
     if (!template || template.kind !== 'template' || template.docType === 'spreadsheet') return { error: NOT_FOUND };
     try { c.getContract(template); } catch (e) { return { error: `This template cannot be filled in: ${(e as Error).message}` }; }
     return template;
 }
 
 /** template_fill_start: the user's own copy of the template, as the duplicate route makes it; or the fill already going. */
-function startFill({ db, contract }: Deps): Handler {
+function startFill(deps: Deps): Handler {
+    const { db, contract } = deps;
     return async (args, ctx, userId) => {
         const c = contract();
         const templateId = str(args.templateId);
@@ -183,7 +199,7 @@ function startFill({ db, contract }: Deps): Handler {
         // template itself is in someone else's library (the document is the project's, they may read it).
         const resumed = args.fresh !== true && templateId ? await resumedFill(db(), templateId, ctx, userId, c) : null;
         if (resumed) return resumed;
-        const template = await fillableTemplate(db(), templateId, userId, c);
+        const template = await fillableTemplate(deps, templateId, userId, c);
         if ('error' in template) return template;
         const conversationId = str(ctx.conversationId);
         // As the duplicate route copies it: an allow-list, the caller's own private document, filed nowhere;
@@ -192,7 +208,8 @@ function startFill({ db, contract }: Deps): Handler {
             userId, name: str(args.name).slice(0, 200) || template.name, kind: 'document', visibility: 'private', folderId: null,
             ...(ctx.project ? { projectId: ctx.project.id, projectOrgChecked: true } : {}),
             docType: template.docType, description: template.description, bodyHtml: template.bodyHtml, css: template.css,
-            settings: { ...copySettings(template, 'document'), ...(conversationId ? { templateFill: newFillLink(conversationId, template.id) } : {}) },
+            // A built-in template is no row: no "Update available" link to it.
+            settings: { ...starterSafe(template, copySettings(template, 'document')), ...(conversationId ? { templateFill: newFillLink(conversationId, template.id) } : {}) },
             categories: template.projectRole ? [] : template.categories,
         });
         if (ctx.documentScope?.markCreated) ctx.documentScope.markCreated(doc.id);
@@ -201,6 +218,13 @@ function startFill({ db, contract }: Deps): Handler {
             message: `Made "${doc.name}" from the template. ${ASK_MISSING} Store answers with template_fill_set_values.`,
         });
     };
+}
+
+/** A copy's settings without a link back to a built-in template, which "Update available" could not read. */
+function starterSafe(template: TemplateDoc, settings: Record<string, unknown>): Record<string, unknown> {
+    if (!isStarterId(template.id)) return settings;
+    const { source: _none, ...rest } = settings;
+    return rest;
 }
 
 const COMPLETE = 'Every required field is filled in. Now do the final check: call template_fill_review with your remarks on the filled-in values (an empty list when all are fine).';
@@ -272,10 +296,12 @@ const realFiling = (): DocumentFiling => {
 };
 
 /** The handlers on a store (and contract code) of the caller's choosing: the seam the tests use. */
-export function makeTemplateFillHandlers({ store, contract = realContract, filing = realFiling, ask }: {
+export function makeTemplateFillHandlers({ store, contract = realContract, filing = realFiling, ask, starters = realStarters }: {
     store: TemplateFillStore | (() => TemplateFillStore), contract?: () => ContractModule, filing?: () => DocumentFiling, ask?: AskDeps,
+    /** The built-in templates offered next to the person's own (templateFillStarters.mts). */
+    starters?: StarterSource,
 }): Record<string, Handler> {
-    const deps: Deps = { db: () => (typeof store === 'function' ? store() : store), contract, ...(ask ? { ask } : {}) };
+    const deps: Deps = { db: () => (typeof store === 'function' ? store() : store), contract, starters, ...(ask ? { ask } : {}) };
     const team = makeTeamHandlers<Ctx>({
         ...deps, filing, head, fillable: (args, ctx, userId) => fillableDocument(deps.db(), args, ctx, userId),
     });

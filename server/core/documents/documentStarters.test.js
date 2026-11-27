@@ -36,10 +36,11 @@ test('the total of a quote and an invoice stands apart from the table above it',
     }
 });
 
-test('a label that already says Verified is not called "the verified verified total"', () => {
+test('the rule against invented customer facts is said once, in the template\'s instructions, not at every field', () => {
     for (const locale of ['en', 'nl']) {
-        const text = JSON.stringify(starters(locale));
-        assert.doesNotMatch(text, /verified verified|geverifieerde waarde voor geverifieerd/i, locale);
+        for (const s of starters(locale)) {
+            assert.match(s.settings.contract.instructions, /never invent|verzin nooit/, `${locale} ${s.id}`);
+            for (const field of s.settings.contract.parameters) assert.ok(!field.instructions, `${locale} ${s.id}.${field.key}`);
+        }
     }
-    assert.match(JSON.stringify(starters('en')), /Supply the verified total\./);
 });

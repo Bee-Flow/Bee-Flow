@@ -18,4 +18,9 @@ export interface TemplateFillField {
     /** A value to offer (the template's default): shown, accepted with one click, not filled in until then. */
     suggestion?: unknown;
     fields?: TemplateFillField[];
+    /** Worked out by the document (the sum of one column of a list): shown, never typed. */
+    calculate?: FieldCalculation;
 }
+
+/** The sum of the `field` column of the list field `list`. */
+export interface FieldCalculation { op: 'sum'; list: string; field: string }
