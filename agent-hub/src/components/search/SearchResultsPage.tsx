@@ -4,9 +4,9 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { LibraryPage } from '@/ui/PageTemplates';
 import { PageHeader } from '@/ui/PageHeader';
-import type { SearchHit, SearchScopeKey } from '@/api/queries/shellSearch';
+import type { SearchHit } from '@/api/queries/shellSearch';
 import { buildGroups, scopeCounts, targetOf } from '../shell/searchGroups';
-import type { SearchGroupView, SearchRow } from '../shell/searchGroups';
+import type { SearchFilterKey, SearchGroupView, SearchRow } from '../shell/searchGroups';
 import { MIN_QUERY_LENGTH, useSearch } from '../shell/useSearch';
 import { ChatWindowNote, ResultGroup, SearchStatus } from '../shell/SearchOverlay';
 import { ScopeChips, WhereSwitch } from './ScopeChips';
@@ -91,16 +91,16 @@ function Filters({ t, homes, home, setHome, date, setDate }: {
 function useAddressState() {
     const initial = useMemo(() => readSearchPageAddress(typeof window === 'undefined' ? '' : window.location.search), []);
     const [query, setQueryState] = useState(initial.query);
-    const [scope, setScopeState] = useState<SearchScopeKey>(initial.scope);
+    const [scope, setScopeState] = useState<SearchFilterKey>(initial.scope);
     const [where, setWhereState] = useState<SearchWhere>(initial.project ? 'project' : 'everywhere');
-    const write = useCallback((q: string, project: string | null, s: SearchScopeKey) => {
+    const write = useCallback((q: string, project: string | null, s: SearchFilterKey) => {
         window.history.replaceState(window.history.state, '', searchPageAddress(q, project, s));
     }, []);
     const project = where === 'project' ? initial.project : null;
     return {
         initialProject: initial.project, query, scope, where, project,
         setQuery: (q: string) => { setQueryState(q); write(q.trim(), project, scope); },
-        setScope: (s: SearchScopeKey) => { setScopeState(s); write(query.trim(), project, s); },
+        setScope: (s: SearchFilterKey) => { setScopeState(s); write(query.trim(), project, s); },
         setWhere: (w: SearchWhere) => { setWhereState(w); write(query.trim(), w === 'project' ? initial.project : null, scope); },
     };
 }

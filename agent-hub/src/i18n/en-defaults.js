@@ -41801,6 +41801,7 @@ const EN_DEFAULTS = {
     "doc_value_requests.note_what": "What should they know? (optional)",
     "editor_images.too_large": "This image is too large for a page, even made smaller. Use an image under 300 KB.",
     "find.placeholder": "Search chats, meetings, documents, projects and tasks",
+    "find.scope.studio": "Studio",
     "find.start_hint": "Chats, meetings, documents, projects, tasks, agents and assignments: titles and the words inside them.",
     "find.scope.meetings": "Meetings",
     "find.scope.tasks": "Tasks",

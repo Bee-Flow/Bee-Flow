@@ -1,23 +1,24 @@
 import { FilterChip } from '@/ui/FilterChip';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import useTranslation from '@/hooks/useTranslation';
-import type { ScopeCounts, SearchScopeKey } from '@/api/queries/shellSearch';
-import { SEARCH_SCOPES } from '../shell/searchGroups';
+import { EXTRA_SCOPES, SEARCH_SCOPES, type FilterCounts, type SearchFilterKey } from '../shell/searchGroups';
 
 /**
  * The six scopes of the search, always all six and always with their count,
  * zeros included: a member sees that everything was searched and where the
- * matches are (proposal 5.8). One is chosen at a time.
+ * matches are (proposal 5.8). Then Agents, Assignments and Studio, only while
+ * they have matches. One is chosen at a time.
  */
 export function ScopeChips({ counts, value, onChange }: {
-    counts: ScopeCounts;
-    value: SearchScopeKey;
-    onChange: (scope: SearchScopeKey) => void;
+    counts: FilterCounts;
+    value: SearchFilterKey;
+    onChange: (scope: SearchFilterKey) => void;
 }) {
     const { t } = useTranslation();
+    const chips = [...SEARCH_SCOPES, ...EXTRA_SCOPES.filter(({ key }) => counts[key] > 0 || value === key)];
     return (
         <div role="group" aria-label={t('find.scopes_label', 'Show results in')} className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]" data-testid="search-scopes">
-            {SEARCH_SCOPES.map((s) => (
+            {chips.map((s) => (
                 <span key={s.key} data-testid={`search-filter-${s.key}`} className="contents">
                     <FilterChip
                         label={t('find.scope_count', '{scope} {count}', { scope: t(s.labelKey, s.label), count: counts[s.key] })}

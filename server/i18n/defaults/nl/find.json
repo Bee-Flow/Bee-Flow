@@ -38,6 +38,7 @@
   "sameAsEnglish": [
     "find.scope_count",
     "find.in_project",
-    "find.enter_key"
+    "find.enter_key",
+    "find.scope.studio"
   ]
 }
