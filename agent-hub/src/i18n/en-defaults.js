@@ -32055,7 +32055,7 @@ const EN_DEFAULTS = {
     "stage_settings.readonly_notice": "You can look at these settings, but only an owner of this stage can change them.",
     "spreadsheet.add_rows": "Add 50 rows",
     "spreadsheet.ask.busy": "Bee is still answering another question.",
-    "spreadsheet.ask.button": "Ask Bee",
+    "spreadsheet.ask.button": "Ask Bee about the selection",
     "spreadsheet.ask.input_label": "Ask Bee about the selection",
     "spreadsheet.ask.open_panel": "Open in panel",
     "spreadsheet.ask.placeholder": "Ask Bee about {range} — e.g. add a total, a % of total column, fix errors",

@@ -115,7 +115,7 @@ export default function ProjectFrame({
     }));
 
     const header = isMobile ? (
-        <div className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-bg)] pl-2">
+        <div className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)] pl-2">
             <PhoneMenuButton />
             <PageHeader title={project.name} className="min-w-0 flex-1 border-b-0 px-2"
                 secondary={onSearch ? <IconButton icon={Search} label={t('project_home.search_project', 'Search this project')} onClick={onSearch} /> : undefined}
@@ -155,7 +155,7 @@ export default function ProjectFrame({
 
     return (
         <InProjectFrame.Provider value>
-            <div className="h-full min-w-0 bg-[var(--ui-bg)]" data-testid="project-workspace">
+            <div className="h-full min-w-0 bg-[var(--ui-bg-surface)]" data-testid="project-workspace">
                 {fill ? (
                     <div className="flex h-full min-w-0 flex-col" data-testid="project-frame-fill">
                         {header}

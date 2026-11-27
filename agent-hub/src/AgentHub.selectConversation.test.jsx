@@ -18,7 +18,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import AgentHub from './AgentHub';
 import { withQueryClient } from './test/queryWrapper';
 import { authFetch } from './utils/helpers';
-import { scopedKey } from './utils/scopedStorage';
 
 vi.mock('./utils/helpers', async (importOriginal) => {
     const actual = await importOriginal();
@@ -48,6 +47,8 @@ const routes = (url) => {
     if (u.includes('/conversations/conv-a')) return gate.convA.promise;
     if (u.includes('/conversations/conv-b')) return gate.convB.promise;
     if (u.endsWith('/agents/agent-1/conversations')) return ok([CONV_A, CONV_B]);
+    // The sidebar's recent chats: every chat of the person, whichever agent.
+    if (u.endsWith('/agents/conversations/all')) return ok([CONV_A, CONV_B]);
     if (u.endsWith('/agents/agent-1')) return ok(AGENT);
     if (u.includes('/agents')) return ok([AGENT]);
     // Everything else the hub polls on mount (skills, apps, webpages, …) —
@@ -108,9 +109,6 @@ async function mountAndOverlapSelections() {
 
 beforeEach(() => {
     gate = { convA: deferred(), convB: deferred(), workspaceA: deferred() };
-    // The per-agent list (a choice in Settings): B's row is the agent's own
-    // conversation list, which is what these timings are about.
-    localStorage.setItem(scopedKey(USER.id, 'chatHistoryMode'), 'per-agent');
     window.history.replaceState({}, '', '/');
     authFetch.mockReset();
     authFetch.mockImplementation(routes);

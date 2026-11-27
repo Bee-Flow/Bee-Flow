@@ -5,7 +5,7 @@ import { SAVE_DEBOUNCE_MS } from './useSheet';
 import { RESULT_MS } from './useSheetAsk';
 
 /**
- * The inline "Ask AI": select cells, rows or columns, press Ctrl+K (or the
+ * The inline "Ask Bee": select cells, rows or columns, press Ctrl+K (or the
  * round button), type, Enter. The answer comes back as a one-line toast with
  * Undo; the same conversation is in the side panel.
  */
@@ -25,6 +25,8 @@ vi.mock('@/components/renderers/MarkdownRenderer', () => ({
 const open = (cells: Record<string, string> = {}, readOnly = false) => openSheet(sheetApi.getSheet, cells, readOnly);
 const sent = () => assistantApi.askSheetAssistant.mock.calls[0][1];
 const INPUT = 'Ask Bee about the selection';
+// The round button at the selection: not the editor bar's "Ask Bee", which opens the panel.
+const ROUND_BUTTON = 'Ask Bee about the selection';
 const TOTAL = { reply: 'Added a total. It sums A1:A2.', rounds: 1, tier: null, changes: { A3: { before: '', after: '=SUM(A1:A2)' } } };
 
 beforeEach(() => {
@@ -72,11 +74,11 @@ describe('inline ask: the selection that travels', () => {
 describe('inline ask: the box', () => {
     it('opens from the round button, which shows only while the grid has focus', async () => {
         const { user, cell } = await open();
-        expect(screen.queryByRole('button', { name: 'Ask Bee' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: ROUND_BUTTON })).not.toBeInTheDocument();
         await user.click(cell('A1'));
-        await user.click(screen.getByRole('button', { name: 'Ask Bee' }));
+        await user.click(screen.getByRole('button', { name: ROUND_BUTTON }));
         expect(screen.getByRole('textbox', { name: INPUT })).toHaveFocus();
-        expect(screen.queryByRole('button', { name: 'Ask Bee' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: ROUND_BUTTON })).not.toBeInTheDocument();
     });
 
     it('closes on Escape and gives focus back to the grid', async () => {

@@ -459,8 +459,7 @@ async function searchDirectConversations(userId, query, filters = {}, encryption
             id: r.id, user_id: r.user_id, title: r.title, updated_at: r.updated_at, model_tier: r.model_tier,
             // The excerpt of the matching message (null for a title hit), built in stores/lib/conversationSearch.js.
             snippet: r.snippet ?? null, match_role: r.match_role ?? 'title',
-            kind: 'direct',
-            agent_name: 'Direct Chat',
+            kind: 'direct', agent_name: 'Direct Chat',
             agent_avatar: null,
         }));
 }

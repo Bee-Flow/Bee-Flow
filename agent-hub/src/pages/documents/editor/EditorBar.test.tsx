@@ -37,10 +37,15 @@ function designedProps(over: Partial<DesignedToolbarProps> = {}): DesignedToolba
     };
 }
 
-/** The bar's controls, left to right, the home chip left out. */
+/**
+ * The bar's controls, left to right, the home chip left out. Back is one control in two shapes: the "Documents"
+ * crumb on a wide screen and the back arrow on a phone (PageHeader shows one of them); the arrow is left out here
+ * and checked by name in the test.
+ */
 function controls(): string[] {
     const header = screen.getByTestId('page-header');
-    return within(header).getAllByRole('button').filter((b) => b.dataset.testid !== 'home-chip').map((b) => b.getAttribute('aria-label') || b.textContent || '');
+    return within(header).getAllByRole('button').filter((b) => b.dataset.testid !== 'home-chip' && b.dataset.testid !== 'page-header-back')
+        .map((b) => b.getAttribute('aria-label') || b.textContent || '');
 }
 
 const FIVE = ['Documents', 'Ask Bee', 'Share', 'Download', 'More'];
@@ -50,6 +55,7 @@ describe('the editor bar', () => {
         const wrapper = queryWrapper();
         const page = render(<PageToolbar {...pageProps()} />, { wrapper });
         expect(controls()).toEqual(FIVE);
+        expect(screen.getByTestId('page-header-back')).toHaveAccessibleName('Back to Documents');
         page.unmount();
         const fill = render(<DesignedToolbar {...designedProps()} />, { wrapper });
         expect(controls()).toEqual(FIVE);

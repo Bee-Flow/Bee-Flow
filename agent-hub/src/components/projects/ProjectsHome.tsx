@@ -206,7 +206,7 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
     const myTaskCount = Object.values(facts).reduce((n, f) => n + (f.myOpenTasks?.length ?? 0), 0);
 
     const header = (
-        <div className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-bg)] pl-2 md:pl-0">
+        <div className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)] pl-2 md:pl-0">
             <PhoneMenuButton />
             <PageHeader title={t('project_home.list.title', 'Projects')} className="min-w-0 flex-1 border-b-0"
                 primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
@@ -220,7 +220,7 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
             ]} />
     );
     return (
-        <div className="h-full bg-[var(--ui-bg)]" data-testid="projects-home">
+        <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">
             <LibraryPage header={header}
                 toolbar={place === 'projects' && (list.length > 0 || archivedList.length > 0) ? (
                     <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} hasArchived={archivedList.length > 0} />

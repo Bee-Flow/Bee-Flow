@@ -45,7 +45,7 @@ export default function ProjectAvatars({ projectId, me, myRole, onOpen }: {
                 );
             })}
             {extra > 0 && (
-                <span className="relative inline-grid size-6 place-items-center rounded-full bg-[var(--ui-bg-subtle)] text-[10px] font-semibold text-[var(--ui-text-muted)] ring-2 ring-[var(--ui-bg)]">+{extra}</span>
+                <span className="relative inline-grid size-6 place-items-center rounded-full bg-[var(--ui-bg-subtle)] text-[10px] font-semibold text-[var(--ui-text-muted)] ring-2 ring-[var(--ui-bg-surface)]">+{extra}</span>
             )}
         </button>
     );

@@ -11,6 +11,7 @@ import { useProjectMembersQuery, useProjectThreadsQuery, type Project, type Proj
 import useTranslation from '@/hooks/useTranslation';
 import { IconButton } from '@/ui/IconButton';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { logger } from '@/utils/logger';
 import { canEditProject } from '../workspace/types';
 
 /** A project counts as new for this long after it was made; an older one never shows the card. */
@@ -22,7 +23,8 @@ function readDismissed(projectId: string): boolean {
 }
 
 function writeDismissed(projectId: string): void {
-    try { window.localStorage.setItem(storageKey(projectId), '1'); } catch { /* a private window keeps no memory; the card simply comes back */ }
+    // A private window keeps no memory: the card simply comes back next time.
+    try { window.localStorage.setItem(storageKey(projectId), '1'); } catch (err) { logger.debug('project checklist: dismissal not remembered', err); }
 }
 
 interface Step { id: string; label: string; done: boolean; onOpen: () => void }

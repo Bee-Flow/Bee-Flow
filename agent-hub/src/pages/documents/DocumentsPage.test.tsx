@@ -418,7 +418,7 @@ beforeEach(() => {
         await screen.findByTestId('library-row-a');
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates']);
         const toolbar = screen.getByTestId('documents-toolbar');
-        expect(within(toolbar).getByRole('textbox', { name: 'Search documents' })).toBeInTheDocument();
+        expect(within(toolbar).getByRole('textbox', { name: 'Filter documents' })).toBeInTheDocument();
         const row = within(toolbar).getByTestId('documents-filters-row');
         for (const name of ['Kind', 'Home', 'Sort']) expect(within(row).getByRole('combobox', { name })).toBeInTheDocument();
         // The phone's one button opens the same choices in a drawer.

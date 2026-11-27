@@ -30,7 +30,7 @@ const DATA_FILE = path.join(__dirname, 'data', 'glossary-2026-11-nl.json');
  * and knows nothing about the data file; pinning the data's hash here makes every data change a change to this file.
  * The test fails until it is updated.
  */
-const DATA_SHA256 = '38b03605b2e0bfd8529541744c95573571d572f9aaf246fb379c18bb189e13e9';
+const DATA_SHA256 = '4edeb64c6f4580c5cecd637ece97632e33653b3076f622d0805908cd06fda02a';
 
 /** @returns {string} hex sha256 of the data file */
 function dataHash() {

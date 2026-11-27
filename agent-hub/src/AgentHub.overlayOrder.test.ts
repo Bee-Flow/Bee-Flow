@@ -79,6 +79,7 @@ describe('AgentHub — pages that outrank the overlay branches', () => {
     it('closeAllOverlays acts on the list, and lets a modal caller opt out', () => {
         expect(SRC).toMatch(/PAGES_ABOVE_OVERLAYS\.includes\(currentPage\) && onNavigate\) onNavigate\('agents'\)/);
         // The search palette floats above the content; it must not evict the page.
-        expect(SRC).toMatch(/onOpenSearch=\{\(\) => \{ closeAllOverlays\(\{ keepPage: true \}\)/);
+        // The sidebar's field and a phone's magnifier open it through the one openSearch.
+        expect(SRC).toMatch(/const openSearch = \(\) => \{ closeAllOverlays\(\{ keepPage: true \}\); setShowSearch\(true\); \};[\s\S]*onOpenSearch=\{openSearch\}[\s\S]*<ShellSearchContext\.Provider value=\{openSearch\}>/);
     });
 });

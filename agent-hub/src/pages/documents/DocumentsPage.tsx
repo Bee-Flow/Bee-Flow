@@ -324,7 +324,7 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
     const empty = listProps.status === 'ok' && !listProps.rows.length && !listProps.filtered && !f.archived && tab === 'documents';
     const createFolder = (name: string) => actions.createFolder.mutateAsync({ name, parentId: f.folderId || null }).catch((e) => { p.fail(e); throw e; });
     return (
-        <LibraryPage className="text-[var(--ui-text)] bg-[var(--ui-bg)]"
+        <LibraryPage className="text-[var(--ui-text)]"
             header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={onNew} onImport={onImport} onNewFolder={() => setNewFolder(true)} importing={importing} />}
             description={empty ? <span data-testid="documents-intro">{typesText({ notebooks: p.notebooks, spreadsheets: p.spreadsheets })}</span> : undefined}>
             <div className="flex flex-col gap-4" data-testid="documents-library">

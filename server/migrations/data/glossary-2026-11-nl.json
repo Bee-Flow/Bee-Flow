@@ -2653,9 +2653,10 @@
       ]
     },
     "spreadsheet.ask.button": {
-      "nl": "Bee vragen",
+      "nl": "Vraag Bee iets over de selectie",
       "was": [
-        "AI vragen"
+        "AI vragen",
+        "Bee vragen"
       ]
     },
     "spreadsheet.ask.input_label": {

@@ -291,8 +291,9 @@ describe('AdvancedSettings — what the section list tells assistive tech', () =
         const { container } = await mount({ path: '/app/settings/memory' });
         const active = rowByLabel(container, 'Bee and privacy');
         const idle = rowByLabel(container, 'Appearance');
-        expect(active.className).toContain('bg-[var(--item-active-bg)]');
-        expect(idle.className).toContain('hover:bg-[var(--item-hover-bg)]');
+        // The app sidebar's row tokens (sidebarTokens): selected and hover of the redesign.
+        expect(active.className).toContain('bg-[var(--ui-bg-selected)]');
+        expect(idle.className).toContain('hover:bg-[var(--ui-bg-subtle)]');
         expect(active.getAttribute('style')).toBeNull();
         expect(idle.getAttribute('style')).toBeNull();
     });

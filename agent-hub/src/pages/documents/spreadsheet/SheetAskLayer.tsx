@@ -58,7 +58,7 @@ export default function SheetAskLayer({ grid, ask, content, focused, readOnly }:
             {showButton && (
                 <button
                     type="button" onMouseDown={(e) => e.preventDefault()} onClick={ask.open}
-                    aria-label={t('spreadsheet.ask.button', 'Ask Bee')} title={t('spreadsheet.ask.button', 'Ask Bee')}
+                    aria-label={t('spreadsheet.ask.button', 'Ask Bee about the selection')} title={t('spreadsheet.ask.button', 'Ask Bee about the selection')}
                     className={`absolute pointer-events-auto inline-flex items-center justify-center w-6 h-6 rounded-full border border-[color-mix(in_srgb,var(--accent-primary)_40%,transparent)] bg-[color-mix(in_srgb,var(--accent-primary)_16%,var(--bg-primary))] text-[var(--accent-primary)] shadow-sm hover:bg-[color-mix(in_srgb,var(--accent-primary)_28%,var(--bg-primary))] transition ${BUTTON_AT[kind]}`}
                 >
                     <Sparkles size={12} aria-hidden="true" />
