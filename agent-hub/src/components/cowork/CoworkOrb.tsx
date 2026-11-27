@@ -4,7 +4,7 @@ import CoworkOrbSources, { type OrbWork } from './CoworkOrbSources';
 import type { NeuralGlyph } from './coworkOrbGlyph';
 import { OrbAppearanceContext } from './coworkOrbAppearance';
 import { useOrbTheme } from './useOrbTheme';
-import { useContext, useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { drawOrbFrame, type ActivityTone, type OrbPattern } from './coworkOrbFrame';
 import { makeOrbGeometry, type OrbGeometry } from './coworkOrbGeometry';
@@ -22,10 +22,12 @@ function fitCanvas(el: HTMLCanvasElement) {
 interface OrbProps { tone?: ActivityTone; activity?: string; work?: OrbWork }
 
 /** A pinned Bee already represents the activity of the detail panel below it. */
+export const HasTaskOrb = createContext(false);
 
 export default function CoworkOrb(props: OrbProps) {
+    const anchored = useContext(HasTaskOrb);
     const mode = useCoworkMode();
-    return mode === 'chat' ? null : <AnimatedOrb {...props} />;
+    return anchored || mode === 'chat' ? null : <AnimatedOrb {...props} />;
 }
 
 function AnimatedOrb({ tone = 'thinking', activity, work }: OrbProps) {

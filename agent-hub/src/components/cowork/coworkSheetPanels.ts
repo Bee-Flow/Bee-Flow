@@ -9,9 +9,10 @@
  *   org        Admin rules: the organisation's Cowork policy; only its administrators are offered it
  *   new        "New assignment": describe, review, test, turn on (./assignments/NewAssignment.tsx)
  *
- * A page is a full page in the Cowork content area that replaces the home, under a "Tasks" link back to it
- * (./CoworkPage.tsx). There is no sheet any more: the names here (`CoworkSheetPanel`, `CoworkSheetPanelProps`) are
- * from when these opened in one, and stay because every page component is typed by them.
+ * A page is a full page in the Cowork content area that replaces the home (Bee and the library of assignments), with
+ * "Cowork" in its header as the way back (./CoworkPage.tsx). There is no sheet any more: the names here
+ * (`CoworkSheetPanel`, `CoworkSheetPanelProps`) are from when these opened in one, and stay because every page
+ * component is typed by them.
  *
  * The page keeps one `CoworkSheetPanel` and renders the entry's lazy `component` with `CoworkSheetPanelProps`. Each
  * page has an address: `/app/cowork/<segment>`, where a task's segment is its id and the others are the words below
@@ -36,7 +37,8 @@ export type CoworkSheetPanel =
 
 export type CoworkSheetKind = CoworkSheetPanel['kind'];
 
-type HomeTransfer = 'ask' | 'create' | 'attention' | 'shared';
+export type HomeTransfer = 'ask' | 'create' | 'attention' | 'shared';
+export type ComposerSeed = {text: string; n: number; takeAction?: () => HomeTransfer | undefined};
 
 /** What every page receives. */
 export interface CoworkSheetPanelProps {

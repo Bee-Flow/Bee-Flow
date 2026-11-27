@@ -55,6 +55,7 @@ export const CARD = 'rounded-[var(--radius-lg)] border border-[var(--border-defa
 export const CARD_INSET = 'rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-secondary)]';
 
 /** A row that is one button (a task in a list, the Teamwork row): the whole row is the target, the ring stays inside it. */
+export const LIST_ROW = `w-full min-h-11 px-4 py-3 text-left text-[14px] leading-5 hover:bg-[var(--item-hover-bg)] ${TINT} ${FOCUS_INSET}`;
 
 /** The heading of a section ("Needs you · 3", "Your tasks", "Steps"). */
 export const SECTION_HEADING = 'm-0 text-[13px] leading-5 font-semibold text-[var(--text-secondary)]';

@@ -11,6 +11,7 @@ import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/reco
 import CoworkTaskView from './CoworkTaskView';
 import CoworkTaskShared from './CoworkTaskShared';
 import EntitlementsContext, { useEntitlements } from '../../licensing/EntitlementsContext';
+import { DisplayMode, type CoworkMode } from '../coworkDisplayMode';
 import type { CoworkSheetPanel, CoworkSheetPanelProps } from '../coworkSheetPanels';
 
 export const ITEM = {
@@ -160,22 +161,34 @@ function WithAutomations({ children }: { children: ReactNode }) {
     return <EntitlementsContext.Provider value={{ ...entitlements, loading: false, can: (id) => id === 'automations' }}>{children}</EntitlementsContext.Provider>;
 }
 
-/** Open the task's page on the world. */
-export function openTask(world: World = {}, panel: CoworkSheetPanel = { kind: 'task', id: 'w1' }) {
+/** Open the task's page on the world: with Bee on its Overview, or (`advanced`) as its plain tabs. */
+function openTaskAs(mode: CoworkMode, world: World = {}, panel: CoworkSheetPanel = { kind: 'task', id: 'w1' }) {
     const served = serveTask(world);
     const close = vi.fn();
     const open = vi.fn();
     const fillComposer = vi.fn();
     const props: CoworkSheetPanelProps = { panel, user: null, close, open, fillComposer };
     const page = panel.kind === 'shared' ? <CoworkTaskShared {...props} /> : <CoworkTaskView {...props} />;
-    renderWithClient(<CoworkPageFrame label="Cowork" onBack={close} ownBack>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</CoworkPageFrame>);
+    renderWithClient(<DisplayMode.Provider value={mode}>
+        <CoworkPageFrame label="Cowork" onBack={close} ownBack>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</CoworkPageFrame>
+    </DisplayMode.Provider>);
     return { ...served, close, open, fillComposer, user: userEvent.setup() };
 }
 
-/** Open the task's page with its tabs (the item page shows them from the start). */
+/** Open the task's page on the world, as most people see it: Bee on Overview. */
+export function openTask(world?: World, panel?: CoworkSheetPanel) {
+    return openTaskAs('orb', world, panel);
+}
+
+/** Open the task's page as someone who chose the advanced view: the plain tabs, with the overview first. */
 export async function openAdvancedTask(...args: Parameters<typeof openTask>) {
-    const world = openTask(...args);
+    const world = openTaskAs('advanced', ...args);
     await screen.findByRole('tab', { name: 'Overview' });
     return world;
 }
 
+/** Wait for the task context before sending a question about it. Loading has its own working home composer. */
+export async function readyTaskInput() {
+    await screen.findByTestId('cowork-task-header');
+    return screen.getByRole('textbox', {name: 'Ask Bee…'});
+}

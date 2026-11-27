@@ -1,5 +1,6 @@
 /**
- * The one review before a new assignment exists (./assignments/AssignmentReview.tsx): what the composer worked out of the
+ * The one confirmation before a new assignment exists (Bee's card, ./CoworkConfirmCard.tsx, and the review of "Set it up
+ * yourself", ./assignments/AssignmentReview.tsx): what the composer worked out of the
  * sentence (./useCoworkComposer.ts with `confirm`), as What, When, Uses and Sends to. Pure: the clock comes in.
  *
  * When the sentence does not say when ("summarise my meetings", "every week, …" without a day), the card asks "Which
@@ -41,7 +42,7 @@ function knownDate(draft: CoworkDraft, now = new Date()): string | undefined {
     return date;
 }
 
-function scheduleInputs(draft: CoworkDraft) {
+export function scheduleInputs(draft: CoworkDraft) {
     const { spec } = draft;
     return {
         firstDate: knownDate(draft),
@@ -289,6 +290,10 @@ export function missingDestination(draft: CoworkDraft, view: ConfirmView, choice
     if (target === 'table' || target === 'folder') return target;
     if (view.deliveryRequested && !choices.recipients && !view.recipients.me && !view.recipients.others.length) return 'recipient';
     return undefined;
+}
+
+export function canTestDraft(payload: CoworkPayload | CoworkTriggerPayload): payload is CoworkPayload {
+    return isClockPayload(payload) && !payload.agentId;
 }
 
 /**
