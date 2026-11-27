@@ -18,6 +18,7 @@ import useDirectChatEvents from './AgentHub/useDirectChatEvents';
 import useHubKnowledgeBases from './AgentHub/useHubKnowledgeBases';
 import useHubOverlays from './AgentHub/useHubOverlays';
 import useHubPrefs from './AgentHub/useHubPrefs';
+import { useRememberLastChat } from './AgentHub/useHubStartup';
 import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
 import { useProjectsQuery, type Project } from './api/queries/projects';
@@ -305,7 +306,7 @@ const AgentHub = ({
         else { setShowProjectsStore(false); setActiveProjectId(null); }
     }, [onCloseProjects]);
 
-    // Chat History Mode — "per-agent" (default) or "all-chats" (unified timeline).
+    // Chat History Mode — "all-chats" (default: one timeline) or "per-agent" (chosen in Settings).
     // Initial value is null because scopedStorage isn't populated until App.jsx's
     // setCurrentUser fires. The useEffect below hydrates on first render.
     const { chatHistoryMode, setChatHistoryMode, activeSkillIds, handleToggleSkill } = useHubPrefs(user?.id);
@@ -370,6 +371,9 @@ const AgentHub = ({
         lists: { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers },
     });
 
+
+    // The chat on screen, remembered on the server for the next device.
+    useRememberLastChat(selectedAgent?.id ?? null, directChatMode);
 
     // "All Chats" aggregation + window-event listeners (chat-history-mode
     // switch, NotificationCenter's "Open in Direct Chat"). Same hook order as
@@ -664,6 +668,7 @@ const AgentHub = ({
                         currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,
                         attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
+                        onStartDirectChat: handleDirectChat,
                     }}
                 />
             </div>

@@ -153,7 +153,8 @@ export type Shows =
     | { nav: string }              // a navigation landmark, by its accessible name
     | { text: string };
 
-export const HOME: Shows = { heading: 'Welcome to Bee Flow' };
+// Home is the composer (direct chat): nobody lands on an empty "pick an agent" screen.
+export const HOME: Shows = { testId: 'chat-input-form' };
 
 export const WAIT = { timeout: 10_000 };
 /** For a check that is expected to fail: its page never arrives, so the full wait is only time. */

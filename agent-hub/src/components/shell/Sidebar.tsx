@@ -125,6 +125,7 @@ function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
                 hasChatTarget={!!(p.selectedAgent || p.directChatMode)}
                 actions={conversationActions(p)}
                 agents={p.agents}
+                filterAgent={p.selectedAgent ?? null}
                 rowHandlers={{
                     conversationLabels: p.conversationLabels, projects: p.projects, activeProjectId: p.activeProject?.id,
                     onRenameConversation: p.onRenameConversation, onPinConversation: p.onPinConversation,

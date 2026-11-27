@@ -171,3 +171,36 @@ describe('Sidebar — Meetings is a row of its own', () => {
         expect(screen.queryByTestId('nav-studio')).toBeNull();
     });
 });
+
+describe('Sidebar — one chat list, with a filter for the agent on screen', () => {
+    const NOW = new Date().toISOString();
+    const convs = [
+        { id: 'c1', title: 'Contract review', agent_id: 'ag1', agent_name: 'Contracts', updated_at: NOW },
+        { id: 'c2', title: 'Lunch plan', _source: 'direct', updated_at: NOW },
+        { id: 'c3', title: 'Tax question', agent_id: 'ag2', agent_name: 'Tax', updated_at: NOW },
+    ];
+    const agents = [{ id: 'ag1', name: 'Contracts' }, { id: 'ag2', name: 'Tax' }];
+
+    it('shows every chat by default, without picking an agent first', () => {
+        renderSidebar({ allAgentConversations: convs, agents });
+        const lists = screen.getByTestId('sidebar-lists');
+        for (const title of ['Contract review', 'Lunch plan', 'Tax question']) expect(within(lists).getByText(title)).toBeTruthy();
+        expect(screen.queryByTestId('chats-filter')).toBeNull();
+    });
+
+    it('narrows to the agent on screen with the chip, and back', () => {
+        renderSidebar({ allAgentConversations: convs, agents, selectedAgent: { id: 'ag1' } });
+        const lists = screen.getByTestId('sidebar-lists');
+        fireEvent.click(screen.getByTestId('chats-filter-agent'));
+        expect(within(lists).getByText('Contract review')).toBeTruthy();
+        expect(within(lists).queryByText('Lunch plan')).toBeNull();
+        expect(within(lists).queryByText('Tax question')).toBeNull();
+        fireEvent.click(screen.getByTestId('chats-filter-all'));
+        expect(within(lists).getByText('Tax question')).toBeTruthy();
+    });
+
+    it('keeps a per-agent choice someone made in Settings', () => {
+        renderSidebar({ chatHistoryMode: 'per-agent', allAgentConversations: convs, agents });
+        expect(within(screen.getByTestId('sidebar-lists')).queryByText('Tax question')).toBeNull();
+    });
+});

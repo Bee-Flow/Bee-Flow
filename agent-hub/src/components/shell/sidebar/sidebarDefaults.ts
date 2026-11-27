@@ -12,7 +12,7 @@ const DEFAULTS = {
     directConversations: [],
     projects: [],
     conversationLabels: [],
-    chatHistoryMode: 'per-agent',
+    chatHistoryMode: 'all-chats',
     allAgentConversations: [],
     showSettings: false,
     showAgentDesigner: false,

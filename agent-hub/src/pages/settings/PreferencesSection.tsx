@@ -150,7 +150,7 @@ const PreferencesSection = ({
 
     // Chat history — user-scoped, broadcast for live sidebar updates.
     const [chatHistoryMode, setChatHistoryModeRaw] = useState(
-        () => scopedStorage.getItem('chatHistoryMode') || 'per-agent'
+        () => scopedStorage.getItem('chatHistoryMode') || 'all-chats'
     );
     const setChatHistoryMode = (v: string) => {
         setChatHistoryModeRaw(v);

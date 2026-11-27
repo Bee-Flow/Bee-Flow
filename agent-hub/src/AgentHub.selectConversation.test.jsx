@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import AgentHub from './AgentHub';
 import { withQueryClient } from './test/queryWrapper';
 import { authFetch } from './utils/helpers';
+import { scopedKey } from './utils/scopedStorage';
 
 vi.mock('./utils/helpers', async (importOriginal) => {
     const actual = await importOriginal();
@@ -107,6 +108,9 @@ async function mountAndOverlapSelections() {
 
 beforeEach(() => {
     gate = { convA: deferred(), convB: deferred(), workspaceA: deferred() };
+    // The per-agent list (a choice in Settings): B's row is the agent's own
+    // conversation list, which is what these timings are about.
+    localStorage.setItem(scopedKey(USER.id, 'chatHistoryMode'), 'per-agent');
     window.history.replaceState({}, '', '/');
     authFetch.mockReset();
     authFetch.mockImplementation(routes);
