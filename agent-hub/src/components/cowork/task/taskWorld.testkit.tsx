@@ -172,15 +172,15 @@ export function openTask(world: World = {}, panel: CoworkSheetPanel = { kind: 't
     return { ...served, close, open, fillComposer, user: userEvent.setup() };
 }
 
-/** Enter the full controls through the same explicit action as an owner. */
+/** Open the task's page with its tabs (the item page shows them from the start). */
 export async function openAdvancedTask(...args: Parameters<typeof openTask>) {
     const world = openTask(...args);
-    await world.user.click(await screen.findByRole('button', { name: 'Advanced' }));
+    await screen.findByRole('tab', { name: 'Overview' });
     return world;
 }
 
 /** Wait for the task context before sending a question about it. Loading has its own working home composer. */
 export async function readyTaskInput() {
-    await screen.findByTestId('cowork-task-header');
-    return screen.getByRole('textbox', {name: 'Ask Bee…'});
+    await screen.findByTestId('page-header');
+    return screen.getAllByRole('textbox', {name: 'Ask Bee…'})[0];
 }

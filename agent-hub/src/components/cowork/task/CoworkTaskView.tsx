@@ -189,11 +189,11 @@ function AskBee({ chat, t }: { chat: TaskConversation; t: TranslateFn }) {
     );
 }
 
-function tabsOf(facts: Facts, t: TranslateFn): Array<{ id: AssignmentTab; label: string }> {
+function tabsOf(t: TranslateFn): Array<{ id: AssignmentTab; label: string }> {
     return [
         { id: 'overview', label: t('assignments.tabs.overview', 'Overview') },
         { id: 'runs', label: t('assignments.tabs.runs', 'Runs') },
-        ...(facts.mode === 'steps' || facts.plan?.draft ? [{ id: 'steps' as const, label: t('cowork_task.steps.heading', 'Steps') }] : []),
+        { id: 'steps', label: t('cowork_task.steps.heading', 'Steps') },
         { id: 'settings', label: t('cowork_task.set.heading', 'Settings') },
     ];
 }
@@ -234,7 +234,7 @@ function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnPr
     const { t, locale } = useTranslation();
     const mayPlan = useMayPlan();
     const agents = useCoworkAgents(facts.mode === 'agent');
-    const { tabId, tab, openTab, setting, setSetting } = useTaskNavigation(panel);
+    const { tabId, tab, setTab, openTab, setting, setSetting } = useTaskNavigation(panel);
     const [people, setPeople] = useState<PeopleRowId | null>(null);
     const [accessTurn, setAccessTurn] = useState({message: '', n: 0});
     const rebuild = () => { void facts.maker.start(false, facts.plan?.automationId ?? undefined); openTab('overview'); };
@@ -274,15 +274,19 @@ function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnPr
                 focused={false} key={accessTurn.n} request={accessTurn.message} coworkId={item.id} title={item.title} open={people} onOpen={setPeople} onGone={close} t={t} />
         </>,
     };
-    const tabs = tabsOf(facts, t);
+    const tabs = tabsOf(t);
     const current = tabs.some((x) => x.id === tab) ? tab : 'overview';
     return (
         <ItemPage header={<AssignmentHeader item={item} onBack={close} onShare={share} t={t} />}
-            tabs={<Tabs items={tabs} value={current} onChange={openTab} label={t('assignments.tabs.label', 'Assignment sections')} idPrefix={tabId} />}
+            tabs={<Tabs items={tabs} value={current} onChange={setTab} label={t('assignments.tabs.label', 'Assignment sections')} idPrefix={tabId} />}
             aside={<AskBee chat={chat} t={t} />}>
-            <div id={tabPanelId(tabId, current)} role="tabpanel" aria-labelledby={uiTabId(tabId, current)} tabIndex={0}
-                className="flex min-w-0 flex-col gap-6 outline-none" data-testid="cowork-task-view" data-status={facts.status}>
-                {panels[current]}
+            <div data-testid="cowork-task-view" data-status={facts.status}>
+                {tabs.map(({ id }) => (
+                    <div key={id} id={tabPanelId(tabId, id)} role="tabpanel" aria-labelledby={uiTabId(tabId, id)} tabIndex={0} hidden={id !== current}
+                        className={id === current ? 'flex min-w-0 flex-col gap-6 outline-none' : 'hidden'}>
+                        {panels[id]}
+                    </div>
+                ))}
             </div>
             <div className="mt-8 border-t border-[var(--ui-border)] lg:hidden"><AskBee chat={chat} t={t} /></div>
         </ItemPage>
@@ -294,8 +298,12 @@ function useTaskNavigation(panel: CoworkSheetPanelProps['panel']) {
     const [tab, setTab] = useState<AssignmentTab>(initial);
     const [setting, setSetting] = useState<SettingRowId | null>(null);
     const tabId = useId();
-    const openTab = (next: AssignmentTab) => setTab(next);
-    return { tabId, tab, openTab, setting, setSetting };
+    // Opened by something on the page (a link, a card, the conversation): the focus follows to the tab.
+    const openTab = (next: AssignmentTab) => {
+        setTab(next);
+        queueMicrotask(() => document.getElementById(uiTabId(tabId, next))?.focus());
+    };
+    return { tabId, tab, setTab, openTab, setting, setSetting };
 }
 
 function OwnTask(props: OwnProps) {

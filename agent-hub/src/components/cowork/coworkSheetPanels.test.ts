@@ -10,6 +10,7 @@ const PAGES: [CoworkSheetPanel, string][] = [
     [{ kind: 'teamwork' }, 'teamwork'],
     [{ kind: 'templates' }, 'templates'],
     [{ kind: 'org' }, 'admin-rules'],
+    [{ kind: 'new' }, 'new'],
 ];
 
 describe('the addresses of the Cowork pages', () => {
@@ -34,7 +35,8 @@ describe('the addresses of the Cowork pages', () => {
 
     it('every kind has a component and a name; the names are the ones a user reads', () => {
         const name = (kind: CoworkSheetKind) => pageName(kind, (_key, fallback) => (typeof fallback === 'string' ? fallback : ''));
-        expect(Object.keys(COWORK_SHEET_PANELS).sort()).toEqual(['org', 'settings', 'shared', 'task', 'teamwork', 'templates']);
+        expect(Object.keys(COWORK_SHEET_PANELS).sort()).toEqual(['new', 'org', 'settings', 'shared', 'task', 'teamwork', 'templates']);
+        expect(name('new')).toBe('New assignment');
         expect(name('settings')).toBe('Cowork preferences');
         expect(name('org')).toBe('Admin rules');
         expect(name('teamwork')).toBe('Teamwork');
