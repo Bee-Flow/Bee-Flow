@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson } from '@/api/typedRequest';
 import type { ImageLimits } from '@/utils/imageLimits';
 
-export interface OrgImageModel {
+interface OrgImageModel {
     key: string;
     label: string;
     provider: 'google' | 'azure';

@@ -13,7 +13,7 @@
 import scopedStorage from './scopedStorage';
 
 /** One panel's persisted settings. */
-export type SettingsSection = Record<string, unknown>;
+type SettingsSection = Record<string, unknown>;
 
 /** Every panel's settings, keyed by section ('image', 'elevenlabs', 'sfx', 'video', 'lyria'). */
 type SettingsBlob = Record<string, SettingsSection>;

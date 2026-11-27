@@ -76,7 +76,7 @@ const iconStore = require('../stores/iconStore');
 const userStore = require('../stores/userStore');
 const { generateImageForRoute } = require('../core/media/imageHttp');
 const { listImageModels } = require('../core/media/imageModels.mts');
-const { assertConfiguredImageModel } = require('../core/media/configuredImageModel.mts');
+const { assertConfiguredImageModel, imageModelNames } = require('../core/media/configuredImageModel.mts');
 const { mediaUsageFields } = require('../core/tools/mediaUsage');
 const { EMOJI_CATEGORIES, ALL_EMOJI_IDS, EMOJI_BY_ID } = require('../core/cms/emojiCatalog');
 const { z, typeError } = require('../utils/zod');
@@ -321,16 +321,8 @@ router.post('/upload', uploadIcon, async (req, res) => {
 
 // ── AI generation (the configured image model) ──────────────────
 
-/**
- * 503 with no image model configured, 400 for a model that is not one of them.
- * A model is named by its short key (what GET /ai/user-settings lists) or a configured id.
- * @param {string | null | undefined} model
- */
-const checkImageModel = async (model) => {
-    const { imageModelChoices } = require('../core/media/imageModelKeys.mts');
-    const names = imageModelChoices(await listImageModels()).flatMap((choice) => [{ id: choice.key }, { id: choice.id }]);
-    assertConfiguredImageModel(names, model);
-};
+/** 503 with no image model configured, 400 for a model that is not one of them (named by its short key or its id). @param {string | null | undefined} model */
+const checkImageModel = async (model) => assertConfiguredImageModel(imageModelNames(await listImageModels()), model);
 
 /**
  * Build the prompt sent to the image model. We always layer in our base style

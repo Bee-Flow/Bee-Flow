@@ -192,7 +192,7 @@ async function storeImage(image, owner) {
         const genDir = path.join(__dirname, '..', '..', 'data', 'uploads', 'generated');
         await fs.promises.mkdir(genDir, { recursive: true });
         await fs.promises.writeFile(path.join(genDir, filename), Buffer.from(image.imageBase64, 'base64'));
-        log.info(`[ImageGen Tool] Saved to disk: /uploads/generated/${filename}`);
+        log.info('[ImageGen Tool] Saved to local disk (no object storage configured)');
         return { imageUrl: `/uploads/generated/${filename}`, ref: null };
     } catch (e) {
         log.warn('[ImageGen Tool] Failed to save image:', /** @type {Error} */ (e).message);
@@ -272,7 +272,7 @@ async function executeImageGenTool(args, send, req, caller = null) {
         prompt,
         count: n,
         images: stored,
-        // The first image, as before (presentations read imageUrl).
+        // The first image on its own: create_presentation reads imageUrl.
         imageUrl: stored[0]?.imageUrl || null,
         ref: stored[0]?.ref || null,
         remaining: result.remaining,
@@ -282,7 +282,7 @@ async function executeImageGenTool(args, send, req, caller = null) {
 /**
  * Run list_images: the member's images of this conversation (or their most
  * recent ones), each with its reference. The images of this conversation are
- * registered on the way, so uploads made before this tool existed have one too.
+ * registered on the way, so every upload of the conversation has a reference.
  * @param {{ scope?: unknown }} args
  * @param {{ userId?: string | null, orgId?: string | null, conversationId?: string | null, convId?: string | null, incognito?: boolean }} context
  */

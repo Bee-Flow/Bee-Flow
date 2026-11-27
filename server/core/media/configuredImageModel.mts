@@ -12,6 +12,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { imageModelChoices } from './imageModelKeys.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../http/errors.js') as {
@@ -25,4 +26,12 @@ export function assertConfiguredImageModel(models: ReadonlyArray<{ id: string }>
     if (model && !models.some((m) => m.id === model)) {
         throw new HttpError(400, 'image_model_unknown', 'model is not one of the configured image models.');
     }
+}
+
+/**
+ * Every name a configured model answers to: its short key (what GET
+ * /ai/user-settings lists, ./imageModelKeys.mts) and its id.
+ */
+export function imageModelNames(models: ReadonlyArray<{ id: string; label: string; provider: 'google' | 'azure'; model?: string }>): Array<{ id: string }> {
+    return imageModelChoices(models).flatMap((choice) => [{ id: choice.key }, { id: choice.id }]);
 }

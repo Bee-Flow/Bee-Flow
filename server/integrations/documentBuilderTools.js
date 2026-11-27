@@ -399,11 +399,8 @@ async function editDocument(args, ctx, userId) {
 
 /** @type {Record<string, DocumentHandler>} */
 const HANDLERS = {
-    create_document: createDocument,
-    document_download: downloadDocument,
-    document_read: readDocument,
-    document_write: writeDocument,
-    document_edit: editDocument, ...require('./templateFillTools.mts').TEMPLATE_FILL_HANDLERS,
+    create_document: createDocument, document_download: downloadDocument, document_read: readDocument,
+    document_write: writeDocument, document_edit: editDocument, ...require('./templateFillTools.mts').TEMPLATE_FILL_HANDLERS,
 };
 
 /**
@@ -420,11 +417,9 @@ async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     if (outsideScope(toolName, args, ctx.documentScope)) return { error: NOT_SHARED };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown document tool: ${toolName}` };
-    // An image reference (asset:…, or the caller's own stored image) becomes an
-    // embedded picture: documents load nothing from the network (core/media/documentImageArgs.mts).
+    // Image references become embedded pictures first: documents load nothing from the network.
     const embedded = await require('../core/media/documentImageArgs.mts').embedDocumentToolImages(toolName, args, userId);
-    if ('error' in embedded) return { error: embedded.error };
-    return handler(/** @type {DocumentToolArgs} */ (embedded.args), ctx, userId);
+    return 'error' in embedded ? { error: embedded.error } : handler(/** @type {DocumentToolArgs} */ (embedded.args), ctx, userId);
 }
 
 /**
