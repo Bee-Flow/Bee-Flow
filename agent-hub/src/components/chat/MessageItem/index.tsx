@@ -21,6 +21,7 @@ import UserEditComposer from './UserEditComposer';
 import useTranslation from '@/hooks/useTranslation';
 import CitationOverlay from '@/pages/documents/notebook/CitationOverlay';
 import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
+import { ErrorReportLine, useReportFromMessage } from './ReportFromMessage';
 
 // C9 — the reading column. Messages and composer belong in ONE column; they
 // stood at two widths one above the other (messages 900px, composer 768px),
@@ -167,6 +168,11 @@ const MessageItem = (props: MessageItemProps) => {
     const actions = useMessageActions(msg, props.onCopy, t);
     const feedback = useMessageFeedback(feedbackContextOf(props));
     const edit = useMessageEdit(idx, onEditMessage);
+    // "Report this" (error card, thumbs-down form): one dialog per message.
+    const report = useReportFromMessage({
+        msg, allMessages, conversationId: props.conversationId, agentId: props.agentId,
+        selectedAgent: props.selectedAgent, incognito: props.incognito,
+    });
 
     // ToolOutput is called as a function, so its useState is this
     // component's — it must run before any early return.
@@ -203,8 +209,10 @@ const MessageItem = (props: MessageItemProps) => {
                         onCitationClick={props.onCitationClick || setOpenCitation}
                         actions={actions}
                         feedback={feedback}
+                        onReport={report.openReport}
                     />
                 )}
+                {report.reportDialog}
 
                 {isUser && <UserTail msg={msg} allMessages={allMessages} idx={idx} edit={edit} canEdit={!!onEditMessage} />}
 
@@ -301,10 +309,11 @@ interface BubbleProps {
     onCitationClick: (source: unknown) => void;
     actions: ReturnType<typeof useMessageActions>;
     feedback: ReturnType<typeof useMessageFeedback>;
+    onReport: () => void;
 }
 
 /** The bubble (user), card (tool) or column (assistant) holding the message itself. */
-function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback }: BubbleProps) {
+function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback, onReport }: BubbleProps) {
     const { t } = useTranslation();
     const { msg, idx, allMessages = [], sessionSkills = [], showSources = true, showAnswerChips = false } = p;
     const { contentRef, ...rowActions } = actions;
@@ -322,6 +331,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 {isTool ? renderToolOutput() : (
                     <MessageContentBody msg={msg} reasoningVisible={reasoningVisible} sessionSkills={sessionSkills} />
                 )}
+                {isAssistant && <ErrorReportLine msg={msg} onReport={onReport} t={t} />}
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
             </div>
 
@@ -340,18 +350,19 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                 />
             )}
 
-            <BubbleTail p={p} isUser={isUser} setLightboxImage={setLightboxImage} rowActions={rowActions} feedback={feedback} />
+            <BubbleTail p={p} isUser={isUser} setLightboxImage={setLightboxImage} rowActions={rowActions} feedback={feedback} onReport={onReport} />
         </div>
     );
 }
 
 /** The bottom of the bubble: attachments, the action row and the feedback form. */
-function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback }: {
+function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onReport }: {
     p: MessageItemProps;
     isUser: boolean;
     setLightboxImage: (img: unknown) => void;
     rowActions: Omit<ReturnType<typeof useMessageActions>, 'contentRef'>;
     feedback: ReturnType<typeof useMessageFeedback>;
+    onReport: () => void;
 }) {
     const { t } = useTranslation();
     const { msg, idx, modelTiers = {} } = p;
@@ -377,7 +388,9 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback }: {
                 />
             )}
 
-            {feedback.showFeedbackForm && !isUser && <FeedbackForm t={t} {...feedback} />}
+            {feedback.showFeedbackForm && !isUser && (
+                <FeedbackForm t={t} {...feedback} onReport={feedback.feedbackRating === 'down' ? onReport : undefined} />
+            )}
         </>
     );
 }

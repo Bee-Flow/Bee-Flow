@@ -54,6 +54,12 @@ function startPruneSchedulers() {
     } catch (err) {
         log.warn('[Server] Integration cache prune scheduler load failed:', err.message);
     }
+    // Conversations attached to problem reports and ratings, and the Privacy Shield timing rows: daily, past their retention.
+    try {
+        require('../core/feedback/retention.mts').start();
+    } catch (err) {
+        log.warn('[Server] Feedback retention scheduler load failed:', err.message);
+    }
     // Purge orphaned KB chunks (non-blocking, delayed to let DB pool warm up)
     setTimeout(() => {
         try {

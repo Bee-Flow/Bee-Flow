@@ -38,7 +38,7 @@ const ORG_KEYED_TABLES = Object.freeze([
     ['azure_sync_memberships', 'organization_id'], ['azure_service_usage_log', 'organization_id'],
     ['integration_activity_log', 'organization_id'], ['ai_usage_log', 'organization_id'],
     ['ai_task_termination_log', 'organization_id'], ['message_feedback', 'organization_id'],
-    ['privacy_check_timings', 'organization_id'],
+    ['problem_reports', 'organization_id'], ['privacy_check_timings', 'organization_id'],
     ['guardrail_events', 'organization_id'], ['consent_acceptances', 'organization_id'],
     ['support_inboxes', 'organization_id'], ['support_canned_responses', 'organization_id'],
     ['dsr_requests', 'organization_id'], ['compliance_custom_frameworks', 'organization_id'],

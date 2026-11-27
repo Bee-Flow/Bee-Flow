@@ -50,6 +50,8 @@ const ERASURE_COVERAGE = Object.freeze({
     direct_conversations: { mode: 'step', step: 'conversations' },
     execution_history: { mode: 'step', step: 'execution_history' },
     message_feedback: { mode: 'step', step: 'message_feedback' },
+    // The person's own problem reports (their description and the conversation they attached).
+    problem_reports: { mode: 'deleted', column: 'user_id' },
     ai_usage_log: { mode: 'step', step: 'ai_usage_log' },
     chat_signal_objections: { mode: 'step', step: 'chat_signal_objections' },
     kb_query_log: { mode: 'step', step: 'kb_query_log' },

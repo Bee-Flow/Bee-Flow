@@ -9,7 +9,7 @@
 
 import {
     BookOpen, Brain, Cloud, CreditCard, DatabaseZap, FileText, FolderGit2, FolderKanban, GraduationCap, Handshake, Info, Layers,
-    Link2, Lock, LogIn, MessagesSquare, Plug, RefreshCw, ShieldCheck,
+    LifeBuoy, Link2, Lock, LogIn, MessagesSquare, Plug, RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { AdminTabGroupId } from '@/components/admin/dashboard/adminTabs';
@@ -58,6 +58,12 @@ export const ORG_HUB_SECTIONS: readonly OrgHubSection[] = [
         id: 'academy', labelKey: 'admin_nav.learning_center', labelFallback: 'Learning Center',
         descriptionKey: 'admin_nav.learning_center_desc', descriptionFallback: "Courses and required training for the organisation's members.",
         icon: GraduationCap, group: 'organisation',
+    },
+    {
+        // What members reported with "Report a problem" (every plan), and how long the Privacy Shield takes.
+        id: 'reports', labelKey: 'trust.nav_reports', labelFallback: 'Reported problems',
+        descriptionKey: 'trust.nav_reports_desc', descriptionFallback: 'What members reported as not working, and whether the privacy check or the AI makes answers slow.',
+        icon: LifeBuoy, group: 'organisation',
     },
     {
         id: 'knowledge-bases', labelKey: 'admin_nav.knowledge_bases', labelFallback: 'Knowledge bases',

@@ -132,6 +132,8 @@ export interface ChatMessage {
     // finished, and the error alone (the content also carries the reply so far)
     completedToolCount?: number;
     errorDetail?: string;
+    /** The server's reference of the failure (SSE `error` correlationId), shown under the error card. */
+    errorRef?: string;
     [key: string]: unknown;
 }
 

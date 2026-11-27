@@ -50,14 +50,25 @@ log.info('[FeedbackStore] Initialized (PostgreSQL)');
 // ============ Write ============
 
 /**
+ * The id of a rating row: one per conversation, message and person (a second rating replaces the first).
+ * @param {{ conversationId?: string|null, messageId?: string|null, userId?: string|null }} p
+ */
+function feedbackRowId({ conversationId, messageId, userId }) {
+    return `${conversationId || 'none'}_${messageId || 'none'}_${userId || 'anon'}`;
+}
+
+/**
+ * `comment` and `conversationSnapshot` arrive as the values to store (routes/feedback.js seals them); a snapshot
+ * that is not text yet is stored as its JSON.
  * @param {{ conversationId?: string|null, messageId?: string|null, agentId?: string|null, agentName?: string|null, model?: string|null, modelTier?: string|null, userId?: string|null, organizationId?: string|null, rating: string, comment?: string|null, source?: string, conversationSnapshot?: unknown }} fb
  */
 async function saveFeedback({ conversationId, messageId, agentId, agentName, model, modelTier, userId, organizationId, rating, comment, source, conversationSnapshot }) {
     await initDB();
     try {
-        const id = `${conversationId || 'none'}_${messageId || 'none'}_${userId || 'anon'}`;
+        const id = feedbackRowId({ conversationId, messageId, userId });
         const now = new Date().toISOString();
-        const snapshot = conversationSnapshot ? JSON.stringify(conversationSnapshot) : null;
+        const snapshot = !conversationSnapshot ? null
+            : (typeof conversationSnapshot === 'string' ? conversationSnapshot : JSON.stringify(conversationSnapshot));
         await run(`
             INSERT INTO message_feedback (id, conversation_id, message_id, agent_id, agent_name, model, model_tier, user_id, organization_id, rating, comment, source, conversation_snapshot, created_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
@@ -162,8 +173,24 @@ async function getFeedbackSummary(filters = {}) {
     `, params);
 }
 
+/**
+ * Remove the attached conversations of ratings made before `cutoff` (core/feedback/retention.mts); the rating and its
+ * comment stay. Returns how many were removed.
+ * @param {Date} cutoff
+ */
+async function dropSnapshotsBefore(cutoff) {
+    await initDB();
+    const rows = await getAll(
+        'UPDATE message_feedback SET conversation_snapshot = NULL WHERE conversation_snapshot IS NOT NULL AND created_at < $1 RETURNING id',
+        [cutoff.toISOString()],
+    );
+    return rows.length;
+}
+
 module.exports = {
+    feedbackRowId,
     saveFeedback,
+    dropSnapshotsBefore,
     getFeedback,
     getFeedbackSummary,
     // Awaitbare init-ingang voor migrateDb (memoised — zelfde promise als de load-time init).

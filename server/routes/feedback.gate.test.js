@@ -41,6 +41,14 @@ stub('../stores/feedbackStore', {
     saveFeedback: async (row) => { saved = row; return { id: 'fb-1' }; },
     getFeedback: async () => [],
     getFeedbackSummary: async () => ({ up: 0, down: 0 }),
+    feedbackRowId: () => 'row-1',
+});
+// An organisation that encrypts nothing (core/feedback/sealedText.mts).
+stub('../core/feedback/sealedText.mts', {
+    sealText: async (text) => text || null,
+    openText: async (stored) => stored ?? null,
+    requestSealDeps: () => ({}),
+    SealUnavailableError: class SealUnavailableError extends Error {},
 });
 stub('../stores/userStore', { getUser: async () => ({ orgRole: 'org_admin' }) });
 stub('../db', { getAll: async () => [] });
