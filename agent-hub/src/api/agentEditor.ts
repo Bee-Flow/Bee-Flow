@@ -50,7 +50,7 @@ export function fetchAgentEditorBootstrap(): Promise<[Response, Response, Respon
         authFetch(`${API_BASE}/api/skills`),
         authFetch(`${API_BASE}/ai/user-settings`),
         authFetch(`${API_BASE}/agents/categories`),
-        authFetch(`${API_BASE}/auth/groups`),
+        authFetch(`${API_BASE}/api/groups/picker`),
         authFetch(`${API_BASE}/ai/config/tiers-for-user?taskType=direct_chat`),
         authFetch(`${API_BASE}/api/automation`).catch(() => ({ ok: false as const })),
     ]);

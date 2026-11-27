@@ -299,6 +299,9 @@ app.use('/api/org-memory', require('./routes/orgMemory'));
 app.use('/api/ai-participation', require('./routes/aiParticipation'));
 // The org switches for co-editing notebooks and pages, and for showing images to AI in automations.
 app.use('/api/org-collab', require('./routes/orgCollab'));
+// The groups a sharing picker offers (an agent, a meeting note, a document): a member's own groups, all of the
+// organisation for those who manage it. requireAuth on the route.
+app.use('/api/groups/picker', require('./routes/groupPicker.mts').makeGroupPickerRouter());
 app.use('/api/org-automation-image-ai', require('./routes/orgAutomationImageAi.mts').orgAutomationImageAiRouter);
 app.use('/api/org-integration-cache', require('./routes/orgIntegrationCache'));
 app.use('/api/org-azure-config', require('./routes/orgAzureConfig'));

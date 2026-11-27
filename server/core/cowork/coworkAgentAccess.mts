@@ -36,7 +36,14 @@ export async function canRunCoworkAgent(agent: AgentRow | null | undefined, user
 const MAX_COMPOSE_AGENTS = 50;
 const SYSTEM_OWNERS = ['system', 'swarm'];
 
-type ListedAgent = AgentRow & { name?: string | null; description?: string | null; config?: { description?: string | null } | null };
+type ListedAgent = AgentRow & { name?: string | null; description?: string | null; config?: unknown };
+
+/** The agent's description: its own column, else the one in its config. */
+function descriptionOf(agent: ListedAgent): string | null {
+    if (agent.description) return agent.description;
+    const fromConfig = agent.config && typeof agent.config === 'object' ? (agent.config as { description?: unknown }).description : null;
+    return typeof fromConfig === 'string' && fromConfig ? fromConfig : null;
+}
 export interface ComposeAgentDeps {
     /** The person's own agents (stores/agentStore getAgents). */
     getAgents: (userId: string) => Promise<ListedAgent[] | null | undefined>;
@@ -61,7 +68,7 @@ export async function coworkAgentsFor(userId: string, deps: ComposeAgentDeps): P
     for (const agent of byId.values()) {
         if (offered.length >= MAX_COMPOSE_AGENTS) break;
         if (!(await deps.canRun(agent, userId).catch(() => false))) continue;
-        offered.push({ id: agent.id, name: agent.name || agent.id, description: agent.description || agent.config?.description || null });
+        offered.push({ id: agent.id, name: agent.name || agent.id, description: descriptionOf(agent) });
     }
     return offered;
 }

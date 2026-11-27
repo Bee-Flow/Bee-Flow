@@ -270,7 +270,7 @@ async function storeUnansweredNotice(ctx, { project, chat, trigger, userId, stat
             id: ctx.newId(), projectId: project.id, chatId: chat.id, authorKind: 'system', authorUserId: userId, content: '',
             notice: status === 'blocked' ? 'ai_blocked' : 'ai_failed', threadId: trigger.threadId || null,
         });
-        if (!saved || saved.stale || !saved.created) return;
+        if (!saved || !('message' in saved) || !saved.created) return;
         await ctx.emit(project.id, {
             kind: 'chat.message.created', actorId: userId, targetType: 'project_chat', targetId: chat.id,
             payload: { chatId: chat.id, messageId: saved.message.id, seq: saved.message.seq, authorKind: 'system' },

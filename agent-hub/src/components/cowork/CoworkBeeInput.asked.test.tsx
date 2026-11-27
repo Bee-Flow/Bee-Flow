@@ -11,7 +11,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const SENTENCE = 'Summarise every client mail and put a task in Planner';
 
-function serve(intent: () => Response | Promise<Response>) {
+function serve(intent: () => Response) {
     return stubRecordingFetch(({ url }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path === '/api/cowork') return jsonResponse({ schedules: [], maxSchedules: 10 });
@@ -22,14 +22,18 @@ function serve(intent: () => Response | Promise<Response>) {
 
 describe('the sentence the member sent', () => {
     it('shows "You asked" and that Bee is working on it while it does', async () => {
-        let release: (r: Response) => void = () => {};
-        serve(() => new Promise<Response>((resolve) => { release = resolve; }));
+        // The answer's body arrives only when the test says so: until then Bee is busy.
+        let release: () => void = () => {};
+        const body = new ReadableStream<Uint8Array>({ start(controller) {
+            release = () => { controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: 'The AI is not available right now.' }))); controller.close(); };
+        } });
+        serve(() => new Response(body, { status: 503, headers: { 'Content-Type': 'application/json' } }));
         renderWithClient(<CoworkHome guided onOpenTask={vi.fn()} onOpenPanel={vi.fn()} />);
         const user = userEvent.setup();
         await user.type(screen.getByRole('textbox', { name: 'Ask Bee…' }), `${SENTENCE}{Enter}`);
         expect(await screen.findByTestId('cowork-you-asked')).toHaveTextContent(`You asked: ${SENTENCE}`);
         expect(screen.getByText('Bee is reading your request…')).toBeInTheDocument();
-        release(jsonResponse({ error: 'The AI is not available right now.' }, 503));
+        release();
         await waitFor(() => expect(screen.queryByText('Bee is reading your request…')).toBeNull());
     });
 
