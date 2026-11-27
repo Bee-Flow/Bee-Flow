@@ -1,4 +1,5 @@
 import { render as rtlRender, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ComponentProps } from 'react';
 
@@ -58,6 +59,12 @@ const renderSidebar = (props: Props = {}) => {
     return { ...view, rerenderWith: (next: Props) => view.rerender(<Sidebar {...baseProps(next)} />) };
 };
 
+/** Opens the Studio panel from the keyboard (a hover-then-click would open and close it again). */
+const openStudioPanel = async (user: ReturnType<typeof userEvent.setup>) => {
+    screen.getByTestId('nav-studio').focus();
+    await user.keyboard('{Enter}');
+};
+
 beforeEach(() => {
     cleanup();
     licenseMock.hasFeature = () => true;
@@ -65,34 +72,38 @@ beforeEach(() => {
 });
 
 describe('Sidebar — menus close like menus', () => {
-    it('Escape closes the profile menu', () => {
+    it('Escape closes the profile menu', async () => {
+        const user = userEvent.setup();
         renderSidebar();
-        fireEvent.click(screen.getByTestId('sidebar-profile'));
+        await user.click(screen.getByTestId('sidebar-profile'));
         expect(screen.getByTestId('profile-menu')).toBeTruthy();
-        fireEvent.keyDown(document, { key: 'Escape' });
+        await user.keyboard('{Escape}');
         expect(screen.queryByTestId('profile-menu')).toBeNull();
     });
 
-    it('collapsing and expanding the sidebar leaves no panel open', () => {
+    it('collapsing and expanding the sidebar leaves no panel open', async () => {
+        const user = userEvent.setup();
         const { rerenderWith } = renderSidebar();
-        fireEvent.click(screen.getByTestId('nav-studio'));
+        await openStudioPanel(user);
         expect(screen.getByTestId('flyout-studio')).toBeTruthy();
         rerenderWith({ isOpen: false });
         rerenderWith({ isOpen: true });
         expect(screen.queryByTestId('flyout-studio')).toBeNull();
     });
 
-    it('going to another page closes an open panel', () => {
+    it('going to another page closes an open panel', async () => {
+        const user = userEvent.setup();
         const { rerenderWith } = renderSidebar();
-        fireEvent.click(screen.getByTestId('nav-studio'));
+        await openStudioPanel(user);
         expect(screen.getByTestId('flyout-studio')).toBeTruthy();
         rerenderWith({ currentPage: 'documents' });
         expect(screen.queryByTestId('flyout-studio')).toBeNull();
     });
 
-    it('a press in the page closes a panel opened from the keyboard', () => {
+    it('a press in the page closes a panel opened from the keyboard', async () => {
+        const user = userEvent.setup();
         renderSidebar();
-        fireEvent.click(screen.getByTestId('nav-studio'));
+        await openStudioPanel(user);
         const panel = screen.getByTestId('flyout-studio');
         fireEvent.pointerDown(within(panel).getAllByRole('button')[0]);
         expect(screen.getByTestId('flyout-studio')).toBeTruthy();
@@ -133,12 +144,13 @@ describe('Sidebar — the bell on every rail', () => {
 });
 
 describe('Sidebar — Meetings is a row of its own', () => {
-    it('sits under Documents and opens /app/meetings', () => {
+    it('sits under Documents and opens /app/meetings', async () => {
+        const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
         const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
         expect(rows.indexOf('nav-meetings')).toBe(rows.indexOf('nav-documents') + 1);
-        fireEvent.click(screen.getByTestId('nav-meetings'));
+        await user.click(screen.getByTestId('nav-meetings'));
         expect(onNavigate).toHaveBeenCalledWith('meetings');
     });
 
@@ -154,9 +166,10 @@ describe('Sidebar — Meetings is a row of its own', () => {
         expect(screen.queryByTestId('nav-meetings')).toBeNull();
     });
 
-    it('the Studio panel no longer lists Meetings or Documents', () => {
+    it('the Studio panel no longer lists Meetings or Documents', async () => {
+        const user = userEvent.setup();
         renderSidebar();
-        fireEvent.click(screen.getByTestId('nav-studio'));
+        await openStudioPanel(user);
         expect(screen.queryByTestId('nav-studio-meetingNotes')).toBeNull();
         expect(screen.queryByTestId('nav-studio-documents')).toBeNull();
     });
@@ -188,14 +201,15 @@ describe('Sidebar — one chat list, with a filter for the agent on screen', () 
         expect(screen.queryByTestId('chats-filter')).toBeNull();
     });
 
-    it('narrows to the agent on screen with the chip, and back', () => {
+    it('narrows to the agent on screen with the chip, and back', async () => {
+        const user = userEvent.setup();
         renderSidebar({ allAgentConversations: convs, agents, selectedAgent: { id: 'ag1' } });
         const lists = screen.getByTestId('sidebar-lists');
-        fireEvent.click(screen.getByTestId('chats-filter-agent'));
+        await user.click(screen.getByTestId('chats-filter-agent'));
         expect(within(lists).getByText('Contract review')).toBeTruthy();
         expect(within(lists).queryByText('Lunch plan')).toBeNull();
         expect(within(lists).queryByText('Tax question')).toBeNull();
-        fireEvent.click(screen.getByTestId('chats-filter-all'));
+        await user.click(screen.getByTestId('chats-filter-all'));
         expect(within(lists).getByText('Tax question')).toBeTruthy();
     });
 

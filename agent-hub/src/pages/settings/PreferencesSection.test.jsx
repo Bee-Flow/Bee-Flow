@@ -479,3 +479,15 @@ describe('PreferencesSection — AI in team chats', () => {
         expect(screen.getByTestId('ai-participation')).toHaveAttribute('data-enabled', 'false');
     });
 });
+
+describe('PreferencesSection — builder-only options', () => {
+    it('shows the automation editor options to someone who builds automations', () => {
+        mount({ user: { ...USER, permissions: ['use_automations'] } });
+        expect(screen.getByTestId('editor-preferences')).toBeInTheDocument();
+    });
+
+    it('keeps them out of a member\'s Preferences', () => {
+        mount({ user: { ...USER, orgRole: 'member', permissions: ['use_notebooks'] } });
+        expect(screen.queryByTestId('editor-preferences')).toBeNull();
+    });
+});

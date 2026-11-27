@@ -308,6 +308,8 @@ async function ingestLocalRecording(opts) {
             userId,
             orgId,
         });
+        // The owner's bell: "Meeting note ready" (switchable in Settings → Notifications).
+        require('./meetingReadyNotify.mts').notifyMeetingReady({ userId, transcriptionId: saved.id, title });
 
         // Diagnostic trail for the voice matches. A follow-up UPDATE rather
         // than another createTranscription parameter: it only applies to one

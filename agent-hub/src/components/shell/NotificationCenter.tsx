@@ -7,6 +7,7 @@ import { isResult } from './notifications/NotificationRow';
 import type { NotificationRowActions } from './notifications/NotificationRow';
 import { resolveChatTarget, startReconnect, useNotifications } from './notifications/useNotifications';
 import type { AppNotification } from './notifications/useNotifications';
+import { useOptionalNavigation } from '../../authedApp/NavigationContext';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import { useViewport } from '../../hooks/useViewport';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
@@ -55,6 +56,9 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
         await continueInChat(n, title, content);
     }, [notifications]);
 
+    const navigation = useOptionalNavigation();
+    const openSettings = navigation ? () => { setOpen(false); navigation.navigateToPage('settings/notifications'); } : null;
+
     const actions = rowActions({ markRead, setOpen, expandedId, setExpandedId, deleteNotification: inbox.deleteNotification, openInDirectChat });
     const isIcon = variant === 'icon';
     const Trigger = isIcon ? IconTrigger : RowTrigger;
@@ -76,6 +80,7 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
                     onMarkAllRead={inbox.markAllRead}
                     expandedId={expandedId}
                     actions={actions}
+                    onOpenSettings={openSettings}
                 />
             )}
 

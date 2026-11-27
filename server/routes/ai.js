@@ -22,6 +22,7 @@ const voiceRoutes = require('./ai/voice');
 const swarmsRoutes = require('./ai/swarms');
 const learningRoutes = require('./ai/learning');
 const learningAdminRoutes = require('./ai/learningAdmin');
+const helpContactRoutes = require('./ai/helpContact');
 const { requireCapability } = require('../core/entitlements/entitlements');
 const { requireModule } = require('../modules');
 const { bestEffort } = require('../utils/bestEffort');
@@ -116,5 +117,10 @@ router.use('/learning/admin', requireModule('learning'), requireCapability('lear
 // is not on the instance has to 404 like the other nine — same contract as
 // /verify below, which is the same module's public half.
 router.use('/learning', requireModule('learning'), requireCapability('learning_center'), learningRoutes);
+
+// The organisation's own help contact on the Help page (every member reads
+// their organisation's; its admins set it). No capability gate: it is how a
+// member of any plan learns who to ask.
+router.use('/help-contact', helpContactRoutes);
 
 module.exports = router;

@@ -81,3 +81,18 @@ test('markAllRead and deleteUserNotifications stay with their user', async () =>
     assert.strictEqual(await rowOf(victim), undefined);
     assert.ok(await rowOf(mine));
 });
+
+test('a notification for an event the person switched off in the bell is not created', async () => {
+    const asked = [];
+    const gated = createNotificationStore(/** @type {any} */ ({ query }), {
+        wantsBell: async (userId, event) => { asked.push([userId, event]); return userId !== 'quiet'; },
+    });
+    assert.strictEqual(await gated.createNotification({ userId: 'quiet', title: 'Cowork done', category: 'cowork', event: 'cowork_done' }), null);
+    const kept = await gated.createNotification({ userId: 'loud', title: 'Cowork done', category: 'cowork', event: 'cowork_done' });
+    assert.ok(kept?.id);
+    // Without an event nothing is asked: every other notification is unchanged.
+    assert.ok((await gated.createNotification({ userId: 'quiet', title: 'Automation failed' }))?.id);
+    assert.deepStrictEqual(asked, [['quiet', 'cowork_done'], ['loud', 'cowork_done']]);
+    const quiet = await pg.query("SELECT title FROM notifications WHERE user_id = 'quiet'");
+    assert.deepStrictEqual(quiet.rows.map((r) => r.title), ['Automation failed']);
+});

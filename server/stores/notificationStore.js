@@ -45,10 +45,19 @@ CREATE INDEX IF NOT EXISTS idx_notifications_task ON notifications(task_id);
 `;
 
 /**
- * @param {DbQueryable} pool - the shared pg Pool, or any double of it.
- * @param {{tag?: string}} [opts] - tag only changes the init error log prefix.
+ * The person's bell preference for an event (stores/notificationPrefsStore),
+ * read lazily: the preferences store is only loaded when an event is named.
+ * @param {string} userId @param {string} event
+ * @returns {Promise<boolean>}
  */
-function createNotificationStore(pool, { tag = 'NotificationStore' } = {}) {
+const defaultWantsBell = (userId, event) => require('./notificationPrefsStore').wantsBell(userId, event);
+
+/**
+ * @param {DbQueryable} pool - the shared pg Pool, or any double of it.
+ * @param {{tag?: string, wantsBell?: (userId: string, event: string) => Promise<boolean>}} [opts] - tag only changes the
+ *   init error log prefix; wantsBell answers whether a person wants the bell for a named event.
+ */
+function createNotificationStore(pool, { tag = 'NotificationStore', wantsBell = defaultWantsBell } = {}) {
 
     const initDB = makeStoreInit(tag, _initDB);
 
@@ -67,11 +76,16 @@ function createNotificationStore(pool, { tag = 'NotificationStore' } = {}) {
 
     /**
      * Create a notification.
-     * @param {{ userId: string, taskId?: string, category?: string, title: string, message?: string, link?: string | null }} data
+     * @param {{ userId: string, taskId?: string, category?: string, title: string, message?: string, link?: string | null, event?: string }} data
      *   link — optional in-app path the client navigates to when the notification is
      *          opened (e.g. `/app/settings/help_support?thread=<id>`).
+     *   event — optional: what happened, as Settings → Notifications names it
+     *          (`cowork_done`, `approval_requested`, …). When the person switched
+     *          that event off in the bell, nothing is created and null comes back.
+     * @returns {Promise<{ id: string, userId: string, taskId?: string, category: string, title: string, message: string, link: string | null, read: boolean, created_at: string } | null>}
      */
-    async function createNotification({ userId, taskId, category = 'info', title, message = '', link = null }) {
+    async function createNotification({ userId, taskId, category = 'info', title, message = '', link = null, event = undefined }) {
+        if (event && !(await wantsBell(userId, event))) return null;
         await initDB();
         const id = crypto.randomUUID();
         // 'cowork' is its own category rather than reusing 'ai_task': the client

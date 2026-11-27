@@ -1,7 +1,7 @@
 // The notification inbox popover: header, All/Unread filter and the list,
 // grouped by age. Split out of NotificationCenter.jsx without a change in
 // behaviour.
-import { Bell, Check, CheckCheck, BellOff } from 'lucide-react';
+import { Bell, Check, CheckCheck, BellOff, Settings } from 'lucide-react';
 import { useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import useTranslation from '@/hooks/useTranslation';
@@ -89,6 +89,8 @@ export interface NotificationPanelProps {
     onMarkAllRead: () => void;
     expandedId: string | null;
     actions: NotificationRowActions;
+    /** Opens Settings → Notifications (what rings this bell); absent outside the app shell. */
+    onOpenSettings?: (() => void) | null;
 }
 
 export default function NotificationPanel(p: NotificationPanelProps) {
@@ -107,7 +109,7 @@ export default function NotificationPanel(p: NotificationPanelProps) {
     }
     return (
         <div data-surface="opaque" style={panelStyle(p.isMobile, p.isIcon)}>
-            <PanelHeader unreadCount={p.unreadCount} filter={p.filter} setFilter={p.setFilter} onMarkAllRead={p.onMarkAllRead} />
+            <PanelHeader unreadCount={p.unreadCount} filter={p.filter} setFilter={p.setFilter} onMarkAllRead={p.onMarkAllRead} onOpenSettings={p.onOpenSettings} />
             {/* Notification list */}
             <div className="[flex:1] [overflow-y:auto] [padding:2px_0]">
                 {body}
@@ -116,8 +118,9 @@ export default function NotificationPanel(p: NotificationPanelProps) {
     );
 }
 
-function PanelHeader({ unreadCount, filter, setFilter, onMarkAllRead }: {
+function PanelHeader({ unreadCount, filter, setFilter, onMarkAllRead, onOpenSettings }: {
     unreadCount: number; filter: NotifFilter; setFilter: (f: NotifFilter) => void; onMarkAllRead: () => void;
+    onOpenSettings?: (() => void) | null;
 }) {
     const { t } = useTranslation();
     const filters: Array<{ id: NotifFilter; label: string }> = [{ id: 'all', label: 'All' }, { id: 'unread', label: 'Unread' }];
@@ -158,6 +161,19 @@ function PanelHeader({ unreadCount, filter, setFilter, onMarkAllRead }: {
                     aria-label={t('notifications.mark_all_read_title', 'Mark all as read')}
                 >
                     <CheckCheck className="w-[13px] h-[13px]" />
+                </button>
+            )}
+            {/* What rings this bell is chosen in Settings → Notifications. */}
+            {onOpenSettings && (
+                <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
+                    title={t('shell_nav.notif_settings', 'Notification settings')}
+                    aria-label={t('shell_nav.notif_settings', 'Notification settings')}
+                    data-testid="notification-settings"
+                >
+                    <Settings className="w-[14px] h-[14px]" />
                 </button>
             )}
         </div>

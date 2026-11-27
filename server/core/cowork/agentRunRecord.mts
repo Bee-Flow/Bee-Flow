@@ -92,7 +92,8 @@ export function runNotification(
 ) {
     const agentName = agent.name || 'Agent';
     const { coworkTaskPath } = nodeRequire('../../utils/appPaths.js') as { coworkTaskPath: (id: string) => string };
-    const base = { userId: task.userId, taskId: task.id, category: shape.category, link: coworkTaskPath(task.id) };
+    // `event`: what Settings → Notifications calls it, so a person who switched it off gets no bell.
+    const base = { userId: task.userId, taskId: task.id, category: shape.category, link: coworkTaskPath(task.id), event: review ? 'cowork_needs_input' : 'cowork_done' };
     if (review) {
         const about = trigger?.mailSubject ? `"${trigger.mailSubject}"` : task.title;
         return { ...base, title: `${agentName} needs your review: ${about}`, message: 'The agent asked you to decide before it goes on. Open it in Cowork to answer or close it.' };

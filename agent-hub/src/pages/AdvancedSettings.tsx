@@ -131,7 +131,7 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
 
     const isSimpleMode = !!user?.simpleMode;
     useSettingsBounces({
-        isSimpleMode, activeTab, setActiveTab, isSelfHosted, entitlementsLoading, canUseLearning, entitlementsUnknown, projectsOn, isMobile, phoneExemptTab,
+        isSimpleMode, activeTab, setActiveTab, entitlementsLoading, canUseLearning, isMobile, phoneExemptTab,
     });
 
     // A desktop opens the organisation's pages in the admin dashboard: an old
@@ -217,7 +217,7 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
     // resources below a thin rule (SETTINGS_RESOURCE_TABS). Simple Mode keeps
     // only the first row.
     const { settingsNavRows, resourceNavRows } = splitNavRows(getVisibleNavItems({
-        isSimpleMode, canUseLearning, projectsOn, entitlementsUnknown, isSelfHosted, isMobile,
+        isSimpleMode, canUseLearning, isMobile,
     }));
 
     return (

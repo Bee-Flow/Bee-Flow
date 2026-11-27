@@ -266,6 +266,7 @@ async function announce(task: PlanTask, text: string, deps: PlanRunDeps, createN
         await createNotification({
             userId: task.userId, taskId: task.id, category: deps.NOTIFICATION.category,
             title: `${deps.NOTIFICATION.prefix}${task.title ?? ''}`, message: text, link: deps.NOTIFICATION.link,
+            event: 'cowork_done',
         });
     } catch (e) {
         log.error(`[AITaskRunner] could not notify about plan run of ${task.id}: ${(e as Error).message}`);

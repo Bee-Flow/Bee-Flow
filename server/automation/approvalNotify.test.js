@@ -168,3 +168,10 @@ test('the sweep paths can recover the automation from the approval row', async (
     assert.equal(await automationForApproval({ id: 'apr_3' }), null);
     assert.equal(await automationForApproval(null), null);
 });
+
+test('a request for a decision is the "approval waits for you" bell; an outcome notice is not', async () => {
+    reset();
+    await notifyApproval({ approval: APPROVAL, recipientIds: ['lead'], title: 'Decide' });
+    await notifyApproval({ approval: APPROVAL, recipientIds: ['lead'], title: 'Approved', card: false });
+    assert.deepEqual(rec.bells.map(b => b.event), ['approval_requested', undefined]);
+});

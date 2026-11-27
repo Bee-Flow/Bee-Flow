@@ -1,4 +1,5 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { withQueryClient } from '@/test/queryWrapper';
@@ -22,7 +23,8 @@ const renderStore = (props: Partial<Props> = {}) => render(withQueryClient(
 ));
 
 describe('AgentMarketplace', () => {
-    it('shows the heart on every card, labelled, and toggles it', () => {
+    it('shows the heart on every card, labelled, and toggles it', async () => {
+        const user = userEvent.setup();
         const onToggleFavorite = vi.fn();
         renderStore({ onToggleFavorite });
         const remove = screen.getByRole('button', { name: 'Remove from favourite agents' });
@@ -30,7 +32,7 @@ describe('AgentMarketplace', () => {
         expect(remove.className).not.toMatch(/opacity-0/);
         expect(add.className).not.toMatch(/opacity-0/);
         expect(add).toHaveAttribute('aria-pressed', 'false');
-        fireEvent.click(add);
+        await user.click(add);
         expect(onToggleFavorite).toHaveBeenCalledWith('ag2');
     });
 
@@ -44,9 +46,10 @@ describe('AgentMarketplace', () => {
         expect(screen.queryByTestId('marketplace-agent-editor')).toBeNull();
     });
 
-    it('has no developer keyword chips, and translated sort labels', () => {
+    it('has no developer keyword chips, and translated sort labels', async () => {
+        const user = userEvent.setup();
         renderStore();
-        fireEvent.click(screen.getByText('store.advanced'));
+        await user.click(screen.getByText('store.advanced'));
         expect(screen.queryByText('Coding')).toBeNull();
         expect(screen.queryByText('Data & APIs')).toBeNull();
         expect(screen.getByRole('option', { name: 'Recommended' })).toBeTruthy();
