@@ -129,7 +129,7 @@ export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
             <button
                 type="button"
                 onClick={onNewChat || undefined}
-                className="flex items-center gap-2.5 h-9 px-3 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
+                className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
                 data-testid="sidebar-new-chat"
                 data-tour="nav-new-chat"
             >
@@ -143,7 +143,7 @@ export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
                 onClick={onOpenSearch || undefined}
                 aria-haspopup="dialog"
                 aria-keyshortcuts="Control+K Meta+K"
-                className="flex items-center gap-2.5 h-9 px-3 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[length:var(--ui-text-md)] text-[var(--ui-text-subtle)] hover:border-[var(--ui-border-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
+                className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)] hover:border-[var(--ui-border-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
                 data-testid="sidebar-search"
                 data-tour="nav-search"
             >

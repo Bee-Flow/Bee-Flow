@@ -156,7 +156,7 @@ const ConvRow = ({
                     )}
                 </div>
             )}
-            <span className={`text-[14px] truncate flex-1 leading-snug min-w-0 ${active ? TEXT_ACTIVE : TEXT_IDLE}`}>
+            <span className={`text-[13px] truncate flex-1 leading-snug min-w-0 ${active ? TEXT_ACTIVE : TEXT_IDLE}`}>
                 {displayChatTitle(conv.title, t)}
             </span>
             {/* Which project this chat is filed under. Project chats are no

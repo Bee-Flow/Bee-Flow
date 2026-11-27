@@ -100,8 +100,8 @@ const NavRow = ({
                     ? <><Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2 : 1.75} /><span className="whitespace-nowrap">{label}</span></>
                     : (
                         <>
-                            <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={active ? 2 : 1.75} />
-                            <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] ${active ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] group-hover:text-[var(--ui-text)]'}`}>{label}</span>
+                            <Icon className={`size-[18px] shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={active ? 2 : 1.75} />
+                            <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-sm)] ${active ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] group-hover:text-[var(--ui-text)]'}`}>{label}</span>
                         </>
                     )}
                 {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]">{kbd}</kbd>}

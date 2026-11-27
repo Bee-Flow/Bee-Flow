@@ -3,7 +3,7 @@ import scopedStorage from '@/utils/scopedStorage';
 /* ─── Design tokens ─── */
 // The sidebar draws on the redesign tokens (src/ui/tokens.css): 36 px rows,
 // the selected place on bg-selected with the honey bar, 14 px text.
-export const ROW = 'w-full flex items-center gap-2.5 px-3 h-[var(--ui-height-nav)] rounded-[var(--ui-radius-md)] transition-colors duration-150 text-left relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+export const ROW = 'w-full flex items-center gap-2 px-2.5 h-[var(--ui-height-nav)] pointer-coarse:h-10 rounded-[var(--ui-radius-md)] transition-colors duration-150 text-left relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
 export const ROW_ACTIVE = 'bg-[var(--ui-bg-selected)]';
 export const ROW_IDLE = 'hover:bg-[var(--ui-bg-subtle)]';
 export const ACCENT_BAR = 'absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--ui-accent)]';
