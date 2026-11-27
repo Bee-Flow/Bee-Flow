@@ -132,14 +132,14 @@ describe('Studio flyout — recently edited panel', () => {
     });
 
     it('falls back to a relative time for a section with no descriptions', async () => {
-        fetchMock.impl = async (url) => (String(url).includes('/api/transcriptions')
-            ? { ok: true, json: async () => ({ transcriptions: [{ id: 'm1', title: 'Standup', updatedAt: new Date().toISOString() }] }) }
+        fetchMock.impl = async (url) => (String(url).includes('/api/datatables')
+            ? { ok: true, json: async () => ({ datatables: [{ id: 'm1', name: 'Leads', updatedAt: new Date().toISOString() }] }) }
             : { ok: false });
         renderSidebar();
         openStudioFlyout();
-        await hoverSection('meetingNotes');
-        await screen.findByTestId('subflyout-meetingNotes');
-        expect(screen.getByTestId('nav-recent-meetingNotes-m1').textContent).toMatch(/just now/);
+        await hoverSection('datatables');
+        await screen.findByTestId('subflyout-datatables');
+        expect(screen.getByTestId('nav-recent-datatables-m1').textContent).toMatch(/just now/);
     });
 
     it('deep-links to the item, not merely to the section', async () => {

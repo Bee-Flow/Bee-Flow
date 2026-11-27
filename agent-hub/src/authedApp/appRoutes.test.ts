@@ -65,6 +65,7 @@ describe('PAGE_ROUTES is frozen', () => {
             forms: '/app/forms',
             documents: '/app/documents',
             reports: '/app/reports',
+            meetings: '/app/meetings',
             meetingNotes: '/app/meeting-notes',
             templates: '/app/templates',
             notebooks: '/app/notebooks',
@@ -229,7 +230,8 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/work/w1', 'cowork'],
             ['/app/studio/cowork', 'cowork'], // Cowork's previous life as a Studio tab
             ['/app/studio/cowork/c1', 'cowork'],
-            ['/app/meeting-notes/m1', 'studio'], // renders inside Studio now
+            ['/app/meeting-notes/m1', 'meetings'], // forwards to Meetings (/app/meetings/m1)
+            ['/app/studio/meeting-notes/m1', 'meetings'], // Meetings' life as a Studio section
             ['/app/webpages/w1', 'studio'],
             ['/admin', 'admin'], // bare pre-/app forms
             ['/admin/users', 'admin'],
@@ -400,7 +402,8 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/webpages').redirect).toBe('/app/studio/webpages');
         expect(matchAppRoute('/app/webpages/w1').redirect).toBeNull();
         expect(matchAppRoute('/app/notebooks').redirect).toBe('/app/studio/documents');
-        expect(matchAppRoute('/app/meeting-notes').redirect).toBe('/app/studio/meeting-notes');
+        expect(matchAppRoute('/app/meeting-notes').redirect).toBe('/app/meetings');
+        expect(matchAppRoute('/app/studio/meeting-notes/m1').redirect).toBe('/app/meetings/m1');
         expect(matchAppRoute('/app/knowledge/kb1')).toMatchObject({ page: 'studio', redirect: '/app/studio/knowledge/kb1' });
         expect(matchAppRoute('/app/chat/c1')).toMatchObject({ page: 'agents', redirect: '/app/d/c1' });
         expect(matchAppRoute('/app/chat')).toMatchObject({ page: 'agents', redirect: '/app' });

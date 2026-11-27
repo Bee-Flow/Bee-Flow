@@ -3,7 +3,7 @@
  * that scrolls away, each row a descriptor NavRow / FlyoutRow render. Split
  * out of Sidebar.jsx without a change in behaviour.
  */
-import { AppWindow, ClipboardList, FileText, Handshake, LayoutGrid, PenLine, Search, ShieldCheck, Store } from 'lucide-react';
+import { AppWindow, ClipboardList, FileText, Handshake, LayoutGrid, Mic, PenLine, Search, ShieldCheck, Store } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { appAccent } from './sidebarTokens';
 import { countFor } from '@/hooks/useStudioCounts';
@@ -65,6 +65,7 @@ interface StudioSection {
     descKey?: string;
     descFallback?: string;
     category?: string;
+    topLevelEntrance?: boolean;
 }
 
 const go = (onNavigate: Navigate, path: string) => () => onNavigate && onNavigate(path);
@@ -82,9 +83,11 @@ export interface CoreNavOptions {
     pendingApprovalCount?: number;
     onOpenSearch?: (() => void) | null;
     isMobile: boolean;
+    /** Meetings' gate (licence × programme × use_meeting_notes). */
+    showMeetings?: boolean;
 }
 
-/** The pinned rows at the top: New Chat, Cowork, Approvals, Search, Documents. */
+/** The pinned rows at the top: New Chat, Cowork, Approvals, Search, Documents, Meetings. */
 export function buildCoreNav(o: CoreNavOptions): NavRowItem[] {
     const { t, onNavigate, currentPage } = o;
     return [
@@ -107,6 +110,10 @@ export function buildCoreNav(o: CoreNavOptions): NavRowItem[] {
         // Personal and shared documents need no Studio builder permissions.
         // The desktop editors keep the existing restriction on phone access.
         ...(!o.isMobile ? [{ key: 'documents', label: t('documents.title', 'Documents'), icon: FileText, onClick: go(onNavigate, 'documents'), active: currentPage === 'documents' }] : []),
+        // Meetings: something a member USES every week, so a row of its own
+        // under Documents rather than a section behind Studio. Desktop only,
+        // like the Studio page it came from.
+        ...(o.showMeetings && !o.isMobile ? [{ key: 'meetings', label: t('sidebar.meetings', 'Meetings'), icon: Mic, onClick: go(onNavigate, 'meetings'), active: currentPage === 'meetings' }] : []),
     ];
 }
 
@@ -170,7 +177,9 @@ function studioNavItem(sections: StudioSection[], user: StudioNavUser | null | u
         },
         active: c.currentPage === 'studio',
         flyout: {
-            groups: groupStudioApps(sections).map(({ category, apps }) => ({
+            // A section with its own sidebar row (Documents) is not listed
+            // again one hover away.
+            groups: groupStudioApps(sections.filter(app => !app.topLevelEntrance)).map(({ category, apps }) => ({
                 key: category.id,
                 label: c.t(category.labelKey, category.labelFallback),
                 children: apps.map(app => studioFlyoutRow(app, c)),
@@ -281,9 +290,9 @@ export interface SecondaryNavOptions extends StudioRowContext {
 }
 
 /**
- * The rows that scroll away: Agents, Studio, Apps, Forms. A null list means
- * the row is not shown. Meeting Notes lives inside Studio; notebooks are a
- * document type in Studio → Documents — neither has a row of its own.
+ * The rows under the core nav: Agents, Studio, Apps, Forms. A null list means
+ * the row is not shown. Meetings has its own core row; notebooks are a
+ * document type in Documents.
  */
 export function buildSecondaryNav(o: SecondaryNavOptions): NavRowItem[] {
     const { t, onNavigate, currentPage } = o;

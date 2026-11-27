@@ -19,6 +19,9 @@ export const CoworkPage = lazy(() => import('../components/cowork/CoworkPage'));
 export const AppsHomePage = lazy(() => import('../pages/apps/AppsHomePage'));
 export const FormsHomePage = lazy(() => import('../pages/forms/FormsHomePage'));
 export const DocumentsPage = lazy(() => import('../pages/documents/DocumentsPage'));
+// Meetings: the meeting library and one meeting, in this inline slot so the
+// sidebar stays (it used to swap the whole sidebar for the Studio rail).
+export const MeetingsPage = lazy(() => import('../pages/meeting-notes/MeetingNotesPage'));
 // One published form, shown inside the workspace at /app/forms/:token. The very
 // same component serves it anonymously at /f/:token — being signed in does not
 // change what the form is, only that the sidebar is still there around it.

@@ -70,6 +70,19 @@ type Resolver = (page: string, replace: boolean, ctx: NavigationContextInfo) => 
 const idOf = (page: string, head: string) => (page.startsWith(`${head}/`) ? page.slice(head.length + 1) : null);
 const isPage = (page: string, head: string) => page === head || page.startsWith(`${head}/`);
 
+/**
+ * Meetings, under every name the app has used for it: 'meetings[/<id>]', the
+ * old page keys, and the Studio form ('studio/meeting-notes/<id>',
+ * 'studio:meetingNotes:<id>') that older callers and the meeting page write.
+ */
+function meetingsTarget(page: string, replace: boolean): NavigationTarget | null {
+    const studioForm = /^studio[/:](meeting-notes|meetingNotes)(?=$|[/:])/.exec(page);
+    const head = studioForm ? studioForm[0] : ['meetings', 'meetingNotes', 'meeting-notes'].find((h) => isPage(page, h) || page.startsWith(`${h}:`));
+    if (!head) return null;
+    const id = page.slice(head.length).split(/[/:?]/).filter(Boolean)[0] || null;
+    return target(id ? `/app/meetings/${id}` : '/app/meetings', { page: 'meetings' }, replace);
+}
+
 /** The page names, in the order the old navigateToPage tried them, so every alias keeps landing where it did. */
 const RESOLVERS: readonly Resolver[] = [
     // An address rather than a page name: go there as is.
@@ -80,6 +93,7 @@ const RESOLVERS: readonly Resolver[] = [
         return target(projectRoutePath(route.projectId, route.tab, route.sub), { page: 'projects', projectId: route.projectId }, replace);
     },
     (page) => (page === '/' || page === 'home' ? target('/app', {}) : null),
+    meetingsTarget,
     (page, replace) => {
         if (page !== 'agentDesignerAdvanced' && !page.startsWith('agentDesignerAdvanced:')) return null;
         const agentId = withId(page, 'agentDesignerAdvanced');

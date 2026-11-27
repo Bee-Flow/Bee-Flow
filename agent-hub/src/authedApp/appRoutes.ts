@@ -38,8 +38,11 @@ export const PAGE_ROUTES: Record<string, string> = {
     // The member library keeps the normal sidebar and omits Studio management.
     documents: '/app/documents',
     reports: '/app/reports',
-    // Kept for /app/meeting-notes backward-compat — the page now renders
-    // inside Studio so /app/meeting-notes redirects to /app/studio/meeting-notes.
+    // Meetings: a place of its own in the hub shell (the sidebar stays), not
+    // a Studio section. /app/meeting-notes and /app/studio/meeting-notes*
+    // forward here (APP_ROUTES below).
+    meetings: '/app/meetings',
+    // The old page key, kept so an older call site still lands: it forwards.
     meetingNotes: '/app/meeting-notes',
     templates: '/app/templates',
     // A notebook is a document type now: the library and every notebook live
@@ -150,7 +153,8 @@ export function mobilePageKey(page: string | null | undefined): string {
     // admit it without opening the rest of Studio.
     if (isApprovalsPageArg(page)) return 'approvals';
     const head = String(page).split(/[/:]/)[0];
-    if (head === 'webpages' || head === 'meetingNotes' || head === 'meeting-notes') return 'studio';
+    if (head === 'webpages') return 'studio';
+    if (head === 'meetingNotes' || head === 'meeting-notes') return 'meetings';
     return head;
 }
 
@@ -197,6 +201,10 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/agent-wizard/*', page: 'agentWizard', access: 'manageAgents' },
     // Cowork's previous life as a Studio tab, matched before the Studio rule.
     { pattern: '/app/studio/cowork/:coworkId?', page: 'cowork' },
+    // Meetings' previous life as a Studio section (server mails and bell
+    // notifications still carry these addresses): forwarded to Meetings.
+    { pattern: '/app/studio/meeting-notes', page: 'meetings', redirect: '/app/meetings' },
+    { pattern: '/app/studio/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
     // Studio's sections are not routes: /app/studio/<segment> is read by
     // components/admin/Studio/studioRoutes.ts from the Studio app registry.
     { pattern: '/app/studio/*', page: 'studio' },
@@ -223,8 +231,11 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // same page answers anonymously at /f/:token).
     { pattern: '/app/forms', page: 'forms' },
     { pattern: '/app/forms/:token/*', page: 'formView' },
-    { pattern: '/app/meeting-notes', page: 'meetingNotes', redirect: '/app/studio/meeting-notes' },
-    { pattern: '/app/meeting-notes/*', page: 'studio' },
+    // The meeting library and one meeting (or `new`, the cue to record or
+    // upload one), in the hub shell.
+    { pattern: '/app/meetings/:meetingId?', page: 'meetings' },
+    { pattern: '/app/meeting-notes', page: 'meetingNotes', redirect: '/app/meetings' },
+    { pattern: '/app/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
     { pattern: '/app/reports', page: 'reports' },
     { pattern: '/app/templates', page: 'templates' },
     // The desktop client's hand-over addresses.

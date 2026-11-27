@@ -7,7 +7,7 @@ import type { ComponentProps } from 'react';
 // polls are stubbed the way Sidebar.studioNav.test.jsx stubs them.
 
 const { licenseMock, storeMock } = vi.hoisted(() => ({
-    licenseMock: { hasFeature: (_f: string) => true },
+    licenseMock: { hasFeature: (_f: string): boolean => true },
     storeMock: { data: {} as Record<string, string> },
 }));
 
@@ -129,5 +129,45 @@ describe('Sidebar — the bell on every rail', () => {
         renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents' } });
         const rail = screen.getByTestId('studio-rail');
         expect(within(rail).getByTestId('bell')).toBeTruthy();
+    });
+});
+
+describe('Sidebar — Meetings is a row of its own', () => {
+    it('sits under Documents and opens /app/meetings', () => {
+        const onNavigate = vi.fn();
+        renderSidebar({ onNavigate });
+        const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
+        expect(rows.indexOf('nav-meetings')).toBe(rows.indexOf('nav-documents') + 1);
+        fireEvent.click(screen.getByTestId('nav-meetings'));
+        expect(onNavigate).toHaveBeenCalledWith('meetings');
+    });
+
+    it('is lit on the Meetings page', () => {
+        renderSidebar({ currentPage: 'meetings' });
+        expect(screen.getByTestId('nav-meetings').getAttribute('aria-current')).toBe('page');
+        expect(screen.getByTestId('nav-new-chat').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('is not offered without the meeting notes licence', () => {
+        licenseMock.hasFeature = (f) => f !== 'meeting_notes';
+        renderSidebar();
+        expect(screen.queryByTestId('nav-meetings')).toBeNull();
+    });
+
+    it('the Studio panel no longer lists Meetings or Documents', () => {
+        renderSidebar();
+        fireEvent.click(screen.getByTestId('nav-studio'));
+        expect(screen.queryByTestId('nav-studio-meetingNotes')).toBeNull();
+        expect(screen.queryByTestId('nav-studio-documents')).toBeNull();
+    });
+
+    it('a member who only takes meeting notes gets Meetings and no Studio', () => {
+        const perms = ['use_meeting_notes', 'use_datatables'];
+        renderSidebar({
+            user: { id: 'm1', orgRole: 'member', permissions: perms, canUseFeature: { meeting_notes: true, automations: true } },
+            hasPermission: (p: string) => perms.includes(p),
+        });
+        expect(screen.getByTestId('nav-meetings')).toBeTruthy();
+        expect(screen.queryByTestId('nav-studio')).toBeNull();
     });
 });

@@ -183,9 +183,12 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         renderSidebar();
         expect(screen.queryByTestId('flyout-studio')).toBeNull();
         openStudioFlyout();
-        for (const id of ['agents', 'skills', 'knowledge', 'aiTasks', 'datatables', 'webpages', 'apps', 'playbooks', 'solutions', 'meetingNotes']) {
+        for (const id of ['agents', 'skills', 'knowledge', 'aiTasks', 'datatables', 'webpages', 'apps', 'playbooks', 'solutions']) {
             expect(screen.getByTestId(`nav-studio-${id}`)).toBeTruthy();
         }
+        // Meetings and Documents have rows of their own: not listed again here.
+        expect(screen.queryByTestId('nav-studio-meetingNotes')).toBeNull();
+        expect(screen.queryByTestId('nav-studio-documents')).toBeNull();
         // Descriptions come from the registry's descKey/descFallback.
         expect(screen.getByText('Create and manage your agents')).toBeTruthy();
         expect(screen.getByText('Reusable abilities for your agents')).toBeTruthy();
@@ -205,7 +208,7 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         for (const id of ['aiTasks', 'datatables', 'webpages', 'apps']) {
             expect(build.querySelector(`[data-testid="nav-studio-${id}"]`)).toBeTruthy();
         }
-        for (const id of ['agents', 'skills', 'knowledge', 'meetingNotes']) {
+        for (const id of ['agents', 'skills', 'knowledge']) {
             expect(ai.querySelector(`[data-testid="nav-studio-${id}"]`)).toBeTruthy();
         }
         expect(bundle.querySelector('[data-testid="nav-studio-playbooks"]')).toBeTruthy();
@@ -256,7 +259,7 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         // `disabled` attribute (Firefox shows no title on one, and the
         // keyboard cannot reach it): aria-disabled, and the hint as a
         // visible line under the label as well as the tooltip.
-        for (const id of ['webpages', 'apps', 'meetingNotes', 'solutions', 'aiTasks', 'datatables']) {
+        for (const id of ['webpages', 'apps', 'solutions', 'aiTasks', 'datatables']) {
             const row = screen.getByTestId(`nav-studio-${id}`);
             expect(row.disabled, `${id} disabled`).toBe(false);
             expect(row.getAttribute('aria-disabled')).toBe('true');
@@ -327,12 +330,10 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         for (const id of ['webpages', 'apps', 'meetingNotes', 'solutions', 'aiTasks', 'datatables']) {
             expect(screen.queryByTestId(`nav-studio-${id}`)).toBeNull();
         }
-        // Build survives as a heading because Documents is ungated on purpose
-        // — it replaces the ```quote``` block every chat could already render,
-        // so there is no licence to fail. The assertion is therefore "only the
-        // ungated row is left", not "the group is gone": a group that empties
-        // out still disappears, which is what Bundle proves on the next line.
-        expect(screen.queryByTestId('nav-studio-documents')).toBeTruthy();
+        // Documents is ungated on purpose but has a row of its own, so it is
+        // not listed here either: a group that empties out disappears, Build
+        // and Bundle alike.
+        expect(screen.queryByTestId('nav-studio-documents')).toBeNull();
         expect(screen.queryByTestId('flyout-group-bundle')).toBeNull();
     });
 
@@ -423,9 +424,6 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         openStudioFlyout();
         await user.click(screen.getByTestId('nav-studio-aiTasks'));
         expect(onNavigate).toHaveBeenLastCalledWith('studio/automations');
-        openStudioFlyout();
-        await user.click(screen.getByTestId('nav-studio-meetingNotes'));
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/meeting-notes');
     });
 
     it('toggles via the row, opens on hover, closes on Escape, keeps the tour anchor', async () => {
@@ -503,14 +501,10 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         .filter((id) => /^nav-studio-[A-Za-z]+$/.test(id))
         .map((id) => id.slice('nav-studio-'.length));
 
-    it('use_meeting_notes (Meeting Notes on for them): Studio holds Meeting Notes, and nothing they may not open', () => {
+    it('use_meeting_notes (Meeting Notes on for them): a Meetings row, and no Studio row', () => {
         renderSidebar(member(['page_chat', 'use_meeting_notes']));
-        openStudioFlyout();
-        // Documents is open to everyone (no gate), so it is in their Studio
-        // as it is in a builder's; every other section is hidden — not locked.
-        expect(flyoutRows().sort()).toEqual(['documents', 'meetingNotes']);
-        expect(document.querySelectorAll('[data-locked="true"]').length).toBe(0);
-        expect(screen.getByTestId('flyout-group-ai').querySelector('[data-testid="nav-studio-meetingNotes"]')).toBeTruthy();
+        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(screen.getByTestId('nav-meetings')).toBeTruthy();
     });
 
     it('Meeting Notes on for them but the PERMISSION missing: no Studio row', () => {
@@ -531,12 +525,17 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/studio/counts'))).toBe(false);
     });
 
-    it('the default Member role (datatables, approvals, apps, forms, notebooks) gets Datatables — the one section it opens', () => {
-        // server/config/orgRoles.json `member`: use_datatables is a Studio
-        // section's permission; the others are rows of their own.
+    it('the default Member role (datatables, approvals, apps, forms, notebooks) gets no Studio: Datatables is for automation builders', () => {
+        // server/config/orgRoles.json `member`: use_datatables alone opens
+        // nothing — a table is rows automations keep, and they build none.
         renderSidebar(member(['use_notebooks', 'use_datatables', 'use_approvals', 'use_apps', 'use_forms']));
+        expect(screen.queryByTestId('nav-studio')).toBeNull();
+    });
+
+    it('someone who builds automations gets Datatables with them', () => {
+        renderSidebar(member(['use_datatables', 'use_automations']));
         openStudioFlyout();
-        expect(flyoutRows().sort()).toEqual(['datatables', 'documents']);
+        expect(flyoutRows().sort()).toEqual(['aiTasks', 'datatables', 'forms', 'runs']);
     });
 
     it('a section that is only LOCKED for them earns no Studio row', () => {
@@ -549,13 +548,13 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
 
     it('on a Studio page they get the rail with their sections — and no Start, which is a builder\'s dashboard', () => {
         renderSidebar({
-            ...member(['use_meeting_notes']),
+            ...member(['use_webpages']),
             currentPage: 'studio',
-            studioRoute: { section: 'meetingNotes', id: null },
+            studioRoute: { section: 'webpages', id: null },
         });
         expect(screen.getByTestId('studio-rail')).toBeTruthy();
         expect(screen.queryByTestId('rail-start')).toBeNull();
-        expect(screen.getByTestId('rail-meetingNotes').getAttribute('aria-current')).toBe('page');
+        expect(screen.getByTestId('rail-webpages').getAttribute('aria-current')).toBe('page');
         expect(screen.queryByTestId('rail-agents')).toBeNull();
     });
 
@@ -568,8 +567,8 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         renderSidebar();
         openStudioFlyout();
         expect(flyoutRows().sort()).toEqual([
-            'agents', 'aiTasks', 'apps', 'datatables', 'documents', 'forms', 'knowledge',
-            'meetingNotes', 'playbooks', 'runs', 'skills', 'solutions', 'webpages',
+            'agents', 'aiTasks', 'apps', 'datatables', 'forms', 'knowledge',
+            'playbooks', 'runs', 'skills', 'solutions', 'webpages',
         ]);
     });
 });

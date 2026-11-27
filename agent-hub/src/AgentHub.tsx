@@ -22,6 +22,7 @@ import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
 import { useProjectsQuery, type Project } from './api/queries/projects';
 import { usesProjectRail } from './authedApp/appRoutes';
+import { canOpenMeetings } from './authedApp/meetingsAccess';
 import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
 import useConfirm from './components/shared/useConfirm';
@@ -60,6 +61,7 @@ const AgentHub = ({
     showStudio = false, studioRoute = { section: 'agents', id: null }, onCloseStudio,
     initialCoworkId = null,
     initialDocumentId = null,
+    initialMeetingId = null,
     // Which published form /app/forms/:token is showing (page key 'formView').
     formViewToken = null,
     // Projects is URL-driven now. `initialProjectRoute` is null when we are not
@@ -120,6 +122,8 @@ const AgentHub = ({
     const canUseNotebooksPerm = !!(user?.permissions?.includes('all') || user?.permissions?.includes('use_notebooks'));
     const notebooksEnabled = !simpleMode && user?.featureFlags?.notebooks !== false && hasLicenseFeature('notebooks') && canUseNotebooksPerm;
     const projectsEnabled = user?.featureFlags?.projects !== false;
+    // Meetings: the same gate as its sidebar row (authedApp/meetingsAccess).
+    const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
     // Core State
     const [selectedAgent, setSelectedAgent] = useState<AgentLike | null>(null);
     const [currentConversation, setCurrentConversation] = useState<IdRef | null>(null);
@@ -637,7 +641,7 @@ const AgentHub = ({
                         user, t, isMobile, onNavigate, hasPermission,
                         onLogout, onUpdateUser, onCloseSettings, studioRoute, onCloseStudio, modelTiers, setStudioFullscreen,
                         initialDesignerAgentId, onCloseAgentDesigner, onCloseAgentWizard,
-                        initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
+                        initialCoworkId, initialDocumentId, initialMeetingId, meetingsAllowed, formViewToken, canUseWebpagesSide,
                         onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents, favorites, agentCategories,
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,

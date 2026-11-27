@@ -120,7 +120,7 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
 function otherViewActive(p: ResolvedSidebarProps) {
     return p.showMarketplace || p.showSettings
         || p.showSkillsPanel
-        || ['studio', 'admin', 'cowork', 'documents', 'apps', 'appRun', 'forms', 'formView'].includes(p.currentPage as string);
+        || ['studio', 'admin', 'cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView'].includes(p.currentPage as string);
 }
 
 /**
@@ -146,6 +146,7 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
         onNavigate: p.onNavigate, currentPage: p.currentPage, studioSection: p.studioRoute?.section,
         activeCoworkCount: s.activeCoworkCount, showApprovals: access.canBrowseApprovals && access.hasApprovals,
         pendingApprovalCount: access.pendingApprovalCount, onOpenSearch: p.onOpenSearch, isMobile: p.isMobile,
+        showMeetings: access.canSeeMeetings && !s.simpleMode,
     });
     const secondaryNav = buildSecondaryNav({
         t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,
