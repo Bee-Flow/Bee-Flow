@@ -3,6 +3,7 @@ import NotificationCenter from './NotificationCenter';
 import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
+import { newChatSelected } from './sidebar/navSelection';
 import { buildCoreNav, buildSecondaryNav, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
 import { usesProjectRail, usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
@@ -116,15 +117,6 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
     return undefined;
 }
 
-/** The nav rows, as data (sidebar/sidebarNav.tsx). */
-// "New Chat" highlight must clear once any other destination takes over the
-// main content, or two items look active at once (BFSF-172).
-function otherViewActive(p: ResolvedSidebarProps) {
-    return p.showMarketplace || p.showSettings
-        || p.showSkillsPanel
-        || ['studio', 'admin', 'cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView'].includes(p.currentPage as string);
-}
-
 /**
  * The lists behind the Studio, Apps and Forms rows, or null where the row is
  * not shown. `studioSections.length` is part of the gate: a builder permission
@@ -141,10 +133,11 @@ function secondaryLists(p: ResolvedSidebarProps, access: SidebarState['access'])
     };
 }
 
+/** The nav rows, as data (sidebar/sidebarNav.tsx). */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
     const { access, t } = s;
     const coreNav = buildCoreNav({
-        t, onDirectChat: p.onDirectChat, newChatActive: p.directChatMode && !p.selectedAgent && !otherViewActive(p),
+        t, onDirectChat: p.onDirectChat, newChatActive: newChatSelected(p),
         onNavigate: p.onNavigate, currentPage: p.currentPage, studioSection: p.studioRoute?.section,
         activeCoworkCount: s.activeCoworkCount, showApprovals: access.canBrowseApprovals && access.hasApprovals,
         pendingApprovalCount: access.pendingApprovalCount, onOpenSearch: p.onOpenSearch, isMobile: p.isMobile,

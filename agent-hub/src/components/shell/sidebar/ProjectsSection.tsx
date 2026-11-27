@@ -1,4 +1,5 @@
 import { ChevronDown, FolderOpen, Plus } from 'lucide-react';
+import { projectsRowSelection } from './navSelection';
 import { ACCENT_BAR, ROW, ROW_ACTIVE, ROW_IDLE, SECTION_HDR, SECTION_LBL, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
 import type { Project } from '@/api/queries/projects';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -19,6 +20,8 @@ export interface ProjectsSectionProps {
     projectsOpen: boolean;
     toggleProjects: () => void;
     activeProject?: Pick<Project, 'id'> | null;
+    /** The page in the main column: a row is only selected on the Projects page (navSelection.ts). */
+    currentPage?: string;
     onCreateProject?: () => void;
     onOpenProject?: (project: Project) => void;
     onNewChatInProject?: (project: Project) => void;
@@ -33,9 +36,12 @@ function isSharedWithMe(p: Project): boolean {
 }
 
 export default function ProjectsSection({
-    t, projects, projectsOpen, toggleProjects, activeProject,
+    t, projects, projectsOpen, toggleProjects, activeProject, currentPage = '',
     onCreateProject, onOpenProject, onNewChatInProject, onBrowseProjects,
 }: ProjectsSectionProps) {
+    const selection = projectsRowSelection(currentPage, activeProject?.id);
+    // On the Projects page the selected row is shown even when the group is folded.
+    const open = projectsOpen || currentPage === 'projects';
     return (
         <div className="mt-1">
             <div className={SECTION_HDR} onClick={toggleProjects}>
@@ -54,10 +60,10 @@ export default function ProjectsSection({
                 </div>
             </div>
 
-            {projectsOpen && (
+            {open && (
                 <div className="px-1.5 pb-1 space-y-0.5">
                     {projects.map((p) => {
-                        const active = activeProject?.id === p.id;
+                        const active = selection.projectId === p.id;
                         const newChatLabel = t('sidebar.project_new_chat', 'New chat in {name}', { name: p.name });
                         return (
                             <div key={p.id} className={`${ROW} group/p pr-1 ${active ? ROW_ACTIVE : ROW_IDLE}`} data-testid={`sidebar-project-${p.id}`}>
@@ -65,7 +71,7 @@ export default function ProjectsSection({
                                 <button
                                     type="button"
                                     onClick={() => onOpenProject?.(p)}
-                                    aria-current={active ? 'true' : undefined}
+                                    aria-current={active ? 'page' : undefined}
                                     className="flex items-center gap-2.5 flex-1 min-w-0 h-full text-left"
                                 >
                                     <span aria-hidden="true" style={projectTileStyle(p.color, 20)}>
@@ -94,10 +100,13 @@ export default function ProjectsSection({
                     <button
                         type="button"
                         onClick={() => onBrowseProjects?.()}
-                        className={`${ROW} ${ROW_IDLE} text-[var(--text-tertiary)]`}
+                        aria-current={selection.allProjects ? 'page' : undefined}
+                        className={`${ROW} ${selection.allProjects ? ROW_ACTIVE : `${ROW_IDLE} text-[var(--text-tertiary)]`}`}
+                        data-testid="sidebar-all-projects"
                     >
+                        {selection.allProjects && <div className={ACCENT_BAR} aria-hidden="true" />}
                         <FolderOpen className="w-4 h-4" aria-hidden="true" />
-                        <span className="text-[13px]">{t('sidebar.all_projects', 'All projects')}</span>
+                        <span className={`text-[13px] ${selection.allProjects ? TEXT_ACTIVE : ''}`}>{t('sidebar.all_projects', 'All projects')}</span>
                     </button>
                 </div>
             )}
