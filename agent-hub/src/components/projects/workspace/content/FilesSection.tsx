@@ -2,7 +2,7 @@
 // each one is ready for the AI to use, and delete one. The files live in the
 // project's own knowledge base, so chats in the project can answer from them.
 
-import { AlertTriangle, File as FileIcon, Loader2, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, File as FileIcon, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import {
     useDeleteProjectFile, useProjectFilesQuery, type ProjectFile,
@@ -12,7 +12,8 @@ import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '../projectErrorText';
 import { toast } from '@/components/shared/Toast';
 import useConfirm from '@/components/shared/useConfirm';
-import { Card, GhostButton, Notice, SecondaryButton } from '../workspaceUi';
+import { GhostButton, Notice } from '../workspaceUi';
+import { KnowledgeSection } from './KnowledgeSections';
 import { formatFileSize } from './labels';
 import useFileUploads, { type UploadRow } from './useFileUploads';
 
@@ -145,12 +146,15 @@ function FileList({ status, files, emptyText, onRetry, row }: {
     const { t } = useTranslation();
     if (status === 'loading') return <p role="status" className="px-2 py-3 text-sm text-[var(--text-tertiary)]">{t('project_content.files_loading', 'Loading files…')}</p>;
     if (status === 'error') return <Notice tone="error" role="alert" icon={AlertTriangle} action={onRetry && <GhostButton onClick={onRetry}>{t('project_content.retry', 'Try again')}</GhostButton>}>{t('project_content.files_error', 'The files of this project could not be loaded.')}</Notice>;
-    if (!files.length) return <p className="px-2 py-4 text-center text-sm text-[var(--text-tertiary)]">{emptyText}</p>;
+    if (!files.length) return <p className="m-0 py-1 text-sm text-[var(--text-tertiary)]">{emptyText}</p>;
     return <ul data-testid="project-files-list">{files.map(row)}</ul>;
 }
 
-export default function FilesSection({ projectId, canEdit, uploaderName, openPicker = false, onOpen }: {
-    projectId: string; canEdit: boolean; uploaderName: (userId: string | null | undefined) => string; openPicker?: boolean; onOpen?: (id: string) => void;
+export default function FilesSection({ projectId, canEdit, uploaderName, uploadRequest = 0, onOpen }: {
+    projectId: string; canEdit: boolean; uploaderName: (userId: string | null | undefined) => string;
+    /** "Upload reference files" was chosen: every new number opens the file chooser once. */
+    uploadRequest?: number;
+    onOpen?: (id: string) => void;
 }) {
     const { t } = useTranslation();
     const query = useProjectFilesQuery(projectId);
@@ -158,38 +162,31 @@ export default function FilesSection({ projectId, canEdit, uploaderName, openPic
     const removal = useFileDelete(projectId);
     const input = useRef<HTMLInputElement>(null);
     const status = query.isPending ? 'loading' : query.isError ? 'error' : 'ok';
+    const count = query.data?.files.length;
 
-    // Arriving from an "Upload files" shortcut: offer the chooser once, at once.
-    const offered = useRef(false);
+    const answered = useRef(0);
     useEffect(() => {
-        if (!openPicker || !canEdit || offered.current) return;
-        offered.current = true;
+        if (!canEdit || uploadRequest === answered.current) return;
+        answered.current = uploadRequest;
         input.current?.click();
-    }, [openPicker, canEdit]);
-
-    const actions = canEdit ? (
-        <>
-            <input ref={input} type="file" multiple className="hidden" data-testid="project-files-input"
-                aria-label={t('project_content.files_upload', 'Upload files')}
-                onChange={(e) => { const picked = Array.from(e.target.files || []); e.target.value = ''; uploads.add(picked); }} />
-            <SecondaryButton icon={Upload} onClick={() => input.current?.click()} testId="project-files-upload">{t('project_content.files_upload', 'Upload files')}</SecondaryButton>
-        </>
-    ) : null;
+    }, [uploadRequest, canEdit]);
 
     return (
-        <Card as="h3"
-            title={t('project_content.files_title', 'Files')}
-            description={t('project_content.files_desc', 'Files every member can use: chats in this project answer from them. Up to 20 MB each.')}
-            action={actions}
-            testId="project-files-section"
-        >
+        <KnowledgeSection testId="project-files-section"
+            title={count == null ? t('project_work.knowledge.files_title', 'Reference files') : t('project_work.knowledge.files_title_count', 'Reference files ({count})', { count })}
+            description={t('project_work.knowledge.files_desc', 'Files only Bee reads, such as a contract or a handbook. Up to 20 MB each.')}>
+            {canEdit && (
+                <input ref={input} type="file" multiple className="hidden" data-testid="project-files-input"
+                    aria-label={t('project_work.knowledge.add_files', 'Upload reference files')}
+                    onChange={(e) => { const picked = Array.from(e.target.files || []); e.target.value = ''; uploads.add(picked); }} />
+            )}
             <UploadRows rows={uploads.rows} onDismiss={uploads.dismiss} />
             <DropZone enabled={canEdit} onFiles={uploads.add}>
                 <FileList
                     status={status} files={query.data?.files || []} onRetry={() => { query.refetch(); }}
                     emptyText={canEdit
-                        ? t('project_content.files_empty_editor', 'No files yet. Drop files here or use Upload files.')
-                        : t('project_content.files_empty', 'No files yet.')}
+                        ? t('project_work.knowledge.files_empty_editor', 'Drop files here or use Add knowledge.')
+                        : t('project_work.knowledge.files_empty', 'No reference files yet.')}
                     row={(file) => (
                         <FileRow onOpen={() => onOpen?.(file.id)} key={file.id} file={file} uploader={uploaderName(file.uploadedBy)} canDelete={canEdit}
                             deleting={removal.deletingId === file.id} onDelete={() => removal.run(file)} />
@@ -197,6 +194,6 @@ export default function FilesSection({ projectId, canEdit, uploaderName, openPic
                 />
             </DropZone>
             {removal.confirmDialog}
-        </Card>
+        </KnowledgeSection>
     );
 }
