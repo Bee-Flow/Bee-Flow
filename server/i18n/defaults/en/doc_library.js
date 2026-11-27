@@ -10,4 +10,6 @@ module.exports = {
     "doc_library.bulk_moved_partial": "Moved {done} of {total}; {failed} could not be moved.",
     "doc_library.bulk_categorised_partial": "Categorised {done} of {total}; {failed} could not be categorised.",
     "doc_library.open_document": "Open document",
+    "doc_library.folder_filter": "Folder",
+    "doc_library.folder_all": "All folders",
 };

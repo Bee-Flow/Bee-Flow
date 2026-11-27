@@ -7,9 +7,11 @@
 // The page is a library page (FRONTEND-REDESIGN 5.5): the page header with
 // "New document" (or "New template") and a three-dot menu (new folder, import
 // a template file, the house style in Studio); two tabs, Documents and
-// Templates; one toolbar row (filter field, Kind, Home, sort, category; on a
-// phone the filter field and one Filter button). The folder column shows only
-// once a folder exists. The archive is a choice of the Home filter.
+// Templates; one toolbar row (filter field, Kind, Home, sort, category, and
+// on the Templates tab the folder; on a phone the filter field and one Filter
+// button). The folder column shows on the Documents tab once a folder exists.
+// The archive is a choice of the Home filter. Both tabs share the bar that
+// files the selected rows (folder, categories).
 
 import { FolderPlus, Plus, Stamp, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -182,10 +184,10 @@ function useListProps(p: ReturnType<typeof useLibraryPage>, { onOpen, onCreate, 
     };
 }
 
-/** The documents list: bulk actions, the rows, the pager. */
-function LibraryMain({ p, listProps }: { p: ReturnType<typeof useLibraryPage>; listProps: LibraryListProps }) {
-    const { f, actions } = p;
-    const selectedRows = listProps.rows.filter((r) => p.selection.includes(r.id));
+/** The bar that files the selected rows together: move to a folder, add categories or clear them. */
+function FilingBar({ p, rows }: { p: ReturnType<typeof useLibraryPage>; rows: LibraryRow[] }) {
+    const { actions } = p;
+    const selectedRows = rows.filter((r) => p.selection.includes(r.id));
     const filed = (what: 'move' | 'categorise') => (result: FilingResult) => { p.setSelection(result.failed); p.setError(filingNotice(result, what, p.t)); };
     const file = (patch: { folderId?: string | null; categories?: string[] }, what: 'move' | 'categorise') => actions.bulk.mutate({ rows: selectedRows, patch }, {
         onSuccess: filed(what),
@@ -194,13 +196,30 @@ function LibraryMain({ p, listProps }: { p: ReturnType<typeof useLibraryPage>; l
     // Each row keeps its own categories and gets the new ones too.
     const addTo = (added: string[]) => { addCategories(selectedRows, added, (input) => actions.bulk.mutateAsync(input)).then(filed('categorise'), p.fail); };
     return (
+        <BulkBar count={selectedRows.length} folders={p.folders.data || []} busy={actions.bulk.isPending} onClear={() => p.setSelection([])}
+            onMove={(folderId) => file({ folderId }, 'move')} onAddCategories={addTo} onClearCategories={() => file({ categories: [] }, 'categorise')} />
+    );
+}
+
+/** The documents list: bulk actions, the rows, the pager. */
+function LibraryMain({ p, listProps }: { p: ReturnType<typeof useLibraryPage>; listProps: LibraryListProps }) {
+    const { f } = p;
+    return (
         <main className="min-w-0 space-y-3">
-            <BulkBar count={selectedRows.length} folders={p.folders.data || []} busy={actions.bulk.isPending} onClear={() => p.setSelection([])}
-                onMove={(folderId) => file({ folderId }, 'move')} onAddCategories={addTo} onClearCategories={() => file({ categories: [] }, 'categorise')} />
+            <FilingBar p={p} rows={listProps.rows} />
             <LibraryList {...listProps} />
             <Pager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total ?? null} onOffset={f.setOffset} testId="documents-pager" />
         </main>
     );
+}
+
+/**
+ * What the built-in templates are narrowed to: the filter field's text (the built-ins are no rows of
+ * the server's list, so they are matched here), or null under any other filter, which they never meet.
+ */
+function builtInQuery(f: ReturnType<typeof useLibraryFilters>): string | null {
+    if (f.category.trim() || f.visibility || f.format || f.folderId !== undefined) return null;
+    return f.query.trim();
 }
 
 /** "New folder" from the header's menu: the folder column shows once there is one. */
@@ -331,13 +350,15 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                 <Tabs idPrefix="documents" label={t('doc_redesign.library.tabs', 'Documents or templates')} value={tab} onChange={onTab}
                     items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
-                    <LibraryToolbar f={f} notebooks={p.notebooks} spreadsheets={p.spreadsheets} />
+                    {/* The Templates tab has no folder column: its folders are a choice of the toolbar. */}
+                    <LibraryToolbar f={f} notebooks={p.notebooks} spreadsheets={p.spreadsheets} folders={tab === 'templates' && !f.archived ? folders : undefined} />
                     {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
                     {/* The archive is one list of every kind, whichever tab it was chosen from. */}
                     {tab === 'templates' && !f.archived ? (
                         <>
+                            <FilingBar p={p} rows={listProps.rows} />
                             <TemplatesView part={f.kind === 'section' ? 'section' : 'template'} onPart={(part: TemplatesPart) => f.setKind(part)} list={listProps}
-                                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} />
+                                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} />
                             <Pager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total ?? null} onOffset={f.setOffset} testId="documents-pager" />
                         </>
                     ) : folders.length > 0 ? (

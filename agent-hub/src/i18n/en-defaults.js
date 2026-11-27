@@ -41624,6 +41624,8 @@ const EN_DEFAULTS = {
     "doc_library.bulk_moved_partial": "Moved {done} of {total}; {failed} could not be moved.",
     "doc_library.bulk_categorised_partial": "Categorised {done} of {total}; {failed} could not be categorised.",
     "doc_library.open_document": "Open document",
+    "doc_library.folder_filter": "Folder",
+    "doc_library.folder_all": "All folders",
     "doc_members.edit_template": "Edit template",
     "doc_members.edit_template_hint": "Change the fields, sections and layout of this document",
     "doc_members.calculated_from": "Worked out from {list}",

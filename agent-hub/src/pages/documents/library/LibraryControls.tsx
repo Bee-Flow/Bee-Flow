@@ -1,5 +1,6 @@
 // The library's controls: the one toolbar row (filter field, Kind, Home,
-// sort, category; on a phone the filter field and one Filter button), and the
+// sort, category, and on the Templates tab, which has no folder column, the
+// folder; on a phone the filter field and one Filter button), and the
 // bar that acts on the selected documents (move to a folder, add categories,
 // or clear them after a confirmation).
 
@@ -33,8 +34,39 @@ function useKinds(f: ReturnType<typeof useLibraryFilters>, notebooks: boolean, s
     return kinds.filter((x) => formatApplies(x.value, f.kind, f.archived));
 }
 
-/** Kind, Home, sort and category: in the row on a wide screen, in the Filter drawer on a phone. */
-function FilterFields({ f, notebooks, spreadsheets, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean; idPrefix: string }) {
+/** The folder select's value for "not in a folder" (the filter's own value for it is ''). */
+const ROOT_FOLDER = 'root';
+
+/** A folder by its path, so two folders of one name in different places differ. */
+function folderPath(folder: Folder, folders: Folder[]): string {
+    const names = [folder.name];
+    const seen = new Set([folder.id]);
+    let parent = folders.find((x) => x.id === folder.parentId);
+    while (parent && !seen.has(parent.id)) {
+        names.unshift(parent.name);
+        seen.add(parent.id);
+        parent = folders.find((x) => x.id === parent?.parentId);
+    }
+    return names.join(' / ');
+}
+
+/** The folder as a choice of the toolbar: every folder, not in a folder, or all. */
+function FolderField({ f, folders }: { f: ReturnType<typeof useLibraryFilters>; folders: Folder[] }) {
+    const { t } = useTranslation();
+    const value = f.folderId === undefined ? '' : f.folderId === '' ? ROOT_FOLDER : f.folderId;
+    const options = folders.map((folder) => ({ id: folder.id, label: folderPath(folder, folders) })).sort((a, b) => a.label.localeCompare(b.label));
+    return (
+        <select className={CONTROL} value={value} aria-label={t('doc_library.folder_filter', 'Folder')}
+            onChange={(e) => f.setFolderId(e.target.value === '' ? undefined : e.target.value === ROOT_FOLDER ? '' : e.target.value)}>
+            <option value="">{t('doc_library.folder_all', 'All folders')}</option>
+            <option value={ROOT_FOLDER}>{t('documents.library.root', 'Not in a folder')}</option>
+            {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+    );
+}
+
+/** Kind, Home, sort, category and (on the Templates tab) folder: in the row on a wide screen, in the Filter drawer on a phone. */
+function FilterFields({ f, notebooks, spreadsheets, folders, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; idPrefix: string }) {
     const { t } = useTranslation();
     const kinds = useKinds(f, notebooks, spreadsheets);
     const home = f.archived ? ARCHIVED_HOME : f.visibility;
@@ -62,6 +94,7 @@ function FilterFields({ f, notebooks, spreadsheets, idPrefix }: { f: ReturnType<
                 <option value="name">{t('documents.library.sort_name', 'Name')}</option>
             </select>
             <input className={`${CONTROL} w-36`} value={f.category} onChange={(e) => f.setCategory(e.target.value)} placeholder={t('documents.library.category_placeholder', 'Filter by category')} aria-label={t('documents.library.category', 'Category')} />
+            {!!folders?.length && <FolderField f={f} folders={folders} />}
         </>
     );
 }
@@ -71,10 +104,14 @@ function FilterFields({ f, notebooks, spreadsheets, idPrefix }: { f: ReturnType<
  * shared, the archive), sort and category. On a phone the row is the filter field and one Filter
  * button, which opens the same choices in a drawer.
  */
-export function LibraryToolbar({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean }) {
+export function LibraryToolbar({ f, notebooks, spreadsheets, folders }: {
+    f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean;
+    /** The folders, where the folder is a choice of the toolbar (the Templates tab); left out beside the folder column. */
+    folders?: Folder[];
+}) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
-    const active = [f.format, f.visibility, f.category].filter(Boolean).length + (f.archived ? 1 : 0);
+    const active = [f.format, f.visibility, f.category].filter(Boolean).length + (f.archived ? 1 : 0) + (folders?.length && f.folderId !== undefined ? 1 : 0);
     return (
         <div className="flex w-full min-w-0 items-center gap-2" data-testid="documents-toolbar">
             <label className="relative block min-w-0 flex-1 sm:max-w-[240px]">
@@ -84,7 +121,7 @@ export function LibraryToolbar({ f, notebooks, spreadsheets }: { f: ReturnType<t
                     aria-label={t('find.filter.documents', 'Filter documents')} className={`${CONTROL} w-full pl-8 pr-2`} />
             </label>
             <div className="hidden min-w-0 items-center gap-2 sm:flex" data-testid="documents-filters-row">
-                <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} idPrefix="documents-filter" />
+                <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} idPrefix="documents-filter" />
             </div>
             <Button size="sm" icon={SlidersHorizontal} className="sm:hidden" onClick={() => setOpen(true)} data-testid="documents-filter-button">
                 {active ? t('doc_redesign.filter.button_count', 'Filter ({count})', { count: active }) : t('doc_redesign.filter.button', 'Filter')}
@@ -92,7 +129,7 @@ export function LibraryToolbar({ f, notebooks, spreadsheets }: { f: ReturnType<t
             <Drawer open={open} onClose={() => setOpen(false)} title={t('doc_redesign.filter.title', 'Filter documents')}
                 footer={<Button variant="primary" onClick={() => setOpen(false)}>{t('doc_redesign.filter.done', 'Show documents')}</Button>}>
                 <div className="flex flex-col gap-3 [&>*]:w-full">
-                    {open && <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} idPrefix="documents-drawer" />}
+                    {open && <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} idPrefix="documents-drawer" />}
                 </div>
             </Drawer>
         </div>

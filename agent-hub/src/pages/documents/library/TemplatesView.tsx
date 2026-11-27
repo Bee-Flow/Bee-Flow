@@ -4,6 +4,10 @@
 // built-in ones (Quote, Invoice, Letter, …; choosing one starts a document to
 // fill in). "Text blocks" (the reusable sections) are the second part of the
 // tab, as a list. Opening an own or shared template opens it for editing.
+// The templates the reader owns carry a box for filing several at once (the
+// page's bulk bar, as on the documents list). While the filter field narrows
+// the list, the built-ins are matched on their name too; under any other
+// filter (category, home, kind, folder) they are left out, since they have none.
 
 import { LayoutTemplate } from 'lucide-react';
 import type React from 'react';
@@ -48,14 +52,22 @@ function Section({ id, title, children }: { id: string; title: string; children:
     );
 }
 
-/** One own or shared template: the card opens it, its menu holds what its row would. */
+/** One own or shared template: the card opens it, its menu holds what its row would, its box selects it for filing. */
 function TemplateCard({ row, props, onAsk }: { row: LibraryRow; props: LibraryListProps; onAsk: (row: LibraryRow, what: 'archive' | 'delete') => void }) {
     const { t } = useTranslation();
     const meta = useRowMeta(row, props);
     const actions = useRowActions(row, props, onAsk);
+    const selected = props.selection.includes(row.id);
+    const selectable = !props.archivedView && !row.managed && row.userId === props.currentUserId;
     return (
-        <li className="relative" data-testid={`library-row-${row.id}`}>
-            <Card title={row.name} description={meta} media={<PagePreview name={row.name} deck={row.docType === 'presentation'} />} onSelect={() => props.onOpen(row)} />
+        <li className="group/card relative" data-testid={`library-row-${row.id}`}>
+            <Card title={row.name} description={meta} selected={selected} media={<PagePreview name={row.name} deck={row.docType === 'presentation'} />} onSelect={() => props.onOpen(row)} />
+            {selectable && (
+                // The box shows on hover, and stays while anything is selected.
+                <input type="checkbox" checked={selected} aria-label={t('documents.library.select', 'Select {name}', { name: row.name })}
+                    className={`absolute left-3 top-3 h-4 w-4 ${props.selection.length ? '' : 'opacity-0 focus:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100'}`}
+                    onChange={(e) => props.onSelect(e.target.checked ? [...props.selection, row.id] : props.selection.filter((x) => x !== row.id))} />
+            )}
             {actions.length > 0 && (
                 <span className="absolute right-2 top-2">
                     <Menu items={actions} label={t('doc_redesign.row.actions', 'Actions for {name}', { name: row.name })} />
@@ -72,11 +84,16 @@ function fieldsText(starter: Starter, t: ReturnType<typeof useTranslation>['t'])
     return count === 1 ? t('doc_redesign.templates.fields_one', '1 field') : t('doc_redesign.templates.fields', '{count} fields', { count });
 }
 
-function BuiltIn({ locale, busy, onUse }: { locale: string; busy: boolean; onUse: (starter: Starter) => void }) {
+/** The built-in templates whose name holds the filter field's text (all of them for no text). */
+function matchStarters(starters: Starter[], query: string): Starter[] {
+    const q = query.trim().toLocaleLowerCase();
+    return q ? starters.filter((s) => s.name.toLocaleLowerCase().includes(q)) : starters;
+}
+
+function BuiltIn({ starters, busy, onUse }: { starters: { isPending: boolean; list: Starter[] }; busy: boolean; onUse: (starter: Starter) => void }) {
     const { t } = useTranslation();
-    const starters = useStarters(locale, true);
     if (starters.isPending) return <Skeleton variant="rows" count={2} />;
-    const list = starters.data || [];
+    const list = starters.list;
     if (!list.length) return null;
     return (
         <Section id="doc-templates-builtin" title={t('doc_redesign.templates.builtin', 'Built in')}>
@@ -96,13 +113,40 @@ export interface TemplatesViewProps {
     locale: string;
     busy: boolean;
     onUseStarter: (starter: Starter) => void;
+    /** The text the built-ins are matched on; null hides them (another filter is set). */
+    builtInQuery?: string | null;
 }
 
-export default function TemplatesView({ part, onPart, list, locale, busy, onUseStarter }: TemplatesViewProps) {
+/** The organisation's templates and the reader's own, as card sections (or the invitation to make one). */
+function TemplateSections({ list, onAsk }: { list: LibraryListProps; onAsk: (row: LibraryRow, what: 'archive' | 'delete') => void }) {
     const { t } = useTranslation();
-    const { ask: onAsk, dialog } = useConfirmedActions(list);
     const mine = list.rows.filter((r) => r.userId === list.currentUserId);
     const organisation = list.rows.filter((r) => r.userId !== list.currentUserId);
+    return (
+        <>
+            {organisation.length > 0 && (
+                <Section id="doc-templates-org" title={t('doc_redesign.templates.organisation', 'From your organisation')}>
+                    {organisation.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
+                </Section>
+            )}
+            {mine.length > 0 ? (
+                <Section id="doc-templates-mine" title={t('doc_redesign.templates.mine', 'Mine')}>
+                    {mine.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
+                </Section>
+            ) : !list.filtered && (
+                <EmptyState icon={LayoutTemplate} message={t('doc_redesign.templates.empty', 'A template of your own keeps your layout and fields for the next time.')}
+                    action={<Button variant="primary" onClick={list.onCreate}>{t('doc_redesign.templates.new', 'New template')}</Button>} />
+            )}
+        </>
+    );
+}
+
+export default function TemplatesView({ part, onPart, list, locale, busy, onUseStarter, builtInQuery = '' }: TemplatesViewProps) {
+    const { t } = useTranslation();
+    const { ask: onAsk, dialog } = useConfirmedActions(list);
+    const showBuiltIn = part === 'template' && builtInQuery !== null;
+    const starters = useStarters(locale, showBuiltIn);
+    const builtIns = { isPending: starters.isPending, list: matchStarters(starters.data || [], builtInQuery || '') };
     const switcher = (
         <SegmentedControl label={t('doc_redesign.templates.part', 'Templates or text blocks')} value={part} onChange={onPart}
             options={[{ id: 'template', label: t('documents.library.templates', 'Templates') }, { id: 'section', label: t('doc_redesign.text_blocks', 'Text blocks') }]} />
@@ -111,25 +155,13 @@ export default function TemplatesView({ part, onPart, list, locale, busy, onUseS
         return <div className="flex flex-col gap-4" data-testid="documents-text-blocks">{switcher}<LibraryList {...list} /></div>;
     }
     const loaded = list.status === 'ok';
+    const nothing = loaded && list.filtered && list.rows.length === 0 && !(showBuiltIn && builtIns.list.length);
     return (
         <div className="flex flex-col gap-6" data-testid="documents-templates">
             {switcher}
-            {list.status !== 'ok' && <LibraryList {...list} />}
-            {loaded && organisation.length > 0 && (
-                <Section id="doc-templates-org" title={t('doc_redesign.templates.organisation', 'From your organisation')}>
-                    {organisation.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
-                </Section>
-            )}
-            {loaded && (mine.length > 0 ? (
-                <Section id="doc-templates-mine" title={t('doc_redesign.templates.mine', 'Mine')}>
-                    {mine.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
-                </Section>
-            ) : !list.filtered && (
-                <EmptyState icon={LayoutTemplate} message={t('doc_redesign.templates.empty', 'A template of your own keeps your layout and fields for the next time.')}
-                    action={<Button variant="primary" onClick={list.onCreate}>{t('doc_redesign.templates.new', 'New template')}</Button>} />
-            ))}
-            {loaded && list.filtered && list.rows.length === 0 && <p className="m-0 text-center text-[var(--ui-text-muted)]">{t('documents.library.no_matches', 'Nothing matches these filters.')}</p>}
-            {!list.filtered && <BuiltIn locale={locale} busy={busy} onUse={onUseStarter} />}
+            {loaded ? <TemplateSections list={list} onAsk={onAsk} /> : <LibraryList {...list} />}
+            {nothing && <p className="m-0 text-center text-[var(--ui-text-muted)]">{t('documents.library.no_matches', 'Nothing matches these filters.')}</p>}
+            {showBuiltIn && <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} />}
             {dialog}
         </div>
     );
