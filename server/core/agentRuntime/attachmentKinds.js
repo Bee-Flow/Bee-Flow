@@ -28,6 +28,7 @@ const log = require('../../telemetry/log');
  * @typedef {{
  *   modelSupportsVision?: boolean,
  *   maybeScan: import('./attachmentScanGate').MaybeScan,
+ *   noteUncheckedImage?: (filename: string) => void,
  *   persistedByLive: PersistedByLive,
  *   userId: string | null,
  *   attachmentExtractor: () => typeof import('../documents/attachmentExtractor'),
@@ -119,7 +120,7 @@ function appendTextPart(lastMsg, text) {
  * @param {LastMsg} lastMsg
  * @param {AttachmentCtx} ctx
  */
-async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, persistedByLive, userId, attachmentExtractor }) {
+async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, noteUncheckedImage, persistedByLive, userId, attachmentExtractor }) {
     const { extractAttachment, formatTextHeader, formatImagesHeader, formatFailureNote } = attachmentExtractor();
     const result = /** @type {ExtractedAttachment} */ (await extractAttachment(/** @type {import('../documents/attachmentExtractor').Attachment} */ (att), { modelSupportsVision }));
     log.info(`[AttachmentProcessor] PDF ${log.nameForLog(att.name)} extraction → kind=${result.kind}, source=${result.source || 'n/a'}`);
@@ -147,6 +148,8 @@ async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, persist
                 image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'auto' },
             });
         }
+        // Page images are pictures: the Privacy Shield cannot read them (./attachmentScanGate noteUncheckedImage).
+        noteUncheckedImage?.(att.name || 'document.pdf');
     } else {
         const fallbackText = `\n\n${formatFailureNote(att, result)}\n`;
         if (textBlock) textBlock.text += fallbackText;
@@ -164,7 +167,7 @@ async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, persist
  * @param {LastMsg} lastMsg
  * @param {AttachmentCtx} ctx
  */
-async function appendImage(att, lastMsg, { userId }) {
+async function appendImage(att, lastMsg, { userId, noteUncheckedImage }) {
     const sizeKB = Math.round((att.content?.length || 0) / 1024);
     log.info(`[AttachmentProcessor] Processing image ${log.nameForLog(att.name)} (${sizeKB} KB base64)`);
 
@@ -188,6 +191,8 @@ async function appendImage(att, lastMsg, { userId }) {
     if (!imageUrl) {
         log.info(`[AttachmentProcessor] RustFS unavailable — using base64 for ${log.nameForLog(att.name)}`);
     }
+    // A picture: the Privacy Shield cannot read it (./attachmentScanGate noteUncheckedImage).
+    noteUncheckedImage?.(att.name || 'image');
 }
 
 /**

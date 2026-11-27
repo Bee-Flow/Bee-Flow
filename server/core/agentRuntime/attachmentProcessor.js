@@ -47,7 +47,7 @@ async function processAttachments(attachments = [], lastMsg, userId = null, opts
         lastMsg.content = [{ type: 'text', text: lastMsg.content }];
     }
 
-    const { maybeScan, summaries: attachmentScanSummaries } = createAttachmentScanGate({
+    const { maybeScan, noteUncheckedImage, summaries: attachmentScanSummaries } = createAttachmentScanGate({
         orgShield: opts.orgShield || null,
         conversationId: opts.conversationId || null,
         provider: opts.provider || null,
@@ -62,6 +62,7 @@ async function processAttachments(attachments = [], lastMsg, userId = null, opts
         modelSupportsVision: modelSupportsVisionById(opts.modelId ?? ''),
         persistedByLive: opts.persistedByLive || null,
         maybeScan,
+        noteUncheckedImage,
         userId,
         attachmentExtractor: () => require('../documents/attachmentExtractor'),
     };

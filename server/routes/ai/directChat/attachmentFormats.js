@@ -80,6 +80,17 @@ async function extractOfficeText(buffer, mime, name, kindLabel) {
 }
 
 /**
+ * A picture goes to the model as it is: the Privacy Shield reads text, not pictures. With the shield on, the member
+ * is told (core/agentRuntime/attachmentScanGate uncheckedImageRow), never silently.
+ * @param {{ shield?: unknown, summaries: unknown[] }} ctx
+ * @param {string} filename
+ */
+function noteUncheckedImage(ctx, filename) {
+    const row = require('../../../core/agentRuntime/attachmentScanGate').uncheckedImageRow(ctx.shield, filename);
+    if (row) ctx.summaries.push(row);
+}
+
+/**
  * @param {ChatAttachment} att
  */
 async function handleImage(att, ctx) {
@@ -123,6 +134,7 @@ async function handleImage(att, ctx) {
     if (adapter.supportsVision(modelId)) {
         const imageDataUrl = inferenceUrl || att.content;
         contentParts.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: 'auto' } });
+        noteUncheckedImage(ctx, att.name || 'image');
         if (!inferenceUrl) {
             log.info(`[DirectChat] RustFS unavailable — using base64 for ${log.nameForLog(att.name)}`);
         }
@@ -200,6 +212,7 @@ async function handlePdf(att, ctx) {
                     image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'auto' },
                 });
             }
+            noteUncheckedImage(ctx, att.name || 'document.pdf');
             // Persist the header so replays know which file was visually
             // analysed; the rendered pages are not re-uploaded (expensive, and
             // mostly recoverable via the original PDF URL).
