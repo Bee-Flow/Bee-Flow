@@ -1,0 +1,78 @@
+import { useRef, useState } from 'react';
+import { MoreHorizontal, type LucideIcon } from 'lucide-react';
+import AnchoredMenu from '@/components/shared/AnchoredMenu';
+import { useTranslation } from '@/hooks/useTranslation';
+import { IconButton } from './IconButton';
+import { cx, TEXT_MD } from './cx';
+
+/**
+ * Menu: the three-dot menu (or any icon trigger) with a short list of
+ * actions. Opens below its trigger; the arrow keys move, Enter chooses,
+ * Escape or a click outside closes, and the focus goes back to the trigger.
+ * A destructive action ("Delete this meeting") lives here, in the danger
+ * colour, never as a red link in the content.
+ */
+interface MenuItem {
+    id: string;
+    label: string;
+    icon?: LucideIcon;
+    onSelect: () => void;
+    danger?: boolean;
+    disabled?: boolean;
+}
+
+interface MenuProps {
+    items: readonly MenuItem[];
+    /** The trigger's name and tooltip; "More" by default. */
+    label?: string;
+    icon?: LucideIcon;
+}
+
+export function Menu({ items, label, icon = MoreHorizontal }: MenuProps) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const anchorRef = useRef<HTMLButtonElement | null>(null);
+    const name = label ?? t('ui_kit.more', 'More');
+
+    return (
+        <>
+            <IconButton
+                ref={anchorRef}
+                icon={icon}
+                label={name}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={() => setOpen((was) => !was)}
+            />
+            <AnchoredMenu
+                open={open}
+                onClose={() => setOpen(false)}
+                anchorRef={anchorRef}
+                align="right"
+                minWidth={200}
+                role="menu"
+                aria-label={name}
+                className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1 shadow-[var(--ui-shadow-float)]"
+            >
+                {items.map(({ id, label: text, icon: Icon, onSelect, danger, disabled }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        role="menuitem"
+                        disabled={disabled}
+                        onClick={() => { setOpen(false); onSelect(); }}
+                        className={cx(
+                            'flex h-[var(--ui-height-nav)] w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-3 text-left',
+                            'enabled:hover:bg-[var(--ui-bg-subtle)] focus-visible:bg-[var(--ui-bg-subtle)] focus-visible:outline-none disabled:opacity-50',
+                            danger ? 'text-[var(--ui-danger)]' : 'text-[var(--ui-text)]',
+                            TEXT_MD,
+                        )}
+                    >
+                        {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+                        <span className="truncate">{text}</span>
+                    </button>
+                ))}
+            </AnchoredMenu>
+        </>
+    );
+}

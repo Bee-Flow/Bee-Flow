@@ -64,8 +64,12 @@
 
     /* ── Focus ring: 2 px with a 2 px offset (3 px in high contrast) ── */
     --ui-focus-width: 2px;
+}
 
-    /* ── Dark colours ── */
+/* Dark: the default, and any element that asks for it (a column of the
+   component gallery inside a light page). */
+:root,
+[data-theme="dark"] {
     --ui-bg-app: #0e1014;
     --ui-bg-surface: #15181d;
     --ui-bg-subtle: #1d2127;
