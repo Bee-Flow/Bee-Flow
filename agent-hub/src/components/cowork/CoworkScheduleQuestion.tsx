@@ -14,6 +14,8 @@ interface Props {
     submitLabel: string;
     /** The sentence asked for a start on each new e-mail, which cannot be offered: why. */
     mailGap?: 'no_mail_app' | 'no_runner';
+    /** What the owner typed, so the question says which task it is about. */
+    sentence?: string;
     onAnswer: (schedule: SchedulePart) => void;
     onCancel: () => void;
 }
@@ -56,7 +58,7 @@ function mailGapWords(gap: NonNullable<Props['mailGap']>, t: TranslateFn): strin
 }
 
 export default function CoworkScheduleQuestion(props: Props) {
-    const { knownTime, firstDate, submitLabel, mailGap, onAnswer, onCancel } = props;
+    const { knownTime, firstDate, submitLabel, mailGap, sentence, onAnswer, onCancel } = props;
     const { t, locale } = useTranslation();
     const { cadence, repeat, setRepeat, needsWeekday, day, setDay, date, setDate, time, setTime, timeOnly, answer } = useScheduleInput(props);
     const timeLabel = t('cowork_home.confirm.what_time', 'At what time?');
@@ -67,6 +69,7 @@ export default function CoworkScheduleQuestion(props: Props) {
             const schedule = answer();
             if (schedule) onAnswer(schedule);
         }}>
+            {sentence?.trim() && <p className={META} data-testid="cowork-you-asked">{t('cowork_clarity.you_asked', 'You asked: {sentence}', { sentence: sentence.trim() })}</p>}
             {mailGap && <p className={META} role="note" data-testid="cowork-mail-gap">{mailGapWords(mailGap, t)}</p>}
             {!cadence && <label className="grid gap-1">{t('cowork_task.when.how_often', 'How often')}
                 <select required className={FIELD} value={repeat} onChange={event => setRepeat(event.target.value)}>

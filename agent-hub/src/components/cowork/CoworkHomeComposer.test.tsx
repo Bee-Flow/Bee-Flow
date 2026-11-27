@@ -132,7 +132,9 @@ describe('CoworkHomeComposer', () => {
         const picker = await screen.findByRole('combobox', { name: 'AI model' });
         const user = userEvent.setup();
         await user.selectOptions(picker, 'pro');
-        expect(picker).toHaveDisplayValue('Deep Thinking · deep-model');
+        // The tier by its name, never the raw model id.
+        expect(picker).toHaveDisplayValue('Deep Thinking');
+        expect(box()).toHaveAttribute('placeholder', expect.stringMatching(/^For example: /));
         const { card } = await write('Summarise the meetings every Monday at 09:00');
         await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
         await waitFor(() => expect(created()?.body).toMatchObject({ modelTier: 'pro' }));

@@ -253,7 +253,7 @@ function DraftQuestions(props: DraftProps) {
             const me = answer === t('cowork_home.confirm.me', 'Me');
             apply({ recipients: { me, others: me ? [] : [answer] } }, !schedule);
         }} />;
-    if (schedule) return <CoworkScheduleQuestion payload={schedule} {...scheduleInputs(draft)} mailGap={draft.spec?.mailStartGap}
+    if (schedule) return <CoworkScheduleQuestion payload={schedule} {...scheduleInputs(draft)} mailGap={draft.spec?.mailStartGap} sentence={sentence}
         submitLabel={quick ? startLabel(false, true, t) : nextLabel} onCancel={onCancel} onAnswer={schedule => apply({ schedule }, true)} />;
     return <DraftReview {...props} />;
 }

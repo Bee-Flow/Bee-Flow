@@ -7,7 +7,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import CoworkOrb, { HasTaskOrb } from './CoworkOrb';
 import type { ComposerSeed, HomeTransfer } from './coworkSheetPanels';
 import { whenLine } from './coworkOverviewModel';
-import { ALERT, LINK_INLINE } from './coworkUi';
+import { ALERT, LINK_INLINE, META } from './coworkUi';
 import { homeShortcut } from './coworkHomeShortcuts';
 import { teamworkRequest } from './coworkTeamworkRequest';
 import type { CoworkSheetPanel } from './coworkSheetPanels';
@@ -95,12 +95,15 @@ interface InterpreterProps {
 function useHomeInterpreter({candidates, tier, context, pendingDraft, apply, setNotice, t}: InterpreterProps) {
     const requestIntent = useCoworkHomeRequest();
     const [failed, setFailed] = useState('');
+    // The sentence being read, shown as "You asked: …" until Bee answers (and after a failure, as `failed`).
+    const [asked, setAsked] = useState('');
     const request = useRef<AbortController | null>(null);
     const previous = useRef('');
     useLayoutEffect(() => () => request.current?.abort(), [pendingDraft, context]);
     async function interpret(message: string) {
         if (request.current) return;
         setFailed('');
+        setAsked(message);
         const control = new AbortController();
         request.current = control;
         try {
@@ -120,10 +123,11 @@ function useHomeInterpreter({candidates, tier, context, pendingDraft, apply, set
             }
         } finally {
             request.current = null;
+            setAsked('');
         }
     }
     const forget = () => { previous.current = ''; setFailed(''); };
-    return {interpret, forget, busy: requestIntent.isPending, failed};
+    return {interpret, forget, busy: requestIntent.isPending, failed, asked};
 }
 
 function useHomeTurnQueue(preparing: boolean | undefined, submit: (message: string) => Promise<void>) {
@@ -147,7 +151,7 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
     const { queued, queue } = useHomeTurnQueue(preparing, submit);
     const [responses, setResponses] = useState<string[]>([]);
     const candidates = accessibleCandidates(items, destinations?.sharedItems);
-    const { interpret, busy, failed, forget } = useHomeInterpreter({ candidates, tier, context: destinations?.context, pendingDraft, apply, setNotice, t });
+    const { interpret, busy, failed, forget, asked } = useHomeInterpreter({ candidates, tier, context: destinations?.context, pendingDraft, apply, setNotice, t });
     const visit = (task: Candidate, question?: string) => visitTask(task, question, {ask, open, destinations});
     const pick = (task: Candidate) => visit(task, choices?.question);
     function createOrRefine(reply: Answer, message: string) {
@@ -211,7 +215,7 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
         setNotice('');
         await interpret(message);
     }
-    return {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed};
+    return {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed, asked};
 }
 
 function TaskChoices({choices, pick, empty}: {choices: Choices; pick: (task: Candidate) => void; empty?: ReactNode}) {
@@ -241,7 +245,8 @@ function useHomeTransfer({seed, destinations, inputRef, edit}: Props,
 export default function CoworkBeeInput(props: Props) {
     const { t } = useTranslation();
     const {text, edit, inputRef, error, destinations} = props;
-    const {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed} = useBeeHome(props);
+    const {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed, asked} = useBeeHome(props);
+    const shown = asked || failed;
     useHomeTransfer(props, apply, submit);
     const inputIds = props.advanced ? {id: 'cowork-bee-message', testId: 'cowork-bee-message'} : {id: 'cowork-brief', testId: 'cowork-brief-input'};
     return <div className="cowork-bee-dialog">
@@ -250,10 +255,15 @@ export default function CoworkBeeInput(props: Props) {
             {props.children}
             {choices && <TaskChoices choices={choices} pick={pick} empty={destinations?.emptyTasks} />}
             {surface && destinations?.[surface]}
+            {shown && <p className={META} data-testid="cowork-you-asked">{t('cowork_clarity.you_asked', 'You asked: {sentence}', { sentence: shown })}</p>}
+            {busy && asked && <p role="status">{t('cowork_clarity.reading', 'Bee is reading your request…')}</p>}
             {error && <p role="alert" className={ALERT}>{error}</p>}
             {notice && <p role="status">{notice}</p>}
             {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your task in a moment.')}</p>}
-            {failed && <button type="button" className={LINK_INLINE} onClick={() => void submit(failed)}>{t('cowork_task.retry', 'Try again')}</button>}
+            {failed && <div className="flex justify-center gap-3">
+                <button type="button" className={LINK_INLINE} onClick={() => void submit(failed)}>{t('cowork_task.retry', 'Try again')}</button>
+                <button type="button" className={LINK_INLINE} onClick={() => { edit(failed); inputRef.current?.focus(); }}>{t('cowork_clarity.edit', 'Edit')}</button>
+            </div>}
             {responses.length > 0 && <div className="cowork-answer-options">{responses.map(value =>
                 <button type="button" key={value} disabled={busy} onClick={() => void submit(value)}>{value}</button>)}</div>}
         </div></HasTaskOrb.Provider>

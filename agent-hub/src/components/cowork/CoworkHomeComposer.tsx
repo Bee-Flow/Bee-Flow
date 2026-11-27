@@ -203,8 +203,9 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
                 data-testid="cowork-brief-input"
                 onChange={(e) => edit(e.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); } }}
-                placeholder={t('cowork_home.brief_placeholder', 'Every Monday at 09:00, summarise last week’s meetings and send it to me')}
-                className="w-full px-4 pt-2 pb-4 sm:px-5 min-h-32 max-h-[50vh] [field-sizing:content] overflow-y-auto resize-y border-0 bg-transparent text-[16px] leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                // An example, said as one and in the faint ink, so an empty box never reads as filled in.
+                placeholder={t('cowork_clarity.for_example', 'For example: {example}', { example: t('cowork_home.brief_placeholder', 'Every Monday at 09:00, summarise last week’s meetings and send it to me') })}
+                className="w-full px-4 pt-2 pb-4 sm:px-5 min-h-32 max-h-[50vh] [field-sizing:content] overflow-y-auto resize-y border-0 bg-transparent text-[16px] leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
             />
             <div className="grid grid-cols-[1fr_auto] items-start gap-2 border-t border-[var(--border-subtle)] px-4 py-2">
                 <details className="min-w-0" open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>

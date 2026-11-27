@@ -119,7 +119,7 @@ describe('CoworkTaskSettings', () => {
     it('saves a chosen model tier and tests the replacement of the current fixed steps', async () => {
         const { user, sent } = await openAdvancedTask();
         const uses = await openRow(user, 'uses');
-        const option = await within(uses).findByRole('option', { name: 'Fast · mail-model' });
+        const option = await within(uses).findByRole('option', { name: 'Fast' });
         await user.selectOptions(within(uses).getByLabelText('AI model'), option);
         await user.click(within(uses).getByRole('button', { name: 'Save and test' }));
         await waitFor(() => expect(sent('POST', `${TASK}/plan/make`)?.body).toMatchObject({ replaceId: expect.any(String) }));
