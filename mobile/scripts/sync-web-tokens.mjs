@@ -42,6 +42,8 @@ const MOBILE = path.resolve(HERE, '..');
 const WEB_CSS = path.resolve(MOBILE, '../agent-hub/src/index.css');
 // The alternate themes live in a sibling file (agent-hub/src/themes.css), loaded after index.css.
 const WEB_THEMES_CSS = path.resolve(MOBILE, '../agent-hub/src/themes.css');
+// The design tokens (--ui-*) index.css aliases its neutral colours to (imported at the top of index.css).
+const WEB_TOKENS_CSS = path.resolve(MOBILE, '../agent-hub/src/ui/tokens.css');
 const WEB_APPLY_THEME = path.resolve(MOBILE, '../agent-hub/src/components/theme/applyTheme.ts');
 const OUT = path.join(MOBILE, 'src/core/theme/generated/webTokens.generated.ts');
 
@@ -511,7 +513,7 @@ export function generate({ css, applyThemeSrc }) {
 
 function main() {
     const out = generate({
-        css: `${fs.readFileSync(WEB_CSS, 'utf8')}\n${fs.readFileSync(WEB_THEMES_CSS, 'utf8')}`,
+        css: [WEB_TOKENS_CSS, WEB_CSS, WEB_THEMES_CSS].map((file) => fs.readFileSync(file, 'utf8')).join('\n'),
         applyThemeSrc: fs.readFileSync(WEB_APPLY_THEME, 'utf8'),
     });
     if (process.argv.includes('--print')) {

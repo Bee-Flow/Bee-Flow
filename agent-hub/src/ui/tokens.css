@@ -1,0 +1,231 @@
+/* Design tokens of the member interface: the one place they are defined.
+
+   Every colour, size and radius the building blocks in src/ui/ use is a
+   `--ui-*` custom property declared here, in three looks:
+
+     - Dark      `:root` (also `[data-theme="dark"]`, which declares nothing of its own)
+     - Light     `[data-theme="light"]`
+     - High contrast  `[data-contrast="high"]` on top of Light or Dark. The
+                  theme provider (components/theme/applyTheme.ts) sets the
+                  attribute and always pairs it with data-theme light or dark.
+
+   The older names the rest of the app reads (--bg-primary, --text-muted,
+   --border-default, --focus-ring, ...) are ALIASES of these tokens in the Light
+   and Dark blocks of index.css, so a component that has not moved to src/ui/ yet
+   follows the same palette without being touched.
+
+   An organisation's branding (a licensed feature: accent, font, radius, its
+   own theme) is applied on top: the accent and font are inline properties on
+   <html> that win over these blocks, the radii below scale with
+   --radius-scale, and the organisation themes that are not Light or Dark
+   (paper, sepia, glass, glass-dark, obsidian, the old high-contrast) map the
+   tokens back onto their own colours in the last block of this file.
+
+   The phone app reads this file too (mobile/scripts/sync-web-tokens.mjs), so
+   every colour is a hex value or a var(): no other colour function in the
+   Light and Dark blocks. */
+
+:root {
+    /* ── Type (FRONTEND-REDESIGN 4.3): sizes with their line heights. Interface
+       text is 14, reading text 16, a page title 22, the home greeting 28.
+       Nothing below 12. ── */
+    --ui-text-xs: 12px;   --ui-leading-xs: 16px;
+    --ui-text-sm: 13px;   --ui-leading-sm: 18px;
+    --ui-text-md: 14px;   --ui-leading-md: 20px;
+    --ui-text-lg: 16px;   --ui-leading-lg: 24px;
+    --ui-text-xl: 18px;   --ui-leading-xl: 24px;
+    --ui-text-2xl: 22px;  --ui-leading-2xl: 28px;
+    --ui-text-3xl: 28px;  --ui-leading-3xl: 36px;
+
+    /* ── Spacing on a 4 px grid ── */
+    --ui-space-1: 4px;
+    --ui-space-2: 8px;
+    --ui-space-3: 12px;
+    --ui-space-4: 16px;
+    --ui-space-6: 24px;
+    --ui-space-8: 32px;
+    --ui-space-12: 48px;
+
+    /* ── Heights ── */
+    --ui-height-nav: 36px;
+    --ui-height-row: 44px;
+    --ui-height-row-2: 56px;
+    --ui-height-control: 36px;
+    --ui-height-control-sm: 28px;
+    --ui-height-control-touch: 44px;
+    --ui-height-toolbar: 44px;
+    --ui-height-header: 56px;
+
+    /* ── Radii, scaled by the organisation's radius setting ── */
+    --ui-radius-sm: calc(6px * var(--radius-scale, 1));
+    --ui-radius-md: calc(8px * var(--radius-scale, 1));
+    --ui-radius-lg: calc(12px * var(--radius-scale, 1));
+    --ui-radius-xl: calc(16px * var(--radius-scale, 1));
+
+    /* ── Focus ring: 2 px with a 2 px offset (3 px in high contrast) ── */
+    --ui-focus-width: 2px;
+
+    /* ── Dark colours ── */
+    --ui-bg-app: #0e1014;
+    --ui-bg-surface: #15181d;
+    --ui-bg-subtle: #1d2127;
+    --ui-bg-selected: #262b33;
+    --ui-border: #2a2f37;
+    --ui-border-strong: #3d444f;
+    --ui-text: #f2f4f7;
+    --ui-text-muted: #b4bcc8;
+    --ui-text-subtle: #8b95a3;
+    --ui-primary: #f2f4f7;
+    --ui-on-primary: #101828;
+    --ui-accent: #f5b800;
+    --ui-accent-soft: #3a2f0a;
+    --ui-accent-ink: #ffd966;
+    --ui-info: #60a5fa;
+    --ui-info-soft: #14243d;
+    --ui-success: #4ade80;
+    --ui-success-soft: #10291a;
+    --ui-warning: #fbbf24;
+    --ui-warning-soft: #2e220a;
+    --ui-danger: #f87171;
+    --ui-danger-soft: #331414;
+    --ui-on-danger: #101828;
+    --ui-focus: #60a5fa;
+    --ui-scrim: rgba(0, 0, 0, 0.6);
+    --ui-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* Light: the starting values of the proposal (4.4). */
+[data-theme="light"] {
+    --ui-bg-app: #f7f8fa;
+    --ui-bg-surface: #ffffff;
+    --ui-bg-subtle: #f1f3f6;
+    --ui-bg-selected: #e9ecf1;
+    --ui-border: #e3e6eb;
+    --ui-border-strong: #c9ced6;
+    --ui-text: #101828;
+    --ui-text-muted: #475467;
+    --ui-text-subtle: #667085;
+    --ui-primary: #101828;
+    --ui-on-primary: #ffffff;
+    --ui-accent: #f5b800;
+    --ui-accent-soft: #fff4cc;
+    --ui-accent-ink: #7a5b00;
+    --ui-info: #2563eb;
+    --ui-info-soft: #eaf1ff;
+    --ui-success: #15803d;
+    --ui-success-soft: #e8f6ec;
+    --ui-warning: #b45309;
+    --ui-warning-soft: #fef3e2;
+    --ui-danger: #b42318;
+    --ui-danger-soft: #feeceb;
+    --ui-on-danger: #ffffff;
+    --ui-focus: #2563eb;
+    --ui-scrim: rgba(16, 24, 40, 0.45);
+    --ui-shadow-float: 0 12px 32px rgba(16, 24, 40, 0.16);
+}
+
+/* High contrast on Light: black on white, borders a control can be seen by
+   (3:1 and more), every text pair at least 7:1. */
+[data-theme="light"][data-contrast="high"] {
+    --ui-focus-width: 3px;
+    --ui-bg-app: #ffffff;
+    --ui-bg-surface: #ffffff;
+    --ui-bg-subtle: #f0f0f0;
+    --ui-bg-selected: #dcdcdc;
+    --ui-border: #5c5c5c;
+    --ui-border-strong: #000000;
+    --ui-text: #000000;
+    --ui-text-muted: #1f1f1f;
+    --ui-text-subtle: #333333;
+    --ui-primary: #000000;
+    --ui-on-primary: #ffffff;
+    --ui-accent: #f5b800;
+    --ui-accent-soft: #fff0b3;
+    --ui-accent-ink: #4d3900;
+    --ui-info: #0b3fb5;
+    --ui-info-soft: #e3ecff;
+    --ui-success: #0d5226;
+    --ui-success-soft: #ddf3e4;
+    --ui-warning: #7a3500;
+    --ui-warning-soft: #fdebd3;
+    --ui-danger: #8a1209;
+    --ui-danger-soft: #fde2df;
+    --ui-on-danger: #ffffff;
+    --ui-focus: #0b3fb5;
+    --ui-scrim: rgba(0, 0, 0, 0.7);
+    --ui-shadow-float: 0 0 0 2px #000000;
+}
+
+/* High contrast on Dark: white on black. */
+[data-theme="dark"][data-contrast="high"] {
+    --ui-focus-width: 3px;
+    --ui-bg-app: #000000;
+    --ui-bg-surface: #000000;
+    --ui-bg-subtle: #1a1a1a;
+    --ui-bg-selected: #333333;
+    --ui-border: #a3a3a3;
+    --ui-border-strong: #ffffff;
+    --ui-text: #ffffff;
+    --ui-text-muted: #ededed;
+    --ui-text-subtle: #d4d4d4;
+    --ui-primary: #ffffff;
+    --ui-on-primary: #000000;
+    --ui-accent: #ffd400;
+    --ui-accent-soft: #332b00;
+    --ui-accent-ink: #ffe680;
+    --ui-info: #8cbcff;
+    --ui-info-soft: #0d1f3d;
+    --ui-success: #6ff09a;
+    --ui-success-soft: #0b2914;
+    --ui-warning: #ffc266;
+    --ui-warning-soft: #2e1f05;
+    --ui-danger: #ff9a91;
+    --ui-danger-soft: #3a0f0b;
+    --ui-on-danger: #000000;
+    --ui-focus: #ffd400;
+    --ui-scrim: rgba(0, 0, 0, 0.8);
+    --ui-shadow-float: 0 0 0 2px #ffffff;
+}
+
+/* The organisation themes that are not Light or Dark keep their own colours:
+   the tokens read them. Every name read here is declared by each of these
+   themes in themes.css, so nothing loops back to the aliases in index.css. */
+[data-theme="paper"],
+[data-theme="sepia"],
+[data-theme="glass"],
+[data-theme="glass-dark"],
+[data-theme="obsidian"],
+[data-theme="high-contrast"] {
+    --ui-bg-app: var(--bg-secondary);
+    --ui-bg-surface: var(--bg-card);
+    --ui-bg-subtle: var(--bg-tertiary);
+    --ui-bg-selected: var(--bg-card-hover);
+    --ui-border: var(--border-subtle);
+    --ui-border-strong: var(--border-default);
+    --ui-text: var(--text-primary);
+    --ui-text-muted: var(--text-secondary);
+    --ui-text-subtle: var(--text-muted);
+    --ui-primary: var(--accent-primary);
+    --ui-on-primary: var(--accent-primary-fg);
+    --ui-accent-soft: color-mix(in srgb, var(--ui-accent) 22%, var(--bg-card));
+    --ui-accent-ink: var(--text-primary);
+    --ui-info: var(--info-ink);
+    --ui-info-soft: color-mix(in srgb, var(--info) 14%, var(--bg-card));
+    --ui-success: var(--success-ink);
+    --ui-success-soft: color-mix(in srgb, var(--success) 14%, var(--bg-card));
+    --ui-warning: var(--warning-ink);
+    --ui-warning-soft: color-mix(in srgb, var(--warning) 14%, var(--bg-card));
+    --ui-danger: var(--error-ink);
+    --ui-danger-soft: color-mix(in srgb, var(--error) 14%, var(--bg-card));
+    --ui-on-danger: var(--bg-card);
+    --ui-focus: var(--focus-ring);
+}
+
+/* Keyboard focus is visible on every control. Zero specificity (:where), in the
+   base layer: a component that draws its own ring keeps it. */
+@layer base {
+    :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="tab"], [role="menuitem"], [role="switch"]):focus-visible {
+        outline: var(--ui-focus-width) solid var(--ui-focus);
+        outline-offset: 2px;
+    }
+}
