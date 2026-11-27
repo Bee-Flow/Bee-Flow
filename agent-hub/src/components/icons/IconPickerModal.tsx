@@ -214,7 +214,7 @@ function IconPickerModal({ isOpen, onClose, iconKey, iconLabel, defaultEmoji, cu
                     <button 
                         onClick={handleClear}
                         disabled={!currentCustom}
-                        className="text-sm text-red-500 px-4 py-2 rounded-lg font-medium transition-colors hover:bg-red-500 hover:bg-opacity-10 disabled:opacity-50 disabled:hover:bg-transparent"
+                        className="text-sm text-red-500 px-4 py-2 rounded-lg font-medium transition-colors hover:bg-red-500/10 disabled:opacity-50 disabled:hover:bg-transparent"
                     >
                         {t('common.icon_picker.reset', 'Reset to Default')}
                     </button>

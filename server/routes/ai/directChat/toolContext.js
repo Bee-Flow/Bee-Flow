@@ -27,6 +27,8 @@ function createToolContextFactory(turn) {
         orgShield: turn.orgShield,
         imageGenSettings: turn.imageGenSettings, nanoBananaSettings: turn.nanoBananaSettings,
         attachments: turn.attachments, timezone: turn.timezone,
+        // The earlier files of this conversation (read_attachment).
+        chatFiles: turn.chatFiles,
         sessionSkills: turn.sessionSkills, webpageBuilderReadSlots: turn.webpageBuilderReadSlots,
         collectedToolHistory: turn.collectedToolHistory,
         // The documents the chat model may touch this turn (core/documents/aiDocumentScope.js).

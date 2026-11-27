@@ -7,6 +7,8 @@ import type { SseDispatchContext, SseDispatchIds, SseEventData } from '../types'
 const SWITCH_EVENTS = [
     // Since the switch: the one offer of "it notices what you repeat" (handlers/cowork.ts).
     'cowork_suggestion',
+    // Since the switch: what the chat could read of each file of the user turn (handlers/attachments.ts).
+    'attachments_read',
     'ping', 'content', 'phase', 'thinking_start', 'thinking', 'thinking_stop',
     'content_replace', 'content_redact', 'swarm_started', 'swarm_phase_started',
     'swarm_phase_completed', 'swarm_clarification_required', 'swarm_completed',

@@ -225,6 +225,7 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `COWORK_EVENT_MAX_PER_HOUR` | `30` | How many runs one Cowork item may start on events (after another cowork, a webhook call, a change in a table, a new file) in an hour. Past it, an event starts nothing and the skip is logged; 0 means no limit. |
 | `COWORK_SANDBOX_MAX_CHILDREN` | `4` | How many scripts of Cowork plans may run at once on one server process. Each script runs in a child process of its own (with its own memory of up to 128 MB); the next one waits for a free place, and one that waits longer than 20 seconds fails its step with a message that the server is busy. At least 1. |
 | `AGENT_WIZARD_SKILL_DRAFTS` | `5` | When an agent is made or refined with AI, the most new skills of one plan that get a structured draft (steps, rules, when to use it), each one extra model call. The new skills over the limit are created as plain skills with only their instructions (the server log says so). `0` = unlimited. |
+| `CHAT_FILE_HISTORY_CHARS` | `160000` | How many characters of earlier attached files a chat turn carries in full, newest file first. A file beyond it is replayed as its start and end, and the AI reads the rest with its read-attachment tool when a question needs it. Larger means fewer tool calls and more tokens per turn. `0` = unlimited. |
 
 ## Per-user spend budgets
 

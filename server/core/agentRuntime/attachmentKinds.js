@@ -20,7 +20,8 @@ const log = require('../../telemetry/log');
 
 /**
  * @typedef {{ name?: string, type?: string, content?: string, source?: string }} Attachment
- * @typedef {{ name?: string, type?: string, storageKey?: string | null, url: string | null, extractedText?: string, extractionKey?: string }} PersistedAttachment
+ * @typedef {{ state: 'read' | 'scan' | 'pictures' | 'unreadable', pages?: number }} ReadState
+ * @typedef {{ name?: string, type?: string, storageKey?: string | null, url: string | null, extractedText?: string, extractionKey?: string, read?: ReadState }} PersistedAttachment
  * @typedef {Map<Attachment, PersistedAttachment> | null} PersistedByLive
  * @typedef {{ type: string, text?: string, image_url?: { url: string, detail?: string } }} MessagePart
  * @typedef {{ content: MessagePart[] }} LastMsg
@@ -31,6 +32,7 @@ const log = require('../../telemetry/log');
  *   persistedByLive: PersistedByLive,
  *   userId: string | null,
  *   attachmentExtractor: () => typeof import('../documents/attachmentExtractor'),
+ *   transcribe?: ((pages: { mimeType: string, base64: string }[], name: string) => Promise<string | null>) | null,
  * }} AttachmentCtx
  */
 
@@ -43,11 +45,13 @@ const log = require('../../telemetry/log');
  * @param {string} fullText
  * @param {PersistedByLive} persistedByLive
  * @param {string} userId
+ * @param {ReadState} [read] what the member's file chip says about it
  */
-async function persistExtractionOntoSidecar(att, fullText, persistedByLive, userId) {
+async function persistExtractionOntoSidecar(att, fullText, persistedByLive, userId, read) {
     if (!fullText || !persistedByLive) return;
     const record = persistedByLive.get(att);
     if (!record || record.extractedText) return; // idempotent: skip if already persisted
+    if (read) record.read = read;
     try {
         const tiered = await persistExtractedText(fullText, userId, att.name);
         record.extractedText = tiered.extractedText;
@@ -119,7 +123,7 @@ function appendTextPart(lastMsg, text) {
  * @param {LastMsg} lastMsg
  * @param {AttachmentCtx} ctx
  */
-async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, persistedByLive, userId, attachmentExtractor }) {
+async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, persistedByLive, userId, attachmentExtractor, transcribe }) {
     const { extractAttachment, formatTextHeader, formatImagesHeader, formatFailureNote } = attachmentExtractor();
     const result = /** @type {ExtractedAttachment} */ (await extractAttachment(/** @type {import('../documents/attachmentExtractor').Attachment} */ (att), { modelSupportsVision }));
     log.info(`[AttachmentProcessor] PDF ${log.nameForLog(att.name)} extraction → kind=${result.kind}, source=${result.source || 'n/a'}`);
@@ -135,7 +139,7 @@ async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, persist
         const appendText = `\n\n${formatTextHeader(att, result)}\n---\n${safeText}\n---\n`;
         if (textBlock) textBlock.text += appendText;
         else lastMsg.content.push({ type: 'text', text: appendText });
-        await persistExtractionOntoSidecar(att, safeText, persistedByLive, userId);
+        await persistExtractionOntoSidecar(att, safeText, persistedByLive, userId, { state: 'read' });
     } else if (result.kind === 'images') {
         // Vision fallback: a header note followed by the page images.
         const note = `\n\n${formatImagesHeader(att, result)}\n`;
@@ -147,10 +151,25 @@ async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, persist
                 image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'auto' },
             });
         }
+        // Pictures are not kept with the conversation: the model of this turn
+        // writes the text of the pages out once, and that is what later turns
+        // replay (core/documents/scanTranscript.mts).
+        const transcript = transcribe ? await transcribe(result.images || [], att.name || 'scan') : null;
+        if (transcript) {
+            const scanned = await maybeScan({ text: transcript, pages: undefined, filename: att.name });
+            const safe = safeTextOf(scanned, transcript);
+            const text = `[${att.name}: text read from the scanned pages]\n---\n${safe}\n---`;
+            appendTextPart(lastMsg, `\n\n${text}\n`);
+            await persistExtractionOntoSidecar(att, text, persistedByLive, userId, { state: 'scan' });
+        } else {
+            await persistExtractionOntoSidecar(att, `[${att.name}: a scan without readable text. Its pages were shown as pictures in the turn it was attached; no text of it was kept, so it cannot be read again here.]`, persistedByLive, userId, { state: 'pictures' });
+        }
     } else {
-        const fallbackText = `\n\n${formatFailureNote(att, result)}\n`;
+        const failureNote = formatFailureNote(att, result);
+        const fallbackText = `\n\n${failureNote}\n`;
         if (textBlock) textBlock.text += fallbackText;
         else lastMsg.content.push({ type: 'text', text: fallbackText });
+        await persistExtractionOntoSidecar(att, failureNote, persistedByLive, userId, { state: 'unreadable' });
     }
 }
 
@@ -246,10 +265,15 @@ async function appendParsedDocument(att, lastMsg, { maybeScan, persistedByLive, 
         const scanned = await maybeScan({ text, pages: undefined, filename: att.name });
         const safeText = safeTextOf(scanned, text);
         appendTextPart(lastMsg, `\n\n[Attachment: ${att.name}]\n---\n${safeText}\n---\n`);
-        await persistExtractionOntoSidecar(att, safeText, persistedByLive, userId);
+        await persistExtractionOntoSidecar(att, safeText, persistedByLive, userId, { state: 'read' });
     } catch (e) {
         if (e && e.code === 'ATTACHMENT_PII_BLOCKED') throw e;
         log.error(`[AttachmentProcessor] Failed to parse document ${log.nameForLog(att.name)}`, e);
+        // Said in the turn and kept on the sidecar, so the conversation does
+        // not later announce a file nobody could read.
+        const note = `[Attachment: ${att.name}: the content of this file could not be read, so it is not available here. If the person asks about it, say that you cannot see what is in it.]`;
+        appendTextPart(lastMsg, `\n\n${note}\n`);
+        await persistExtractionOntoSidecar(att, note, persistedByLive, userId, { state: 'unreadable' });
     }
 }
 

@@ -18,6 +18,20 @@ const { claimSharedThreadTurn } = require('./sharedThreadLock');
 const { swapModelForActiveStage } = require('../../../usecases/ai/directChat/stageModelSwap');
 const { processAttachmentsAndUserMessage } = require('./attachmentIntake');
 
+/**
+ * The earlier files of this conversation, and the tool that reads them back
+ * (core/documents/chatFiles.mts). Offered only when there is a file to read.
+ * @param {{ resolvedHistory: unknown, directChatTools: Array<{ function?: { name?: string } }>, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[] }} turn
+ * @param {string} userId
+ */
+function offerChatFiles(turn, userId) {
+    const { collectChatFiles, readAttachmentTool, READ_ATTACHMENT_TOOL_NAME } = require('../../../core/documents/chatFiles.mts');
+    turn.chatFiles = collectChatFiles(turn.resolvedHistory, userId);
+    if (turn.chatFiles.length === 0 || !Array.isArray(turn.directChatTools)) return;
+    if (turn.directChatTools.some(t => t?.function?.name === READ_ATTACHMENT_TOOL_NAME)) return;
+    turn.directChatTools.push(readAttachmentTool(turn.chatFiles));
+}
+
 async function runSetupPhases(turn, body) {
     const { req, send, userId } = turn;
     const {
@@ -50,6 +64,7 @@ async function runSetupPhases(turn, body) {
     turn.documentScope = require('../../../core/documents/aiDocumentScope').createDocumentScope({
         sidePanelDocument, history: turn.resolvedHistory, message,
     });
+    offerChatFiles(turn, userId);
 
     const claimedThread = await claimSharedThreadTurn(turn);
     if (!claimedThread) return false;
@@ -89,4 +104,4 @@ async function runSetupPhases(turn, body) {
     return true;
 }
 
-module.exports = { runSetupPhases };
+module.exports = { runSetupPhases, offerChatFiles };

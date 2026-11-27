@@ -31,12 +31,63 @@ export const MAX_ATTACHMENT_BYTES = Math.floor(14.5 * 1024 * 1024);
 export const MAX_ATTACHMENT_MB = '14.5';
 
 /**
+ * What ALL files of one message may weigh on the wire together: the server
+ * takes a turn of up to 20 MB, and the message and history need some room.
+ * Each file under its own cap could still add up to a refused turn, which the
+ * person only learnt after sending, with every file gone from the composer.
+ */
+export const MAX_TURN_ATTACHMENT_CHARS = 19 * 1024 * 1024;
+
+/** The total as raw megabytes a person reads in a notice (base64 is 4/3 of the file). */
+export const MAX_TURN_ATTACHMENT_MB = '14';
+
+/** What an attachment weighs on the wire. */
+export const encodedSize = (a: { content?: string }): number => a.content?.length ?? 0;
+
+const READABLE_MIME_PREFIXES = ['image/', 'text/'];
+const READABLE_MIMES = new Set([
+    'application/pdf', 'application/json', 'application/xml', 'application/csv',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-excel', 'application/vnd.oasis.opendocument.spreadsheet',
+]);
+const READABLE_EXTENSIONS = new Set([
+    'pdf', 'docx', 'pptx', 'xlsx', 'xls', 'ods', 'csv', 'tsv', 'txt', 'md', 'markdown', 'json', 'log', 'yml', 'yaml',
+    'xml', 'html', 'htm', 'rtf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'tif', 'tiff', 'bmp', 'heic', 'heif',
+    'step', 'stp', 'p21', 'dxf', 'iges', 'igs',
+]);
+
+/**
+ * Whether the chat can read what is in this file (the server's readers:
+ * documents, spreadsheets, text, images, drawings). Anything else is still
+ * attached, but the person is told the AI will not see inside it.
+ */
+export function chatCanRead(file: { name: string; type?: string }): boolean {
+    const type = (file.type || '').toLowerCase();
+    if (READABLE_MIME_PREFIXES.some(p => type.startsWith(p)) || READABLE_MIMES.has(type)) return true;
+    const dot = file.name.lastIndexOf('.');
+    return dot !== -1 && READABLE_EXTENSIONS.has(file.name.slice(dot + 1).toLowerCase());
+}
+
+/** What the caller is told about files it did not get (or got with a caveat). */
+export interface BuildAttachmentsOptions {
+    /** Characters the composer's files already weigh (encodedSize summed). */
+    alreadyUsed?: number;
+    /** A file that would push the message over MAX_TURN_ATTACHMENT_CHARS; it is skipped. */
+    onOverTotal?: (file: File) => void;
+    /** A file the chat cannot read; it is still attached. */
+    onUnreadable?: (file: File) => void;
+}
+
+/**
  * Turn a list of File objects into attachment records, skipping anything over
  * the size cap. Returns a (possibly empty) array; `onTooLarge` is told about
  * every skipped file so the caller can say so, instead of the file vanishing.
  */
-export async function buildAttachments(files: Iterable<File>, onTooLarge?: (file: File) => void): Promise<Attachment[]> {
+export async function buildAttachments(files: Iterable<File>, onTooLarge?: (file: File) => void, options: BuildAttachmentsOptions = {}): Promise<Attachment[]> {
     const newAttachments: Attachment[] = [];
+    let used = options.alreadyUsed ?? 0;
 
     for (const file of files) {
         if (file.size > MAX_ATTACHMENT_BYTES) {
@@ -61,6 +112,13 @@ export async function buildAttachments(files: Iterable<File>, onTooLarge?: (file
         } else {
             content = await readAsDataUrl(file);
         }
+
+        if (used + content.length > MAX_TURN_ATTACHMENT_CHARS) {
+            options.onOverTotal?.(file);
+            continue;
+        }
+        used += content.length;
+        if (!chatCanRead({ name: file.name, type: finalType })) options.onUnreadable?.(file);
 
         newAttachments.push({
             name: file.name,

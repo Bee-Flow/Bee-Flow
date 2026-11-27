@@ -1,0 +1,13 @@
+{
+  "translations": {
+    "chat_files.too_large_together": "{name} past er niet meer bij: de bestanden van één bericht mogen samen hoogstens {limit} MB zijn. Stuur het in een apart bericht.",
+    "chat_files.cannot_read_type": "De AI kan {name} niet lezen: dit soort bestand wordt niet ondersteund. Het is bijgevoegd, maar de AI ziet niet wat erin staat.",
+    "chat_files.read": "Gelezen",
+    "chat_files.read_one_page": "1 pagina gelezen",
+    "chat_files.read_pages": "{pages} pagina's gelezen",
+    "chat_files.scan": "Scan gelezen",
+    "chat_files.pictures": "Alleen als afbeelding gezien",
+    "chat_files.unreadable": "Kon niet worden gelezen"
+  },
+  "sameAsEnglish": []
+}

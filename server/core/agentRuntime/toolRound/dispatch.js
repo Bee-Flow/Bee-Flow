@@ -200,6 +200,9 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         // guest the layer is not vouched for.
         confirmLayer: !isGuestAsker({ userId }),
         conversationId: conversation.id,
+        // The earlier files of this conversation (read_attachment): the
+        // stored rows of the conversation the turn runs in, nothing else.
+        chatFiles: require('../../documents/chatFiles.mts').collectChatFiles(conversation.messages, userId, { trusted: true }),
         send: onEvent,
         req: messageMetadata.req || null,
         // BFSF-254: browser timezone (used by calendar
