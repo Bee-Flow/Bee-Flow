@@ -80,7 +80,16 @@
     "ui_kit.status.waiting": "Wacht op jou",
     "ui_kit.theme_moved.contrast": "Hoog contrast is nu een schakelaar naast Licht, Donker en Systeem. Hij staat voor jou aan, met Donker.",
     "ui_kit.theme_moved.message": "Het thema {theme} is niet meer beschikbaar, dus Bee Flow gebruikt nu {now}.",
-    "ui_kit.theme_moved.open": "Weergave"
+    "ui_kit.theme_moved.open": "Weergave",
+    "ui_kit.home.change": "Wie dit kan openen: {where}. Wijzigen",
+    "ui_kit.home.private": "Privé",
+    "ui_kit.home.people": "Gedeeld met {count}",
+    "ui_kit.home.organisation": "Hele organisatie",
+    "ui_kit.share.title": "{name} delen",
+    "ui_kit.share.who": "{count} kunnen dit openen",
+    "ui_kit.role.owner": "Eigenaar",
+    "ui_kit.role.editor": "Bewerker",
+    "ui_kit.role.viewer": "Lezer"
   },
   "sameAsEnglish": []
 }
