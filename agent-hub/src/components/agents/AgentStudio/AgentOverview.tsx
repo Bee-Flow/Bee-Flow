@@ -1,6 +1,7 @@
 import { Bot, Loader2, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import AgentCard from './AgentCard';
+import RestrictedAgentCard from './RestrictedAgentCard';
 import { NO_CATEGORY, categoryChipsOf, filterAgents } from './agentCardFacts';
 import type { AgentListRow, CategoryLike } from './agentCardFacts';
 import EmptyState from '../../shared/EmptyState';
@@ -165,7 +166,9 @@ export default function AgentOverview<T extends AgentListRow>({
                             </p>
                         ) : (
                             <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 list-none p-0 m-0">
-                                {visible.map(a => (
+                                {visible.map(a => (a.restricted ? (
+                                    <RestrictedAgentCard key={a.id || a.name} t={t} agent={a} />
+                                ) : (
                                     <AgentCard
                                         key={a.id || a.name}
                                         t={t}
@@ -177,7 +180,7 @@ export default function AgentOverview<T extends AgentListRow>({
                                         onOpen={() => onOpen(a)}
                                         onDelete={onDelete}
                                     />
-                                ))}
+                                )))}
                             </ul>
                         )}
                     </div>

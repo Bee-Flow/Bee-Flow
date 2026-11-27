@@ -209,6 +209,11 @@ describe('AgentHub main content — the agent editor gate (BFSF-181)', () => {
         expect(seen.agentStudio.hasPermission('all')).toBe(false);
     });
 
+    it('opens the editor for someone who may create agents of their own', async () => {
+        renderHub({ showAgentDesigner: true, initialDesignerAgentId: null, user: { ...MEMBER, permissions: ['create_agents'] } });
+        expect(await screen.findByTestId('slot-agent-studio', {}, ARRIVES)).toBeInTheDocument();
+    });
+
     it('opens the wizard deep link in wizard mode', async () => {
         const cb = renderHub({ showAgentWizard: true });
         expect(await screen.findByTestId('slot-agent-studio', {}, ARRIVES)).toBeInTheDocument();

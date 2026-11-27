@@ -246,15 +246,9 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
             typeLabel: TYPE_MAP[getAgentType(a)] || t('store.badge_agent'), isFavorite: favorites.includes(a.id), isOwner, agent: a,
         };
     }), [filtered, favorites, TYPE_MAP, user, t]);
-    // Permission check: can this user edit/create agents?
-    const canManageAgents = user && (
-        user.isAdmin ||
-        (user.permissions || []).includes('all') ||
-        (user.permissions || []).includes('org_admin') ||
-        (user.permissions || []).some?.((p: string) => p.startsWith?.('admin_')) ||
-        user.orgRole === 'admin' ||
-        user.orgRole === 'org_admin'
-    );
+    // Who may open the agent editor is decided once, by the hub: it passes
+    // `onEditAgent` only to someone holding an agent right (create_agents or
+    // manage_agents). A second check here hid the button from exactly them.
 
     return (
         <div className="flex-1 flex flex-col overflow-hidden w-full h-full bg-[var(--bg-secondary)]" data-testid="agent-marketplace">
@@ -266,7 +260,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                         {marketplaceAgents.length > 0 && <p className="text-xs mt-0.5 text-[var(--text-muted)]">{t('store.count', { visible: filtered.length, total: marketplaceAgents.length })}</p>}
                     </div>
                     <div className="flex items-center gap-2">
-                        {canManageAgents && onEditAgent && (
+                        {onEditAgent && (
                                 <button
                                     onClick={() => onEditAgent()}
                                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all hover:bg-[var(--bg-tertiary)] border-[var(--border-subtle)] text-[var(--text-secondary)]"
@@ -379,7 +373,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
 
                         {filtered.length === 0 && (() => { // no agents at all is not an empty search: no "Clear filters"
                             const none = marketplaceAgents.length === 0;
-                            const action = none ? (canManageAgents && onEditAgent ? { label: t('agent_studio.new_agent', 'New agent'), run: () => onEditAgent() } : null)
+                            const action = none ? (onEditAgent ? { label: t('agent_studio.new_agent', 'New agent'), run: () => onEditAgent() } : null)
                                 : { label: t('store.clear_filters'), run: () => { setActiveCategory('popular'); setActiveJobs([]); setSearch(''); } };
                             return (
                                 <div className="py-16 flex flex-col items-center justify-center" data-testid={none ? 'marketplace-no-agents' : undefined}>

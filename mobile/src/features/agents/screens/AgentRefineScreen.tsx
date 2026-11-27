@@ -10,7 +10,6 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 
-import { useHasPermission } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { useTheme } from '@/core/theme/ThemeProvider';
 import { QueryScreen } from '@/shared/patterns';
@@ -18,6 +17,7 @@ import { Banner, Icon, IconButton, ScreenHeader } from '@/shared/ui';
 
 import { RefineChat } from '../components/refine/RefineChat';
 import { useAgentDraftDetail } from '../hooks/editor';
+import { useBuildsAgents } from '../hooks/useBuildsAgents';
 import type { AgentDetail } from '../model/draft';
 import { canEditAgent } from '../model/permissions';
 
@@ -42,7 +42,7 @@ function RefineHeader({ id, agent }: { id: string; agent: AgentDetail | undefine
 
 function RefineBody({ agent, q }: { agent: AgentDetail; q?: string }) {
     const t = useTranslation();
-    const manage = useHasPermission('manage_agents');
+    const manage = useBuildsAgents();
     if (!canEditAgent(agent, manage)) {
         return (
             <Banner tone="info" icon="Lock">

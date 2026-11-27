@@ -20,6 +20,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { API_BASE, authFetch } from "@/utils/helpers";
 import { CHIP_ERROR, PRIMARY_BTN } from '@/components/shared/adminUi';
 import SectionHeader from '@/components/shared/SectionHeader';
+import { buildsAgents } from '@/utils/agentRights';
 
 /** The designer's state (hooks/useAgentState.ts). */
 type DesignerState = ReturnType<typeof useAgentState>;
@@ -121,7 +122,7 @@ const AgentDesigner = ({
           systemMode={systemMode}
           showOrgNames={showOrgNames}
           showTitle={!embedded}
-          canManage={hasPermission("manage_agents")}
+          canManage={buildsAgents(hasPermission)}
           user={user}
           onSelect={api.selectAgent}
           onCreate={api.createNewAgent}

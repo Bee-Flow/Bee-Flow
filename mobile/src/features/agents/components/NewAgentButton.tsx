@@ -8,11 +8,11 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 
-import { useHasPermission } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { useTheme } from '@/core/theme/ThemeProvider';
 import { ActionMenu, Icon, IconButton } from '@/shared/ui';
 
+import { useBuildsAgents } from '../hooks/useBuildsAgents';
 import { canCreateAgents } from '../model/permissions';
 
 /** The two ways to start an agent. */
@@ -36,7 +36,7 @@ export function NewAgentButton() {
     const t = useTranslation();
     const theme = useTheme();
     const [open, setOpen] = useState(false);
-    if (!canCreateAgents(useHasPermission('manage_agents'))) return null;
+    if (!canCreateAgents(useBuildsAgents())) return null;
     return (
         <>
             <IconButton
