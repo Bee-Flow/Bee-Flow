@@ -1,8 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { Search } from 'lucide-react';
-import { useTranslation } from '@/hooks/useTranslation';
-import { IconButton } from '@/ui/IconButton';
-import { PhoneBarContext, useShellSearch } from '@/ui/shellChrome';
+import { PhoneBarContext } from '@/ui/shellChrome';
 import PhoneMenuButton from './PhoneMenuButton';
 import PhoneSearchButton from '../../search/PhoneSearchButton';
 import { usePhoneMenu } from './phoneMenuContext';
