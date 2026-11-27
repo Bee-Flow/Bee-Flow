@@ -233,3 +233,22 @@ export function AnswerFooter(p: AnswerFooterProps): ReactNode {
         </>
     );
 }
+
+/**
+ * Under a failed turn: only what was hidden from the model, as "How I got this answer" shows it. No tools, sources
+ * or model of an answer that never came, and no retry (the error card has it).
+ */
+export function ErrorPrivacyInfo({ msg, idx, allMessages, isAssistant, simpleMode, hasPrivacyInfo, t }: {
+    msg: ChatMessage; idx: number; allMessages: ChatMessage[]; isAssistant: boolean; simpleMode: boolean; hasPrivacyInfo: boolean; t: Translate;
+}): ReactNode {
+    if (!isAssistant || simpleMode || !msg.isError || msg.isStreaming || !hasPrivacyInfo) return null;
+    return (
+        <HowIGotThisAnswer
+            msg={{ ...msg, toolHistory: [], kbSources: [], thinkingSteps: [], autoSelectedTier: undefined, modelTier: undefined }}
+            idx={idx}
+            allMessages={allMessages}
+            hasPrivacyInfo
+            t={t}
+        />
+    );
+}

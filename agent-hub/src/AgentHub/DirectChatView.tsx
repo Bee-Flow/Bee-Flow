@@ -7,7 +7,7 @@ import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHome';
 import ContinueSection from '../components/chat/home/ContinueSection';
 import InputArea from '../components/chat/InputArea';
 import MessageItem from '../components/chat/MessageItem';
-import ChatTitleHome, { type ChatHomeSource } from '../components/chat/ChatTitleHome';
+import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
 import { deriveChatSources, lostSourceNotices } from '../components/chat/sources/chatSources';
@@ -109,6 +109,8 @@ interface DirectChatViewProps {
     onLeaveIncognito?: () => void;
     /** "Continue" on the chat home: open one of your recent chats. Without it the section is not shown. */
     onOpenConversation?: ((id: string) => void) | null;
+    /** Rename and move the open chat from its title (the hub's handlers and my projects). Without it the title offers neither. */
+    chatHome?: ChatHomeActions;
 }
 
 const DirectChatView = ({
@@ -130,7 +132,7 @@ const DirectChatView = ({
     // below get it, so the empty state and the conversation say the same.
     chatSignals = null,
     incognito = false, onIncognitoChange, onLeaveIncognito,
-    onOpenConversation = null,
+    onOpenConversation = null, chatHome,
 }: DirectChatViewProps) => {
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
@@ -264,7 +266,7 @@ const DirectChatView = ({
                                         />
                                     )}
                                     {openChatId && (
-                                        <ChatTitleHome chat={{ ...currentDirectConversation, ...currentDirectConversationRow, id: openChatId }} me={user} />
+                                        <ChatTitleHome chat={{ ...currentDirectConversation, ...currentDirectConversationRow, id: openChatId }} me={user} actions={chatHome} />
                                     )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">

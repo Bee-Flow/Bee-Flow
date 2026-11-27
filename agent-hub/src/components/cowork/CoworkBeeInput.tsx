@@ -42,6 +42,8 @@ interface Props {
     open?: (id: string) => void;
     error?: string | null;
     atLimit: boolean;
+    /** The most assignments a member can have, for the line that says so before anything is typed. */
+    maxItems?: number;
     tier: string;
     destinations?: HomeDestinations;
 }
@@ -287,5 +289,9 @@ export default function CoworkBeeInput(props: Props) {
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void submit(); }} busy={busy || !!queued}
                 {...inputIds} maxLength={4000} />
         </div>
+        {/* Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about. */}
+        {props.atLimit && !props.advanced && !props.taskId && <p className={META} data-testid="cowork-at-limit">
+            {t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: props.maxItems ?? props.items.length })}
+        </p>}
     </div>;
 }

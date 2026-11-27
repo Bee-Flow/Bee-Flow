@@ -647,6 +647,7 @@ const AgentHub = ({
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,
                         onOpenConversation: (id: string) => { void handleSelectDirectConversation({ id }); },
+                        chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
                     }}
                 />
                 </ShellSearchContext.Provider>

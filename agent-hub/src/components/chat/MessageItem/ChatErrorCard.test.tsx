@@ -63,6 +63,16 @@ describe('the error card under a failed answer', () => {
         expect(screen.queryByText('Failed to send')).not.toBeInTheDocument();
     });
 
+    it('keeps the privacy info under an error turn, without a second retry (LOSS-AUDIT 2.17)', async () => {
+        const onRetry = renderFailed(failed({ tokenisationInfo: { count: 2 }, toolHistory: [{ name: 'search', startTime: 1, endTime: 2 }] as ChatMessage['toolHistory'] }));
+        expect(screen.getByText('How I got this answer')).toBeVisible();
+        expect(screen.getAllByTestId('chat-error-retry')).toHaveLength(1);
+        expect(screen.queryByTestId('msg-retry-btn')).not.toBeInTheDocument();
+        expect(screen.queryByText(/1 tool/)).not.toBeInTheDocument();
+        await userEvent.click(screen.getByTestId('chat-error-retry'));
+        expect(onRetry).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps an account problem readable and offers no Try again (it would fail the same way)', () => {
         renderFailed(failed({ content: 'You have reached your monthly Chat message limit (100 messages).' }));
         expect(screen.getByText('Monthly Message Limit Reached')).toBeVisible();

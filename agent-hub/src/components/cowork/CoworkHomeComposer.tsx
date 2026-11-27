@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import CoworkBeeInput, { type HomeDestinations } from './CoworkBeeInput';
 import CoworkStepPicker from './CoworkStepPicker';
+import CoworkBriefOptions, { withStep } from './CoworkBriefOptions';
 import CoworkExistingTasks, { ExistingSubmit, useExistingTaskAction } from './CoworkExistingTasks';
 import { type ExampleId, useExampleAccess } from './coworkExampleAccess';
 import CoworkExamples from './CoworkExamples';
@@ -261,7 +262,7 @@ function TaskReviewEditor({ props, brief, t }: EditorProps) {
             {atLimit && <p role="status" className={META}>{t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: maxItems })}</p>}
             {cowork.draft && (
                 <CoworkConfirmCard
-                    guided={props.guided} advanced={advanced} onAdvanced={() => setAdvanced(!advanced)} cowork={cowork} sentence={brief.text} choices={choices} rereading={reread.waiting || cowork.submitting}
+                    guided={props.guided} model={{ tiers: brief.modelTiers, value: brief.selectedTier, onChange: brief.setSelectedTier }} advanced={advanced} onAdvanced={() => setAdvanced(!advanced)} cowork={cowork} sentence={brief.text} choices={choices} rereading={reread.waiting || cowork.submitting}
                     onChoose={(change) => setChoices((was) => ({ ...was, ...change }))}
                     onClarify={clarify}
                     onStart={(payload) => { void start(payload); }} onCancel={close}
@@ -329,8 +330,10 @@ export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
         inputRef={input} orb={activityOrb(activity, draft)} preparing={!props.setup && submitting} taskId={props.setup?.id ?? props.readyTask?.id}
         pendingDraft={draftContext(draft, brief.text)} onRefine={draft ? brief.clarify : undefined}
         destinations={props.destinations} tier={brief.selectedTier} items={props.items ?? []}
-        ask={props.onAskTask} open={props.openTask} error={error} atLimit={props.atLimit}>
+        ask={props.onAskTask} open={props.openTask} error={error} atLimit={props.atLimit} maxItems={props.maxItems}>
         {details && <div data-cowork-engaged={scene !== 'write'}><CoworkSurface scene={scene}>{details}</CoworkSurface></div>}
+        {scene === 'write' && props.guided && !props.atLimit && <CoworkBriefOptions stepTypes={props.stepTypes} tiers={brief.modelTiers} tier={brief.selectedTier} onTier={brief.setSelectedTier} t={editor.t}
+            onPickStep={(label) => { setMessage((was) => withStep(was, label, editor.t)); input.current?.focus(); }} />}
         {scene === 'write' && props.children}
     </CoworkBeeInput>;
 }
