@@ -15,7 +15,8 @@ import SpeakerEditor from './SpeakerEditor';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import TagRow from './TagRow';
 import TemplateEditor from './TemplateEditor';
-import { TABS, TAB_ORDER, type MeetingTab } from './meetingTabs';
+import { TABS, type MeetingTab } from './meetingTabs';
+import { tabOf, useMomentPlayer } from './useMomentPlayer';
 import { regenerateArgForNote } from './regenerateArg';
 import useActionItemTasks, { useActionItemsFollowTasks } from './useActionItemTasks';
 import useMeetingCommands from './useMeetingCommands';
@@ -35,7 +36,6 @@ import useTranslation from '@/hooks/useTranslation';
 import { projectRoutePath } from '@/utils/projectRoutes';
 import useMediaQuery from '../hooks/useMediaQuery';
 import useTranscription from '../hooks/useTranscription';
-import { parseTimestampToSeconds } from '../lib/format';
 import * as api from '@/api/transcriptionsApi';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ApiError, MeetingNote, MeetingRowPatch } from './meetingDetailTypes';
@@ -104,31 +104,6 @@ interface MeetingDetailProps {
     onNavigate?: ((href: string) => void) | null;
     /** Where "Add to tasks" goes when the host decides (a project's own dialog); else the owner gets MakeTasksFlow. */
     onMakeTasks?: (() => void) | null;
-}
-
-const tabOf = (raw: string): MeetingTab => ((TAB_ORDER as readonly string[]).includes(raw) ? raw as MeetingTab : TABS.NOTES);
-
-/**
- * A jump to a moment (a timestamp in the notes or the transcript). From the Notes tab it opens the player above
- * the notes, which stays on Notes, and plays from there once the player is ready; without audio it opens the
- * Recording tab, which says why. Elsewhere the player is already there.
- */
-function useMomentPlayer(data: MeetingNote | null, panes: MeetingDetailState['panes']) {
-    const pendingSeek = React.useRef<number | null>(null);
-    const [notesPlayerFor, setNotesPlayerFor] = React.useState<string | null>(null);
-    const notesPlayer = !!data && notesPlayerFor === data.id;
-    const seek = (tsOrSec: number | string) => {
-        if (!data) return;
-        if (tabOf(panes.tab) !== TABS.NOTES || notesPlayer) { panes.player.seek(tsOrSec); return; }
-        pendingSeek.current = typeof tsOrSec === 'number' ? tsOrSec : parseTimestampToSeconds(tsOrSec);
-        if (data.audio && data.audio.available === false) panes.setTab(TABS.RECORDING);
-        else setNotesPlayerFor(data.id);
-    };
-    const onPlayerReady = (handle: { seek: (sec: number) => void }) => {
-        panes.player.onPlayerReady(handle);
-        if (pendingSeek.current !== null) { handle.seek(pendingSeek.current); pendingSeek.current = null; }
-    };
-    return { notesPlayer, seek, onPlayerReady };
 }
 
 /** The dialogs and panels a meeting page can open, one state each. */

@@ -37,12 +37,10 @@ import { ErrorText, LoadingRow, Notice, PrimaryButton, SecondaryButton } from '.
 import { Banner } from '@/ui/Banner';
 import { Drawer } from '@/ui/Drawer';
 import { Menu } from '@/ui/Menu';
-import { ShareDialog } from '@/ui/ShareDialog';
 import { useAddItems, type GoTo } from '../frame/addMenu';
 import { frameTabOf, overlayOf, OVERLAY_ROUTE, type FrameTabId } from '../frame/frameTabs';
 import ProjectFrame from '../frame/ProjectFrame';
-import ProjectShareExtras from '../frame/ProjectShareExtras';
-import { useProjectShare } from '../frame/useProjectShare';
+import { ProjectShareDialog } from '../frame/ProjectShareExtras';
 
 /** A section in its own chunk, typed against the contract it must honour. */
 function tabChunk<P>(importer: () => Promise<{ default: React.ComponentType<P> }>): React.ComponentType<P> {
@@ -377,16 +375,6 @@ function AddMenu({ project, role, go }: { project: Project; role: ProjectRole; g
     const items = useAddItems(project, role, go, () => go('members'));
     if (items.length === 0) return null;
     return <Menu items={items} icon={Plus} label={t('project_frame.add.label', 'Add')} />;
-}
-
-/** Members: the one Share dialog, over the Overview. */
-function ProjectShareDialog({ project, role, me, onClose }: { project: Project; role: ProjectRole; me: string | null | undefined; onClose: () => void }) {
-    const share = useProjectShare(project, role, me);
-    return (
-        <ShareDialog open onClose={onClose} {...share}>
-            <ProjectShareExtras projectId={project.id} me={me} readOnly={!!project.archivedAt} />
-        </ShareDialog>
-    );
 }
 
 export default function ProjectWorkspacePage(props: ProjectWorkspacePageProps) {

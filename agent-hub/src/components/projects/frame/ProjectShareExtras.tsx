@@ -3,13 +3,15 @@
 // project, or that removing a person keeps their group access), and the
 // reader's own colour in the project's team chats, which they choose here.
 
-import { useProjectMembersQuery, useSetMemberColor } from '@/api/queries/projects';
+import { useProjectMembersQuery, useSetMemberColor, type Project, type ProjectRole } from '@/api/queries/projects';
 import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { ShareDialog } from '@/ui/ShareDialog';
 import MemberColorPicker from '../workspace/MemberColorPicker';
 import { personColor } from '../workspace/memberColors';
 import { projectErrorText } from '../workspace/projectErrorText';
+import { useProjectShare } from './useProjectShare';
 
 export default function ProjectShareExtras({ projectId, me, readOnly }: { projectId: string; me: string | null | undefined; readOnly: boolean }) {
     const { t } = useTranslation();
@@ -41,5 +43,15 @@ export default function ProjectShareExtras({ projectId, me, readOnly }: { projec
                 </div>
             )}
         </>
+    );
+}
+
+/** Members: the one Share dialog, over the project's Overview, with the project's own lines under the people. */
+export function ProjectShareDialog({ project, role, me, onClose }: { project: Project; role: ProjectRole; me: string | null | undefined; onClose: () => void }) {
+    const share = useProjectShare(project, role, me);
+    return (
+        <ShareDialog open onClose={onClose} {...share}>
+            <ProjectShareExtras projectId={project.id} me={me} readOnly={!!project.archivedAt} />
+        </ShareDialog>
     );
 }
