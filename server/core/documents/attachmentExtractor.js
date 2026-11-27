@@ -503,9 +503,6 @@ function formatImagesHeader(att, result) {
 }
 
 function formatFailureNote(att, result) {
-    // Plain words the model can pass on as they are. The "— could not extract
-    // text" opening stays: stores/agent/normalizeStoredMessages.js cuts replay
-    // text from a stored user message on it.
     return `[${att.name} — could not extract text: ${result.reason}. It may be a scan without readable text. If the person asks about it, say that you cannot read this file.]`;
 }
 
