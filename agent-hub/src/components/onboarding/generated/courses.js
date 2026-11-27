@@ -31,7 +31,7 @@ export const GENERATED_COURSES = [
     {
         id: "course-power", pathId: "everyday",
         titleKey: "learn.course.power.title", titleFallback: "Make Bee Flow Yours",
-        descKey: "learn.course.power.desc", descFallback: "Preferences, your own connected accounts, colleagues' agents — and how this Academy actually works.",
+        descKey: "learn.course.power.desc", descFallback: "Your own settings, your own connected accounts, colleagues' agents — and how this Academy actually works.",
         icon: "🔌", level: "beginner", track: "power",
         lessonIds: ["settings-preferences","connecting-integrations","chat-agents-and-skills","learning-center-tour","projects-shared-workspace","settings-account-security"],
         prereqCourseIds: [],

@@ -14,7 +14,7 @@
       "id": "intro",
       "icon": "📥",
       "title": "Two jobs in one screen",
-      "bodyMd": "At Van Dijk Groep an automation has stopped mid-run: it drafted a purchase order and reached the step where a human has to say yes. Nothing else in that run happens until somebody decides — and that somebody may be you.\n\n**Approvals**, in the left sidebar, is where that happens, and it does two jobs.\n\nIt is your **inbox**. The badge on the sidebar row counts the requests still waiting on you. It refreshes about every 30 seconds, and pauses while the tab sits in the background. A request addressed to you by name carries an amber **You**.\n\nIt is also the **record**. The tabs **Waiting**, **Approved**, **Declined**, **Expired** and **Closed** hold every decision you were part of; an organisation admin can switch to **Organisation** for the whole company's.\n\nYou never need the automation's canvas to say yes."
+      "bodyMd": "At Van Dijk Groep an automation has stopped mid-run: it drafted a purchase order and reached the step where a human has to say yes. Nothing else in that run happens until somebody decides — and that somebody may be you.\n\nA request like that reaches you in three places: under **Waiting for you** on **Cowork**, in the bell, and on the **Approvals** page itself, which Cowork's **⋯** menu opens. That page does two jobs.\n\nIt is your **inbox**. The count on the Cowork row and on the bell includes the requests still waiting on you. It refreshes about every 30 seconds, and pauses while the tab sits in the background. A request addressed to you by name carries an amber **You**.\n\nIt is also the **record**. The tabs **Waiting**, **Approved**, **Declined**, **Expired** and **Closed** hold every decision you were part of; an organisation admin can switch to **Organisation** for the whole company's.\n\nYou never need the automation's canvas to say yes."
     },
     {
       "type": "slide",
@@ -39,7 +39,7 @@
           "id": "b",
           "label": "The page caches approvals for 30 seconds — a refresh would show today's price.",
           "correct": false,
-          "feedback": "The 30-second rhythm belongs to the sidebar badge and the tab counts, not to the content. The detail never re-reads the live run, however often you refresh it."
+          "feedback": "The 30-second rhythm belongs to the waiting count and the tab counts, not to the content. The detail never re-reads the live run, however often you refresh it."
         },
         {
           "id": "c",
@@ -169,7 +169,7 @@
       "id": "recap",
       "icon": "🎓",
       "title": "What you can do now",
-      "bodyMd": "- **Decide well.** Open **Approvals**, look for the amber **You** and for the automations you own, read the frozen snapshot and its **Documents**, fill in the required answers, and give a reason — always when rejecting.\n- **Say who else could have decided.** On a panel, only the seats; the owner and an organisation admin may watch and withdraw. On a chain, only the stage that is waiting. With a single approver, the owner may decide as well.\n- **Read the four endings apart.** Approved, Declined (a person said no), Expired (nobody said anything) and Closed (the requester withdrew the question).\n\nNext chapter you cross to the other side of the glass and build an approval step into an automation of your own."
+      "bodyMd": "- **Decide well.** Open **Approvals** from Waiting for you, the bell or Cowork's ⋯ menu, look for the amber **You** and for the automations you own, read the frozen snapshot and its **Documents**, fill in the required answers, and give a reason — always when rejecting.\n- **Say who else could have decided.** On a panel, only the seats; the owner and an organisation admin may watch and withdraw. On a chain, only the stage that is waiting. With a single approver, the owner may decide as well.\n- **Read the four endings apart.** Approved, Declined (a person said no), Expired (nobody said anything) and Closed (the requester withdrew the question).\n\nNext chapter you cross to the other side of the glass and build an approval step into an automation of your own."
     }
   ],
   "rubrics": {
@@ -190,7 +190,7 @@
     "title": "Deciding an approval",
     "summary": "The Approvals inbox, the frozen snapshot, required answers, the reason rule, who may vote, withdrawal and expiry.",
     "facts": [
-      "The badge on the Approvals sidebar row counts the requests still waiting on you, and refreshes about every 30 seconds.",
+      "The waiting count on the Cowork row and the bell includes the approvals still waiting on you, and refreshes about every 30 seconds.",
       "The status tabs are Waiting, Approved, Declined, Expired and Closed; a request addressed to you by name carries an amber You marker.",
       "The question, details, extra questions and documents shown on an approval are frozen at the moment the run paused.",
       "The Reject button stays disabled until a reason is typed; a reason is optional when approving.",

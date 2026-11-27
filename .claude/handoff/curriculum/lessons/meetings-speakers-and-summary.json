@@ -299,8 +299,8 @@
       "title": "Do it on a note of your own",
       "instruction": "Open one of your own finished notes and use **⋯ \"More actions\" → \"Edit speakers\"** to correct at least one name, then **\"Save changes\"**. On the **Summary** tab, open the **\"Regenerate\"** menu, choose **\"New template…\"**, give it a name and a prompt, and save it. Regenerate the note with your own template — we check that a template you created exists.",
       "launch": {
-        "navigateTo": "studio/meetingNotes",
-        "label": "Open Meeting Notes"
+        "navigateTo": "meetings",
+        "label": "Open Meetings"
       }
     },
     {
@@ -308,7 +308,7 @@
       "id": "voice",
       "icon": "🔊",
       "title": "Your own name, without typing it",
-      "bodyMd": "There is a way to stop correcting your own name: **Settings → Preferences → \"Voice profile\"**. You record roughly 25 seconds of your voice once, and from then on your name lands on your own turns in meetings recorded by anyone in your organisation.\n\nThe rules around it are deliberately strict, because a voiceprint is biometric data:\n\n- **only you** can record or re-record it, and nobody can read it back. The one exception is deletion: an organisation admin can revoke a colleague's profile, for someone who has left or asks for erasure\n- you tick a consent box before the recording starts\n- the section appears only when your workspace's transcription engine supports voiceprints\n\nA speaker settled by a voice profile is locked, exactly like a name you typed by hand."
+      "bodyMd": "There is a way to stop correcting your own name: **Settings → Bee and privacy → \"Voice profile\"**. You record roughly 25 seconds of your voice once, and from then on your name lands on your own turns in meetings recorded by anyone in your organisation.\n\nThe rules around it are deliberately strict, because a voiceprint is biometric data:\n\n- **only you** can record or re-record it, and nobody can read it back. The one exception is deletion: an organisation admin can revoke a colleague's profile, for someone who has left or asks for erasure\n- you tick a consent box before the recording starts\n- the section appears only when your workspace's transcription engine supports voiceprints\n\nA speaker settled by a voice profile is locked, exactly like a name you typed by hand."
     },
     {
       "type": "slide",

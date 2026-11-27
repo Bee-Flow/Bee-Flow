@@ -1056,11 +1056,11 @@ const RUBRICS = {
     },
     "ex-morning-shape": {
         "title": "Say what your own morning needs",
-        "task": "Name the Startup option and the Chat History option the learner will set, and justify the pair from how their own working day actually begins. Keeping a default counts, provided they say why it already fits.",
+        "task": "Name the Open Bee Flow on option and the Theme the learner will set, and justify the pair from how their own working day actually begins. Keeping a default counts, provided they say why it already fits.",
         "criteria": [
             {
                 "id": "names-both",
-                "label": "Names a real Startup option and a real Chat History option",
+                "label": "Names a real Open Bee Flow on option (Where I left off, New chat, A specific agent) and a real Theme (Light, Dark, System, optionally High contrast)",
                 "weight": 35
             },
             {
@@ -1070,12 +1070,12 @@ const RUBRICS = {
             },
             {
                 "id": "coherent",
-                "label": "The pair hangs together — e.g. Start with Direct Chat alongside All Chats for someone who starts on a fresh question each day",
+                "label": "The pair hangs together — e.g. New chat for someone who starts on a fresh question each day, and System for someone whose laptop follows the daylight",
                 "weight": 25
             }
         ],
         "passScore": 65,
-        "guidance": "Reward a concrete morning: the first thing they open, whether yesterday's thread matters, whether they live inside one agent. Do not require a change — \"Continue where you left off, because I always pick up last night's quote\" is a full answer. Mark down only when an option is invented, when the two choices contradict each other, or when the reason is a restatement of the label."
+        "guidance": "Reward a concrete morning: the first thing they open, whether yesterday's page matters, whether they live inside one agent, where and when they read the screen. Do not require a change — \"Where I left off, because I always pick up last night's quote\" is a full answer. Mark down only when an option is invented (there is no Paper, Sepia or Glass theme any more, and no Chat History setting), when the two choices contradict each other, or when the reason is a restatement of the label."
     },
     "ex-connecting-integrations-lend": {
         "title": "Answering a request to lend your connection",
@@ -1115,8 +1115,8 @@ const RUBRICS = {
         "guidance": "Pass a plan that is specific and mechanically correct even if briefly written. Do NOT pass: vague intentions ('I will study more', 'I will repeat the lessons'); a plan claiming review resurfaces every finished lesson, or every lesson weekly; a claim that the tutor hands over the answer, that an unpassed exercise blocks the lesson or the badge, or that an admin must unlock something. One-sentence answers, and answers that only restate the question, do not pass."
     },
     "ex-projects-shared-workspace-instructions": {
-        "title": "Instructions for the AI in a shared project",
-        "task": "Write three to five sentences of Instructions for the AI for a tender project at Van Dijk Groep — standing rules added to every AI chat in the project, with no personal or customer data in them.",
+        "title": "Instructions for Bee in a shared project",
+        "task": "Write three to five sentences of Instructions for Bee for a tender project at Van Dijk Groep — standing rules added to every AI chat in the project, with no personal or customer data in them.",
         "criteria": [
             "Reads as standing rules that apply to every chat in the project (language, tone, units, format, what to always include or never do), not as a one-off task or a question.",
             "At least two concrete, checkable rules rather than vague ambition — for example a language, a currency or VAT convention, a required element in every quotation, or a source requirement.",
@@ -1260,15 +1260,15 @@ const RUBRICS = {
     },
     "ex-meetings-insights-scope": {
         "title": "Choosing the right scope for the question",
-        "task": "Write the question to put to Ask AI on one meeting note, then name the tool for retrieving the exact sentence in which something was said, with a one-clause reason.",
+        "task": "Write the question to put to Ask Bee on one meeting note, then name the tool for retrieving the exact sentence in which something was said, with a one-clause reason.",
         "criteria": [
             "Line 1 is a real, answerable question about one meeting's content — not a request that needs other meetings, other systems or data the note does not hold.",
-            "Line 2 names the transcript search (\"Search transcript…\") for literal wording, rather than Ask AI or an AI report.",
+            "Line 2 names the transcript search (\"Search transcript…\") for literal wording, rather than Ask Bee or a report across meetings.",
             "The reason given distinguishes a literal text match from an AI answer that summarises or paraphrases.",
-            "The answer shows awareness that Ask AI is scoped to the one open transcript, while an AI report covers a selection of up to ten notes and cites them."
+            "The answer shows awareness that Ask Bee is scoped to the one open transcript, while a report across meetings covers a selection of up to ten notes and cites them."
         ],
         "passScore": 70,
-        "guidance": "Do not pass an answer that proposes the AI report for a single-meeting question, or that claims Ask AI can search other meetings or knowledge bases. Do not pass a vague line 2 such as \"I would look it up in the note\" with no tool named. A correct tool choice with a thin reason may pass at the low end; a wrong tool choice may not pass, however well written."
+        "guidance": "Do not pass an answer that proposes a report across meetings for a single-meeting question, or that claims Ask Bee can search other meetings or knowledge bases. Do not pass a vague line 2 such as \"I would look it up in the note\" with no tool named. A correct tool choice with a thin reason may pass at the low end; a wrong tool choice may not pass, however well written."
     },
     "ex-creating-agents-brief": {
         "title": "A usable opening sentence",
@@ -2080,7 +2080,7 @@ const PRACTICE_TOPICS = {
             "Clicking one of the three suggestion pills on the empty chat screen — three drawn at random from twenty-four — only drops its text into the composer; it never sends on its own.",
             "Under a finished answer sit Copy, Good response and Bad response, Retry response and Retry with different model; Copy as Markdown and Export as PDF sit behind More export options, and the pencil under your own message is Edit message, confirmed with Save & Regenerate.",
             "The depth control offers Auto, Fast, Think and Deep Thinking and nothing else; Write, Flow and Swarm are separate kinds of work, not deeper settings on that scale.",
-            "The panel How I got this answer carries chips such as \"2 tools · 5.8s\", \"Auto → Think\" and \"4 sources\", and is hidden in Simple Mode.",
+            "The panel How I got this answer carries chips such as \"2 tools · 5.8s\", \"Auto → Think\" and \"4 sources\".",
             "Phase lines shown while an answer is being prepared include \"Selecting best model…\", \"Searching knowledge base…\", \"Protecting your data…\" and \"Thinking…\"."
         ]
     },
@@ -2128,14 +2128,14 @@ const PRACTICE_TOPICS = {
     },
     "chat-history-hygiene": {
         "title": "Keeping chat history findable",
-        "summary": "How Bee Flow titles, pins, labels, searches and deletes the conversations in your sidebar.",
+        "summary": "How Bee Flow titles, pins, labels, searches and deletes your conversations, in the sidebar and on the Chats page.",
         "facts": [
             "In a direct chat Bee Flow writes the title once, as soon as the first answer is complete, keeps it to about five words (40 characters at most) and never regenerates it; an agent chat is titled after the second exchange.",
-            "The per-chat ⋯ menu in the sidebar holds Pin to top / Unpin, Rename, Labels with New label, and Delete.",
-            "Search opens from the sidebar or with Ctrl+K (Cmd+K); it needs at least two characters, fires about 300 ms after you stop typing, matches message text as well as titles, and only ever reaches the signed-in person's own conversations.",
-            "The search filter row is All / Agents / Direct, an agent dropdown starting at All agents, a date dropdown (Any time / Last 7 days / Last 30 days / Last 90 days) and a Relevance / Date sort toggle; the defaults are All, All agents, Any time and Date.",
-            "Changing a filter re-runs the search immediately without retyping; the agent dropdown is disabled while Direct is selected, and choosing a named agent excludes direct chats from the results.",
-            "Sorting by Relevance ranks a conversation by how often the search term appears in the matched message, with the most recently updated chat breaking a tie; Reset filters on the no-matches screen clears the three filters but keeps the query.",
+            "The sidebar keeps Pinned chats and a short list of Recent chats with All chats under it; Chats in the sidebar opens every conversation, grouped as Pinned, Today, Yesterday, Last 30 Days and Older.",
+            "The ⋯ menu on a chat in the sidebar holds Pin to top / Unpin, Rename, Labels with New label, and Delete.",
+            "Search opens from the top of the sidebar or with Ctrl+K (Cmd+K); it needs at least two characters, fires about a quarter of a second after you stop typing, reads the words inside chats, meetings, documents, projects and tasks, and only reaches what the signed-in person may open.",
+            "The Where to look chips are All, Chats, Meetings, Documents, Projects and Tasks; changing one re-runs the search without retyping.",
+            "For chats, Search reads the most recent conversations first and says so; Search older chats goes through the rest.",
             "Recent searches are the last five terms you searched, kept in your own browser rather than on the server.",
             "Deleting a conversation removes its messages and its privacy token mapping as well, permanently — there is no archive, bin or undo."
         ]
@@ -2164,7 +2164,7 @@ const PRACTICE_TOPICS = {
             "With an empty box and no attachment, the Send button becomes a microphone titled 'Voice Chat (Beta) — talk with your assistant'; typing turns it back into Send.",
             "The voice panel shows Beta, 'Voice mode', '· live · using chat history', status lines such as 'Hearing you…' and 'Speaking — just start talking to interrupt.', and an Exit voice mode button.",
             "Voice mode needs the voice chat beta feature, a licence that includes it, and a Mistral API key configured on the server; otherwise the row is absent.",
-            "Simple Mode hides the mic and voice, and Simple Mode is forced on every screen narrower than 768 pixels."
+            "An incognito chat and a team chat in a project have no voice mode."
         ]
     },
     "prompt-basics": {
@@ -2277,17 +2277,17 @@ const PRACTICE_TOPICS = {
         ]
     },
     "settings-preferences": {
-        "title": "Preferences, Security and what travels",
-        "summary": "Which Settings row owns which personal change, what Simple Mode hides, how two-factor and recovery codes work, and which preferences follow the account rather than the browser.",
+        "title": "Settings, sign-in and what travels",
+        "summary": "Which Settings section owns which personal change, what Open Bee Flow on and the theme do, how two-factor and recovery codes work, and which choices follow the account rather than the browser.",
         "facts": [
-            "Settings is reached from your name at the bottom of the sidebar and always opens on the Preferences tab.",
-            "The settings list runs Preferences, Appearance, Security, Memory, Connections, Learning Center, Help & Support; your own linked accounts are always \"Settings → Connections\".",
-            "The Simple Mode row is labelled \"Enable Simple Mode\"; it hides Studio, Meeting Notes, Notebooks and Webpages, and removes the Chat History and Startup rows from Preferences.",
-            "Screens narrower than 768 pixels run Simple Mode regardless of the saved preference, and the toggle shows as on but locked.",
-            "Startup offers Continue where you left off, Always open a specific agent, or Start with Direct Chat; Chat History offers Per Agent or All Chats.",
-            "Settings → Security holds two-factor authentication, recovery codes that are shown once, and a Change password card for accounts that sign in with a password.",
+            "Settings is reached from your name at the bottom of the sidebar (Settings in that menu) and always opens on Account.",
+            "Settings has five sections, in this order: Account, Appearance, Bee and privacy, Notifications, Connections; Help is its own page in the same menu, and your own linked accounts are always \"Settings → Connections\".",
+            "Account holds your photo, name, e-mail and role, the Language (only with more than one language), Sign-in and security, and Sign out.",
+            "Appearance offers the Theme Light, Dark or System (System follows the device) and a High contrast switch; an administrator can lock the appearance, and the organisation's colours and logo stay the administrator's.",
+            "Open Bee Flow on, on Appearance, offers Where I left off (the default), New chat, or A specific agent with an Agent to open picker.",
+            "Sign-in and security holds two-factor authentication, recovery codes that are shown once, security keys, and a Change password card for accounts that sign in with a password.",
             "Regenerating recovery codes or disabling two-factor both require a six-digit code or a recovery code to confirm, and the card warns at three codes or fewer.",
-            "Simple Mode and Appearance are stored against the account; Interface Language, Chat History and Startup are stored in the browser."
+            "The theme, High contrast and the profile picture are stored against the account; Language and Open Bee Flow on are stored in the browser."
         ]
     },
     "connecting-integrations": {
@@ -2296,7 +2296,7 @@ const PRACTICE_TOPICS = {
         "facts": [
             "Settings → Connections lists only the integrations that have cleared the plan and the organisation's grant; a missing row points at one of those two, not at your credential.",
             "An integration row expands in place: you either sign in with the provider or fill in the fields it asks for, and a green Connected badge means the credential is stored.",
-            "Add a connection at the top of Settings → Connections creates a named credential; the first one you create for a provider becomes the Default, and Set default moves the star.",
+            "Add a connection, behind Advanced at the bottom of Settings → Connections, creates a named credential; the first one you create for a provider becomes the Default, and Set default moves the star.",
             "Lending a named connection is full delegation — the recipient's runs use the owner's credential, so the other system records the owner's name.",
             "The Expiry dropdown on the share panel offers No expiry, 7 days, 30 days and 90 days, and each share can be revoked from the same panel.",
             "A run looks for your own Default connection first; only when you have none does a lent credential apply, and an expired or revoked lend never matches.",
@@ -2311,9 +2311,9 @@ const PRACTICE_TOPICS = {
             "The Agents store is headed \"Agents\" with a count like \"12 of 40 agents\", a \"Search agents...\" box and the fixed chips Popular, Last Used, Favorites and All, with any categories the organisation made sitting between Last Used and Favorites.",
             "The composer box reads \"Message AI...\" in a direct chat and \"Message {agent name}...\" in an agent chat.",
             "In an agent chat the depth pill is read-only, with the tooltip \"The depth this agent runs at\"; only a direct chat lets you set the depth per message.",
-            "The Skills pill, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\".",
+            "Skills under Tools, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\".",
             "A skill attached by the agent shows a link badge and the tooltip \"Attached by this agent — always on\"; it counts towards the five and cannot be switched off from the chat.",
-            "The Skills pill only appears when the organisation has Skills switched on and Simple Mode is off; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
+            "Skills, under Tools in the composer, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
             "The Apps panel is headed \"Apps\" with an \"{active}/{total} active\" chip and the line \"Click to use · Toggle to enable/disable\"; its switches are a personal preference that carries to your next chat.",
             "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New Chat, Add to favorites and Remove from favorites."
         ]
@@ -2334,23 +2334,23 @@ const PRACTICE_TOPICS = {
     },
     "projects-shared-workspace": {
         "title": "Projects: the shared workspace",
-        "summary": "How a project's rail, three roles, team and shared AI chats, project memory and delete fit together for a team working on one job.",
+        "summary": "How the six tabs of a project, three roles, team chats and shared private chats, project memory and delete fit together for a team working on one job.",
         "facts": [
-            "A project's rail has three groups: Collaborate (Overview, Chats, Tasks, Meetings), Content (Documents, Notebooks, Knowledge) and Manage (Members, Activity, Settings); Notebooks is left out for anyone whose plan or role does not include notebooks.",
-            "Settings holds About this project (name, description, icon, colour) and AI in this project: Instructions for the AI, added to every AI chat in the project, and the toggle Remember useful facts from chats, which is off by default.",
-            "The Invite people form on Members offers two roles, Editor and Viewer, with Viewer preselected. Only the owner invites, changes roles or removes members; a Viewer reads everything in the project and changes nothing.",
-            "New chat on the Chats tab starts a team chat every member can read; the AI answers when someone mentions @AI, and viewers can read but not post.",
-            "An AI chat filed in a project stays private until its owner clicks Share with members (Share with project in the sidebar menu): it is re-encrypted with the project key, every member can read it and editors can continue it; Stop sharing re-keys it back.",
+            "A project has six tabs (Overview, Chats, Tasks, Meetings, Documents with the notebooks, Knowledge); Share beside the avatars invites people, and the ⋯ menu holds Project settings, Activity and muting.",
+            "Project settings holds About this project (name, description, icon, colour) and AI in this project: Instructions for Bee, added to every AI chat in the project, and the toggle Remember useful facts from chats, which is off by default.",
+            "Inviting someone through Share offers two roles, Editor and Viewer, with Viewer preselected. Only the owner invites, changes roles or removes members; a Viewer reads everything in the project and changes nothing.",
+            "New chat on the Chats tab starts a team chat every member can read; Bee answers when someone mentions @Bee, and viewers can read but not post.",
+            "A private chat filed in a project stays private until its owner clicks Share with project in the chat's ⋯ menu in the sidebar: it is re-encrypted with the project key, every member can read it and editors can continue it; Stop sharing re-keys it back.",
             "Project memory sits on the Knowledge tab next to Files and Knowledge bases; every member sees it, editors add, change and remove entries, and each entry names who added it.",
-            "Remove from project on Documents, Notebooks and Meetings takes an item out without deleting it: it stays with its owner. It is offered to the item's owner and the project owner.",
-            "Delete this project (owner only, at the bottom of Settings) deletes team chats, members, activity and project memory, keeps documents, notebooks, meetings and private chats with their makers, and is refused while chats are still shared with the project."
+            "Move out of project on Documents and Meetings takes an item out without deleting it: it stays with its owner. It is offered to the item's owner and the project owner.",
+            "Delete this project (owner only, at the bottom of Project settings) deletes team chats, members, activity and project memory, keeps documents, notebooks, meetings and private chats with their makers, and is refused while chats are still shared with the project."
         ]
     },
     "settings-account-security": {
         "title": "Account security: two-factor, recovery codes and passwords",
-        "summary": "How a Bee Flow user protects their own account from Settings → Security, and where the administrator's reset fits in.",
+        "summary": "How a Bee Flow user protects their own account from Sign-in and security in Settings → Account, and where the administrator's reset fits in.",
         "facts": [
-            "Settings → Security carries the two-factor card and, only for accounts that have a Bee Flow password, a Change password card with Current, New and Confirm fields.",
+            "Sign-in and security, in Settings → Account, carries the two-factor card and, only for accounts that have a Bee Flow password, a Change password card with Current, New and Confirm fields.",
             "Enrolment is Enable → install any TOTP authenticator app → scan the QR code (or use \"Can’t scan? Enter this key manually\") → confirm with a 6-digit code.",
             "Enabling two-factor issues ten one-time recovery codes, shown once, with the card afterwards reporting \"N recovery codes remaining\".",
             "At three or fewer recovery codes the card advises regenerating a fresh set while one code is still available to confirm with.",
@@ -2455,7 +2455,7 @@ const PRACTICE_TOPICS = {
             "AI fill fills every {{parameter}} in the document from the notebook's sources, answering \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Templates hold .docx layouts with {{parameters}}, filled via Fill with AI and Generate Document.",
             "Export offers Download as PDF and Download as Word, plus Send for signing and Save to Nextcloud once configured; version history keeps the newest 200 auto-snapshots; deleting a notebook also deletes its sources, its version history and its chat.",
             "A standalone notebook is owner-only — the list returns only your own and a stranger's link answers \"Notebook not found\". Filing it into a Project widens it: Notebooks → Add existing, which picks only from your own notebooks.",
-            "A project's rail runs Overview, Chats, Tasks, Meetings, Documents, Notebooks, Knowledge, Members, Activity and Settings. Only the Owner invites people (a person or a group, as Editor or Viewer) and deletes the project; deleting it leaves filed notebooks with their owners."
+            "A project's tabs run Overview, Chats, Tasks, Meetings, Documents (with the notebooks), Knowledge, Members, Activity and Settings. Only the Owner invites people (a person or a group, as Editor or Viewer) and deletes the project; deleting it leaves filed notebooks with their owners."
         ]
     },
     "research-swarm": {
@@ -2488,15 +2488,15 @@ const PRACTICE_TOPICS = {
     },
     "meetings-capture": {
         "title": "Capturing a meeting",
-        "summary": "The four capture sources in Meeting Notes, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
+        "summary": "The four capture sources in Meetings, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
         "facts": [
             "The capture screen is called \"New transcription\" and offers four tiles: Record audio, Upload a file, Nextcloud Talk and Google Meet; the last two only appear when that connection exists.",
             "\"Who's in the meeting? (improves speaker names)\" is the strongest input to speaker naming; leave it empty and unnamed voices stay Speaker 1 / Speaker 2 (Spreker 1 / Spreker 2 in a Dutch note). \"Number of speakers\" accepts 1 to 50 and means Auto when blank.",
             "Language and Glossary sit behind the collapsed Advanced row, which shows the active language; the default is Dutch, fourteen languages are offered with Dutch first, and there is no engine picker for users — an administrator chooses one transcription engine for the whole workspace.",
             "Transcription runs in the background: the note exists as soon as the audio is uploaded, the library row reads \"transcribing…\", closing the tab does not stop it, and a failed note shows its reason on the row and offers \"Retry transcription\" only while the recording is still available.",
-            "The rail's \"Search title, tag or text…\" finds which meeting; the Transcript tab's \"Search transcript…\" finds the line and says \"No matching segments.\" when nothing matches; each line's \"What is this line?\" menu offers Action, Decision, To a knowledge base, Row in a table and Copy quote.",
+            "\"Filter by title, tag or what was said…\" on Past finds which meeting; the Transcript tab's \"Search transcript…\" finds the line and says \"No matching segments.\" when nothing matches; each line's \"What is this line?\" menu offers Action, Decision, To a knowledge base, Row in a table and Copy quote.",
             "A finished note has the tabs Summary, Transcript, Insights and Used by; Insights has the sub-tabs Overview, People, Flow, Topics and Follow-up, and reads \"Per-person statistics are disabled by your organization.\" when an administrator switched that off.",
-            "\"Ask AI\" in a note header questions that one transcript; \"AI report\" in the library rail asks across up to 10 selected meetings and cites the notes it used.",
+            "\"Ask Bee\" on a meeting questions that one transcript; \"Report across meetings\" (⋯ on Meetings) asks across up to 10 picked meetings and cites the notes it used.",
             "A meeting note's transcript, summary, segments, speakers and attendees are stored encrypted, while its title, file name, action items, decisions and questions stay readable text; the transcript key is held by the organisation, so even on Zero-knowledge the server operator can read one."
         ]
     },
@@ -2539,7 +2539,7 @@ const PRACTICE_TOPICS = {
             "The Follow-up tab badges the number of open actions and counts Open, Without an owner, With a deadline and Past their deadline, plus decisions per hour and the questions left unanswered.",
             "\"Search transcript…\" on the Transcript tab filters the turns down to segments containing the typed text, and shows \"No matching segments.\" when nothing hits.",
             "The per-line menu \"What is this line?\" offers Action, Decision, To a knowledge base, Row in a table and Copy quote, and reads \"Already an action\" or \"Already a decision\" on a line already classified.",
-            "\"Ask AI\" in the note header is scoped to that one transcript; \"AI report\" asks across at most 10 selected notes (question ≤ 4000 characters) and cites them; a note from a recurring Meet code or Talk room also shows a \"Previously in this series\" card with what it left open."
+            "\"Ask Bee\" in the meeting's header is scoped to that one transcript; \"Report across meetings\" asks across at most 10 selected notes (question ≤ 4000 characters) and cites them; a note from a recurring Meet code or Talk room also shows a \"Previously in this series\" card with what it left open."
         ]
     },
     "creating-agents": {
@@ -2877,7 +2877,7 @@ const PRACTICE_TOPICS = {
         "title": "Deciding an approval",
         "summary": "The Approvals inbox, the frozen snapshot, required answers, the reason rule, who may vote, withdrawal and expiry.",
         "facts": [
-            "The badge on the Approvals sidebar row counts the requests still waiting on you, and refreshes about every 30 seconds.",
+            "The waiting count on the Cowork row and the bell includes the approvals still waiting on you, and refreshes about every 30 seconds.",
             "The status tabs are Waiting, Approved, Declined, Expired and Closed; a request addressed to you by name carries an amber You marker.",
             "The question, details, extra questions and documents shown on an approval are frozen at the moment the run paused.",
             "The Reject button stays disabled until a reason is typed; a reason is optional when approving.",

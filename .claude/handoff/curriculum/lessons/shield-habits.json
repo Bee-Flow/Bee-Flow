@@ -66,7 +66,7 @@
       "id": "memory",
       "icon": "🧠",
       "title": "Store the rule, never the person",
-      "bodyMd": "While you chat, Bee Flow quietly notes durable facts about your work and keeps them under Settings → Memory. Those notes are stored with their real values; personal data in them is only swapped for labels such as `[IBAN]` on the way to a model.\n\nSo a customer's bank number, BSN or home address does not belong in a memory — not typed in by hand, and not left in a chat where it can be picked up.\n\nWhat does belong there is the rule behind the case. In **Manage memories → Add memory** Bas at Van Dijk Groep saves an **Instruction**: \"Purchase orders above €5,000 need Karin's approval.\" That works for every supplier, forever, and names nobody's private details."
+      "bodyMd": "While you chat, Bee quietly notes durable facts about your work and keeps them under Settings → Bee and privacy. Those notes are stored with their real values; personal data in them is only swapped for labels such as `[IBAN]` on the way to a model.\n\nSo a customer's bank number, BSN or home address does not belong in a memory — not typed in by hand, and not left in a chat where it can be picked up.\n\nWhat does belong there is the rule behind the case. In **Manage memories → Add memory** Bas at Van Dijk Groep saves an **Instruction**: \"Purchase orders above €5,000 need Karin's approval.\" That works for every supplier, forever, and names nobody's private details."
     },
     {
       "type": "sim",

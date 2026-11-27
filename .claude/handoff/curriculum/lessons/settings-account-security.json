@@ -5,7 +5,7 @@
   "title": "Put a second lock on your account",
   "desc": "Turn on two-factor authentication, keep the ten recovery codes, change your password safely — and know why the administrator's two-factor reset is the rescue to ask for, and a password reset is not.",
   "gate": {},
-  "learningGoal": "After this lesson the learner can enable two-factor authentication on their own account from Settings → Security, store the ten one-time recovery codes, change their own password, and say what the administrator's \"Reset two-factor authentication?\" does and does not repair.",
+  "learningGoal": "After this lesson the learner can enable two-factor authentication on their own account from Settings → Account → Sign-in and security, store the ten one-time recovery codes, change their own password, and say what the administrator's \"Reset two-factor authentication?\" does and does not repair.",
   "steps": [
     {
       "type": "slide",
@@ -23,19 +23,19 @@
       "timeoutMs": 7000,
       "icon": "👤",
       "title": "Your own settings start here",
-      "body": "Everything in this lesson lives under your own account, not under the organisation. From here you reach Settings, and inside Settings the row called Security."
+      "body": "Everything in this lesson lives under your own account, not under the organisation. From here you reach Settings, and inside Settings the section called Account, with its part Sign-in and security."
     },
     {
       "type": "slide",
       "id": "tab",
       "icon": "🗂️",
-      "title": "What is on Settings → Security",
-      "bodyMd": "The page opens with the heading **Security** and one line of purpose: *\"Add a second factor to protect your account at sign-in.\"*\n\nUnderneath there are two cards that matter here:\n\n- **Two-factor authentication** — off by default, with a short line: *\"Use an authenticator app for an extra layer of security.\"* and an **Enable** button.\n- **Change password** — the fields **Current password**, **New password**, **Confirm new password** and the button **Update password**.\n\nThe second card is not always there. It appears only for accounts that actually have a password in Bee Flow. Sign in with Google or Microsoft and there is nothing for Bee Flow to change — your password lives with that provider."
+      "title": "What is on Settings → Account → Sign-in and security",
+      "bodyMd": "Settings opens on **Account**, and further down it sits the part headed **Sign-in and security**, with one line of purpose: *\"Add a second factor to protect your account at sign-in.\"*\n\nIn it there are two cards that matter here:\n\n- **Two-factor authentication** — off by default, with a short line: *\"Use an authenticator app for an extra layer of security.\"* and an **Enable** button.\n- **Change password** — the fields **Current password**, **New password**, **Confirm new password** and the button **Update password**.\n\nThe second card is not always there. It appears only for accounts that actually have a password in Bee Flow. Sign in with Google or Microsoft and there is nothing for Bee Flow to change — your password lives with that provider."
     },
     {
       "type": "quiz",
       "id": "q-nopw",
-      "question": "Bilal at Van Dijk Groep signs in with his Microsoft account. He opens Settings → Security to change his password and only sees the two-factor card. Why?",
+      "question": "Bilal at Van Dijk Groep signs in with his Microsoft account. He opens Sign-in and security in Settings → Account to change his password and only sees the two-factor card. Why?",
       "multi": false,
       "choices": [
         { "id": "a", "label": "The Change password card is only shown for accounts that have a password in Bee Flow; his password is held by Microsoft.", "correct": true },
@@ -84,7 +84,7 @@
       "question": "Sanne's phone is stolen on the train. Her ten recovery codes are in her password manager. What gets her working again on a new phone?",
       "multi": false,
       "choices": [
-        { "id": "a", "label": "Sign in using one recovery code, then in Settings → Security use Disable, and enable two-factor again by scanning a fresh QR code on the new phone.", "correct": true },
+        { "id": "a", "label": "Sign in using one recovery code, then in Settings → Account → Sign-in and security use Disable, and enable two-factor again by scanning a fresh QR code on the new phone.", "correct": true },
         { "id": "b", "label": "Type a recovery code into the authenticator app on the new phone so it starts producing the right six-digit codes.", "correct": false, "feedback": "A recovery code is a stand-in for a six-digit code at sign-in, not a seed for the app. The new phone only gets working codes by scanning a fresh QR code during a new set-up." },
         { "id": "c", "label": "Nothing — once the phone with the authenticator is gone, the account is unreachable.", "correct": false, "feedback": "That is exactly what the recovery codes prevent. And if those were lost too, there is still an administrator's reset — the account is never simply gone." },
         { "id": "d", "label": "Change her password; that clears the second factor and she can start over.", "correct": false, "feedback": "Password and second factor are separate locks. A password change leaves two-factor switched on, and she still cannot pass the code prompt at sign-in." }
@@ -131,7 +131,7 @@
         { "id": "a", "label": "Admin dashboard → Workspace → People, on Joost's row: \"Reset two-factor authentication?\" — he enrols again at his next sign-in.", "correct": true },
         { "id": "b", "label": "Give Joost a new password in the Edit user form; a fresh password clears the account's locks.", "correct": false, "feedback": "An admin-set password arrives without his old password, so his encrypted content afterwards needs his recovery key — and two-factor would still be switched on. Maximum damage, problem unsolved." },
         { "id": "c", "label": "Delete Joost's account and invite him again with a clean one.", "correct": false, "feedback": "The dialog warns that the account is removed and cannot be restored. His chats, agents and history go with it, to avoid one re-enrolment." },
-        { "id": "d", "label": "Tell Joost to open Settings → Security himself and press Disable.", "correct": false, "feedback": "He cannot reach Settings — he is stuck at the code prompt during sign-in. And Disable demands a six-digit code or a recovery code, which is precisely what he no longer has." }
+        { "id": "d", "label": "Tell Joost to open Sign-in and security in his own Settings himself and press Disable.", "correct": false, "feedback": "He cannot reach Settings — he is stuck at the code prompt during sign-in. And Disable demands a six-digit code or a recovery code, which is precisely what he no longer has." }
       ],
       "explanation": "The 2FA reset is narrow on purpose: it clears the authenticator and the recovery codes, nothing else, and the person enrols again. Password resets and account deletion are destructive and solve a different problem."
     },
@@ -148,22 +148,22 @@
       "icon": "🏗️",
       "checkId": "mfa-enabled",
       "title": "Switch it on for real",
-      "instruction": "Open Settings → Security, click Enable on the two-factor card, scan the QR code with your authenticator app and confirm with the six-digit code. Copy the ten recovery codes into your password manager before you click \"I’ve saved them\" — they are shown only once.",
-      "launch": { "navigateTo": "settings/security", "label": "Open Security" }
+      "instruction": "Open Settings → Account and scroll to Sign-in and security. Click Enable on the two-factor card, scan the QR code with your authenticator app and confirm with the six-digit code. Copy the ten recovery codes into your password manager before you click \"I’ve saved them\" — they are shown only once.",
+      "launch": { "navigateTo": "settings/security", "label": "Open Sign-in and security" }
     },
     {
       "type": "slide",
       "id": "done",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Enable and re-enrol two-factor yourself** from Settings → Security, including the move to a new phone: Disable with a code, then Enable and scan again.\n- **Treat the ten recovery codes as keys.** Stored once, counted down on the card, regenerated while you still have one left.\n- **Ask for the right rescue.** \"Reset two-factor authentication?\" is the safe one; an admin password reset costs you your encrypted content unless you have your recovery key."
+      "bodyMd": "- **Enable and re-enrol two-factor yourself** from Settings → Account → Sign-in and security, including the move to a new phone: Disable with a code, then Enable and scan again.\n- **Treat the ten recovery codes as keys.** Stored once, counted down on the card, regenerated while you still have one left.\n- **Ask for the right rescue.** \"Reset two-factor authentication?\" is the safe one; an admin password reset costs you your encrypted content unless you have your recovery key."
     }
   ],
   "practiceTopic": {
     "title": "Account security: two-factor, recovery codes and passwords",
-    "summary": "How a Bee Flow user protects their own account from Settings → Security, and where the administrator's reset fits in.",
+    "summary": "How a Bee Flow user protects their own account from Sign-in and security in Settings → Account, and where the administrator's reset fits in.",
     "facts": [
-      "Settings → Security carries the two-factor card and, only for accounts that have a Bee Flow password, a Change password card with Current, New and Confirm fields.",
+      "Sign-in and security, in Settings → Account, carries the two-factor card and, only for accounts that have a Bee Flow password, a Change password card with Current, New and Confirm fields.",
       "Enrolment is Enable → install any TOTP authenticator app → scan the QR code (or use \"Can’t scan? Enter this key manually\") → confirm with a 6-digit code.",
       "Enabling two-factor issues ten one-time recovery codes, shown once, with the card afterwards reporting \"N recovery codes remaining\".",
       "At three or fewer recovery codes the card advises regenerating a fresh set while one code is still available to confirm with.",
@@ -178,7 +178,7 @@
       "checkId": "mfa-enabled",
       "existing": false,
       "label": "Two-factor authentication is on for your account",
-      "hint": "Settings → Security → Enable, scan the QR code, confirm the 6-digit code, then save the recovery codes.",
+      "hint": "Settings → Account → Sign-in and security → Enable, scan the QR code, confirm the 6-digit code, then save the recovery codes.",
       "endpoints": [
         { "method": "GET", "path": "/auth/mfa/status", "returns": "object { enabled: boolean, recoveryCodesRemaining: number, hasPassword: boolean } for the calling user" }
       ],

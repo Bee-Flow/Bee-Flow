@@ -106,7 +106,7 @@
       "id": "memory-off",
       "icon": "🧠",
       "title": "With Memory off, it learns into your pool",
-      "bodyMd": "**Memory** is off on every new agent — and off does not mean forgetful.\n\nWhile you chat, a small background step still reads each finished exchange and writes down durable facts. With the switch off, those facts land in **your general memory**: the pool Settings → Memory shows you, the one direct chat uses, and the one other agents read from unless you deliberately shut them off from it.\n\nFor Bas, the buyer, that is usually what you want. “We invoice on the 25th” is worth knowing everywhere. It is the wrong default the moment an agent handles something the rest of your assistant has no business repeating."
+      "bodyMd": "**Memory** is off on every new agent — and off does not mean forgetful.\n\nWhile you chat, a small background step still reads each finished exchange and writes down durable facts. With the switch off, those facts land in **your general memory**: the pool Settings → Bee and privacy shows you, the one direct chat uses, and the one other agents read from unless you deliberately shut them off from it.\n\nFor Bas, the buyer, that is usually what you want. “We invoice on the 25th” is worth knowing everywhere. It is the wrong default the moment an agent handles something the rest of your assistant has no business repeating."
     },
     {
       "type": "slide",
@@ -187,7 +187,7 @@
           "feedback": "Relevance decides which rows inside a pool are recalled. It never decides which pools are searched."
         }
       ],
-      "explanation": "A private bucket is exactly that: written by this agent, read by this agent. If Bas wants that rule everywhere, he adds it himself in Settings → Memory."
+      "explanation": "A private bucket is exactly that: written by this agent, read by this agent. If Bas wants that rule everywhere, he adds it himself in Settings → Bee and privacy."
     },
     {
       "type": "exercise",
