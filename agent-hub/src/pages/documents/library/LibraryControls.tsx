@@ -27,7 +27,7 @@ export function LibrarySearch({ value, onChange }: { value: string; onChange: (v
             <input
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
-                placeholder={t('documents.library.search_placeholder', 'Search documents…')}
+                placeholder={t('doc_members.search_placeholder', 'Search by title…')}
                 aria-label={t('documents.library.search', 'Search documents')}
                 className={`${CONTROL} w-full pl-8 pr-2`}
             />

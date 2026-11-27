@@ -243,3 +243,22 @@ describe('PageEditor: the assistant edited it', () => {
         expect(editorProps.setContent).not.toHaveBeenCalled();
     });
 });
+
+describe('PageEditor: a new page gets a useful name', () => {
+    it('an untitled page is named after its first line once that line is done; a named page keeps its name', async () => {
+        collab.useCollab.mockReturnValue(null);
+        const UNTITLED = { ...PAGE, projectId: null, name: 'Untitled page' };
+        api.getDocument.mockResolvedValue(UNTITLED);
+        api.updateDocument.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...UNTITLED, ...patch, versionId: 'v2' }));
+        const view = open({ projectId: null, name: 'Untitled page' });
+        await act(async () => { editorProps.last?.onSave?.('<h1>Offer</h1>'); });
+        expect(api.updateDocument).not.toHaveBeenCalledWith('pg1', expect.objectContaining({ name: expect.anything() }));
+        await act(async () => { editorProps.last?.onSave?.('<h1>Offer for  Acme</h1><p>Dear</p>'); });
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('pg1', expect.objectContaining({ name: 'Offer for Acme' })));
+        view.unmount();
+        api.updateDocument.mockClear();
+        open({ projectId: null });
+        await act(async () => { editorProps.last?.onSave?.('<h1>Something else</h1><p>more</p>'); });
+        expect(api.updateDocument).not.toHaveBeenCalledWith('pg1', expect.objectContaining({ name: expect.anything() }));
+    });
+});
