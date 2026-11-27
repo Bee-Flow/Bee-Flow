@@ -20,7 +20,21 @@
 
 const configStore = require('./configStore');
 
-const PRESETS = new Set(['light', 'dark', 'glass', 'glass-dark', 'paper', 'obsidian', 'sepia', 'high-contrast', 'custom']);
+const PRESETS = new Set(['light', 'dark', 'system', 'glass', 'glass-dark', 'paper', 'obsidian', 'sepia', 'high-contrast', 'custom']);
+/**
+ * The personal themes a member could pick before, and where each one goes now.
+ * A member picks Light, Dark or System, plus the High contrast switch; the
+ * organisation's own theme (branding.default) may still be any preset.
+ * @type {Readonly<Record<string, { preset: 'light' | 'dark', highContrast?: true }>>}
+ */
+const REMOVED_PERSONAL = Object.freeze({
+    paper: { preset: 'light' },
+    sepia: { preset: 'light' },
+    glass: { preset: 'light' },
+    'glass-dark': { preset: 'dark' },
+    obsidian: { preset: 'dark' },
+    'high-contrast': { preset: 'dark', highContrast: true },
+});
 const FONTS = new Set(['system', 'inter', 'plex', 'geist']);
 const WALLPAPER_PRESETS = new Set(['mono', 'slate', 'sand', 'frost', 'sage', 'ash']);
 const TINTS = new Set(['warm', 'neutral', 'cool']);
@@ -49,6 +63,7 @@ const DEFAULTS = Object.freeze({
     glassTierDefault: null,
     glassTierOpaque: null,
     allowUserOverride: true,
+    highContrast: false,
 });
 
 /**
@@ -131,7 +146,29 @@ function sanitize(input, { allowAllKnobs = true } = {}) {
     if (typeof input.allowUserOverride === 'boolean') {
         out.allowUserOverride = input.allowUserOverride;
     }
+    if (typeof input.highContrast === 'boolean') {
+        out.highContrast = input.highContrast;
+    }
     return out;
+}
+
+/**
+ * A member's stored theme with a removed personal preset moved to the nearest
+ * of Light and Dark. `movedFrom` (with `notice`) records the old preset, so the
+ * app can tell the member once.
+ * @param {Record<string, unknown>} override
+ * @param {{ notice: boolean }} opts
+ * @returns {{ override: Record<string, unknown>, changed: boolean }}
+ */
+function moveRemovedPreset(override, { notice }) {
+    const from = typeof override.preset === 'string' ? override.preset : '';
+    const to = Object.prototype.hasOwnProperty.call(REMOVED_PERSONAL, from) ? REMOVED_PERSONAL[from] : null;
+    if (!to) return { override, changed: false };
+    /** @type {Record<string, unknown>} */
+    const next = { ...override, preset: to.preset };
+    if (to.highContrast) next.highContrast = true;
+    if (notice) next.movedFrom = from;
+    return { override: next, changed: true };
 }
 
 async function getOrgDefault() {
@@ -166,7 +203,11 @@ async function getUserOverride(userId) {
     if (!userId) return null;
     const raw = await configStore.getConfig(`branding.user.${userId}`);
     if (!raw || typeof raw !== 'object') return null;
-    return raw;
+    // One time per member: a personal theme that is no longer offered moves
+    // to Light or Dark, and the move is saved with where it came from.
+    const { override, changed } = moveRemovedPreset(raw, { notice: true });
+    if (changed) await configStore.setConfig(`branding.user.${userId}`, override);
+    return override;
 }
 
 /**
@@ -180,7 +221,17 @@ async function setUserOverride(userId, patch) {
         return null;
     }
     const clean = sanitize(patch, { allowAllKnobs: false });
-    const existing = (await configStore.getConfig(`branding.user.${userId}`)) || {};
+    /** @type {Record<string, unknown>} */
+    let existing = { ...((await configStore.getConfig(`branding.user.${userId}`)) || {}) };
+    // The notice about a moved theme is answered by seeing it, or by choosing a theme.
+    if ((patch.themeNoticeSeen === true || clean.preset !== undefined) && 'movedFrom' in existing) {
+        const { movedFrom: _seen, ...rest } = existing;
+        existing = rest;
+        if (Object.keys(clean).length === 0) {
+            await configStore.setConfig(`branding.user.${userId}`, existing);
+            return existing;
+        }
+    }
     if (Object.keys(clean).length === 0) {
         // Nothing valid in the patch — leave the prior override untouched.
         // (DELETE /api/branding/user clears; a PUT body of null never gets
@@ -191,7 +242,8 @@ async function setUserOverride(userId, patch) {
     // away the user's previously-saved `preset` / `accent`. Replacing
     // would make Mood picks silently revert the theme to the org
     // default because `preset` disappears from the override record.
-    const merged = { ...existing, ...clean };
+    // An older client may still send a removed theme: the nearest one, no notice.
+    const { override: merged } = moveRemovedPreset({ ...existing, ...clean }, { notice: false });
     await configStore.setConfig(`branding.user.${userId}`, merged);
     return merged;
 }
@@ -234,6 +286,9 @@ async function getEffective(userId) {
         glassTierOpaque: theme.glassTierOpaque,
         wallpaperUrl: wallpaperFilename ? `/api/branding/wallpaper/${wallpaperFilename}` : null,
         allowUserOverride: orgDefault.allowUserOverride,
+        highContrast: theme.highContrast === true,
+        // The personal theme this member was moved from, until they have seen the notice.
+        themeMovedFrom: source === 'user' && typeof theme.movedFrom === 'string' ? theme.movedFrom : null,
         source,
     };
 }

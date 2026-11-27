@@ -111,8 +111,8 @@ const within = (name, lo, hi) => {
     return z.number({ error: typeError({ invalid: text }) }).min(lo, text).max(hi, text);
 };
 
-const PRESET_TEXT = 'preset is one of: light, dark, glass, glass-dark, paper, obsidian, sepia, high-contrast, custom.';
-const preset = () => choice(['light', 'dark', 'glass', 'glass-dark', 'paper', 'obsidian', 'sepia', 'high-contrast', 'custom'], PRESET_TEXT);
+const PRESET_TEXT = 'preset is one of: light, dark, system, glass, glass-dark, paper, obsidian, sepia, high-contrast, custom.';
+const preset = () => choice(['light', 'dark', 'system', 'glass', 'glass-dark', 'paper', 'obsidian', 'sepia', 'high-contrast', 'custom'], PRESET_TEXT);
 const ACCENT_TEXT = 'accent is a colour like #3b82f6 (six hex digits).';
 const accent = () => z.string({ error: typeError({ invalid: ACCENT_TEXT }) }).regex(/^#[0-9a-fA-F]{6}$/, ACCENT_TEXT);
 const WALLPAPER_TEXT = 'wallpaperPreset is one of: mono, slate, sand, frost, sage, ash.';
@@ -151,11 +151,16 @@ const AdminBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), 
  * A member's own theme: the three knobs sanitize lets a non-admin set — or no
  * body at all, which clears the override (see the header for why not `null`).
  */
-const USER_TEXT = 'Send { preset, accent, wallpaperPreset } — or no body to go back to the organisation theme.';
+const USER_TEXT = 'Send { preset, highContrast, accent, wallpaperPreset, themeNoticeSeen } — or no body to go back to the organisation theme.';
 const UserBody = z.preprocess((v) => (v === undefined ? null : v), z.object({
+    // A member picks light, dark or system; an older client's removed theme
+    // is still accepted and saved as the nearest of light and dark.
     preset: preset().optional(),
+    highContrast: z.boolean({ error: typeError({ invalid: 'highContrast is true or false.' }) }).optional(),
     accent: accent().optional(),
     wallpaperPreset: wallpaperPreset().optional(),
+    // The member has seen the notice that their old theme was moved.
+    themeNoticeSeen: z.literal(true, { error: typeError({ invalid: 'themeNoticeSeen is true.' }) }).optional(),
 }, { error: typeError({ invalid: USER_TEXT }) }).strict().nullable());
 
 // ── Storage ─────────────────────────────────────────────────────
