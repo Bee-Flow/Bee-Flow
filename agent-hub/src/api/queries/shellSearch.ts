@@ -41,7 +41,7 @@ export interface ChatScope {
     nextOffset: number;
 }
 
-/** The six scopes the search always shows, with their counts (server routes/globalSearchMerge.mts). */
+/** The six scopes the search always shows, with their counts (server usecases/globalSearchMerge.mts). */
 export type SearchScopeKey = 'all' | 'chats' | 'meetings' | 'documents' | 'projects' | 'tasks';
 export type ScopeCounts = Record<SearchScopeKey, number>;
 

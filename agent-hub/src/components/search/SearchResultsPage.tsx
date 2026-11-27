@@ -94,7 +94,7 @@ function useAddressState() {
     const [scope, setScopeState] = useState<SearchScopeKey>(initial.scope);
     const [where, setWhereState] = useState<SearchWhere>(initial.project ? 'project' : 'everywhere');
     const write = useCallback((q: string, project: string | null, s: SearchScopeKey) => {
-        try { window.history.replaceState(window.history.state, '', searchPageAddress(q, project, s)); } catch { /* an address that cannot be written keeps the old one */ }
+        window.history.replaceState(window.history.state, '', searchPageAddress(q, project, s));
     }, []);
     const project = where === 'project' ? initial.project : null;
     return {

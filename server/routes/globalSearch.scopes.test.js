@@ -20,7 +20,7 @@ const http = require('node:http');
 const express = require('express');
 
 const { makeGlobalSearchRouter } = require('./globalSearch.mts');
-const { dedupe, countAndCap, scopeOf } = require('./globalSearchMerge.mts');
+const { dedupe, countAndCap, scopeOf } = require('../usecases/globalSearchMerge.mts');
 
 const PROJECTS = [{ id: 'p1', name: 'Office move' }, { id: 'p2', name: 'Secret' }];
 

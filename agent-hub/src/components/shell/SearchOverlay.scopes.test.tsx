@@ -13,11 +13,8 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
  *   - inside a project the search starts on that project and widens in one click.
  */
 
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
-
-vi.mock('../../hooks/useTranslation', () => import('@/test/useTranslationParamsMock'));
-vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: fetchMock }));
-
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import type { RecordedCall } from '@/test/recordingFetch';
 import SearchOverlay from './SearchOverlay';
 
 const SCOPES = { all: 3, chats: 0, meetings: 1, documents: 1, projects: 1, tasks: 0 };
@@ -44,13 +41,14 @@ const type = async (value: string) => {
 };
 
 describe('SearchOverlay: search everything', () => {
+    let calls: RecordedCall[] = [];
+    const lastAsked = () => calls.at(-1)?.url.slice(calls.at(-1)!.url.indexOf('/api/search'));
     beforeEach(() => {
         cleanup();
-        fetchMock.mockReset();
-        fetchMock.mockImplementation(async (url: string) => ({ ok: true, json: async () => ({ ...ANSWER, scope: { ...ANSWER.scope, project: url.includes('project=p1') ? { id: 'p1', name: 'Office move' } : null } }) }));
+        calls = stubRecordingFetch(({ url }) => jsonResponse({ ...ANSWER, scope: { ...ANSWER.scope, project: url.includes('project=p1') ? { id: 'p1', name: 'Office move' } : null } }));
         window.localStorage.clear();
     });
-    afterEach(() => { window.history.replaceState(null, '', '/'); });
+    afterEach(() => { window.history.replaceState(null, '', '/'); vi.unstubAllGlobals(); });
 
     it('shows all six scopes with their counts, zeros included', async () => {
         renderOverlay();
@@ -98,10 +96,10 @@ describe('SearchOverlay: search everything', () => {
         window.history.replaceState(null, '', '/app/projects/p1/tasks');
         renderOverlay();
         await type('move');
-        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-        expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/search?q=move&project=p1');
+        await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+        expect(lastAsked()).toBe('/api/search?q=move&project=p1');
         await waitFor(() => expect(screen.getByRole('radio', { name: 'In Office move' })).toBeTruthy());
         await user.click(screen.getByRole('radio', { name: 'Everywhere' }));
-        await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/search?q=move'));
+        await waitFor(() => expect(lastAsked()).toBe('/api/search?q=move'));
     });
 });

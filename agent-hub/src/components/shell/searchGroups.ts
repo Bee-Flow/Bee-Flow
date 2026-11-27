@@ -15,7 +15,7 @@ import { segmentForSection } from '../admin/Studio/studioRoutes';
  * their counts. A section lists one or more kinds: Meetings is the meeting
  * notes and the meetings filed in projects, Documents the library and the
  * documents and files of projects, Tasks the project tasks. The server lists
- * each item once (routes/globalSearchMerge.mts); Agents, Assignments and the
+ * each item once (server usecases/globalSearchMerge.mts); Agents, Assignments and the
  * Studio kinds show under All only.
  */
 

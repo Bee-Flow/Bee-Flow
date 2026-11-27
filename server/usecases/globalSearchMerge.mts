@@ -17,7 +17,12 @@
  * Pure: the route runs it, the tests read it.
  */
 
-import type { SearchHit } from './globalSearchKinds.mts';
+/** One result row of the search (routes/globalSearchKinds.mts SearchHit): `id` and `name`, the rest per kind. */
+export interface SearchHit {
+    id: string;
+    name: string;
+    [key: string]: unknown;
+}
 
 export const SCOPES = ['all', 'chats', 'meetings', 'documents', 'projects', 'tasks'] as const;
 export type Scope = typeof SCOPES[number];

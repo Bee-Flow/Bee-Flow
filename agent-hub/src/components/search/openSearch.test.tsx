@@ -12,8 +12,6 @@ import { PhoneMenuContext } from '../shell/phone/phoneMenuContext';
  * state) opens it by event.
  */
 
-vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationParamsMock'));
-
 function Host() {
     const [open, setOpen] = useState(false);
     useSearchHotkey(setOpen);

@@ -11,7 +11,7 @@
  * `?project=<id>` searches within one project the caller holds a role in (a
  * 404 otherwise): its chats, items, documents and meetings. `?limit=` is how
  * many hits per kind the result page wants (default 8, chats 20).
- * Each item is listed once and counted per scope (routes/globalSearchMerge.mts).
+ * Each item is listed once and counted per scope (usecases/globalSearchMerge.mts).
  *
  * The contract of routes/studio/search.js, widened to what a member looks for:
  *
@@ -44,7 +44,7 @@ const { validate } = nodeRequire('../core/http/validate') as { validate: (schema
 const { z, typeError } = nodeRequire('../utils/zod') as { z: typeof import('zod').z; typeError: (texts: { invalid: string }) => (iss: unknown) => string | undefined };
 const log = nodeRequire('../telemetry/log') as { warn: (...args: unknown[]) => void };
 const { MEMBER_KINDS, PROJECT_KINDS, MAX_PER_KIND, MAX_CHATS, MAX_PAGE_LIMIT, rankByName } = nodeRequire('./globalSearchKinds.mts') as typeof import('./globalSearchKinds.mts');
-const { countAndCap, dedupe, withinProject, zeroScopes } = nodeRequire('./globalSearchMerge.mts') as typeof import('./globalSearchMerge.mts');
+const { countAndCap, dedupe, withinProject, zeroScopes } = nodeRequire('../usecases/globalSearchMerge.mts') as typeof import('../usecases/globalSearchMerge.mts');
 const { HttpError } = nodeRequire('../core/http/errors') as { HttpError: new (status: number, code: string, message: string) => Error };
 
 /** Below this, no store is touched at all. Mirrors routes/studio/search.js. */

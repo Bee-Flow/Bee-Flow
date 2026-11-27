@@ -10,10 +10,8 @@ import { renderWithClient as render } from '@/test/render';
  * narrow the list; a row opens where it lives.
  */
 
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
-vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationParamsMock'));
-vi.mock('@/utils/helpers', () => ({ API_BASE: '', authFetch: fetchMock }));
-
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import type { RecordedCall } from '@/test/recordingFetch';
 import SearchResultsPage, { filterViews } from './SearchResultsPage';
 import { readSearchPageAddress, searchPageAddress } from './searchPageAddress';
 
@@ -29,19 +27,19 @@ const ANSWER = {
 };
 
 describe('SearchResultsPage', () => {
+    let calls: RecordedCall[] = [];
     beforeEach(() => {
-        fetchMock.mockReset();
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ANSWER });
+        calls = stubRecordingFetch(() => jsonResponse(ANSWER));
         window.history.replaceState(null, '', '/app/search?q=move&scope=meetings');
     });
-    afterEach(() => window.history.replaceState(null, '', '/'));
+    afterEach(() => { window.history.replaceState(null, '', '/'); vi.unstubAllGlobals(); });
 
     it('reads its address, asks for room, and narrows by scope, place and date', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         render(<SearchResultsPage onNavigate={onNavigate} />);
         await waitFor(() => expect(screen.getByTestId('search-result-m1')).toBeTruthy());
-        expect(fetchMock.mock.calls[0][0]).toBe('/api/search?q=move&limit=50');
+        expect(calls[0].url.endsWith('/api/search?q=move&limit=50')).toBe(true);
         expect(screen.queryByTestId('search-result-d1')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'All 2' }));
         expect(screen.getByTestId('search-result-d1')).toBeTruthy();
