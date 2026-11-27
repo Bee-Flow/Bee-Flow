@@ -2,7 +2,7 @@
  * The notifications drawer (proposal 5.9), opened from the bell: a panel on the right, in three parts.
  *
  *   Waiting for you   what Bee needs from the member (Cowork's "Waiting for you"), each with the one button that opens it
- *   Running           what Bee is doing now (assignments on the go)
+ *   Running           what Bee is doing now (assignments on the go, meetings being transcribed)
  *   Updates           the notification inbox as before (./NotificationRow.tsx): results, replies, reminders
  *
  * The bell's number is the count of "Waiting for you" (components/cowork/workCounts.ts), so an approval anywhere clears
@@ -13,7 +13,6 @@ import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
 import { ListRow } from '@/ui/ListRow';
 import { useTranslation } from '@/hooks/useTranslation';
-import type { CoworkItem } from '@/api/cowork.types';
 import type { NeedCardData } from '@/components/cowork/coworkNeedsModel';
 import { needLine } from '@/components/cowork/assignments/needWords';
 import ApprovalsLine from '@/components/cowork/assignments/ApprovalsLine';
@@ -21,13 +20,22 @@ import NotificationRow from './NotificationRow';
 import type { NotificationRowActions } from './NotificationRow';
 import type { AppNotification } from './useNotifications';
 
+/** One thing Bee is doing now: an assignment on the go, a meeting being transcribed. Opening it goes to the item. */
+export interface RunningEntry {
+    id: string;
+    title: string;
+    /** What is happening, in a few words ("Bee is working on it", "Transcribing"). */
+    meta: string;
+    onOpen: () => void;
+}
+
 export interface NotificationDrawerProps {
     open: boolean;
     onClose: () => void;
     waiting: readonly NeedCardData[];
     /** Approvals that wait on this person and are not one of Cowork's own messages: one line to Approvals. */
     otherApprovals: number;
-    running: readonly CoworkItem[];
+    running: readonly RunningEntry[];
     notifications: AppNotification[];
     unreadCount: number;
     loading: boolean;
@@ -68,16 +76,16 @@ function Waiting({ waiting, otherApprovals, onOpen, onApprovals }: { waiting: re
     );
 }
 
-function Running({ running, onOpen }: { running: readonly CoworkItem[]; onOpen: NotificationDrawerProps['onOpenAssignment'] }) {
+function Running({ running }: { running: readonly RunningEntry[] }) {
     const { t } = useTranslation();
     if (running.length === 0) return null;
     return (
         <section aria-labelledby="notif-running" className="mb-6" data-testid="notif-running">
             <Heading id="notif-running">{t('assignments.drawer.running', 'Running ({count})', { count: running.length })}</Heading>
             <ul className="m-0 list-none p-0">
-                {running.map((item) => (
-                    <li key={item.id}>
-                        <ListRow icon={Loader2} title={item.title || t('assignments.untitled', 'Untitled assignment')} meta={t('assignments.drawer.running_meta', 'Bee is working on it')} onOpen={() => onOpen(item.id)} />
+                {running.map((entry) => (
+                    <li key={entry.id}>
+                        <ListRow icon={Loader2} title={entry.title} meta={entry.meta} onOpen={entry.onOpen} />
                     </li>
                 ))}
             </ul>
@@ -115,7 +123,7 @@ export default function NotificationDrawer(p: NotificationDrawerProps) {
     return (
         <Drawer open={p.open} onClose={p.onClose} title={t('notifications.title', 'Notifications')} footer={footer}>
             <Waiting waiting={p.waiting} otherApprovals={p.otherApprovals} onOpen={p.onOpenAssignment} onApprovals={p.onOpenApprovals} />
-            <Running running={p.running} onOpen={p.onOpenAssignment} />
+            <Running running={p.running} />
             <Updates notifications={p.notifications} loading={p.loading} expandedId={p.expandedId} actions={p.actions} />
         </Drawer>
     );

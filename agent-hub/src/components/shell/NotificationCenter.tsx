@@ -2,12 +2,17 @@ import { useState, useEffect, useCallback } from 'react';
 import { IconTrigger, NotificationStyles, ResultModal, RowTrigger } from './notifications/NotificationChrome';
 import type { ResultModalData } from './notifications/NotificationChrome';
 import NotificationDrawer from './notifications/NotificationDrawer';
+import type { RunningEntry } from './notifications/NotificationDrawer';
 import { isResult } from './notifications/NotificationRow';
 import type { NotificationRowActions } from './notifications/NotificationRow';
 import { resolveChatTarget, startReconnect, useNotifications } from './notifications/useNotifications';
 import type { AppNotification } from './notifications/useNotifications';
 import { useOptionalNavigation } from '../../authedApp/NavigationContext';
+import { useTranscribingMeetingsQuery, type TranscribingMeeting } from '@/api/queries/meetingLibrary';
+import type { CoworkItem } from '@/api/cowork.types';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import { projectRoutePath } from '@/utils/projectRoutes';
 import { navigate } from '@/router/history';
 import { useWork } from '../cowork/workCounts';
 
@@ -19,6 +24,27 @@ async function continueInChat(n: AppNotification | null | undefined, title: stri
     }));
 }
 
+/** What Bee is doing now, as the drawer's "Running" rows: the assignments on the go, then the meetings being transcribed. */
+function runningEntries(t: TranslateFn, assignments: readonly CoworkItem[], meetings: readonly TranscribingMeeting[], open: (href: string) => void): RunningEntry[] {
+    return [
+        ...assignments.map((item): RunningEntry => ({
+            id: `assignment:${item.id}`,
+            title: item.title || t('assignments.untitled', 'Untitled assignment'),
+            meta: t('assignments.drawer.running_meta', 'Bee is working on it'),
+            onOpen: () => open(`/app/cowork/${encodeURIComponent(item.id)}`),
+        })),
+        // A meeting opens where it lives: in its project, or in Meetings.
+        ...meetings.map((m): RunningEntry => ({
+            id: `meeting:${m.id}`,
+            title: m.title || t('meetings.untitled', 'Untitled meeting'),
+            meta: t('meetings_page.status_transcribing', 'Transcribing'),
+            onOpen: () => open(m.projectId ? projectRoutePath(m.projectId, 'meetings', m.id) : `/app/meetings/${encodeURIComponent(m.id)}`),
+        })),
+    ];
+}
+
+const NO_MEETINGS: TranscribingMeeting[] = [];
+
 /**
  * The bell and the notifications drawer (proposal 5.9).
  *
@@ -27,15 +53,18 @@ async function continueInChat(n: AppNotification | null | undefined, title: stri
  *  - 'icon'           : compact icon-only button (badge overlaid), for a top bar.
  *
  * The number on the bell is what waits for the member ("Waiting for you"); unread updates show as a dot. The drawer
- * itself is notifications/NotificationDrawer.tsx: Waiting for you, Running, Updates. The inbox data is
+ * itself is notifications/NotificationDrawer.tsx: Waiting for you, Running (assignments on the go and, while the drawer
+ * is open, meetings being transcribed), Updates. The inbox data is
  * notifications/useNotifications.ts, one update row notifications/NotificationRow.tsx.
  */
 export default function NotificationCenter({ variant = 'row' }: { variant?: 'row' | 'icon' } = {}) {
     const [open, setOpen] = useState(false);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [resultModal, setResultModal] = useState<ResultModalData | null>(null);
+    const { t } = useTranslation();
     const inbox = useNotifications();
     const work = useWork();
+    const transcribing = useTranscribingMeetingsQuery(open).data ?? NO_MEETINGS;
     const { notifications, fetchNotifications, markRead } = inbox;
 
     useAdjustOnChange([open], () => { if (open) setExpandedId(null); });
@@ -56,11 +85,12 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
     const isIcon = variant === 'icon';
     const Trigger = isIcon ? IconTrigger : RowTrigger;
 
-    // The assignment's page, by its address: what waits is at the top of its Overview.
-    const openAssignment = (id: string) => {
+    // An item's page, by its address (an assignment: what waits is at the top of its Overview).
+    const openPage = (href: string) => {
         setOpen(false);
-        navigate(`/app/cowork/${encodeURIComponent(id)}`);
+        navigate(href);
     };
+    const openAssignment = (id: string) => openPage(`/app/cowork/${encodeURIComponent(id)}`);
 
     return (
         <div className="relative">
@@ -71,7 +101,7 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
                 onClose={() => setOpen(false)}
                 waiting={work.cards}
                 otherApprovals={work.waiting.otherApprovals}
-                running={work.running}
+                running={runningEntries(t, work.running, transcribing, openPage)}
                 notifications={notifications}
                 unreadCount={inbox.unreadCount}
                 loading={inbox.loading}
