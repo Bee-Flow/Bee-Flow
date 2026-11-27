@@ -242,11 +242,31 @@ function useHomeTransfer({seed, destinations, inputRef, edit}: Props,
     }, [seed, destinations?.context, inputRef]);
 }
 
+/** The sentence being read, or the one that failed, and that Bee is working on it while it is. */
+function YouAsked({ asked, failed, busy }: { asked: string; failed: string; busy: boolean }) {
+    const { t } = useTranslation();
+    const shown = asked || failed;
+    if (!shown) return null;
+    return <>
+        <p className={META} data-testid="cowork-you-asked">{t('cowork_clarity.you_asked', 'You asked: {sentence}', { sentence: shown })}</p>
+        {busy && asked && <p role="status">{t('cowork_clarity.reading', 'Bee is reading your request…')}</p>}
+    </>;
+}
+
+/** After a failure: the sentence again, or back in the box to change it. */
+function AfterFailure({ failed, retry, edit }: { failed: string; retry: () => void; edit: () => void }) {
+    const { t } = useTranslation();
+    if (!failed) return null;
+    return <div className="flex justify-center gap-3">
+        <button type="button" className={LINK_INLINE} onClick={retry}>{t('cowork_task.retry', 'Try again')}</button>
+        <button type="button" className={LINK_INLINE} onClick={edit}>{t('cowork_clarity.edit', 'Edit')}</button>
+    </div>;
+}
+
 export default function CoworkBeeInput(props: Props) {
     const { t } = useTranslation();
     const {text, edit, inputRef, error, destinations} = props;
     const {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed, asked} = useBeeHome(props);
-    const shown = asked || failed;
     useHomeTransfer(props, apply, submit);
     const inputIds = props.advanced ? {id: 'cowork-bee-message', testId: 'cowork-bee-message'} : {id: 'cowork-brief', testId: 'cowork-brief-input'};
     return <div className="cowork-bee-dialog">
@@ -255,15 +275,11 @@ export default function CoworkBeeInput(props: Props) {
             {props.children}
             {choices && <TaskChoices choices={choices} pick={pick} empty={destinations?.emptyTasks} />}
             {surface && destinations?.[surface]}
-            {shown && <p className={META} data-testid="cowork-you-asked">{t('cowork_clarity.you_asked', 'You asked: {sentence}', { sentence: shown })}</p>}
-            {busy && asked && <p role="status">{t('cowork_clarity.reading', 'Bee is reading your request…')}</p>}
+            <YouAsked asked={asked} failed={failed} busy={busy} />
             {error && <p role="alert" className={ALERT}>{error}</p>}
             {notice && <p role="status">{notice}</p>}
             {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your task in a moment.')}</p>}
-            {failed && <div className="flex justify-center gap-3">
-                <button type="button" className={LINK_INLINE} onClick={() => void submit(failed)}>{t('cowork_task.retry', 'Try again')}</button>
-                <button type="button" className={LINK_INLINE} onClick={() => { edit(failed); inputRef.current?.focus(); }}>{t('cowork_clarity.edit', 'Edit')}</button>
-            </div>}
+            <AfterFailure failed={failed} retry={() => void submit(failed)} edit={() => { edit(failed); inputRef.current?.focus(); }} />
             {responses.length > 0 && <div className="cowork-answer-options">{responses.map(value =>
                 <button type="button" key={value} disabled={busy} onClick={() => void submit(value)}>{value}</button>)}</div>}
         </div></HasTaskOrb.Provider>

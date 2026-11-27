@@ -33,7 +33,7 @@ export default function CoworkConfirmAgent({ view, spec, chosen, steps, onChoose
         return (
             <p className={`m-0 ${META} flex flex-wrap items-center gap-2`} data-testid="cowork-confirm-agent">
                 <label htmlFor={id}>{t('cowork_clarity.agent_label', 'Agent')}</label>
-                <select id={id} className={FIELD} value={agentId} autoFocus onBlur={() => setChanging(false)}
+                <select id={id} className={FIELD} value={agentId} onBlur={() => setChanging(false)}
                     onChange={(e) => { onChoose({ agentId: e.target.value }); setChanging(false); }}>
                     {!choices.some((a) => a.id === agentId) && <option value={agentId}>{name}</option>}
                     {choices.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}

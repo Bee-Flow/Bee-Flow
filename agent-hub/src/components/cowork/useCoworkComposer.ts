@@ -122,6 +122,28 @@ function createError(err: unknown, t: ReturnType<typeof useTranslation>['t']): s
         : messageOf(err, t('cowork.error.create_failed', 'Could not create this work'));
 }
 
+/** What this person may hand a task to: an agent (the beta the server gates POST on), and fixed steps. */
+function useComposerRights() {
+    const ent = useEntitlements() as { loading: boolean; can: (id: string) => boolean };
+    const may = (id: string) => !!ent && !ent.loading && typeof ent.can === 'function' && ent.can(id);
+    // Handing work to an agent is the same beta the server gates POST on — no
+    // point offering the picker if the create call would 403. Fixed steps answer a mail when no agent does.
+    return { canPickAgent: may('agent_routines'), hasSteps: may('automations') };
+}
+
+/**
+ * A brief about each new mail (./coworkMailStart.ts): the task that starts on one, or the spec with why it cannot
+ * (the owner then picks a time). Null for any other brief.
+ */
+async function mailStartFor(spec: CoworkSpec | null, o: { text: string; agentId: string; steps: boolean; modelTier?: string; enabledApps: string[] | null }) {
+    if (spec?.startsOn !== 'new_mail') return null;
+    const providers = await listCoworkMailProviders().catch((): string[] => []);
+    const mail = mailStartOf({ spec, providers, title: spec.title || titleFromBrief(o.text), prompt: spec.prompt || o.text,
+        agentId: o.agentId, steps: o.steps, modelTier: o.modelTier || 'auto', enabledApps: o.enabledApps });
+    if (!mail) return null;
+    return 'payload' in mail ? { payload: mail.payload } : { spec: { ...spec, mailStartGap: mail.gap } };
+}
+
 export default function useCoworkComposer({ enabled = true, weeklyOn = null, onCreated, confirm = false }: UseCoworkComposerOptions = {}): UseCoworkComposerReturn {
     // The two errors this hook raises itself are shown in the composer, so they
     // are copy like any other. A server-sent `err.message` is NOT translated
@@ -145,12 +167,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
     const [draft, setDraft] = useState<CoworkDraft | null>(null);
     const [carried, setCarried] = useState<Carried>(null);
 
-    const ent = useEntitlements() as { loading: boolean; can: (id: string) => boolean };
-    // Handing work to an agent is the same beta the server gates POST on — no
-    // point offering the picker if the create call would 403.
-    const canPickAgent = !!ent && !ent.loading && typeof ent.can === 'function' && ent.can('agent_routines');
-    // Fixed steps: what answers a mail when no agent does.
-    const hasSteps = !!ent && !ent.loading && typeof ent.can === 'function' && ent.can('automations');
+    const { canPickAgent, hasSteps } = useComposerRights();
 
     const agents = useCoworkAgents(enabled && canPickAgent);
 
@@ -244,13 +261,9 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
             const useRepeat = touched.repeat ? repeatInterval : (spec?.repeatInterval || '');
             const useAgent = touched.agent ? agentId : (spec?.agentId || '');
             // "When a client mail arrives…": a start on each new mail, where that can work; otherwise the clock, and why.
-            if (spec?.startsOn === 'new_mail' && !touched.when && !touched.repeat) {
-                const providers = await listCoworkMailProviders().catch(() => []);
-                const mail = mailStartOf({ spec, providers, title: spec.title || titleFromBrief(text), prompt: spec.prompt || text,
-                    agentId: useAgent, steps: hasSteps, modelTier: modelTier || 'auto', enabledApps });
-                if (mail && 'payload' in mail) return await finish(mail.payload, spec);
-                if (mail) spec = { ...spec, mailStartGap: mail.gap };
-            }
+            const mail = touched.when || touched.repeat ? null : await mailStartFor(spec, { text, agentId: useAgent, steps: hasSteps, modelTier, enabledApps });
+            if (mail && 'payload' in mail) return await finish(mail.payload, spec);
+            if (mail) spec = mail.spec;
             const useDays = carried?.daysOfWeek ?? (touched.when ? null : (spec?.daysOfWeek || null));
 
             // A composed time becomes a concrete first run: the next one that

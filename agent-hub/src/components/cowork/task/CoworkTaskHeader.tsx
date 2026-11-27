@@ -82,6 +82,16 @@ interface ActionsProps {
     t: TranslateFn;
 }
 
+/** Delete, next to Pause and Share, when the caller offers it (it shows the confirmation). */
+function DeleteAction({ onDelete, disabled, t }: { onDelete?: () => void; disabled: boolean; t: TranslateFn }) {
+    if (!onDelete) return null;
+    return (
+        <button type="button" className={`${BTN_QUIET} text-[var(--error-ink)]`} disabled={disabled} onClick={onDelete}>
+            <Trash2 aria-hidden="true" size={16} />{t('cowork_clarity.delete', 'Delete')}
+        </button>
+    );
+}
+
 /** Run for real now, Pause or Resume, Share, Delete. A task a new mail starts cannot be run by hand, and says so. */
 export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunNow, onToggle, onShare, onDelete, t }: ActionsProps) {
     const paused = item.isActive === false;
@@ -97,9 +107,7 @@ export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunN
         <button type="button" className={BTN_QUIET} onClick={onShare}>
             <Share2 aria-hidden="true" size={16} />{t('cowork_task.more.share', 'Share')}
         </button>
-        {onDelete && <button type="button" className={`${BTN_QUIET} text-[var(--error-ink)]`} disabled={live || busy} onClick={onDelete}>
-            <Trash2 aria-hidden="true" size={16} />{t('cowork_clarity.delete', 'Delete')}
-        </button>}
+        <DeleteAction onDelete={onDelete} disabled={live || busy} t={t} />
     </div>;
     return (
         <div className="flex flex-col gap-2" data-testid="cowork-task-actions">

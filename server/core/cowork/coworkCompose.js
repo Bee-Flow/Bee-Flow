@@ -175,6 +175,19 @@ function scheduleDetails(obj, repeatInterval, runOnce, timeOfDay) {
     };
 }
 
+/** @type {{ repeatInterval: string | null, daysOfWeek: string[] | null, timeOfDay: string | null }} */
+const NO_CLOCK = { repeatInterval: null, daysOfWeek: null, timeOfDay: null };
+
+/**
+ * The clock of a reply, whitelisted rather than parsed.
+ * @param {ModelSpec} obj
+ */
+function clockOf(obj) {
+    const repeatInterval = typeof obj.repeatInterval === 'string' && VALID_REPEAT_INTERVALS.has(obj.repeatInterval) ? obj.repeatInterval : null;
+    const timeOfDay = typeof obj.timeOfDay === 'string' && TIME_RE.test(obj.timeOfDay.trim()) ? obj.timeOfDay.trim() : null;
+    return { repeatInterval, daysOfWeek: normaliseDays(obj.daysOfWeek), timeOfDay };
+}
+
 /**
  * Coerce one model reply into a spec that is safe to persist.
  * Pure — no model, no DB. `raw` may be null (model failed entirely).
@@ -185,16 +198,7 @@ function normaliseSpec(raw, /** @type {{brief?: any, agents?: any[]}} */ { brief
     const obj = raw && typeof raw === 'object' ? raw : {};
     // A start on each new mail has no clock: whatever the model said about one is dropped.
     const onMail = obj.startsOn === 'new_mail';
-
-    const repeatInterval = !onMail && typeof obj.repeatInterval === 'string'
-        && VALID_REPEAT_INTERVALS.has(obj.repeatInterval)
-        ? obj.repeatInterval
-        : null;
-
-    const daysOfWeek = onMail ? null : normaliseDays(obj.daysOfWeek);
-    const timeOfDay = !onMail && typeof obj.timeOfDay === 'string' && TIME_RE.test(obj.timeOfDay.trim())
-        ? obj.timeOfDay.trim()
-        : null;
+    const { repeatInterval, daysOfWeek, timeOfDay } = onMail ? NO_CLOCK : clockOf(obj);
 
     // runOnce is advisory; the absence of a repeat is what actually decides it,
     // so a model that says runOnce:false while giving no interval still gets a
