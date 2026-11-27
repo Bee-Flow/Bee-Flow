@@ -165,6 +165,8 @@ const STORE_MODULES = [
     // reads it; a standalone db:migrate must create its table too.
     { name: 'platformModulePackageStore', file: './stores/platformModulePackageStore' },
     { name: 'feedbackStore', file: './stores/feedbackStore' },
+    // The Privacy Shield's timing per organisation (numbers only).
+    { name: 'privacyTimingStore', file: './stores/privacyTimingStore.mts' },
     { name: 'versionStore', file: './stores/versionStore' },
     // Support studio stores own DDL (threads/messages/audit-log + connected
     // mailboxes incl. the new shared_groups ACL column). Without these a

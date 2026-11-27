@@ -26,6 +26,7 @@ export const PHASE_LABELS: Readonly<Record<string, PhaseLabel>> = {
         i18nKey: 'chat.phase.privacy_scan_large',
         en: 'Protecting a large document — part {detail}, this can take a moment…',
     },
+    privacy_scan_results: { i18nKey: 'trust.phase_privacy_scan_results', en: 'Checking the results for personal data…' },
     processed_history: { i18nKey: 'chat.phase.processed_history', en: 'Loading history…' },
     processing_attachments: { i18nKey: 'chat.phase.processing_attachments', en: 'Reading attachment {detail}…' },
     streaming_start: { i18nKey: 'chat.phase.streaming_start', en: 'Thinking…' },

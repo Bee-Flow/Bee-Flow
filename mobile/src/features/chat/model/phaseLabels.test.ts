@@ -15,7 +15,9 @@ describe('phase labels', () => {
     const webKeys = [...dict.keys()].filter((k) => k.startsWith('chat.phase.')).sort();
 
     it('cover every chat.phase key, in the dictionary’s English', () => {
-        expect(Object.values(PHASE_LABELS).map((l) => l.i18nKey).sort()).toEqual(webKeys);
+        // A stage may name a key outside chat.phase (the web's STAGE_KEYS in ActivityIndicator): every chat.phase
+        // key is covered, and every label's English is the dictionary's.
+        expect(Object.values(PHASE_LABELS).map((l) => l.i18nKey).filter((k) => k.startsWith('chat.phase.')).sort()).toEqual(webKeys);
         for (const label of Object.values(PHASE_LABELS)) expect(label.en).toBe(dict.get(label.i18nKey));
     });
 

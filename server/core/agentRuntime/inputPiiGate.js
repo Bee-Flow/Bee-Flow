@@ -64,7 +64,7 @@ async function runInputPiiGate({ messages, orgShield, orgPiiEnabled, onEvent, us
         // Same status line the direct-chat path shows: a big paste is scanned
         // window by window and takes minutes, and the agent path reported
         // nothing at all while it did.
-        const _ps = d.startPrivacyScanPhase(onEvent, d.messageText(/** @type {Parameters<PiiGateDeps["messageText"]>[0]} */ (messages[messages.length - 1])));
+        const _ps = d.startPrivacyScanPhase(onEvent, d.messageText(/** @type {Parameters<PiiGateDeps["messageText"]>[0]} */ (messages[messages.length - 1])), { orgId: eventCtx?.organization_id });
         let piiResult;
         try {
             piiResult = await d.validateInputForPii(piiMessages, orgPiiEnabled, orgShield, null, existingTokenMap, { vaultUserId: userId || null, onProgress: _ps.onProgress, report: piiReport });
