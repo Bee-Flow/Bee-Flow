@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import AdvancedDisclosure from '../AdvancedDisclosure';
 import AiParticipationSection from '../AiParticipationSection';
+import TokenVaultSection from '../TokenVaultSection';
 import VoiceprintSection from '../VoiceprintSection';
+
+/** The address fragments that open the placeholder list. */
+const PLACEHOLDER_HASHES = ['placeholders'] as const;
 
 interface BeePrivacySectionProps {
     /** The memory block (switch, memories, import), drawn by the shell with its data. */
@@ -13,7 +18,9 @@ interface BeePrivacySectionProps {
 /**
  * Settings → Bee and privacy: what Bee remembers about you (memory on/off,
  * your memories, import from another AI), whether Bee joins in after your
- * messages in team chats, and your voice profile for meetings.
+ * messages in team chats, your voice profile for meetings, and the Privacy
+ * Shield placeholder list (which real value each placeholder stands for),
+ * folded and loaded when opened (#placeholders opens it).
  */
 export default function BeePrivacySection({ memory, projectsOn }: BeePrivacySectionProps) {
     const { t } = useTranslation();
@@ -26,6 +33,14 @@ export default function BeePrivacySection({ memory, projectsOn }: BeePrivacySect
             {memory}
             <AiParticipationSection enabled={projectsOn} />
             <VoiceprintSection />
+            <AdvancedDisclosure
+                testId="bee-privacy-placeholders"
+                openOn={PLACEHOLDER_HASHES}
+                label={t('member_settings.placeholders_title', 'Hidden details (placeholders)')}
+                hint={t('member_settings.placeholders_hint', 'Which real detail each Privacy Shield placeholder stands for.')}
+            >
+                <TokenVaultSection />
+            </AdvancedDisclosure>
         </div>
     );
 }

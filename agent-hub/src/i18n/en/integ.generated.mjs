@@ -345,7 +345,7 @@ export default {
     "integ.transcription_always_parakeet_v3_most_accurate": "Always Parakeet v3 — most accurate, European languages only",
     "integ.transcription_always_whisper_large_v3_turbo_widest": "Always Whisper large-v3-turbo — widest language coverage",
     "integ.transcription_recognise_speakers_by_voice": "Recognise speakers by voice",
-    "integ.transcription_colleagues_record_a_personal_voice": "Colleagues record a personal voice profile in Settings → Preferences (only they can record their own), after which their real name is put on their turns automatically. pyannoteAI cannot transcribe and identify in one job, so a",
+    "integ.transcription_colleagues_record_a_personal_voice": "Colleagues record a personal voice profile in Settings → Bee and privacy (only they can record their own), after which their real name is put on their turns automatically. pyannoteAI cannot transcribe and identify in one job, so a",
     "integ.transcription_second_job_per_meeting": "second job per meeting",
     "integ.transcription_is_submitted_but_only_when_someone_in": "is submitted — but only when someone in that organisation actually has a voice profile. Turn this off to stop identification everywhere without anyone deleting theirs.",
     "integ.transcription_match_confidence_threshold_how_sure": "Match confidence threshold — how sure pyannoteAI must be before a voice counts as a match. Higher means fewer names, but never the wrong one. Default 50.",
