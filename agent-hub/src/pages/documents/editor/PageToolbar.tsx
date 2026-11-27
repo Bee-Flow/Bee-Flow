@@ -49,7 +49,10 @@ export default function PageToolbar(props: PageToolbarProps) {
     };
     const backLabel = isPanel ? t('documents.close', 'Close') : t('documents.back', 'Back to Documents');
     return (
+        // Two groups, as in DesignedToolbar: the name and its status, then the tools. When the row
+        // runs out of room the tools move together onto a row of their own, never one button at a time.
         <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]" data-testid="page-toolbar">
+            <div className="flex items-center gap-2 flex-1 min-w-[14rem]">
             <button type="button" onClick={props.onLeave} className={ICON_BUTTON} aria-label={backLabel}>{isPanel ? <X size={17} /> : <ArrowLeft size={17} />}</button>
             <input key={doc.name} disabled={props.readOnly} defaultValue={doc.name} aria-label={t('documents.name', 'Document name')}
                 onBlur={(e) => rename(e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -57,6 +60,8 @@ export default function PageToolbar(props: PageToolbarProps) {
             {props.live
                 ? <CollabPresence handle={props.live} />
                 : <SaveStatusChip state={props.save.state} lastSavedAt={props.save.lastSavedAt} onRetry={props.save.onRetry} onResolve={props.save.onResolve} />}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 ml-auto" data-testid="document-toolbar-tools">
             <button type="button" className={cls(side === 'outline')} aria-pressed={side === 'outline'} onClick={() => toggle('outline')} title={t('documents.outline.title', 'Outline')} data-testid="document-outline-toggle">
                 <ListTree size={14} aria-hidden="true" /><span className="sr-only">{t('documents.outline.title', 'Outline')}</span>
             </button>
@@ -89,6 +94,7 @@ export default function PageToolbar(props: PageToolbarProps) {
                 {props.downloading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
                 {t('documents.download_pdf', 'Download PDF')}
             </button>
+            </div>
         </div>
     );
 }
