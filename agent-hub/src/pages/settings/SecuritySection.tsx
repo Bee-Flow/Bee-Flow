@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ChangePassword from './ChangePassword';
 import PolicyAcknowledgements from './PolicyAcknowledgements';
+import SecurityPasswordSignIn from './SecurityPasswordSignIn';
 import TokenVaultSection from './TokenVaultSection';
 import { isUsableHere, proveWithSecurityKey, securityKeyErrorCode, securityKeysSupported } from '../../api/queries/securityKeys';
 import McpTokensPanel from '../../components/mcpAccess/McpTokensPanel';
@@ -18,6 +19,7 @@ import SecurityKeysCard from '../../components/mfa/SecurityKeysCard';
 import { useTranslation } from '../../hooks/useTranslation';
 import { RefusedError, errorBody } from '../../api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { usePasswordSignInStatus } from '@/api/queries/passwordSignIn';
 
 interface MfaStatus {
     enabled: boolean;
@@ -52,6 +54,7 @@ export default function SecuritySection() {
             }
         },
     });
+    const passwordSignIn = usePasswordSignInStatus();
     const loading = statusQuery.isPending;
     const status = statusQuery.data ?? NO_MFA;
     // The status read failed: we do not know whether 2FA is on, so the screen
@@ -325,10 +328,14 @@ export default function SecuritySection() {
                 <SecurityKeysCard mfaEnabled={!!status.enabled} totpEnabled={totpOn} onRecoveryCodes={setNewCodes} onChange={loadStatus} />
             )}
 
+            {/* A work account's password (only when its administrator allowed it). */}
+            {!setupData && !newCodes && !statusError && <SecurityPasswordSignIn />}
+
             <LinkNextcloudAccount />
             <LinkSignInProviders />
-            {/* Change password — only for accounts that have a password */}
-            {status.hasPassword && <ChangePassword />}
+            {/* Change password — only for password accounts; a work account changes
+                its password on the card above. */}
+            {status.hasPassword && passwordSignIn.data?.applies !== true && <ChangePassword />}
 
             {/* The user's own Privacy Shield placeholder dictionary. Lives here
                 rather than under Privacy Shield because that section is

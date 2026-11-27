@@ -61,6 +61,8 @@ function serve({ status = jsonRes(DISABLED), setup, enable, disable, regenerate,
         if (u.includes('/auth/mfa/recovery-codes/regenerate')) return regenerate || jsonRes({ recoveryCodes: ['cccc-3333'] });
         if (u.includes('/auth/change-password')) return changePassword || jsonRes({ success: true });
         if (u.includes('/api/compliance/iso/docs')) return policies || jsonRes({ error: 'unlicensed' }, 402);
+        // A password account: the work-account password card stays away (SecurityPasswordSignIn.test.tsx).
+        if (u.includes('/auth/password-signin')) return jsonRes({ applies: false });
         throw new Error(`unrouted call: ${u}`);
     });
 }
@@ -92,14 +94,16 @@ beforeEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('SecuritySection — status probe', () => {
     it('renders only a spinner until the status call resolves', async () => {
-        let release: (() => void) | undefined;
-        (authFetch as Mock).mockImplementation(() => new Promise(res => { release = () => res(jsonRes(DISABLED)); }));
+        const releases: Array<() => void> = [];
+        (authFetch as Mock).mockImplementation((url) => new Promise(res => {
+            releases.push(() => res(jsonRes(String(url).includes('/auth/password-signin') ? { applies: false } : DISABLED)));
+        }));
         const { container } = renderWithClient(<SecuritySection />);
 
         expect(screen.queryByRole('heading', { name: 'Security' })).toBeNull();
         expect(container.querySelector('.animate-spin')).toBeTruthy();
 
-        (release as () => void)();
+        releases.forEach((release) => release());
         await screen.findByRole('heading', { name: 'Security' });
     });
 
@@ -145,6 +149,17 @@ describe('SecuritySection — status probe', () => {
         expect(screen.getByTestId('mfa-status-error')).toBeInTheDocument();
         expect(screen.queryByText('Two-factor authentication is off')).toBeNull();
         // hasPassword is unknown, so the change-password card is not offered.
+        expect(screen.queryByText('Change password')).toBeNull();
+    });
+
+    it('a work account changes its password on its own card, not with the password-account form', async () => {
+        serve({ status: jsonRes(ENABLED) });
+        const base = (authFetch as Mock).getMockImplementation() as (url: string) => Promise<unknown>;
+        (authFetch as Mock).mockImplementation(async (url: string) => (String(url).includes('/auth/password-signin')
+            ? jsonRes({ applies: true, allowed: true, passwordSet: true, secondFactor: true, ssoSession: false, signInName: 'w@example.com' })
+            : base(url)));
+        renderWithClient(<SecuritySection />);
+        expect(await screen.findByText('Sign in from another computer')).toBeInTheDocument();
         expect(screen.queryByText('Change password')).toBeNull();
     });
 

@@ -9,6 +9,7 @@ import { INPUT } from '@/components/shared/adminUi';
 import PlatformAdminField from './PlatformAdminField';
 import ImageLimitsField from '../imageLimits/ImageLimitsField';
 import type { AdminGroup, AdminOrganization, UserFormData } from './types';
+import PasswordSignInField from './PasswordSignInField';
 
 const EMOJI_CHOICES = ['😀', '😎', '🤖', '👨', '👩', '👤', '🧑‍💻', '👨‍💼', '👩‍💼', '🦸', '🧙', '👷', '🎅', '🐝', '🦊', '🐱', '🐶', '🐻', '🦁', '🐸', '🌟', '⭐', '🔥', '💡', '🎯', '🚀', '💻', '🛡️', '🎨', '📊', '🔧', '⚡'];
 
@@ -140,7 +141,9 @@ function UserModalSection({ t, userData, setShowEmojiPicker, showEmojiPicker, on
             <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.user_modal_email', 'Email')}</label><input type="email" value={userData.email} onChange={e => setUserData(p => ({ ...p, email: e.target.value }))} className={INPUT} placeholder="john@example.com" /></div>
             <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{t('admin_org.user_modal_phone', 'Phone')}</label><input type="tel" value={userData.phone} onChange={e => setUserData(p => ({ ...p, phone: e.target.value }))} className={INPUT} placeholder="+1 555 123 4567" /></div>
         </div>
-        <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{showEditUser ? t('admin_org.user_modal_password_new', 'New Password (blank to keep)') : t('admin_org.user_modal_password', 'Password')}</label><input type="password" value={userData.password} onChange={e => setUserData(p => ({ ...p, password: e.target.value }))} className={INPUT} placeholder="••••••••" /></div>
+        {userData.workAccount
+            ? <PasswordSignInField allowed={!!userData.passwordSignInAllowed} passwordSet={userData.workAccount.passwordSet} onChange={v => setUserData(p => ({ ...p, passwordSignInAllowed: v }))} t={t} />
+            : <div><label className="block text-sm font-medium mb-1 text-[var(--text-primary)]">{showEditUser ? t('admin_org.user_modal_password_new', 'New Password (blank to keep)') : t('admin_org.user_modal_password', 'Password')}</label><input type="password" value={userData.password} onChange={e => setUserData(p => ({ ...p, password: e.target.value }))} className={INPUT} placeholder="••••••••" /></div>}
         {isSelfHosted && showEditUser && <UserCostLimitField value={userData.monthlyCostLimit} onChange={v => setUserData(p => ({ ...p, monthlyCostLimit: v }))} t={t} />}
         {/* Image limits: every deployment, cloud too. The create endpoint has no such field, so edit only. */}
         {showEditUser && (

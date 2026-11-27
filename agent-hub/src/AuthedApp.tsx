@@ -2,7 +2,6 @@ import ProjectCaptureProvider from './components/projects/workspace/content/Proj
 import { whenMayNavigate } from './utils/unsavedNavigation';
 import React, { Suspense, useState, useEffect, useRef, useEffectEvent } from 'react';
 import { lazy } from './utils/lazyWithReload';
-import { logger } from './utils/logger';
 
 /**
  * The authenticated product, behind ONE lazy boundary.
@@ -429,19 +428,9 @@ function App() {
         return (
             <MfaSetupGate
                 onLogout={handleLogout}
-                onDone={async () => {
-                    setMfaSetupRequired(false);
-                    try {
-                        const res = await apiRequest('GET /auth/user', { init: { cache: 'no-store' } }).catch((err: unknown) => {
-                            if (err instanceof RefusedError) return null;
-                            throw err;
-                        });
-                        if (res) {
-                            const data = await res.json();
-                            setMfaSetupRequired(!!data.mfaSetupRequired);
-                        }
-                    } catch (err) { logger.debug('leave cleared', err); }
-                }}
+                // A sign-in held at enrolment is signed in only now (server
+                // auth/secondFactorDuty.mts): load the whole app afresh.
+                onDone={() => window.location.reload()}
             />
         );
     }
