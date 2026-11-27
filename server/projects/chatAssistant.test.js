@@ -833,6 +833,8 @@ test('BFSF-489: "add this to our notebook" finds the existing notebook and chang
         markdownToHtml: (md) => `<p>${md}</p>`,
         notebooksAllowed: async () => true,
         searchAvailable: async () => false,
+        // No template fill in this test: its tools come from a feature module the test does not boot.
+        templateFill: { definitions: () => [], handlers: () => ({}) },
         items: {
             notebooks: {
                 listProjectNotebooks: async () => [{ id: 'nb1', name: NAME, updatedAt: '2026-10-12T10:00:00.000Z' }],
