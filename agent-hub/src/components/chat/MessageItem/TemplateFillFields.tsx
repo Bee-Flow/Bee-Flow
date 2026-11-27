@@ -17,7 +17,8 @@ import { createContext, useContext, useId, useState, type ReactNode } from 'reac
 import { ChevronRight } from 'lucide-react';
 
 import useTranslation from '@/hooks/useTranslation';
-import { isEmpty, TO_DO, useGrouping, useReleaseOnLeave, type GroupId } from './templateFillGrouping';
+import { TO_DO, useGrouping, useReleaseOnLeave, type GroupId } from './templateFillGrouping';
+import { isEmptyValue } from './templateFillModel';
 import type { TemplateFillField } from './templateFillTypes';
 
 import { asText, borderClass, inputBase, INPUTS, WIDE_TEXT, type OnChange } from './TemplateFillInputs';
@@ -150,7 +151,7 @@ function FieldBody({ field, value, issue, ids, input, onChange, onTouch }: {
     /** Null for a switch: it sits in the label line. */
     input: ReactNode | null; onChange: OnChange; onTouch: () => void;
 }) {
-    const offer = isEmpty(value) && field.suggestion !== undefined;
+    const offer = isEmptyValue(value) && field.suggestion !== undefined;
     const help = helpOf(field);
     if (!help && !offer && !input && !issue) return null;
     return (

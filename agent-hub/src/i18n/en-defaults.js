@@ -41336,6 +41336,7 @@ const EN_DEFAULTS = {
     "doc_value_requests.filled_by_ai": "Filled in by {name}, with the assistant",
     "doc_value_requests.asked_by": "{names} is waiting for this",
     "doc_value_requests.note_what": "What should they know? (optional)",
+    "editor_images.too_large": "This image is too large for a page, even made smaller. Use an image under 300 KB.",
     "icon_gen.generate_with_ai": "Generate with AI",
     "icon_gen.bulk_title": "Generate all icons with AI",
     "icon_gen.bulk_description": "Generates an icon for every entry in the catalogue with the chosen image model. Your own icons are kept unless you tick overwrite.",

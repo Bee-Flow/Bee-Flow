@@ -295,6 +295,10 @@
   color: var(--text-tertiary); border-bottom: 1px solid var(--border-subtle); background: var(--bg-secondary);
 }
 .bf-editor-notice { color: var(--warning-ink, #b45309); }
+.bf-editor-notice-dismiss {
+  display: inline-flex; padding: 2px; border-radius: 4px; color: inherit; background: none; border: 0; cursor: pointer;
+}
+.bf-editor-notice-dismiss:hover { background: var(--bg-tertiary); }
 
 /* ── presence (page headers) ── */
 .bf-presence-avatar {

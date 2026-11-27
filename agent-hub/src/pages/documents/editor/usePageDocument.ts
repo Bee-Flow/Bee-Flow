@@ -14,9 +14,11 @@ import useDocumentAutosave from '../useDocumentAutosave';
 import usePageRecovery from './usePageRecovery';
 import { closePrintTab, openPrintTab, showInPrintTab } from './printTab';
 import { errorMessage } from '@/utils/caughtError';
+import { fitImage } from './fitImage';
 
 // A page embeds its pictures (the PDF renderer fetches nothing), so each is
-// kept small; the whole page has the store's 512 KB cap. The same cap holds
+// kept small (fitImage.ts scales a larger one down until it fits); the whole
+// page has the store's 512 KB cap. The same cap holds
 // live together: there a picture reaches the server inside ONE co-editing
 // update as base64 (300 KB is about 410 KB), and the server takes a single
 // update of up to 576 KB (core/collab/limits maxUpdateBytes), sized for it.
@@ -44,17 +46,6 @@ export interface PageDocumentOptions {
 /** Live when a session exists and has not said this page is not co-edited. */
 function isLive(handle: CollabHandle | null): handle is CollabHandle {
     return !!handle && handle.status !== 'disabled';
-}
-
-/** A picture as a data: URL the page can carry, or an error when it is too large. */
-function readImage(file: File, maxBytes = MAX_IMAGE_BYTES): Promise<{ src: string; alt: string }> {
-    return new Promise((resolve, reject) => {
-        if (file.size > maxBytes) { reject(new Error('image_too_large')); return; }
-        const reader = new FileReader();
-        reader.onload = () => resolve({ src: String(reader.result || ''), alt: file.name });
-        reader.onerror = () => reject(new Error('image_unreadable'));
-        reader.readAsDataURL(file);
-    });
 }
 
 /** What the page offers back (usePageRecovery.ts); a draft only while it is saved by revision. */
@@ -174,7 +165,7 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
     const collabError = collab?.status === 'error';
     return {
         /** The page's image uploader: the picture is carried in the page, with one cap however it is saved. */
-        uploadImage: (file: File) => readImage(file),
+        uploadImage: (file: File) => fitImage(file, MAX_IMAGE_BYTES),
         doc, docRef, collab, live, readOnly: readOnly || collabError || collab?.status === 'readonly' || !!recovery.reloadError,
         autosave, onSave, rename, showLatest, downloading,
         print: () => render('print'), download: () => render('download'),

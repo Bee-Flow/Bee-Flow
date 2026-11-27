@@ -12,7 +12,7 @@ import type { TemplateFillField, TemplateFillFieldType } from './templateFillTyp
 
 const FIELD_TYPES = new Set(['text', 'number', 'date', 'boolean', 'choice', 'list']);
 
-const isEmptyValue = (v: unknown): boolean => v === undefined || v === null || v === ''
+const isBlank = (v: unknown): boolean => v === undefined || v === null || v === ''
     || (Array.isArray(v) && v.length === 0);
 
 /** Where the filling stands from the values alone (the server's answer replaces it after a save). */
@@ -28,8 +28,8 @@ export function localProgress(fields: FillField[], values: Record<string, unknow
 
 /** A list row the person left empty (an added row nobody typed in). */
 const isEmptyRow = (row: unknown): boolean => (row && typeof row === 'object' && !Array.isArray(row)
-    ? Object.values(row).every((v) => isEmptyValue(v) || (typeof v === 'string' && v.trim() === ''))
-    : isEmptyValue(row) || (typeof row === 'string' && row.trim() === ''));
+    ? Object.values(row).every((v) => isBlank(v) || (typeof v === 'string' && v.trim() === ''))
+    : isBlank(row) || (typeof row === 'string' && row.trim() === ''));
 
 /** What a field sends: an empty text, an unset value or a list without filled rows clears it (null). */
 export function wireValue(value: unknown): unknown {
@@ -40,6 +40,13 @@ export function wireValue(value: unknown): unknown {
     }
     return value;
 }
+
+/**
+ * Whether a field counts as empty: exactly when it would send nothing. Blank
+ * text and a list of only blank rows are empty, as the server counts them, so
+ * the groups, the counters and the server's answer always agree.
+ */
+export const isEmptyValue = (v: unknown): boolean => wireValue(v) === null;
 
 /** A contract field as the form renders it: a known type, an example as text. */
 export function formField(f: FillField): TemplateFillField {
