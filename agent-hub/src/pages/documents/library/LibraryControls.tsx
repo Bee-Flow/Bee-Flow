@@ -1,94 +1,100 @@
-// The library's controls, in Studio's overview language (the Agents and
-// Automations overviews): a compact search box for the header, counted-style
-// pills for the view and the type, small selects for the rest, and the bar
-// that acts on the selected documents (move to a folder, add categories, or
-// clear them after a confirmation).
+// The library's controls: the one toolbar row (filter field, Kind, Home,
+// sort, category; on a phone the filter field and one Filter button), and the
+// bar that acts on the selected documents (move to a folder, add categories,
+// or clear them after a confirmation).
 
-import { Archive, Search } from 'lucide-react';
+import { Search, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
-import FilterPillsJs from '@/components/shared/FilterPills';
 import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { Drawer } from '@/ui/Drawer';
 import type { Folder } from '../documentQueries';
 import { parseCategories } from './categoryFiling';
-import { formatApplies, type LibraryFormat, type LibraryKind, type useLibraryFilters } from './useLibrary';
-
-const FilterPills = FilterPillsJs;
+import { formatApplies, type LibraryFormat, type useLibraryFilters } from './useLibrary';
 
 const CONTROL = 'h-8 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 text-xs min-w-0 text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)]';
 const BUTTON = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[var(--border-default)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-50';
 
-/** The header's search box (Agents overview SearchBox). */
-export function LibrarySearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+/** The Home filter's value for the archive: the archive is a place a document can be, next to private and shared. */
+export const ARCHIVED_HOME = 'archived';
+
+/** The kinds this reader can filter on in this tab: notebooks and spreadsheets only where the server lists them. */
+function useKinds(f: ReturnType<typeof useLibraryFilters>, notebooks: boolean, spreadsheets: boolean) {
     const { t } = useTranslation();
-    return (
-        <label className="relative block shrink-0 w-[200px]">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-tertiary)]" aria-hidden="true" />
-            <input
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                placeholder={t('doc_members.search_placeholder', 'Search by title…')}
-                aria-label={t('documents.library.search', 'Search documents')}
-                className={`${CONTROL} w-full pl-8 pr-2`}
-            />
-        </label>
-    );
+    const kinds: Array<{ value: LibraryFormat; label: string }> = [
+        { value: '', label: t('doc_redesign.filter.kind_all', 'All kinds') },
+        { value: 'page', label: t('doc_redesign.filter.kind_text', 'Text') },
+        ...(spreadsheets ? [{ value: 'spreadsheet' as const, label: t('documents.sheet.type_filter', 'Spreadsheets') }] : []),
+        { value: 'designed', label: t('doc_gallery.type_filter_customer', 'Customer documents') },
+        { value: 'presentation', label: t('documents.library.type_presentations', 'Presentations') },
+        ...(notebooks ? [{ value: 'notebook' as const, label: t('documents.notebook.type_filter', 'Notebooks') }] : []),
+    ];
+    return kinds.filter((x) => formatApplies(x.value, f.kind, f.archived));
 }
 
-/** Documents, templates, reusable sections; the archive on the far side. */
-export function LibraryViews({ kind, archived, onView }: { kind: LibraryKind; archived: boolean; onView: (kind: LibraryKind | null, archived: boolean) => void }) {
+/** Kind, Home, sort and category: in the row on a wide screen, in the Filter drawer on a phone. */
+function FilterFields({ f, notebooks, spreadsheets, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean; idPrefix: string }) {
     const { t } = useTranslation();
-    const views = [
-        { value: 'document', label: t('documents.library.documents', 'Documents') },
-        { value: 'template', label: t('documents.library.templates', 'Templates') },
-        { value: 'section', label: t('documents.library.sections', 'Reusable sections') },
-    ];
+    const kinds = useKinds(f, notebooks, spreadsheets);
+    const home = f.archived ? ARCHIVED_HOME : f.visibility;
+    const onHome = (value: string) => {
+        f.setArchived(value === ARCHIVED_HOME);
+        f.setVisibility(value === ARCHIVED_HOME ? '' : value);
+    };
     return (
-        <nav className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-3" aria-label={t('documents.library.views', 'Library views')}>
-            <FilterPills value={archived ? '' : kind} onChange={(value) => onView(value as LibraryKind, false)} options={views} ariaLabel={t('documents.library.views', 'Library views')} testId="documents-view" />
-            <button type="button" aria-pressed={archived} onClick={() => onView(null, !archived)} data-testid="documents-archived-view"
-                className={`ml-auto inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${archived
-                    ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[color-mix(in_srgb,var(--accent-primary)_14%,transparent)]'
-                    : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)]'}`}>
-                <Archive size={12} aria-hidden="true" />{t('documents.library.archived', 'Archived')}
-            </button>
-        </nav>
+        <>
+            <select id={`${idPrefix}-kind`} className={CONTROL} value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
+                aria-label={t('doc_redesign.filter.kind', 'Kind')} data-testid={`${idPrefix}-kind`}>
+                {kinds.map((k) => <option key={k.value || 'all'} value={k.value}>{k.label}</option>)}
+            </select>
+            <select className={CONTROL} value={home} onChange={(e) => onHome(e.target.value)} aria-label={t('doc_redesign.filter.home', 'Home')} data-testid={`${idPrefix}-home`}>
+                <option value="">{t('doc_gallery.visibility_all', 'Private and shared')}</option>
+                <option value="private">{t('documents.library.visibility_private', 'Private')}</option>
+                {/* The server's "team" is every shared document: with some people or with everyone. */}
+                <option value="team">{t('doc_gallery.visibility_shared', 'Shared')}</option>
+                <option value="restricted">{t('doc_followups.visibility_restricted', 'Shared with people')}</option>
+                <option value="organisation">{t('doc_followups.visibility_organisation', 'Whole organisation')}</option>
+                <option value={ARCHIVED_HOME}>{t('documents.library.archived', 'Archived')}</option>
+            </select>
+            <select className={CONTROL} value={f.sort} onChange={(e) => f.setSort(e.target.value as 'updated' | 'name')} aria-label={t('documents.library.sort', 'Sort')}>
+                <option value="updated">{t('documents.library.sort_updated', 'Recently updated')}</option>
+                <option value="name">{t('documents.library.sort_name', 'Name')}</option>
+            </select>
+            <input className={`${CONTROL} w-36`} value={f.category} onChange={(e) => f.setCategory(e.target.value)} placeholder={t('documents.library.category_placeholder', 'Filter by category')} aria-label={t('documents.library.category', 'Category')} />
+        </>
     );
 }
 
 /**
- * The type pills and the remaining filters. Notebooks are a type only for a
- * reader the server lists them for (`notebooks`).
+ * The library's one toolbar row (FRONTEND-REDESIGN 5.5): the filter field, then Kind, Home (private,
+ * shared, the archive), sort and category. On a phone the row is the filter field and one Filter
+ * button, which opens the same choices in a drawer.
  */
-export function LibraryFilterBar({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean }) {
+export function LibraryToolbar({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean }) {
     const { t } = useTranslation();
-    const types: Array<{ value: LibraryFormat; label: string }> = [
-        { value: '', label: t('documents.library.type_all', 'All types') },
-        { value: 'page', label: t('documents.library.type_pages', 'Pages') },
-        ...(notebooks ? [{ value: 'notebook' as const, label: t('documents.notebook.type_filter', 'Notebooks') }] : []),
-        ...(spreadsheets ? [{ value: 'spreadsheet' as const, label: t('documents.sheet.type_filter', 'Spreadsheets') }] : []),
-        { value: 'designed', label: t('doc_gallery.type_filter_customer', 'Customer documents') },
-        { value: 'presentation', label: t('documents.library.type_presentations', 'Presentations') },
-    ];
-    const shown = types.filter((x) => formatApplies(x.value, f.kind, f.archived));
+    const [open, setOpen] = useState(false);
+    const active = [f.format, f.visibility, f.category].filter(Boolean).length + (f.archived ? 1 : 0);
     return (
-        <div className="flex flex-wrap items-center gap-2">
-            <FilterPills value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(value) => f.setFormat(value as LibraryFormat)} options={shown} ariaLabel={t('documents.library.type', 'Document type')} testId="documents-format-filter" />
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-                <select className={CONTROL} value={f.visibility} onChange={(e) => f.setVisibility(e.target.value)} aria-label={t('documents.library.visibility', 'Visibility')}>
-                    <option value="">{t('doc_gallery.visibility_all', 'Private and shared')}</option>
-                    <option value="private">{t('documents.library.visibility_private', 'Private')}</option>
-                    {/* The server's "team" is every shared document: with some people or with everyone. */}
-                    <option value="team">{t('doc_gallery.visibility_shared', 'Shared')}</option>
-                    <option value="restricted">{t('doc_followups.visibility_restricted', 'Shared with people')}</option>
-                    <option value="organisation">{t('doc_followups.visibility_organisation', 'Whole organisation')}</option>
-                </select>
-                <input className={`${CONTROL} w-40`} value={f.category} onChange={(e) => f.setCategory(e.target.value)} placeholder={t('documents.library.category_placeholder', 'Filter by category')} aria-label={t('documents.library.category', 'Category')} />
-                <select className={CONTROL} value={f.sort} onChange={(e) => f.setSort(e.target.value as 'updated' | 'name')} aria-label={t('documents.library.sort', 'Sort')}>
-                    <option value="updated">{t('documents.library.sort_updated', 'Recently updated')}</option>
-                    <option value="name">{t('documents.library.sort_name', 'Name')}</option>
-                </select>
+        <div className="flex w-full min-w-0 items-center gap-2" data-testid="documents-toolbar">
+            <label className="relative block min-w-0 flex-1 sm:max-w-[240px]">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-tertiary)]" aria-hidden="true" />
+                <input value={f.query} onChange={(e) => f.setQuery(e.target.value)}
+                    placeholder={t('doc_redesign.filter.placeholder', 'Filter by title…')}
+                    aria-label={t('documents.library.search', 'Search documents')} className={`${CONTROL} w-full pl-8 pr-2`} />
+            </label>
+            <div className="hidden min-w-0 items-center gap-2 sm:flex" data-testid="documents-filters-row">
+                <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} idPrefix="documents-filter" />
             </div>
+            <Button size="sm" icon={SlidersHorizontal} className="sm:hidden" onClick={() => setOpen(true)} data-testid="documents-filter-button">
+                {active ? t('doc_redesign.filter.button_count', 'Filter ({count})', { count: active }) : t('doc_redesign.filter.button', 'Filter')}
+            </Button>
+            <Drawer open={open} onClose={() => setOpen(false)} title={t('doc_redesign.filter.title', 'Filter documents')}
+                footer={<Button variant="primary" onClick={() => setOpen(false)}>{t('doc_redesign.filter.done', 'Show documents')}</Button>}>
+                <div className="flex flex-col gap-3 [&>*]:w-full">
+                    {open && <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} idPrefix="documents-drawer" />}
+                </div>
+            </Drawer>
         </div>
     );
 }

@@ -1,0 +1,125 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { queryWrapper } from '@/test/queryWrapper';
+import type { StudioDocument } from '../documentQueries';
+import SheetBar from '../spreadsheet/SheetBar';
+import DesignedToolbar, { type DesignedToolbarProps } from './DesignedToolbar';
+import { homeOf } from './EditorBar';
+import PageToolbar, { type PageToolbarProps } from './PageToolbar';
+
+/**
+ * One editor bar for every kind of document (FRONTEND-REDESIGN 5.5): the same
+ * five controls in the same order (back, Ask Bee, Share, Download, More) for a
+ * page, a template being filled in and a spreadsheet; the home chip and the
+ * save state sit between the name and the controls.
+ */
+
+vi.mock('@/editor/react/CollabPresence', () => ({ default: () => null }));
+afterEach(() => vi.restoreAllMocks());
+
+const doc = (over: Partial<StudioDocument> = {}) => ({ id: 'd1', name: 'Offerte De Vries BV', docType: 'quote', kind: 'document', userId: 'me', settings: {}, bodyHtml: '', versionId: 'v1', sharing: { audience: 'private' }, ...over }) as StudioDocument;
+const save = { state: 'saved', lastSavedAt: null, onRetry: vi.fn(), onResolve: vi.fn() } as unknown as PageToolbarProps['save'];
+
+function pageProps(over: Partial<PageToolbarProps> = {}): PageToolbarProps {
+    return {
+        doc: doc({ docType: 'page' }), isPanel: false, readOnly: false, live: null, save, side: null, onSide: vi.fn(), canComment: false, downloading: false,
+        onLeave: vi.fn(), onRename: vi.fn(), onFind: vi.fn(), onPrint: vi.fn(), onDownload: vi.fn(), currentUserId: 'me', onAskBee: vi.fn(), ...over,
+    };
+}
+
+function designedProps(over: Partial<DesignedToolbarProps> = {}): DesignedToolbarProps {
+    return {
+        doc: doc(), isPanel: false, readOnly: false, mode: 'editing', onMode: vi.fn(), save,
+        presence: { peers: [], people: {}, sectionLabel: () => null } as unknown as DesignedToolbarProps['presence'],
+        side: null, onSide: vi.fn(), canComment: true, findOpen: false, onFind: vi.fn(), onShortcuts: vi.fn(),
+        downloading: false, onLeave: vi.fn(), onRename: vi.fn(), onToggleHouseStyle: vi.fn(), onPrint: vi.fn(), onDownload: vi.fn(),
+        currentUserId: 'me', onAskBee: vi.fn(), fillOnly: true, onEditTemplate: vi.fn(), ...over,
+    };
+}
+
+/** The bar's controls, left to right, the home chip left out. */
+function controls(): string[] {
+    const header = screen.getByTestId('page-header');
+    return within(header).getAllByRole('button').filter((b) => b.dataset.testid !== 'home-chip').map((b) => b.getAttribute('aria-label') || b.textContent || '');
+}
+
+const FIVE = ['Documents', 'Ask Bee', 'Share', 'Download', 'More'];
+
+describe('the editor bar', () => {
+    it('has the same five controls in the same order for a page, a template being filled in and a spreadsheet', () => {
+        const wrapper = queryWrapper();
+        const page = render(<PageToolbar {...pageProps()} />, { wrapper });
+        expect(controls()).toEqual(FIVE);
+        page.unmount();
+        const fill = render(<DesignedToolbar {...designedProps()} />, { wrapper });
+        expect(controls()).toEqual(FIVE);
+        fill.unmount();
+        render(<SheetBar initial={doc({ docType: 'spreadsheet' })} name="Begroting inrichting" isPanel={false} readOnly={false} ready currentUserId="me"
+            status={null} onLeave={vi.fn()} onRename={vi.fn()} askBee={{ onClick: vi.fn() }} downloading={false} onDownload={vi.fn()} />, { wrapper });
+        expect(controls()).toEqual(FIVE);
+    });
+
+    it('shows the name as the title and where the document lives as the home chip', () => {
+        render(<DesignedToolbar {...designedProps()} />, { wrapper: queryWrapper() });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Offerte De Vries BV');
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
+    });
+
+    it('keeps the other tools in the Download and three-dot menus, without a Viewing/Editing switch while filling in', async () => {
+        const p = designedProps();
+        render(<DesignedToolbar {...p} />, { wrapper: queryWrapper() });
+        expect(screen.queryByRole('radio', { name: /Editing/ })).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+        expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Download PDF', 'Print', 'Template file']);
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Print' }));
+        expect(p.onPrint).toHaveBeenCalled();
+        await userEvent.click(screen.getByRole('button', { name: 'More' }));
+        const more = screen.getAllByRole('menuitem').map((m) => m.textContent);
+        expect(more).toEqual(expect.arrayContaining(['Rename', 'Edit template', 'Stop using the house style', 'Outline', 'Find in document', 'Comments', 'History', 'Keyboard shortcuts', 'Move to a project']));
+        expect(more).not.toContain('Read without editing');
+    });
+
+    it('renames from the three-dot menu', async () => {
+        const p = pageProps();
+        render(<PageToolbar {...p} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'More' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+        const input = screen.getByTestId('rename-input');
+        await userEvent.clear(input);
+        await userEvent.type(input, 'Plan B{Enter}');
+        expect(p.onRename).toHaveBeenCalledWith('Plan B');
+    });
+
+    it('lets only the owner share; for anyone else Share says why it cannot', () => {
+        render(<PageToolbar {...pageProps({ currentUserId: 'you' })} />, { wrapper: queryWrapper() });
+        expect(screen.getByTestId('document-share')).toBeDisabled();
+        expect(screen.getByTestId('document-share')).toHaveAttribute('title', 'Only the owner can change who can open this');
+    });
+
+    it('opens the sharing dialog from Share for the owner', async () => {
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => json(String(input instanceof Request ? input.url : input).endsWith('/principals')
+            ? { users: [], groups: [] } : { sharing: { audience: 'private', sharedGroups: [], sharedUserIds: [], organizationId: 'o1' } }));
+        render(<PageToolbar {...pageProps()} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByTestId('document-share'));
+        expect(await screen.findByRole('dialog', { name: 'Share Offerte De Vries BV' })).toBeInTheDocument();
+    });
+
+    it('lists Bee\'s open suggestions of a page in the three-dot menu', async () => {
+        const p = pageProps({ openSuggestions: 3 });
+        render(<PageToolbar {...p} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'More' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Suggestions (3)' }));
+        expect(p.onSide).toHaveBeenCalledWith('suggestions');
+    });
+});
+
+describe('homeOf', () => {
+    it('says where a document lives', () => {
+        expect(homeOf({ projectId: 'p1' }, 'In a project')).toEqual({ kind: 'project', projectName: 'In a project' });
+        expect(homeOf({ sharing: { audience: 'organisation' } }, '')).toEqual({ kind: 'organisation' });
+        expect(homeOf({ sharing: { audience: 'restricted', sharedUserIds: ['a', 'b'], sharedGroups: ['g'] } }, '')).toEqual({ kind: 'people', count: 3 });
+        expect(homeOf({}, '')).toEqual({ kind: 'private' });
+    });
+});

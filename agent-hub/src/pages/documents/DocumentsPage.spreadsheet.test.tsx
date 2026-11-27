@@ -36,6 +36,21 @@ beforeEach(() => {
     api.listDocumentsPage.mockResolvedValue({ documents: [sheetRow], total: 1, people: {}, notebooks: false, spreadsheets: true });
 });
 
+type U = ReturnType<typeof userEvent.setup>;
+/** The labels in a row's menu. */
+async function rowActions(u: U, name: string): Promise<string[]> {
+    await u.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
+    const items = screen.getAllByRole('menuitem').map((m) => m.textContent || '');
+    await u.keyboard('{Escape}');
+    return items;
+}
+/** Choose an action from a row's menu. */
+async function rowAction(u: U, name: string, item: string) {
+    await u.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
+    await u.click(await screen.findByRole('menuitem', { name: item }));
+}
+const kinds = () => within(screen.getByRole('combobox', { name: 'Kind' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 
 describe('DocumentsPage: spreadsheets', () => {
@@ -60,7 +75,8 @@ describe('DocumentsPage: spreadsheets', () => {
 
     it('filters on the Spreadsheet type', async () => {
         renderPage();
-        await userEvent.setup().click(await screen.findByTestId('documents-format-filter-spreadsheet'));
+        await screen.findByRole('option', { name: 'Spreadsheets' });
+        await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'spreadsheet');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ docType: 'spreadsheet' })));
     });
 
@@ -69,7 +85,7 @@ describe('DocumentsPage: spreadsheets', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByText('No documents here yet');
-        expect(screen.queryByTestId('documents-format-filter-spreadsheet')).not.toBeInTheDocument();
+        expect(kinds()).not.toContain('spreadsheet');
         await u.click(screen.getByTestId('documents-new'));
         expect(await screen.findByTestId('documents-new-page')).toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-spreadsheet')).not.toBeInTheDocument();

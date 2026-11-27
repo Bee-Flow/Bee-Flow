@@ -2,12 +2,12 @@
 // ("=SUM(A1:A5)"), shown as their results. Saved cell by cell as it is typed
 // (useSheet); a viewer reads and copies, nothing more.
 
-import { BarChart3, Download, Maximize2, Sparkles, Table2 } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 import React, { useRef, useState } from 'react';
-import { StudioSectionHeader } from '@/components/projects/workspace/studioParts';
 import useTranslation from '@/hooks/useTranslation';
 import type { People, StudioDocument } from '../documentQueries';
 import SaveStatusChip from '../editor/SaveStatusChip';
+import SheetBar from './SheetBar';
 import FormulaBar from './FormulaBar';
 import SheetAssistantPanel from './SheetAssistantPanel';
 import SheetChartCreator from './SheetChartCreator';
@@ -49,7 +49,7 @@ function storedFormulaBar(): boolean {
     try { return localStorage.getItem(FORMULA_BAR_KEY) === '1'; } catch { return false; }
 }
 
-export default function SpreadsheetEditor({ initial, variant, onBack, onRenamed, onOpenInStudio }: SpreadsheetEditorProps) {
+export default function SpreadsheetEditor({ initial, variant, currentUser, onBack, onRenamed, onOpenInStudio }: SpreadsheetEditorProps) {
     const { t } = useTranslation();
     const sheet = useSheet(initial.id);
     const grid = useGridState({
@@ -87,57 +87,35 @@ export default function SpreadsheetEditor({ initial, variant, onBack, onRenamed,
 
     return (
         <div className="relative flex flex-col h-full min-h-0 bg-[var(--bg-primary)]" data-testid="spreadsheet-editor">
-            <StudioSectionHeader
-                kind="document" icon={Table2} title={page.name}
-                onRename={sheet.readOnly ? undefined : (next) => { page.rename(next).catch(() => undefined); }}
-                statusChip={sheet.readOnly
+            <SheetBar initial={initial} name={page.name} isPanel={isPanel} readOnly={sheet.readOnly} ready={ready} currentUserId={currentUser?.id ?? null}
+                status={sheet.readOnly
                     ? <span className="text-[11px] text-[var(--text-tertiary)]" data-testid="sheet-view-only">{t('spreadsheet.view_only', 'View only')}</span>
                     : <SaveStatusChip state={sheet.status} lastSavedAt={sheet.savedAt} onRetry={sheet.retry} />}
-                primary={(
-                    <>
-                        <button type="button" className={BUTTON} onClick={() => { page.download('xlsx').catch(() => undefined); }} disabled={page.downloading || !ready}>
-                            <Download size={14} aria-hidden="true" />{t('spreadsheet.download_xlsx', 'Download Excel')}
-                        </button>
-                        <button type="button" className={BUTTON} onClick={() => { page.download('csv').catch(() => undefined); }} disabled={page.downloading || !ready}>
-                            <Download size={14} aria-hidden="true" />{t('spreadsheet.download_csv', 'Download CSV')}
-                        </button>
-                    </>
+                onLeave={() => { if (onBack) page.leave().catch(() => undefined); }}
+                onRename={(next) => { page.rename(next).catch(() => undefined); }}
+                askBee={{ onClick: toggleAssistant, pressed: assistantOpen, disabled: !ready }}
+                downloading={page.downloading} onDownload={(format) => { page.download(format).catch(() => undefined); }}
+                onOpenInStudio={isPanel && onOpenInStudio ? () => { page.openIn(() => onOpenInStudio(initial.id)).catch(() => undefined); } : undefined} />
+            {/* The sheet's own tools: a row under the editor bar. */}
+            <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-4 py-1.5 sm:px-8" data-testid="sheet-tool-row">
+                <button
+                    type="button" className={BUTTON} onClick={toggleFormulaBar} aria-pressed={formulaBarVisible}
+                    title={formulaBarVisible ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar')}
+                    aria-label={formulaBarVisible ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar')}
+                    disabled={!ready}
+                >
+                    <span className="font-mono italic text-[12px]" aria-hidden="true">fx</span>
+                </button>
+                {!sheet.readOnly && (
+                    <button
+                        type="button" className={BUTTON} onClick={() => setChartCreatorOpen((o) => !o)} aria-pressed={chartCreatorOpen}
+                        title={t('spreadsheet.chart.add', 'Add chart')}
+                        disabled={!ready}
+                    >
+                        <BarChart3 size={14} aria-hidden="true" />{t('spreadsheet.chart.add', 'Add chart')}
+                    </button>
                 )}
-                extras={(
-                    <>
-                        <button
-                            type="button" className={BUTTON} onClick={toggleFormulaBar} aria-pressed={formulaBarVisible}
-                            title={formulaBarVisible ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar')}
-                            disabled={!ready}
-                        >
-                            <span className="font-mono italic text-[12px]" aria-hidden="true">fx</span>
-                        </button>
-                        {!sheet.readOnly && (
-                            <button
-                                type="button" className={BUTTON} onClick={() => setChartCreatorOpen((o) => !o)} aria-pressed={chartCreatorOpen}
-                                title={t('spreadsheet.chart.add', 'Add chart')}
-                                disabled={!ready}
-                            >
-                                <BarChart3 size={14} aria-hidden="true" />{t('spreadsheet.chart.add', 'Add chart')}
-                            </button>
-                        )}
-                        <button type="button" className={BUTTON} onClick={toggleAssistant} aria-pressed={assistantOpen} disabled={!ready}>
-                            <Sparkles size={14} aria-hidden="true" />{t('spreadsheet.assistant.open', 'Bee')}
-                        </button>
-                        {isPanel && onOpenInStudio && (
-                            <button
-                                type="button" className={BUTTON} data-testid="sheet-open-in-studio"
-                                onClick={() => { page.openIn(() => onOpenInStudio(initial.id)).catch(() => undefined); }}
-                                aria-label={t('documents.open_in_studio', 'Open in Studio')} title={t('documents.open_in_studio', 'Open in Studio')}
-                            >
-                                <Maximize2 size={14} aria-hidden="true" />
-                            </button>
-                        )}
-                    </>
-                )}
-                onBack={onBack ? () => { page.leave().catch(() => undefined); } : undefined}
-                backLabel={backLabel}
-            />
+            </div>
             <SheetEditorNotices
                 sheet={sheet} notice={page.notice} chartError={chartCreatorOpen ? null : charts.error}
                 limit={grid.limit} onDismissLimit={grid.clearLimit} unsaved={page.unsaved}

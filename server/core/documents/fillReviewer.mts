@@ -82,7 +82,7 @@ const MAX_OUTPUT_TOKENS = 6000;
 const failure = (message: string, status: number, errorClass: string): Error => Object.assign(new Error(message), { status, errorClass });
 
 /** Every string of a value with the shield's tokens put back. */
-function restoreDeep(value: unknown, restore: (text: string) => string): unknown {
+export function restoreDeep(value: unknown, restore: (text: string) => string): unknown {
     if (typeof value === 'string') return restore(value);
     if (Array.isArray(value)) return value.map((v) => restoreDeep(v, restore));
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, restoreDeep(v, restore)]));
@@ -148,7 +148,8 @@ export function makeFillReviewer(deps: ReviewerDeps) {
     };
 }
 
-function realDeps(): ReviewerDeps {
+/** The real model client, Privacy Shield and usage log: also what fillProposer.mts asks through. */
+export function fillModelDeps(): ReviewerDeps {
     const log = (): { warn: (...a: unknown[]) => void } => nodeRequire('../../telemetry/log.js');
     return {
         resolveModel: ({ orgId, userId }) => nodeRequire('../llm/modelResolver').resolveModelWithGlobalFallback('tier:fast', { userOrgId: orgId, userId }),
@@ -175,4 +176,4 @@ function realDeps(): ReviewerDeps {
 }
 
 /** On the real model client, loaded at the first call. */
-export const reviewFill = (doc: TemplateDoc, who: { userId: string, orgId: string | null }): Promise<FillReview> => makeFillReviewer(realDeps())(doc, who);
+export const reviewFill = (doc: TemplateDoc, who: { userId: string, orgId: string | null }): Promise<FillReview> => makeFillReviewer(fillModelDeps())(doc, who);

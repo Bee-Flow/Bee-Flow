@@ -15,7 +15,7 @@ const DUTCH = {
     'Customer and document summary':'Samenvatting van klant en document', 'Uses remote access':'Gebruikt externe toegang',
     'Uses cloud services':'Gebruikt clouddiensten', 'Verified remote-access controls':'Geverifieerde maatregelen voor externe toegang',
     'Verified cloud controls':'Geverifieerde cloudmaatregelen', 'Remote access':'Externe toegang', 'Cloud services':'Clouddiensten',
-    'Line items':'Factuurregels', Description:'Omschrijving', Amount:'Bedrag', Total:'Totaal',
+    'Invoice lines':'Factuurregels', 'Quote lines':'Offerteregels', Description:'Omschrijving', Amount:'Bedrag', Total:'Totaal',
 };
 /** @type {Record<string, string>} */
 const DUTCH_INSTRUCTIONS = {
@@ -39,7 +39,7 @@ const PAGE_HELP = {
     lines: ['One row per product or service, with its price.', 'Eén regel per product of dienst, met de prijs.'],
     description: ['What is delivered.', 'Wat er geleverd wordt.'],
     amount: ['The price of this row.', 'De prijs van deze regel.'],
-    total: ['Added up from the line items: you do not fill this in.', 'Opgeteld uit de regels: dit vult u niet zelf in.'],
+    total: ['Added up from the line items: you do not fill this in.', 'Opgeteld uit de regels: dit vul je niet zelf in.'],
 };
 /** @type {Record<string, [string, string]>} */
 const DECK_HELP = {
@@ -47,7 +47,7 @@ const DECK_HELP = {
     subtitle: ['A short line under the title.', 'Een korte regel onder de titel.'],
     'customer.name': ['Who the presentation is for.', 'Voor wie de presentatie is.'],
     date: ['The date shown on the slides.', 'De datum op de slides.'],
-    revenue: ['The revenue as you want it shown, for example €1.2M.', 'De omzet zoals u die wilt tonen, bijvoorbeeld € 1,2 mln.'],
+    revenue: ['The revenue as you want it shown, for example €1.2M.', 'De omzet zoals je die wilt tonen, bijvoorbeeld € 1,2 mln.'],
     revenueDelta: ['How the revenue changed, for example +12%.', 'Hoe de omzet veranderde, bijvoorbeeld +12%.'],
     customers: ['The number of customers.', 'Het aantal klanten.'],
     satisfaction: ['A satisfaction score, for example 8.4.', 'Een tevredenheidscijfer, bijvoorbeeld 8,4.'],
@@ -90,7 +90,9 @@ function pageStarters(locale = 'en') {
                 bodyHtml += `<section data-doc-section="${sid}"><h2>${t(title)}</h2><p>{{${text}}}</p></section>`;
             }
         } else if (id === 'invoice' || id === 'proposal') {
-            parameters.push({ ...p('lines', 'Line items', 'list'), fields: [p('description', 'Description'), p('amount', 'Amount', 'number')] },
+            // In English both read "Line items"; in Dutch a quote has offerteregels, never factuurregels.
+            const linesLabel = nl ? (id === 'invoice' ? 'Invoice lines' : 'Quote lines') : 'Line items';
+            parameters.push({ ...p('lines', linesLabel, 'list'), fields: [p('description', 'Description'), p('amount', 'Amount', 'number')] },
                 // The total is worked out from the rows (documentContract.js applyCalculations), never typed.
                 { ...p('total', 'Total', 'number', false), calculate: { op: 'sum', list: 'lines', field: 'amount' } });
             bodyHtml += `<table><thead><tr><th>${t('Description')}</th><th>${t('Amount')}</th></tr></thead><tbody>{{#each lines}}<tr><td>{{description}}</td><td>{{amount}}</td></tr>{{/each}}</tbody></table><p class="doc-total">${t('Total')}: {{total}}</p>`;

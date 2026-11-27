@@ -44,3 +44,16 @@ test('the rule against invented customer facts is said once, in the template\'s 
         }
     }
 });
+
+const linesOf = (locale, id) => starters(locale).find((s) => s.id === id).settings.contract.parameters.find((field) => field.key === 'lines');
+
+test('the Dutch quote is an Offerte throughout: its name, its heading, and line items that are no invoice lines', () => {
+    const quote = starters('nl').find((s) => s.id === 'proposal');
+    assert.strictEqual(quote.name, 'Offerte');
+    assert.match(quote.bodyHtml, /<h1>Offerte<\/h1>/);
+    assert.strictEqual(quote.settings.autoName.base, 'Offerte');
+    assert.strictEqual(linesOf('nl', 'proposal').label, 'Offerteregels');
+    assert.doesNotMatch(JSON.stringify(quote), /[Ff]actuur/);
+    assert.strictEqual(linesOf('nl', 'invoice').label, 'Factuurregels');
+    assert.strictEqual(linesOf('en', 'proposal').label, 'Line items');
+});

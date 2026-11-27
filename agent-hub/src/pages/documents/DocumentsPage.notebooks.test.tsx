@@ -48,6 +48,21 @@ beforeEach(() => {
     api.listDocumentsPage.mockResolvedValue({ documents: [notebookRow, docRow], total: 2, people: {}, notebooks: true });
 });
 
+type U = ReturnType<typeof userEvent.setup>;
+/** The labels in a row's menu. */
+async function rowActions(u: U, name: string): Promise<string[]> {
+    await u.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
+    const items = screen.getAllByRole('menuitem').map((m) => m.textContent || '');
+    await u.keyboard('{Escape}');
+    return items;
+}
+/** Choose an action from a row's menu. */
+async function rowAction(u: U, name: string, item: string) {
+    await u.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
+    await u.click(await screen.findByRole('menuitem', { name: item }));
+}
+const kinds = () => within(screen.getByRole('combobox', { name: 'Kind' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+
 const renderPage = (props: Record<string, unknown> = {}) => render(withQueryClient(<DocumentsPage {...props} />));
 
 describe('DocumentsPage: notebooks in the library', () => {
@@ -55,8 +70,9 @@ describe('DocumentsPage: notebooks in the library', () => {
         renderPage();
         const row = await screen.findByTestId('library-row-nb1');
         expect(row).toHaveTextContent('Notebook · 3 sources · You');
-        expect(within(row).queryByRole('button', { name: 'Make a copy of Market research' })).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Make a copy of Offer' })).toBeInTheDocument();
+        const u = userEvent.setup();
+        expect(await rowActions(u, 'Market research')).not.toContain('Make a copy');
+        expect(await rowActions(u, 'Offer')).toContain('Make a copy');
     });
 
     it('opens a notebook in place, and back returns to the library', async () => {
@@ -79,10 +95,10 @@ describe('DocumentsPage: notebooks in the library', () => {
     it('archives a notebook like a document, after a confirmation that says it leaves its project', async () => {
         renderPage();
         const u = userEvent.setup();
-        const row = await screen.findByTestId('library-row-nb1');
+        await screen.findByTestId('library-row-nb1');
         // No delete for good from the live list.
-        expect(within(row).queryByRole('button', { name: 'Delete Market research for good' })).not.toBeInTheDocument();
-        await u.click(within(row).getByRole('button', { name: 'Archive Market research' }));
+        expect(await rowActions(u, 'Market research')).not.toContain('Delete for good');
+        await rowAction(u, 'Market research', 'Archive');
         const dialog = await screen.findByRole('dialog');
         expect(dialog).toHaveTextContent('Archive this notebook?');
         expect(dialog).toHaveTextContent('the project it is filed in');
@@ -97,13 +113,13 @@ describe('DocumentsPage: notebooks in the library', () => {
         api.listDocumentsPage.mockResolvedValue({ documents: [{ ...notebookRow, archived: true }], total: 1, people: {}, notebooks: true });
         renderPage();
         const u = userEvent.setup();
-        await u.click(await screen.findByTestId('documents-archived-view'));
-        const row = await screen.findByTestId('library-row-nb1');
-        await u.click(within(row).getByRole('button', { name: 'Restore Market research' }));
+        await u.selectOptions(await screen.findByRole('combobox', { name: 'Home' }), 'archived');
+        await screen.findByTestId('library-row-nb1');
+        await rowAction(u, 'Market research', 'Restore');
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/notebooks/nb1/unarchive', {}, 'POST'));
         expect(api.unarchiveDocument).not.toHaveBeenCalled();
 
-        await u.click(within(row).getByRole('button', { name: 'Delete Market research for good' }));
+        await rowAction(u, 'Market research', 'Delete for good');
         const dialog = await screen.findByRole('dialog');
         expect(dialog).toHaveTextContent('sources, its chat and its versions');
         expect(dialog).toHaveTextContent('cannot be undone');
@@ -116,8 +132,8 @@ describe('DocumentsPage: notebooks in the library', () => {
     it('the Notebook type filters the Archived view too', async () => {
         renderPage();
         const u = userEvent.setup();
-        await u.click(await screen.findByTestId('documents-archived-view'));
-        await u.click(await screen.findByTestId('documents-format-filter-notebook'));
+        await u.selectOptions(await screen.findByRole('combobox', { name: 'Home' }), 'archived');
+        await u.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'notebook');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1', docType: 'notebook' })));
     });
 
@@ -135,12 +151,13 @@ describe('DocumentsPage: notebooks in the library', () => {
     it('filters on the Notebook type', async () => {
         renderPage();
         const u = userEvent.setup();
-        await u.click(await screen.findByTestId('documents-format-filter-notebook'));
+        await screen.findByTestId('library-row-nb1');
+        await u.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'notebook');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ docType: 'notebook' })));
-        // Templates hold no notebooks: the type is no filter there.
-        await u.click(screen.getByTestId('documents-view-template'));
+        // Templates hold no notebooks: the kind is no filter there.
+        await u.click(screen.getByRole('tab', { name: 'Templates' }));
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', docType: undefined })));
-        expect(screen.queryByTestId('documents-format-filter-notebook')).not.toBeInTheDocument();
+        expect(kinds()).not.toContain('notebook');
     });
 });
 
@@ -162,7 +179,7 @@ describe('DocumentsPage: starting a notebook', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-d1');
-        expect(screen.queryByTestId('documents-format-filter-notebook')).not.toBeInTheDocument();
+        expect(kinds()).not.toContain('notebook');
         await u.click(screen.getByTestId('documents-new'));
         expect(await screen.findByTestId('documents-new-page')).toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-notebook')).not.toBeInTheDocument();
