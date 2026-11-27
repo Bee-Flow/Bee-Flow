@@ -2,7 +2,6 @@ import { Copy, Check, ChevronDown, ThumbsUp, ThumbsDown, RefreshCw, Download, Fi
 import type { RefObject } from 'react';
 import ReactDOM from 'react-dom';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
-import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import { TIER_META } from '../../licensing/tierMeta';
 import type { ChatMessage } from './messageTypes';
 
@@ -28,7 +27,8 @@ interface RetryTierMenuProps {
 
 /**
  * Assistant-message action bar (copy/export, feedback thumbs, retry) plus the
- * right-hand timestamp. Lifted verbatim out of MessageItem/index.jsx — every
+ * right-hand timestamp. Never under an error: the error card carries its own
+ * actions (ChatErrorCard). Lifted verbatim out of MessageItem/index.jsx — every
  * piece of state and every ref still lives in MessageItem and is threaded down
  * as props.
  */
@@ -87,30 +87,6 @@ const RetryTierMenu = ({ idx, onRetry, setShowRetryMenu, retryMenuRef, retryMenu
             })}
         </div>,
         document.body
-    );
-};
-
-/**
- * The status next to the timestamp of a turn that ended in an error. A turn
- * that failed AFTER some of its tools ran was not a failed send: the message
- * went out and those actions happened (BFSF-349), so it says how far it got,
- * and only the error itself decides the tone.
- */
-const ErrorStatus = ({ msg, t }: { msg: ChatMessage; t: TranslateFn }) => {
-    const afterActions = (msg.completedToolCount as number) > 0;
-    const text = afterActions && typeof msg.errorDetail === 'string' ? msg.errorDetail : msg.content;
-    const usage = text?.includes('limit') || text?.includes('subscription');
-    const account = usage || text?.includes('suspended') || text?.includes('cancelled');
-    let label;
-    if (afterActions) {
-        label = nOf(t, 'chat.msg.stopped_after_actions', msg.completedToolCount, 'Stopped after 1 action', 'Stopped after {count} actions');
-    } else {
-        label = account ? t('chat.msg.usage_limit', 'Usage limit reached') : t('chat.msg.send_failed', 'Failed to send');
-    }
-    return (
-        <span className={`font-medium flex items-center gap-1 ${account ? 'text-amber-500' : 'text-red-500'}`} data-testid="msg-error-status">
-            <span className={`w-1.5 h-1.5 rounded-full ${usage ? 'bg-amber-500' : 'bg-red-500'}`}></span> {label}
-        </span>
     );
 };
 
@@ -286,7 +262,6 @@ const MessageActionsRow = ({
         </div>
         {/* Timestamp — right side */}
         <div className="text-[10px] text-[var(--text-tertiary)] flex items-center gap-1">
-            {msg.isError && <ErrorStatus msg={msg} t={t} />}
             {msg.timestamp && (
                 <span className="opacity-70">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             )}

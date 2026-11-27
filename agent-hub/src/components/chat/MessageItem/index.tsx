@@ -21,7 +21,7 @@ import UserEditComposer from './UserEditComposer';
 import useTranslation from '@/hooks/useTranslation';
 import CitationOverlay from '@/pages/documents/notebook/CitationOverlay';
 import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
-import { ErrorReportLine, useReportFromMessage } from './ReportFromMessage';
+import { useReportFromMessage } from './ReportFromMessage';
 
 // C9 — the reading column. Messages and composer belong in ONE column; they
 // stood at two widths one above the other (messages 900px, composer 768px),
@@ -290,7 +290,7 @@ interface BubbleProps {
 /** The bubble (user), card (tool) or column (assistant) holding the message itself. */
 function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback }: BubbleProps) {
     const { t } = useTranslation();
-    // "Report this" (error card, thumbs-down form): one dialog per message.
+    // "Report to my administrator" (error card, thumbs-down form): one dialog per message.
     const { openReport: onReport, reportDialog } = useReportFromMessage(p);
     const { msg, idx, allMessages = [], sessionSkills = [], showSources = true, showAnswerChips = false } = p;
     const { contentRef, ...rowActions } = actions;
@@ -306,13 +306,19 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
             >
                 {!isUser && <AssistantAttachments msg={msg} />}
                 {isTool ? renderToolOutput() : (
-                    <MessageContentBody msg={msg} reasoningVisible={reasoningVisible} sessionSkills={sessionSkills} />
+                    <MessageContentBody
+                        msg={msg}
+                        reasoningVisible={reasoningVisible}
+                        sessionSkills={sessionSkills}
+                        onRetry={isAssistant && p.onRetry ? () => p.onRetry?.(p.idx) : null}
+                        onReport={isAssistant ? onReport : null}
+                    />
                 )}
-                {isAssistant && <ErrorReportLine msg={msg} onReport={onReport} t={t} />}
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
             </div>
 
-            {isAssistant && !msg.isStreaming && (
+            {/* No answer controls under an error: there is no answer to judge or explain. */}
+            {isAssistant && !msg.isStreaming && !msg.isError && (
                 <AnswerFooter
                     msg={msg}
                     idx={idx}
@@ -352,7 +358,7 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
             )}
 
             {/* Action Buttons + Timestamp row */}
-            {!isUser && !msg.isStreaming && (
+            {!isUser && !msg.isStreaming && !msg.isError && (
                 <MessageActionsRow
                     msg={msg}
                     idx={idx}
@@ -366,7 +372,7 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
                 />
             )}
 
-            {feedback.showFeedbackForm && !isUser && (
+            {feedback.showFeedbackForm && !isUser && !msg.isError && (
                 <FeedbackForm t={t} {...feedback} onReport={feedback.feedbackRating === 'down' ? onReport : undefined} />
             )}
         </>

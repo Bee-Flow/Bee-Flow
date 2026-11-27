@@ -1,23 +1,27 @@
 import { messageContentToText } from '@/utils/messageShape';
 import { withoutTemplatePick } from '../templatePick';
-import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import MarkdownRenderer from '../../renderers/MarkdownRenderer';
 import ActivityIndicator, { type ToolRow } from './ActivityIndicator';
+import ChatErrorCard from './ChatErrorCard';
 import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
 
 /**
  * The non-tool message body: error card, rendered markdown, or the streaming
- * activity indicator. Lifted verbatim out of MessageItem/index.jsx.
+ * activity indicator. Lifted out of MessageItem/index.jsx.
  */
 interface MessageContentBodyProps {
     msg: ChatMessage;
     reasoningVisible: boolean;
     sessionSkills: SkillSummary[];
+    /** "Try again" on the error card: the same as regenerating this answer. */
+    onRetry?: (() => void) | null;
+    /** "Report to my administrator" on the error card. */
+    onReport?: (() => void) | null;
 }
 
-const MessageContentBody = ({ msg, reasoningVisible, sessionSkills }: MessageContentBodyProps) => {
+const MessageContentBody = ({ msg, reasoningVisible, sessionSkills, onRetry = null, onReport = null }: MessageContentBodyProps) => {
     const { t } = useTranslation();
     // NOT String(msg.content): on block content that yields the
     // literal "[object Object],[object Object]" users reported
@@ -33,48 +37,16 @@ const MessageContentBody = ({ msg, reasoningVisible, sessionSkills }: MessageCon
     const afterActions = !!msg.isError && Number(msg.completedToolCount) > 0
         && typeof msg.errorDetail === 'string' && !!msg.errorDetail && errText.endsWith(msg.errorDetail);
     const cardText = (afterActions ? msg.errorDetail : errText) as string;
-    // The error card's TITLE, per kind. The ternary wraps the KEY, not the
-    // sentence: a translation that only replaced the English text could not
-    // carry the distinction between these cases.
-    // There is deliberately no "Chat" + "type" branch any more (BFSF-184): it
-    // matched every provider error relayed as `Chat error: ... {"type":...}`
-    // and titled a prefill 400 "Chat Agent Limit Reached". The real per-type
-    // limit reads "... monthly Chat message limit ..." and lands on the
-    // `message limit` branch.
-    const errorTitle = (cardText && (
-        cardText.includes('suspended')
-            ? { key: 'chat.msg.err_sub_suspended', en: 'Subscription Suspended' }
-            : cardText.includes('cancelled')
-                ? { key: 'chat.msg.err_sub_cancelled', en: 'Subscription Cancelled' }
-                : cardText.includes('message limit')
-                    ? { key: 'chat.msg.err_message_limit', en: 'Monthly Message Limit Reached' }
-                    : cardText.includes('token limit')
-                        ? { key: 'chat.msg.err_token_limit', en: 'Monthly Token Limit Reached' }
-                        : cardText.includes('cost limit')
-                            ? { key: 'chat.msg.err_cost_limit', en: 'Monthly Cost Limit Reached' }
-                            : (cardText.includes('limit') || cardText.includes('subscription'))
-                                ? { key: 'chat.msg.err_sub_limit', en: 'Subscription Limit Reached' }
-                                : { key: 'chat.msg.err_generic', en: 'Something went wrong' }
-    )) as { key: string; en: string };
     const errorCard = msg.isError && errText ? (
-        <div className={`flex items-start gap-3 p-3 rounded-xl border ${cardText.includes('limit') || cardText.includes('subscription') || cardText.includes('suspended') || cardText.includes('cancelled')
-            ? 'bg-orange-100 dark:bg-amber-900/30 border-orange-400 dark:border-amber-500/50'
-            : 'bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-500/50'
-            }`}>
-            <span className="text-lg flex-shrink-0 mt-0.5">{cardText.includes('limit') || cardText.includes('subscription') ? '⚠️' : '❌'}</span>
-            <div>
-                <div className={`font-semibold text-sm mb-0.5 ${cardText.includes('limit') || cardText.includes('subscription') || cardText.includes('suspended') || cardText.includes('cancelled')
-                    ? 'text-orange-800 dark:text-amber-200' : 'text-red-800 dark:text-red-200'
-                    }`}>
-                    {afterActions
-                        ? nOf(t, 'chat.msg.stopped_after_actions', msg.completedToolCount, 'Stopped after 1 action', 'Stopped after {count} actions')
-                        : t(errorTitle.key, errorTitle.en)}
-                </div>
-                <div className={`text-xs ${cardText.includes('limit') || cardText.includes('subscription')
-                    ? 'text-orange-700 dark:text-amber-300/90' : 'text-red-700 dark:text-red-300/90'
-                    }`}>{cardText}</div>
-            </div>
-        </div>
+        <ChatErrorCard
+            text={cardText}
+            afterActions={afterActions}
+            completedToolCount={msg.completedToolCount}
+            errorRef={typeof msg.errorRef === 'string' ? msg.errorRef : null}
+            onRetry={onRetry}
+            onReport={onReport}
+            t={t}
+        />
     ) : null;
     if (errorCard && afterActions) {
         const before = errText.slice(0, errText.length - (msg.errorDetail as string).length).trim();
