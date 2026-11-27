@@ -1406,6 +1406,7 @@ No request schema.
 | `scalewayBillingOrgId` | string or null |  |  |
 | `enabledApps` | array of string or null |  |  |
 | `simpleMode` | boolean |  |  |
+| `retiredSettingsNoticeSeen` | boolean |  |  |
 | `memoryEnabled` | boolean |  |  |
 | `memorySensitiveOptIn` | boolean |  |  |
 | `hasSeenIntroTour` | boolean |  |  |

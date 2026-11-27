@@ -1312,6 +1312,8 @@ No request schema.
 |-------|------|:--------:|-------|
 | `q` | string |  |  |
 | `older` | integer |  | min 0; max 1000000 |
+| `project` | string |  | min length 1; max length 200 |
+| `limit` | integer |  | min 1; max 50 |
 
 ### `POST /api/search/embed`
 

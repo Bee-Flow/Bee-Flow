@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2048 operations. */
+/** 2050 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -978,6 +978,7 @@ export interface ApiOperations {
         nmbrsSubdomain?: string | null;
         nmbrsSubscriptionKey?: string | null;
         nmbrsToken?: string | null;
+        retiredSettingsNoticeSeen?: boolean;
         scalewayBillingOrgId?: string | null;
         scalewayBillingSecretKey?: string | null;
         signrequestSubdomain?: string | null;
@@ -1818,7 +1819,7 @@ export interface ApiOperations {
             saturate?: number;
         } | null;
         glassTint?: 'warm' | 'neutral' | 'cool';
-        preset?: 'light' | 'dark' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
+        preset?: 'light' | 'dark' | 'system' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
         radiusScale?: number;
         wallpaperOverlay?: number;
         wallpaperPreset?: 'mono' | 'slate' | 'sand' | 'frost' | 'sage' | 'ash';
@@ -1828,7 +1829,9 @@ export interface ApiOperations {
     'GET /api/branding/public': Op;
     'PUT /api/branding/user': Op<NoParams, UndeclaredQuery, {
         accent?: string;
-        preset?: 'light' | 'dark' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
+        highContrast?: boolean;
+        preset?: 'light' | 'dark' | 'system' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
+        themeNoticeSeen?: true;
         wallpaperPreset?: 'mono' | 'slate' | 'sand' | 'frost' | 'sage' | 'ash';
     } | null>;
     'DELETE /api/branding/user': Op;
@@ -2837,6 +2840,7 @@ export interface ApiOperations {
         kind: 'file';
     }>;
     'GET /api/cowork/{id}/stats': Op<{ id: string | number }>;
+    'POST /api/cowork/{id}/stop': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/cowork/{id}/toggle': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/csp-report': Op;
     'GET /api/datatables': Op;
@@ -4398,6 +4402,7 @@ export interface ApiOperations {
     }>;
     'GET /api/projects/{id}': Op<{ id: string | number }>;
     'PUT /api/projects/{id}': Op<{ id: string | number }, UndeclaredQuery, {
+        advancedPlanning?: boolean;
         color?: string | null;
         customInstructions?: string | null;
         description?: string | null;
@@ -5034,7 +5039,9 @@ export interface ApiOperations {
     'DELETE /api/reminders/{id}': Op<{ id: string | number }>;
     'POST /api/reminders/{id}/complete': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/search': Op<NoParams, {
+        limit?: number;
         older?: number;
+        project?: string;
         q?: string;
     }>;
     'POST /api/search/embed': Op<NoParams, UndeclaredQuery, {
@@ -5748,6 +5755,13 @@ export interface ApiOperations {
         values: Record<string, unknown>;
     }>;
     'GET /api/studio-documents/{id}/values/preview': Op<{ id: string | number }>;
+    'POST /api/studio-documents/{id}/values/propose': Op<{ id: string | number }, UndeclaredQuery, {
+        source: {
+            id: string;
+            kind: 'meeting' | 'document';
+            [key: string]: unknown;
+        };
+    }>;
     'POST /api/studio-documents/{id}/values/review': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-documents/{id}/versions': Op<{ id: string | number }, {
         cursor?: string;

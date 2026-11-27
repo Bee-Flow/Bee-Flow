@@ -49,6 +49,9 @@ function mapProjectRow(row) {
         extractMemories: row.extract_memories,
         // May editors invite people (viewer or editor)? The owner always may.
         editorsCanInvite: row.editors_can_invite !== false,
+        // Advanced planning in the Tasks tab: true or false once the owner chose (or the upgrade
+        // found the project already planning that way), null while nobody did.
+        advancedPlanning: typeof row.advanced_planning === 'boolean' ? row.advanced_planning : null,
         // Set while the project is archived (read-only for everyone but the owner's restore/delete).
         archivedAt: row.archived_at || null,
         archivedBy: row.archived_by || null,

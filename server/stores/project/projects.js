@@ -246,6 +246,7 @@ function makeUpdateFns({ run, getOne, initDB, guard }, getProject) {
         icon: 'icon',
         extractMemories: 'extract_memories',
         editorsCanInvite: 'editors_can_invite',
+        advancedPlanning: 'advanced_planning',
     };
 
     /**

@@ -369,12 +369,16 @@ router.put('/:id', requireRole('editor'), validate({ body: S.UpdateBody }), asyn
     const before = await projectStore.getProject(req.params.id);
     if (!before) return res.status(404).json({ error: 'Not found' });
 
-    const { name, description, customInstructions, color, icon, extractMemories, editorsCanInvite } = req.body;
+    const { name, description, customInstructions, color, icon, extractMemories, editorsCanInvite, advancedPlanning } = req.body;
     let { knowledgeBaseIds } = req.body;
 
     // Who may invite is the owner's call, not an editor's.
     if (editorsCanInvite !== undefined && req.projectRole !== 'owner') {
         throw new HttpError(403, 'owner_only_setting', 'Only the owner can change who may invite people.');
+    }
+    // So is how the project plans its work.
+    if (advancedPlanning !== undefined && req.projectRole !== 'owner') {
+        throw new HttpError(403, 'owner_only_setting', 'Only the owner can turn advanced planning on or off.');
     }
 
     const lenError = validateLengths({ name, description, customInstructions });
@@ -401,6 +405,7 @@ router.put('/:id', requireRole('editor'), validate({ body: S.UpdateBody }), asyn
     const expectedVersion = req.body.version ?? req.get('If-Match');
     const updated = await projectStore.updateProject(req.params.id, {
         name, description, customInstructions, color, icon, knowledgeBaseIds, extractMemories, editorsCanInvite,
+        advancedPlanning,
     }, { expectedVersion: expectedVersion === undefined ? undefined : Number(expectedVersion) });
 
     if (updated && updated.conflict) {
@@ -415,7 +420,7 @@ router.put('/:id', requireRole('editor'), validate({ body: S.UpdateBody }), asyn
 
     // Log activity — diff what changed.
     const changes = {};
-    for (const key of ['name', 'description', 'color', 'icon', 'extractMemories', 'editorsCanInvite']) {
+    for (const key of ['name', 'description', 'color', 'icon', 'extractMemories', 'editorsCanInvite', 'advancedPlanning']) {
         if (req.body[key] !== undefined && before[key] !== updated[key]) {
             changes[key] = { from: before[key], to: updated[key] };
         }
