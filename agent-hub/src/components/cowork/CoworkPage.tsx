@@ -83,13 +83,15 @@ export default function CoworkPage({ user = null, initialCoworkId = null, onNavi
     return (
         <div ref={root} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[var(--ui-bg-app)] text-[var(--ui-text)]" data-testid="cowork-page">
             {page && Page ? (
-                <PanelFrame key={pageSegment(page)} kind={page.kind} onBack={close}>
-                    <Suspense fallback={<div className="p-8"><Skeleton count={4} /></div>}>
-                        <GuidedPanelContext.Provider value={false}>
-                            <Page panel={page} user={user} close={close} open={open} fillComposer={(text) => startNew(text)} />
-                        </GuidedPanelContext.Provider>
-                    </Suspense>
-                </PanelFrame>
+                <div key={pageSegment(page)} className="flex h-full min-h-0 flex-col" data-testid="cowork-page-frame">
+                    <PanelFrame kind={page.kind} onBack={close}>
+                        <Suspense fallback={<div className="p-8"><Skeleton count={4} /></div>}>
+                            <GuidedPanelContext.Provider value={false}>
+                                <Page panel={page} user={user} close={close} open={open} fillComposer={(text) => startNew(text)} />
+                            </GuidedPanelContext.Provider>
+                        </Suspense>
+                    </PanelFrame>
+                </div>
             ) : (
                 <CoworkLibrary admin={administersOrg(user)} onOpenTask={openTask} onOpenPanel={open} onNew={startNew} />
             )}

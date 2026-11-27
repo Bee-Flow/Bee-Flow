@@ -28,9 +28,9 @@ describe('the task page is crisp', () => {
         await waitFor(() => expect(within(page).getAllByTestId('cowork-task-run')).toHaveLength(2));
         expect(softClasses(page)).toEqual([]);
         const rowsByTab = {
-            Settings: ['cowork-task-setting-what', 'cowork-task-setting-when', 'cowork-task-setting-uses', 'cowork-task-setting-sends'],
-            People: ['cowork-task-row-share', 'cowork-task-row-pass', 'cowork-task-row-template', 'cowork-task-row-give'],
-            History: ['cowork-task-row-changes', 'cowork-task-row-proof'],
+            Settings: ['cowork-task-setting-what', 'cowork-task-setting-when', 'cowork-task-setting-uses', 'cowork-task-setting-sends',
+                'cowork-task-row-share', 'cowork-task-row-pass', 'cowork-task-row-template', 'cowork-task-row-give'],
+            Runs: ['cowork-task-row-changes', 'cowork-task-row-proof'],
         };
         for (const [tab, ids] of Object.entries(rowsByTab)) {
             const panel = await selectTab(user, tab);
@@ -52,35 +52,34 @@ describe('CoworkTaskView', () => {
     it('shows one activity indicator for a running task', async () => {
         await openAdvancedTask({ item: { ...ITEM, lastStatus: 'running' }, runs: [{ ...RUN, status: 'running' }] });
         const progress = await screen.findByTestId('cowork-task-progress');
-        expect(screen.getByTestId('cowork-task-header')).toHaveTextContent('Running');
+        expect(screen.getByRole('tabpanel', { name: 'Overview' })).toHaveTextContent('Running');
         expect(progress).toBeVisible();
-        expect(screen.getByTestId('cowork-task-view').querySelector('.cowork-task-anchor .cowork-orb')).toBeVisible();
-        expect(screen.getByTestId('cowork-task-view').querySelectorAll('.cowork-orb')).toHaveLength(1);
+        expect(screen.getAllByTestId('cowork-task-progress')).toHaveLength(1);
     });
 
     it('only shows the selected panel and supports keyboard navigation between tabs', async () => {
         const { user } = await openAdvancedTask();
-        const result = await screen.findByRole('tab', { name: 'Result', selected: true });
-        const panel = screen.getByRole('tabpanel', { name: 'Result' });
+        const result = await screen.findByRole('tab', { name: 'Overview', selected: true });
+        const panel = screen.getByRole('tabpanel', { name: 'Overview' });
         expect(result).toHaveAttribute('aria-controls', panel.id);
         expect(panel).toHaveAttribute('aria-labelledby', result.id);
         expect(screen.getByTestId('cowork-task-settings')).not.toBeVisible();
         result.focus();
         await user.keyboard('{ArrowRight}');
-        expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toHaveFocus();
+        expect(screen.getByRole('tab', { name: 'Runs', selected: true })).toHaveFocus();
         expect(panel).not.toBeVisible();
-        expect(screen.getByRole('tabpanel', { name: 'Settings' })).toBeVisible();
+        expect(screen.getByRole('tabpanel', { name: 'Runs' })).toBeVisible();
     });
 
     it('renders an existing JSON-wrapped Markdown result on the Result tab and in its history row', async () => {
         const result = JSON.stringify({ answer: '# Weekoverzicht meetings\n\n- **Veiligheid**\n- Actiepunten' });
         const { user } = await openAdvancedTask({ runs: [{ ...RUN, result }] });
-        const latest = within(await screen.findByRole('tabpanel', { name: 'Result' }));
+        const latest = within(await screen.findByRole('tabpanel', { name: 'Overview' }));
         expect(await latest.findByRole('heading', { name: 'Weekoverzicht meetings' })).toBeVisible();
         expect(latest.getAllByRole('listitem')).toHaveLength(2);
         expect(latest.getByText('Veiligheid', { selector: 'strong' })).toBeVisible();
 
-        const history = within(await selectTab(user, 'History'));
+        const history = within(await selectTab(user, 'Runs'));
         expect(history.getByTestId('cowork-task-run-line')).toHaveTextContent(/^Weekoverzicht meetings$/);
         await user.click(within(history.getByTestId('cowork-task-run')).getByRole('button'));
         expect(history.getByRole('heading', { name: 'Weekoverzicht meetings' })).toBeVisible();
@@ -173,10 +172,10 @@ describe('CoworkTaskView', () => {
         const run = await screen.findByRole('button', { name: 'Run for real now' });
         await waitFor(() => expect(run).toBeEnabled());
         expect(screen.queryByTestId('cowork-task-held')).toBeNull();
-        await selectTab(user, 'History');
+        await selectTab(user, 'Runs');
         await user.click(run);
         await waitFor(() => expect(sent('POST', '/api/cowork/w1/run-now')).toBeTruthy());
-        expect(screen.getByRole('tab', { name: 'Result', selected: true })).toHaveFocus();
+        expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toHaveFocus();
     });
 
     it('the first approval is decided on what the test produced: Approve sends the fingerprint of the steps on screen, and no second card asks the same', async () => {
@@ -184,7 +183,7 @@ describe('CoworkTaskView', () => {
         const block = await screen.findByTestId('cowork-task-would-receive');
         const approve = await within(block).findByRole('button', { name: 'Approve' });
         expect(screen.queryByTestId('cowork-need-card')).toBeNull();
-        expect(screen.getByRole('tabpanel', { name: 'Result' })).toContainElement(block);
+        expect(screen.getByRole('tabpanel', { name: 'Overview' })).toContainElement(block);
         await user.click(approve);
         await waitFor(() => expect(sent('POST', '/api/cowork/w1/plan/approve')?.body).toEqual({ fingerprint: PLAN_WAITING.draft.fingerprint }));
     });
@@ -219,22 +218,22 @@ describe('CoworkTaskView', () => {
 
     it('Share in the header opens the Share row under People', async () => {
         const { user } = await openAdvancedTask({ colleagues: [{ id: 'u2', name: 'Bo Jansen' }] });
-        await selectTab(user, 'People');
+        await selectTab(user, 'Settings');
         const people = await screen.findByTestId('cowork-task-people');
         const shareRow = () => within(within(people).getByTestId('cowork-task-row-share')).getAllByRole('button')[0];
         expect(shareRow()).toHaveAttribute('aria-expanded', 'false');
         expect(shareRow()).toHaveTextContent('Not shared');
-        await selectTab(user, 'Result');
+        await selectTab(user, 'Overview');
         await user.click(screen.getByText('Task actions'));
         await user.click(within(screen.getByTestId('cowork-task-actions')).getByRole('button', { name: 'Share' }));
-        expect(screen.getByRole('tab', { name: 'People', selected: true })).toHaveFocus();
+        expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toHaveFocus();
         expect(shareRow()).toHaveAttribute('aria-expanded', 'true');
         expect(await within(people).findByLabelText('Colleague')).toHaveValue('u2');
     });
 
     it('gives the task away only after the in-page confirmation that says it leaves the list, then closes the page', async () => {
         const { user, sent, close } = await openAdvancedTask({ colleagues: [{ id: 'u2', name: 'Bo Jansen' }] });
-        await selectTab(user, 'People');
+        await selectTab(user, 'Settings');
         const people = await screen.findByTestId('cowork-task-people');
         await user.click(within(people).getByRole('button', { name: 'Give this task away' }));
         await user.click(await within(people).findByRole('button', { name: 'Give it away…' }));
@@ -252,7 +251,7 @@ describe('CoworkTaskView', () => {
             { action: 'cowork.updated', at: '2026-11-19T09:00:00.000Z', byYou: true, changed: ['title'], values: {} },
         ];
         const { user, sent } = await openAdvancedTask({ audit });
-        await selectTab(user, 'History');
+        await selectTab(user, 'Runs');
         const history = await screen.findByTestId('cowork-task-history');
         await user.click(within(history).getByRole('button', { name: /^Changes/ }));
         const changes = await within(history).findAllByTestId('cowork-task-change');
@@ -271,7 +270,7 @@ describe('CoworkTaskView', () => {
         const history = await screen.findByTestId('cowork-task-history');
         await waitFor(() => expect(within(history).getAllByTestId('cowork-task-run')).toHaveLength(2));
         expect(screen.getByTestId('cowork-task-result-text')).toHaveTextContent('It stopped before it was done.');
-        await selectTab(user, 'History');
+        await selectTab(user, 'Runs');
         expect(within(history).getAllByTestId('cowork-task-run-line')[0]).toHaveTextContent('It stopped before it was done.');
         expect(document.body).not.toHaveTextContent(raw);
         await user.click(within(within(history).getAllByTestId('cowork-task-run')[0]).getByRole('button'));
@@ -293,13 +292,13 @@ describe('CoworkTaskView', () => {
         const result = await screen.findByTestId('cowork-task-result');
         await waitFor(() => expect(result).toHaveTextContent('3 invoices are overdue.'));
         expect(result).not.toHaveTextContent('Receipt');
-        const history = await selectTab(user, 'History');
+        const history = await selectTab(user, 'Runs');
         expect(within(history).getByRole('button', { name: /^Proof of each run/ })).toBeInTheDocument();
     });
 
     it('deletes only after the in-page confirm at the very bottom, then closes the page', async () => {
         const { user, sent, close } = await openAdvancedTask();
-        await selectTab(user, 'History');
+        await selectTab(user, 'Runs');
         await user.click(screen.getByRole('button', { name: 'Delete this task' }));
         expect(screen.getByTestId('cowork-task-delete-confirm')).toHaveTextContent("Delete 'Weekly digest'?");
         expect(sent('DELETE', '/api/cowork/w1')).toBeUndefined();

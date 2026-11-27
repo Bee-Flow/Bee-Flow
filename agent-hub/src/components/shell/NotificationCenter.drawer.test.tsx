@@ -1,0 +1,72 @@
+// The bell and its drawer (./NotificationCenter.tsx, ./notifications/NotificationDrawer.tsx): the bell's number is what
+// waits for the member, the drawer lists Waiting for you, Running and Updates, a waiting line opens its assignment, and
+// Escape closes the drawer. The network is the seam (a recording fetch); no module is mocked.
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderWithClient } from '@/test/render';
+import { jsonResponse, stubRecordingFetch } from '@/test/recordingFetch';
+import NotificationCenter from './NotificationCenter';
+
+const NOW = new Date().toISOString();
+
+function serve({ needs = [] as unknown[], unread = 0 } = {}) {
+    stubRecordingFetch(({ url }) => {
+        const path = new URL(url, 'http://x').pathname;
+        if (path === '/api/cowork') {
+            return jsonResponse({ schedules: [
+                { id: 'w1', title: 'Weekly digest', prompt: 'p', runCount: 2, lastRunAt: NOW, lastStatus: 'success', isActive: true, repeatInterval: 'weekly' },
+                { id: 'r1', title: 'Inbox sorting', prompt: 'p', runCount: 2, lastRunAt: NOW, lastStatus: 'running', isActive: true, repeatInterval: 'daily' },
+            ], maxSchedules: 10 });
+        }
+        if (path === '/api/cowork/needs-you') return jsonResponse({ needs });
+        if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: { pending: 0 } } });
+        if (path === '/api/notifications/unread-count') return jsonResponse({ count: unread });
+        if (path === '/api/notifications') return jsonResponse({ notifications: unread ? [{ id: 'n1', title: 'Notes are ready', message: 'Overleg', category: 'info', read: false, created_at: NOW }] : [] });
+        return jsonResponse({});
+    });
+}
+afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
+
+const DECISION = { kind: 'decision', itemId: 'w1', title: 'Weekly digest', runId: 'run-1', since: null, reason: null, plan: null };
+
+describe('the bell and its drawer', () => {
+    it('carries the number that waits, and opens the drawer with Waiting for you, Running and Updates', async () => {
+        serve({ needs: [DECISION], unread: 1 });
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        const bell = await screen.findByRole('button', { name: 'Notifications, 1 waiting for you' });
+        expect(within(bell).getByTestId('bell-count')).toHaveTextContent('1');
+        await user.click(bell);
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        expect(within(drawer).getByRole('heading', { name: 'Waiting for you (1)' })).toBeVisible();
+        expect(within(drawer).getByText('Approve: send “Weekly digest”')).toBeVisible();
+        expect(within(drawer).getByRole('heading', { name: 'Running (1)' })).toBeVisible();
+        expect(within(drawer).getByText('Inbox sorting')).toBeVisible();
+        expect(within(drawer).getByRole('heading', { name: 'Updates' })).toBeVisible();
+        expect(await within(drawer).findByText('Notes are ready')).toBeVisible();
+    });
+
+    it('a waiting line opens its assignment and closes the drawer', async () => {
+        serve({ needs: [DECISION] });
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: 'Notifications, 1 waiting for you' }));
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        await user.click(within(drawer).getByRole('button', { name: 'Review: Approve: send “Weekly digest”' }));
+        expect(window.location.pathname).toBe('/app/cowork/w1');
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+    });
+
+    it('with nothing waiting, an unread update is a dot, and Escape closes the drawer', async () => {
+        serve({ unread: 1 });
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        const bell = await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+        expect(within(bell).getByTestId('bell-dot')).toBeInTheDocument();
+        await user.click(bell);
+        await screen.findByRole('dialog', { name: 'Notifications' });
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+    });
+});
