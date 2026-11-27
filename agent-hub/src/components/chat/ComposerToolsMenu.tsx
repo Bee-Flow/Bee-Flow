@@ -52,7 +52,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { ChevronRight } from 'lucide-react';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import useTranslation from '../../hooks/useTranslation';
-import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest } from './ComposerMenuParts';
+import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest, type MenuTriggerLabel } from './ComposerMenuParts';
 import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
 
@@ -164,7 +164,7 @@ interface ComposerToolsMenuProps {
      * A labelled trigger ("Tools", "Tools · 2") instead of the "+". The count
      * says how many settings differ from the default while the menu is shut.
      */
-    trigger?: { label: string; count?: number } | null;
+    trigger?: MenuTriggerLabel | null;
     /** A heading above a group of rows ("Add", "Create"). */
     headings?: Partial<Record<string, string>>;
     /** The test id stem of the trigger and the panel (`<stem>-button`, `<stem>-panel`). */

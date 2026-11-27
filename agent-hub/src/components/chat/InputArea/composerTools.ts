@@ -6,7 +6,7 @@
  *   "+"      Add      what goes INTO this chat     (files, a document, a meeting)
  *            Create   what Bee should make         (image, document, template, media)
  *   Tools    Reach    what Bee may draw ON          (knowledge, skills, apps)
- *            Mode     how the next turn behaves     (web search, memory, voice)
+ *            Mode     how the next turn behaves     (web search, memory, voice, Cowork)
  *
  * Each condition is applied here, next to the row it gates, rather than inside
  * the menu — so a row and the panel it hands off to can never disagree about
@@ -20,7 +20,7 @@
  * other closes it inside the same click.
  */
 import {
-    AtSign, BookOpen, Brain, FilePen, FolderOpen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
+    AtSign, BookOpen, Brain, FilePen, FolderOpen, FileSpreadsheet, FileText, Globe, Handshake, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
 } from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
@@ -89,6 +89,8 @@ export interface ComposerToolsProps {
     voiceReady: boolean;
     voiceMode: boolean;
     setVoiceMode: (on: boolean) => void;
+    /** "Hand to Cowork": the box becomes the Cowork brief (direct and agent chat alike, before the first message). */
+    onStartCowork?: (() => void) | null;
     /** A team chat: its own short menus instead (teamChatTools). */
     team?: { onMention: () => void; toolRows?: readonly ComposerAddRow[] } | null;
 }
@@ -125,6 +127,19 @@ export function splitComposerTools(rows: readonly (ComposerTool | false)[]): { p
 /** How many Tools settings differ from the default: "Tools · 2". */
 export function changedToolCount(rows: readonly ComposerTool[]): number {
     return rows.filter(r => r.changed).length;
+}
+
+/**
+ * The Tools trigger's words: "Tools", with how many settings differ from the
+ * default ("Tools · 2"), and the knowledge base the chat is grounded on by
+ * name ("Tools · Handbook", "Tools · 3 knowledge bases"), so what grounds the
+ * answers is legible without opening the menu. The base is then not counted.
+ */
+export function toolsTriggerOf(rows: readonly ComposerTool[], t: TranslateFn): { label: string; count: number; detail: string | null } {
+    const kb = rows.find(r => r.id === 'knowledge' && (r.changed || r.disabled));
+    const detail = kb ? (Number(kb.badge) > 1 ? t('chat.composer.tools_kb_count', '{count} knowledge bases', { count: Number(kb.badge) }) : kb.label) : null;
+    const count = changedToolCount(rows) - (kb?.changed ? 1 : 0);
+    return { label: t('chat_state.tools', 'Tools'), count, detail };
 }
 
 /** An incognito chat keeps the add rows, inert, with the reason as their hint. */
@@ -275,6 +290,14 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             disabled: !!memoryLock,
             hint: memoryHint(t, memoryMode, memoryLock),
             onSelect: () => p.changeMemoryMode(nextMemoryMode(memoryMode)),
+        },
+        // Cowork lives in the composer, the same in a chat with Bee and with an
+        // agent: the box becomes the brief, and the Cowork box has "Back to chat".
+        !!p.onStartCowork && {
+            id: 'cowork', group: 'mode', kind: 'action', icon: Handshake,
+            label: t('chat.composer.tools_cowork', 'Hand it to Cowork'),
+            hint: t('chat.composer.tools_cowork_hint', 'Bee does the work as an assignment, now or on a schedule, and reports back'),
+            onSelect: p.onStartCowork,
         },
         !p.simpleMode && p.voiceReady && {
             id: 'voice', group: 'mode', kind: 'toggle', icon: Phone,

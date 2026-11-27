@@ -1,5 +1,6 @@
 {
   "translations": {
+    "cowork.composer.back_to_chat": "Terug naar chat",
     "cowork.edit.budget": "AI-budget per maand (€)",
     "cowork.edit.budget_hint": "Bij dit bedrag pauzeert het zichzelf en laat het je dat weten. Leeg: geen limiet.",
     "cowork.hand_over.cancel": "Houden",

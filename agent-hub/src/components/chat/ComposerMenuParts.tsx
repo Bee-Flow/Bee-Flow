@@ -7,8 +7,16 @@ import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { TranslateFn } from '../../hooks/useTranslation';
 
+/** A labelled trigger: "Tools", "Tools · 2", or with what it is set to, "Tools · Handbook · +1". */
+export interface MenuTriggerLabel {
+    label: string;
+    count?: number;
+    /** What the menu is set to that is worth reading without opening it (the knowledge base a chat is grounded on). */
+    detail?: string | null;
+}
+
 interface MenuTriggerProps {
-    trigger?: { label: string; count?: number } | null;
+    trigger?: MenuTriggerLabel | null;
     open: boolean;
     onToggle: () => void;
     name: string;
@@ -16,7 +24,7 @@ interface MenuTriggerProps {
     showDot: boolean;
 }
 
-/** The "+" button, or a labelled one ("Tools · 2"). */
+/** The "+" button, or a labelled one ("Tools · 2", "Tools · Handbook"). */
 export function MenuTrigger({ trigger = null, open, onToggle, name, testId, showDot }: MenuTriggerProps) {
     return trigger ? (
         <button
@@ -28,7 +36,8 @@ export function MenuTrigger({ trigger = null, open, onToggle, name, testId, show
             className={`flex h-[34px] items-center gap-1 rounded-full border border-[var(--border-subtle)] px-3 text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${open ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]' : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'}`}
         >
             <span>{trigger.label}</span>
-            {Number(trigger.count) > 0 && <span className="text-[var(--text-tertiary)]" data-testid={`${testId}-count`}>· {trigger.count}</span>}
+            {trigger.detail && <span className="max-w-[160px] truncate text-[var(--text-primary)]" data-testid={`${testId}-detail`}>· {trigger.detail}</span>}
+            {Number(trigger.count) > 0 && <span className="text-[var(--text-tertiary)]" data-testid={`${testId}-count`}>· {trigger.detail ? `+${trigger.count}` : trigger.count}</span>}
         </button>
     ) : (
         <button

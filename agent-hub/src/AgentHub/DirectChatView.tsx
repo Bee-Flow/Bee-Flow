@@ -114,7 +114,7 @@ interface DirectChatViewProps {
 
 const DirectChatView = ({
     isMobile, setSidebarOpen, user,
-    conversationStarted,
+    conversationStarted, coworkMode, setCoworkMode, coworkComposer = null,
     openDocumentInSidePanel,
     canUseWebpagesSide, sidePanelWebpageId,
     webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
@@ -210,12 +210,13 @@ const DirectChatView = ({
         onVoiceTurnComplete: handleVoiceTurnComplete,
         chatSignalsNotice: chatSignals?.notice ?? null,
         onChatSignalsCounted: chatSignals?.setCounted ?? null,
-        // Cowork has its own place in the sidebar now (redesign 5.1): the
-        // direct chat's composer only chats, so a stored "cowork" mode cannot
-        // leave the box scheduling work without a visible switch.
-        cowork: null,
-        coworkMode: 'chat' as const,
-        onCoworkModeChange: null,
+        // Cowork has its own place in the sidebar (redesign 5.1), and the
+        // composer's Tools menu hands a brief to it, the same as in an agent
+        // chat: the Cowork box then says so and has "Back to chat". An
+        // incognito chat stores nothing, so it offers no Cowork.
+        cowork: incognito ? null : coworkComposer,
+        coworkMode,
+        onCoworkModeChange: setCoworkMode,
         availableKBs: directChatKbs,
         selectedKBIds: directChatKBIds,
         onChangeKBIds: setDirectChatKBIds,

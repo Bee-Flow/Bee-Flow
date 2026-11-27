@@ -225,10 +225,11 @@ const useAgentHubData = ({
         endIncognito, setIncognitoSession, setMessages, stopGenerating, detachTurn, setCoworkMode, selectedTier, setSelectedTier,
     });
 
-    // Once a thread has a message in it the mode is settled — see
-    // CoworkModeToggle for why. `coworkMode` is hub-level state, so without this
-    // reset, flipping to Work and then opening an existing conversation would
-    // strand that chat in Cowork mode with the switch already hidden.
+    // Once a thread has a message in it the mode is settled: chat and Cowork
+    // produce different things (a conversation, a scheduled run) and there is
+    // no halfway conversion, so the Tools menu offers Cowork only before the
+    // first message. `coworkMode` is hub-level state, so without this reset,
+    // opening an existing conversation from Cowork mode would strand it there.
     const conversationStarted = messages.length > 0;
     useEffect(() => {
         if (conversationStarted && coworkMode === 'cowork') setCoworkMode('chat');

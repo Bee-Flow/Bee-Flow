@@ -78,7 +78,7 @@ const InputArea = ({
     onVoiceTurnComplete,
     // ── Cowork mode ──────────────────────────────────────────────────────
     // Opt-in per call site: pass `cowork` (a useCoworkComposer() result) plus
-    // the mode + setter and the composer grows a Chat/Cowork switch. A send in
+    // the mode + setter and the Tools menu grows "Hand it to Cowork". A send in
     // Cowork mode does NOT go to the conversation — it creates something that
     // runs on its own. Surfaces that don't pass `cowork` are untouched.
     cowork = null,
@@ -390,7 +390,7 @@ const InputArea = ({
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
-        voiceReady, voiceMode, setVoiceMode, team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,
+        voiceReady, voiceMode, setVoiceMode, team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null, onStartCowork: coworkEnabled && !messages?.length ? () => onCoworkModeChange?.('cowork') : null,
     });
 
     /**
@@ -494,7 +494,7 @@ const InputArea = ({
                             disableExternalTools={!!selectedAgent?.config?.disableExternalTools}
                             agentIntegrations={agentIntegrations}
                             isMobile={isMobile}
-                            chatTools={chatToolsGroup}
+                            chatTools={chatToolsGroup} onExit={() => onCoworkModeChange?.('chat')}
                         />
                     ) : voiceMode ? (
                         <VoiceInlinePanel

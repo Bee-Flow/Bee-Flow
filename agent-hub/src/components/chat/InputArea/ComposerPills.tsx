@@ -31,7 +31,7 @@ import ComposerToolsMenu from '../ComposerToolsMenu';
 
 import MediaCreationPanel from './MediaCreationPanel';
 import TemplateFillPicker from './TemplateFillPicker';
-import { changedToolCount, splitComposerTools, type ComposerTool } from './composerTools';
+import { splitComposerTools, toolsTriggerOf, type ComposerTool } from './composerTools';
 import type { AppDef } from '../../apps/AppsPicker';
 import type { MyTemplate } from '@/api/queries/projectContent';
 import type { TierClaim } from '../composerClaims';
@@ -146,7 +146,7 @@ const ComposerPills = ({
             <div ref={kbPickerRef} className="contents">
                 <ComposerToolsMenu
                     items={tools}
-                    trigger={{ label: t('chat_state.tools', 'Tools'), count: changedToolCount(tools) }}
+                    trigger={toolsTriggerOf(tools, t)}
                     testId="composer-tools-menu"
                     menuLabel={t('chat_state.tools_menu', 'Tools for this chat')}
                 >
