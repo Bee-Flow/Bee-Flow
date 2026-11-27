@@ -25,7 +25,9 @@
  *                   (the runner already extends its deadline for those).
  *   concurrency     'serial' (default): one live run at a time, as before.
  *                   'parallel': a live run that finds the automation busy runs
- *                   alongside instead of waiting or being skipped.
+ *                   alongside instead of waiting or being skipped. An automation
+ *                   an agent starts (trigger agent_call) defaults to 'parallel':
+ *                   two colleagues asking at once must both get an answer.
  *   connections     whose integration connections (Google, Microsoft, Nextcloud,
  *                   ...) a run uses when somebody OTHER than the owner starts it
  *                   (a shared user, an agent calling the automation).
@@ -147,6 +149,16 @@ function withSanitizedRunPolicy(definition) {
     return { definition: next, errors: [] };
 }
 
+/**
+ * The concurrency an automation gets when it stores none: 'parallel' when an
+ * agent starts it, else the platform default.
+ * @param {unknown} definition
+ */
+function defaultConcurrencyOf(definition) {
+    const trigger = definition && typeof definition === 'object' ? /** @type {{ trigger?: { kind?: unknown } }} */ (definition).trigger : null;
+    return trigger && trigger.kind === 'agent_call' ? 'parallel' : DEFAULT_RUN_POLICY.concurrency;
+}
+
 /** The complete policy a run follows. Never throws; bad stored values fall back to defaults. */
 function resolveRunPolicy(definition) {
     const raw = definition && typeof definition === 'object' ? definition.runPolicy : null;
@@ -159,7 +171,7 @@ function resolveRunPolicy(definition) {
     return {
         retry: { max, then },
         maxDurationMin: dur,
-        concurrency: CONCURRENCY.includes(src.concurrency) ? src.concurrency : DEFAULT_RUN_POLICY.concurrency,
+        concurrency: CONCURRENCY.includes(src.concurrency) ? src.concurrency : defaultConcurrencyOf(definition),
         retentionDays: days,
         connections: CONNECTIONS.includes(src.connections) ? src.connections : DEFAULT_RUN_POLICY.connections,
     };
@@ -203,6 +215,7 @@ module.exports = {
     sanitizeRunPolicy,
     withSanitizedRunPolicy,
     resolveRunPolicy,
+    defaultConcurrencyOf,
     boundedStepRetry,
     stepRetryFor,
     runTimeoutMsFor,

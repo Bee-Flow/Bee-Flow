@@ -33,7 +33,7 @@ require.cache[runnerPath] = {
     exports: {
         executeAutomation: async (automation, opts) => {
             lastRun = { automationId: automation.id, opts };
-            return { lastOutput: { ok: true, echoed: opts.triggerPayload } };
+            return { status: 'success', lastOutput: { ok: true, echoed: opts.triggerPayload } };
         },
     },
 };
@@ -62,7 +62,8 @@ const world = {
     agentStore: { getForRuntime: async (id) => agents[id] || null },
     userStore: { getUser: async (id) => ({ id, organizationId: 'org_1', groups: [] }) },
 };
-const bindingDeps = { ...world, automationStore: fakeStore };
+// Caller mode asks whether the one-time notice was confirmed: here it was.
+const bindingDeps = { ...world, automationStore: fakeStore, describeNotice: async () => ({ applies: true, seen: true, providers: [], destinations: [], items: [] }) };
 
 function agentAutomation(over = {}) {
     return {
@@ -182,7 +183,8 @@ test('dispatchAgentCallableTool runs the automation for a bound agent and return
     assert.strictEqual(lastRun.opts.triggerKind, 'agent_call');
     assert.deepStrictEqual(lastRun.opts.triggerPayload, { limit: 5 });
     assert.strictEqual(lastRun.opts.callerAgentId, 'agt_1');
-    assert.deepStrictEqual(out, { ok: true, echoed: { limit: 5 } });
+    assert.strictEqual(out.status, 'done');
+    assert.deepStrictEqual(out.result, { ok: true, echoed: { limit: 5 } });
 });
 
 test('a colleague chatting with a bound agent starts it as the owner, and is recorded as the asker', async () => {
@@ -296,7 +298,9 @@ test('dispatchAgentCallableByName starts a bound tool by its name, from the AI-s
     reset(agentAutomation());
     fakeStore.bindings = [['auto_1', 'agt_1']];
     const viaChat = await dispatchAgentCallableByName('summarise_inbox', { limit: 2 }, { userId: 'user_1', agentId: 'agt_1' }, bindingDeps);
-    assert.deepStrictEqual(viaChat, { handled: true, result: { ok: true, echoed: { limit: 2 } } });
+    assert.strictEqual(viaChat.handled, true);
+    assert.strictEqual(viaChat.result.status, 'done');
+    assert.deepStrictEqual(viaChat.result.result, { ok: true, echoed: { limit: 2 } });
     lastRun = null;
     const viaStep = await dispatchAgentCallableByName('summarise_inbox', {}, { userId: 'user_1', callerAgentId: 'agt_1' }, bindingDeps);
     assert.strictEqual(viaStep.handled, true);
