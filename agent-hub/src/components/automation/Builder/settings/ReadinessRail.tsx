@@ -10,7 +10,8 @@ import { ReadinessChecklist, readinessItems } from './ReadinessChecklist';
 
 export { agoText } from './ReadinessChecklist';
 
-const PREFERENCES_PATH = '/app/settings/preferences';
+// Editor preferences live in Settings > Appearance.
+const PREFERENCES_PATH = '/app/settings/appearance';
 
 /** In-app navigation, like the rest of the SPA: push the path, let the shell hear popstate. */
 function openPreferences(e: React.MouseEvent<HTMLAnchorElement>) {

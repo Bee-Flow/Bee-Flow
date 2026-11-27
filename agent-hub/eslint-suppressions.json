@@ -10477,16 +10477,10 @@
     }
   },
   "src/pages/settings/IntegrationsSection.tsx": {
-    "bee-flow/no-unused-imports": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
     "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

@@ -12,11 +12,9 @@ import { toast } from '../../components/shared/Toast';
 import { useEntitlements } from '../../components/licensing/EntitlementsContext';
 import { useTranslation } from '../../hooks/useTranslation';
 import useUserSettingSave from '../../hooks/useUserSettingSave';
-import { postForBody } from '../../api/postForBody';
-import NcScopeSection from '../../components/integrations/nextcloud/NcScopeSection';
 import OrgMcpConnections from './OrgMcpConnections';
 import type { SettingsUser } from './shell/settingsShellTypes';
-import type { GroupLabelProps, FirefliesIntegrationProps, YouTrackIntegrationProps, SignRequestIntegrationProps, GammaIntegrationProps, AFASIntegrationProps, GitHubIntegrationProps, NextcloudIntegrationProps, McpCredential, McpCredentialServer, McpCredentialRowsProps, IntegrationGroupProps, IntegrationsSectionProps } from './IntegrationsSection.types';
+import type { GroupLabelProps, FirefliesIntegrationProps, YouTrackIntegrationProps, SignRequestIntegrationProps, GammaIntegrationProps, AFASIntegrationProps, GitHubIntegrationProps, McpCredentialServer, McpCredentialRowsProps, IntegrationGroupProps, IntegrationsSectionProps } from './IntegrationsSection.types';
 import { logger } from '../../utils/logger';
 import { ApiError, RefusedError } from '../../api/mutate';
 import { IntegrationRow, ApiKeyField, DisconnectButton } from './IntegrationPrimitives';
@@ -24,6 +22,7 @@ import { GoogleWorkspaceIntegration, LinkedInIntegration, WithingsIntegration } 
 import { apiRequest, apiUrl } from '@/api/typedRequest';
 import { GOOGLE_APP_IDS, MICROSOFT_APP_IDS } from '@/utils/integrationFamilies';
 import UnavailableConnections from './connections/UnavailableConnections';
+import NextcloudIntegration from './connections/NextcloudIntegration';
 import MeetingsFromSystems from './connections/MeetingsFromSystems';
 
 const GroupLabel = ({ children }: GroupLabelProps) => (
@@ -270,137 +269,6 @@ const GitHubIntegration = ({ onSaved, last }: GitHubIntegrationProps) => {
                 <DisconnectButton onDisconnect={handleDisconnect} disconnecting={disconnecting} />
             )}
             {error && <p className="text-[11px] [color:#dc2626]!">{error}</p>}
-        </IntegrationRow>
-    );
-};
-
-// ── Nextcloud ─────────────────────────────────────────────────────────────────
-// Stores a username + app password used by Nextcloud-aware components for
-// WebDAV / OCS Basic auth. Manually-generated app passwords (Nextcloud
-// Settings → Security → Devices & sessions) are recommended over OAuth-minted
-// ones, which inherit the access-token TTL (~10 min).
-const NextcloudIntegration = ({ hasNextcloudAppPassword, isNextcloudUser, isConnectorUser, nextcloudUrl: savedNextcloudUrl, onSaved, last }: NextcloudIntegrationProps) => {
-    const { t } = useTranslation();
-    const [username, setUsername] = useState('');
-    const [password, setPassword] = useState('');
-    const [url, setUrl] = useState(savedNextcloudUrl || '');
-    const [autoCreating, setAutoCreating] = useState(false);
-    const [notice, setNotice] = useState<string | null>(null);
-    // Nextcloud uses dedicated /auth/* endpoints, so save/disconnect pass a
-    // custom endpoint (+ DELETE method) to the shared hook. `notice` stays local
-    // for the auto-create (OAuth) flow, which surfaces info/warnings too.
-    const { saving, disconnecting, error, setError, save, disconnect } = useUserSettingSave(onSaved);
-
-    // Keep the URL field in sync once the saved value arrives (status loads after mount)
-    // and after a save re-fetches it. Username/password stay blank — they're write-only.
-    React.useEffect(() => { setUrl(savedNextcloudUrl || ''); }, [savedNextcloudUrl]);
-
-    // When the user signs into Bee Flow via the Nextcloud ExApp connector,
-    // every NC call is proxied back through the connector with AppAPI
-    // shared-secret + impersonation. There's no app password to enter and
-    // nothing the user can disconnect — the binding lives on the org level.
-    if (isConnectorUser) {
-        // Expanding the row reveals the per-user access scope — the row
-        // itself stays as quiet as before ("zero pixels until opened").
-        return (
-            <IntegrationRow
-                last={last}
-                connected
-                managed
-                name="Nextcloud"
-                description={t('integ.nextcloud_connector', 'Connected via Bee Flow Nextcloud connector — files, calendar, mail and more work in chat without extra setup.')}
-                icon={<svg viewBox="0 0 32 32" fill="none" className="w-[20px] h-[20px]"><circle cx="16" cy="16" r="16" fill="#0082C9" /><path d="M11.5 11.2c-2 0-3.7 1.4-4.2 3.3a3.5 3.5 0 1 0 0 3 4.4 4.4 0 0 0 7 1.7l1.5-1.4 1.6 1.4a4.4 4.4 0 0 0 7-1.7 3.5 3.5 0 1 0 0-3 4.4 4.4 0 0 0-7-1.7l-1.6 1.4-1.5-1.4a4.4 4.4 0 0 0-2.8-1.6zm0 2.2a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8zm9 0a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8z" fill="white" /></svg>}
-            >
-                <NcScopeSection />
-            </IntegrationRow>
-        );
-    }
-
-    const handleSave = () => {
-        if (!username.trim() || !password.trim()) return;
-        setNotice(null);
-        save(
-            { username: username.trim(), password: password.trim(), url: url.trim() },
-            {
-                endpoint: apiUrl('POST /auth/save-app-password'),
-                onSuccess: () => { setUsername(''); setPassword(''); },
-            },
-        );
-    };
-
-    const autoCreate = async () => {
-        setAutoCreating(true); setNotice(null); setError(null);
-        try {
-            const { ok, body: data } = await postForBody(apiUrl('POST /auth/create-app-password'), { method: 'POST' });
-            if (ok) {
-                onSaved();
-                if (data.warning) setNotice(data.warning);
-            } else {
-                setNotice(data.error || t('integ.nextcloud_autocreate_failed', 'Failed to create app password'));
-            }
-        } catch (e) { console.error(e); setNotice((e as Error).message); }
-        setAutoCreating(false);
-    };
-
-    const handleDisconnect = () => disconnect(null, { endpoint: apiUrl('DELETE /auth/app-password'), method: 'DELETE' });
-
-    return (
-        <IntegrationRow
-            last={last}
-            connected={hasNextcloudAppPassword}
-            name="Nextcloud"
-            description={hasNextcloudAppPassword
-                ? t('integ.nextcloud_connected', 'App password saved — files & WebDAV available to agents')
-                : t('member_settings.enables_nextcloud', 'Lets Bee read the files you choose from Nextcloud.')}
-            icon={<svg viewBox="0 0 32 32" fill="none" className="w-[20px] h-[20px]"><circle cx="16" cy="16" r="16" fill="#0082C9" /><path d="M11.5 11.2c-2 0-3.7 1.4-4.2 3.3a3.5 3.5 0 1 0 0 3 4.4 4.4 0 0 0 7 1.7l1.5-1.4 1.6 1.4a4.4 4.4 0 0 0 7-1.7 3.5 3.5 0 1 0 0-3 4.4 4.4 0 0 0-7-1.7l-1.6 1.4-1.5-1.4a4.4 4.4 0 0 0-2.8-1.6zm0 2.2a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8zm9 0a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8z" fill="white" /></svg>}
-        >
-            <div className="space-y-2">
-                <input
-                    type="url"
-                    value={url}
-                    onChange={e => setUrl(e.target.value)}
-                    placeholder={t('integ.nextcloud_url_placeholder', 'Nextcloud URL (e.g. https://cloud.example.com)')}
-                    aria-label={t('integ.nextcloud_url_placeholder', 'Nextcloud URL (e.g. https://cloud.example.com)')}
-                    autoComplete="off"
-                    className="w-full px-3 py-2 rounded-lg border outline-none text-[13px] focus:border-[var(--accent-primary)] transition-colors [background:var(--bg-primary)] [border-color:var(--border-default)]! [color:var(--text-primary)]!"
-                />
-                <input
-                    type="text"
-                    value={username}
-                    onChange={e => setUsername(e.target.value)}
-                    placeholder={hasNextcloudAppPassword ? '••••••••' : t('integ.nextcloud_username_placeholder', 'Nextcloud username')}
-                    aria-label={t('integ.nextcloud_username_placeholder', 'Nextcloud username')}
-                    autoComplete="off"
-                    className="w-full px-3 py-2 rounded-lg border outline-none text-[13px] focus:border-[var(--accent-primary)] transition-colors [background:var(--bg-primary)] [border-color:var(--border-default)]! [color:var(--text-primary)]!"
-                />
-                <ApiKeyField
-                    placeholder={hasNextcloudAppPassword ? '••••••••••••••••' : t('integ.nextcloud_password_placeholder', 'App password')}
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    onSave={handleSave}
-                    saving={saving}
-                    hint={t('integ.nextcloud_hint', 'Generate at Nextcloud → Settings → Security → Devices & sessions.')}
-                />
-                {isNextcloudUser && (
-                    <button
-                        onClick={autoCreate}
-                        disabled={autoCreating}
-                        className="px-4 py-2 rounded-lg text-[13px] font-medium transition-opacity disabled:opacity-50 [background:var(--bg-primary)] [color:var(--text-primary)]! [border:1px_solid_var(--border-default)]"
-                    >
-                        {autoCreating ? '…' : t('integ.nextcloud_autocreate', 'Auto-create from OAuth session (short-lived)')}
-                    </button>
-                )}
-                {error && <p className="text-[11px] [color:#dc2626]!">{error}</p>}
-                {notice && (
-                    <p className="text-[11px] text-[var(--text-muted)]">{notice}</p>
-                )}
-                {hasNextcloudAppPassword && <DisconnectButton onDisconnect={handleDisconnect} disconnecting={disconnecting} />}
-                {hasNextcloudAppPassword && (
-                    <div className="pt-3 [border-top:1px_solid_var(--border-subtle)]">
-                        <NcScopeSection />
-                    </div>
-                )}
-            </div>
         </IntegrationRow>
     );
 };

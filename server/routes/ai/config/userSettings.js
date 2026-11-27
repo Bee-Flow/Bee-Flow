@@ -156,12 +156,8 @@ const UserSettingsBody = z.object({
     scalewayBillingOrgId: shaped(SCALEWAY_ORG_ID_RE, 'Scaleway Organization ID is invalid. Paste the ID from Organization settings, a UUID like 11111111-2222-3333-4444-555555555555.'),
     enabledApps: z.array(z.string({ error: typeError({ invalid: APPS_TEXT }) }).trim().min(1, APPS_TEXT).max(100, APPS_TEXT),
         { error: typeError({ invalid: APPS_TEXT }) }).max(500, APPS_TEXT).nullable(),
-    // Simple Mode is retired; an older client may still send it. It is stored
-    // (as before) and read by nothing.
-    simpleMode: flag('simpleMode'),
-    // The member has seen the one-time notice about the retired settings
-    // (Simple Mode, chat history per agent).
-    retiredSettingsNoticeSeen: flag('retiredSettingsNoticeSeen'),
+    simpleMode: flag('simpleMode'), // retired: an older client may send it; stored, read by nothing
+    retiredSettingsNoticeSeen: flag('retiredSettingsNoticeSeen'), // the one-time notice about retired settings
     memoryEnabled: flag('memoryEnabled'),
     memorySensitiveOptIn: flag('memorySensitiveOptIn'),
     hasSeenIntroTour: flag('hasSeenIntroTour'),
@@ -415,9 +411,7 @@ router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }),
     if (simpleMode !== undefined) {
         await configStore.setConfig(`simple_mode_user_${userId}`, simpleMode);
     }
-    if (retiredSettingsNoticeSeen !== undefined) {
-        await configStore.setConfig(`retired_settings_notice_seen_user_${userId}`, retiredSettingsNoticeSeen);
-    }
+    if (retiredSettingsNoticeSeen !== undefined) await configStore.setConfig(`retired_settings_notice_seen_user_${userId}`, retiredSettingsNoticeSeen);
 
     // Memory master switch. Stored as a boolean and read back as `!== false`
     // (memoryPolicy.isMemoryEnabledForUser): memory defaults ON, so only an
