@@ -1,13 +1,15 @@
 // The project's side of the one Share dialog (ui/ShareDialog): its members as
 // people with a role by name, and the existing member routes behind add,
-// change and remove. Groups ride along as one row each.
+// change and remove (with an Undo before it happens). Groups ride along as
+// one row each, with how many people they hold.
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { apiClient } from '@/api/client';
 import {
     useChangeMemberRole, useInviteMember, useProjectMembersQuery, useRemoveMember,
     type Project, type ProjectMembers, type ProjectPrincipals, type ProjectRole,
 } from '@/api/queries/projects';
+import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import type { ItemHome } from '@/ui/HomeChip';
 import type { ShareCandidate, ShareDialogProps, SharePerson, ShareRole } from '@/ui/ShareDialog';
@@ -22,8 +24,15 @@ export function peopleOf(members: ProjectMembers | undefined, me: string | null 
         id: 'owner', name: members.people[members.ownerId]?.name || t('project_frame.share.owner_unknown', 'The owner'),
         role: 'owner', isYou: members.ownerId === me,
     }] : [];
+    const groupDetail = (count: number | undefined) => {
+        if (typeof count !== 'number') return undefined;
+        return count === 1 ? t('project_frame.share.people_one', '1 person') : t('project_frame.share.people_other', '{count} people', { count });
+    };
     const rest = members.members.map((m): SharePerson => (m.sharedWithType === 'group'
-        ? { id: m.id, name: members.groups[m.sharedWithId]?.name || t('project_frame.share.group_unknown', 'A group'), role: m.permission, group: true }
+        ? {
+            id: m.id, name: members.groups[m.sharedWithId]?.name || t('project_frame.share.group_unknown', 'A group'), role: m.permission, group: true,
+            detail: groupDetail(members.groups[m.sharedWithId]?.memberCount),
+        }
         : { id: m.id, name: members.people[m.sharedWithId]?.name || t('project_frame.share.person_unknown', 'A former colleague'), role: m.permission, isYou: m.sharedWithId === me }));
     return [...owner, ...rest];
 }
@@ -51,7 +60,10 @@ export function useProjectShare(project: Project, role: ProjectRole, me: string 
     const invite = useInviteMember(project.id);
     const change = useChangeMemberRole(project.id);
     const remove = useRemoveMember(project.id);
-    const people = useMemo(() => peopleOf(members.data, me, t), [members.data, me, t]);
+    // Removing waits for the Undo of its toast: until then the row is only hidden.
+    const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
+    const people = useMemo(() => peopleOf(members.data, me, t).filter((p) => !leaving.has(p.id)), [members.data, me, t, leaving]);
+    const keep = useCallback((memberId: string) => setLeaving((was) => { const next = new Set(was); next.delete(memberId); return next; }), []);
     const owner = role === 'owner' && !project.archivedAt;
     const fail = useCallback((e: unknown) => new Error(projectErrorText(t, e)), [t]);
 
@@ -86,7 +98,18 @@ export function useProjectShare(project: Project, role: ProjectRole, me: string 
             try { await change.mutateAsync({ memberId, role: r === 'viewer' ? 'viewer' : 'editor' }); } catch (e) { throw fail(e); }
         } : undefined,
         onRemovePerson: owner ? async (memberId: string) => {
-            try { await remove.mutateAsync(memberId); } catch (e) { throw fail(e); }
+            const name = people.find((p) => p.id === memberId)?.name || t('project_frame.share.person_unknown', 'A former colleague');
+            setLeaving((was) => new Set(was).add(memberId));
+            toast.undoable({
+                message: t('project_home.members.removed', '{name} removed from the project', { name }),
+                undoLabel: t('project_reach.undo', 'Undo'),
+                onUndo: () => keep(memberId),
+                onExpire: () => {
+                    remove.mutateAsync(memberId)
+                        .catch((e: unknown) => toast.error(projectErrorText(t, e)))
+                        .finally(() => keep(memberId));
+                },
+            });
         } : undefined,
     };
 }

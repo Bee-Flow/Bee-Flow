@@ -9,7 +9,10 @@
     "project_reach.private.hint": "Alleen jij ziet deze chat. Bee gebruikt wat het project weet.",
     "project_reach.private.add": "Privéchat met Bee",
     "project_reach.switch.label": "Ander project",
-    "project_reach.switch.all": "Alle projecten"
+    "project_reach.switch.all": "Alle projecten",
+    "project_reach.undo": "Ongedaan maken",
+    "project_reach.colour.label": "Jouw kleur in dit project",
+    "project_reach.colour.hint": "Je berichten en je avatar in de teamchats krijgen deze kleur."
   },
   "sameAsEnglish": []
 }

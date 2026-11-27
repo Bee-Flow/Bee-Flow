@@ -41,6 +41,7 @@ import { ShareDialog } from '@/ui/ShareDialog';
 import { useAddItems, type GoTo } from '../frame/addMenu';
 import { frameTabOf, overlayOf, OVERLAY_ROUTE, type FrameTabId } from '../frame/frameTabs';
 import ProjectFrame from '../frame/ProjectFrame';
+import ProjectShareExtras from '../frame/ProjectShareExtras';
 import { useProjectShare } from '../frame/useProjectShare';
 
 /** A section in its own chunk, typed against the contract it must honour. */
@@ -381,7 +382,11 @@ function AddMenu({ project, role, go }: { project: Project; role: ProjectRole; g
 /** Members: the one Share dialog, over the Overview. */
 function ProjectShareDialog({ project, role, me, onClose }: { project: Project; role: ProjectRole; me: string | null | undefined; onClose: () => void }) {
     const share = useProjectShare(project, role, me);
-    return <ShareDialog open onClose={onClose} {...share} />;
+    return (
+        <ShareDialog open onClose={onClose} {...share}>
+            <ProjectShareExtras projectId={project.id} me={me} readOnly={!!project.archivedAt} />
+        </ShareDialog>
+    );
 }
 
 export default function ProjectWorkspacePage(props: ProjectWorkspacePageProps) {

@@ -15,4 +15,7 @@ module.exports = {
     "project_reach.private.add": "Private chat with Bee",
     "project_reach.switch.label": "Switch project",
     "project_reach.switch.all": "All projects",
+    "project_reach.undo": "Undo",
+    "project_reach.colour.label": "Your colour in this project",
+    "project_reach.colour.hint": "Your messages and your avatar in the team chats show in it.",
 };

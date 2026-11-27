@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import type React from 'react';
 import { FolderInput, FolderOutput, UserCog, Users, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button } from './Button';
@@ -63,6 +64,8 @@ export interface ShareDialogProps {
     searchPeople?: (query: string) => Promise<ShareCandidate[]>;
     /** The roles a person can be given here; an item that only has readers passes ['viewer']. */
     roleChoices?: readonly ShareRole[];
+    /** The area's own lines under the people list (a project: what a group grants, your colour in its chats). */
+    children?: React.ReactNode;
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -243,7 +246,7 @@ function PersonRow({ person, canManage, choices, onChangeRole, onRemove }: {
 
 export function ShareDialog({
     open, onClose, itemName, home, people, canManage, onAddPerson, onChangeRole, onRemovePerson, onMoveHome, onEditAudience, searchPeople,
-    roleChoices = ['editor', 'viewer'],
+    roleChoices = ['editor', 'viewer'], children,
 }: ShareDialogProps) {
     const { t } = useTranslation();
     const headingId = useId();
@@ -276,6 +279,7 @@ export function ShareDialog({
                                 onRemove={onRemovePerson ? () => void run(() => onRemovePerson(p.id)) : undefined} />
                         ))}
                     </ul>
+                    {children}
                 </section>
                 {error && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>}
                 {(onEditAudience || onMoveHome) && (

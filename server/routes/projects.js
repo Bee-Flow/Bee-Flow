@@ -531,6 +531,8 @@ router.use('/', require('./projects/members').makeMembersRouter({
     recordProjectChange,
     collabNotifier,
     perUserRateLimit,
+    // Read when asked, from this module, so the route tests' store double answers.
+    countGroupMembers: (orgId, groupIds) => require('../stores/automationStore').countGroupMembers(orgId, groupIds),
 }));
 
 // ── Mute, activity feed, live stream, typing ─────────────

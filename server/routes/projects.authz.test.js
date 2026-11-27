@@ -95,6 +95,9 @@ const MOCKS = {
     '../stores/knowledgeBases': {
         getKB: async (id) => fx.kbs[id] || null,
     },
+    '../stores/automationStore': {
+        countGroupMembers: async (orgId, ids) => new Map(ids.map((id) => [id, 3])),
+    },
     '../core/kb/kbAccess': {
         partitionAccessibleKBIds: async (req, ids) => ({
             allowed: ids.filter(i => !fx.deniedKbIds.includes(i)),
@@ -606,7 +609,7 @@ test('members come with names for the owner and the members of the project\'s or
         alice: { name: 'Alice A' },
         bob: { name: 'Bob B' },
     });
-    assert.deepStrictEqual(res.body.groups, { 'g-sales': { name: 'Sales' } });
+    assert.deepStrictEqual(res.body.groups, { 'g-sales': { name: 'Sales', memberCount: 3 } });
     const text = JSON.stringify(res.body);
     assert.ok(!text.includes('mallory@') && !text.includes('Their team'), 'nothing of another tenant is named');
     assert.ok(!/passwordHash|wrappedDEK/.test(text), 'a user is an allow-listed name, never the row');
@@ -688,7 +691,7 @@ test('member groups are read one by one, never as the whole groups table', async
     ];
     const res = await dispatch({ method: 'GET', url: '/p1/members', session: BOB });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body.groups, { g3: { name: 'Group 3' }, g7: { name: 'Group 7' } });
+    assert.deepStrictEqual(res.body.groups, { g3: { name: 'Group 3', memberCount: 3 }, g7: { name: 'Group 7', memberCount: 3 } });
     assert.deepStrictEqual([...fx.groupReads].sort(), ['g-gone', 'g3', 'g7'], 'only the groups the project names');
     assert.ok(!fx.groupReads.includes('all'), 'the whole groups table is never read');
 
