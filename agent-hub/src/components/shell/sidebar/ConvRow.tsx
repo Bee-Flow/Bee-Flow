@@ -8,6 +8,7 @@ import type { DeleteResult, SidebarConversation } from './sidebarConversations';
 import { ACCENT_BAR_CONV, CONV_ROW, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
 import type { Project } from '@/api/queries/projects';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useOutsideDismiss from '@/hooks/useOutsideDismiss';
 import { displayChatTitle } from '@/utils/chatTitle';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -81,6 +82,7 @@ const ConvRow = ({
     agentBadge,
 }: ConvRowProps) => {
     const [showMenu, setShowMenu] = useState<boolean>(false);
+    const fmt = useLocaleFormat();
     const [isRenaming, setIsRenaming] = useState<boolean>(false);
     const [renameValue, setRenameValue] = useState<string>(conv.title || '');
     const [editingLabelId, setEditingLabelId] = useState<string | null>(null);
@@ -137,7 +139,7 @@ const ConvRow = ({
         <div
             onClick={() => selectConv(conv)}
             className={`group ${CONV_ROW}`}
-            title={conv.updated_at ? new Date(conv.updated_at).toLocaleString() : ''}
+            title={conv.updated_at ? fmt.dateTime(conv.updated_at) : ''}
             data-testid={`conv-row-${conv.id}`}
         >
             {active && <div className={ACCENT_BAR_CONV} />}

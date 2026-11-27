@@ -1,6 +1,7 @@
 import { Copy, Check, ChevronDown, ThumbsUp, ThumbsDown, RefreshCw, Download, FileText, type LucideIcon } from 'lucide-react';
 import type { RefObject } from 'react';
 import ReactDOM from 'react-dom';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import { TIER_META } from '../../licensing/tierMeta';
 import type { ChatMessage } from './messageTypes';
@@ -140,6 +141,7 @@ const MessageActionsRow = ({
     modelTiers,
 }: MessageActionsRowProps) => {
     const { t } = useTranslation();
+    const fmt = useLocaleFormat();
     return (
     <div className="flex items-center justify-between mt-2">
         <div className="flex items-center gap-1">
@@ -263,7 +265,7 @@ const MessageActionsRow = ({
         {/* Timestamp — right side */}
         <div className="text-[10px] text-[var(--text-tertiary)] flex items-center gap-1">
             {msg.timestamp && (
-                <span className="opacity-70">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="opacity-70">{fmt.time(msg.timestamp)}</span>
             )}
         </div>
     </div>

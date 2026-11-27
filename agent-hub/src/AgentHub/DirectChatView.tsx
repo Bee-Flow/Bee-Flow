@@ -168,6 +168,7 @@ const DirectChatView = ({
                                     {isMobile && (
                                         <button
                                             onClick={() => setSidebarOpen(true)}
+                                            aria-label={t('trust_ui.phone.open_menu', 'Open the menu')}
                                             className="p-1.5 rounded-lg hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] transition-colors"
                                         >
                                             <Menu className="w-5 h-5" />

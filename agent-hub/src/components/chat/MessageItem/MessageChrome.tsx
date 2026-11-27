@@ -8,6 +8,7 @@ import PrivacyLine from './PrivacyLine';
 import { findTurnTokenMap, messageTextOf, normaliseScanWarnings } from './privacyLine';
 import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import { TokenisedBadge } from './jsChildren';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 
 type Translate = (key: string, fallback?: string | Record<string, unknown>, params?: Record<string, unknown>) => string;
@@ -194,6 +195,7 @@ export function UserPrivacyRow({ msg, allMessages, idx, t }: { msg: ChatMessage;
 
 /** The edit pencil and the time under a user message. */
 export function UserMessageMeta({ msg, canEdit, onEdit, t }: { msg: ChatMessage; canEdit: boolean; onEdit: () => void; t: Translate }) {
+    const fmt = useLocaleFormat();
     return (
         <div className="mt-1.5 text-[10px] text-[var(--text-tertiary)] flex items-center gap-1 mr-1 justify-end">
             {canEdit && (
@@ -207,7 +209,7 @@ export function UserMessageMeta({ msg, canEdit, onEdit, t }: { msg: ChatMessage;
                 </button>
             )}
             {msg.timestamp && (
-                <span className="opacity-70">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="opacity-70">{fmt.time(msg.timestamp)}</span>
             )}
         </div>
     );
