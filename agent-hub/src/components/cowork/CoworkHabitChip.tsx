@@ -42,11 +42,11 @@ export default function CoworkHabitChip() {
         <div role="status" className="fixed top-16 right-4 left-4 sm:left-auto sm:max-w-sm z-40 rounded-xl border px-4 py-3 shadow-lg bg-[var(--bg-primary)] [border-color:var(--border-default)] flex flex-col gap-2" data-testid="cowork-habit-chip">
             <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--text-primary)]">
                 <Repeat aria-hidden="true" className="w-4 h-4" />
-                {t('cowork_panels.chip.offer', 'You ask this every {day}. Let it run as a task?', { day: t(key, en) })}
+                {t('cowork_panels.chip.offer', 'You ask this every {day}. Let it run as an assignment?', { day: t(key, en) })}
             </span>
             <div className="flex gap-2">
                 <button type="button" className="min-h-[44px] px-4 py-2 rounded-full text-[13px] font-medium bg-[var(--button-primary-bg)] text-[var(--button-primary-fg)]" onClick={() => { setOffer(null); openCoworkWithBrief(offer.brief, offer.weekday); }}>
-                    {t('cowork_panels.chip.make', 'Make it a task')}
+                    {t('cowork_panels.chip.make', 'Make it an assignment')}
                 </button>
                 <button type="button" className="min-h-[44px] px-4 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)]" onClick={() => setOffer(null)}>
                     {t('cowork_panels.chip.not_now', 'Not now')}

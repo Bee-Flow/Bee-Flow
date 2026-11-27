@@ -16,7 +16,7 @@ module.exports = {
     "image_gen.limit_week": "Your organisation allows {limit} images per 7 days.",
     "image_gen.limit_month": "Your organisation allows {limit} images per 30 days.",
     "image_gen.admin_title": "Image generation",
-    "image_gen.admin_desc": "Members ask for an image in the chat. The AI picks one of the models you allow here, and the limit below applies to everyone; a group or a person can have their own.",
+    "image_gen.admin_desc": "Members ask for an image in the chat. Bee picks one of the models you allow here, and the limit below applies to everyone; a group or a person can have their own.",
     "image_gen.admin_models": "Models members may use",
     "image_gen.admin_models_hint": "Untick a model to stop members using it, for example the most expensive one.",
     "image_gen.admin_save_models": "Save models",

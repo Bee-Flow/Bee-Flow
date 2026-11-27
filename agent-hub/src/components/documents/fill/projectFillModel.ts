@@ -43,7 +43,7 @@ export function fieldHints(
     const hints: Record<string, FieldHint> = {};
     for (const [key, who] of Object.entries(filledBy)) {
         const text = who.via === 'ai'
-            ? t('doc_value_requests.filled_by_ai', 'Filled in by {name}, with the assistant', { name: name(who.userId) })
+            ? t('doc_value_requests.filled_by_ai', 'Filled in by {name}, with Bee', { name: name(who.userId) })
             : t('doc_value_requests.filled_by', 'Filled in by {name}', { name: name(who.userId) });
         hints[key] = { text, asked: false };
     }

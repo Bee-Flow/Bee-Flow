@@ -270,7 +270,7 @@ function MeetingSidePanels({ t, data, isMobile, panes, edits }: MeetingSidePanel
         <>
             {chatOpen && !isMobile && <div className="w-[380px] flex-shrink-0">{assistant}</div>}
             {chatOpen && isMobile && (
-                <Modal open onClose={() => setChatOpen(false)} variant="bare" placement="bottom" size="auto" zIndex={40} label={t('meetings.ask_ai', 'Ask AI')}>
+                <Modal open onClose={() => setChatOpen(false)} variant="bare" placement="bottom" size="auto" zIndex={40} label={t('meetings.ask_ai', 'Ask Bee')}>
                     <div className="h-[80vh]">{assistant}</div>
                 </Modal>
             )}

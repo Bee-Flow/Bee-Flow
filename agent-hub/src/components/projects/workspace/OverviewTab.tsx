@@ -152,7 +152,7 @@ export default function OverviewTab({
     return (
         <div className="h-full flex flex-col min-h-0" data-testid="project-overview-tab">
             <StudioSectionHeader icon={House} title={t('project_home.tab.overview', 'Overview')}
-                extras={<SecondaryButton onClick={() => onOpenTab('knowledge')}><BookOpen className="w-4 h-4" />{t('project_home.ai_context', 'AI context')}</SecondaryButton>} />
+                extras={<SecondaryButton onClick={() => onOpenTab('knowledge')}><BookOpen className="w-4 h-4" />{t('project_home.ai_context', 'Instructions')}</SecondaryButton>} />
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
                 <div className="max-w-6xl mx-auto px-4 sm:px-8 py-5 space-y-5">
                     <ProjectHeading name={project.name} description={project.description} icon={project.icon} color={project.color} />

@@ -4,7 +4,7 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
     // ── Sidebar ─────────────────────────────────────────────────
-    'sidebar.new_chat': 'New Chat',
+    'sidebar.new_chat': "New chat",
     'sidebar.cowork': 'Cowork',
     'sidebar.search': 'Search',
     'sidebar.settings': 'Settings',
@@ -49,7 +49,7 @@ module.exports = {
     'sidebar.no_labels_yet': 'No labels yet',
     'sidebar.remove_from_project': 'Remove from project',
     'sidebar.admin_dashboard': 'Admin Dashboard',
-    'sidebar.meeting_notes': 'Meeting Notes',
+    'sidebar.meeting_notes': "Meetings",
     'sidebar.e2e_testing': 'E2E Testing',
     'sidebar.sign_out': 'Sign Out',
     "sidebar.approvals": "Approvals",

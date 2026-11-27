@@ -57,11 +57,11 @@ export default function useTaskSetup(onDone: (message: string, task: TaskToSetUp
         const wanted = await wantsSteps(task);
         if (control.signal.aborted) return;
         if (wanted === null) {
-            await settle(t('cowork_home.activity.unknown', 'Task created. Open it to check the setup.'));
+            await settle(t('cowork_home.activity.unknown', 'Assignment created. Open it to check the setup.'));
             return;
         }
         if (!wanted) {
-            if (!control.signal.aborted) await settle(t('cowork_home.setup.ai', 'Started. The AI works this task out on every run.'));
+            if (!control.signal.aborted) await settle(t('cowork_home.setup.ai', 'Started. Bee works this assignment out on every run.'));
             return;
         }
         setSetup({ apps, id: task.id, title: task.title, phase: 'thinking' });
@@ -79,8 +79,8 @@ export default function useTaskSetup(onDone: (message: string, task: TaskToSetUp
         }
         if (control.signal.aborted) return;
         await settle(ready
-            ? t('cowork_home.activity.ready', 'Your task is ready for review.')
-            : t('cowork_home.activity.attention', 'Setup stopped. Open the task to see what needs your attention.'));
+            ? t('cowork_home.activity.ready', 'Your assignment is ready for review.')
+            : t('cowork_home.activity.attention', 'Setup stopped. Open the assignment to see what needs your attention.'));
     }, [client, onDone, t]);
 
     return { setup, begin };

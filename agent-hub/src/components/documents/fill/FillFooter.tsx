@@ -110,7 +110,7 @@ function FormAlerts({ form, downloadFailed }: { form: TemplateFillFormState; dow
             )}
             {checkFailed && (
                 <p role="alert" className="m-0 text-[var(--text-secondary)]" data-testid="template-fill-check-failed">
-                    {t('chat_templates.form_check_failed', 'The assistant could not check it now.')} {form.check.error}{' '}
+                    {t('chat_templates.form_check_failed', 'Bee could not check it now.')} {form.check.error}{' '}
                     {t('chat_templates.form_check_failed_next', 'You can finish without the check.')}
                     <button type="button" onClick={() => { void form.runCheck(); }} disabled={form.check.busy} className={`${FILL_LINK} ml-1`}>
                         {t('chat_templates.form_check_retry', 'Try again')}

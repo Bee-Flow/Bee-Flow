@@ -285,7 +285,7 @@ function TokenVaultSectionSection({ t, load, search }: { t: (key: string | undef
                 </h3>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5 max-w-2xl leading-relaxed">
                     {t('vault.description',
-                        'When Privacy Shield hides a personal detail from the AI, it stores which placeholder stood for which value here. Keeping the list means the same person or company gets the same placeholder in every conversation. Only you can see this.')}
+                        'When Privacy Shield hides a personal detail from Bee, it stores which placeholder stood for which value here. Keeping the list means the same person or company gets the same placeholder in every conversation. Only you can see this.')}
                 </p>
             </div>
         </div>

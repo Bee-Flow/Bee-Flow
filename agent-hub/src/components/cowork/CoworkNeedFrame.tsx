@@ -67,7 +67,7 @@ export function NeedFrame({ need, solo, onOpenTask, title, sub, extra, actions, 
     if (!mounted) return null;
     if (overview) return <button type="button" className="flex w-full flex-col items-start gap-1 px-4 py-3 text-left hover:bg-[var(--bg-secondary)]"
         data-testid="cowork-need-card" data-kind={need.kind} onClick={() => onOpenTask(need.itemId, 'review')}>
-        <strong>{need.title || t('cowork_home.untitled', 'Untitled task')}</strong><span className={META}>{title}</span>
+        <strong>{need.title || t('cowork_home.untitled', 'Untitled assignment')}</strong><span className={META}>{title}</span>
     </button>;
     return (
         <article ref={ref} className={`flex flex-col gap-3 p-4 ${leaving ? LEAVE : ENTER} ${solo ? SOLO_TONE[tone] : ''}`} data-testid="cowork-need-card" data-kind={need.kind}>
@@ -79,7 +79,7 @@ export function NeedFrame({ need, solo, onOpenTask, title, sub, extra, actions, 
                         onClick={() => onOpenTask(need.itemId)}
                     >
                         <span aria-hidden="true" className={`w-2 h-2 rounded-full flex-shrink-0 ${DOT[tone]}`} />
-                        {need.title || t('cowork_home.untitled', 'Untitled task')}
+                        {need.title || t('cowork_home.untitled', 'Untitled assignment')}
                     </button>
                 )}
                 <p className="m-0 text-[14px] leading-5 font-semibold text-[var(--text-primary)]">{title}</p>

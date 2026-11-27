@@ -17,7 +17,7 @@ function eventLabels(t: TranslateFn): Record<NotificationEvent, string> {
         left: t('project_collab.prefs.event.left', 'A member left my project'),
         owner_changed: t('project_collab.prefs.event.owner_changed', 'Project ownership changed'),
         task_assigned: t('project_collab.prefs.event.task_assigned', 'A task was given to me'),
-        cowork_done: t('shell_nav.notif_event_cowork_done', 'A Cowork task is done'),
+        cowork_done: t('shell_nav.notif_event_cowork_done', 'A Cowork assignment is done'),
         cowork_needs_input: t('shell_nav.notif_event_cowork_needs_input', 'Cowork needs your answer'),
         approval_requested: t('shell_nav.notif_event_approval_requested', 'An approval waits for you'),
         meeting_ready: t('shell_nav.notif_event_meeting_ready', 'A meeting note is ready'),

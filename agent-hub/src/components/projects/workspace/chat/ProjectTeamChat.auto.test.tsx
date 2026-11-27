@@ -74,7 +74,7 @@ it('the switch notice says who turned it on, and links to one\'s own AI settings
     const user = userEvent.setup();
     renderChat('editor', onNavigate);
     const notice = await screen.findByTestId('team-chat-notice-m2');
-    expect(notice).toHaveTextContent('Ada Lovelace let the AI join this chat by itself. It answers when it can help, and says why.');
+    expect(notice).toHaveTextContent('Ada Lovelace let Bee join this chat by itself. It answers when it can help, and says why.');
     await user.click(screen.getByRole('button', { name: 'Your AI settings' }));
     expect(onNavigate).toHaveBeenCalledWith('settings/preferences');
 });
@@ -92,7 +92,7 @@ it('an automatic answer says why it joined, and "Not helpful" is sent quietly', 
     expect(note).toHaveTextContent('Joined because a question came up that it could answer');
     await user.click(screen.getByRole('button', { name: 'Not helpful' }));
     await waitFor(() => expect(server.called('POST', `${CHAT}/messages/m3/feedback`)[0]?.body).toEqual({ helpful: false }));
-    expect(await screen.findByText('Thanks. The AI will hold back more here.')).toBeInTheDocument();
+    expect(await screen.findByText('Thanks. Bee will hold back more here.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Not helpful' })).not.toBeInTheDocument();
 });
 
@@ -106,7 +106,7 @@ it('feedback that could not be sent says so, and the button stays', async () => 
     expect(screen.getByRole('button', { name: 'Not helpful' })).toBeEnabled();
 });
 
-it('a viewer sees why the AI joined but gives no feedback; an asked-for answer has no such line', async () => {
+it('a viewer sees why Bee joined but gives no feedback; an asked-for answer has no such line', async () => {
     server.on('GET', `${CHAT}/messages`, ({ query }) => (query.after ? { messages: [], hasMore: false } : {
         messages: [AUTO_ANSWER, message(4, { authorKind: 'assistant', authorUserId: null, content: 'Asked for', aiTrigger: 'mention' })],
         hasMore: false,
@@ -122,7 +122,7 @@ it('feedback already given shows the thanks, not the button', async () => {
         messages: [{ ...AUTO_ANSWER, myFeedback: 'not_helpful' }], hasMore: false,
     }));
     renderChat();
-    expect(await screen.findByText('Thanks. The AI will hold back more here.')).toBeInTheDocument();
+    expect(await screen.findByText('Thanks. Bee will hold back more here.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Not helpful' })).not.toBeInTheDocument();
 });
 
@@ -142,7 +142,7 @@ it('a pause that is over, or a chat not in Auto, shows no chip', async () => {
     expect(screen.queryByTestId('team-chat-auto-paused')).not.toBeInTheDocument();
 });
 
-it('a post in Auto that the AI may answer later shows no notice to the author', async () => {
+it('a post in Auto that Bee may answer later shows no notice to the author', async () => {
     server.on('POST', `${CHAT}/messages`, { message: message(5, { authorUserId: 'u-me', content: 'Who owns the SLA report?' }), ai: { status: 'skipped', reason: 'auto' } });
     const user = userEvent.setup();
     renderChat();

@@ -46,11 +46,11 @@ function EmptyState({ filter, canComment, targetType, compact }: { filter: Filte
     let hint: string | null = null;
     if (filter === 'open' && !canComment) hint = t('comments.empty_open_viewer', 'When editors comment on this item, their threads appear here.');
     else if (filter === 'open' && targetType === 'task') {
-        hint = t('comments.empty_open_task', 'Discuss this task with the team. Mention someone with @, or @ai to ask the AI.');
+        hint = t('comments.empty_open_task', 'Discuss this task with the team. Mention someone with @, or @Bee to ask Bee.');
     } else if (filter === 'open' && targetType === 'notebook') {
-        hint = t('comments.empty_open_notebook', 'Select a passage in the notebook and choose Add comment to discuss it. Mention @ai to ask the AI.');
+        hint = t('comments.empty_open_notebook', 'Select a passage in the notebook and choose Add comment to discuss it. Mention @Bee to ask Bee.');
     } else if (filter === 'open') {
-        hint = t('comments.empty_open_document', 'Select a passage in the document and choose Add comment to discuss it. Mention @ai to ask the AI.');
+        hint = t('comments.empty_open_document', 'Select a passage in the document and choose Add comment to discuss it. Mention @Bee to ask Bee.');
     }
     return (
         <div className={`flex flex-col items-center text-center gap-2 px-4 ${compact ? 'py-4' : 'py-10'}`} data-testid={`comments-empty-${filter}`}>

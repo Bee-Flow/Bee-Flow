@@ -87,7 +87,7 @@ describe('ProjectWorkspacePage — create mode', () => {
         await user.type(screen.getByTestId('project-field-name'), 'Website relaunch');
         await user.click(screen.getByRole('radio', { name: 'Teal' }));
         await user.click(screen.getByRole('radio', { name: 'Rocket' }));
-        await user.click(screen.getByRole('button', { name: 'Add instructions for the AI (optional)' }));
+        await user.click(screen.getByRole('button', { name: 'Add instructions for Bee (optional)' }));
         await user.type(screen.getByTestId('project-field-instructions'), 'Plain language.');
         await user.click(screen.getByTestId('project-create-submit'));
 

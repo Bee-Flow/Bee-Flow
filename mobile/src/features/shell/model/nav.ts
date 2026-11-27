@@ -25,7 +25,7 @@ export interface NavSpec {
 
 /** Pinned at the top of the drawer: ask, delegate, decide, find. */
 export const CORE_NAV = [
-    { key: 'new-chat', labelKey: 'sidebar.new_chat', labelFallback: 'New Chat', icon: 'PenLine', href: '/' },
+    { key: 'new-chat', labelKey: 'sidebar.new_chat', labelFallback: 'New chat', icon: 'PenLine', href: '/' },
     { key: 'cowork', labelKey: 'sidebar.cowork', labelFallback: 'Cowork', icon: 'Handshake', href: '/cowork' },
     { key: 'approvals', labelKey: 'sidebar.approvals', labelFallback: 'Approvals', icon: 'ShieldCheck', href: '/approvals' },
     { key: 'search', labelKey: 'sidebar.search', labelFallback: 'Search', icon: 'Search', href: '/search' },

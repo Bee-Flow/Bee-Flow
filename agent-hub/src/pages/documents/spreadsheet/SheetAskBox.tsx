@@ -46,10 +46,10 @@ function Prompt({ ask, readOnly }: { ask: SheetAsk; readOnly: boolean }) {
                 <input
                     ref={input} value={ask.text} onChange={(e) => ask.setText(e.target.value)} onKeyDown={onKeyDown}
                     maxLength={4000} spellCheck={false} autoComplete="off"
-                    aria-label={t('spreadsheet.ask.input_label', 'Ask AI about the selection')}
+                    aria-label={t('spreadsheet.ask.input_label', 'Ask Bee about the selection')}
                     placeholder={readOnly
-                        ? t('spreadsheet.ask.placeholder_read_only', 'Ask AI about {range} — e.g. explain this, find outliers', { range })
-                        : t('spreadsheet.ask.placeholder', 'Ask AI about {range} — e.g. add a total, a % of total column, fix errors', { range })}
+                        ? t('spreadsheet.ask.placeholder_read_only', 'Ask Bee about {range} — e.g. explain this, find outliers', { range })
+                        : t('spreadsheet.ask.placeholder', 'Ask Bee about {range} — e.g. add a total, a % of total column, fix errors', { range })}
                     className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none"
                 />
                 <button
@@ -85,7 +85,7 @@ function Result({ ask }: { ask: SheetAsk }) {
     const { result } = ask;
     if (!result) return null;
     return (
-        <div className="flex items-center gap-1.5" role="status" aria-label={t('spreadsheet.ask.result', 'AI result')}>
+        <div className="flex items-center gap-1.5" role="status" aria-label={t('spreadsheet.ask.result', 'Bee’s answer')}>
             <Sparkles size={14} aria-hidden="true" className={ICON} />
             <span className="flex-1 min-w-0 line-clamp-2 text-[13px] leading-snug text-[var(--text-primary)]" title={result.reply}>{firstSentence(result.reply)}</span>
             {result.changed && (

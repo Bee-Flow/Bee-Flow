@@ -877,15 +877,15 @@ describe('AdvancedSettings — chrome', () => {
         const { container } = await mount({ user: ORG_ADMIN });
         const card = miniCard(container);
         expect(card.textContent).toContain('Tom Smit');
-        expect(card.textContent).toContain('Organisation Admin');
+        expect(card.textContent).toContain('Organisation admin');
     });
 
     it('names the two compliance roles the old table lacked', async () => {
         const { container } = await mount({ user: { ...MEMBER, orgRole: 'dpo' } });
-        expect(miniCard(container).textContent).toContain('Data Protection Officer');
+        expect(miniCard(container).textContent).toContain('Data protection officer');
         cleanup();
         const auditor = await mount({ user: { ...MEMBER, orgRole: 'isms_auditor' } });
-        expect(miniCard(auditor.container).textContent).toContain('ISMS Internal Auditor');
+        expect(miniCard(auditor.container).textContent).toContain('ISMS internal auditor');
     });
 
     it('shows an unmapped role as its raw name, prettified', async () => {
@@ -895,7 +895,7 @@ describe('AdvancedSettings — chrome', () => {
 
     it('draws the admin chip in the success tokens and the others muted, without inline colours', async () => {
         const { container } = await mount({ user: ORG_ADMIN });
-        const chip = [...miniCard(container).querySelectorAll('span')].find(s => s.textContent === 'Organisation Admin');
+        const chip = [...miniCard(container).querySelectorAll('span')].find(s => s.textContent === 'Organisation admin');
         expect(chip.className).toContain('text-[var(--success-ink)]');
         expect(chip.getAttribute('style')).toBeNull();
         cleanup();

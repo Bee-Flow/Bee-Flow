@@ -4,7 +4,7 @@
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
     "chat_files.too_large_together": "{name} doesn't fit: the files of one message can be at most {limit} MB together. Send it in a separate message.",
-    "chat_files.cannot_read_type": "The AI can't read {name}: this type of file isn't supported. It is attached, but the AI won't see what's in it.",
+    "chat_files.cannot_read_type": "Bee can't read {name}: this type of file isn't supported. It is attached, but Bee won't see what's in it.",
     "chat_files.read": "Read",
     "chat_files.read_one_page": "Read 1 page",
     "chat_files.read_pages": "Read {pages} pages",

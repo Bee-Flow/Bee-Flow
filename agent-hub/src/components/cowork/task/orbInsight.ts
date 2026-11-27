@@ -52,7 +52,7 @@ export function orbInsight({ item, plan, latest, need, t }: {
     const hasResult = hasOutput(latest, markdown);
     if (need?.kind === 'fix') return failureInsight(need, plan, latest, t, hasResult);
     if (need || preview) {
-        const label = preview && (!need || need.kind === 'check') ? t('cowork_task.orb.preview', 'Review test preview') : t('cowork_task.orb.review_result', 'Review task');
+        const label = preview && (!need || need.kind === 'check') ? t('cowork_task.orb.preview', 'Review test preview') : t('cowork_task.orb.review_result', 'Review assignment');
         return { message: need ? needMessage(need, t) : t('cowork_task.orb.preview_ready', 'Your test preview is ready.'), primary: { view: 'review', label }, hasResult };
     }
     if (latest) {
@@ -60,5 +60,5 @@ export function orbInsight({ item, plan, latest, need, t }: {
         const message = line.length > 160 ? line.slice(0, 157).trimEnd() + '…' : line;
         return { message, hasResult, primary: runFailed(latest) ? { view: 'result', label: t('cowork_task.orb.run_details', 'See run details') } : undefined };
     }
-    return { message: item.isActive === false ? t('cowork_task.result.paused_line', 'Nothing runs until you resume it.') : t('cowork_task.orb.ready', 'How can I help with this task?'), hasResult: false };
+    return { message: item.isActive === false ? t('cowork_task.result.paused_line', 'Nothing runs until you resume it.') : t('cowork_task.orb.ready', 'How can I help with this assignment?'), hasResult: false };
 }

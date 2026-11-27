@@ -24,7 +24,7 @@ module.exports = {
     "shell_nav.notif_help": "Choose what you hear about in the bell, and for projects also by e-mail. You can also mute a single project in its settings.",
     "shell_nav.notif_group_work": "Cowork, approvals and meetings",
     "shell_nav.notif_group_projects": "Projects",
-    "shell_nav.notif_event_cowork_done": "A Cowork task is done",
+    "shell_nav.notif_event_cowork_done": "A Cowork assignment is done",
     "shell_nav.notif_event_cowork_needs_input": "Cowork needs your answer",
     "shell_nav.notif_event_approval_requested": "An approval waits for you",
     "shell_nav.notif_event_meeting_ready": "A meeting note is ready",

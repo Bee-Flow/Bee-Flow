@@ -120,7 +120,7 @@ function BatchGroup({ items, canEdit, busy, locale, onBatch, children }: {
                     </span>
                 )}
                 <span className="text-xs text-[var(--text-tertiary)]">
-                    {first.authorKind === 'ai' ? t('suggestions.batch_label', 'Suggested by the AI, {time}', { time }) : t('suggestions.batch_label_user', 'Suggested, {time}', { time })}
+                    {first.authorKind === 'ai' ? t('suggestions.batch_label', 'Suggested by Bee, {time}', { time }) : t('suggestions.batch_label_user', 'Suggested, {time}', { time })}
                 </span>
                 {canEdit && (
                     <span className="ml-auto flex gap-1.5">
@@ -218,7 +218,7 @@ export default function SuggestionsPanel(props: SuggestionsPanelProps) {
     let body: React.ReactNode;
     if (query.isPending) body = <LoadingRow label={t('suggestions.title', 'Suggestions')} />;
     else if (query.isError) body = <Notice tone="error">{t('suggestions.error_load', 'Could not load the suggestions.')}</Notice>;
-    else if (!all.length) body = <p className="text-xs text-[var(--text-tertiary)]" data-testid="suggestions-empty">{t('suggestions.empty', 'No suggestions. When the AI proposes changes to this page, they wait here for you to accept or reject them.')}</p>;
+    else if (!all.length) body = <p className="text-xs text-[var(--text-tertiary)]" data-testid="suggestions-empty">{t('suggestions.empty', 'No suggestions. When Bee proposes changes to this page, they wait here for you to accept or reject them.')}</p>;
     else {
         body = (
             <>

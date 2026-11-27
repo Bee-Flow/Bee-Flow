@@ -23,7 +23,7 @@ export default function AiParticipationSection({ enabled = true }: { enabled?: b
     if (!enabled) return null;
     if (query.error instanceof ApiError && query.error.status === 404) return null;
 
-    const label = t('project_participation.me_label', 'Let the AI join in after my messages');
+    const label = t('project_participation.me_label', 'Let Bee join in after my messages');
     const on = query.data?.autoJoinOnMyMessages !== false;
     const toggle = () => {
         setFailed(false);
@@ -40,7 +40,7 @@ export default function AiParticipationSection({ enabled = true }: { enabled?: b
                     <div className="flex-1 min-w-0">
                         <p className="text-[13px] font-medium text-[var(--text-primary)]">{label}</p>
                         <p className="text-[11px] mt-0.5 text-[var(--text-muted)]">
-                            {t('project_participation.me_desc', 'In team chats set to Auto, the AI may answer on its own when your message asks something it can help with. Turn this off and your messages never make it join by itself. You can still ask it with @ai.')}
+                            {t('project_participation.me_desc', 'In team chats set to Auto, Bee may answer on its own when your message asks something it can help with. Turn this off and your messages never make it join by itself. You can still ask it with @Bee.')}
                         </p>
                         {query.isError && (
                             <p className="text-[11px] mt-1 text-[var(--error-ink)]" role="alert">

@@ -16,7 +16,7 @@ export default {
     "permissions.manage_skills_desc": "Create, edit, delete and share the reusable abilities agents call",
     "permissions.manage_knowledge": "Knowledge",
     "permissions.manage_knowledge_desc": "Create, edit, delete and ingest the knowledge bases the AI searches",
-    "permissions.use_meeting_notes": "Meeting Notes",
+    "permissions.use_meeting_notes": "Meetings",
     "permissions.use_meeting_notes_desc": "Record and read meeting transcripts, speakers and actions",
     "permissions.use_automations": "Automations",
     "permissions.use_automations_desc": "Build and run the multi-step automations in the Automations builder",

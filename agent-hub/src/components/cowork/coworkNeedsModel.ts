@@ -158,10 +158,10 @@ export function deskNeedCards(views: readonly DeskView[]): NeedCardData[] {
 
 export function connectionMessage(need: NeedCardData, t: TranslateFn) {
     const issue = need.connection;
-    if (issue?.canResume) return t('cowork_task.orb.resume_connection', 'This task was paused for a connection. You can resume it without signing in again.');
+    if (issue?.canResume) return t('cowork_task.orb.resume_connection', 'This assignment was paused for a connection. You can resume it without signing in again.');
     if (issue?.providers.length) {
         const names: Record<string, string> = {google: 'Google', microsoft: 'Microsoft', nextcloud: 'Nextcloud', withings: 'Withings'};
-        return t('cowork_task.orb.connect_named', 'The task is paused. Reconnect {apps} to resume it.', {apps: issue.providers.map(id => names[id] || id).join(', ')});
+        return t('cowork_task.orb.connect_named', 'The assignment is paused. Reconnect {apps} to resume it.', {apps: issue.providers.map(id => names[id] || id).join(', ')});
     }
-    return t('cowork_task.orb.connect_unknown', 'The task is paused for sign-in. Open Integrations to check which account needs attention.');
+    return t('cowork_task.orb.connect_unknown', 'The assignment is paused for sign-in. Open Connections to check which account needs attention.');
 }

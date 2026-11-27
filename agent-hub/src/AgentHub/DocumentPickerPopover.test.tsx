@@ -28,12 +28,12 @@ beforeEach(() => { get.mockResolvedValue({ documents: DOCS }); post.mockResolved
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('DocumentPickerPopover', () => {
-    it('lists documents, focuses the search and states the AI scope', async () => {
+    it('lists documents, focuses the search and states Bee scope', async () => {
         setup();
         expect(await screen.findByText('Plan')).toBeTruthy();
         expect(screen.getByText('Budget')).toBeTruthy();
         expect(document.activeElement).toBe(screen.getByRole('textbox'));
-        expect(screen.getByText('The AI only reads the document you open here.')).toBeTruthy();
+        expect(screen.getByText('Bee only reads the document you open here.')).toBeTruthy();
         expect(get).toHaveBeenCalledWith('/api/studio-documents', expect.objectContaining({
             query: { kind: 'document', sort: 'updated', limit: 50 },
         }));

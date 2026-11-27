@@ -26,7 +26,7 @@ export default {
     "cowork_wiring.note.waits": "'{step}' now waits for '{other}'",
     "cowork_wiring.repair.wiring": "'{step}' reads from a step that does not run before it. A fix is ready.",
     "cowork_wiring.tried.ai_many": "{count} AI steps wrote their answers",
-    "cowork_wiring.tried.ai_one": "the AI wrote its answer",
+    "cowork_wiring.tried.ai_one": "Bee wrote its answer",
     "cowork_wiring.tried.failed": "Tried, and it does not work yet. It cannot be approved until a try-out passes:",
     "cowork_wiring.tried.not_yet": "Not tried yet.",
     "cowork_wiring.tried.nothing": "it ran",

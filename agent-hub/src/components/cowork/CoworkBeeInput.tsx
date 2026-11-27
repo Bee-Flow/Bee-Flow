@@ -67,7 +67,7 @@ function namedQuestion(items: Candidate[], message: string) {
 }
 
 function startHomeTask(sentence: string, {go, atLimit, destinations, items}: Pick<Props, 'go' | 'atLimit' | 'destinations' | 'items'>, notice: (value: string) => void, t: ReturnType<typeof useTranslation>['t']) {
-    if (atLimit) return notice(t('cowork_home.at_limit', 'You have {count} tasks, the most you can have. Delete one to add another.', {count: items.length}));
+    if (atLimit) return notice(t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', {count: items.length}));
     if (destinations?.embedded) destinations.returnHome?.();
     go(sentence);
 }
@@ -156,15 +156,15 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
     const pick = (task: Candidate) => visit(task, choices?.question);
     function createOrRefine(reply: Answer, message: string) {
         if (onRefine && reply.action === 'refine') return onRefine(message);
-        if (onRefine) return setNotice(t('cowork_home.dialog.other_draft', 'Finish or cancel this draft before starting another task.'));
-        if (reply.action === 'refine') return setNotice(t('cowork_home.dialog.help', 'Describe a new task, ask to see your tasks, or mention a task by name.'));
+        if (onRefine) return setNotice(t('cowork_home.dialog.other_draft', 'Finish or cancel this draft before starting another assignment.'));
+        if (reply.action === 'refine') return setNotice(t('cowork_home.dialog.help', 'Describe a new assignment, ask to see your assignments, or mention an assignment by name.'));
         return startHomeTask(reply.brief || message, {go, atLimit, destinations, items}, setNotice, t);
     }
     function proposeTask(reply: Answer, message: string) {
         const indices = reply.indices ?? [];
         const matches = indices.length ? candidates.filter((_, index) => indices.includes(index)) : items;
         if (matches.length === 1) return visit(matches[0], reply.action === 'open' ? undefined : message);
-        if (matches.length) setNotice(t('cowork_home.existing.choose', 'Choose a task'));
+        if (matches.length) setNotice(t('cowork_home.existing.choose', 'Choose an assignment'));
         setChoices({tasks: matches, question: reply.action === 'open' ? undefined : message});
     }
     function apply(reply: Answer, message: string) {
@@ -178,7 +178,7 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
         if (action === 'tasks') return setChoices({tasks: items});
         if (action === 'shared' || action === 'attention') return setSurface(action);
         if (action === 'greeting') return setNotice(t('cowork_home.dialog.greeting', 'Hi! How can I help?'));
-        if (action === 'answer') return setNotice(reply.answer || t('cowork_home.dialog.help', 'Describe a new task, ask to see your tasks, or mention a task by name.'));
+        if (action === 'answer') return setNotice(reply.answer || t('cowork_home.dialog.help', 'Describe a new assignment, ask to see your assignments, or mention an assignment by name.'));
         if (!destinations) return;
         if (action === 'org' && !destinations.admin) return setNotice(t('cowork_panels.org.not_admin', 'Only administrators of your organisation can see and change these rules.'));
         destinations.panel(homePanel(action, message, section));
@@ -220,7 +220,7 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
 
 function TaskChoices({choices, pick, empty}: {choices: Choices; pick: (task: Candidate) => void; empty?: ReactNode}) {
     const {t} = useTranslation();
-    if (!choices.tasks.length) return empty ?? <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no tasks yet. What would you like me to do?')}</p>;
+    if (!choices.tasks.length) return empty ?? <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no assignments yet. What would you like me to do?')}</p>;
     return <div className="cowork-bee-options">
         {choices.tasks.map(task => <button type="button" key={task.id} className={LINK_INLINE} onClick={() => pick(task)}>
             {task.title}<small>{task.sharedBy ? t('cowork_home.shared.sees', 'From {owner} · you can see it', {owner: task.sharedBy}) : choiceDetail(task, choices.tasks, t) || whenLine(task, t)}</small>
@@ -278,7 +278,7 @@ export default function CoworkBeeInput(props: Props) {
             <YouAsked asked={asked} failed={failed} busy={busy} />
             {error && <p role="alert" className={ALERT}>{error}</p>}
             {notice && <p role="status">{notice}</p>}
-            {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your task in a moment.')}</p>}
+            {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your assignment in a moment.')}</p>}
             <AfterFailure failed={failed} retry={() => void submit(failed)} edit={() => { edit(failed); inputRef.current?.focus(); }} />
             {responses.length > 0 && <div className="cowork-answer-options">{responses.map(value =>
                 <button type="button" key={value} disabled={busy} onClick={() => void submit(value)}>{value}</button>)}</div>}

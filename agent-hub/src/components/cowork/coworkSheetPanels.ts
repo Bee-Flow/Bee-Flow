@@ -58,8 +58,8 @@ interface PageEntry {
 }
 
 export const COWORK_SHEET_PANELS: Readonly<Record<CoworkSheetKind, PageEntry>> = {
-    task: { component: lazy(() => import('./task/CoworkTaskView')), label: ['cowork_pages.name.task', 'Task'] },
-    shared: { component: lazy(() => import('./task/CoworkTaskShared')), label: ['cowork_pages.name.shared', 'Shared task'] },
+    task: { component: lazy(() => import('./task/CoworkTaskView')), label: ['cowork_pages.name.task', 'Assignment'] },
+    shared: { component: lazy(() => import('./task/CoworkTaskShared')), label: ['cowork_pages.name.shared', 'Shared assignment'] },
     settings: { component: lazy(() => import('./panels/CoworkSettingsPanel')), label: ['cowork_pages.name.settings', 'Cowork preferences'] },
     teamwork: { component: lazy(() => import('./panels/CoworkTeamworkPanel')), label: ['cowork_pages.name.teamwork', 'Teamwork'] },
     templates: { component: lazy(() => import('./panels/CoworkTemplatesPanel')), label: ['cowork_pages.name.templates', 'Start from a template'] },

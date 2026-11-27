@@ -74,11 +74,11 @@ export default function MeetingNotesSection() {
             <div className="flex items-center gap-2 mb-2">
                 <MessageSquare className="w-4 h-4" style={{ color: NC_BLUE }} />
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-                    {t('settings.talk_notes.title', "Nextcloud Talk Meeting Notes")}
+                    {t('settings.talk_notes.title', "Nextcloud Talk in Meetings")}
                 </p>
             </div>
             <p className="text-[12px] mb-3 text-[var(--text-muted)]">
-                {t('settings.talk_notes.intro', "Bring your Nextcloud Talk call recordings into Meeting Notes, transcribed by your configured engine. Your organisation's settings, where set, take precedence.")}
+                {t('settings.talk_notes.intro', "Bring your Nextcloud Talk call recordings into Meetings, transcribed by your configured engine. Your organisation's settings, where set, take precedence.")}
             </p>
 
             <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">

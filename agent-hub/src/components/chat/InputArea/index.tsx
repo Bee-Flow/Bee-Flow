@@ -331,7 +331,7 @@ const InputArea = ({
         ? t('chat.composer.placeholder_thread', 'Reply to thread...')
         : placeholder
             || (directMode
-                ? t('chat.composer.placeholder_direct', 'Message AI...')
+                ? t('chat.composer.placeholder_direct', 'Message Bee...')
                 : t('chat.composer.placeholder_agent', 'Message {name}...', { name: selectedAgent?.name || t('chat.composer.agent_fallback', 'Agent') }));
 
     // Two apps open an attachment picker rather than seeding text; everything

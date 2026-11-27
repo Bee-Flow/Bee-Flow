@@ -7,7 +7,7 @@
 
 export default {
     "cowork_clarity.delete": "Delete",
-    "cowork_clarity.task_deleted": "Task deleted",
+    "cowork_clarity.task_deleted": "Assignment deleted",
     "cowork_clarity.mail_gap_no_app": "To start on each new e-mail, connect your mailbox first in Settings, Connections. For now, choose when it runs.",
     "cowork_clarity.mail_gap_no_runner": "Starting on each new e-mail needs fixed steps or one of your agents, and neither is available to you. Choose when it runs instead.",
     "cowork_clarity.you_asked": "You asked: {sentence}",

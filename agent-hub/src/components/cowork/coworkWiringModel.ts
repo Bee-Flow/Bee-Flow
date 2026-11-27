@@ -22,7 +22,7 @@ function didWhat(summary: PlanTrySummary | null, t: TranslateFn): string {
         else parts.push(t('cowork_wiring.tried.read_items', "'{step}' read {count} items", { step: read.title, count: read.items }));
     }
     const ai = summary?.ai ?? 0;
-    if (ai === 1) parts.push(t('cowork_wiring.tried.ai_one', 'the AI wrote its answer'));
+    if (ai === 1) parts.push(t('cowork_wiring.tried.ai_one', 'Bee wrote its answer'));
     else if (ai > 1) parts.push(t('cowork_wiring.tried.ai_many', '{count} AI steps wrote their answers', { count: ai }));
     return parts.join(', ') || t('cowork_wiring.tried.nothing', 'it ran');
 }

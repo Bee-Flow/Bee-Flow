@@ -24,7 +24,7 @@ export default function CoworkTaskTabs({ idPrefix, value, onChange, panels }: Co
     return (
         <>
             <Tabs idPrefix={idPrefix} value={value} onChange={onChange} items={items}
-                ariaLabel={t('cowork_task.tabs.label', 'Task details')} size="sm" className="flex-wrap sm:flex-nowrap" />
+                ariaLabel={t('cowork_task.tabs.label', 'Assignment details')} size="sm" className="flex-wrap sm:flex-nowrap" />
             {items.map(({ id }) => (
                 <div key={id} role="tabpanel" id={`${idPrefix}-panel-${id}`} aria-labelledby={`${idPrefix}-tab-${id}`}
                     hidden={id !== value} tabIndex={0} className={id === value ? 'flex min-w-0 flex-col gap-6' : 'hidden'}>

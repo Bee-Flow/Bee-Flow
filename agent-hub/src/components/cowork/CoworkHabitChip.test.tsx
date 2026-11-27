@@ -14,7 +14,7 @@ describe('CoworkHabitChip', () => {
         renderWithClient(<CoworkHabitChip />);
         expect(screen.queryByTestId('cowork-habit-chip')).toBeNull();
         offer({ weekday: 1, brief: 'Which supplier orders are open?' });
-        expect(screen.getByTestId('cowork-habit-chip')).toHaveTextContent('You ask this every Monday. Let it run as a task?');
+        expect(screen.getByTestId('cowork-habit-chip')).toHaveTextContent('You ask this every Monday. Let it run as an assignment?');
         await userEvent.setup().click(screen.getByRole('button', { name: 'Not now' }));
         expect(screen.queryByTestId('cowork-habit-chip')).toBeNull();
     });
@@ -36,7 +36,7 @@ describe('CoworkHabitChip', () => {
     it('opens Cowork with the message as its brief, which never goes into the address and is taken once', async () => {
         renderWithClient(<CoworkHabitChip />);
         offer({ weekday: 1, brief: 'Which orders & invoices?' });
-        await userEvent.setup().click(screen.getByRole('button', { name: 'Make it a task' }));
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Make it an assignment' }));
         expect(window.location.pathname).toBe('/app/cowork');
         expect(window.location.search).not.toContain('brief');
         expect(takeHandedBrief()).toEqual({ brief: 'Which orders & invoices?', weekday: 1 });

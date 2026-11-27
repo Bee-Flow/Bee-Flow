@@ -144,13 +144,13 @@ describe('CoworkPage', () => {
         serve();
         renderWithClient(<CoworkPage />);
         expect(await screen.findByTestId('cowork-brief-input')).toHaveFocus();
-        expect(screen.queryByText('Your tasks')).toBeNull();
+        expect(screen.queryByText('Your assignments')).toBeNull();
         expect(screen.queryByText('Start from a template')).toBeNull();
-        expect(screen.queryByText('Task instructions')).toBeNull();
+        expect(screen.queryByText('Assignment instructions')).toBeNull();
         const user = userEvent.setup();
         await user.type(screen.getByRole('textbox'), 'toon mijn taken{Enter}');
         expect(await screen.findByRole('button', {name: /Weekly digest/})).toBeVisible();
-        expect(screen.queryByText('Your tasks')).toBeNull();
+        expect(screen.queryByText('Your assignments')).toBeNull();
     });
     it.each(['hi', 'Hoi, Bee!'])('greets someone who says %s and accepts their next request', async greeting => {
         serve();
@@ -160,10 +160,10 @@ describe('CoworkPage', () => {
         await user.type(input, greeting + '{Enter}');
         expect(screen.getByText('Hi! How can I help?')).toBeVisible();
         expect(calls.some(call => call.method === 'POST')).toBe(false);
-        await user.type(input, 'show my tasks{Enter}');
+        await user.type(input, 'show my assignments{Enter}');
         expect(await screen.findByRole('button', {name: /Weekly digest/})).toBeVisible();
     });
-    it('carries a question about a named task into its conversation once', async () => {
+    it('carries a question about a named assignment into its conversation once', async () => {
         serve();
         renderWithClient(<CoworkPage />);
         const user = userEvent.setup();
@@ -177,7 +177,7 @@ describe('CoworkPage', () => {
         expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/api/cowork'))).toBe(false);
     });
 
-    it('asks once which task to share, carrying the instruction into the selected task', async () => {
+    it('asks once which assignment to share, carrying the instruction into the selected assignment', async () => {
         serve([ITEM, {...ITEM, id: 'w2', title: 'Morning mail'}], () => jsonResponse({action: 'task', indices: []}));
         renderWithClient(<CoworkPage />);
         const user = userEvent.setup();
@@ -201,9 +201,9 @@ describe('CoworkPage', () => {
         const send = (frame: string) => writer.write(new TextEncoder().encode(frame + '\n\n'));
         await send('event: answer\ndata: "Shall we"');
         expect(await screen.findByText('Shall we')).toBeVisible();
-        await send('event: reply\ndata: {"action":"answer","answer":"Shall we pick a task?","responses":["List tasks","Start a new task"]}');
+        await send('event: reply\ndata: {"action":"answer","answer":"Shall we pick an assignment?","responses":["List assignments","Start a new assignment"]}');
         await writer.close();
-        expect(await screen.findByRole('button', {name: 'List tasks'})).toBeVisible();
+        expect(await screen.findByRole('button', {name: 'List assignments'})).toBeVisible();
     });
 
     it('keeps a clarification in context and treats a suggested answer as a conversation turn', async () => {
@@ -220,7 +220,7 @@ describe('CoworkPage', () => {
         expect(calls.filter(call => call.method !== 'GET').every(call => path(call) === '/api/cowork/home/intent')).toBe(true);
     });
 
-    it('shows cross-task approvals from an opened task without another prompt or a dashboard visit', async () => {
+    it('shows cross-assignment approvals from an opened assignment without another prompt or a dashboard visit', async () => {
         serve([ITEM], undefined, () => jsonResponse({action: 'attention', answer: 'Here are your requests.'}));
         renderWithClient(<CoworkPage initialCoworkId="w1" />);
         const user = userEvent.setup();
@@ -231,7 +231,7 @@ describe('CoworkPage', () => {
         expect(calls.filter(call => call.method === 'POST').map(path)).toEqual(['/api/cowork/w1/conversation']);
     });
 
-    it('retains a question sent during loading and the follow-up being typed when the task opens', async () => {
+    it('retains a question sent during loading and the follow-up being typed when the assignment opens', async () => {
         serve();
         const fetch = globalThis.fetch;
         let release!: () => void;
@@ -241,7 +241,7 @@ describe('CoworkPage', () => {
             return fetch(...args);
         });
         renderWithClient(<CoworkPage initialCoworkId="w1" />);
-        await screen.findByText('Opening the task…');
+        await screen.findByText('Opening the assignment…');
         const user = userEvent.setup();
         const input = screen.getByRole('textbox', {name: 'Ask Bee…'});
         await user.type(input, 'How did this run go?{Enter}');
@@ -255,7 +255,7 @@ describe('CoworkPage', () => {
         expect(calls.filter(c => c.method === 'POST').map(path)).toEqual(['/api/cowork/w1/conversation']);
     });
 
-    it('carries a question from home straight into the named shared task as its reader', async () => {
+    it('carries a question from home straight into the named shared assignment as its reader', async () => {
         serve([ITEM], () => jsonResponse({action: 'task', indices: [1]}), undefined, true);
         renderWithClient(<CoworkPage />);
         await userEvent.setup().type(screen.getByRole('textbox'), 'Wat zegt de planning van Noor?{Enter}');
@@ -266,7 +266,7 @@ describe('CoworkPage', () => {
         expect(turns[0].body).toMatchObject({message:'Wat zegt de planning van Noor?',view:'shared'});
     });
 
-    it('opens a named task without starting a second model turn', async () => {
+    it('opens a named assignment without starting a second model turn', async () => {
         serve([ITEM], () => jsonResponse({action: 'open', indices: [0]}));
         renderWithClient(<CoworkPage />);
         await userEvent.setup().type(screen.getByRole('textbox'), 'Breng me naar mijn weekoverzicht{Enter}');
@@ -292,7 +292,7 @@ describe('CoworkPage', () => {
         expect(screen.queryByTestId('cowork-org-panel')).toBeNull();
     });
 
-    it('opens a task from its row as a page in place of the home, says so in the address, and "Tasks" goes back to the row', async () => {
+    it('opens an assignment from its row as a page in place of the home, says so in the address, and "Assignments" goes back to the row', async () => {
         serve();
         const onNavigate = vi.fn();
         renderWithClient(<CoworkPage onNavigate={onNavigate} />);
@@ -305,14 +305,14 @@ describe('CoworkPage', () => {
         expect(screen.getByTestId('cowork-home')).not.toBeVisible();
         expect(onNavigate).toHaveBeenLastCalledWith('cowork/w1');
         await waitFor(() => expect(heading).toHaveFocus());
-        await user.click(screen.getByRole('button', { name: 'Tasks' }));
+        await user.click(screen.getByRole('button', { name: 'Assignments' }));
         expect(screen.queryByTestId('cowork-page-frame')).toBeNull();
         expect(screen.getByTestId('cowork-home')).toBeVisible();
         expect(onNavigate).toHaveBeenLastCalledWith('cowork');
         expect(row).toHaveFocus();
     });
 
-    it('the address decides: a link opens the task as a page, and the browser’s Back returns to the home', async () => {
+    it('the address decides: a link opens the assignment as a page, and the browser’s Back returns to the home', async () => {
         serve();
         const { rerender } = renderWithClient(<CoworkPage initialCoworkId="w1" />);
         expect(await screen.findByRole('heading', { name: 'Weekly digest' })).toBeInTheDocument();
@@ -355,7 +355,7 @@ describe('CoworkPage', () => {
         await waitFor(() => expect(heading).toHaveFocus());
         expect(onNavigate).toHaveBeenLastCalledWith('cowork/preferences');
         expectNoOverlay();
-        await user.click(screen.getByRole('button', { name: 'Tasks' }));
+        await user.click(screen.getByRole('button', { name: 'Assignments' }));
         expect(gear).toHaveFocus();
     });
 
@@ -394,7 +394,7 @@ describe('CoworkPage', () => {
         renderWithClient(<CoworkPage onNavigate={onNavigate} />);
         await openDashboard();
         const entry = await screen.findByTestId('cowork-teamwork');
-        expect(entry).toHaveTextContent('Let your tasks work together with colleagues’ tasks');
+        expect(entry).toHaveTextContent('Let your assignments work together with colleagues’ assignments');
         await userEvent.setup().click(entry);
         expect(await screen.findByTestId('cowork-teamwork-panel')).toBeInTheDocument();
         expect(onNavigate).toHaveBeenLastCalledWith('cowork/teamwork');
@@ -408,20 +408,20 @@ describe('CoworkPage', () => {
         await user.type(screen.getByTestId('cowork-brief-input'), 'Every day at 9');
         await user.click(screen.getByRole('button', { name: 'Cowork preferences' }));
         await screen.findByTestId('cowork-settings-panel');
-        await user.click(screen.getByRole('button', { name: 'Tasks' }));
+        await user.click(screen.getByRole('button', { name: 'Assignments' }));
         expect(screen.getByTestId('cowork-brief-input')).toHaveValue('Every day at 9');
     });
 
-    it('a new task is started, then Cowork sets up and tests its steps', async () => {
+    it('a new assignment is started, then Cowork sets up and tests its steps', async () => {
         serve([]);
         const user = userEvent.setup();
         renderWithClient(<EntitlementsProvider><CoworkPage /></EntitlementsProvider>);
         await user.type(screen.getByTestId('cowork-brief-input'), 'Every day at 9, summarise my meetings');
         await user.keyboard('{Enter}');
-        expect(screen.queryByText('Review your task')).toBeNull();
+        expect(screen.queryByText('Review your assignment')).toBeNull();
         await waitFor(() => expect(calls.some((c) => c.method === 'POST' && path(c) === '/api/cowork/new/plan/make')).toBe(true));
         expect(await screen.findByRole('heading', {name: 'Meeting overview'})).toBeVisible();
-        expect(screen.queryByRole('button', {name: 'Open task'})).toBeNull();
+        expect(screen.queryByRole('button', {name: 'Open assignment'})).toBeNull();
     });
 });
 
@@ -438,7 +438,7 @@ describe('the Cowork page is crisp', () => {
             await user.click(screen.getByRole('button', { name: opener }));
             await screen.findByTestId(shows);
             expect(softClasses(screen.getByTestId('cowork-page'))).toEqual([]);
-            await user.click(screen.getByRole('button', { name: 'Tasks' }));
+            await user.click(screen.getByRole('button', { name: 'Assignments' }));
         }
         await user.click(screen.getByTestId('cowork-teamwork'));
         await within(screen.getByTestId('cowork-page-frame')).findByTestId('cowork-teamwork-panel');

@@ -6,7 +6,7 @@
  */
 
 export default {
-    "sidebar.new_chat": "New Chat",
+    "sidebar.new_chat": "New chat",
     "sidebar.cowork": "Cowork",
     "sidebar.search": "Search",
     "sidebar.settings": "Settings",
@@ -51,7 +51,7 @@ export default {
     "sidebar.no_labels_yet": "No labels yet",
     "sidebar.remove_from_project": "Remove from project",
     "sidebar.admin_dashboard": "Admin Dashboard",
-    "sidebar.meeting_notes": "Meeting Notes",
+    "sidebar.meeting_notes": "Meetings",
     "sidebar.e2e_testing": "E2E Testing",
     "sidebar.sign_out": "Sign Out",
     "sidebar.approvals": "Approvals",

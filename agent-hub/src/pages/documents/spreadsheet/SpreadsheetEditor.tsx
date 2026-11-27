@@ -122,7 +122,7 @@ export default function SpreadsheetEditor({ initial, variant, onBack, onRenamed,
                             </button>
                         )}
                         <button type="button" className={BUTTON} onClick={toggleAssistant} aria-pressed={assistantOpen} disabled={!ready}>
-                            <Sparkles size={14} aria-hidden="true" />{t('spreadsheet.assistant.open', 'Assistant')}
+                            <Sparkles size={14} aria-hidden="true" />{t('spreadsheet.assistant.open', 'Bee')}
                         </button>
                         {isPanel && onOpenInStudio && (
                             <button

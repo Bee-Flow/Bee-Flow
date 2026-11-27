@@ -277,13 +277,13 @@ const PrivacyPanel = ({ msg, idx, allMessages, t }: PrivacyPanelProps) => {
                                 revealable
                             />
                             <Row
-                                label={t('privacy.row_sent', 'Sent to AI')}
+                                label={t('privacy.row_sent', 'Sent to Bee')}
                                 text={info.tokenizedPrompt as string}
                                 hint={info.provider ? t('privacy.row_sent_hint', 'via {provider}', { provider: info.provider }) : undefined}
                             />
                             <TokenMapRow tokenMap={info.tokenMap as Record<string, string>} />
                             <Row
-                                label={t('privacy.row_returned', 'What the AI returned')}
+                                label={t('privacy.row_returned', 'What Bee returned')}
                                 text={aiReturnedText as string}
                                 hint={t(
                                     info.rawTruncated ? 'privacy.row_returned_hint_trunc' : 'privacy.row_returned_hint',

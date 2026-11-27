@@ -46,17 +46,17 @@ export default function CoworkHomeNotices({ budgetPercent }: { budgetPercent: nu
         <div className="flex flex-col gap-2">
             {percent >= 100 && (
                 <Notice tone="bad" testId="cowork-budget-notice">
-                    {t('cowork_home.notice.budget_over', 'Your organisation’s AI budget for this month is used up. Tasks do not run until {date}, or until an admin raises it.', { date })}
+                    {t('cowork_home.notice.budget_over', 'Your organisation’s AI budget for this month is used up. Assignments do not run until {date}, or until an admin raises it.', { date })}
                 </Notice>
             )}
             {percent >= 80 && percent < 100 && (
                 <Notice tone="warn" testId="cowork-budget-notice">
-                    {t('cowork_home.notice.budget_close', 'Your organisation has used {percent}% of this month’s AI budget. When it is used up, tasks wait until {date}.', { percent, date })}
+                    {t('cowork_home.notice.budget_close', 'Your organisation has used {percent}% of this month’s AI budget. When it is used up, assignments wait until {date}.', { percent, date })}
                 </Notice>
             )}
             {readOnly && (
                 <Notice tone="plain" testId="cowork-read-only-notice">
-                    {t('cowork_home.notice.read_only', 'Read-only mode is on for your organisation. Tasks read and write drafts, but change and send nothing.')}
+                    {t('cowork_home.notice.read_only', 'Read-only mode is on for your organisation. Assignments read and write drafts, but change and send nothing.')}
                 </Notice>
             )}
         </div>

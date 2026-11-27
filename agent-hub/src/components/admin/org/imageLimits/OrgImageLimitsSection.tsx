@@ -58,7 +58,7 @@ export default function OrgImageLimitsSection({ orgId }: OrgImageLimitsSectionPr
         <section className="space-y-4" aria-labelledby="org-image-generation-title">
             <div>
                 <h2 id="org-image-generation-title" className="text-base font-semibold text-[var(--text-primary)]">{t('image_gen.admin_title', 'Image generation')}</h2>
-                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">{t('image_gen.admin_desc', 'Members ask for an image in the chat. The AI picks one of the models you allow here, and the limit below applies to everyone; a group or a person can have their own.')}</p>
+                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">{t('image_gen.admin_desc', 'Members ask for an image in the chat. Bee picks one of the models you allow here, and the limit below applies to everyone; a group or a person can have their own.')}</p>
             </div>
             {verdict.unknown && <p className={ALERT_INFO}>{availabilityUnknownText(t)}</p>}
             <OrgImageModelsCard key={`models-${orgId}`} orgId={orgId} />

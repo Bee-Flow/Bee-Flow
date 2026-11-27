@@ -75,7 +75,7 @@ function saveNote({ effect, locked }: SaveState, t: TranslateFn): string {
     if (locked) return t('cowork_task.set.locked', 'It is running or being tested right now. You can save once that is over.');
     switch (effect) {
         case 'rebuild': return t('cowork_task.set.rebuild_note', 'Save and test: Cowork rebuilds the steps and tests them once. Nothing is sent. You approve the changed steps before it runs again.');
-        case 'drops_steps': return t('cowork_task.set.drops_note', 'Saving takes its fixed steps off: from then on the task is worked out again on every run. You can choose fixed steps again here; they are then made and tested anew.');
+        case 'drops_steps': return t('cowork_task.set.drops_note', 'Saving takes its fixed steps off: from then on the assignment is worked out again on every run. You can choose fixed steps again here; they are then made and tested anew.');
         case 'keeps_steps': return t('cowork_task.set.keeps_note', 'Saving takes effect at once. The steps stay as they are.');
         default: return t('cowork_task.set.at_once_note', 'Saving takes effect at once.');
     }

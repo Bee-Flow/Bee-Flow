@@ -10,7 +10,7 @@ const COLOUR_FIELDS: { key: ColourKey; labelKey: string; fallback: string; varNa
 export function HouseStylePanelCard2({ t, style, disabled, set, meta }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; style: HouseStyle; disabled: boolean; set: (key: string, value: boolean | string | number) => void; meta: { editable: boolean; hasOrg: boolean; fonts: string[]; maxLogoBytes: number; deck: DeckOptions; }; }) {
     return <Card title={t('documents.style.look', 'Colours and type')}>
         <p className="text-sm mb-3 text-[var(--text-muted)]">
-            {t('documents.style.look_hint', 'The assistant writes these as variables, so changing one restyles every document that uses the house style — including ones written months ago.')}
+            {t('documents.style.look_hint', 'Bee writes these as variables, so changing one restyles every document that uses the house style — including ones written months ago.')}
         </p>
         <div className="flex flex-wrap gap-4">
             {COLOUR_FIELDS.map((f) => (

@@ -20,7 +20,7 @@ const item = (action: string, over: Partial<ProjectActivityItem> = {}): ProjectA
 describe('describeActivity', () => {
     it.each([
         ['project_created', {}, 'Ada created the project'],
-        ['instructions_updated', {}, 'Ada updated the instructions for the AI'],
+        ['instructions_updated', {}, 'Ada updated the instructions for Bee'],
         ['member_added', { targetType: 'user', targetId: 'u2', details: { role: 'editor' } }, 'Ada invited Ben as editor'],
         ['member_added', { targetType: 'group', targetId: 'g1', details: { role: 'viewer' } }, 'Ada invited Marketing as viewer'],
         ['member_removed', { details: { selfLeave: true } }, 'Ada left the project'],
@@ -76,7 +76,7 @@ describe('describeActivity — content changes', () => {
         ['content.edited', { targetType: 'document', title: 'Launch brief' }, 'Ada edited “Launch brief”'],
         ['content.edited', { targetType: 'notebook' }, 'Ada edited a notebook'],
         ['content.edited', { targetType: 'document', title: 'Brief', details: { aiAssisted: true } }, 'Ada edited “Brief” with AI'],
-        ['content.edited', { actorId: undefined, actorKind: 'ai', targetType: 'document', title: 'Brief', details: { aiAssisted: true } }, 'The AI edited “Brief”'],
+        ['content.edited', { actorId: undefined, actorKind: 'ai', targetType: 'document', title: 'Brief', details: { aiAssisted: true } }, 'Bee edited “Brief”'],
         ['content.created', { targetType: 'notebook', title: 'Interviews' }, 'Ada created “Interviews”'],
         ['content.renamed', { targetType: 'document' }, 'Ada renamed a document'],
         ['content.moved_in', { targetType: 'meeting', title: 'Kick-off' }, 'Ada moved “Kick-off” into the project'],
@@ -112,13 +112,13 @@ describe('describeActivity — comments', () => {
         ['comment.thread.created', { targetType: 'comment_thread', targetId: 't1', details: { targetType: 'comment_thread', targetId: 't1', itemType: 'notebook', itemId: 'n1' } }, 'Ada commented on a notebook'],
         // A live event carries the commented item as payload.targetType.
         ['comment.created', { targetType: 'comment_thread', details: { threadId: 't1', targetType: 'document', targetId: 'd1' } }, 'Ada replied to a comment on a document'],
-        ['comment.created', { actorId: undefined, actorKind: 'ai', details: { targetType: 'notebook' } }, 'The AI replied to a comment on a notebook'],
+        ['comment.created', { actorId: undefined, actorKind: 'ai', details: { targetType: 'notebook' } }, 'Bee replied to a comment on a notebook'],
         ['comment.updated', { details: { targetType: 'document' } }, 'Ada edited a comment on a document'],
         ['comment.deleted', { details: { targetType: 'document' } }, 'Ada deleted a comment on a document'],
         ['comment.resolved', { details: { targetType: 'notebook' } }, 'Ada resolved a comment thread on a notebook'],
         ['comment.reopened', { actorId: 'me', details: { targetType: 'notebook' } }, 'You reopened a comment thread on a notebook'],
         ['comment.thread.deleted', { details: { targetType: 'document' } }, 'Ada deleted a comment thread on a document'],
-        ['comment.thread.updated', { details: { targetType: 'document', aiMode: 'auto' } }, 'Ada changed how the AI takes part in a comment thread on a document'],
+        ['comment.thread.updated', { details: { targetType: 'document', aiMode: 'auto' } }, 'Ada changed how Bee takes part in a comment thread on a document'],
         ['comment.mention', { details: { targetType: 'notebook', mentionedUserIds: ['u2'] } }, 'Ada mentioned someone in a comment on a notebook'],
         ['comment.thread.created', { details: {} }, 'Ada commented on an item'],
     ] as Array<[string, Record<string, unknown>, string]>)('%s → %s', (action, over, expected) => {

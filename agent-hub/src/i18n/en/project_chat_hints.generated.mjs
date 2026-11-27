@@ -6,9 +6,9 @@
  */
 
 export default {
-    "project_chat_hints.only_when_asked": "The AI only answers when you ask it.",
-    "project_chat_hints.ask_ai": "Ask AI about this",
-    "project_chat_hints.ask_failed": "Could not ask the AI. Try again.",
-    "project_chat_hints.notice_failed": "The AI could not answer this message.",
-    "project_chat_hints.notice_blocked": "Privacy protection stopped the AI from answering this message.",
+    "project_chat_hints.only_when_asked": "Bee only answers when you ask it.",
+    "project_chat_hints.ask_ai": "Ask Bee about this",
+    "project_chat_hints.ask_failed": "Could not ask Bee. Try again.",
+    "project_chat_hints.notice_failed": "Bee could not answer this message.",
+    "project_chat_hints.notice_blocked": "Privacy protection stopped Bee from answering this message.",
 };

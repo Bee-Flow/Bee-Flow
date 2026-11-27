@@ -49,7 +49,7 @@ function guideText(step: GuideStep, ctx: GuideContext, t: TranslateFn): string {
         case 'remarks': return nOf(t, 'chat_templates.guide_remarks', step.count,
             'The check has 1 remark. Look at it at its field, then finish.',
             'The check has {count} remarks. Go through them at their fields, then finish.');
-        case 'check': return t('chat_templates.guide_check', 'Everything needed is filled in. Next: let the assistant check it, then finish.');
+        case 'check': return t('chat_templates.guide_check', 'Everything needed is filled in. Next: let Bee check it, then finish.');
         default: return step.checked
             ? t('chat_templates.guide_finish', 'Checked, nothing left to do. You can finish it.')
             : t('chat_templates.guide_finish_unchecked', 'Everything needed is filled in. You can finish it.');

@@ -132,19 +132,19 @@ export default function GoogleMeetNotesSection() {
             <div className="flex items-center gap-2 mb-2">
                 <Video className="w-4 h-4" style={{ color: MEET_GREEN }} />
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-                    {t('settings.gmeet_notes.title', "Google Meet Meeting Notes")}
+                    {t('settings.gmeet_notes.title', "Google Meet in Meetings")}
                 </p>
             </div>
             <p className="text-[12px] mb-3 text-[var(--text-muted)]">
-                {t('settings.gmeet_notes.intro', "Turn your recorded Google Meet meetings into Meeting Notes — transcript, summary and action items. Per-meeting record toggles live in the Upcoming tab of Meeting Notes. Your organisation's settings, where set, take precedence.")}
+                {t('settings.gmeet_notes.intro', "Turn your recorded Google Meet meetings into notes in Meetings — transcript, summary and action items. Per-meeting record toggles live in the Upcoming tab of Meetings. Your organisation's settings, where set, take precedence.")}
             </p>
 
             {view !== 'rows' ? (
                 <div className="rounded-xl px-5 py-4 border bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] border-[color-mix(in_srgb,var(--warning)_35%,transparent)]">
                     <p className="text-[12px] text-[var(--warning-ink)]">
                         {view === 'expired'
-                            ? t('settings.gmeet_notes.expired_notice', 'Your Google connection has expired, so Meeting Notes cannot import your Meet recordings. Re-authorize to continue — your settings are kept.')
-                            : t('settings.gmeet_notes.reauth_notice', "Your Google account is connected, but Meeting Notes needs extra Google Meet permissions to import your meeting recordings. Re-authorize to grant them — your existing Gmail, Calendar and Drive access is kept.")}
+                            ? t('settings.gmeet_notes.expired_notice', 'Your Google connection has expired, so Meetings cannot import your Meet recordings. Re-authorize to continue — your settings are kept.')
+                            : t('settings.gmeet_notes.reauth_notice', "Your Google account is connected, but Meetings needs extra Google Meet permissions to import your meeting recordings. Re-authorize to grant them — your existing Gmail, Calendar and Drive access is kept.")}
                     </p>
                     <button
                         type="button" onClick={reauthorize} disabled={reauthing}

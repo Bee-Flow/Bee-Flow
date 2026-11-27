@@ -106,7 +106,7 @@ export default function DocumentPickerPopover({ anchorRef, open, onClose, onSele
                     {t('chat.documents_picker_title', 'Open a document')}
                 </div>
                 <div className="text-[11px] text-[var(--text-tertiary)]">
-                    {t('chat.documents_picker_hint', 'The AI only reads the document you open here.')}
+                    {t('chat.documents_picker_hint', 'Bee only reads the document you open here.')}
                 </div>
             </div>
             <div className="px-2 py-2 border-b border-[var(--border-subtle)] flex items-center gap-2">

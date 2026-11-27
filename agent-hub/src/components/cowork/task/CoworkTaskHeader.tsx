@@ -46,7 +46,7 @@ export default function CoworkTaskHeader({ item, status, meta, sharedBy = null, 
         <header className="flex flex-col gap-1.5" data-testid="cowork-task-header">
             <div key={status} className={SWAP}><CoworkStatusPill status={status} animate={false} /></div>
             <h1 className="m-0 text-[20px] leading-7 font-semibold break-words text-[var(--text-primary)] outline-none">
-                {item.title || t('cowork_task.head.untitled', 'Untitled task')}
+                {item.title || t('cowork_task.head.untitled', 'Untitled assignment')}
             </h1>
             {meta && <p className={META} data-testid="cowork-task-when">{meta}</p>}
             {sharedBy && <SharedLine shared={sharedBy} t={t} />}
@@ -118,7 +118,7 @@ export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunN
                     </button>
                 )}
                 {expanded ? secondary : <details>
-                    <summary className="cursor-pointer py-2 text-[13px] text-[var(--text-secondary)]">{t('cowork_home.activity.task_actions', 'Task actions')}</summary>
+                    <summary className="cursor-pointer py-2 text-[13px] text-[var(--text-secondary)]">{t('cowork_home.activity.task_actions', 'Assignment actions')}</summary>
                     {secondary}
                 </details>}
             </div>

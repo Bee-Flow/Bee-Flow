@@ -333,7 +333,7 @@ export default function MemorySection({
                 <p className={HEADING}>{t('settings.memory_about_title', 'About')}</p>
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-5 py-4">
                     <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                        {t('settings.memory_about_desc', 'Memories help the AI remember facts, preferences, and context from your conversations. They persist across sessions for a more personalised experience.')}
+                        {t('settings.memory_about_desc', 'Memories help Bee remember facts, preferences, and context from your conversations. They persist across sessions for a more personalised experience.')}
                     </p>
                 </div>
             </div>

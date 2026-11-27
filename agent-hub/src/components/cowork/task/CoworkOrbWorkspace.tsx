@@ -56,14 +56,14 @@ function hasDestinations(chat: TaskConversation) {
 function Destinations({ chat, t }: Pick<Props, 'chat' | 't'>) {
     if (chat.destinations.choices.length) {
         const labels = {
-            when: t('cowork_task.orb.schedule', 'Schedule'), what: t('cowork_home.activity.edit_brief', 'Edit task instructions'),
+            when: t('cowork_task.orb.schedule', 'Schedule'), what: t('cowork_home.activity.edit_brief', 'Edit assignment instructions'),
             uses: t('cowork_task.orb.apps_model', 'Apps and model'), sends: t('cowork_task.set.sends', 'Sends to'),
         };
         return <nav className="cowork-orb-choices" aria-label={t('cowork_task.set.heading', 'Settings')}>
             {chat.destinations.choices.map(key => <button key={key} onClick={() => chat.destinations.pickChoice(key)}>{labels[key]}<ChevronRight size={15} aria-hidden="true" /></button>)}
         </nav>;
     }
-    return <nav className="cowork-orb-choices" aria-label={t('cowork_pages.back', 'Tasks')}>
+    return <nav className="cowork-orb-choices" aria-label={t('cowork_pages.back', 'Assignments')}>
         {chat.destinations.tasks.map(task => <button key={task.id} onClick={() => chat.destinations.openTask(task.id, task.shared)}>
             <span>{task.title}<small className="block text-[var(--text-secondary)]">{task.detail}</small></span><ChevronRight size={15} aria-hidden="true" />
         </button>)}

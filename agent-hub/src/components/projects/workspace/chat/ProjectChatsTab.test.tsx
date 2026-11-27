@@ -73,7 +73,7 @@ it('lists team chats, shared AI chats and my private chats, each once', async ()
     expect(screen.getByTestId('chat-row-t2')).toHaveTextContent('Agent chat · Shared with the project by you');
     expect(await screen.findByTestId('chat-row-d1')).toHaveTextContent('Private: only you can see it');
     expect(screen.getAllByTestId('chat-row-t2')).toHaveLength(1);
-    expect(screen.getByTestId('chat-row-c2')).toHaveTextContent('AI answers every message');
+    expect(screen.getByTestId('chat-row-c2')).toHaveTextContent('Bee answers every message');
 });
 
 it('filters by unread and private conversations, and searches previews', async () => {
@@ -156,7 +156,7 @@ it('an empty project explains what chats are for', async () => {
         .on('GET', `${BASE}/my-chats`, { chats: [] });
     renderTab();
     expect(await screen.findByText('No chats in this project yet')).toBeInTheDocument();
-    expect(screen.getByText('Start a conversation with your project members. Mention @AI whenever you need help.')).toBeInTheDocument();
+    expect(screen.getByText('Start a conversation with your project members. Mention @Bee whenever you need help.')).toBeInTheDocument();
 });
 
 it('New chat → Team chat creates the chat and opens it', async () => {
@@ -172,7 +172,7 @@ it('New chat → Team chat creates the chat and opens it', async () => {
     expect(sent).not.toHaveProperty('aiMode');
 });
 
-it('New chat → Team chat carries the AI result of the first message into the chat it opens', async () => {
+it('New chat → Team chat carries the Bee’s answer of the first message into the chat it opens', async () => {
     server.on('POST', `${BASE}/chats`, { chat: teamChat({ id: 'c-first' }), message: null, ai: { status: 'skipped', reason: 'limit' } });
     const user = userEvent.setup();
     const { onOpenSub } = renderTab();
@@ -197,7 +197,7 @@ it('New chat has one shared creation path and preserves the draft when creation 
     expect(onOpenSub).not.toHaveBeenCalled();
 });
 
-it('shows the AI answering in a team chat and in a shared chat, live', async () => {
+it('shows Bee answering in a team chat and in a shared chat, live', async () => {
     renderTab();
     await screen.findByTestId('chat-row-t1');
     emit(stream, 'chat.ai.started', { payload: { chatId: 'c1' }, transient: true });
@@ -249,5 +249,5 @@ it('a chat whose mode the organisation withdrew is listed by what it does now', 
     renderTab();
     const row = await screen.findByTestId('chat-row-c1');
     expect(row).toHaveTextContent('AI on mention');
-    expect(row).not.toHaveTextContent('AI answers every message');
+    expect(row).not.toHaveTextContent('Bee answers every message');
 });

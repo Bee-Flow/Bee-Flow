@@ -1,0 +1,2918 @@
+{
+  "reworded": {
+    "admin_nav.meeting_notes": {
+      "nl": "Vergaderingen",
+      "was": [
+        "Vergadernotities"
+      ]
+    },
+    "agent_skills.attached_count": {
+      "nl": "{count} vaardigheden gekoppeld",
+      "was": [
+        "{count} skills gekoppeld"
+      ]
+    },
+    "agent_skills.edit": {
+      "nl": "Vaardigheid bewerken",
+      "was": [
+        "Skill bewerken"
+      ]
+    },
+    "agent_skills.err_save": {
+      "nl": "De vaardigheid opslaan mislukt.",
+      "was": [
+        "De skill opslaan mislukt."
+      ]
+    },
+    "agent_skills.help": {
+      "nl": "Een vaardigheid die je hier koppelt, geldt voor elk gesprek met deze agent.",
+      "was": [
+        "Een skill die je hier koppelt, geldt voor elk gesprek met deze agent."
+      ]
+    },
+    "agent_skills.loading": {
+      "nl": "Vaardigheden laden…",
+      "was": [
+        "Skills laden…"
+      ]
+    },
+    "agent_skills.new": {
+      "nl": "Nieuwe vaardigheid",
+      "was": [
+        "Nieuwe skill"
+      ]
+    },
+    "agent_skills.no_match": {
+      "nl": "Geen vaardigheden die bij je zoekopdracht passen",
+      "was": [
+        "Geen skills die bij je zoekopdracht passen"
+      ]
+    },
+    "agent_skills.none": {
+      "nl": "Nog geen vaardigheden",
+      "was": [
+        "Nog geen skills"
+      ]
+    },
+    "agent_skills.search": {
+      "nl": "Vaardigheden zoeken…",
+      "was": [
+        "Skills zoeken…"
+      ]
+    },
+    "agent_skills.title": {
+      "nl": "Gekoppelde vaardigheden",
+      "was": [
+        "Gekoppelde skills"
+      ]
+    },
+    "agent_wizard.builder.add_skill": {
+      "nl": "Vaardigheid toevoegen",
+      "was": [
+        "Skill toevoegen"
+      ]
+    },
+    "agent_wizard.builder.skills": {
+      "nl": "Vaardigheden",
+      "was": []
+    },
+    "agent_wizard.embed.confirm_body": {
+      "nl": "Iedereen die de URL kent, kan zonder account met deze agent chatten. De agent draait met zijn volledige configuratie: systeemprompt, gekoppelde vaardigheden en kennisbanken.",
+      "was": [
+        "Iedereen die de URL kent, kan zonder account met deze agent chatten. De agent draait met zijn volledige configuratie: systeemprompt, gekoppelde skills en kennisbanken."
+      ]
+    },
+    "agent_wizard.skills.create_new": {
+      "nl": "Een nieuwe vaardigheid aanmaken",
+      "was": [
+        "Een nieuwe skill aanmaken"
+      ]
+    },
+    "agent_wizard.skills.empty": {
+      "nl": "Nog geen vaardigheden. Maak er hieronder een aan.",
+      "was": [
+        "Nog geen skills. Maak er hieronder een aan."
+      ]
+    },
+    "agent_wizard.skills.empty_above": {
+      "nl": "Nog geen vaardigheden. Maak er hierboven een aan.",
+      "was": [
+        "Nog geen skills. Maak er hierboven een aan."
+      ]
+    },
+    "agent_wizard.skills.field_instructions": {
+      "nl": "Instructies: wanneer en hoe de agent deze vaardigheid moet gebruiken",
+      "was": [
+        "Instructies: wanneer en hoe de agent deze skill moet gebruiken"
+      ]
+    },
+    "agent_wizard.skills.field_name": {
+      "nl": "Naam van de vaardigheid",
+      "was": [
+        "Naam van de skill"
+      ]
+    },
+    "agent_wizard.skills.linked_automation_help": {
+      "nl": "Als de agent deze vaardigheid activeert, draait de gekoppelde automatisering en wordt het resultaat aan de agent teruggegeven.",
+      "was": [
+        "Als de agent deze skill activeert, draait de gekoppelde automatisering en wordt het resultaat aan de agent teruggegeven."
+      ]
+    },
+    "agent_wizard.skills.search": {
+      "nl": "Vaardigheden zoeken",
+      "was": [
+        "Skills zoeken"
+      ]
+    },
+    "agent_wizard.skills_label": {
+      "nl": "Vaardigheden",
+      "was": []
+    },
+    "chat.composer.disclaimer": {
+      "nl": "Bee kan fouten maken. Controleer belangrijke informatie.",
+      "was": [
+        "AI kan fouten maken. Controleer belangrijke informatie."
+      ]
+    },
+    "chat.composer.placeholder_direct": {
+      "nl": "Bericht aan Bee...",
+      "was": [
+        "Bericht aan AI..."
+      ]
+    },
+    "chat.composer.skills": {
+      "nl": "Vaardigheden",
+      "was": []
+    },
+    "chat.composer.tools_attach": {
+      "nl": "Foto's en bestanden",
+      "was": [
+        "Foto's en bestanden toevoegen"
+      ]
+    },
+    "chat.composer.tools_voice_hint": {
+      "nl": "Praat met Bee in plaats van te typen",
+      "was": [
+        "Praat met je assistent in plaats van te typen"
+      ]
+    },
+    "chat.composer.tools_web_search": {
+      "nl": "Zoeken op internet",
+      "was": [
+        "Webzoekopdracht"
+      ]
+    },
+    "chat.composer.voice_send_hint": {
+      "nl": "Spraakchat (bèta): praat met Bee",
+      "was": [
+        "Spraakchat (bèta): praat met je assistent"
+      ]
+    },
+    "chat.documents_picker_hint": {
+      "nl": "Bee leest alleen het document dat je hier opent.",
+      "was": [
+        "De AI leest alleen het document dat je hier opent."
+      ]
+    },
+    "chat.media.image_gen_intro": {
+      "nl": "Vraag Bee in je bericht gewoon om een afbeelding te genereren. Daarbij worden automatisch deze instellingen gebruikt.",
+      "was": [
+        "Vraag de AI in je bericht gewoon om een afbeelding te genereren. Daarbij worden automatisch deze instellingen gebruikt."
+      ]
+    },
+    "chat.media.image_intro": {
+      "nl": "Vraag Bee een afbeelding te genereren. Deze instellingen gelden automatisch.",
+      "was": [
+        "Vraag de AI een afbeelding te genereren. Deze instellingen gelden automatisch."
+      ]
+    },
+    "chat.voice.assistant": {
+      "nl": "Bee:",
+      "was": [
+        "Assistent:"
+      ]
+    },
+    "chat_files.cannot_read_type": {
+      "nl": "Bee kan {name} niet lezen: dit soort bestand wordt niet ondersteund. Het is bijgevoegd, maar Bee ziet niet wat erin staat.",
+      "was": [
+        "De AI kan {name} niet lezen: dit soort bestand wordt niet ondersteund. Het is bijgevoegd, maar de AI ziet niet wat erin staat."
+      ]
+    },
+    "chat_templates.form_check_failed": {
+      "nl": "Bee kon het nu niet controleren.",
+      "was": [
+        "De assistent kon het nu niet controleren."
+      ]
+    },
+    "chat_templates.guide_check": {
+      "nl": "Alles wat nodig is, is ingevuld. Nu: laat Bee het controleren en rond het af.",
+      "was": [
+        "Alles wat nodig is, is ingevuld. Nu: laat de assistent het controleren en rond het af."
+      ]
+    },
+    "chat_templates.guide_how_chat": {
+      "nl": "Vul het in onder ‘Nog nodig’, of geef het door aan Bee in de chat.",
+      "was": [
+        "Vul het in onder ‘Nog nodig’, of geef het door aan de assistent in de chat."
+      ]
+    },
+    "chat_templates.guide_how_chat_plural": {
+      "nl": "Vul ze in onder ‘Nog nodig’, of geef ze door aan Bee in de chat.",
+      "was": [
+        "Vul ze in onder ‘Nog nodig’, of geef ze door aan de assistent in de chat."
+      ]
+    },
+    "chat_templates.menu_hint": {
+      "nl": "Kies een van je sjablonen en vul het samen met Bee in",
+      "was": [
+        "Kies een van je sjablonen en vul het samen met de assistent in"
+      ]
+    },
+    "chat_templates.team_hint": {
+      "nl": "Vul een van je sjablonen samen met Bee en je collega's in",
+      "was": [
+        "Vul een van je sjablonen samen met de AI en je collega's in"
+      ]
+    },
+    "comments.ai_answering": {
+      "nl": "Bee antwoordt…",
+      "was": [
+        "AI antwoordt…"
+      ]
+    },
+    "comments.ai_blocked": {
+      "nl": "De privacybescherming heeft voorkomen dat Bee in deze discussie antwoordde.",
+      "was": [
+        "De privacybescherming heeft voorkomen dat de AI in deze discussie antwoordde."
+      ]
+    },
+    "comments.ai_busy": {
+      "nl": "Bee is nog aan het antwoorden in deze discussie. Vraag het opnieuw als hij klaar is.",
+      "was": [
+        "De AI is nog aan het antwoorden in deze discussie. Vraag het opnieuw als hij klaar is."
+      ]
+    },
+    "comments.ai_failed": {
+      "nl": "Bee kon niet antwoorden. Vraag het opnieuw.",
+      "was": [
+        "De AI kon niet antwoorden. Vraag het opnieuw."
+      ]
+    },
+    "comments.ai_limit": {
+      "nl": "Bee heeft niet geantwoord: de gebruikslimiet voor AI is bereikt.",
+      "was": [
+        "De AI heeft niet geantwoord: de gebruikslimiet voor AI is bereikt."
+      ]
+    },
+    "comments.ai_mode_label": {
+      "nl": "Wanneer Bee in deze discussie antwoordt",
+      "was": [
+        "Wanneer de AI in deze discussie antwoordt"
+      ]
+    },
+    "comments.ai_name": {
+      "nl": "Bee",
+      "was": [
+        "AI-assistent"
+      ]
+    },
+    "comments.ai_off_notice": {
+      "nl": "Bee staat uit in deze discussie en heeft dus niet geantwoord. Wijzig wanneer Bee antwoordt om hem iets te vragen.",
+      "was": [
+        "De AI staat uit in deze discussie en heeft dus niet geantwoord. Wijzig wanneer de AI antwoordt om hem iets te vragen."
+      ]
+    },
+    "comments.ai_paused": {
+      "nl": "Na feedback doet Bee tot {time} niet meer uit zichzelf mee in deze discussie. Noem @Bee om hem iets te vragen.",
+      "was": [
+        "Na feedback doet de AI tot {time} niet meer uit zichzelf mee in deze discussie. Noem @ai om hem iets te vragen."
+      ]
+    },
+    "comments.ai_unavailable": {
+      "nl": "Bee is nu niet beschikbaar en heeft dus niet geantwoord.",
+      "was": [
+        "De AI is nu niet beschikbaar en heeft dus niet geantwoord."
+      ]
+    },
+    "comments.ask_ai": {
+      "nl": "Vraag Bee",
+      "was": [
+        "Vraag de AI"
+      ]
+    },
+    "comments.ask_ai_hint": {
+      "nl": "Versturen en Bee vragen om in deze discussie te antwoorden",
+      "was": [
+        "Versturen en de AI vragen om in deze discussie te antwoorden"
+      ]
+    },
+    "comments.empty_open_document": {
+      "nl": "Selecteer een passage in het document en kies Opmerking toevoegen om erover te overleggen. Noem @Bee om Bee iets te vragen.",
+      "was": [
+        "Selecteer een passage in het document en kies Opmerking toevoegen om erover te overleggen. Noem @ai om de AI iets te vragen."
+      ]
+    },
+    "comments.empty_open_notebook": {
+      "nl": "Selecteer een passage in het notitieboek en kies Opmerking toevoegen om erover te overleggen. Noem @Bee om Bee iets te vragen.",
+      "was": [
+        "Selecteer een passage in het notitieboek en kies Opmerking toevoegen om erover te overleggen. Noem @ai om de AI iets te vragen."
+      ]
+    },
+    "comments.empty_open_task": {
+      "nl": "Bespreek deze taak met het team. Noem iemand met @, of @Bee om Bee te vragen.",
+      "was": [
+        "Bespreek deze taak met het team. Noem iemand met @, of @ai om de AI te vragen."
+      ]
+    },
+    "comments.error_ai_mode": {
+      "nl": "Kon niet wijzigen wanneer Bee antwoordt.",
+      "was": [
+        "Kon niet wijzigen wanneer de AI antwoordt."
+      ]
+    },
+    "comments.error_ai_mode_not_allowed": {
+      "nl": "Je organisatie laat Bee niet uit zichzelf meedoen in discussies. Kies een andere instelling voor Bee.",
+      "was": [
+        "Je organisatie laat de AI niet uit zichzelf meedoen in discussies. Kies een andere instelling voor de AI."
+      ]
+    },
+    "comments.new_placeholder": {
+      "nl": "Voeg een opmerking toe… Typ @ om iemand of Bee te noemen.",
+      "was": [
+        "Voeg een opmerking toe… Typ @ om iemand of de AI te noemen."
+      ]
+    },
+    "comments.reply_placeholder": {
+      "nl": "Antwoorden… Typ @ om iemand of Bee te noemen.",
+      "was": [
+        "Antwoorden… Typ @ om iemand of de AI te noemen."
+      ]
+    },
+    "compliance.pf_kind_meeting_notes": {
+      "nl": "Vergaderingen",
+      "was": [
+        "Vergadernotities"
+      ]
+    },
+    "cowork.list.new": {
+      "nl": "Nieuwe opdracht",
+      "was": [
+        "Nieuwe taak"
+      ]
+    },
+    "cowork.routine.before": {
+      "nl": "Laatste run, door Bee",
+      "was": [
+        "Laatste run, door de AI"
+      ]
+    },
+    "cowork.routine.missing": {
+      "nl": "Alleen in de run van Bee: {items}",
+      "was": [
+        "Alleen in de run van de AI: {items}"
+      ]
+    },
+    "cowork.routine.proof": {
+      "nl": "Het plan naast de laatste run van Bee",
+      "was": [
+        "Het plan naast de laatste run van de AI"
+      ]
+    },
+    "cowork.routine.times": {
+      "nl": "Bee deed er {before} over, het plan {after}.",
+      "was": [
+        "De AI deed er {before} over, het plan {after}."
+      ]
+    },
+    "cowork_clarity.task_deleted": {
+      "nl": "Opdracht verwijderd",
+      "was": [
+        "Taak verwijderd"
+      ]
+    },
+    "cowork_detail.plan.none": {
+      "nl": "Dit werk draait zonder plan: Bee doet het elke keer zelf.",
+      "was": [
+        "Dit werk draait zonder plan: de AI doet het elke keer zelf."
+      ]
+    },
+    "cowork_detail.plan.none_mail": {
+      "nl": "Werk dat start op een nieuwe mail draait zonder plan: Bee doet het elke keer zelf.",
+      "was": [
+        "Werk dat start op een nieuwe mail draait zonder plan: de AI doet het elke keer zelf."
+      ]
+    },
+    "cowork_home.activity.another": {
+      "nl": "Nog een opdracht maken",
+      "was": [
+        "Nog een taak maken"
+      ]
+    },
+    "cowork_home.activity.attention": {
+      "nl": "Het instellen is gestopt. Open de opdracht om te zien wat je kunt doen.",
+      "was": [
+        "Het instellen is gestopt. Open de taak om te zien wat je kunt doen."
+      ]
+    },
+    "cowork_home.activity.checking": {
+      "nl": "Ik loop de instellingen van je opdracht na.",
+      "was": [
+        "Ik loop de instellingen van je taak na."
+      ]
+    },
+    "cowork_home.activity.creating": {
+      "nl": "Ik zet je opdracht in elkaar.",
+      "was": [
+        "Ik werk je opdracht uit tot een taak."
+      ]
+    },
+    "cowork_home.activity.open": {
+      "nl": "Opdracht openen",
+      "was": [
+        "Taak openen"
+      ]
+    },
+    "cowork_home.activity.ready": {
+      "nl": "Je opdracht staat klaar voor beoordeling.",
+      "was": [
+        "Je taak staat klaar voor beoordeling."
+      ]
+    },
+    "cowork_home.activity.task_actions": {
+      "nl": "Opdrachtacties",
+      "was": [
+        "Taakacties"
+      ]
+    },
+    "cowork_home.activity.unknown": {
+      "nl": "De opdracht is aangemaakt. Open de opdracht om de instellingen te controleren.",
+      "was": [
+        "De taak is aangemaakt. Open de taak om de instellingen te controleren."
+      ]
+    },
+    "cowork_home.at_limit": {
+      "nl": "Je hebt {count} opdrachten, het maximum. Verwijder er een om een nieuwe toe te voegen.",
+      "was": [
+        "Je hebt {count} taken, het maximum. Verwijder er een om een nieuwe toe te voegen."
+      ]
+    },
+    "cowork_home.brief_label": {
+      "nl": "Opdrachtomschrijving",
+      "was": [
+        "Taakomschrijving"
+      ]
+    },
+    "cowork_home.confirm.after_start_ai": {
+      "nl": "Je organisatie heeft geen vaste stappen, dus Bee zoekt deze opdracht elke keer zelf uit.",
+      "was": [
+        "Je organisatie heeft geen vaste stappen, dus de AI zoekt deze taak elke keer zelf uit."
+      ]
+    },
+    "cowork_home.confirm.heading": {
+      "nl": "Controleer je opdracht",
+      "was": [
+        "Controleer je taak"
+      ]
+    },
+    "cowork_home.confirm.in_task": {
+      "nl": "Beschikbaar in deze Cowork-opdracht",
+      "was": [
+        "Beschikbaar in deze Cowork-taak"
+      ]
+    },
+    "cowork_home.confirm.no_apps": {
+      "nl": "Geen apps. Bee schrijft alleen.",
+      "was": [
+        "Geen apps. De AI schrijft alleen."
+      ]
+    },
+    "cowork_home.confirm.sends_ai": {
+      "nl": "Bee verstuurt zelf wat hij schrijft. Elk bericht eerst laten zien kan alleen met vaste stappen, en die heeft je organisatie niet.",
+      "was": [
+        "De AI verstuurt zelf wat hij schrijft. Elk bericht eerst laten zien kan alleen met vaste stappen, en die heeft je organisatie niet."
+      ]
+    },
+    "cowork_home.confirm.sends_nobody": {
+      "nl": "Niemand. Het resultaat blijft in de opdracht.",
+      "was": [
+        "Niemand. Het resultaat blijft in de taak."
+      ]
+    },
+    "cowork_home.confirm.show_first_off": {
+      "nl": "Cowork laat je in het begin toch elk bericht zien. Nadat je het 10 keer hebt doorgelaten, kun je in de opdracht ‘Niet vragen’ kiezen.",
+      "was": [
+        "Cowork laat je in het begin toch elk bericht zien. Nadat je het 10 keer hebt doorgelaten, kun je in de taak ‘Niet vragen’ kiezen."
+      ]
+    },
+    "cowork_home.confirm.what": {
+      "nl": "Opdrachtnaam",
+      "was": [
+        "Taaknaam"
+      ]
+    },
+    "cowork_home.delete.heading": {
+      "nl": "Deze opdracht verwijderen?",
+      "was": [
+        "Deze taak verwijderen?"
+      ]
+    },
+    "cowork_home.dialog.help": {
+      "nl": "Beschrijf een nieuwe opdracht, vraag naar je opdrachten of noem de opdracht waarover je iets wilt weten.",
+      "was": [
+        "Beschrijf een nieuwe taak, vraag naar je taken of noem de taak waarover je iets wilt weten."
+      ]
+    },
+    "cowork_home.dialog.no_shared": {
+      "nl": "Er zijn nog geen opdrachten met je gedeeld.",
+      "was": [
+        "Er zijn nog geen taken met je gedeeld."
+      ]
+    },
+    "cowork_home.dialog.no_tasks": {
+      "nl": "Je hebt nog geen opdrachten. Wat zal ik voor je doen?",
+      "was": [
+        "Je hebt nog geen taken. Wat zal ik voor je doen?"
+      ]
+    },
+    "cowork_home.dialog.other_draft": {
+      "nl": "Rond dit concept af of annuleer het voordat je een andere opdracht start.",
+      "was": [
+        "Rond dit concept af of annuleer het voordat je een andere taak start."
+      ]
+    },
+    "cowork_home.dialog.queued": {
+      "nl": "Ik neem je bericht zo mee naar je opdracht.",
+      "was": [
+        "Ik neem je bericht zo mee naar je taak."
+      ]
+    },
+    "cowork_home.done.ai_every_run": {
+      "nl": "Vanaf nu zoekt Bee het elke keer zelf uit.",
+      "was": [
+        "Vanaf nu zoekt de AI het elke keer zelf uit."
+      ]
+    },
+    "cowork_home.done.allowed": {
+      "nl": "Toegestaan. Elk resultaat van deze opdracht gaat ernaartoe door.",
+      "was": [
+        "Toegestaan. Elk resultaat van deze taak gaat ernaartoe door."
+      ]
+    },
+    "cowork_home.done.fix_later": {
+      "nl": "Prima. De opdracht blijft op je wachten; de oplossing vind je in de opdracht.",
+      "was": [
+        "Prima. De taak blijft op je wachten; de oplossing vind je in de taak."
+      ]
+    },
+    "cowork_home.examples.meetings_brief": {
+      "nl": "Vat elke maandag om 09:00 de Fireflies-vergaderingen van vorige week samen met besluiten en actiepunten per vergadering. Stuur het overzicht naar mij.",
+      "was": [
+        "Vat elke maandag om 09:00 de Fireflies-meetings van vorige week samen met besluiten en actiepunten per meeting. Stuur het overzicht naar mij."
+      ]
+    },
+    "cowork_home.existing.ask": {
+      "nl": "Vraag Bee over een bestaande opdracht",
+      "was": [
+        "Vraag Bee over een bestaande taak"
+      ]
+    },
+    "cowork_home.existing.choose": {
+      "nl": "Kies een opdracht",
+      "was": [
+        "Kies een taak"
+      ]
+    },
+    "cowork_home.existing.create_new": {
+      "nl": "Nieuwe opdracht maken",
+      "was": [
+        "Nieuwe taak maken"
+      ]
+    },
+    "cowork_home.existing.reference": {
+      "nl": "Opdracht {id}",
+      "was": [
+        "Taak {id}"
+      ]
+    },
+    "cowork_home.fix.ai_every_run": {
+      "nl": "Laat Bee het elke keer uitzoeken",
+      "was": [
+        "Laat de AI het elke keer uitzoeken"
+      ]
+    },
+    "cowork_home.fix.ai_failed_sub": {
+      "nl": "Open de opdracht om te lezen waarom.",
+      "was": [
+        "Open de taak om te lezen waarom."
+      ]
+    },
+    "cowork_home.fix.ai_verdict": {
+      "nl": "Bee zei dat het de laatste keer niet lukte.",
+      "was": [
+        "De AI zei dat het de laatste keer niet lukte."
+      ]
+    },
+    "cowork_home.fix.failed_sub": {
+      "nl": "Open de opdracht om te zien wat er gebeurde.",
+      "was": [
+        "Open de taak om te zien wat er gebeurde."
+      ]
+    },
+    "cowork_home.fix.gone": {
+      "nl": "De stappen van deze opdracht bestaan niet meer.",
+      "was": [
+        "De stappen van deze taak bestaan niet meer."
+      ]
+    },
+    "cowork_home.fix.gone_ai": {
+      "nl": "Bee kan het in plaats daarvan elke keer uitzoeken.",
+      "was": [
+        "De AI kan het in plaats daarvan elke keer uitzoeken."
+      ]
+    },
+    "cowork_home.fix.permission": {
+      "nl": "{app} is niet meer toegestaan voor deze opdracht.",
+      "was": [
+        "{app} is niet meer toegestaan voor deze taak."
+      ]
+    },
+    "cowork_home.fix.permission_some": {
+      "nl": "Een app die deze opdracht gebruikt is niet meer toegestaan.",
+      "was": [
+        "Een app die deze taak gebruikt is niet meer toegestaan."
+      ]
+    },
+    "cowork_home.fix.permission_sub": {
+      "nl": "Sta de app weer toe onder Gebruikt, of laat Bee het elke keer uitzoeken.",
+      "was": [
+        "Sta de app weer toe onder Gebruikt, of laat de AI het elke keer uitzoeken."
+      ]
+    },
+    "cowork_home.fix.see": {
+      "nl": "Open de opdracht om te zien wat er mis is.",
+      "was": [
+        "Open de taak om te zien wat er mis is."
+      ]
+    },
+    "cowork_home.fix.see_or_ai": {
+      "nl": "Open de opdracht om te zien wat er mis is, of laat Bee het elke keer uitzoeken.",
+      "was": [
+        "Open de taak om te zien wat er mis is, of laat de AI het elke keer uitzoeken."
+      ]
+    },
+    "cowork_home.fix.signed_out_sub": {
+      "nl": "Meld je opnieuw aan en voer de opdracht dan opnieuw uit.",
+      "was": [
+        "Meld je opnieuw aan en voer de taak dan opnieuw uit."
+      ]
+    },
+    "cowork_home.fix.timeout": {
+      "nl": "De laatste keer duurde het te lang; de opdracht is toen gestopt.",
+      "was": [
+        "De laatste keer duurde het te lang; de taak is toen gestopt."
+      ]
+    },
+    "cowork_home.fix.wiring_sub": {
+      "nl": "Cowork kan de volgorde van de stappen herstellen. Wat de opdracht mag lezen en versturen blijft hetzelfde.",
+      "was": [
+        "Cowork kan de volgorde van de stappen herstellen. Wat de taak mag lezen en versturen blijft hetzelfde."
+      ]
+    },
+    "cowork_home.intro.result": {
+      "nl": "Dit is het resultaat. Vraag me de samenvatting aan te passen, te delen of een andere opdracht te openen.",
+      "was": [
+        "Dit is het resultaat. Vraag me de samenvatting aan te passen, te delen of een andere taak te openen."
+      ]
+    },
+    "cowork_home.mail.failed": {
+      "nl": "De laatste keer is het mislukt. Open de opdracht om te zien wat er mis is.",
+      "was": [
+        "De laatste keer is het mislukt. Open de taak om te zien wat er mis is."
+      ]
+    },
+    "cowork_home.mail.setup": {
+      "nl": "Cowork kon de stappen niet klaarzetten. De opdracht wacht tot je kiest wat er moet gebeuren.",
+      "was": [
+        "Cowork kon de stappen niet klaarzetten. De taak wacht tot je kiest wat er moet gebeuren."
+      ]
+    },
+    "cowork_home.need.ai_chosen": {
+      "nl": "Vanaf nu zoekt Bee deze opdracht elke keer zelf uit.",
+      "was": [
+        "Vanaf nu zoekt de AI deze taak elke keer zelf uit."
+      ]
+    },
+    "cowork_home.need.hand_off": {
+      "nl": "De opdracht “{task}” van {owner} vraagt om het resultaat van deze opdracht",
+      "was": [
+        "De taak “{task}” van {owner} vraagt om het resultaat van deze taak"
+      ]
+    },
+    "cowork_home.need.invitation": {
+      "nl": "{name} nodigde deze opdracht uit voor de desk “{desk}”",
+      "was": [
+        "{name} nodigde deze taak uit voor de desk “{desk}”"
+      ]
+    },
+    "cowork_home.need.open_task": {
+      "nl": "Opdracht openen",
+      "was": [
+        "Taak openen"
+      ]
+    },
+    "cowork_home.need.remove_sure": {
+      "nl": "Deze opdracht verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "was": [
+        "Deze taak verwijderen? Dit kan niet ongedaan worden gemaakt."
+      ]
+    },
+    "cowork_home.need.remove_task": {
+      "nl": "Opdracht verwijderen",
+      "was": [
+        "Taak verwijderen"
+      ]
+    },
+    "cowork_home.need.sign_in_sub": {
+      "nl": "De opdracht heeft zichzelf gepauzeerd, dus er gaat niets verloren. Log in en zet hem daarna weer aan.",
+      "was": [
+        "De taak heeft zichzelf gepauzeerd, dus er gaat niets verloren. Log in en zet hem daarna weer aan."
+      ]
+    },
+    "cowork_home.need.trust_sub": {
+      "nl": "Deze opdracht vanaf nu altijd naar {to} laten sturen?",
+      "was": [
+        "Deze taak vanaf nu altijd naar {to} laten sturen?"
+      ]
+    },
+    "cowork_home.next.after": {
+      "nl": "Wacht op de andere opdracht",
+      "was": [
+        "Wacht op de andere taak"
+      ]
+    },
+    "cowork_home.notice.budget_close": {
+      "nl": "Je organisatie heeft {percent}% van het AI-budget van deze maand gebruikt. Als het op is, wachten opdrachten tot {date}.",
+      "was": [
+        "Je organisatie heeft {percent}% van het AI-budget van deze maand gebruikt. Als het op is, wachten taken tot {date}."
+      ]
+    },
+    "cowork_home.notice.budget_over": {
+      "nl": "Het AI-budget van je organisatie voor deze maand is op. Opdrachten draaien niet tot {date}, of tot een beheerder het verhoogt.",
+      "was": [
+        "Het AI-budget van je organisatie voor deze maand is op. Taken draaien niet tot {date}, of tot een beheerder het verhoogt."
+      ]
+    },
+    "cowork_home.notice.read_only": {
+      "nl": "De alleen-lezenmodus staat aan voor je organisatie. Opdrachten lezen en schrijven concepten, maar wijzigen en versturen niets.",
+      "was": [
+        "De alleen-lezenmodus staat aan voor je organisatie. Taken lezen en schrijven concepten, maar wijzigen en versturen niets."
+      ]
+    },
+    "cowork_home.setup.ai": {
+      "nl": "Gestart. Bee zoekt deze opdracht elke keer zelf uit.",
+      "was": [
+        "Gestart. De AI zoekt deze taak elke keer zelf uit."
+      ]
+    },
+    "cowork_home.setup.waits": {
+      "nl": "Cowork kon de stappen niet klaarzetten. De opdracht wacht: kies onder Wacht op jou wat er moet gebeuren.",
+      "was": [
+        "Cowork kon de stappen niet klaarzetten. De taak wacht: kies onder Wacht op jou wat er moet gebeuren."
+      ]
+    },
+    "cowork_home.setup_card.again_failed": {
+      "nl": "Dat lukte ook deze keer niet. De opdracht blijft op je wachten.",
+      "was": [
+        "Dat lukte ook deze keer niet. De taak blijft op je wachten."
+      ]
+    },
+    "cowork_home.setup_card.timeout": {
+      "nl": "Het duurde te lang. Probeer het opnieuw, of zeg de opdracht in een kortere zin.",
+      "was": [
+        "Het duurde te lang. Probeer het opnieuw, of zeg de taak in een kortere zin."
+      ]
+    },
+    "cowork_home.setup_card.waits": {
+      "nl": "Tot je kiest, draait deze opdracht niet.",
+      "was": [
+        "Tot je kiest, draait deze taak niet."
+      ]
+    },
+    "cowork_home.sheet.gone": {
+      "nl": "Deze opdracht bestaat niet meer.",
+      "was": [
+        "Deze taak bestaat niet meer."
+      ]
+    },
+    "cowork_home.show_understood": {
+      "nl": "Opdrachtvoorbeeld bekijken",
+      "was": [
+        "Taakvoorbeeld bekijken"
+      ]
+    },
+    "cowork_home.story.handoff": {
+      "nl": "Na het koppelen start jouw resultaat Noors opdracht. Die draait met haar eigen apps en rechten. Alleen het resultaat gaat mee. Er zijn maximaal drie overdrachten tussen eigenaren achter elkaar.",
+      "was": [
+        "Na het koppelen start jouw resultaat Noors taak. Die draait met haar eigen apps en rechten. Alleen het resultaat gaat mee. Er zijn maximaal drie overdrachten tussen eigenaren achter elkaar."
+      ]
+    },
+    "cowork_home.tasks.empty": {
+      "nl": "Nog geen opdrachten. Schrijf hierboven één zin om te beginnen.",
+      "was": [
+        "Nog geen taken. Schrijf hierboven één zin om te beginnen."
+      ]
+    },
+    "cowork_home.tasks.heading": {
+      "nl": "Jouw opdrachten",
+      "was": [
+        "Jouw taken"
+      ]
+    },
+    "cowork_home.tour.advanced_hint": {
+      "nl": "Je opdrachten en hun instellingen in één overzicht.",
+      "was": [
+        "Je taken en hun instellingen in één overzicht."
+      ]
+    },
+    "cowork_home.tour.find": {
+      "nl": "Eerst zoek ik je vergaderingen op in Vergaderingen. Ik zie alleen wat jij ook mag zien.",
+      "was": [
+        "Eerst zoek ik je vergaderingen op in Meeting Notes. Ik zie alleen wat jij ook mag zien."
+      ]
+    },
+    "cowork_home.tour.find_sample": {
+      "nl": "**Vergaderingen** · Pilotoverleg\n\nBesluit · De pilot start maandag.\n\nActie · Alex deelt vrijdag de checklist.",
+      "was": [
+        "**Meeting Notes** · Pilotoverleg\n\nBesluit · De pilot start maandag.\n\nActie · Alex deelt vrijdag de checklist."
+      ]
+    },
+    "cowork_home.untitled": {
+      "nl": "Opdracht zonder naam",
+      "was": [
+        "Taak zonder naam"
+      ]
+    },
+    "cowork_overview.what.ai": {
+      "nl": "werkt Bee aan: „{brief}”",
+      "was": [
+        "werkt de AI aan: „{brief}”"
+      ]
+    },
+    "cowork_pages.back": {
+      "nl": "Opdrachten",
+      "was": [
+        "Taken"
+      ]
+    },
+    "cowork_pages.home.teamwork_none": {
+      "nl": "Laat je opdrachten samenwerken met opdrachten van collega’s",
+      "was": [
+        "Laat je taken samenwerken met taken van collega’s"
+      ]
+    },
+    "cowork_pages.home.teamwork_none_sub": {
+      "nl": "Er is nog niets opgezet. Iedereen houdt zijn eigen opdracht en zijn eigen apps.",
+      "was": [
+        "Er is nog niets opgezet. Iedereen houdt zijn eigen taak en zijn eigen apps."
+      ]
+    },
+    "cowork_pages.name.shared": {
+      "nl": "Gedeelde opdracht",
+      "was": [
+        "Gedeelde taak"
+      ]
+    },
+    "cowork_pages.name.task": {
+      "nl": "Opdracht",
+      "was": [
+        "Taak"
+      ]
+    },
+    "cowork_panels.chip.make": {
+      "nl": "Maak er een opdracht van",
+      "was": [
+        "Maak er een taak van"
+      ]
+    },
+    "cowork_panels.chip.offer": {
+      "nl": "Je vraagt dit elke {day}. Laat je het als opdracht draaien?",
+      "was": [
+        "Je vraagt dit elke {day}. Laat je het als taak draaien?"
+      ]
+    },
+    "cowork_panels.org.all_tasks_heading": {
+      "nl": "Voor alle opdrachten",
+      "was": [
+        "Voor alle taken"
+      ]
+    },
+    "cowork_panels.org.app_off": {
+      "nl": "Opdrachten mogen deze app niet gebruiken als niemand meekijkt.",
+      "was": [
+        "Taken mogen deze app niet gebruiken als niemand meekijkt."
+      ]
+    },
+    "cowork_panels.org.apps_ask_heading": {
+      "nl": "Apps die opdrachten mogen gebruiken zonder te vragen",
+      "was": [
+        "Apps die taken mogen gebruiken zonder te vragen"
+      ]
+    },
+    "cowork_panels.org.audit_bad": {
+      "nl": "{problems} van {items} opdrachten hebben een bon die niet klopt, en {missing} runs hebben geen bon.",
+      "was": [
+        "{problems} van {items} taken hebben een bon die niet klopt, en {missing} runs hebben geen bon."
+      ]
+    },
+    "cowork_panels.org.audit_idle": {
+      "nl": "Controleer dat geen enkele bon van een opdracht is gewijzigd of verwijderd.",
+      "was": [
+        "Controleer dat geen enkele bon van een taak is gewijzigd of verwijderd."
+      ]
+    },
+    "cowork_panels.org.audit_ok": {
+      "nl": "Alle {receipts} bonnen van {items} opdrachten kloppen, zojuist gecontroleerd.",
+      "was": [
+        "Alle {receipts} bonnen van {items} taken kloppen, zojuist gecontroleerd."
+      ]
+    },
+    "cowork_panels.org.audit_sub": {
+      "nl": "Elke run van elke opdracht laat een ondertekende bon achter. De controle bewijst dat er achteraf niets is gewijzigd of weggehaald.",
+      "was": [
+        "Elke run van elke taak laat een ondertekende bon achter. De controle bewijst dat er achteraf niets is gewijzigd of weggehaald."
+      ]
+    },
+    "cowork_panels.org.audit_truncated": {
+      "nl": "Er zijn meer opdrachten dan één controle leest. Alleen de eerste zijn gecontroleerd.",
+      "was": [
+        "Er zijn meer taken dan één controle leest. Alleen de eerste zijn gecontroleerd."
+      ]
+    },
+    "cowork_panels.org.limit_label": {
+      "nl": "Voor alle opdrachten samen, in euro per maand",
+      "was": [
+        "Voor alle taken samen, in euro per maand"
+      ]
+    },
+    "cowork_panels.org.limit_off": {
+      "nl": "Zonder limiet blijven opdrachten draaien, wat ze ook kosten. Stel er een in om bij 80% een melding te krijgen en bij 100% nieuwe runs te stoppen.",
+      "was": [
+        "Zonder limiet blijven taken draaien, wat ze ook kosten. Stel er een in om bij 80% een melding te krijgen en bij 100% nieuwe runs te stoppen."
+      ]
+    },
+    "cowork_panels.org.meta": {
+      "nl": "Regels voor alle opdrachten bij {name}.",
+      "was": [
+        "Regels voor alle taken bij {name}."
+      ]
+    },
+    "cowork_panels.org.read_only_sub": {
+      "nl": "Opdrachten lezen en schrijven concepten, maar wijzigen en versturen niets.",
+      "was": [
+        "Taken lezen en schrijven concepten, maar wijzigen en versturen niets."
+      ]
+    },
+    "cowork_panels.org.suggest": {
+      "nl": "“Stel een opdracht voor als ik een vraag herhaal” toestaan",
+      "was": [
+        "“Stel een taak voor als ik een vraag herhaal” toestaan"
+      ]
+    },
+    "cowork_panels.settings.notice_sub": {
+      "nl": "Uit tot je het aanzet. In de chat krijg je dan het aanbod om het als opdracht te laten draaien.",
+      "was": [
+        "Uit tot je het aanzet. In de chat krijg je dan het aanbod om het als taak te laten draaien."
+      ]
+    },
+    "cowork_panels.settings.suggest": {
+      "nl": "Stel een opdracht voor als ik een vraag herhaal",
+      "was": [
+        "Stel een taak voor als ik een vraag herhaal"
+      ]
+    },
+    "cowork_panels.team.choose_task": {
+      "nl": "Kies een opdracht",
+      "was": [
+        "Kies een taak"
+      ]
+    },
+    "cowork_panels.team.meta": {
+      "nl": "Opdrachten van verschillende mensen die samenwerken. Iedereen houdt zijn eigen opdracht en eigen apps.",
+      "was": [
+        "Taken van verschillende mensen die samenwerken. Iedereen houdt zijn eigen taak en eigen apps."
+      ]
+    },
+    "cowork_panels.team.no_task": {
+      "nl": "Ik kon geen opdracht vinden voor “{words}”. Kies er een:",
+      "was": [
+        "Ik kon geen taak vinden voor “{words}”. Kies er een:"
+      ]
+    },
+    "cowork_panels.team.not_ready.no_steps": {
+      "nl": "Kies minstens één opdracht.",
+      "was": [
+        "Kies minstens één taak."
+      ]
+    },
+    "cowork_panels.team.not_ready.too_far": {
+      "nl": "Een resultaat kan hooguit 3 keer van de ene persoon naar de andere gaan. Laat een opdracht weg.",
+      "was": [
+        "Een resultaat kan hooguit 3 keer van de ene persoon naar de andere gaan. Laat een taak weg."
+      ]
+    },
+    "cowork_panels.team.not_ready.twice": {
+      "nl": "Elke opdracht kan maar één keer voorkomen.",
+      "was": [
+        "Elke taak kan maar één keer voorkomen."
+      ]
+    },
+    "cowork_panels.team.not_ready.unchosen": {
+      "nl": "Kies in elk keuzemenu een opdracht.",
+      "was": [
+        "Kies in elk keuzemenu een taak."
+      ]
+    },
+    "cowork_panels.team.pass_to": {
+      "nl": "Aan deze opdracht",
+      "was": [
+        "Aan deze taak"
+      ]
+    },
+    "cowork_panels.team.remove_task": {
+      "nl": "Stuur het niet naar opdracht {n}",
+      "was": [
+        "Stuur het niet naar taak {n}"
+      ]
+    },
+    "cowork_panels.team.send_heading": {
+      "nl": "Stuur elk resultaat naar de opdracht van een collega",
+      "was": [
+        "Stuur elk resultaat naar de taak van een collega"
+      ]
+    },
+    "cowork_panels.team.send_on": {
+      "nl": "Stuur het door naar nog een opdracht",
+      "was": [
+        "Stuur het door naar nog een taak"
+      ]
+    },
+    "cowork_panels.templates.add_paused": {
+      "nl": "Toevoegen als gepauzeerde opdracht",
+      "was": [
+        "Toevoegen als gepauzeerde taak"
+      ]
+    },
+    "cowork_panels.templates.file_heading": {
+      "nl": "Een opdracht uit een bestand toevoegen",
+      "was": [
+        "Een taak uit een bestand toevoegen"
+      ]
+    },
+    "cowork_panels.templates.none_guided": {
+      "nl": "Er zijn nog geen sjablonen. Open een opdracht en vraag Bee die als sjabloon op te slaan.",
+      "was": [
+        "Er zijn nog geen sjablonen. Open een taak en vraag Bee die als sjabloon op te slaan."
+      ]
+    },
+    "cowork_panels.templates.none_yet": {
+      "nl": "Je organisatie heeft nog geen sjablonen. Bewaar er een vanuit het onderdeel Mensen van een opdracht.",
+      "was": [
+        "Je organisatie heeft nog geen sjablonen. Bewaar er een vanuit het onderdeel Mensen van een taak."
+      ]
+    },
+    "cowork_panels.templates.not_a_task_file": {
+      "nl": "Dat bestand is geen opdracht die uit Cowork is geëxporteerd.",
+      "was": [
+        "Dat bestand is geen taak die uit Cowork is geëxporteerd."
+      ]
+    },
+    "cowork_panels.templates.package_intro": {
+      "nl": "Heb je een opdracht als bestand gekregen, van binnen of buiten je organisatie? Voeg het hier toe. Cowork controleert wie het ondertekende voordat er iets wordt toegevoegd.",
+      "was": [
+        "Heb je een taak als bestand gekregen, van binnen of buiten je organisatie? Voeg het hier toe. Cowork controleert wie het ondertekende voordat er iets wordt toegevoegd."
+      ]
+    },
+    "cowork_panels.templates.paused_note": {
+      "nl": "Het wordt toegevoegd als gepauzeerde opdracht en begint met een test. Er draait niets tot je de stappen goedkeurt.",
+      "was": [
+        "Het wordt toegevoegd als gepauzeerde taak en begint met een test. Er draait niets tot je de stappen goedkeurt."
+      ]
+    },
+    "cowork_panels.templates.task": {
+      "nl": "Opdracht",
+      "was": [
+        "Taak"
+      ]
+    },
+    "cowork_plan.outside_text_hint": {
+      "nl": "Deze stap leest tekst die iemand van buiten schreef, dus Bee krijgt hier geen apps.",
+      "was": [
+        "Deze stap leest tekst die iemand van buiten schreef, dus de AI krijgt hier geen apps."
+      ]
+    },
+    "cowork_proposals.offer.step": {
+      "nl": "'{step}' wordt een vaste stap. Die geeft door wat Bee doorgaf, zonder een model te vragen.",
+      "was": [
+        "'{step}' wordt een vaste stap. Die geeft door wat de AI doorgaf, zonder een model te vragen."
+      ]
+    },
+    "cowork_resolver.need.ai_failed": {
+      "nl": "Bee zei dat de laatste run mislukt is.",
+      "was": [
+        "De AI zei dat de laatste run mislukt is."
+      ]
+    },
+    "cowork_task.ask.ceiling": {
+      "nl": "Je organisatie laat een opdracht niet zonder vragen doorgaan.",
+      "was": [
+        "Je organisatie laat een taak niet zonder vragen doorgaan."
+      ]
+    },
+    "cowork_task.ask.not_steps": {
+      "nl": "Dit geldt voor vaste stappen. Hier doet Bee of je agent de opdracht, en die vertelt je achteraf wat er is gedaan.",
+      "was": [
+        "Dit geldt voor vaste stappen. Hier doet de AI of je agent de taak, en die vertelt je achteraf wat er is gedaan."
+      ]
+    },
+    "cowork_task.budget.hint": {
+      "nl": "Laat leeg voor geen limiet. Is de limiet bereikt, dan pauzeert de opdracht en laat ze het je weten.",
+      "was": [
+        "Laat leeg voor geen limiet. Is de limiet bereikt, dan pauzeert de taak en laat ze het je weten."
+      ]
+    },
+    "cowork_task.changes.restore_hint": {
+      "nl": "Terugzetten brengt de stappen terug zoals ze toen zijn goedgekeurd. Verder verandert er niets aan de opdracht.",
+      "was": [
+        "Terugzetten brengt de stappen terug zoals ze toen zijn goedgekeurd. Verder verandert er niets aan de taak."
+      ]
+    },
+    "cowork_task.delete.go": {
+      "nl": "Opdracht verwijderen",
+      "was": [
+        "Taak verwijderen"
+      ]
+    },
+    "cowork_task.edit.task": {
+      "nl": "Pas deze opdracht aan",
+      "was": [
+        "Pas deze taak aan"
+      ]
+    },
+    "cowork_task.give.confirm": {
+      "nl": "'{title}' aan {name} geven? {name} krijgt een gepauzeerde kopie en keurt eerst de stappen goed. De opdracht verdwijnt uit jouw lijst, met haar uitvoeringen.",
+      "was": [
+        "'{title}' aan {name} geven? {name} krijgt een gepauzeerde kopie en keurt eerst de stappen goed. De taak verdwijnt uit jouw lijst, met haar uitvoeringen."
+      ]
+    },
+    "cowork_task.goal.label": {
+      "nl": "Wat moet deze opdracht bereiken? Eén zin.",
+      "was": [
+        "Wat moet deze taak bereiken? Eén zin."
+      ]
+    },
+    "cowork_task.gone": {
+      "nl": "Deze opdracht bestaat niet meer, of is niet met je gedeeld.",
+      "was": [
+        "Deze taak bestaat niet meer, of is niet met je gedeeld."
+      ]
+    },
+    "cowork_task.head.untitled": {
+      "nl": "Opdracht zonder naam",
+      "was": [
+        "Taak zonder naam"
+      ]
+    },
+    "cowork_task.how.ai": {
+      "nl": "Bee zoekt het elke keer uit",
+      "was": [
+        "De AI zoekt het elke keer uit"
+      ]
+    },
+    "cowork_task.load_failed": {
+      "nl": "Ik kon deze opdracht niet openen.",
+      "was": [
+        "Ik kon deze taak niet openen."
+      ]
+    },
+    "cowork_task.loading": {
+      "nl": "De opdracht wordt geopend…",
+      "was": [
+        "De taak wordt geopend…"
+      ]
+    },
+    "cowork_task.may.label": {
+      "nl": "Wat deze opdracht mag doen",
+      "was": [
+        "Wat deze taak mag doen"
+      ]
+    },
+    "cowork_task.memory.intro": {
+      "nl": "Wat deze opdracht onthoudt van de ene uitvoering naar de volgende:",
+      "was": [
+        "Wat deze taak onthoudt van de ene uitvoering naar de volgende:"
+      ]
+    },
+    "cowork_task.more.delete": {
+      "nl": "Deze opdracht verwijderen",
+      "was": [
+        "Deze taak verwijderen"
+      ]
+    },
+    "cowork_task.offer.now_ai": {
+      "nl": "Nu: Bee zoekt het elke keer uit",
+      "was": [
+        "Nu: de AI zoekt het elke keer uit"
+      ]
+    },
+    "cowork_task.offer.routine_line": {
+      "nl": "Deze opdracht deed de laatste {count} keer hetzelfde. Als vaste stappen is ze sneller en goedkoper, en het resultaat blijft hetzelfde.",
+      "was": [
+        "Deze taak deed de laatste {count} keer hetzelfde. Als vaste stappen is ze sneller en goedkoper, en het resultaat blijft hetzelfde."
+      ]
+    },
+    "cowork_task.offer.steps_line": {
+      "nl": "Elke keer dezelfde stappen. Bee schrijft of beoordeelt alleen waar het moet.",
+      "was": [
+        "Elke keer dezelfde stappen. De AI schrijft of beoordeelt alleen waar het moet."
+      ]
+    },
+    "cowork_task.operation.already_active": {
+      "nl": "Deze opdracht is al actief.",
+      "was": [
+        "Deze taak is al actief."
+      ]
+    },
+    "cowork_task.operation.already_paused": {
+      "nl": "Deze opdracht is al gepauzeerd.",
+      "was": [
+        "Deze taak is al gepauzeerd."
+      ]
+    },
+    "cowork_task.orb.choose_work": {
+      "nl": "Welke opdracht wil je openen?",
+      "was": [
+        "Welke taak wil je openen?"
+      ]
+    },
+    "cowork_task.orb.connect_named": {
+      "nl": "De opdracht is gepauzeerd. Koppel {apps} opnieuw om verder te gaan.",
+      "was": [
+        "De taak is gepauzeerd. Koppel {apps} opnieuw om verder te gaan."
+      ]
+    },
+    "cowork_task.orb.connect_unknown": {
+      "nl": "De opdracht is gepauzeerd omdat aanmelden nodig is. Open Koppelingen om te zien welk account aandacht nodig heeft.",
+      "was": [
+        "De taak is gepauzeerd omdat aanmelden nodig is. Open Integraties om te zien welk account aandacht nodig heeft."
+      ]
+    },
+    "cowork_task.orb.no_work": {
+      "nl": "Ik kon geen andere passende opdracht vinden. Probeer een andere naam.",
+      "was": [
+        "Ik kon geen andere passende taak vinden. Probeer een andere naam."
+      ]
+    },
+    "cowork_task.orb.resume_connection": {
+      "nl": "Je kunt deze opdracht hervatten. De stappen hebben geen nieuwe aanmelding nodig.",
+      "was": [
+        "Je kunt deze taak hervatten. De stappen hebben geen nieuwe aanmelding nodig."
+      ]
+    },
+    "cowork_task.orb.review_result": {
+      "nl": "Opdracht beoordelen",
+      "was": [
+        "Taak beoordelen"
+      ]
+    },
+    "cowork_task.pass.allowed": {
+      "nl": "Elk resultaat gaat naar de opdracht '{title}' van {owner}.",
+      "was": [
+        "Elk resultaat gaat naar de taak '{title}' van {owner}."
+      ]
+    },
+    "cowork_task.pass.desk_first": {
+      "nl": "Verbind de twee opdrachten op een teamdesk om resultaten door te geven.",
+      "was": [
+        "Verbind de twee taken op een teamdesk om resultaten door te geven."
+      ]
+    },
+    "cowork_task.pass.no_desk": {
+      "nl": "Zet deze opdracht onder Samenwerken op een bureau met je collega's. Een opdracht van een collega die erna begint, kan dan elk resultaat krijgen.",
+      "was": [
+        "Zet deze taak onder Samenwerken op een bureau met je collega's. Een taak van een collega die erna begint, kan dan elk resultaat krijgen."
+      ]
+    },
+    "cowork_task.pass.none": {
+      "nl": "Op het bureau '{desk}'. Er begint nog geen opdracht van een collega na deze.",
+      "was": [
+        "Op het bureau '{desk}'. Er begint nog geen taak van een collega na deze."
+      ]
+    },
+    "cowork_task.pass.waiting": {
+      "nl": "De opdracht '{title}' van {owner} vraagt om elk resultaat van deze opdracht.",
+      "was": [
+        "De taak '{title}' van {owner} vraagt om elk resultaat van deze taak."
+      ]
+    },
+    "cowork_task.people.give": {
+      "nl": "Deze opdracht weggeven",
+      "was": [
+        "Deze taak weggeven"
+      ]
+    },
+    "cowork_task.people.pass": {
+      "nl": "Elk resultaat naar de opdracht van een collega sturen",
+      "was": [
+        "Elk resultaat naar de taak van een collega sturen"
+      ]
+    },
+    "cowork_task.runs.load_failed": {
+      "nl": "Ik kon de uitvoeringen van deze opdracht niet laden.",
+      "was": [
+        "Ik kon de uitvoeringen van deze taak niet laden."
+      ]
+    },
+    "cowork_task.set.drops_note": {
+      "nl": "Met opslaan vervallen haar vaste stappen: vanaf dan wordt de opdracht bij elke uitvoering opnieuw uitgezocht. Je kunt hier weer voor vaste stappen kiezen; die worden dan opnieuw gemaakt en getest.",
+      "was": [
+        "Met opslaan vervallen haar vaste stappen: vanaf dan wordt de taak bij elke uitvoering opnieuw uitgezocht. Je kunt hier weer voor vaste stappen kiezen; die worden dan opnieuw gemaakt en getest."
+      ]
+    },
+    "cowork_task.share.hint": {
+      "nl": "Kan zien: de opdracht en haar resultaten. Kan antwoorden: handelt ook af wat ze vraagt onder Wacht op jou. Maar één collega kan antwoorden. Niemand anders kan haar bewerken.",
+      "was": [
+        "Kan zien: de taak en haar resultaten. Kan antwoorden: handelt ook af wat ze vraagt onder Wacht op jou. Maar één collega kan antwoorden. Niemand anders kan haar bewerken."
+      ]
+    },
+    "cowork_task.share.no_access": {
+      "nl": "{name} heeft al geen toegang tot deze opdracht.",
+      "was": [
+        "{name} heeft al geen toegang tot deze taak."
+      ]
+    },
+    "cowork_task.share.replace_approver": {
+      "nl": "Na bevestiging beantwoordt {next} de vragen van deze opdracht. {previous} behoudt kijkrechten.",
+      "was": [
+        "Na bevestiging beantwoordt {next} de vragen van deze taak. {previous} behoudt kijkrechten."
+      ]
+    },
+    "cowork_task.shared.owner_only": {
+      "nl": "Alleen de eigenaar kan deze gedeelde opdracht aanpassen.",
+      "was": [
+        "Alleen de eigenaar kan deze gedeelde taak aanpassen."
+      ]
+    },
+    "cowork_task.steps.lead_ai": {
+      "nl": "Bee werkt de stappen bij elke uitvoering uit. Dit deed ze de vorige keer.",
+      "was": [
+        "De AI werkt de stappen bij elke uitvoering uit. Dit deed ze de vorige keer."
+      ]
+    },
+    "cowork_task.steps.needs_plan": {
+      "nl": "Hiervoor heeft de opdracht vaste stappen nodig.",
+      "was": [
+        "Hiervoor heeft de taak vaste stappen nodig."
+      ]
+    },
+    "cowork_task.steps.script_fallback": {
+      "nl": "Voert een script uit op de opdrachtgegevens.",
+      "was": [
+        "Voert een script uit op de taakgegevens."
+      ]
+    },
+    "cowork_task.tabs.label": {
+      "nl": "Opdrachtdetails",
+      "was": [
+        "Taakdetails"
+      ]
+    },
+    "cowork_task.when.address_hint": {
+      "nl": "Kopieer het nu: het token wordt maar één keer getoond. Wie het heeft, kan de opdracht starten, maar niets lezen.",
+      "was": [
+        "Kopieer het nu: het token wordt maar één keer getoond. Wie het heeft, kan de taak starten, maar niets lezen."
+      ]
+    },
+    "cowork_task.when.after": {
+      "nl": "Nadat een andere opdracht klaar is",
+      "was": [
+        "Nadat een andere taak klaar is"
+      ]
+    },
+    "cowork_task.when.after_hint": {
+      "nl": "Ze begint zodra de andere opdracht eindigt als Klaar.",
+      "was": [
+        "Ze begint zodra de andere taak eindigt als Klaar."
+      ]
+    },
+    "cowork_task.when.after_which": {
+      "nl": "Nadat deze opdracht klaar is",
+      "was": [
+        "Nadat deze taak klaar is"
+      ]
+    },
+    "cowork_task.when.mail_note": {
+      "nl": "Een opdracht die start op een mail zet alleen een conceptantwoord klaar, en dat concept gaat alleen naar wie die mail stuurde. Ze draait als een van je agents.",
+      "was": [
+        "Een taak die start op een mail zet alleen een conceptantwoord klaar, en dat concept gaat alleen naar wie die mail stuurde. Ze draait als een van je agents."
+      ]
+    },
+    "cowork_task.when.webhook_hint": {
+      "nl": "Elk systeem dat haar adres aanroept, start de opdracht. Het adres wordt gemaakt als je opslaat, en één keer getoond.",
+      "was": [
+        "Elk systeem dat haar adres aanroept, start de taak. Het adres wordt gemaakt als je opslaat, en één keer getoond."
+      ]
+    },
+    "cowork_teamwork.no_matching_tasks": {
+      "nl": "Je hebt geen opdracht waarop deze wijziging van toepassing is.",
+      "was": [
+        "Je hebt geen taak waarop deze wijziging van toepassing is."
+      ]
+    },
+    "cowork_teamwork.owner_anchor": {
+      "nl": "Om deze samenwerking aan te passen heeft de eigenaar een geaccepteerde opdracht op deze desk nodig.",
+      "was": [
+        "Om deze samenwerking aan te passen heeft de eigenaar een geaccepteerde taak op deze desk nodig."
+      ]
+    },
+    "cowork_teamwork.pick_anchor": {
+      "nl": "Welke van je opdrachten wil je aan deze desk toevoegen?",
+      "was": [
+        "Welke van je taken wil je aan deze desk toevoegen?"
+      ]
+    },
+    "cowork_trail.did.created": {
+      "nl": "heeft deze opdracht aangemaakt",
+      "was": [
+        "heeft deze taak aangemaakt"
+      ]
+    },
+    "cowork_trail.did.desk_hand_off_allowed": {
+      "nl": "heeft haar elk resultaat laten ontvangen van de opdracht waarna ze start",
+      "was": [
+        "heeft haar elk resultaat laten ontvangen van de taak waarna ze start"
+      ]
+    },
+    "cowork_trail.did.desk_hand_off_withdrawn": {
+      "nl": "is gestopt haar elk resultaat te sturen van de opdracht waarna ze start",
+      "was": [
+        "is gestopt haar elk resultaat te sturen van de taak waarna ze start"
+      ]
+    },
+    "cowork_wiring.tried.ai_one": {
+      "nl": "Bee schreef zijn antwoord",
+      "was": [
+        "de AI schreef zijn antwoord"
+      ]
+    },
+    "doc_members.calculated_help": {
+      "nl": "Berekend uit de andere velden: dit vul je niet zelf in.",
+      "was": [
+        "Berekend uit de andere velden: dit vult u niet zelf in."
+      ]
+    },
+    "doc_members.own_templates_empty_desc": {
+      "nl": "Gebruik hierboven een standaardsjabloon, of maak je eigen: dat bewaart je opmaak en velden voor de volgende keer.",
+      "was": [
+        "Gebruik hierboven een standaardsjabloon, of maak uw eigen: dat bewaart uw opmaak en velden voor de volgende keer."
+      ]
+    },
+    "doc_members.share_state_organisation": {
+      "nl": "Iedereen in je organisatie kan het openen",
+      "was": [
+        "Iedereen in uw organisatie kan het openen"
+      ]
+    },
+    "doc_members.share_state_private": {
+      "nl": "Privé: alleen jij kunt het openen",
+      "was": [
+        "Privé: alleen u kunt het openen"
+      ]
+    },
+    "doc_notebook_panel.failed": {
+      "nl": "Bee kon dit niet afmaken. Probeer het opnieuw.",
+      "was": [
+        "De AI kon dit niet afmaken. Probeer het opnieuw."
+      ]
+    },
+    "doc_value_requests.filled_by_ai": {
+      "nl": "Ingevuld door {name}, met Bee",
+      "was": [
+        "Ingevuld door {name}, met de assistent"
+      ]
+    },
+    "documents.download_pdf": {
+      "nl": "PDF downloaden",
+      "was": []
+    },
+    "documents.empty_body": {
+      "nl": "Vraag het aan Bee in de chat (\"maak een factuur voor…\") of begin hier met een leeg document.",
+      "was": [
+        "Vraag het de assistent in de chat (\"maak een factuur voor…\") of begin hier met een leeg document."
+      ]
+    },
+    "documents.library.empty_desc": {
+      "nl": "Begin met een sjabloon, schrijf een pagina, of vraag Bee in een chat om er een op te stellen.",
+      "was": [
+        "Begin met een sjabloon, schrijf een pagina, of vraag de assistent in een chat om er een op te stellen."
+      ]
+    },
+    "documents.notebook.new_hint": {
+      "nl": "Voeg bestanden, websites en notities toe als bronnen; Bee antwoordt op basis daarvan en helpt je schrijven.",
+      "was": [
+        "Voeg bestanden, websites en notities toe als bronnen; de assistent antwoordt op basis daarvan en helpt je schrijven."
+      ]
+    },
+    "documents.sharing.access": {
+      "nl": "Hun rol",
+      "was": [
+        "Wat ze kunnen doen"
+      ]
+    },
+    "documents.sharing.access_edit": {
+      "nl": "Bewerker",
+      "was": [
+        "Mag bewerken"
+      ]
+    },
+    "documents.sharing.access_view": {
+      "nl": "Lezer",
+      "was": [
+        "Mag meekijken"
+      ]
+    },
+    "documents.style.deck_hint": {
+      "nl": "Hoe een presentatie eruitziet die Bee of een automatisering bouwt. Tekstkleuren blijven altijd leesbaar, wat de inktkleur van het briefpapier ook is. Elke keuze kan voor één presentatie worden overschreven.",
+      "was": [
+        "Hoe een presentatie eruitziet die de assistent of een automatisering bouwt. Tekstkleuren blijven altijd leesbaar, wat de inktkleur van het briefpapier ook is. Elke keuze kan voor één presentatie worden overschreven."
+      ]
+    },
+    "documents.style.details_hint": {
+      "nl": "Bee schrijft deze in het document zelf, zodat je ze op één factuur nog met de hand kunt corrigeren.",
+      "was": [
+        "De assistent schrijft deze in het document zelf, zodat je ze op één factuur nog met de hand kunt corrigeren."
+      ]
+    },
+    "documents.style.look_hint": {
+      "nl": "Bee schrijft deze als variabelen, dus als je er één wijzigt, krijgt elk document dat de huisstijl gebruikt een nieuwe stijl, ook documenten van maanden geleden.",
+      "was": [
+        "De assistent schrijft deze als variabelen, dus als je er één wijzigt, krijgt elk document dat de huisstijl gebruikt een nieuwe stijl, ook documenten van maanden geleden."
+      ]
+    },
+    "documents.tools.assistant": {
+      "nl": "Bee",
+      "was": [
+        "AI-assistent"
+      ]
+    },
+    "documents.workspace.ai_assistant": {
+      "nl": "Bee",
+      "was": [
+        "AI-assistent"
+      ]
+    },
+    "documents.workspace.for_custom_layouts_ask_the_ai": {
+      "nl": "Vraag Bee bij een eigen opmaak om de stylesheet om te zetten naar deze instellingen. Bekijk het voorbeeld voordat je het toepast.",
+      "was": [
+        "Vraag de AI-assistent bij een eigen opmaak om de stylesheet om te zetten naar deze instellingen. Bekijk het voorbeeld voordat je het toepast."
+      ]
+    },
+    "image_gen.admin_desc": {
+      "nl": "Leden vragen in de chat om een afbeelding. Bee kiest een van de modellen die je hier toestaat, en de limiet hieronder geldt voor iedereen; een groep of een persoon kan een eigen limiet hebben.",
+      "was": [
+        "Leden vragen in de chat om een afbeelding. De AI kiest een van de modellen die je hier toestaat, en de limiet hieronder geldt voor iedereen; een groep of een persoon kan een eigen limiet hebben."
+      ]
+    },
+    "integ.afas_connected": {
+      "nl": "Bee kan je AFAS Profit-gegevens raadplegen (alleen lezen)",
+      "was": [
+        "AI kan je AFAS Profit-gegevens raadplegen (alleen lezen)"
+      ]
+    },
+    "integ.afas_step1": {
+      "nl": "Open in AFAS Profit Algemeen → Beheer → App connector en maak een App connector die alleen de GetConnectors bevat die Bee mag lezen.",
+      "was": [
+        "Open in AFAS Profit Algemeen → Beheer → App connector en maak een App connector die alleen de GetConnectors bevat die de AI mag lezen."
+      ]
+    },
+    "integ.firebird_connected": {
+      "nl": "Bee kan je Firebird-database lezen (alleen SELECT)",
+      "was": [
+        "AI kan je Firebird-database lezen (alleen SELECT)"
+      ]
+    },
+    "integ.fireflies_connected": {
+      "nl": "Bee kan je vergadernotities doorzoeken",
+      "was": [
+        "AI kan je vergadernotities doorzoeken"
+      ]
+    },
+    "integ.frappe_crm_connected": {
+      "nl": "Bee kan je Frappe CRM lezen en bijwerken",
+      "was": [
+        "AI kan je Frappe CRM lezen en bijwerken"
+      ]
+    },
+    "integ.gamma_connected": {
+      "nl": "Bee kan presentaties genereren",
+      "was": [
+        "AI kan presentaties genereren"
+      ]
+    },
+    "integ.github_connected": {
+      "nl": "Verbonden als {username} — Bee kan repo's beheren en code bekijken",
+      "was": [
+        "Verbonden als {username} — AI kan repo's beheren en code bekijken"
+      ]
+    },
+    "integ.google_meet_scope_missing": {
+      "nl": "Vergaderingen kan je Google Meet-opnames importeren. Autoriseer Google opnieuw om de extra rechten te geven.",
+      "was": [
+        "Meeting Notes kan je Google Meet-opnames importeren — autoriseer Google opnieuw om de extra rechten te verlenen."
+      ]
+    },
+    "integ.linkedin_connected": {
+      "nl": "Bee kan posten op LinkedIn",
+      "was": [
+        "AI kan posten op LinkedIn"
+      ]
+    },
+    "integ.linkedin_connected_as": {
+      "nl": "Verbonden als {name} — Bee kan posten op LinkedIn",
+      "was": [
+        "Verbonden als {name} — AI kan posten op LinkedIn"
+      ]
+    },
+    "integ.nmbrs_connected": {
+      "nl": "Bee kan je NMBRS-salaris- en HR-gegevens lezen (alleen lezen)",
+      "was": [
+        "AI kan je NMBRS-salaris- en HR-gegevens lezen (alleen lezen)"
+      ]
+    },
+    "integ.transcription_choose_which_engine_will_be_used_when": {
+      "nl": "Kies welke engine wordt gebruikt als je audio transcribeert in Vergaderingen.",
+      "was": [
+        "Kies welke engine wordt gebruikt als je audio transcribeert in Vergadernotities."
+      ]
+    },
+    "integ.vplan_connected": {
+      "nl": "Bee kan je vPlan-planning, capaciteit en urenregistratie lezen (alleen-lezen)",
+      "was": [
+        "AI kan je vPlan-planning, capaciteit en urenregistratie lezen (alleen-lezen)"
+      ]
+    },
+    "integ.withings_connected": {
+      "nl": "Gekoppeld: Bee kan je Withings-gezondheidsmetingen lezen",
+      "was": [
+        "Gekoppeld: AI kan je Withings-gezondheidsmetingen lezen"
+      ]
+    },
+    "integ.youtrack_connected": {
+      "nl": "Bee kan je issues doorzoeken en beheren",
+      "was": [
+        "AI kan je issues doorzoeken en beheren"
+      ]
+    },
+    "knowledge.docs.col_extracted": {
+      "nl": "Wat Bee eruit heeft gehaald",
+      "was": [
+        "Wat de AI eruit heeft gehaald"
+      ]
+    },
+    "knowledge.docs.redacted_note": {
+      "nl": "“Afgeschermd” betekent dat persoonsgegevens (naam, adres, IBAN) zijn vervangen voordat de tekst in de kennisbank kwam. Bee kent de termen, niet de klant.",
+      "was": [
+        "“Afgeschermd” betekent dat persoonsgegevens (naam, adres, IBAN) zijn vervangen voordat de tekst in de kennisbank kwam. De AI kent de termen, niet de klant."
+      ]
+    },
+    "knowledge.kind.meeting_tag": {
+      "nl": "Vergaderingen",
+      "was": [
+        "Vergadernotities"
+      ]
+    },
+    "knowledge.memory_review_empty_desc": {
+      "nl": "Als Bee iets gevoeligs oppikt, wacht het hier op jouw beslissing.",
+      "was": [
+        "Als de assistent iets gevoeligs oppikt, wacht het hier op jouw beslissing."
+      ]
+    },
+    "knowledge.sources.privacy_note": {
+      "nl": "Wie deze kennisbank mag zien, ziet ook waaruit Bee citeert. Bronnen met persoonsgegevens worden automatisch door Privacy Shield gemarkeerd.",
+      "was": [
+        "Wie deze kennisbank mag zien, ziet ook waaruit de AI citeert. Bronnen met persoonsgegevens worden automatisch door Privacy Shield gemarkeerd."
+      ]
+    },
+    "learn.capstone.title": {
+      "nl": "{course} — eindopdracht",
+      "was": [
+        "{course} — capstone"
+      ]
+    },
+    "learn.curriculum.title": {
+      "nl": "Lesprogramma",
+      "was": [
+        "Curriculum"
+      ]
+    },
+    "learn.rail.capstone": {
+      "nl": "Eindopdracht",
+      "was": [
+        "Capstone"
+      ]
+    },
+    "learn.tabs.curriculum": {
+      "nl": "Lesprogramma",
+      "was": [
+        "Curriculum"
+      ]
+    },
+    "meeting_notes.report_title": {
+      "nl": "Stel Bee vragen over deze vergaderingen",
+      "was": [
+        "Stel de AI vragen over deze vergaderingen"
+      ]
+    },
+    "meeting_notes.template_editor_desc": {
+      "nl": "Schrijf de instructies die Bee volgt wanneer hij deze samenvattingsstijl genereert.",
+      "was": [
+        "Schrijf de instructies die de AI volgt wanneer hij deze samenvattingsstijl genereert."
+      ]
+    },
+    "meeting_notes.template_org_desc": {
+      "nl": "Voeg samenvattingsstijlen voor Vergaderingen toe voor je hele organisatie of een specifieke groep. Leden kiezen ze in het menu Opnieuw genereren; een standaard wordt automatisch toegepast op nieuwe vergaderingen.",
+      "was": [
+        "Voeg samenvattingsstijlen voor Vergadernotities toe voor je hele organisatie of een specifieke groep. Leden kiezen ze in het menu Opnieuw genereren; een standaard wordt automatisch toegepast op nieuwe vergaderingen."
+      ]
+    },
+    "meeting_notes.template_personal_desc": {
+      "nl": "Bewaar je eigen samenvattingsstijlen voor Vergaderingen. Kies er een in het menu Opnieuw genereren, of stel een standaard in die nieuwe vergaderingen automatisch gebruiken.",
+      "was": [
+        "Bewaar je eigen samenvattingsstijlen voor Vergadernotities. Kies er een in het menu Opnieuw genereren, of stel een standaard in die nieuwe vergaderingen automatisch gebruiken."
+      ]
+    },
+    "meetings.admin_meet.title": {
+      "nl": "Google Meet in Vergaderingen",
+      "was": [
+        "Google Meet-vergadernotities"
+      ]
+    },
+    "meetings.admin_talk.title": {
+      "nl": "Talk in Vergaderingen",
+      "was": [
+        "Talk-vergadernotities"
+      ]
+    },
+    "meetings.ask_ai": {
+      "nl": "Vraag Bee",
+      "was": [
+        "Vraag de AI"
+      ]
+    },
+    "meetings.rules_ai_hint": {
+      "nl": "Zeg wat er na een vergadering moet gebeuren; de ideeën blijven binnen Vergaderingen.",
+      "was": [
+        "Zeg wat er na een vergadering moet gebeuren; de ideeën blijven binnen vergadernotities."
+      ]
+    },
+    "meetings.rules_failed": {
+      "nl": "Kon de regels voor Vergaderingen niet laden",
+      "was": [
+        "Kon de regels voor vergadernotities niet laden"
+      ]
+    },
+    "meetings.rules_when_event": {
+      "nl": "Wanneer Vergaderingen {event} afgeeft",
+      "was": [
+        "Wanneer vergadernotities {event} afgeven"
+      ]
+    },
+    "meetings.rules_when_event_unknown": {
+      "nl": "Wanneer Vergaderingen een gebeurtenis afgeeft die deze kaart niet kan benoemen",
+      "was": [
+        "Wanneer vergadernotities een gebeurtenis afgeven die deze kaart niet kan benoemen"
+      ]
+    },
+    "meetings.trigger_filter_title": {
+      "nl": "Filter voor vergaderingen (alles optioneel)",
+      "was": [
+        "Filter voor vergadernotities (alles optioneel)"
+      ]
+    },
+    "mfa.help_error": {
+      "nl": "Bee is nu niet beschikbaar. Probeer het later opnieuw.",
+      "was": [
+        "De assistent is nu niet beschikbaar. Probeer het later opnieuw."
+      ]
+    },
+    "mfa.help_intro": {
+      "nl": "Stel je vraag over het instellen van tweefactorauthenticatie. Bee kan je QR-code, geheime sleutel en codes niet zien.",
+      "was": [
+        "Stel je vraag over het instellen van tweefactorauthenticatie. De assistent kan je QR-code, geheime sleutel en codes niet zien."
+      ]
+    },
+    "mfa.help_open": {
+      "nl": "Vragen? Vraag het aan Bee",
+      "was": [
+        "Vragen? Vraag het de AI-assistent"
+      ]
+    },
+    "notebooks.ask_ai": {
+      "nl": "Vraag Bee",
+      "was": [
+        "Vraag de AI"
+      ]
+    },
+    "notebooks.ask_ai_placeholder": {
+      "nl": "Vraag Bee iets over deze tekst...",
+      "was": [
+        "Vraag de AI iets over deze tekst..."
+      ]
+    },
+    "notebooks.meeting_notes": {
+      "nl": "Vergaderingen",
+      "was": [
+        "Vergadernotities"
+      ]
+    },
+    "notebooks.search_meeting_notes": {
+      "nl": "Vergaderingen zoeken…",
+      "was": [
+        "Vergadernotities zoeken…"
+      ]
+    },
+    "notebooks.starters_need_sources": {
+      "nl": "Voeg links een bron toe, dan kan Bee er een concept uit schrijven.",
+      "was": [
+        "Voeg links een bron toe, dan kan de AI er een concept uit schrijven."
+      ]
+    },
+    "permissions.use_meeting_notes": {
+      "nl": "Vergaderingen",
+      "was": [
+        "Vergadernotities"
+      ]
+    },
+    "privacy.row_returned": {
+      "nl": "Wat Bee teruggaf",
+      "was": [
+        "Wat de AI teruggaf"
+      ]
+    },
+    "privacy.row_sent": {
+      "nl": "Naar Bee gestuurd",
+      "was": [
+        "Naar de AI gestuurd"
+      ]
+    },
+    "project_chat.ai_answering": {
+      "nl": "Bee antwoordt…",
+      "was": [
+        "AI antwoordt…"
+      ]
+    },
+    "project_chat.ai_assistant": {
+      "nl": "Bee",
+      "was": [
+        "AI-assistent"
+      ]
+    },
+    "project_chat.ai_badge_always": {
+      "nl": "Bee antwoordt op elk bericht",
+      "was": [
+        "AI antwoordt op elk bericht"
+      ]
+    },
+    "project_chat.ai_blocked": {
+      "nl": "De privacybescherming heeft voorkomen dat Bee op dit bericht antwoordde.",
+      "was": [
+        "De privacybescherming heeft voorkomen dat de AI op dit bericht antwoordde."
+      ]
+    },
+    "project_chat.ai_busy": {
+      "nl": "Bee is nog bezig met een eerder bericht. Vraag het opnieuw als hij klaar is.",
+      "was": [
+        "De AI is nog bezig met een eerder bericht. Vraag het opnieuw als hij klaar is."
+      ]
+    },
+    "project_chat.ai_failed": {
+      "nl": "Bee kon geen antwoord geven. Probeer het opnieuw te vragen.",
+      "was": [
+        "De AI kon geen antwoord geven. Probeer het opnieuw te vragen."
+      ]
+    },
+    "project_chat.ai_is_off": {
+      "nl": "Bee staat uit in deze chat",
+      "was": [
+        "De AI staat uit in deze chat"
+      ]
+    },
+    "project_chat.ai_limit": {
+      "nl": "Bee heeft niet geantwoord: de gebruikslimiet voor AI is bereikt.",
+      "was": [
+        "De AI heeft niet geantwoord: de gebruikslimiet voor AI is bereikt."
+      ]
+    },
+    "project_chat.ai_mode_always_hint": {
+      "nl": "Bee antwoordt op elk bericht",
+      "was": [
+        "De AI antwoordt op elk bericht"
+      ]
+    },
+    "project_chat.ai_mode_label": {
+      "nl": "Wanneer Bee antwoordt",
+      "was": [
+        "Wanneer de AI antwoordt"
+      ]
+    },
+    "project_chat.ai_mode_mention_hint": {
+      "nl": "Bee antwoordt als iemand hem noemt",
+      "was": [
+        "De AI antwoordt als iemand hem noemt"
+      ]
+    },
+    "project_chat.ai_mode_off_hint": {
+      "nl": "Bee antwoordt nooit",
+      "was": [
+        "De AI antwoordt nooit"
+      ]
+    },
+    "project_chat.ai_mode_withdrawn_notice": {
+      "nl": "Je organisatie laat Bee hier niet meer op elk bericht antwoorden. Noem @Bee om hem iets te vragen.",
+      "was": [
+        "Je organisatie laat de AI hier niet meer op elk bericht antwoorden. Noem @ai om hem iets te vragen."
+      ]
+    },
+    "project_chat.ai_mode_withdrawn_title": {
+      "nl": "Je organisatie staat deze instelling hier niet meer toe, dus Bee antwoordt alleen als iemand hem noemt.",
+      "was": [
+        "Je organisatie staat deze instelling hier niet meer toe, dus de AI antwoordt alleen als iemand hem noemt."
+      ]
+    },
+    "project_chat.ai_off_notice": {
+      "nl": "Bee staat uit in deze chat. Zet hem bovenaan aan om hem iets te vragen.",
+      "was": [
+        "De AI staat uit in deze chat. Zet hem bovenaan aan om hem iets te vragen."
+      ]
+    },
+    "project_chat.ai_unavailable": {
+      "nl": "Bee is nu niet beschikbaar en heeft dus niet geantwoord.",
+      "was": [
+        "De AI is nu niet beschikbaar en heeft dus niet geantwoord."
+      ]
+    },
+    "project_chat.ask_ai": {
+      "nl": "Vraag Bee",
+      "was": [
+        "Vraag de AI"
+      ]
+    },
+    "project_chat.ask_ai_hint": {
+      "nl": "Versturen en Bee om een antwoord vragen",
+      "was": [
+        "Versturen en de AI om een antwoord vragen"
+      ]
+    },
+    "project_chat.composer_placeholder": {
+      "nl": "Stuur het team een bericht. Typ @ om iemand, Bee, een document, een notitieboek of een vergadering te noemen.",
+      "was": [
+        "Stuur het team een bericht. Typ @ om iemand of de AI te noemen."
+      ]
+    },
+    "project_chat.empty_body": {
+      "nl": "Zeg hallo tegen het team. Noem @Bee als je wilt dat Bee meedoet.",
+      "was": [
+        "Zeg hallo tegen het team. Noem @ai als je wilt dat de assistent meedoet."
+      ]
+    },
+    "project_chat.empty_team_body": {
+      "nl": "In een teamchat overleggen de leden met elkaar. Bee antwoordt als iemand hem noemt.",
+      "was": [
+        "In een teamchat overleggen de leden met elkaar. De AI antwoordt als iemand hem noemt."
+      ]
+    },
+    "project_chat.empty_unified": {
+      "nl": "Start een gesprek met je projectleden. Vermeld @Bee als je hulp nodig hebt.",
+      "was": [
+        "Start een gesprek met je projectleden. Vermeld @AI als je hulp nodig hebt."
+      ]
+    },
+    "project_chat.mention_meeting_hint": {
+      "nl": "vergadering",
+      "was": [
+        "meeting"
+      ]
+    },
+    "project_chat.new_ai_body": {
+      "nl": "Vraag het aan Bee, met de instructies en kennis van dit project.",
+      "was": [
+        "Vraag het de AI-assistent, met de instructies en kennis van dit project."
+      ]
+    },
+    "project_chat.new_team_body": {
+      "nl": "Praat met de leden. Bee doet mee als je erom vraagt.",
+      "was": [
+        "Praat met de leden. De AI doet mee als je erom vraagt."
+      ]
+    },
+    "project_chat.project_prompt": {
+      "nl": "Deel een update, bespreek een idee of vraag @Bee om hulp…",
+      "was": [
+        "Deel een update, bespreek een idee of vraag @AI om hulp…"
+      ]
+    },
+    "project_chat.ref_meeting": {
+      "nl": "Vergadering",
+      "was": [
+        "Meeting"
+      ]
+    },
+    "project_chat.shared_ai_hint": {
+      "nl": "Iedereen in dit project kan meelezen. Vermeld @Bee als je hulp wilt.",
+      "was": [
+        "Iedereen in dit project kan meelezen. Vermeld @AI als je hulp wilt."
+      ]
+    },
+    "project_chat.starter_next": {
+      "nl": "Vraag @Bee om de volgende stappen",
+      "was": [
+        "Vraag @ai om de volgende stappen"
+      ]
+    },
+    "project_chat.starter_next_text": {
+      "nl": "@Bee Wat moeten we hierna oppakken?",
+      "was": [
+        "@ai Wat moeten we hierna oppakken?"
+      ]
+    },
+    "project_chat.starter_summary": {
+      "nl": "Vraag @Bee om een samenvatting",
+      "was": [
+        "Vraag @ai om een samenvatting"
+      ]
+    },
+    "project_chat.starter_summary_text": {
+      "nl": "@Bee Kun je samenvatten hoe dit project ervoor staat?",
+      "was": [
+        "@ai Kun je samenvatten hoe dit project ervoor staat?"
+      ]
+    },
+    "project_chat.thread_placeholder": {
+      "nl": "Reageer in de thread. Typ @ om iemand, Bee, een document, een notitieboek of een vergadering te noemen.",
+      "was": [
+        "Reageer in de thread. Typ @ om iemand, de AI, een document, een notitieboek of een meeting te noemen."
+      ]
+    },
+    "project_chat.trace_returned": {
+      "nl": "Wat Bee teruggaf",
+      "was": [
+        "Wat de AI teruggaf"
+      ]
+    },
+    "project_chat.trace_sent": {
+      "nl": "Naar Bee gestuurd",
+      "was": [
+        "Naar de AI gestuurd"
+      ]
+    },
+    "project_chat_hints.ask_ai": {
+      "nl": "Vraag Bee hiernaar",
+      "was": [
+        "Vraag de AI hiernaar"
+      ]
+    },
+    "project_chat_hints.ask_failed": {
+      "nl": "Bee vragen is mislukt. Probeer het opnieuw.",
+      "was": [
+        "De AI vragen is mislukt. Probeer het opnieuw."
+      ]
+    },
+    "project_chat_hints.notice_blocked": {
+      "nl": "Privacybescherming hield Bee tegen om dit bericht te beantwoorden.",
+      "was": [
+        "Privacybescherming hield de AI tegen om dit bericht te beantwoorden."
+      ]
+    },
+    "project_chat_hints.notice_failed": {
+      "nl": "Bee kon dit bericht niet beantwoorden.",
+      "was": [
+        "De AI kon dit bericht niet beantwoorden."
+      ]
+    },
+    "project_chat_hints.only_when_asked": {
+      "nl": "Bee antwoordt alleen als je het vraagt.",
+      "was": [
+        "De AI antwoordt alleen als je het vraagt."
+      ]
+    },
+    "project_content.knowledge_desc": {
+      "nl": "Alles waar Bee in de chats van dit project uit kan putten, voor elk lid.",
+      "was": [
+        "Alles waar de AI in de chats van dit project uit kan putten, voor elk lid."
+      ]
+    },
+    "project_content.meetings_viewer_note": {
+      "nl": "Je kunt de vergadernotities in dit project lezen. Vraag de eigenaar om je bewerker te maken om vergaderingen toe te voegen.",
+      "was": [
+        "Je kunt de vergadernotities in dit project lezen. Vraag de eigenaar om bewerkrechten om vergaderingen toe te voegen."
+      ]
+    },
+    "project_content.memory_add": {
+      "nl": "Herinnering toevoegen",
+      "was": [
+        "Geheugen toevoegen"
+      ]
+    },
+    "project_content.memory_desc": {
+      "nl": "Wat Bee voor dit project onthoudt, gedeeld door alle leden. Bewerkers kunnen items toevoegen, wijzigen en verwijderen.",
+      "was": [
+        "Wat de assistent voor dit project onthoudt, gedeeld door alle leden. Bewerkers kunnen items toevoegen, wijzigen en verwijderen."
+      ]
+    },
+    "project_home.activity.comment_thread_updated": {
+      "nl": "{actor} wijzigde hoe Bee meedoet in een discussie bij {thing}",
+      "was": [
+        "{actor} wijzigde hoe de AI meedoet in een discussie bij {thing}"
+      ]
+    },
+    "project_home.activity.empty_changes": {
+      "nl": "Nog geen wijzigingen in notitieboeken, documenten of vergaderingen.",
+      "was": [
+        "Nog geen wijzigingen in notitieboeken, documenten of meetings."
+      ]
+    },
+    "project_home.activity.instructions_updated": {
+      "nl": "{actor} wijzigde de instructies voor Bee",
+      "was": [
+        "{actor} wijzigde de instructies voor de AI"
+      ]
+    },
+    "project_home.activity.the_ai": {
+      "nl": "Bee",
+      "was": [
+        "De AI"
+      ]
+    },
+    "project_home.activity.thing_meeting": {
+      "nl": "een vergadering",
+      "was": [
+        "een meeting"
+      ]
+    },
+    "project_home.ai_context": {
+      "nl": "Instructies",
+      "was": [
+        "AI-context"
+      ]
+    },
+    "project_home.composer.hint_ai": {
+      "nl": "Bee kent de instructies en kennis van dit project.",
+      "was": [
+        "De AI kent de instructies en kennis van dit project."
+      ]
+    },
+    "project_home.composer.hint_team": {
+      "nl": "Iedereen in het project ziet deze chat. Noem @Bee als je een antwoord van Bee wilt.",
+      "was": [
+        "Iedereen in het project ziet deze chat. Noem @AI als je een antwoord van de AI wilt."
+      ]
+    },
+    "project_home.composer.mode_ai": {
+      "nl": "Bee",
+      "was": [
+        "AI-assistent"
+      ]
+    },
+    "project_home.create.add_instructions": {
+      "nl": "Instructies voor Bee toevoegen (optioneel)",
+      "was": [
+        "Instructies voor de AI toevoegen (optioneel)"
+      ]
+    },
+    "project_home.field.instructions": {
+      "nl": "Instructies voor Bee",
+      "was": [
+        "Instructies voor de AI"
+      ]
+    },
+    "project_home.field.instructions_help": {
+      "nl": "Wordt meegegeven aan elke AI-chat in dit project: toon, context en waar Bee op moet letten.",
+      "was": [
+        "Wordt meegegeven aan elke AI-chat in dit project: toon, context en waar de AI op moet letten."
+      ]
+    },
+    "project_home.item.meeting": {
+      "nl": "Vergadering",
+      "was": [
+        "Meeting"
+      ]
+    },
+    "project_home.list.point_chat": {
+      "nl": "Chat met Bee en met elkaar, in chats die iedereen in het project kan volgen.",
+      "was": [
+        "Chat met de AI en met elkaar, in chats die iedereen in het project kan volgen."
+      ]
+    },
+    "project_home.list.point_knowledge": {
+      "nl": "Geef Bee instructies en bestanden die gelden voor elke chat in het project.",
+      "was": [
+        "Geef de AI instructies en bestanden die gelden voor elke chat in het project."
+      ]
+    },
+    "project_home.members.owner_can_v2": {
+      "nl": "Alles wat een bewerker kan, plus leden beheren en het project verwijderen.",
+      "was": [
+        "Alles wat een editor kan, plus leden beheren en het project verwijderen."
+      ]
+    },
+    "project_home.overview.no_instructions": {
+      "nl": "Nog geen instructies. Vertel Bee hoe hij in dit project moet werken: toon, doelgroep en waar hij op moet letten.",
+      "was": [
+        "Nog geen instructies. Vertel de AI hoe hij in dit project moet werken: toon, doelgroep en waar hij op moet letten."
+      ]
+    },
+    "project_home.quick.files_desc": {
+      "nl": "Bee gebruikt ze in elke chat in dit project.",
+      "was": [
+        "De AI gebruikt ze in elke chat in dit project."
+      ]
+    },
+    "project_home.quick.hint": {
+      "nl": "Document, vergadering, bestanden…",
+      "was": [
+        "Document, meeting, bestanden…"
+      ]
+    },
+    "project_home.quick.meeting": {
+      "nl": "Een vergadering toevoegen",
+      "was": [
+        "Een meeting toevoegen"
+      ]
+    },
+    "project_home.quick.meeting_desc": {
+      "nl": "Neem een vergadering op of upload er een, en bewaar de notities hier.",
+      "was": [
+        "Neem een meeting op of upload er een, en bewaar de notities hier."
+      ]
+    },
+    "project_home.recent.empty": {
+      "nl": "Hier is nog niets. Begin hierboven een chat, of voeg een document of een vergadering toe.",
+      "was": [
+        "Hier is nog niets. Begin hierboven een chat, of voeg een document of een meeting toe."
+      ]
+    },
+    "project_home.settings.delete_notice": {
+      "nl": "Teamchats worden mee verwijderd. Documenten, notitieboeken, vergaderingen en privéchats blijven bij de mensen die ze hebben gemaakt. Chats die met het project zijn gedeeld, moeten eerst weer privé worden gemaakt.",
+      "was": [
+        "Teamchats worden mee verwijderd. Documenten, notitieboeken, meetings en privéchats blijven bij de mensen die ze hebben gemaakt. Chats die met het project zijn gedeeld, moeten eerst weer privé worden gemaakt."
+      ]
+    },
+    "project_home.settings.memory_help": {
+      "nl": "Bee bewaart feiten uit chats in dit project als projectgeheugen, zodat latere chats ze kunnen gebruiken. Je bekijkt ze onder Kennis.",
+      "was": [
+        "De AI bewaart feiten uit chats in dit project als projectgeheugen, zodat latere chats ze kunnen gebruiken. Je bekijkt ze onder Kennis."
+      ]
+    },
+    "project_home.since.gone_meeting": {
+      "nl": "Een vergadering die hier niet meer is",
+      "was": [
+        "Een meeting die hier niet meer is"
+      ]
+    },
+    "project_members.added_reader": {
+      "nl": "{name} is nu lezer.",
+      "was": [
+        "{name} kan nu meelezen."
+      ]
+    },
+    "project_members.added_taking_part": {
+      "nl": "{name} is nu bewerker.",
+      "was": [
+        "{name} kan nu meedoen."
+      ]
+    },
+    "project_members.invite_only_read": {
+      "nl": "Lezer",
+      "was": [
+        "Kan alleen lezen"
+      ]
+    },
+    "project_members.invite_take_part": {
+      "nl": "Bewerker",
+      "was": [
+        "Kan meedoen"
+      ]
+    },
+    "project_participation.feedback_thanks": {
+      "nl": "Bedankt. Bee houdt zich hier voortaan meer in.",
+      "was": [
+        "Bedankt. De AI houdt zich hier voortaan meer in."
+      ]
+    },
+    "project_participation.list_notice_auto_on": {
+      "nl": "Bee doet nu uit zichzelf mee",
+      "was": [
+        "De AI doet nu uit zichzelf mee"
+      ]
+    },
+    "project_participation.me_desc": {
+      "nl": "In teamchats die op Automatisch staan, kan Bee uit zichzelf antwoorden als je bericht iets vraagt waarbij hij kan helpen. Zet je dit uit, dan laten jouw berichten hem nooit uit zichzelf meedoen. Je kunt het hem nog steeds vragen met @Bee.",
+      "was": [
+        "In teamchats die op Automatisch staan, kan de AI uit zichzelf antwoorden als je bericht iets vraagt waarbij hij kan helpen. Zet je dit uit, dan laten jouw berichten hem nooit uit zichzelf meedoen. Je kunt het hem nog steeds vragen met @ai."
+      ]
+    },
+    "project_participation.me_label": {
+      "nl": "Bee laten meedoen na mijn berichten",
+      "was": [
+        "De AI laten meedoen na mijn berichten"
+      ]
+    },
+    "project_participation.not_helpful_hint": {
+      "nl": "Laat Bee zich in deze chat meer inhouden",
+      "was": [
+        "Laat de AI zich in deze chat meer inhouden"
+      ]
+    },
+    "project_participation.notice_auto_on": {
+      "nl": "{name} liet Bee uit zichzelf meedoen in deze chat. Hij antwoordt als hij kan helpen, en zegt waarom.",
+      "was": [
+        "{name} liet de AI uit zichzelf meedoen in deze chat. Hij antwoordt als hij kan helpen, en zegt waarom."
+      ]
+    },
+    "project_participation.notice_auto_on_you": {
+      "nl": "Je liet Bee uit zichzelf meedoen in deze chat. Hij antwoordt als hij kan helpen, en zegt waarom.",
+      "was": [
+        "Je liet de AI uit zichzelf meedoen in deze chat. Hij antwoordt als hij kan helpen, en zegt waarom."
+      ]
+    },
+    "project_participation.paused_title": {
+      "nl": "Na de feedback \"Niet nuttig\" doet Bee hier niet meer uit zichzelf mee. Vanaf {time} doet hij weer mee. Je kunt het hem nog steeds vragen met @Bee.",
+      "was": [
+        "Na de feedback \"Niet nuttig\" doet de AI hier niet meer uit zichzelf mee. Vanaf {time} doet hij weer mee. Je kunt het hem nog steeds vragen met @ai."
+      ]
+    },
+    "project_tasks.ai_chose_person": {
+      "nl": "Voorgesteld door Bee",
+      "was": [
+        "Voorgesteld door de AI"
+      ]
+    },
+    "project_tasks.ai_failed": {
+      "nl": "Bee kon deze niet uitbreiden. Je kunt ze nog steeds zo maken, of het opnieuw proberen.",
+      "was": [
+        "De AI kon deze niet uitbreiden. Je kunt ze nog steeds zo maken, of het opnieuw proberen."
+      ]
+    },
+    "project_tasks.ai_failed_one": {
+      "nl": "Bee kon deze taak nu niet verbeteren.",
+      "was": [
+        "De AI kon deze taak nu niet verbeteren."
+      ]
+    },
+    "project_tasks.ai_failed_short": {
+      "nl": "Bee kon deze niet uitwerken",
+      "was": [
+        "De AI kon deze niet uitwerken"
+      ]
+    },
+    "project_tasks.ai_improving": {
+      "nl": "Bee vult omschrijvingen, labels en wie het doet in…",
+      "was": [
+        "De AI vult omschrijvingen, labels en wie het doet in…"
+      ]
+    },
+    "project_tasks.ai_suggested": {
+      "nl": "Bee heeft suggesties ingevuld. Lees ze, pas aan wat je wilt en sla op.",
+      "was": [
+        "De AI heeft suggesties ingevuld. Lees ze, pas aan wat je wilt en sla op."
+      ]
+    },
+    "project_tasks.all_already": {
+      "nl": "Elk open actiepunt is al een taak. Zodra Bee heeft geantwoord kun je er een aanvinken om die taak te laten verbeteren: een vollere omschrijving, labels, stappen en wie het doet.",
+      "was": [
+        "Elk open actiepunt is al een taak. Zodra de AI heeft geantwoord kun je er een aanvinken om die taak te laten verbeteren: een vollere omschrijving, labels, stappen en wie het doet."
+      ]
+    },
+    "project_tasks.all_already_short": {
+      "nl": "Elk open item is al een taak. Vink er een aan om Bee het te laten verbeteren.",
+      "was": [
+        "Elk open item is al een taak. Vink er een aan om de AI het te laten verbeteren."
+      ]
+    },
+    "project_tasks.already_task_update": {
+      "nl": "Al een taak: vink aan om Bee die te laten verbeteren",
+      "was": [
+        "Al een taak: vink aan om de AI die te laten verbeteren"
+      ]
+    },
+    "project_tasks.update_item": {
+      "nl": "Werk de bestaande taak bij met Bee: {text}",
+      "was": [
+        "Werk de bestaande taak bij met de AI: {text}"
+      ]
+    },
+    "projects.turn_busy": {
+      "nl": "{name} stelt nu een vraag aan Bee — jouw bericht staat in de wachtrij.",
+      "was": [
+        "{name} stelt nu een vraag aan de AI — jouw bericht staat in de wachtrij."
+      ]
+    },
+    "search.group.cowork_tasks": {
+      "nl": "Cowork-opdrachten",
+      "was": [
+        "Cowork-taken"
+      ]
+    },
+    "search.group.meeting_notes": {
+      "nl": "Vergaderingen",
+      "was": [
+        "Vergadernotities"
+      ]
+    },
+    "search.group.skills": {
+      "nl": "Vaardigheden",
+      "was": []
+    },
+    "search.start_hint": {
+      "nl": "Chats, documenten, projecten, vergaderingen, agents en opdrachten.",
+      "was": [
+        "Chats, documenten, projecten, vergadernotities, agents en taken."
+      ]
+    },
+    "settings.chat_history_all_chats": {
+      "nl": "Alle chats",
+      "was": [
+        "Alle Chats"
+      ]
+    },
+    "settings.chat_history_per_agent": {
+      "nl": "Per agent",
+      "was": [
+        "Per Agent"
+      ]
+    },
+    "settings.consumer_privacy.about_body": {
+      "nl": "Privacy Shield geeft je controle over wat er met je gegevens gebeurt. Met dataresidentie in de EU gaat elk verzoek aan een AI-model alleen via Europese datacenters. De controle op persoonsgegevens leest je berichten op deze server en vervangt gevoelige gegevens door plaatsaanduidingen, of stopt het bericht, voordat het Bee bereikt.",
+      "was": [
+        "Privacy Shield geeft je controle over wat er met je gegevens gebeurt. Met dataresidentie in de EU gaat elk verzoek aan een AI-model alleen via Europese datacenters. De controle op persoonsgegevens leest je berichten op deze server en vervangt gevoelige gegevens door plaatsaanduidingen, of stopt het bericht, voordat het de AI bereikt."
+      ]
+    },
+    "settings.consumer_privacy.pii_desc": {
+      "nl": "Controleer je berichten op persoonlijke gegevens, zoals namen, e-mailadressen, telefoonnummers en wachtwoorden, en verberg ze voor Bee of stop het bericht helemaal",
+      "was": [
+        "Controleer je berichten op persoonlijke gegevens, zoals namen, e-mailadressen, telefoonnummers en wachtwoorden, en verberg ze voor de AI of stop het bericht helemaal"
+      ]
+    },
+    "settings.consumer_privacy.raw_payload_desc": {
+      "nl": "Voegt een onderdeel toe aan het paneel “Hoe kwam ik aan dit antwoord” met je oorspronkelijke bericht, de versie die naar Bee ging en welke plaatsaanduiding voor welke waarde stond. Alleen jij ziet dit, in je eigen gesprek.",
+      "was": [
+        "Voegt een onderdeel toe aan het paneel “Hoe kwam ik aan dit antwoord” met je oorspronkelijke bericht, de versie die naar de AI ging en welke plaatsaanduiding voor welke waarde stond. Alleen jij ziet dit, in je eigen gesprek."
+      ]
+    },
+    "settings.consumer_privacy.raw_payload_title": {
+      "nl": "Laat me zien wat naar Bee is gestuurd",
+      "was": [
+        "Laat me zien wat naar de AI is gestuurd"
+      ]
+    },
+    "settings.gmeet_notes.expired_notice": {
+      "nl": "Je Google-koppeling is verlopen, dus Vergaderingen kan je Meet-opnames niet importeren. Autoriseer opnieuw om verder te gaan. Je instellingen blijven bewaard.",
+      "was": []
+    },
+    "settings.gmeet_notes.intro": {
+      "nl": "Maak van je opgenomen Google Meet-vergaderingen notities in Vergaderingen, met transcript, samenvatting en actiepunten. Per vergadering schakel je opname in op het tabblad Aankomend van Vergaderingen. De instellingen van je organisatie gaan voor, als die er zijn.",
+      "was": [
+        "Maak van je opgenomen Google Meet-vergaderingen Vergadernotities met transcript, samenvatting en actiepunten. Per vergadering schakel je opname in op het tabblad Aankomend van Vergadernotities. De instellingen van je organisatie gaan voor, als die er zijn."
+      ]
+    },
+    "settings.gmeet_notes.reauth_notice": {
+      "nl": "Je Google-account is gekoppeld, maar Vergaderingen heeft extra Google Meet-rechten nodig om je vergaderopnamen te importeren. Autoriseer opnieuw om ze te geven. Je bestaande toegang tot Gmail, Agenda en Drive blijft behouden.",
+      "was": [
+        "Je Google-account is gekoppeld, maar Vergadernotities heeft extra Google Meet-rechten nodig om je vergaderopnamen te importeren. Autoriseer opnieuw om ze te geven. Je bestaande toegang tot Gmail, Agenda en Drive blijft behouden."
+      ]
+    },
+    "settings.gmeet_notes.title": {
+      "nl": "Google Meet in Vergaderingen",
+      "was": [
+        "Google Meet-vergadernotities"
+      ]
+    },
+    "settings.memory_about_desc": {
+      "nl": "Herinneringen helpen Bee om feiten, voorkeuren en context uit je gesprekken te onthouden. Ze blijven bewaard tussen sessies, voor een persoonlijkere ervaring.",
+      "was": [
+        "Herinneringen helpen de AI om feiten, voorkeuren en context uit je gesprekken te onthouden. Ze blijven bewaard tussen sessies, voor een persoonlijkere ervaring."
+      ]
+    },
+    "settings.simple_mode_desc": {
+      "nl": "Toon alleen Nieuwe chat, Zoeken, Agents en je chatgeschiedenis. Verbergt Studio, Vergaderingen, Notitieboeken, Webpagina's en andere instellingen.",
+      "was": [
+        "Toon alleen Nieuwe chat, Zoeken, Agents en je chatgeschiedenis. Verbergt Studio, Vergadernotities, Notitieboeken, Webpagina's en andere instellingen."
+      ]
+    },
+    "settings.talk_notes.intro": {
+      "nl": "Haal je Nextcloud Talk-gespreksopnamen binnen in Vergaderingen, getranscribeerd door je ingestelde engine. De instellingen van je organisatie gaan voor, als die er zijn.",
+      "was": [
+        "Haal je Nextcloud Talk-gespreksopnamen binnen in Vergadernotities, getranscribeerd door je ingestelde engine. De instellingen van je organisatie gaan voor, als die er zijn."
+      ]
+    },
+    "settings.talk_notes.title": {
+      "nl": "Nextcloud Talk in Vergaderingen",
+      "was": [
+        "Nextcloud Talk-vergadernotities"
+      ]
+    },
+    "settings.teams_notes_expired": {
+      "nl": "Je Microsoft 365-koppeling is verlopen, dus Vergaderingen kan je Teams-opnames niet importeren. Koppel opnieuw om verder te gaan. Je instellingen blijven bewaard.",
+      "was": []
+    },
+    "settings.teams_notes_intro": {
+      "nl": "Maak van de Teams-vergaderingen die je organiseert notities in Vergaderingen. Bee Flow transcribeert de Teams-opname zelf. De schakelaars per vergadering vind je op het tabblad Aankomend van Vergaderingen. De instellingen van je organisatie gaan voor, waar die zijn ingesteld.",
+      "was": [
+        "Maak van de Teams-vergaderingen die je organiseert vergadernotities — Bee Flow transcribeert de Teams-opname zelf. De schakelaars per vergadering vind je op het tabblad Aankomend van Vergadernotities. De instellingen van je organisatie gaan voor, waar die zijn ingesteld."
+      ]
+    },
+    "settings.teams_notes_reconsent": {
+      "nl": "Je Microsoft 365-account is gekoppeld, maar Vergaderingen heeft extra Teams-rechten nodig om je vergaderopnames te importeren. Koppel opnieuw om ze te geven. Je toegang tot Outlook en OneDrive blijft behouden. Mogelijk moet je Microsoft 365-beheerder ze goedkeuren.",
+      "was": [
+        "Je Microsoft 365-account is gekoppeld, maar Vergadernotities heeft extra Teams-rechten nodig om je vergaderopnames te importeren. Koppel opnieuw om ze te geven — je toegang tot Outlook en OneDrive blijft behouden. Mogelijk moet je Microsoft 365-beheerder ze goedkeuren."
+      ]
+    },
+    "settings.teams_notes_title": {
+      "nl": "Microsoft Teams in Vergaderingen",
+      "was": [
+        "Vergadernotities voor Microsoft Teams"
+      ]
+    },
+    "shell_nav.notif_event_cowork_done": {
+      "nl": "Een Cowork-opdracht is klaar",
+      "was": [
+        "Een Cowork-taak is klaar"
+      ]
+    },
+    "sidebar.meeting_notes": {
+      "nl": "Vergaderingen",
+      "was": [
+        "Vergadernotities"
+      ]
+    },
+    "sidebar.skills": {
+      "nl": "Vaardigheden",
+      "was": []
+    },
+    "skills.activate": {
+      "nl": "Vaardigheid activeren",
+      "was": [
+        "Skill activeren"
+      ]
+    },
+    "skills.active_in_chat": {
+      "nl": "{count} vaardigheid actief in chat",
+      "was": [
+        "{count} skill actief in chat"
+      ]
+    },
+    "skills.active_in_chat_plural": {
+      "nl": "{count} vaardigheden actief in chat",
+      "was": [
+        "{count} skills actief in chat"
+      ]
+    },
+    "skills.cap_reached": {
+      "nl": "Maximaal {count} vaardigheden actief",
+      "was": [
+        "Maximaal {count} skills actief"
+      ]
+    },
+    "skills.create_first": {
+      "nl": "Maak je eerste vaardigheid",
+      "was": [
+        "Maak je eerste skill"
+      ]
+    },
+    "skills.create_new": {
+      "nl": "Nieuwe vaardigheid maken",
+      "was": [
+        "Nieuwe skill maken"
+      ]
+    },
+    "skills.deactivate": {
+      "nl": "Vaardigheid deactiveren",
+      "was": [
+        "Skill deactiveren"
+      ]
+    },
+    "skills.delete_skill": {
+      "nl": "Vaardigheid verwijderen",
+      "was": [
+        "Skill verwijderen"
+      ]
+    },
+    "skills.edit_skill": {
+      "nl": "Vaardigheid bewerken",
+      "was": [
+        "Skill bewerken"
+      ]
+    },
+    "skills.import_title": {
+      "nl": "Importeren in de vaardighedenbibliotheek",
+      "was": [
+        "Importeren in de skillbibliotheek"
+      ]
+    },
+    "skills.none_help": {
+      "nl": "Maak je eerste vaardigheid om Bee te leren hoe die specifieke taken consistent aanpakt.",
+      "was": [
+        "Maak je eerste skill om de AI te leren hoe die specifieke taken consistent aanpakt."
+      ]
+    },
+    "skills.title": {
+      "nl": "Vaardigheden",
+      "was": []
+    },
+    "spreadsheet.ask.busy": {
+      "nl": "Bee is nog bezig met een andere vraag.",
+      "was": [
+        "De assistent is nog bezig met een andere vraag."
+      ]
+    },
+    "spreadsheet.ask.button": {
+      "nl": "Bee vragen",
+      "was": [
+        "AI vragen"
+      ]
+    },
+    "spreadsheet.ask.input_label": {
+      "nl": "Vraag Bee iets over de selectie",
+      "was": [
+        "Vraag de AI iets over de selectie"
+      ]
+    },
+    "spreadsheet.ask.placeholder": {
+      "nl": "Vraag Bee over {range}, bijvoorbeeld een totaal, een kolom met % van het totaal of fouten herstellen",
+      "was": [
+        "Vraag de AI over {range}, bijvoorbeeld een totaal, een kolom met % van het totaal of fouten herstellen"
+      ]
+    },
+    "spreadsheet.ask.placeholder_read_only": {
+      "nl": "Vraag Bee over {range}, bijvoorbeeld uitleg of uitschieters",
+      "was": [
+        "Vraag de AI over {range}, bijvoorbeeld uitleg of uitschieters"
+      ]
+    },
+    "spreadsheet.ask.result": {
+      "nl": "Resultaat van Bee",
+      "was": [
+        "Resultaat van de AI"
+      ]
+    },
+    "spreadsheet.assistant.close": {
+      "nl": "Bee sluiten",
+      "was": [
+        "De assistent sluiten"
+      ]
+    },
+    "spreadsheet.assistant.failed": {
+      "nl": "Bee kon geen antwoord geven.",
+      "was": [
+        "De assistent kon geen antwoord geven."
+      ]
+    },
+    "spreadsheet.assistant.input_label": {
+      "nl": "Bericht aan Bee",
+      "was": [
+        "Bericht aan de assistent"
+      ]
+    },
+    "spreadsheet.assistant.open": {
+      "nl": "Bee",
+      "was": [
+        "Assistent"
+      ]
+    },
+    "spreadsheet.assistant.title": {
+      "nl": "Bee",
+      "was": [
+        "Assistent"
+      ]
+    },
+    "suggestions.batch_label": {
+      "nl": "Voorgesteld door Bee, {time}",
+      "was": [
+        "Voorgesteld door de AI, {time}"
+      ]
+    },
+    "suggestions.empty": {
+      "nl": "Geen suggesties. Als Bee wijzigingen aan deze pagina voorstelt, wachten ze hier tot je ze accepteert of afwijst.",
+      "was": [
+        "Geen suggesties. Als de AI wijzigingen aan deze pagina voorstelt, wachten ze hier tot je ze accepteert of afwijst."
+      ]
+    },
+    "teams_setup.app_import.auto_import_members_decide_note": {
+      "nl": "Automatisch importeren staat niet voor iedereen aan. Voor leden die eronder vallen maar niet zelf koppelden, wordt niets geïmporteerd, tenzij ze het in hun eigen instellingen aanzetten. Zet het voor iedereen aan bij de Microsoft Teams-instellingen van Vergaderingen.",
+      "was": [
+        "Automatisch importeren staat niet voor iedereen aan. Voor leden die eronder vallen maar niet zelf koppelden, wordt niets geïmporteerd, tenzij ze het in hun eigen instellingen aanzetten. Zet het voor iedereen aan bij de Microsoft Teams-instellingen van Vergadernotities."
+      ]
+    },
+    "teams_setup.app_import.counts": {
+      "nl": "{covered} vallen eronder. {withoutIdentity} niet met Microsoft aangemeld, {otherTenant} uit een andere tenant, {withoutAccess} zonder Vergaderingen, {notSelected} niet gekozen.",
+      "was": [
+        "{covered} vallen eronder. {withoutIdentity} niet met Microsoft aangemeld, {otherTenant} uit een andere tenant, {withoutAccess} zonder Vergadernotities, {notSelected} niet gekozen."
+      ]
+    },
+    "teams_setup.app_import.coverage_all": {
+      "nl": "Alle leden met Vergaderingen",
+      "was": [
+        "Alle leden met Vergadernotities"
+      ]
+    },
+    "teams_setup.check.product_access": {
+      "nl": "Je hebt toegang tot Vergaderingen",
+      "was": [
+        "Je hebt toegang tot Vergadernotities"
+      ]
+    },
+    "teams_setup.code.capability_missing": {
+      "nl": "Je account valt niet onder de uitrol van Vergaderingen, dus voor jou lopen er geen imports.",
+      "was": [
+        "Je account valt niet onder de uitrol van Vergadernotities, dus voor jou lopen er geen imports."
+      ]
+    },
+    "teams_setup.coverage.no_access": {
+      "nl": "Geen toegang tot Vergaderingen",
+      "was": [
+        "Geen toegang tot Vergadernotities"
+      ]
+    },
+    "teams_setup.fix.grant_meeting_notes_access": {
+      "nl": "Voeg het account toe aan een groep met Vergaderingen, als de eigen vergaderingen moeten worden geïmporteerd.",
+      "was": [
+        "Voeg het account toe aan een groep met Vergadernotities, als de eigen vergaderingen moeten worden geïmporteerd."
+      ]
+    },
+    "teams_setup.fix.members_sign_in_with_microsoft": {
+      "nl": "Leden vallen eronder zodra ze zich met Microsoft vanuit je tenant bij Bee Flow hebben aangemeld en Vergaderingen hebben.",
+      "was": [
+        "Leden vallen eronder zodra ze zich met Microsoft vanuit je tenant bij Bee Flow hebben aangemeld en Vergadernotities hebben."
+      ]
+    },
+    "teams_setup.guide.step_auto_import_where": {
+      "nl": "Zet automatisch importeren voor iedereen aan bij de Microsoft Teams-instellingen van Vergaderingen, of laat leden zelf kiezen.",
+      "was": [
+        "Zet automatisch importeren voor iedereen aan bij de Microsoft Teams-instellingen van Vergadernotities, of laat leden zelf kiezen."
+      ]
+    },
+    "teams_setup.how.way_back": {
+      "nl": "Ontbreekt de gekozen bron bij een vergadering, dan gebruikt Bee Flow de andere, zodat er toch een notitie komt. De bron kies je bij de Microsoft Teams-instellingen van Vergaderingen.",
+      "was": [
+        "Ontbreekt de gekozen bron bij een vergadering, dan gebruikt Bee Flow de andere, zodat er toch een notitie komt. De bron kies je bij de Microsoft Teams-instellingen van Vergadernotities."
+      ]
+    },
+    "teams_setup.members.no_access": {
+      "nl": "Geen toegang tot Vergaderingen",
+      "was": [
+        "Geen toegang tot Vergadernotities"
+      ]
+    },
+    "teams_setup.members.ready_needs_access": {
+      "nl": "Heeft toegang tot Vergaderingen nodig",
+      "was": [
+        "Heeft toegang tot Vergadernotities nodig"
+      ]
+    },
+    "teams_setup.needs.access": {
+      "nl": "Toegang tot Vergaderingen. Elk lid heeft die, tenzij je Vergaderingen onder Beheer, Toegang tot bepaalde groepen hebt beperkt.",
+      "was": [
+        "Toegang tot Vergadernotities. Elk lid heeft die, tenzij je Vergadernotities onder Beheer, Toegang tot bepaalde groepen hebt beperkt."
+      ]
+    },
+    "teams_setup.needs.plan": {
+      "nl": "Een abonnement met Vergaderingen.",
+      "was": [
+        "Een abonnement met Vergadernotities."
+      ]
+    },
+    "teams_setup.skip.not_licensed": {
+      "nl": "Overgeslagen: geen toegang tot Vergaderingen.",
+      "was": [
+        "Overgeslagen: geen toegang tot Vergadernotities."
+      ]
+    },
+    "teams_setup.transcript.not_chosen": {
+      "nl": "Je organisatie gebruikt nu de opname. Wil je het Teams-transcript gebruiken, kies het dan bij \"Waar de tekst vandaan komt\" in de Microsoft Teams-instellingen van Vergaderingen.",
+      "was": [
+        "Je organisatie gebruikt nu de opname. Wil je het Teams-transcript gebruiken, kies het dan bij \"Waar de tekst vandaan komt\" in de Microsoft Teams-instellingen van Vergadernotities."
+      ]
+    },
+    "teams_setup.ui.setup_group_desc": {
+      "nl": "Wat een lid nodig heeft, hoe Bee Flow bij de vergaderingen komt, een test, en welke leden klaar zijn. Wat er met de vergaderingen gebeurt (automatisch importeren, taal) stel je in op de pagina Vergaderingen.",
+      "was": [
+        "Wat een lid nodig heeft, hoe Bee Flow bij de vergaderingen komt, een test, en welke leden klaar zijn. Wat er met de vergaderingen gebeurt (automatisch importeren, taal) stel je in op de pagina Vergadernotities."
+      ]
+    },
+    "templates.analyzing_document": {
+      "nl": "Bee analyseert het document en detecteert parameters...",
+      "was": [
+        "AI analyseert het document en detecteert parameters..."
+      ]
+    },
+    "templates.custom_instructions_hint": {
+      "nl": "Voeg extra context of regels toe voor Bee bij het invullen van dit sjabloon.",
+      "was": [
+        "Voeg extra context of regels toe voor de AI bij het invullen van dit sjabloon."
+      ]
+    },
+    "templates.fill_empty_text": {
+      "nl": "Beschrijf wat het document moet bevatten. Bee helpt je alle parameters in te vullen.",
+      "was": [
+        "Beschrijf wat het document moet bevatten. De AI helpt je alle parameters in te vullen."
+      ]
+    },
+    "templates.meeting_notes_context": {
+      "nl": "Context uit vergaderingen",
+      "was": [
+        "Context uit vergadernotities"
+      ]
+    },
+    "templates.processing_title": {
+      "nl": "Bee verwerkt je sjabloon...",
+      "was": [
+        "AI verwerkt je sjabloon..."
+      ]
+    },
+    "templates.search_meeting_notes": {
+      "nl": "Vergaderingen zoeken…",
+      "was": [
+        "Vergadernotities zoeken…"
+      ]
+    },
+    "templates.upload_hint_after": {
+      "nl": "die Bee invult",
+      "was": [
+        "die de AI invult"
+      ]
+    },
+    "tier.auto": {
+      "nl": "Automatisch",
+      "was": []
+    },
+    "vault.description": {
+      "nl": "Wanneer Privacy Shield een persoonlijk detail voor Bee verbergt, wordt hier bewaard welke plaatshouder voor welke waarde stond. Door de lijst te bewaren krijgt dezelfde persoon of hetzelfde bedrijf in elk gesprek dezelfde plaatshouder. Alleen jij kunt dit zien.",
+      "was": [
+        "Wanneer Privacy Shield een persoonlijk detail voor de AI verbergt, wordt hier bewaard welke plaatshouder voor welke waarde stond. Door de lijst te bewaren krijgt dezelfde persoon of hetzelfde bedrijf in elk gesprek dezelfde plaatshouder. Alleen jij kunt dit zien."
+      ]
+    },
+    "versions.empty": {
+      "nl": "Nog geen versies. Er wordt een versie bewaard na elke pauze in het bewerken, voor en na elke bewerking door Bee, en telkens wanneer iemand er een naam aan geeft.",
+      "was": [
+        "Nog geen versies. Er wordt een versie bewaard na elke pauze in het bewerken, voor en na elke bewerking door de AI, en telkens wanneer iemand er een naam aan geeft."
+      ]
+    },
+    "wizard_skills.add": {
+      "nl": "Gekozen vaardigheden toevoegen ({count})",
+      "was": [
+        "Gekozen skills toevoegen ({count})"
+      ]
+    },
+    "wizard_skills.added": {
+      "nl": "{count} vaardigheden aan deze agent toegevoegd.",
+      "was": [
+        "{count} skill(s) aan deze agent toegevoegd."
+      ]
+    },
+    "wizard_skills.failed": {
+      "nl": "De vaardigheden konden niet worden toegevoegd. Probeer het opnieuw.",
+      "was": [
+        "De skills konden niet worden toegevoegd. Probeer het opnieuw."
+      ]
+    },
+    "wizard_skills.include": {
+      "nl": "Deze vaardigheid toevoegen",
+      "was": [
+        "Deze skill toevoegen"
+      ]
+    },
+    "wizard_skills.intro": {
+      "nl": "Kies de vaardigheden die je aan deze agent toevoegt. Je kunt ze later aanpassen in de vaardigheideneditor.",
+      "was": [
+        "Kies de skills die je aan deze agent toevoegt. Je kunt ze later aanpassen in de skill-editor."
+      ]
+    },
+    "wizard_skills.plain_note": {
+      "nl": "Alleen instructies. Voeg stappen en regels toe in de vaardigheideneditor.",
+      "was": [
+        "Alleen instructies. Voeg stappen en regels toe in de skill-editor."
+      ]
+    },
+    "wizard_skills.skipped": {
+      "nl": "Geen vaardigheden toegevoegd.",
+      "was": [
+        "Geen skills toegevoegd."
+      ]
+    },
+    "wizard_skills.title": {
+      "nl": "Voorgestelde vaardigheden",
+      "was": [
+        "Voorgestelde skills"
+      ]
+    }
+  }
+}

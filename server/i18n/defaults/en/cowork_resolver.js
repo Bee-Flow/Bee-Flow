@@ -3,7 +3,7 @@
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
 module.exports = {
-    "cowork_resolver.need.ai_failed": "The AI said its last run failed.",
+    "cowork_resolver.need.ai_failed": "Bee said its last run failed.",
     "cowork_resolver.need.incomplete": "Did not do its work last time: a step found nothing to work on.",
     "cowork_resolver.note.failed": "That did not work. Try again.",
     "cowork_resolver.note.fixed": "Fixed automatically: step '{step}' was reading the wrong field.",

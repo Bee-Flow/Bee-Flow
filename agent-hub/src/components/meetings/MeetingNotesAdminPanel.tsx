@@ -57,7 +57,7 @@ export default function MeetingNotesAdminPanel({ user, orgId: orgIdProp }: Meeti
     return (
         <SettingsGroup
             title={t('meetings.admin_sources.talk_title', 'Nextcloud Talk')}
-            description={t('meetings.admin_talk.intro', 'Turn Nextcloud Talk call recordings into Meeting Notes, transcribed by your organisation\'s configured transcription engine. These org settings override each member\'s personal settings.')}
+            description={t('meetings.admin_talk.intro', 'Turn Nextcloud Talk call recordings into notes in Meetings, transcribed by your organisation\'s configured transcription engine. These org settings override each member\'s personal settings.')}
         >
             <InheritHint />
             <LoadingState loading={loading} error={settingsQuery.isError ? true : null} errorFallback={() => <OrgSettingsLoadError />}>

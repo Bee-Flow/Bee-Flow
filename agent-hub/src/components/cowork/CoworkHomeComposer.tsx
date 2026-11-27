@@ -180,7 +180,7 @@ function useTaskBrief({ guided, atLimit, seed = null, onCreated }: CoworkHomeCom
 function BriefEditor({ review, children, t }: { review: boolean; children: ReactNode; t: TranslateFn }) {
     return <details open={!review} className={review ? 'rounded-lg border border-[var(--border-subtle)]' : ''}>
         <summary className={review ? 'cursor-pointer px-4 py-2.5 text-[13px] font-medium' : 'hidden'}>
-            {t('cowork_home.activity.edit_brief', 'Edit task instructions')}
+            {t('cowork_home.activity.edit_brief', 'Edit assignment instructions')}
         </summary>
         {children}
     </details>;
@@ -194,7 +194,7 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
     const submit = action.editing ? action.submit : () => go();
     return <BriefEditor review={!!cowork.draft} t={t}>
         <form className={`${CARD} overflow-hidden flex flex-col focus-within:ring-2 focus-within:ring-[var(--focus-ring)]`} data-tour="cowork-composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-            <label htmlFor="cowork-brief" className="px-4 pt-4 sm:px-5 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.brief_label', 'Task instructions')}</label>
+            <label htmlFor="cowork-brief" className="px-4 pt-4 sm:px-5 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.brief_label', 'Assignment instructions')}</label>
             <textarea
                 id="cowork-brief"
                 ref={box}
@@ -217,10 +217,10 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
                     {Object.keys(modelTiers).length > 0 && <CoworkModelPicker tiers={modelTiers} value={selectedTier} onChange={setSelectedTier} t={t} />}
                 </details>
                 {action.editing && <div className="flex flex-wrap justify-end items-center gap-2">
-                    <button type="button" className={LINK_BUTTON} disabled={!ready} onClick={() => go()}>{t('cowork_home.existing.create_new', 'Create a new task')}</button>
+                    <button type="button" className={LINK_BUTTON} disabled={!ready} onClick={() => go()}>{t('cowork_home.existing.create_new', 'Create a new assignment')}</button>
                     <ExistingSubmit action={action} />
                 </div>}
-                {!action.editing && !cowork.draft && <button type="submit" className={BUTTON_PRIMARY} data-testid="cowork-continue" disabled={!ready}>{quick ? t('cowork_home.confirm.set_up', 'Set up and test') : t('cowork_home.show_understood', 'Preview task')}</button>}
+                {!action.editing && !cowork.draft && <button type="submit" className={BUTTON_PRIMARY} data-testid="cowork-continue" disabled={!ready}>{quick ? t('cowork_home.confirm.set_up', 'Set up and test') : t('cowork_home.show_understood', 'Preview assignment')}</button>}
             </div>
         </form>
         <CoworkExistingTasks action={action} />
@@ -257,7 +257,7 @@ function TaskReviewEditor({ props, brief, t }: EditorProps) {
                 <CoworkExamples key={JSON.stringify([Array.from(access.ids), access.mail.map(app => app.id), access.tables.map(table => table.id)])} access={access} selected={example} select={selectExample} onPick={(brief) => { setText(brief); setChoices({}); box.current?.focus(); }} t={t} />
                 {!askingExample && <button className={LINK_BUTTON} onClick={onTemplates}>{t('cowork_home.activity.all_templates', 'All templates')}</button>}
             </details>}
-            {atLimit && <p role="status" className={META}>{t('cowork_home.at_limit', 'You have {count} tasks, the most you can have. Delete one to add another.', { count: maxItems })}</p>}
+            {atLimit && <p role="status" className={META}>{t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: maxItems })}</p>}
             {cowork.draft && (
                 <CoworkConfirmCard
                     guided={props.guided} advanced={advanced} onAdvanced={() => setAdvanced(!advanced)} cowork={cowork} sentence={brief.text} choices={choices} rereading={reread.waiting || cowork.submitting}
@@ -282,8 +282,8 @@ function useHomeMessage(text: string, seed: CoworkHomeComposerProps['seed']) {
 
 function homeActivity({ props: { setup }, brief, t }: EditorProps): ComponentProps<typeof CoworkActivity> | null {
     if (setup) return { ...setupActivity(setup.phase, t, setup.step, setup.apps, setup.flow), title: setup.title, testId: 'cowork-setup' };
-    if (brief.starting) return { work: { action: 'creating', apps: brief.cowork.draft?.payload.enabledApps }, message: t('cowork_home.activity.creating', 'I’m putting your task together.') };
-    if (brief.cowork.submitting) return { tone: 'thinking', message: brief.quick ? t('cowork_home.activity.thinking', 'I’m working out what your task needs.') : t('cowork_home.activity.preview', 'I’m preparing an outline for you to review.') };
+    if (brief.starting) return { work: { action: 'creating', apps: brief.cowork.draft?.payload.enabledApps }, message: t('cowork_home.activity.creating', 'I’m putting your assignment together.') };
+    if (brief.cowork.submitting) return { tone: 'thinking', message: brief.quick ? t('cowork_home.activity.thinking', 'I’m working out what your assignment needs.') : t('cowork_home.activity.preview', 'I’m preparing an outline for you to review.') };
     return null;
 }
 

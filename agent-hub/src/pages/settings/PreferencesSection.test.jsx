@@ -111,7 +111,7 @@ describe('PreferencesSection — profile strip', () => {
     it('shows display name, mapped role label and email', async () => {
         mount();
         expect(screen.getByText('Tom Smit')).toBeInTheDocument();
-        expect(screen.getByText('Organisation Admin')).toBeInTheDocument();
+        expect(screen.getByText('Organisation admin')).toBeInTheDocument();
         expect(screen.getByText('tom@example.com')).toBeInTheDocument();
         expect(screen.getByTestId('avatar-picker')).toHaveAttribute('data-user', 'tom');
     });
@@ -126,11 +126,11 @@ describe('PreferencesSection — profile strip', () => {
 
     it('names the org roles as the role pickers do (ORG_ROLES), not as prettified ids', () => {
         const { unmount } = mount({ user: { ...USER, orgRole: 'dpo' } });
-        expect(screen.getByText('Data Protection Officer')).toBeInTheDocument();
+        expect(screen.getByText('Data protection officer')).toBeInTheDocument();
         expect(screen.queryByText('Dpo')).toBeNull();
         unmount();
         mount({ user: { ...USER, orgRole: 'isms_auditor' } });
-        expect(screen.getByText('ISMS Internal Auditor')).toBeInTheDocument();
+        expect(screen.getByText('ISMS internal auditor')).toBeInTheDocument();
         expect(screen.queryByText('Isms Auditor')).toBeNull();
     });
 
@@ -237,17 +237,17 @@ describe('PreferencesSection — dropdown semantics', () => {
     it('announces a listbox popup, its state and the row it belongs to', async () => {
         const user = userEvent.setup();
         mount();
-        const trigger = rowTrigger('Chat History');
+        const trigger = rowTrigger('Chat history');
         expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
-        expect(trigger).toHaveAccessibleName('Chat History: All Chats');
+        expect(trigger).toHaveAccessibleName('Chat history: All chats');
 
         await user.click(trigger);
         expect(trigger).toHaveAttribute('aria-expanded', 'true');
-        const listbox = screen.getByRole('listbox', { name: 'Chat History' });
+        const listbox = screen.getByRole('listbox', { name: 'Chat history' });
         expect(listbox).toBeInTheDocument();
-        expect(screen.getByRole('option', { name: 'All Chats' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('option', { name: 'Per Agent' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('option', { name: 'All chats' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('option', { name: 'Per agent' })).toHaveAttribute('aria-selected', 'false');
     });
 
     it('closes on Escape and returns focus to the trigger', async () => {
@@ -265,14 +265,14 @@ describe('PreferencesSection — dropdown semantics', () => {
 });
 
 describe('PreferencesSection — chat history row', () => {
-    it('defaults to "All Chats" — the catalogue label, not the inline fallback', () => {
+    it('defaults to "All chats" — the catalogue label, not the inline fallback', () => {
         mount();
-        expect(screen.getByText('Chat History')).toBeInTheDocument();
+        expect(screen.getByText('Chat history')).toBeInTheDocument();
         expect(screen.getByText('Choose how conversations appear in the sidebar')).toBeInTheDocument();
         // Source passes 'Per agent' / 'All chats' as fallbacks; the catalogue
         // wins, so the screen reads "All Chats". Everyone without a stored
         // choice sees every chat, newest first.
-        expect(rowTrigger('Chat History').textContent).toContain('All Chats');
+        expect(rowTrigger('Chat history').textContent).toContain('All chats');
     });
 
     it('persists a change to scoped storage and broadcasts it', async () => {
@@ -283,12 +283,12 @@ describe('PreferencesSection — chat history row', () => {
         window.addEventListener('chatHistoryModeChanged', listener);
 
         mount();
-        await user.click(rowTrigger('Chat History'));
-        await user.click(screen.getByText('Per Agent'));
+        await user.click(rowTrigger('Chat history'));
+        await user.click(screen.getByText('Per agent'));
 
         expect(scopedStorage.getItem('chatHistoryMode')).toBe('per-agent');
         expect(events).toEqual(['per-agent']);
-        expect(rowTrigger('Chat History').textContent).toContain('Per Agent');
+        expect(rowTrigger('Chat history').textContent).toContain('Per agent');
         window.removeEventListener('chatHistoryModeChanged', listener);
     });
 
@@ -296,7 +296,7 @@ describe('PreferencesSection — chat history row', () => {
         scopedStorage.setCurrentUser('u1');
         scopedStorage.setItem('chatHistoryMode', 'per-agent');
         mount();
-        expect(rowTrigger('Chat History').textContent).toContain('Per Agent');
+        expect(rowTrigger('Chat history').textContent).toContain('Per agent');
     });
 
     it('silently drops the preference when no user is scoped (wart)', async () => {
@@ -304,9 +304,9 @@ describe('PreferencesSection — chat history row', () => {
         // scopedStorage no-ops without a current user: the dropdown shows the
         // new value, the broadcast fires, and nothing survives a reload.
         mount();
-        await user.click(rowTrigger('Chat History'));
-        await user.click(screen.getByText('Per Agent'));
-        expect(rowTrigger('Chat History').textContent).toContain('Per Agent');
+        await user.click(rowTrigger('Chat history'));
+        await user.click(screen.getByText('Per agent'));
+        expect(rowTrigger('Chat history').textContent).toContain('Per agent');
         expect(scopedStorage.getItem('chatHistoryMode')).toBeNull();
     });
 });
@@ -352,7 +352,7 @@ describe('PreferencesSection — Simple Mode', () => {
         expect(toggle()).toHaveAttribute('aria-pressed', 'false');
         // The switch carries the row title as its name.
         expect(screen.getByRole('button', { name: 'Enable Simple Mode', pressed: false })).toBe(toggle());
-        expect(screen.getByText(/Show only New Chat, Search, Agents/).textContent)
+        expect(screen.getByText(/Show only New chat, Search, Agents/).textContent)
             .not.toContain('Always on for small screens.');
     });
 
@@ -405,10 +405,10 @@ describe('PreferencesSection — Simple Mode', () => {
         expect(onUpdateUser.mock.calls).toEqual([[{ simpleMode: true }], [{ simpleMode: false }]]);
     });
 
-    it('hides Chat History and Startup while Simple Mode is on', () => {
+    it('hides Chat history and Startup while Simple Mode is on', () => {
         mount({ user: { ...USER, simpleMode: true } });
         expect(toggle()).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.queryByText('Chat History')).toBeNull();
+        expect(screen.queryByText('Chat history')).toBeNull();
         expect(screen.queryByText('Startup')).toBeNull();
         expect(screen.getByText('General')).toBeInTheDocument();
     });
@@ -418,11 +418,11 @@ describe('PreferencesSection — Simple Mode', () => {
         mount();   // user.simpleMode is falsy
         expect(toggle()).toHaveAttribute('aria-pressed', 'true');
         expect(toggle()).toBeDisabled();
-        expect(screen.getByText(/Show only New Chat, Search, Agents/).textContent)
+        expect(screen.getByText(/Show only New chat, Search, Agents/).textContent)
             .toContain('Always on for small screens.');
         // …and the rows it hides on desktop stay visible, because the stored
         // preference is still off.
-        expect(screen.getByText('Chat History')).toBeInTheDocument();
+        expect(screen.getByText('Chat history')).toBeInTheDocument();
         expect(screen.getByText('Startup')).toBeInTheDocument();
     });
 

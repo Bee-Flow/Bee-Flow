@@ -85,7 +85,7 @@ function WriteGroups({ props, t }: GroupProps) {
             <Group id="doc-gallery-write" title={t('doc_gallery.group_write', 'Write')}>
                 <Tile docType="page" title={t('documents.new.page', 'Page')} hint={t('doc_gallery.page_hint', 'Write freely, on your own or together in real time. Prints in the house style.')} busy={busy} onClick={() => onChoose({ type: 'page' })} testId="documents-new-page" />
                 {notebooks && (
-                    <Tile docType="notebook" title={t('documents.notebook.new', 'Notebook')} hint={t('documents.notebook.new_hint', 'Add files, websites and notes as sources; the assistant answers from them and helps you write.')} busy={busy} onClick={() => onChoose({ type: 'notebook' })} testId="documents-new-notebook" />
+                    <Tile docType="notebook" title={t('documents.notebook.new', 'Notebook')} hint={t('documents.notebook.new_hint', 'Add files, websites and notes as sources; Bee answers from them and helps you write.')} busy={busy} onClick={() => onChoose({ type: 'notebook' })} testId="documents-new-notebook" />
                 )}
             </Group>
             {spreadsheets && (

@@ -119,8 +119,8 @@ function StarterChips({ onPick }: { onPick: (text: string) => void }) {
     const { t } = useTranslation();
     const starters = [
         { label: t('project_chat.starter_hello', 'Say hello to the team'), text: t('project_chat.starter_hello_text', 'Hello team!') },
-        { label: t('project_chat.starter_summary', 'Ask @ai for a summary'), text: t('project_chat.starter_summary_text', '@ai Can you summarise where this project stands?') },
-        { label: t('project_chat.starter_next', 'Ask @ai for next steps'), text: t('project_chat.starter_next_text', '@ai What should we tackle next?') },
+        { label: t('project_chat.starter_summary', 'Ask @Bee for a summary'), text: t('project_chat.starter_summary_text', '@Bee Can you summarise where this project stands?') },
+        { label: t('project_chat.starter_next', 'Ask @Bee for next steps'), text: t('project_chat.starter_next_text', '@Bee What should we tackle next?') },
     ];
     return (
         <div className="flex flex-wrap items-center justify-center gap-2 mt-3 max-w-md" data-testid="team-chat-starters">
@@ -141,7 +141,7 @@ function EmptyChat({ onPick }: { onPick?: (text: string) => void }) {
             <MessagesSquare className="w-8 h-8 text-[var(--text-secondary)]" aria-hidden="true" />
             <p className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">{t('project_chat.empty_title', 'No messages yet')}</p>
             <p className="m-0 max-w-sm text-[12.5px] text-[var(--text-secondary)]">
-                {t('project_chat.empty_body', 'Say hello to the team. Mention @ai when you want the assistant to join in.')}
+                {t('project_chat.empty_body', 'Say hello to the team. Mention @Bee when you want Bee to join in.')}
             </p>
             {onPick && <StarterChips onPick={onPick} />}
         </div>

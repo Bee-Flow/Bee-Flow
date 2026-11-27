@@ -40,7 +40,7 @@ const home = (onOpenTask = vi.fn(), onOpenPanel = vi.fn()) => {
 };
 
 describe('CoworkHome', () => {
-    it('does not navigate away from an unfinished sentence when the task finishes setup', async () => {
+    it('does not navigate away from an unfinished sentence when the assignment finishes setup', async () => {
         const open = vi.fn();
         const ask = vi.fn();
         const trial = new TransformStream();
@@ -71,7 +71,7 @@ describe('CoworkHome', () => {
         expect(ask).toHaveBeenCalledWith('new', 'How many messages did you read?', undefined);
     });
 
-    it('your tasks: title, status and the next run; a row opens the task', async () => {
+    it('your assignments: title, status and the next run; a row opens the assignment', async () => {
         serve({ outcomes: { w1: 'nothing_to_do' } });
         const { onOpenTask } = home();
         const rows = await screen.findAllByTestId('cowork-task-row');
@@ -96,8 +96,8 @@ describe('CoworkHome', () => {
         const { onOpenPanel } = home();
         expect(screen.getByRole('heading', { name: 'Teamwork' })).toBeInTheDocument();
         const entry = screen.getByTestId('cowork-teamwork');
-        expect(entry).toHaveTextContent('Let your tasks work together with colleagues’ tasks');
-        expect(entry).toHaveTextContent('Nothing is set up yet. Everyone keeps their own task and their own apps.');
+        expect(entry).toHaveTextContent('Let your assignments work together with colleagues’ assignments');
+        expect(entry).toHaveTextContent('Nothing is set up yet. Everyone keeps their own assignment and their own apps.');
         await userEvent.setup().click(entry);
         expect(onOpenPanel).toHaveBeenCalledWith({ kind: 'teamwork' });
     });
@@ -112,7 +112,7 @@ describe('CoworkHome', () => {
         expect(status.className).not.toMatch(/transparent\)|shadow|animate-pulse/);
     });
 
-    it('needs you: at most three, the rest behind "Show N more"; their task is Failed or Needs you', async () => {
+    it('needs you: at most three, the rest behind "Show N more"; their assignment is Failed or Needs you', async () => {
         serve({ needs: [need('review', 'w1'), need('sign_in', 'w2'), need('review', 'w3'), need('ai_failed', 'w1'), need('review', 'w2', { runId: 'x' })] });
         home();
         expect(await screen.findByRole('heading', { name: 'Needs you · 5' })).toBeInTheDocument();

@@ -249,7 +249,7 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
                     {showStart ? (
                         recent.length > 0
                             ? <RecentSearches t={t} recent={recent} onPick={(term) => { setQuery(term); inputRef.current?.focus(); }} />
-                            : <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('search.start_hint', 'Chats, documents, projects, meeting notes, agents and tasks.')} />
+                            : <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('search.start_hint', 'Chats, documents, projects, meetings, agents and assignments.')} />
                     ) : (
                         <>
                             <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0} query={trimmed} />

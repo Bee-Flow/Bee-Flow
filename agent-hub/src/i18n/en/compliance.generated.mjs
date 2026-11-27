@@ -1075,7 +1075,7 @@ export default {
     "compliance.pf_kind_app_templates": "App templates",
     "compliance.pf_kind_cms_sites": "Websites (CMS)",
     "compliance.pf_kind_solutions": "Solution packages",
-    "compliance.pf_kind_meeting_notes": "Meeting notes",
+    "compliance.pf_kind_meeting_notes": "Meetings",
     "compliance.pf_kind_notebooks": "Notebooks",
     "compliance.pf_kind_dsr_requests": "Data subject requests",
     "compliance.pf_kind_access_audit": "Access audit log",

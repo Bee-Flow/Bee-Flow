@@ -11,7 +11,7 @@ import CoworkSettingsPanel from './CoworkSettingsPanel';
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const MORNING = 'E-mail me each morning what needs me';
-const SUGGEST = 'Suggest a task when I repeat a question';
+const SUGGEST = 'Suggest an assignment when I repeat a question';
 
 function serve({ habits = { on: false, allowed: true }, mail = { enabled: false, timeZone: 'UTC', available: true } } = {}) {
     return stubRecordingFetch(({ method, url }) => {
@@ -48,7 +48,7 @@ describe('CoworkSettingsPanel', () => {
         expect(example).toHaveTextContent('Supplier mails');
     });
 
-    it('suggesting a task is off until switched on, and saves when it is', async () => {
+    it('suggesting an assignment is off until switched on, and saves when it is', async () => {
         const calls = serve();
         renderWithClient(<CoworkSettingsPanel />);
         const suggest = await screen.findByRole('switch', { name: SUGGEST });

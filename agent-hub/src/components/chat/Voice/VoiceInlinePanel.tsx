@@ -221,7 +221,7 @@ export default function VoiceInlinePanel({
                     )}
                     {partialReply && (
                         <div className="text-[var(--accent-primary)]">
-                            <span className="font-semibold mr-2">{t('chat.voice.assistant', 'Assistant:')}</span>
+                            <span className="font-semibold mr-2">{t('chat.voice.assistant', 'Bee:')}</span>
                             {partialReply}
                             {state === STATES.THINKING && (
                                 <span className="inline-block w-2 h-4 bg-current ml-1 animate-pulse" />

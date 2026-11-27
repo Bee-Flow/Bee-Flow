@@ -74,12 +74,12 @@ function SourceErrors({ sources }: { sources: ListSources }) {
 }
 
 function emptyCopy(filter: ChatListFilter, canEdit: boolean, t: TranslateFn) {
-    if (filter === 'team') return { title: t('project_chat.empty_team_title', 'No team chats yet'), body: t('project_chat.empty_team_body', 'A team chat is where members talk things through. The AI answers when someone mentions it.') };
+    if (filter === 'team') return { title: t('project_chat.empty_team_title', 'No team chats yet'), body: t('project_chat.empty_team_body', 'A team chat is where members talk things through. Bee answers when someone mentions it.') };
     if (filter === 'ai') return { title: t('project_chat.empty_ai_title', 'No AI chats here yet'), body: t('project_chat.empty_ai_body', 'AI chats you start in this project use its instructions and knowledge. Share one to work on it together.') };
     return {
         title: t('project_chat.empty_title_all', 'No chats in this project yet'),
         body: canEdit
-            ? t('project_chat.empty_unified', 'Start a conversation with your project members. Mention @AI whenever you need help.')
+            ? t('project_chat.empty_unified', 'Start a conversation with your project members. Mention @Bee whenever you need help.')
             : t('project_chat.empty_body_viewer', 'Chats the members start or share will show up here.'),
     };
 }

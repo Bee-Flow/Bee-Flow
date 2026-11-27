@@ -52,7 +52,7 @@ export function FirstTestCard({ need, solo, onOpenTask, onDone }: NeedKindProps)
     const actions = removing ? (
         <>
             <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: () => deleteCowork(need.itemId), done: t('cowork_home.done.removed', 'Removed.') })}>
-                {t('cowork_home.need.remove_task', 'Remove the task')}
+                {t('cowork_home.need.remove_task', 'Remove the assignment')}
             </button>
             <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={() => setRemoving(false)}>{t('cowork_home.need.keep', 'Keep it')}</button>
         </>
@@ -67,7 +67,7 @@ export function FirstTestCard({ need, solo, onOpenTask, onDone }: NeedKindProps)
     return (
         <NeedFrame
             need={need} solo={solo} onOpenTask={onOpenTask} actions={actions} error={act.error}
-            title={removing ? t('cowork_home.need.remove_sure', 'Remove this task? This cannot be undone.') : t('cowork_home.need.first_test', 'Test it once before it starts.')}
+            title={removing ? t('cowork_home.need.remove_sure', 'Remove this assignment? This cannot be undone.') : t('cowork_home.need.first_test', 'Test it once before it starts.')}
             sub={removing ? null : t('cowork_home.need.first_test_sub', 'The test reads real data, but changes and sends nothing.')}
         />
     );
@@ -100,7 +100,7 @@ export function SignInCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
         <NeedFrame
             need={need} solo={solo} onOpenTask={onOpenTask} actions={actions} error={act.error}
             title={need.connection ? connectionMessage(need, t) : t('cowork_home.need.sign_in_title', 'An app needs you to sign in again.')}
-            sub={need.connection ? null : t('cowork_home.need.sign_in_sub', 'The task paused itself, so nothing is lost. Sign in, then turn it back on.')}
+            sub={need.connection ? null : t('cowork_home.need.sign_in_sub', 'The assignment paused itself, so nothing is lost. Sign in, then turn it back on.')}
         />
     );
 }
@@ -125,7 +125,7 @@ export function InvitationCard({ need, solo, onOpenTask, onDone }: NeedKindProps
     return (
         <NeedFrame
             need={need} solo={solo} onOpenTask={onOpenTask} actions={actions} error={act.error}
-            title={t('cowork_home.need.invitation', '{name} invited this task to the desk “{desk}”', { name: desk.invitedBy, desk: desk.name })}
+            title={t('cowork_home.need.invitation', '{name} invited this assignment to the desk “{desk}”', { name: desk.invitedBy, desk: desk.name })}
             sub={t('cowork_home.need.invitation_sub', 'It joins only when you accept, and it keeps running as you.')}
         />
     );
@@ -141,7 +141,7 @@ export function HandOffCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
     if (!handOff) return null;
     const actions = (
         <>
-            <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: () => allow.mutateAsync(handOff.followerId), done: t('cowork_home.done.allowed', 'Allowed. Each result of this task goes on to it.') })}>
+            <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: () => allow.mutateAsync(handOff.followerId), done: t('cowork_home.done.allowed', 'Allowed. Each result of this assignment goes on to it.') })}>
                 {t('cowork_home.need.allow', 'Allow')}
             </button>
             <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={() => setLater(true)}>{t('cowork_home.need.not_now', 'Not now')}</button>
@@ -150,7 +150,7 @@ export function HandOffCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
     return (
         <NeedFrame
             need={need} solo={solo} onOpenTask={onOpenTask} actions={actions} error={act.error} open={!later}
-            title={t('cowork_home.need.hand_off', '{owner}’s task “{task}” asks for the result of this task', { owner: handOff.ownerName, task: handOff.followerTitle })}
+            title={t('cowork_home.need.hand_off', '{owner}’s assignment “{task}” asks for the result of this assignment', { owner: handOff.ownerName, task: handOff.followerTitle })}
             sub={t('cowork_home.need.hand_off_sub', 'It gets each result, never access to your apps. You allow it once.')}
         />
     );

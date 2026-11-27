@@ -60,7 +60,7 @@ function InstructionsDisclosure({ value, onChange, disabled }: { value: string; 
                 className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
                 <Chevron className="w-3.5 h-3.5" aria-hidden="true" />
-                {t('project_home.create.add_instructions', 'Add instructions for the AI (optional)')}
+                {t('project_home.create.add_instructions', 'Add instructions for Bee (optional)')}
             </button>
             {open && (
                 <div className="mt-3">

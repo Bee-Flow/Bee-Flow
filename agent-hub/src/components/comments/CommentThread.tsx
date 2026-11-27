@@ -81,10 +81,10 @@ function ThreadControls({ thread, target, canDelete, aiPolicy, onError }: {
             </GhostButton>
             <label className="inline-flex items-center gap-1 ml-auto">
                 <Sparkles className="w-3.5 h-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />
-                <span className="sr-only">{t('comments.ai_mode_label', 'When the AI answers in this thread')}</span>
+                <span className="sr-only">{t('comments.ai_mode_label', 'When Bee answers in this thread')}</span>
                 <select value={thread.aiMode} className={`${SELECT_CLASS} h-7 text-[12px]`} disabled={aiMode.isPending}
                     onChange={e => aiMode.mutate({ threadId: thread.id, aiMode: e.target.value as CommentAiMode }, {
-                        onError: err => onError(err, t('comments.error_ai_mode', 'Could not change when the AI answers.')),
+                        onError: err => onError(err, t('comments.error_ai_mode', 'Could not change when Bee answers.')),
                     })}>
                     {AI_MODES.map((mode) => {
                         const allowed = aiModeAllowed(mode, thread.aiMode, aiPolicy);
@@ -227,7 +227,7 @@ function ReplyArea({ props, error, setError, showError }: {
                 label={t('comments.reply_label', 'Reply')}
                 placeholder={thread.status === 'resolved'
                     ? t('comments.reply_reopens', 'Reply to reopen this thread…')
-                    : t('comments.reply_placeholder', 'Reply… Type @ to mention someone or the AI.')}
+                    : t('comments.reply_placeholder', 'Reply… Type @ to mention someone or Bee.')}
                 submitLabel={t('comments.reply', 'Reply')}
                 aiEnabled={thread.aiMode !== 'off'}
                 busy={reply.isPending}
@@ -273,7 +273,7 @@ export default function CommentThread(props: CommentThreadProps) {
             <ThreadComments props={props} showError={showError} />
             {thread.aiMode === 'auto' && thread.autoPausedUntil && Date.parse(thread.autoPausedUntil) > now && (
                 <p className="m-0 text-[11px] text-[var(--text-tertiary)]" data-testid="comment-ai-paused">
-                    {t('comments.ai_paused', 'After feedback, the AI will not join this thread on its own until {time}. Mention @ai to ask it.', {
+                    {t('comments.ai_paused', 'After feedback, Bee will not join this thread on its own until {time}. Mention @Bee to ask it.', {
                         time: formatMessageTime(thread.autoPausedUntil, locale),
                     })}
                 </p>
@@ -281,7 +281,7 @@ export default function CommentThread(props: CommentThreadProps) {
             {props.aiRunning && (
                 <p className="m-0 flex items-center gap-1.5 text-[12px] text-[var(--text-tertiary)]" role="status" data-testid="comment-ai-running">
                     <Sparkles className="w-3.5 h-3.5 animate-pulse text-[var(--accent-primary)]" aria-hidden="true" />
-                    {t('comments.ai_answering', 'AI is answering…')}
+                    {t('comments.ai_answering', 'Bee is answering…')}
                 </p>
             )}
             {!props.aiRunning && props.aiNote && (
