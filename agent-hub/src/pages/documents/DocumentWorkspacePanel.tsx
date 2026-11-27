@@ -12,11 +12,13 @@ import { contractSavable, keyProblems, ruleIncomplete, type KeyProblem } from '.
 import DocumentFillPanel from '@/components/documents/fill/DocumentFillPanel';
 import { adoptFillState } from './editor/fillState';
 import type { PanelPlacement } from './editor/ui';
+import ImageFieldInput from '@/components/shared/ImageFieldInput';
 
 const input = 'w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2 py-1.5 text-sm';
 const button = 'rounded border border-[var(--border-subtle)] px-2.5 py-1.5 text-sm hover:bg-[var(--bg-tertiary)] disabled:opacity-50';
 const field = (label: string | number, child: React.JSX.Element) => <label key={label} className="block space-y-1 text-xs font-medium">{label}{child}</label>;
-const TYPES = ['text','number','boolean','date','choice','list'];
+// `image`: a picture embedded in the document (server/core/documents/documentContract.js); never inside a list.
+const TYPES = ['text','number','boolean','date','choice','list','image'];
 type ParamValue = string | number | boolean | readonly string[] | undefined;
 type ListRows = Record<string, AnyValue>[];
 type AnyValue = ParamValue | ListRows;
@@ -126,13 +128,13 @@ function Parameter({ parameter:p, problem, onChange, onDelete, onInsert, nested=
         <div className="space-y-3 mt-3">
             {field(t('documents.workspace.parameter_key', 'Parameter key'),<input className={input} value={p.key} aria-invalid={!!problem} onChange={e=>set('key',e.target.value)}/>)}<KeyHint problem={problem}/>
             {field(t('documents.workspace.label', 'Label'),<input className={input} value={p.label || ''} onChange={e=>set('label',e.target.value)}/>)}
-            {field(t('documents.workspace.type', 'Type'),<select className={input} value={p.type} onChange={e=>onChange({...p,type:e.target.value,...(e.target.value==='choice'?{options:['Option 1']}:{}),...(e.target.value==='list'?{fields:[]}: {})})}>{TYPES.filter(t=>!nested || t!=='list').map(t=><option key={t}>{t}</option>)}</select>)}
+            {field(t('documents.workspace.type', 'Type'),<select className={input} value={p.type} onChange={e=>onChange({...p,type:e.target.value,...(e.target.value==='choice'?{options:['Option 1']}:{}),...(e.target.value==='list'?{fields:[]}: {})})}>{TYPES.filter(t=>!nested || (t!=='list' && t!=='image')).map(t=><option key={t}>{t}</option>)}</select>)}
             <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={!!p.required} onChange={e=>set('required',e.target.checked)}/>{t('documents.workspace.required_when_applicable', 'Required when applicable')}</label>
             {field(t('documents.workspace.short_explanation', 'Short explanation'),<input className={input} value={p.summary || ''} onChange={e=>set('summary',e.target.value)}/>)}
             {field(t('documents.workspace.instructions_for_people_and_ai', 'Instructions for people and AI'),<textarea className={input} rows={3} value={p.instructions || ''} onChange={e=>set('instructions',e.target.value)}/>)}
             {p.type==='choice' && field(t('documents.workspace.choices_one_per_line', 'Choices (one per line)'),<textarea className={input} value={(p.options || []).join('\n')} onChange={e=>set('options',e.target.value.split('\n'))}/>)}
             {field(t('documents.workspace.example', 'Example'),<input className={input} value={typeof p.example==='object'?JSON.stringify(p.example):p.example ?? ''} onChange={e=>set('example',e.target.value)}/>)}
-            {p.type!=='list' && field(t('documents.workspace.default_optional', 'Default (optional)'),p.type==='boolean'?<select className={input} value={p.default===undefined?'':String(p.default)} onChange={e=>set('default',e.target.value===''?undefined:e.target.value==='true')}><option value="">—</option><option value="true">{t('documents.workspace.yes', 'Yes')}</option><option value="false">{t('documents.workspace.no', 'No')}</option></select>:<input className={input} type={p.type==='number'?'number':p.type==='date'?'date':'text'} value={(p.default ?? '') as string | number} onChange={e=>set('default',e.target.value===''?undefined:p.type==='number'?Number(e.target.value):e.target.value)}/>)}
+            {p.type!=='list' && p.type!=='image' && field(t('documents.workspace.default_optional', 'Default (optional)'),p.type==='boolean'?<select className={input} value={p.default===undefined?'':String(p.default)} onChange={e=>set('default',e.target.value===''?undefined:e.target.value==='true')}><option value="">—</option><option value="true">{t('documents.workspace.yes', 'Yes')}</option><option value="false">{t('documents.workspace.no', 'No')}</option></select>:<input className={input} type={p.type==='number'?'number':p.type==='date'?'date':'text'} value={(p.default ?? '') as string | number} onChange={e=>set('default',e.target.value===''?undefined:p.type==='number'?Number(e.target.value):e.target.value)}/>)}
             {p.type==='list' && <div className="space-y-2">{(p.fields || []).map((f,i)=><Parameter key={i} nested parameter={f} problem={fieldProblems[i]}onChange={next=>set('fields',p.fields?.map((x,j)=>j===i?next:x))} onDelete={()=>set('fields',p.fields?.filter((_,j)=>i!==j))}/>)}<button className={button} onClick={()=>set('fields',[...(p.fields || []),{key:'',type:'text',label:'',required:false}])}>{t('documents.workspace.add_list_field', 'Add list field')}</button></div>}
             <div className="flex gap-2">{onInsert && <button className={button} disabled={!p.key} onClick={()=>onInsert(p)}>{t('documents.workspace.insert_into_document', 'Insert into document')}</button>}<button className={button} onClick={onDelete} aria-label={t('documents.workspace.remove_parameter', 'Remove parameter')}><Trash2 size={14}/></button></div>
         </div>
@@ -173,6 +175,7 @@ interface ValueInputProps {
 function ValueInput({parameter:p,value,onChange}: ValueInputProps) {
     const { t } = useTranslation();
     if (p.type==='boolean' || p.type==='choice') return <select className={input} value={value===undefined?'':String(value)} onChange={e=>onChange(e.target.value===''?undefined:p.type==='boolean'?e.target.value==='true':e.target.value)}><option value="">—</option>{(p.type==='boolean'?['true','false']:p.options || []).map(v=><option key={v} value={v}>{v==='true'?t('documents.workspace.yes', 'Yes'):v==='false'?t('documents.workspace.no', 'No'):v}</option>)}</select>;
+    if (p.type==='image') return <ImageFieldInput value={value} onChange={v=>onChange(v)}/>;
     if (p.type==='list') {
         const items=Array.isArray(value)?value:[];
         return <div className="space-y-2">{items.map((item,i)=><div key={i} className="border rounded p-2 space-y-2">{(p.fields || []).map(f=>field(f.label || f.key,<ValueInput key={f.key} parameter={f} value={item[f.key]} onChange={v=>onChange(items.map((x,j)=>i===j?{...x,[f.key]:v}:x))}/>))}<button className={button} onClick={()=>onChange(items.filter((_,j)=>j!==i))}>{t('documents.workspace.remove_row', 'Remove row')}</button></div>)}<button className={button} onClick={()=>onChange([...items,{}])}>+ {t('documents.workspace.row', 'Row')}</button></div>;
