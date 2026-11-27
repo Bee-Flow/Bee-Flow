@@ -84,6 +84,10 @@ async function appendHistory(messages, resolvedHistory, userId) {
             if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
                 entry.attachments = msg.attachments;
             }
+            // Generated images: the hydrator turns them into reference lines the AI can reuse.
+            if (msg.role === 'assistant' && Array.isArray(msg.images) && msg.images.length > 0) {
+                entry.images = msg.images;
+            }
             messages.push(entry);
         }
     }

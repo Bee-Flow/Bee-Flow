@@ -69,7 +69,8 @@ function buildDispatchOptions(ctx, tierOverrides) {
         conversationId: ctx.convId,
         orgId: ctx.n8nOrgId,
         send: ctx.send,
-        imageGenSettings: ctx.imageGenSettings,
+        // Incognito: a generated image is shown once and never stored.
+        incognito: ctx.incognito === true,
         nanoBananaSettings: ctx.nanoBananaSettings,
         req: ctx.req,
         attachments: ctx.attachments,

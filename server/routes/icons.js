@@ -321,8 +321,16 @@ router.post('/upload', uploadIcon, async (req, res) => {
 
 // ── AI generation (the configured image model) ──────────────────
 
-/** 503 with no image model configured, 400 for a model that is not one of them. @param {string | null | undefined} model */
-const checkImageModel = async (model) => assertConfiguredImageModel(await listImageModels(), model);
+/**
+ * 503 with no image model configured, 400 for a model that is not one of them.
+ * A model is named by its short key (what GET /ai/user-settings lists) or a configured id.
+ * @param {string | null | undefined} model
+ */
+const checkImageModel = async (model) => {
+    const { imageModelChoices } = require('../core/media/imageModelKeys.mts');
+    const names = imageModelChoices(await listImageModels()).flatMap((choice) => [{ id: choice.key }, { id: choice.id }]);
+    assertConfiguredImageModel(names, model);
+};
 
 /**
  * Build the prompt sent to the image model. We always layer in our base style

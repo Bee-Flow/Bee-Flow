@@ -110,9 +110,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -258,9 +256,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -384,9 +380,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -510,9 +504,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -648,9 +640,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -786,9 +776,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -924,9 +912,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -1062,9 +1048,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -1206,9 +1190,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -1350,9 +1332,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -1492,9 +1472,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -1634,9 +1612,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -1773,9 +1749,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -1912,9 +1886,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -2054,9 +2026,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -2196,9 +2166,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -2332,9 +2300,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -2468,9 +2434,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -2604,9 +2568,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -2740,9 +2702,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -2876,9 +2836,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -3005,9 +2963,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -3241,9 +3197,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -3394,9 +3348,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -3551,9 +3503,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -3709,9 +3659,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -3867,9 +3815,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -4025,9 +3971,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -4183,9 +4127,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -4341,9 +4283,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -4499,9 +4439,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -4657,9 +4595,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -4815,9 +4751,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -4973,9 +4907,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -5131,9 +5063,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -5289,9 +5219,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -5447,9 +5375,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -5605,9 +5531,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -5759,9 +5683,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -5903,9 +5825,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -6143,9 +6063,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -6287,9 +6205,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -6423,9 +6339,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -6559,9 +6473,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -6837,9 +6749,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -6994,9 +6904,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -7141,9 +7049,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -7287,9 +7193,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -7423,9 +7327,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -7559,9 +7461,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -7695,9 +7595,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -7832,9 +7730,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -8103,9 +7999,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -8247,9 +8141,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -8391,9 +8283,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -8535,9 +8425,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -8807,9 +8695,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -8951,9 +8837,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -9095,9 +8979,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -9239,9 +9121,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -9521,9 +9401,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -9679,9 +9557,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -9825,9 +9701,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -9970,9 +9844,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -10115,9 +9987,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -10260,9 +10130,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -10405,9 +10273,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -10550,9 +10416,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -10695,9 +10559,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -10839,9 +10701,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -14071,9 +13931,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -14208,9 +14066,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -14529,9 +14385,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -14667,9 +14521,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -14805,9 +14657,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -14943,9 +14793,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -15081,9 +14929,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -15217,9 +15063,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -15391,9 +15235,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -15565,9 +15407,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -15709,9 +15549,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -15853,9 +15691,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -15995,9 +15831,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -16137,9 +15971,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -16307,9 +16139,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -16477,9 +16307,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -16602,9 +16430,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -16727,9 +16553,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -16842,9 +16666,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -16957,9 +16779,7 @@
      "agentId": null,
      "conversationId": "conv-1",
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -17088,9 +16908,7 @@
      "agentId": null,
      "conversationId": null,
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },
@@ -17213,9 +17031,7 @@
      "agentId": null,
      "conversationId": null,
      "orgId": "org-n8n",
-     "imageGenSettings": {
-      "ig": 1
-     },
+     "incognito": false,
      "nanoBananaSettings": {
       "nb": 1
      },

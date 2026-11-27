@@ -78,7 +78,7 @@ export const TEMPLATE_FILL_TOOLS: ToolDef[] = [
                 type: 'object',
                 properties: {
                     documentId: { type: 'string', description: DOC_ID_PARAM },
-                    values: { type: 'object', description: 'Field values by key, e.g. { "client_name": "Van Dijk Groep", "amount": 1250 }.' },
+                    values: { type: 'object', description: 'Field values by key, e.g. { "client_name": "Van Dijk Groep", "amount": 1250 }. An image field takes an image reference: "asset:img_…" from generate_image or list_images.' },
                 },
                 required: ['values'],
             },

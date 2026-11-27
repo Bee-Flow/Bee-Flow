@@ -79,6 +79,7 @@ function typeHint(p: Field, value: unknown, c: ContractModule): string {
         case 'boolean': return `${label} must be true or false.`;
         case 'choice': return `${label} must be exactly one of: ${(p.options || []).join(', ')}.`;
         case 'list': return `${label} must be a list of items with: ${(p.fields || []).map((f) => f.key).join(', ')}.`;
+        case 'image': return `${label} must be a picture: an image reference (asset:img_…) from generate_image or list_images, or an uploaded image.`;
         default: return `${label} must be text.`;
     }
 }

@@ -420,7 +420,11 @@ async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     if (outsideScope(toolName, args, ctx.documentScope)) return { error: NOT_SHARED };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown document tool: ${toolName}` };
-    return handler(args, ctx, userId);
+    // An image reference (asset:…, or the caller's own stored image) becomes an
+    // embedded picture: documents load nothing from the network (core/media/documentImageArgs.mts).
+    const embedded = await require('../core/media/documentImageArgs.mts').embedDocumentToolImages(toolName, args, userId);
+    if ('error' in embedded) return { error: embedded.error };
+    return handler(/** @type {DocumentToolArgs} */ (embedded.args), ctx, userId);
 }
 
 /**

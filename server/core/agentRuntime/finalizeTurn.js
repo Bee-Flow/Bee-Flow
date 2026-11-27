@@ -128,7 +128,7 @@ async function noticeRepeat({ userId, agentId, toolCalls, messageMetadata, onEve
 function buildAssistantMessage(turn, fullResponse) {
     const {
         messageMetadata, conversation, _emailDrafts, _calendarDrafts, _linkedInDrafts, _mapEmbeds,
-        _audioFiles, _generatedFiles = [], _pendingToolCalls = [], _toolHistory, _kbSources,
+        _audioFiles, _generatedFiles = [], _images = [], _pendingToolCalls = [], _toolHistory, _kbSources,
         _thinkingParts, _thinking, memoryUsed,
     } = turn;
     // Include parentId for thread persistence
@@ -145,6 +145,8 @@ function buildAssistantMessage(turn, fullResponse) {
     if (_mapEmbeds.length > 0) assistantMsg.mapEmbeds = _mapEmbeds;
     if (_audioFiles.length > 0) assistantMsg.audioFiles = _audioFiles;
     if (_generatedFiles.length > 0) assistantMsg.files = _generatedFiles;
+    // Generated images, as direct chat keeps them: where each is stored and its reference, not the bytes.
+    if (_images.length > 0) assistantMsg.images = _images;
     // Tool calls held back for approval — same carrier as the drafts
     // above, so a reload shows the pending action and a client that
     // does not know the field simply ignores it.

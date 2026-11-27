@@ -96,6 +96,7 @@ function createTurnLoopState() {
         mapEmbeds: /** @type {Record<string, unknown>[]} */ ([]),
         audioFiles: /** @type {Record<string, unknown>[]} */ ([]),
         generatedFiles: /** @type {Record<string, unknown>[]} */ ([]), // decks and other files a tool built — shown as a card, persisted
+        images: /** @type {Record<string, unknown>[]} */ ([]), // generated images (where each is stored, its asset ref) — persisted with the answer
         pendingToolCalls: /** @type {Record<string, unknown>[]} */ ([]),
         toolHistory: /** @type {Record<string, unknown>[]} */ ([]), // Track tool calls for persistence
         thinking: createThinkingState(),

@@ -101,11 +101,14 @@ async function hasAzureImageModels(configStore) {
 }
 
 /** Image/video generation, ElevenLabs, web search and the browser — install-wide keys and backends. */
-async function addKeyedServiceTools({ isAppOn, addTools, T, D }) {
-    // Image Generation — a Google API key or an Azure image deployment
+async function addKeyedServiceTools({ userId, userOrgId, isAppOn, addTools, T, D }) {
+    // Image Generation — a Google API key or an Azure image deployment. The
+    // tool is built for this member: the models their organisation allows and
+    // what their image limit leaves (core/tools/imageGenTool.js), plus list_images.
     const hasGoogleKey = !!(await D.configStore.getSecret('google_api_key'));
     if (isAppOn('image-gen') && (hasGoogleKey || await hasAzureImageModels(D.configStore))) {
-        addTools(T.IMAGE_GEN_TOOLS);
+        const perTurn = await require('../tools/imageGenTool').imageGenToolsFor({ userId, orgId: userOrgId || null });
+        addTools(perTurn.length > 0 ? perTurn : T.IMAGE_GEN_TOOLS);
     }
 
     // Video Generation — requires Google API key (Veo 3.1)

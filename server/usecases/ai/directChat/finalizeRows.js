@@ -247,7 +247,7 @@ function attachTurnOutputs(assistantSave, t) {
     if (generatedImages.length > 0) {
         // Strip base64 data from images for DB: keep only url/mimeType/storageKey
         assistantSave.images = generatedImages.map(img => {
-            if (img.url) return { url: img.url, mimeType: img.mimeType, storageKey: img.storageKey || null };
+            if (img.url) return { url: img.url, mimeType: img.mimeType, storageKey: img.storageKey || null, ...(img.ref ? { ref: img.ref } : {}) };
             // No URL available: keep base64 as fallback
             return { data: img.data, mimeType: img.mimeType };
         });

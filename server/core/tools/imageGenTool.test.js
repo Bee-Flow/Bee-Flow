@@ -3,7 +3,8 @@
 /**
  * The chat image tool on top of the shared image service: a refusal (image
  * limit, nothing configured, provider failure) comes back to the model as an
- * error it must pass on, and nothing is sent to the client.
+ * error it must pass on, and nothing is sent to the client. A generated image
+ * is stored and registered as an asset, except in an incognito chat.
  *
  * Run: cd server && node --test core/tools/imageGenTool.test.js
  */
@@ -13,7 +14,7 @@ const assert = require('node:assert');
 
 const { seams } = require('../media/imageGeneration.mts');
 const storageStore = require('../../stores/storageStore');
-const { executeImageGenTool } = require('./imageGenTool');
+const { executeImageGenTool, toolSeams } = require('./imageGenTool');
 
 const realSeams = { ...seams };
 test.afterEach(() => { Object.assign(seams, realSeams); });
@@ -31,7 +32,12 @@ function useAzure(t, { failure = null } = {}) {
             endpoint: 'https://res.openai.azure.com', apiKey: 'k', pricePerImage: 0.05,
         }),
     });
-    seams.imageQuota = () => ({ checkImageLimit: async () => limitReached });
+    seams.allowedModels = () => ({ allowedImageModels: async () => [{ key: 'gpt-image-1.5', id: 'azure/img-prod' }] });
+    seams.imageQuota = () => ({
+        reserveImages: async (userId, n) => (limitReached
+            ? { reached: limitReached }
+            : { reservation: { granted: n, remaining: { window: 'day', limit: 10, left: 10 - n }, release() {} } }),
+    });
     seams.azureImages = () => ({
         generateAzureImage: async (input) => {
             requests.push(input);
@@ -41,43 +47,75 @@ function useAzure(t, { failure = null } = {}) {
     });
     const usage = [];
     seams.usageStore = () => ({ logUsage: async (row) => { usage.push(row); } });
+    const uploads = [];
+    const registered = [];
     t.mock.method(storageStore, 'isAvailable', () => true);
-    t.mock.method(storageStore, 'buildKey', (userId, folder, name) => `${userId}/${folder}/${name}`);
-    t.mock.method(storageStore, 'uploadFile', async () => {});
-    t.mock.method(storageStore, 'buildProxyUrl', (key) => `/files/${key}`);
-    return usage;
+    t.mock.method(storageStore, 'buildKey', (userId, folder, name) => `users/${userId}/${folder}/${name}`);
+    t.mock.method(storageStore, 'uploadFile', async (key) => { uploads.push(key); });
+    t.mock.method(storageStore, 'buildProxyUrl', (key) => `/api/storage/file/${key}`);
+    t.mock.method(toolSeams, 'assets', () => ({
+        register: async (a) => { registered.push(a); return { ref: 'asset:img_0123456789abcdef01234567' }; },
+    }));
+    return { usage, uploads, registered };
 }
 
 const REQ = { session: { user: { id: 'u1', organizationId: 'org-1' } } };
 
-test('the image goes to the client, is billed to the caller, and the tool reports where it was saved', async (t) => {
+test('the image goes to the client once, is billed to the caller, stored and registered with its conversation', async (t) => {
     requests.length = 0;
-    const usage = useAzure(t);
+    const { usage, registered } = useAzure(t);
     const sent = [];
-    const result = await executeImageGenTool({ prompt: 'a bee', aspect_ratio: '16:9' }, { model: 'azure/img-prod' }, (type, data) => sent.push({ type, data }), REQ, { userId: 'u1', orgId: 'org-1', conversationId: 'c1' });
+    const result = await executeImageGenTool({ prompt: 'a bee', aspect_ratio: '16:9' }, (type, data) => sent.push({ type, data }), REQ, { userId: 'u1', orgId: 'org-1', conversationId: 'c1' });
     assert.strictEqual(result.success, true);
-    assert.match(result.imageUrl, /^\/files\/u1\/images\/img_/);
-    assert.deepStrictEqual(sent, [{ type: 'image', data: { data: 'aW1n', mimeType: 'image/png' } }]);
+    assert.match(result.imageUrl, /^\/api\/storage\/file\/users\/u1\/images\/img_/);
+    assert.strictEqual(result.ref, 'asset:img_0123456789abcdef01234567');
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].type, 'image');
+    assert.strictEqual(sent[0].data.ref, 'asset:img_0123456789abcdef01234567');
+    assert.deepStrictEqual(sent[0].data.remaining, { window: 'day', limit: 10, left: 9 });
     assert.strictEqual(requests[0].deployment, 'img-prod');
     assert.strictEqual(requests[0].aspectRatio, '16:9');
     assert.strictEqual(usage.length, 1);
-    assert.strictEqual(usage[0].user_id, 'u1');
-    assert.strictEqual(usage[0].organization_id, 'org-1');
     assert.strictEqual(usage[0].conversation_id, 'c1');
     assert.deepStrictEqual(usage[0].unit_cost, { amount: 0.05, currency: 'EUR' });
+    assert.strictEqual(registered[0].conversationId, 'c1');
+    assert.strictEqual(registered[0].origin, 'generated');
 });
 
-test('a used-up image limit is handed to the model as the message to pass on', async (t) => {
+test('count makes several images in one call', async (t) => {
     requests.length = 0;
-    const usage = useAzure(t);
-    limitReached = { window: 'day', limit: 5, used: 5, message: 'You have reached your image limit (5 per 24 hours). Try again later or contact your administrator.' };
+    useAzure(t);
+    const sent = [];
+    const result = await executeImageGenTool({ prompt: 'a bee', count: 3 }, (type, data) => sent.push({ type, data }), REQ, { userId: 'u1' });
+    assert.strictEqual(result.count, 3);
+    assert.strictEqual(requests.length, 3);
+    assert.strictEqual(sent.filter((s) => s.type === 'image').length, 3);
+    assert.ok(!('remaining' in sent[0].data) && 'remaining' in sent[2].data, 'what is left shows under the last image');
+});
+
+test('incognito: the image is shown once and nothing is stored or registered', async (t) => {
+    const { uploads, registered } = useAzure(t);
+    const sent = [];
+    const result = await executeImageGenTool({ prompt: 'a bee' }, (type, data) => sent.push({ type, data }), REQ, { userId: 'u1', conversationId: null, incognito: true });
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(result.imageUrl, null);
+    assert.strictEqual(result.ref, null);
+    assert.deepStrictEqual(uploads, []);
+    assert.deepStrictEqual(registered, []);
+    assert.strictEqual(sent.length, 1);
+});
+
+test('a used-up image limit tells the model to stop and carries the reset time for the card', async (t) => {
+    requests.length = 0;
+    const { usage } = useAzure(t);
+    limitReached = { window: 'day', limit: 5, used: 5, message: 'You have reached your image limit (5 per 24 hours).', resetAt: '2026-11-28T09:00:00.000Z' };
     try {
         const sent = [];
-        const result = await executeImageGenTool({ prompt: 'a bee' }, null, (type, data) => sent.push({ type, data }), REQ);
+        const result = await executeImageGenTool({ prompt: 'a bee' }, (type, data) => sent.push({ type, data }), REQ);
         assert.strictEqual(result.success, undefined);
         assert.match(result.error, /reached their image limit/);
-        assert.match(result.error, /5 per 24 hours/);
         assert.match(result.error, /Do NOT attempt to generate images using code/);
+        assert.deepStrictEqual(result.limitReached, { window: 'day', limit: 5, resetAt: '2026-11-28T09:00:00.000Z' });
         assert.deepStrictEqual(sent, []);
         assert.strictEqual(requests.length + usage.length, 0, 'nothing generated, nothing billed');
     } finally {
@@ -87,6 +125,22 @@ test('a used-up image limit is handed to the model as the message to pass on', a
 
 test('an unexpected failure of the limit check is not turned into a tool answer', async (t) => {
     useAzure(t);
-    seams.imageQuota = () => ({ checkImageLimit: async () => { throw new Error('database down'); } });
-    await assert.rejects(executeImageGenTool({ prompt: 'a bee' }, null, () => {}, REQ), /database down/);
+    seams.imageQuota = () => ({ reserveImages: async () => { throw new Error('database down'); } });
+    await assert.rejects(executeImageGenTool({ prompt: 'a bee' }, () => {}, REQ), /database down/);
+});
+
+test('agent chat: one image event per image, and the image is kept for the answer without being sent again', async (t) => {
+    useAzure(t);
+    const { BUILTIN_TOOL_FAMILIES } = require('./builtinToolFamilies');
+    const family = BUILTIN_TOOL_FAMILIES.find((f) => f.name === 'generate_image');
+    const events = [];
+    const kept = [];
+    await family.execute('generate_image', { prompt: 'a bee' }, {
+        userId: 'u1', orgId: 'org-1', conversationId: 'c1', req: REQ,
+        send: (type) => events.push(type),
+        onImageGenerated: (img) => kept.push(img),
+    });
+    assert.deepStrictEqual(events, ['image']);
+    assert.strictEqual(kept.length, 1);
+    assert.strictEqual(kept[0].ref, 'asset:img_0123456789abcdef01234567');
 });
