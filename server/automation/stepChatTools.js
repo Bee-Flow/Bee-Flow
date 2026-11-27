@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * Reusable Steps (kind='block') as chat/agent tools. Re-exported by
  * agentCallableTools.js, where the dispatcher finds them.
@@ -13,6 +13,7 @@ const { callerTraceOf, runnerTraceOptions } = require('./callerTrace');
 // tool, named from its title, with a JSON-schema built from its layer_input
 // params. Owner-only in v1 so it runs under the caller's own identity.
 
+/** @param {string | undefined} type */
 function paramTypeToJsonSchema(type) {
     switch (type) {
         case 'number': case 'integer': return 'number';
@@ -23,10 +24,13 @@ function paramTypeToJsonSchema(type) {
     }
 }
 
+/** @param {StepRow | null | undefined} step */
 function stepToTool(step) {
     if (!step || !step.id) return null;
     const name = sanitizeToolName(step.title ? `step_${step.title}` : `step_${step.id}`);
+    /** @type {Record<string, { type: string, description: string }>} */
     const properties = {};
+    /** @type {string[]} */
     const required = [];
     for (const p of (step.params || [])) {
         if (!p || !p.name) continue;
@@ -68,6 +72,10 @@ async function getStepToolsForUser(userId) {
  * Invoke a Step tool — runs the published definition under the caller.
  * Counts as a nested automation start for the depth guard, like an agent-callable
  * automation; the caller trace rides along in the runner ctx.
+ * @param {{ id: string, userId?: string }} stepMeta
+ * @param {Record<string, unknown> | null | undefined} args
+ * @param {import('./callerTrace').CallCtx | null | undefined} ctx
+ * @param {{ automationRunner?: { runStepAsTool: Function } }} [deps]
  */
 async function dispatchStepTool(stepMeta, args, ctx, deps = {}) {
     if (!stepMeta?.id) throw new Error('dispatchStepTool: missing Step id');
@@ -75,7 +83,12 @@ async function dispatchStepTool(stepMeta, args, ctx, deps = {}) {
     const { runNestedAutomationCall } = require('./automationCallDepth');
     const trace = callerTraceOf(ctx);
     return await runNestedAutomationCall(
-        { automationId: stepMeta.id, ...trace },
+        {
+            automationId: stepMeta.id,
+            callerAgentId: trace.callerAgentId || undefined,
+            callerConversationId: trace.callerConversationId || undefined,
+            callerRunId: trace.callerRunId || undefined,
+        },
         () => automationRunner.runStepAsTool(stepMeta.id, args || {}, {
             userId: ctx?.userId || stepMeta.userId,
             ...runnerTraceOptions(trace, ctx),

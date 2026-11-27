@@ -1,4 +1,4 @@
-// @typecheck
+// @typecheck strict
 /**
  * Who started an automation as a tool, and the runner options that record it
  * (handoff 5). Shared by the agent-callable automations (agentCallableTools.js)
@@ -12,6 +12,8 @@
  * under its own key, never as `agentId`, which would switch on agent-scoped
  * tools); a chat agent's own `agentId` counts as well. `runScope` is present
  * when the call comes from inside an automation run.
+ * @param {CallCtx | null | undefined} ctx
+ * @returns {CallerTrace}
  */
 function callerTraceOf(ctx) {
     const c = ctx || {};
@@ -34,6 +36,9 @@ function callerTraceOf(ctx) {
  * cross-automation link there would replay another automation's steps and hide this
  * run from its own history. The chain lives in the call frame
  * (automationCallDepth.js) until the schema has a column of its own for it.
+ * @param {{ callerAgentId: string | null, callerConversationId: string | null, callerRunId?: string | null }} trace
+ * @param {CallCtx | null | undefined} ctx
+ * @returns {{ callerAgentId: string | null, callerConversationId: string | null, startedByUserId?: string }}
  */
 function runnerTraceOptions(trace, ctx) {
     // The person who asked, never an acting or borrowed integration identity
@@ -54,3 +59,19 @@ function runnerTraceOptions(trace, ctx) {
 }
 
 module.exports = { callerTraceOf, runnerTraceOptions };
+
+/**
+ * @typedef CallCtx  the dispatch context a caller builds
+ * @property {string | null} [callerAgentId]
+ * @property {string | null} [agentId]
+ * @property {string | null} [callerConversationId]
+ * @property {string | null} [conversationId]
+ * @property {{ runId?: string, rootRunId?: string } | null} [runScope]
+ * @property {string | null} [askerUserId]
+ * @property {string | null} [userId]
+ * @property {string | null} [connectionsCallerUserId]
+ */
+
+/**
+ * @typedef {{ callerAgentId: string | null, callerConversationId: string | null, callerRunId: string | null, callerRootRunId: string | null }} CallerTrace
+ */
