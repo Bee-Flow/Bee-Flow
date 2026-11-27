@@ -19,7 +19,7 @@ export interface ChatHomeSource {
 }
 
 /** The project a chat is shared into, or null for a private chat (also one that is only filed under a project). */
-export function sharedProjectOf(chat: ChatHomeSource): string | null {
+function sharedProjectOf(chat: ChatHomeSource): string | null {
     return chat.shared_scope === 'project' && typeof chat.project_id === 'string' && chat.project_id ? chat.project_id : null;
 }
 

@@ -3,6 +3,7 @@ import { ItemPage } from '@/ui/PageTemplates';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import AssistantSidebar from './AssistantSidebar';
 import AudioUnavailable, { AudioNotBackedUp } from './AudioUnavailable';
+import MeetingHomeControl from './MeetingHomeControl';
 import MeetingMetaLine from './MeetingMetaLine';
 import MeetingOutputsBar from './MeetingOutputsBar';
 import MeetingPageHeader from './MeetingPageHeader';
@@ -14,7 +15,6 @@ import SpeakerEditor from './SpeakerEditor';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import TagRow from './TagRow';
 import TemplateEditor from './TemplateEditor';
-import { meetingHome, meetingSharePeople } from './meetingHome';
 import { TABS, TAB_ORDER, type MeetingTab } from './meetingTabs';
 import { regenerateArgForNote } from './regenerateArg';
 import useActionItemTasks from './useActionItemTasks';
@@ -24,7 +24,7 @@ import useMeetingPaneState from './useMeetingPaneState';
 import useMeetingUsage, { useProcessingSettled } from './useMeetingUsage';
 import WaveformPlayer from './WaveformPlayer';
 import MakeTasksFlow from './MakeTasksFlow';
-import ItemHomeControl, { type HomeChange, type HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
+import type { HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import DangerZone from '@/components/shared/DangerZone';
 import Modal from '@/components/shared/Modal';
 import { toast } from '@/components/shared/Toast';
@@ -137,26 +137,11 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
 
     const isOwner = data.isOwner !== false;
     const projectName = (project.data as { name?: string } | undefined)?.name || t('meetings_page.project', 'Project');
-    const title = data.title || t('meetings.untitled', 'Untitled meeting');
-    const onHomeChanged = (change: HomeChange) => {
-        const { meetingPeople } = change;
-        if (meetingPeople) setLocal((p) => ({ ...p, sharedWith: meetingPeople.map((x) => x.id), sharedWithPeople: meetingPeople }));
-        if (change.projectId !== undefined) {
-            setLocal((p) => ({ ...p, projectId: change.projectId }));
-            onChanged?.(data.id, { projectId: change.projectId });
-            void refresh();
-        }
-    };
     const home = (
-        <ItemHomeControl
-            kind="meeting" id={data.id} name={title}
-            project={projectId ? { id: projectId, name: projectName } : null}
-            isOwner={isOwner} me={currentUserId} meName={currentUserName}
-            meetingPeople={isOwner ? data.sharedWithPeople : undefined}
-            home={meetingHome(data, projectName)}
-            people={isOwner ? undefined : meetingSharePeople(data, { id: currentUserId, name: currentUserName }, t('meetings_page.owner', 'Owner'))}
+        <MeetingHomeControl
+            meeting={data} projectName={projectName} viewer={{ id: currentUserId, name: currentUserName }}
             overlay={overlays.home} onOverlayChange={overlays.setHome}
-            onChanged={onHomeChanged}
+            setLocal={setLocal} onRowChanged={onChanged} refresh={refresh}
         />
     );
     const tab = (TAB_ORDER as readonly string[]).includes(panes.tab) ? panes.tab as MeetingTab : TABS.NOTES;
