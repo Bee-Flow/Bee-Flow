@@ -636,6 +636,9 @@
       "gate": "scope",
       "via": "orgAdminOfParam"
     },
+    "DELETE /auth/password-signin": {
+      "gate": "auth"
+    },
     "DELETE /auth/roles/:id": {
       "gate": "platform",
       "via": "superAdmin"
@@ -4158,6 +4161,9 @@
     "GET /auth/organizations/public": {
       "gate": "open",
       "reason": "the organisations that allow self-signup, for the signup form: names only, needed before any session (auth/login/signupIntakeRoutes.js)"
+    },
+    "GET /auth/password-signin": {
+      "gate": "auth"
     },
     "GET /auth/pending-invite": {
       "gate": "open",
@@ -8412,6 +8418,9 @@
     "PUT /auth/organizations/:orgId/org-availability": {
       "gate": "scope",
       "via": "orgAdminOfParam"
+    },
+    "PUT /auth/password-signin": {
+      "gate": "auth"
     },
     "PUT /auth/providers/:provider": {
       "gate": "platform",
