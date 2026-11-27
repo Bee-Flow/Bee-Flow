@@ -130,7 +130,7 @@ describe('AgentHub — selectConversation request sequencing', () => {
 
         expect(screen.getByText('bravo body')).toBeInTheDocument();
         expect(screen.queryByText('alpha body')).not.toBeInTheDocument();
-        expect(window.location.pathname).toBe('/a/agent-1/conv-b');
+        expect(window.location.pathname).toBe('/app/a/agent-1/conv-b');
     });
 
     it('discards A\'s late workspace + messages when B lands between A\'s two awaits', async () => {
@@ -150,7 +150,7 @@ describe('AgentHub — selectConversation request sequencing', () => {
 
         expect(screen.getByText('bravo body')).toBeInTheDocument();
         expect(screen.queryByText('alpha body')).not.toBeInTheDocument();
-        expect(window.location.pathname).toBe('/a/agent-1/conv-b');
+        expect(window.location.pathname).toBe('/app/a/agent-1/conv-b');
     });
 });
 

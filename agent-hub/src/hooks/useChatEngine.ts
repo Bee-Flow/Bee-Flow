@@ -22,6 +22,13 @@ export type { UseChatEngineOptions } from './useChatEngine/options';
 /** The turn a chat shows: `persists` when the server stores it, `detached` once another chat took the screen. */
 interface TurnOwner { detached: boolean; persists: boolean }
 
+/** A new turn takes the screen. */
+function claimTurn(ref: { current: TurnOwner | null }, persists: boolean): TurnOwner {
+    const owner: TurnOwner = { detached: false, persists };
+    ref.current = owner;
+    return owner;
+}
+
 
 /**
  * Custom hook that encapsulates the chat messaging engine.
@@ -283,8 +290,7 @@ export default function useChatEngine({
     ) => {
         const isDirectMode = !!directMode?.enabled;
         if (!isDirectMode && !selectedAgent) return;
-        if (isLoading) return;
-        if (!text && attachments.length === 0) return;
+        if (isLoading || (!text && attachments.length === 0)) return;
 
         abortControllerRef.current?.abort();
         const controller = new AbortController();
@@ -295,8 +301,7 @@ export default function useChatEngine({
         registerStream(streamKey, controller);
         setIsLoading(true);
         const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
-        const owner: TurnOwner = { detached: false, persists: !incognitoTurn && !testChat };
-        activeTurnRef.current = owner;
+        const owner = claimTurn(activeTurnRef, !incognitoTurn && !testChat);
 
         const turn = openTurn({
             text, attachments, isHidden, isDirectMode,
@@ -324,8 +329,7 @@ export default function useChatEngine({
                 testChat: testChat && { asGroup: testChat.asGroup, sessionId: testSessionIdRef.current, toolDecisions: toolDecisionsRef.current },
                 getChatSignalsPayload: getChatSignalsPayloadRef.current, incognito: incognitoTurn,
             });
-            // The outbox is now in the body. Empty it: sent is consumed. The
-            // LEDGER stays, so the card that was clicked keeps its colour.
+            // The outbox is in the body: sent is consumed. The LEDGER stays, so the clicked card keeps its colour.
             if (testChat && !isDirectMode) toolDecisionsRef.current = {};
 
             const response = await authFetch(url, {
@@ -337,9 +341,8 @@ export default function useChatEngine({
             const skew = noteServerClock(response, turn);
             if (skew !== null) serverSkewMsRef.current = skew;
 
-            if (owner.detached) return;
             if (response.status === 403 || response.status === 401) {
-                finishPermissionDenied(turn, endDeps);
+                if (!owner.detached) finishPermissionDenied(turn, endDeps);
                 return;
             }
             if (!response.ok) throw await httpTurnErrorFrom(response);
@@ -350,8 +353,7 @@ export default function useChatEngine({
                 onDirectConversation: (info) => { if (!owner.detached) onDirectConversationCreated?.(info); },
                 incognito: !!incognitoTurn, // drops every conversation id before the callbacks see one
             });
-            if (owner.detached) return;
-            finishStreamEnd(turn, endDeps, {
+            if (!owner.detached) finishStreamEnd(turn, endDeps, {
                 getMemoryLock: getMemoryLockRef.current,
                 isTestChat: !!testChatRef.current?.enabled, isIncognito: !!incognitoTurn,
                 customEndpoint: directMode?.customEndpoint,
@@ -360,13 +362,11 @@ export default function useChatEngine({
         } catch (e) {
             if (!owner.detached) finishWithError(e, turn, endDeps);
         } finally {
-            if (activeTurnRef.current === owner) activeTurnRef.current = null;
             // Release the controller once the stream is done (success, error, or
             // abort). Leaving it set means the next send would needlessly call
             // .abort() on an already-finished controller.
             if (abortControllerRef.current === controller) abortControllerRef.current = null;
-            // The stream is over (success, error or abort), so it no longer
-            // needs to survive an unmount.
+            // The stream is over (success, error or abort): it no longer needs to survive an unmount.
             releaseStream(streamKey, controller);
             // Drop the flusher reference (guard against a newer concurrent stream
             // having replaced it) so stopGenerating can't act on a dead stream.

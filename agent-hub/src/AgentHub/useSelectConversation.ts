@@ -37,14 +37,17 @@ export default function useSelectConversation({
     // goes to whichever id won the race. Every write is gated on still being
     // the newest selection.
     const selectConvGenRef = useRef(0);
+    // A new selection: the chat on screen is being replaced, so a turn still streaming there lets
+    // go now, before its `done` could name its conversation in the one being opened.
+    const startSelection = () => {
+        detachTurn?.();
+        return ++selectConvGenRef.current;
+    };
 
     // Load Messages when Conversation Selected
     const selectConversation = async (agentId: string, convId: string) => {
-        const gen = ++selectConvGenRef.current;
+        const gen = startSelection();
         const isStale = () => selectConvGenRef.current !== gen;
-        // The chat on screen is being replaced: a turn still streaming there lets go now,
-        // before its `done` could name its conversation in the one being opened.
-        detachTurn?.();
         try {
             const res = await fetchAgentConversation(agentId, convId);
             if (isStale()) return;

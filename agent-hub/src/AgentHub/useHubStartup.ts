@@ -4,7 +4,7 @@ import { loadWorkspaceNotebook } from '../api/workspaceNotebook';
 import type { ChatMessage } from '../hooks/useChatEngine/types';
 import { normalizeLoadedMessages, type ShapedMessage } from '../utils/messageShape';
 import scopedStorage from '../utils/scopedStorage';
-import { updateAgentUrl, updateDirectChatUrl } from './hubUrl';
+import { AGENTS_OVERLAY_PATH, updateAgentUrl, updateDirectChatUrl, urlNamesAgent } from './hubUrl';
 import type { AgentLike, IdRef } from './useAgentHubData.types';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
 
@@ -84,7 +84,7 @@ async function restoreDirectConversation(prefix: string, ports: DirectRestorePor
         ports.openAtLatest();
         ports.setMessages(normalizeLoadedMessages(detailData.messages || []));
         if (detailData.model_tier) ports.setSelectedTier(detailData.model_tier);
-        updateDirectChatUrl(match.id);
+        updateDirectChatUrl(match.id, { replace: true });
         await loadWorkspaceNotebook(
             apiUrl('GET /ai/direct/conversations/{id}/workspace', { params: { id: match.id } }),
             { setNotebookLinkedId: ports.setNotebookLinkedId, setNotebookContent: ports.setNotebookContent, setShowNotebook: ports.setShowNotebook },
@@ -94,8 +94,14 @@ async function restoreDirectConversation(prefix: string, ports: DirectRestorePor
 }
 
 /** The full id of the agent conversation /a/:agent/:prefix names, or undefined. */
-async function findAgentConversation(agentId: string, prefix: string): Promise<string | undefined> {
+export async function findAgentConversation(agentId: string, prefix: string): Promise<string | undefined> {
     const convs = await getJsonOrNull<Conversation[]>(apiRequest('GET /agents/{id}/conversations', { params: { id: agentId } }));
+    return convs ? matchByPrefix(convs, prefix)?.id : undefined;
+}
+
+/** The full id of the direct conversation /d/:prefix names, or undefined. */
+export async function findDirectConversation(prefix: string): Promise<string | undefined> {
+    const convs = await getJsonOrNull<Conversation[]>(apiRequest('GET /ai/direct/conversations'));
     return convs ? matchByPrefix(convs, prefix)?.id : undefined;
 }
 
@@ -187,10 +193,13 @@ export default function useHubStartup({
             pendingConversationId.current = null; // only once
             const convId = await findAgentConversation(agent.id, prefix);
             if (convId) selectConversation(agent.id, convId);
-        } else if (!/^\/app\/documents(?:\/|$)/.test(window.location.pathname)) {
-            // A stored default agent initializes behind the member library too.
-            // Keep the bookmarked document address intact.
-            updateAgentUrl(agent.id, null);
+        } else if (!/^\/app\/documents(?:\/|$)/.test(window.location.pathname)
+            && window.location.pathname !== AGENTS_OVERLAY_PATH
+            && !urlNamesAgent(window.location.pathname, agent.id)) {
+            // A stored default agent initializes behind the member library and
+            // the Agents overlay too: keep those addresses intact. An address
+            // that already names this agent (Back to one of its chats) stays.
+            updateAgentUrl(agent.id, null, { replace: true });
         }
     });
     const clearConversation = useEffectEvent(() => {

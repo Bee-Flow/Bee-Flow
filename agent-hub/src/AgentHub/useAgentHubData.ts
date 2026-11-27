@@ -94,7 +94,8 @@ const useAgentHubData = ({
             setTurnConversation({ type: selectedAgent ? 'agent' : 'direct', id: conversationId });
             setCurrentConversation(prev => ({ ...prev, id: conversationId }));
             if (selectedAgent) {
-                updateAgentUrl(selectedAgent.id, conversationId);
+                // The same chat, now with its id: the entry is rewritten, not added.
+                updateAgentUrl(selectedAgent.id, conversationId, { replace: true });
                 loadConversations(selectedAgent.id);
             }
         }, [selectedAgent, setCurrentConversation, loadConversations]),
@@ -170,7 +171,7 @@ const useAgentHubData = ({
             if (conversationId) setTurnConversation({ type: 'direct', id: conversationId });
             if (conversationId && !currentDirectConversation?.id) {
                 setCurrentDirectConversation(prev => ({ ...prev, id: conversationId }));
-                updateDirectChatUrl(conversationId);
+                updateDirectChatUrl(conversationId, { replace: true });
             }
             if (title) {
                 setCurrentDirectConversation(prev => prev ? { ...prev, title } : prev);
@@ -220,15 +221,9 @@ const useAgentHubData = ({
 
     // Incognito ends when the chat stops being the active one: see
     // useIncognitoControls for which setter replaces and which one appends.
-    const { replaceMessages: replaceConversation, leaveIncognito, setIncognito } = useIncognitoControls({
-        endIncognito, setIncognitoSession, setMessages, stopGenerating, setCoworkMode, selectedTier, setSelectedTier,
+    const { replaceMessages, leaveIncognito, setIncognito } = useIncognitoControls({
+        endIncognito, setIncognitoSession, setMessages, stopGenerating, detachTurn, setCoworkMode, selectedTier, setSelectedTier,
     });
-    // Another agent, conversation or new chat on screen: a turn still streaming lets go of
-    // it first, so its answer and its conversation id never land in the chat that replaced it.
-    const replaceMessages = useCallback<typeof replaceConversation>((next) => {
-        detachTurn();
-        replaceConversation(next);
-    }, [detachTurn, replaceConversation]);
 
     // Once a thread has a message in it the mode is settled — see
     // CoworkModeToggle for why. `coworkMode` is hub-level state, so without this
