@@ -109,6 +109,10 @@ async function seedObjects(letter, orgId) {
     await run(`INSERT INTO webpages (id, user_id, organization_id, name, is_published, created_at) VALUES ($1, $2, $3, 'Intranet page', TRUE, $4)`,
         [id('page'), owner, orgId, at(11)]);
     await run(`INSERT INTO datatables (id, scope_id, organization_id, owner_user_id, key, name, created_at) VALUES ($1, $2, $2, $3, $1, 'Table', $4)`, [id('table'), orgId, owner, at(40)]);
+    // An ordinary project the colleague works in, and a Studio Solution: each counts as its own kind.
+    await run(`INSERT INTO projects (id, name, owner_id, organization_id, kind, created_at) VALUES ($1, 'Client work', $2, $3, 'workspace', $4)`, [id('project'), owner, orgId, at(30)]);
+    await run(`INSERT INTO projects (id, name, owner_id, organization_id, kind, created_at) VALUES ($1, 'Packaged', $2, $3, 'solution', $4)`, [id('solution'), owner, orgId, at(30)]);
+    await run(`INSERT INTO project_activity (id, project_id, actor_id, action, created_at) VALUES ($1, $2, $3, 'task_created', $4)`, [id('pact'), id('project'), colleague, at(5)]);
 }
 
 async function seedLedger(letter, orgId) {

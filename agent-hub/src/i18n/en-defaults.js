@@ -429,6 +429,7 @@ const EN_DEFAULTS = {
     "adoption.usage_recordings": "recordings",
     "adoption.usage_runs": "runs",
     "adoption.usage_submissions": "submissions",
+    "adoption.kind_project": "Projects",
     "admin.dashboard_title": "Admin Dashboard",
     "admin.tab_agents": "Agents",
     "admin.scope_instance": "Whole server",

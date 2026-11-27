@@ -13,7 +13,7 @@ type T = ReturnType<typeof useTranslation>['t'];
 
 /** The Studio rail's three groups, plus cowork with the AI kinds. */
 const KIND_GROUP: Readonly<Record<string, 'build' | 'ai' | 'bundle'>> = Object.freeze({
-    automation: 'build', datatable: 'build', app: 'build', webpage: 'build', document: 'build', form: 'build',
+    automation: 'build', datatable: 'build', app: 'build', webpage: 'build', document: 'build', form: 'build', project: 'build',
     agent: 'ai', skill: 'ai', kb: 'ai', meeting: 'ai', cowork: 'ai',
     playbook: 'bundle', solution: 'bundle',
 });
