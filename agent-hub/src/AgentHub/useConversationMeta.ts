@@ -57,7 +57,7 @@ interface UseConversationMetaArgs {
  * the all-chats timeline says so itself (`_source`); a row of a per-mode list
  * does not, and is what the hub's mode lists.
  */
-export function isDirectRow(conv: ConversationRow, directChatMode: boolean): boolean {
+function isDirectRow(conv: ConversationRow, directChatMode: boolean): boolean {
     if (conv._source) return conv._source === 'direct';
     return directChatMode;
 }

@@ -12,12 +12,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiJson } from '../typedRequest';
 
-export const projectSidebarPinsKey = ['projects', 'sidebar-pins'] as const;
+const projectSidebarPinsKey = ['projects', 'sidebar-pins'] as const;
 
 const NO_PINS: readonly string[] = Object.freeze([]);
 
 /** The answer read defensively: anything else than a list of ids is "nothing pinned". */
-export function projectPinIdsOf(body: unknown): string[] {
+function projectPinIdsOf(body: unknown): string[] {
     const ids = body && typeof body === 'object' ? (body as { projectIds?: unknown }).projectIds : null;
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
 }

@@ -341,21 +341,15 @@ router.get('/summary', validate({ query: S.SummaryQuery }), async (req, res) => 
 
 // ── Shared threads, and taking one's own chat back out ───
 //
-// DELETE /conversations/:convId (self-detach, no project role, registered
-// here so it precedes every /:id route) and GET/POST/DELETE /:id/threads live
-// in routes/projects/threads.js. A chat's owner can always withdraw it, member
-// or not. Built over this router's own store and feed.
+// DELETE /conversations/:convId (self-detach, no project role) and GET/POST/DELETE
+// /:id/threads live in routes/projects/threads.js, the caller's own sidebar pins
+// (GET /sidebar-pins, PUT /:id/sidebar-pin) in sidebarPins.mts; registered here so
+// the one-segment paths precede every /:id route. A chat's owner can always withdraw it.
 router.use('/', require('./projects/threads').makeThreadsRouter({
     requireProjectRole: requireRole,
     store: projectStore,
     recordProjectChange,
-}));
-
-// ── Pinned to the sidebar ────────────────────────────────
-//
-// GET /sidebar-pins (the caller's own pins, a one-segment path, so above every
-// /:id route) and PUT /:id/sidebar-pin (viewer+) in routes/projects/sidebarPins.mts.
-router.use('/', require('./projects/sidebarPins.mts').sidebarPinsRouter);
+}), require('./projects/sidebarPins.mts').sidebarPinsRouter);
 
 // ── Read / update / delete ───────────────────────────────
 

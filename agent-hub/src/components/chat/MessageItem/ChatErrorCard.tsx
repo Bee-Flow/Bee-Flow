@@ -47,11 +47,11 @@ function accountTitle(text: string): { key: string; en: string } {
 }
 
 /** A model tier a failed answer can be tried again on. */
-export interface RetryTierChoice { id: string; label: string }
+interface RetryTierChoice { id: string; label: string }
 
 /** The tiers the retry menu offers (the same ones as under an answer), in that order: Auto, and every one that has a model. */
 const RETRY_KEYS = ['auto', 'fast', 'thinking', 'writer', 'pro'];
-export function retryTierChoices(modelTiers: Record<string, { modelId?: string }> | undefined, t: TranslateFn): RetryTierChoice[] {
+function retryTierChoices(modelTiers: Record<string, { modelId?: string }> | undefined, t: TranslateFn): RetryTierChoice[] {
     return RETRY_KEYS
         .filter(id => TIER_META[id] && (id === 'auto' || !!modelTiers?.[id]?.modelId))
         .map(id => ({ id, label: t(tierI18nKey(id), TIER_META[id].label) }));
@@ -99,6 +99,22 @@ function cardBody(kind: ChatErrorKind, p: ChatErrorCardProps): string {
     return p.t('trust_ui.chat_error.service_body', 'Something went wrong on our side while Bee was answering. This is not caused by your question.');
 }
 
+/** "Try with another model", over the tiers that have a model; nothing while there is only one. */
+function RetryOtherModel({ t, modelTiers, onRetryTier }: { t: TranslateFn; modelTiers?: Record<string, { modelId?: string }>; onRetryTier: (tierKey: string) => void }) {
+    const tiers = retryTierChoices(modelTiers, t);
+    if (tiers.length < 2) return null;
+    return (
+        <span data-testid="chat-error-retry-tier" className="contents">
+            <Menu
+                label={t('trust_ui.chat_error.try_other_model', 'Try with another model')}
+                icon={Shuffle}
+                button={{ variant: 'secondary', size: 'sm' }}
+                items={tiers.map(({ id, label }) => ({ id, label, onSelect: () => onRetryTier(id) }))}
+            />
+        </span>
+    );
+}
+
 const ACTION_BTN = 'inline-flex items-center gap-1.5 min-h-9 px-3 rounded-lg text-[13px] font-medium transition-colors '
     + 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]';
 
@@ -109,7 +125,6 @@ export default function ChatErrorCard(p: ChatErrorCardProps) {
     const technical = kind === 'account' ? '' : text;
     const ref = typeof errorRef === 'string' && errorRef ? errorRef : null;
     const showDetails = !!technical || !!ref;
-    const tiers = kind === 'service' && p.onRetryTier ? retryTierChoices(p.modelTiers, t) : [];
     const tone = kind === 'account'
         ? 'border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--warning)_8%,var(--bg-primary))]'
         : 'border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[color-mix(in_srgb,var(--error)_6%,var(--bg-primary))]';
@@ -133,16 +148,7 @@ export default function ChatErrorCard(p: ChatErrorCardProps) {
                                 {t('trust_ui.chat_error.try_again', 'Try again')}
                             </button>
                         )}
-                        {tiers.length > 1 && (
-                            <span data-testid="chat-error-retry-tier" className="contents">
-                                <Menu
-                                    label={t('trust_ui.chat_error.try_other_model', 'Try with another model')}
-                                    icon={Shuffle}
-                                    button={{ variant: 'secondary', size: 'sm' }}
-                                    items={tiers.map(({ id, label }) => ({ id, label, onSelect: () => p.onRetryTier?.(id) }))}
-                                />
-                            </span>
-                        )}
+                        {kind === 'service' && p.onRetryTier && <RetryOtherModel t={t} modelTiers={p.modelTiers} onRetryTier={p.onRetryTier} />}
                         {p.onReport && (
                             <button
                                 type="button"

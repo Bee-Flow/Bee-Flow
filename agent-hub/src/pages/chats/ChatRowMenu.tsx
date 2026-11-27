@@ -16,7 +16,7 @@ import type { ChatRow } from './chatFilters';
 export type ChatRowHandlers = Partial<Omit<ConvRowHandlers, 'onPinConversation' | 'activeProjectId'>>;
 
 /** The label ids a chat carries; none when its JSON cannot be read. */
-export function labelIdsOf(chat: ChatRow): string[] {
+function labelIdsOf(chat: ChatRow): string[] {
     try {
         const ids: unknown = JSON.parse(chat.labels_json || '[]');
         return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];

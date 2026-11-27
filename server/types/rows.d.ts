@@ -3025,6 +3025,12 @@ declare namespace DbRow {
         shared_with_id: string;
         shared_with_type: string;
     }
+    /** Row of `project_sidebar_pins`. */
+    interface ProjectSidebarPins {
+        created_at: Date;
+        project_id: string;
+        user_id: string;
+    }
     /** Row of `project_solution_entities`. */
     interface ProjectSolutionEntities {
         created_at: Date;

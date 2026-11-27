@@ -96,8 +96,9 @@ const EXPECTED = [
     'GET /:id/threads [requireProjectRoleMw,validateRequest]',
     'POST /:id/threads [requireProjectRoleMw,validateRequest]',
     'DELETE /:id/threads/:convId [requireOwnThreadMw,validateRequest]',
-    // The caller's own sidebar pins: a one-segment path, above /:id. No project
-    // role BY DESIGN: it reads only the caller's own rows. Pinning is viewer+.
+    // The caller's own sidebar pins (routes/projects/sidebarPins.mts), mounted after
+    // the thread routes: a one-segment path, above /:id. No project role BY DESIGN:
+    // it reads only the caller's own rows. Pinning is viewer+.
     'GET /sidebar-pins',
     'PUT /:id/sidebar-pin [requireProjectRoleMw,validateRequest]',
     'GET /:id [requireProjectRoleMw]',

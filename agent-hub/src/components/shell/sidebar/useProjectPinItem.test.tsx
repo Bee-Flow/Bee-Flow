@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const { calls, pins } = vi.hoisted(() => ({ calls: [] as Array<{ url: string; method: string; body: unknown }>, pins: { ids: ['p1'] as string[] } }));
-vi.mock('../../../utils/helpers', () => ({
+vi.mock('@/utils/helpers', () => ({
     API_BASE: '',
     authFetch: async (url: string, init: RequestInit = {}) => {
         const method = init.method || 'GET';

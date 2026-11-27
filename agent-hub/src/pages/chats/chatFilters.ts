@@ -9,10 +9,10 @@ export type Scope = 'all' | 'private' | 'projects';
 
 /** The agent filter: every chat, the chats with Bee, or one agent's id. */
 export const ALL_AGENTS = 'all';
-export const BEE = 'bee';
+const BEE = 'bee';
 
 /** Who a chat is with: BEE for a chat with Bee, else the agent's id. */
-export function chatPartner(chat: ChatRow): string {
+function chatPartner(chat: ChatRow): string {
     return chat._source === 'direct' || !chat.agent_id ? BEE : chat.agent_id;
 }
 
