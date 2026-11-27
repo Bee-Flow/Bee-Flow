@@ -27,7 +27,6 @@ import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
 import useConfirm from './components/shared/useConfirm';
 import SearchOverlay from './components/shell/SearchOverlay';
-import { openGlobalSearch } from './components/search/openSearch';
 import Sidebar from './components/shell/Sidebar';
 import { useTranslation } from './hooks/useTranslation';
 import { useViewport } from './hooks/useViewport';
@@ -55,12 +54,6 @@ declare global {
 // One stable empty list, so a hub without projects does not hand the sidebar
 // a new array on every render.
 const NO_PROJECTS: never[] = [];
-
-/**
- * "Search this project" is the one search, which starts on the open project
- * (components/search/ScopeChips.tsx projectOfPath) and widens in one click.
- */
-const openProjectSearch = (open: boolean) => { if (open) openGlobalSearch(); };
 
 const AgentHub = ({
     onNavigate, user, onUpdateUser, onLogout, currentPage,
@@ -627,7 +620,7 @@ const AgentHub = ({
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
                         queryClient, activeProject, setActiveProject, openProjectThread, startProjectChat, notebooksEnabled,
-                        projectSearchOpen: false, setProjectSearchOpen: openProjectSearch, handleSearchResultSelect, chatsPlace,
+                        handleSearchResultSelect, chatsPlace,
                     }}
                     chat={{
                         selectedAgent, directChatMode, t, setActiveProject,

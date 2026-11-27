@@ -158,9 +158,6 @@ export interface ProjectWorkspacePageProps {
     onStartChat: StartChat;
     /** The app's answer to "may this person use notebooks" (AgentHub). Absent: true. */
     notebooksEnabled?: boolean;
-    /** The project search dialog is owned by the hub (the sidebar rail opens it). */
-    searchOpen?: boolean;
-    onSearchOpenChange?: (open: boolean) => void;
 }
 
 export function toWorkspaceUser(user: AppUserLike | null | undefined): WorkspaceUser | null {

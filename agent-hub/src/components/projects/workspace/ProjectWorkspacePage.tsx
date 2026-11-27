@@ -24,7 +24,6 @@ import { useProjectLive, type ViewTarget } from './ProjectLiveContext';
 import ConnectionBand from './ConnectionBand';
 import OverviewTab from './OverviewTab';
 import ProjectCreateForm from './ProjectCreateForm';
-import ProjectSearchPanel from './ProjectSearchPanel';
 import { projectErrorText } from './projectErrorText';
 import TasksTab from './tasks/TasksTab';
 import SettingsTab from './SettingsTab';
@@ -330,7 +329,6 @@ function Workspace(props: WorkspaceProps) {
                 onBack={() => leaveThen(onClose)}
                 hidden={hidden}
                 fill={fill}
-                onSearch={props.onSearchOpenChange ? () => props.onSearchOpenChange?.(true) : undefined}
                 addMenu={<AddMenu project={project} role={role} go={go} />}
                 bands={<Bands project={project} role={role} onNavigate={onNavigate} chatOpen={openTab === 'chats' && !!openSub} />}
             >
@@ -339,7 +337,6 @@ function Workspace(props: WorkspaceProps) {
                 </Suspense>
             </ProjectFrame>
             {confirmDialog}
-            <ProjectSearchPanel projectId={projectId} role={project.archivedAt ? 'viewer' : role} open={!!props.searchOpen} onClose={() => props.onSearchOpenChange?.(false)} onOpenTab={go} onOpenThread={props.onOpenThread} />
         </>
     );
 }

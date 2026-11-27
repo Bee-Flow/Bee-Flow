@@ -7,7 +7,6 @@ import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import useTranslation from '@/hooks/useTranslation';
-import PhoneHeader from '../PhoneHeader';
 import NotesStylesDrawer from '../detail/NotesStylesDrawer';
 import MeetingLibrary from './MeetingLibrary';
 import UpcomingPanel from './UpcomingPanel';
@@ -43,22 +42,19 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
     const id = 'meetings';
 
     const header = (
-        <PhoneHeader>
-            <PageHeader
-                className="min-w-0 flex-1"
-                title={t('meetings_page.title', 'Meetings')}
-                primary={<Button variant="primary" icon={Plus} onClick={onNewMeeting}>{t('meetings_page.new', 'New meeting')}</Button>}
-                more={(
-                    <Menu
-                        label={t('meetings_page.more_list', 'More')}
-                        items={[
-                            ...(meetings.length > 1 ? [{ id: 'report', icon: Sparkles, label: t('meetings_page.report', 'Report across meetings'), onSelect: () => { setView('past'); setReportMode(true); } }] : []),
-                            { id: 'styles', icon: Palette, label: t('meetings_page.styles_title', 'Notes styles'), onSelect: () => setStylesOpen(true) },
-                        ]}
-                    />
-                )}
-            />
-        </PhoneHeader>
+        <PageHeader
+            title={t('meetings_page.title', 'Meetings')}
+            primary={<Button variant="primary" icon={Plus} onClick={onNewMeeting}>{t('meetings_page.new', 'New meeting')}</Button>}
+            more={(
+                <Menu
+                    label={t('meetings_page.more_list', 'More')}
+                    items={[
+                        ...(meetings.length > 1 ? [{ id: 'report', icon: Sparkles, label: t('meetings_page.report', 'Report across meetings'), onSelect: () => { setView('past'); setReportMode(true); } }] : []),
+                        { id: 'styles', icon: Palette, label: t('meetings_page.styles_title', 'Notes styles'), onSelect: () => setStylesOpen(true) },
+                    ]}
+                />
+            )}
+        />
     );
 
     return (

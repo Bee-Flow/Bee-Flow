@@ -7,7 +7,6 @@ import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
-import PhoneHeader from '../PhoneHeader';
 import type { MeetingNote } from './meetingDetailTypes';
 
 /**
@@ -52,27 +51,24 @@ export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
 
     return (
         <>
-            <PhoneHeader>
-                <PageHeader
-                    className="min-w-0 flex-1"
-                    title={title}
-                    crumbs={onBack ? [{ label: t('meetings_page.title', 'Meetings'), onClick: onBack }] : []}
-                    home={home}
-                    secondary={(
-                        <>
-                            {onToggleChat && (
-                                <Button variant={chatVisible ? 'secondary' : 'ghost'} size="sm" icon={Sparkles} onClick={onToggleChat}
-                                    aria-pressed={chatVisible} aria-label={t('meetings_page.ask_bee', 'Ask Bee')} data-testid="meeting-ask-bee">
-                                    <span className="hidden sm:inline">{t('meetings_page.ask_bee', 'Ask Bee')}</span>
-                                </Button>
-                            )}
-                            {/* On a phone the home chip is the way in (the Share dialog); the header has no room for both. */}
-                            {share ? <span className="hidden sm:inline-flex">{share}</span> : null}
-                        </>
-                    )}
-                    more={items.length > 0 ? <Menu items={items} label={t('meetings_page.more', 'More for this meeting')} /> : null}
-                />
-            </PhoneHeader>
+            <PageHeader
+                title={title}
+                crumbs={onBack ? [{ label: t('meetings_page.title', 'Meetings'), onClick: onBack }] : []}
+                home={home}
+                secondary={(
+                    <>
+                        {onToggleChat && (
+                            <Button variant={chatVisible ? 'secondary' : 'ghost'} size="sm" icon={Sparkles} onClick={onToggleChat}
+                                aria-pressed={chatVisible} aria-label={t('meetings_page.ask_bee', 'Ask Bee')} data-testid="meeting-ask-bee">
+                                <span className="hidden sm:inline">{t('meetings_page.ask_bee', 'Ask Bee')}</span>
+                            </Button>
+                        )}
+                        {/* On a phone the home chip is the way in (the Share dialog); the header has no room for both. */}
+                        {share ? <span className="hidden sm:inline-flex">{share}</span> : null}
+                    </>
+                )}
+                more={items.length > 0 ? <Menu items={items} label={t('meetings_page.more', 'More for this meeting')} /> : null}
+            />
             {renaming && onRename && (
                 <RenameDialog initial={meeting.title || ''} onClose={() => setRenaming(false)} onSave={onRename} />
             )}
