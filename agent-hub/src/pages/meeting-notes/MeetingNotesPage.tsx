@@ -164,7 +164,7 @@ function MeetingNotesInner({ user, onBack, initialMeetingId = null, onNavigate =
 
     const railHead = (
         <span className="flex items-center gap-2 min-w-0">
-            <span className="truncate">{t('meetings.title', 'Meeting notes')}</span>
+            <span className="truncate">{t('meetings.title', 'Meetings')}</span>
             {!loading && (
                 <span className="text-xs font-normal tabular-nums text-[var(--text-tertiary)]" data-testid="meetings-count">{items.length}</span>
             )}

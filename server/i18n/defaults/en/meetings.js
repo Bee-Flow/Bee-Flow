@@ -46,7 +46,7 @@ module.exports = {
     'meetings.outputs_unchecked_short': 'Not checked: {kinds}',
 
     // ── Meetings ─────────────────────────────────────────────────
-    'meetings.title': 'Meeting Notes',
+    'meetings.title': 'Meetings',
     'meetings.new_meeting': 'New Meeting',
     'meetings.recording': 'Recording',
     'meetings.transcription': 'Transcription',
@@ -96,7 +96,7 @@ module.exports = {
     'meetings.capture_tile_talk_title': 'Nextcloud Talk',
     'meetings.capture_tile_upload_desc': 'Drop a .mp3, .wav, .m4a or .mp4.',
     'meetings.capture_tile_upload_title': 'Upload a file',
-    'meetings.capture_title': 'New transcription',
+    'meetings.capture_title': 'New meeting',
     'meetings.capture_upload_desc': 'Drop a file from your computer.',
     'meetings.capture_upload_title': 'Upload a recording',
     'meetings.click_to_edit': 'Click to edit',
@@ -108,7 +108,7 @@ module.exports = {
     'meetings.dismiss': 'Dismiss',
     'meetings.due_title': 'Due date',
     'meetings.edit_action_item': 'Edit action item',
-    'meetings.empty_desc': 'Record live, upload a file, or connect Nextcloud Talk or Google Meet to import your call recordings automatically.',
+    'meetings.empty_desc': 'Record live, upload a file, or connect Microsoft Teams, Google Meet or Nextcloud Talk to import recorded meetings automatically.',
     'meetings.empty_title': 'No meetings yet',
     'meetings.export_failed': 'Export failed: {message}',
     'meetings.export_md': 'Export as Markdown',

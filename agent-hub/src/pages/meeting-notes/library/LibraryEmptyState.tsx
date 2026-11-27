@@ -12,7 +12,7 @@ export default function LibraryEmptyState({ onCapture }: LibraryEmptyStateProps)
         <EmptyState
             icon={<Mic className="w-14 h-14" />}
             title={t('meetings.empty_title', 'No meetings yet')}
-            description={t('meetings.empty_desc', 'Record live, upload a file, or connect Nextcloud Talk or Google Meet to import your call recordings automatically.')}
+            description={t('meetings.empty_desc', 'Record live, upload a file, or connect Microsoft Teams, Google Meet or Nextcloud Talk to import recorded meetings automatically.')}
             action={{
                 label: t('meetings.record', 'Record'),
                 onClick: onCapture,

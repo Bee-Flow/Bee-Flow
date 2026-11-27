@@ -74,7 +74,7 @@ describe('source badges', () => {
 describe('LibraryEmptyState', () => {
     it('describes the real capture options instead of the removed bot', () => {
         render(<LibraryEmptyState onCapture={() => {}} />);
-        expect(screen.getByText(/connect Nextcloud Talk or Google Meet/)).toBeTruthy();
+        expect(screen.getByText(/connect Microsoft Teams, Google Meet or Nextcloud Talk/)).toBeTruthy();
         expect(screen.queryByText(/send a bot/)).toBeNull();
     });
 });
