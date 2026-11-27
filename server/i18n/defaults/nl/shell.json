@@ -1,0 +1,39 @@
+{
+  "translations": {
+    "shell.agents.new_agent": "Nieuwe agent",
+    "shell.agents.shelves": "Wat je ziet",
+    "shell.agents.skills": "Vaardigheden",
+    "shell.all_chats": "Alle chats",
+    "shell.back_to": "Terug naar {place}",
+    "shell.breadcrumb": "Kruimelpad",
+    "shell.chats.delete": "Verwijderen",
+    "shell.chats.empty": "Hier staan je chats met Bee, privé en in je projecten.",
+    "shell.chats.filter": "Chats filteren",
+    "shell.chats.in_project": "In een project",
+    "shell.chats.more": "Meer voor {title}",
+    "shell.chats.no_match": "Geen chats die bij dit filter passen.",
+    "shell.chats.pin": "Vastzetten",
+    "shell.chats.private": "Privé",
+    "shell.chats.scope": "Toon",
+    "shell.chats.scope_all": "Alle",
+    "shell.chats.scope_projects": "In projecten",
+    "shell.chats.unpin": "Losmaken",
+    "shell.close_menu": "Menu sluiten",
+    "shell.collapse": "Zijbalk inklappen",
+    "shell.new_chat": "Nieuwe chat",
+    "shell.no_chats_yet": "Nog geen chats. Begin er een met Nieuwe chat.",
+    "shell.pinned": "Vastgezet",
+    "shell.places.documents": "Documenten",
+    "shell.places.meetings": "Vergaderingen",
+    "shell.places.projects": "Projecten",
+    "shell.recent_chats": "Recente chats",
+    "shell.running": "{count} bezig",
+    "shell.search": "Zoeken"
+  },
+  "sameAsEnglish": [
+    "shell.menu",
+    "shell.places.agents",
+    "shell.places.chats",
+    "shell.places.cowork"
+  ]
+}

@@ -260,7 +260,7 @@ describe('AgentHub — closing overlays when navigating', () => {
     it('opening search keeps the page on screen', async () => {
         const cb = renderHub({ currentPage: 'cowork' });
         await screen.findByTestId('slot-cowork', {}, ARRIVES);
-        await userEvent.click(screen.getByTestId('nav-search'));
+        await userEvent.click(screen.getByTestId('sidebar-search'));
         expect(cb.onCloseStudio).toHaveBeenCalled();
         expect(cb.onNavigate).not.toHaveBeenCalled();
         expect(screen.getByTestId('slot-cowork')).toBeInTheDocument();

@@ -3,7 +3,8 @@
  * that scrolls away, each row a descriptor NavRow / FlyoutRow render. Split
  * out of Sidebar.jsx without a change in behaviour.
  */
-import { AppWindow, ClipboardList, FileText, Handshake, LayoutGrid, Mic, PenLine, Search, ShieldCheck, Store } from 'lucide-react';
+import { AppWindow, Bot, ClipboardList, FileText, FolderOpen, Handshake, LayoutGrid, MessagesSquare, Mic, ShieldCheck } from 'lucide-react';
+import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
 import { appAccent } from './sidebarTokens';
 import { countFor } from '@/hooks/useStudioCounts';
@@ -70,49 +71,50 @@ interface StudioSection {
 
 const go = (onNavigate: Navigate, path: string) => () => onNavigate && onNavigate(path);
 
-export interface CoreNavOptions {
+export interface PlacesOptions {
     t: Translate;
-    onDirectChat?: (() => void) | null;
-    /** New Chat is lit only while no other destination holds the main content (BFSF-172). */
-    newChatActive: boolean;
     onNavigate: Navigate;
-    currentPage?: string;
-    studioSection?: string | null;
-    activeCoworkCount: number;
-    showApprovals: boolean;
-    pendingApprovalCount?: number;
-    onOpenSearch?: (() => void) | null;
+    /** The one selected place (navSelection.selectedPlace). */
+    selected: Place | null;
+    /** Opens the Agents page (it keeps its own address, /app/agents). */
+    onOpenAgents?: (() => void) | null;
+    /** Cowork assignments that wait for this person: the only count on a place. */
+    coworkWaiting: number;
+    /** Projects' gate (licence and the person's feature flag). */
+    showProjects: boolean;
     /** Meetings' gate (licence × programme × use_meeting_notes). */
-    showMeetings?: boolean;
+    showMeetings: boolean;
 }
 
-/** The pinned rows at the top: New Chat, Cowork, Approvals, Search, Documents, Meetings. */
-export function buildCoreNav(o: CoreNavOptions): NavRowItem[] {
-    const { t, onNavigate, currentPage } = o;
+/**
+ * The six places, in this order (proposal 3.1): talk first (Chats), then where
+ * teamwork lives (Projects), then the two kinds of content members come back
+ * for (Meetings, Documents), then delegation (Cowork) and the catalogue
+ * (Agents). New chat and Search are not places: they sit above, as a button
+ * and a field. Every place works on a phone (MOBILE_ALLOWED_PAGES).
+ */
+export function buildPlaces(o: PlacesOptions): NavRowItem[] {
+    const { t, onNavigate, selected } = o;
+    const place = (key: Place, label: string, icon: NavRowItem['icon'], onClick: NavItem['onClick'], badge?: number): NavRowItem => ({
+        key, label, icon, onClick, active: selected === key, badge,
+    });
     return [
-        { key: 'new-chat', label: t('sidebar.new_chat', 'New Chat'), icon: PenLine, onClick: o.onDirectChat, active: o.newChatActive },
-        // Cowork sits right under New Chat on purpose: "ask" and "delegate" are
-        // the two things people come here to do. Handshake, not Sparkles:
-        // Cowork is a colleague taking something off your plate, and Sparkles
-        // already means "Skills" one level down in Studio. Phone-friendly.
-        { key: 'cowork', label: t('sidebar.cowork', 'Cowork'), icon: Handshake, onClick: go(onNavigate, 'cowork'), active: currentPage === 'cowork', badge: o.activeCoworkCount },
-        // Approvals — the ONLY entrance now that the Studio panel no longer
-        // lists it, so it is here whenever this person is part of ANY approval
-        // rather than only while something is waiting: the decided ones are a
-        // record people go looking for. It DOES go away for someone with no
-        // approvals at all (see useApprovalsNav). Phone-friendly and NOT
-        // behind any builder gate: deciding is a member act, not an admin one.
-        ...(o.showApprovals
-            ? [{ key: 'approvals', label: t('sidebar.approvals', 'Approvals'), icon: ShieldCheck, onClick: go(onNavigate, 'studio/approvals'), active: currentPage === 'studio' && o.studioSection === 'approvals', badge: o.pendingApprovalCount }]
-            : []),
-        { key: 'search', label: t('sidebar.search'), icon: Search, onClick: o.onOpenSearch, active: false },
-        // Personal and shared documents need no Studio builder permissions.
-        // On a phone too (MOBILE_ALLOWED_PAGES): the library is a list there.
-        { key: 'documents', label: t('documents.title', 'Documents'), icon: FileText, onClick: go(onNavigate, 'documents'), active: currentPage === 'documents' },
-        // Meetings: something a member USES every week, so a row of its own
-        // under Documents rather than a section behind Studio, on a phone as well.
-        ...(o.showMeetings ? [{ key: 'meetings', label: t('sidebar.meetings', 'Meetings'), icon: Mic, onClick: go(onNavigate, 'meetings'), active: currentPage === 'meetings' }] : []),
+        place('chats', t('shell.places.chats', 'Chats'), MessagesSquare, go(onNavigate, 'chats')),
+        ...(o.showProjects ? [place('projects', t('shell.places.projects', 'Projects'), FolderOpen, go(onNavigate, 'projects'))] : []),
+        ...(o.showMeetings ? [place('meetings', t('shell.places.meetings', 'Meetings'), Mic, go(onNavigate, 'meetings'))] : []),
+        place('documents', t('shell.places.documents', 'Documents'), FileText, go(onNavigate, 'documents')),
+        place('cowork', t('shell.places.cowork', 'Cowork'), Handshake, go(onNavigate, 'cowork'), o.coworkWaiting),
+        place('agents', t('shell.places.agents', 'Agents'), Bot, o.onOpenAgents),
     ];
+}
+
+/**
+ * Approvals: below the six places, only for someone who is part of ANY
+ * approval (useApprovalsNav), pending or not: the decided ones are a record
+ * people go looking for. Not behind a builder gate: deciding is a member act.
+ */
+export function approvalsNavItem(t: Translate, onNavigate: Navigate, currentPage: string | undefined, studioSection: string | null | undefined, pending: number | undefined): NavRowItem {
+    return { key: 'approvals', label: t('sidebar.approvals', 'Approvals'), icon: ShieldCheck, onClick: go(onNavigate, 'studio/approvals'), active: currentPage === 'studio' && studioSection === 'approvals', badge: pending };
 }
 
 interface StudioRowContext {
@@ -276,8 +278,6 @@ function formsNavItem(publishedForms: PublishedForm[], t: Translate, onNavigate:
 }
 
 export interface SecondaryNavOptions extends StudioRowContext {
-    onOpenMarketplace?: (() => void) | null;
-    showMarketplace: boolean;
     user: StudioNavUser | null | undefined;
     /** Studio sections this person sees; the row needs both the right and something in it. */
     studioSections: StudioSection[] | null;
@@ -288,15 +288,13 @@ export interface SecondaryNavOptions extends StudioRowContext {
 }
 
 /**
- * The rows under the core nav: Agents, Studio, Apps, Forms. A null list means
- * the row is not shown. Meetings has its own core row; notebooks are a
+ * The rows under the six places, each only for someone who has it: Studio,
+ * Apps, Forms. A null list means the row is not shown. Notebooks are a
  * document type in Documents.
  */
 export function buildSecondaryNav(o: SecondaryNavOptions): NavRowItem[] {
     const { t, onNavigate, currentPage } = o;
-    const items: NavRowItem[] = [
-        { key: 'agents', label: t('sidebar.agents', 'Agents'), icon: Store, onClick: o.onOpenMarketplace, active: o.showMarketplace },
-    ];
+    const items: NavRowItem[] = [];
     if (o.studioSections) items.push(studioNavItem(o.studioSections, o.user, o));
     if (o.publishedApps) items.push(appsNavItem(o.publishedApps, t, onNavigate, currentPage));
     if (o.publishedForms) items.push(formsNavItem(o.publishedForms, t, onNavigate, currentPage));

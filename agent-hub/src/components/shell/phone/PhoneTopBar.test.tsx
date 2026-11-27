@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PageHeader } from '@/ui/PageHeader';
 import PhoneTopBar from './PhoneTopBar';
 import { PhoneMenuContext } from './phoneMenuContext';
 
@@ -42,5 +43,16 @@ describe('the phone top bar', () => {
     it('renders the page alone outside the hub, where there is no drawer', () => {
         renderBar(null);
         expect(screen.queryByTestId('phone-menu-button')).not.toBeInTheDocument();
+    });
+
+    it('steps aside for a page that has its own header, so a phone never shows two bars', () => {
+        render(
+            <PhoneMenuContext.Provider value={vi.fn()}>
+                <PhoneTopBar title="Agents"><PageHeader title="Agents" /></PhoneTopBar>
+            </PhoneMenuContext.Provider>,
+        );
+        expect(screen.queryByTestId('phone-top-bar')).toBeNull();
+        expect(screen.getAllByRole('heading', { name: 'Agents' })).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'Open the menu' })).toBeTruthy();
     });
 });

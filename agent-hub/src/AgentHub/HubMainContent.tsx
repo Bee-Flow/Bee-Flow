@@ -8,7 +8,8 @@ import {
 import type { MarketCategory } from '../components/agents/AgentMarketplace.types';
 import type { Project } from '../api/queries/projects';
 import ProjectsView, { type ProjectsRoute } from './ProjectsView';
-import StoreSwitch from '../components/skills/store/StoreSwitch';
+import AgentsPage from '../pages/agents/AgentsPage';
+import ChatsPage, { type ChatsPageProps } from '../pages/chats/ChatsPage';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
@@ -84,6 +85,8 @@ export interface HubMainContentProps {
     setProjectSearchOpen: (open: boolean) => void;
     /** Everything the chat slot (agent chat, direct chat, welcome) needs. */
     chat: HubChatContentProps;
+    /** The Chats place: every chat, and what opening, pinning and deleting one does. */
+    chatsPlace: ChatsPageProps;
 }
 
 // Plain render functions rather than components: the element tree stays the
@@ -180,42 +183,43 @@ function marketplaceSlot(props: HubMainContentProps) {
         agents, favorites, agentCategories, handleToggleFavorite, handleSelectAgent, setShowMarketplace,
         handleUnpublishAgent, isMobile, user, onNavigate,
     } = props;
-    const agentShelf = (
-        /* Agent Marketplace rendered inline in conversation area */
-        <AgentMarketplace
-            agents={agents}
-            favorites={favorites}
-            categories={agentCategories}
-            onToggleFavorite={handleToggleFavorite}
-            onSelect={handleSelectAgent}
-            onClose={() => setShowMarketplace(false)}
-            onUnpublish={handleUnpublishAgent}
-            /* Only expose the edit affordance to users who can actually
-               manage agents — ownership alone used to reveal the pencil,
-               routing the user into a studio that 403s (BFSF-181).
-               Hidden on mobile entirely: phones are view/chat-only, the
-               agent editor route is blocked there. */
-            onEditAgent={(!isMobile && buildsAgents(props.hasPermission))
-                ? (agent?: { id: string } | null) => { setShowMarketplace(false); onNavigate(agent ? `agentDesigner:${agent.id}` : 'agentDesigner'); }
-                : undefined}
-            user={user}
-        />
-    );
-    /* The Skill store beside it, as a second shelf of the same store (one
-       entry, no new menu item). Opening a skill goes to Studio → Skills,
-       which phones do not offer, so on mobile the store only shows. */
+    /* Only expose the edit affordance to users who can actually manage
+       agents — ownership alone used to reveal the pencil, routing the user
+       into a studio that 403s (BFSF-181). Hidden on mobile entirely: phones
+       are view/chat-only, the agent editor route is blocked there. */
+    const onEditAgent = (!isMobile && buildsAgents(props.hasPermission))
+        ? (agent?: { id: string } | null) => { setShowMarketplace(false); onNavigate(agent ? `agentDesigner:${agent.id}` : 'agentDesigner'); }
+        : undefined;
+    /* The Agents page (/app/agents): a page in the shell with the Agent store
+       and the Skill store as its two tabs. Opening a skill goes to Studio →
+       Skills, which phones do not offer, so on mobile the store only shows. */
     return (
-        <StoreSwitch
-            agents={agentShelf}
+        <AgentsPage
+            onNewAgent={onEditAgent ? () => onEditAgent() : null}
+            agents={(
+                <AgentMarketplace
+                    agents={agents}
+                    favorites={favorites}
+                    categories={agentCategories}
+                    onToggleFavorite={handleToggleFavorite}
+                    onSelect={handleSelectAgent}
+                    onUnpublish={handleUnpublishAgent}
+                    onEditAgent={onEditAgent}
+                    user={user}
+                />
+            )}
             skills={(
                 <SkillStore
                     user={user}
-                    onClose={() => setShowMarketplace(false)}
-                    onNavigate={isMobile ? null : onNavigate}
+                    onNavigate={isMobile ? null : (to: string) => { setShowMarketplace(false); onNavigate(to); }}
                 />
             )}
         />
     );
+}
+
+function chatsSlot({ chatsPlace }: HubMainContentProps) {
+    return <ChatsPage {...chatsPlace} />;
 }
 
 function projectsSlot(props: HubMainContentProps) {
@@ -290,6 +294,8 @@ export default function HubMainContent(props: HubMainContentProps) {
         <PhoneTopBar title={t('sidebar.cowork', 'Cowork')}>
             <CoworkPage user={user} isMobile={isMobile} initialCoworkId={initialCoworkId} onNavigate={onNavigate} />
         </PhoneTopBar>
+    ) : currentPage === 'chats' ? (
+        chatsSlot(props)
     ) : currentPage === 'documents' ? (
         <PhoneTopBar title={t('documents.title', 'Documents')}>
             <DocumentsPage
@@ -337,7 +343,7 @@ export default function HubMainContent(props: HubMainContentProps) {
             />
         </PhoneTopBar>
     ) : showMarketplace ? (
-        <PhoneTopBar title={t('sidebar.agents', 'Agents')}>{marketplaceSlot(props)}</PhoneTopBar>
+        marketplaceSlot(props)
     ) : showProjectsStore ? (
         projectsSlot(props)
     ) : (

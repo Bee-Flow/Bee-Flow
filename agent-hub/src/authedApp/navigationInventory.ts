@@ -102,13 +102,15 @@ export const INVENTORY: Row[] = [
     { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings/m1', shows: { current: 'nav-meetings' }, nav: 'meetings/m1' },
     { page: 'meetings', flags: '→ meetings (replace)', url: '/app/studio/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'studio/meeting-notes', navUrl: '/app/meetings' },
     { page: 'meetingNotes', flags: '→ meetings (replace)', url: '/app/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' } },
+    // ── Chats (every chat; the sidebar lists the eight most recent) ────────
+    { page: 'chats', url: '/app/chats', shows: { current: 'nav-chats' }, nav: 'chats' },
     // ── Documents, projects, published apps and forms ─────────────────────
     { page: 'documents', flags: 'initialDocumentId', url: '/app/documents', shows: { testId: 'documents-library' }, nav: 'documents' },
     { page: 'documents', flags: 'initialDocumentId', url: '/app/documents/d1', shows: { text: 'Document not found.' }, nav: 'documents/d1' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute', url: '/app/projects', shows: { testId: 'projects-home' }, nav: 'projects' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (create)', url: '/app/projects/new', shows: { testId: 'project-create' }, nav: 'projects/new' },
-    { page: 'projects', flags: 'showProjects, initialProjectRoute (id)', url: '/app/projects/p1', shows: { current: 'project-rail-overview' }, nav: 'projects/p1' },
-    { page: 'projects', flags: 'showProjects, initialProjectRoute (id, tab)', url: '/app/projects/p1/chats', shows: { current: 'project-rail-chats' }, nav: 'projects/p1/chats' },
+    { page: 'projects', flags: 'showProjects, initialProjectRoute (id)', url: '/app/projects/p1', shows: { current: 'nav-projects' }, nav: 'projects/p1' },
+    { page: 'projects', flags: 'showProjects, initialProjectRoute (id, tab)', url: '/app/projects/p1/chats', shows: { current: 'nav-projects' }, nav: 'projects/p1/chats' },
     { page: 'apps', url: '/app/apps', shows: { heading: 'Apps' }, nav: 'apps' },
     { page: 'appRun', flags: 'appRunId', url: `/app/apps/${APP_ID}`, shows: { text: 'This app is not available to you' }, nav: `apps/${APP_ID}` },
     { page: 'forms', url: '/app/forms', shows: { heading: 'Forms' }, nav: 'forms' },

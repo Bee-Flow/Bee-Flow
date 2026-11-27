@@ -1,14 +1,16 @@
 import scopedStorage from '@/utils/scopedStorage';
 
 /* ─── Design tokens ─── */
-export const ROW = 'w-full flex items-center gap-2.5 px-3 h-9 rounded-lg transition-all duration-150 text-left relative';
-export const ROW_ACTIVE = 'bg-[var(--item-active-bg)]';
-export const ROW_IDLE = 'hover:bg-[var(--item-hover-bg)]';
-export const ACCENT_BAR = 'absolute left-0 top-1 bottom-1 w-[3px] rounded-r-full bg-[var(--accent-primary)]';
+// The sidebar draws on the redesign tokens (src/ui/tokens.css): 36 px rows,
+// the selected place on bg-selected with the honey bar, 14 px text.
+export const ROW = 'w-full flex items-center gap-2.5 px-3 h-[var(--ui-height-nav)] rounded-[var(--ui-radius-md)] transition-colors duration-150 text-left relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+export const ROW_ACTIVE = 'bg-[var(--ui-bg-selected)]';
+export const ROW_IDLE = 'hover:bg-[var(--ui-bg-subtle)]';
+export const ACCENT_BAR = 'absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--ui-accent)]';
 export const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-pointer select-none';
 // Uppercase micro-heading — same voice as the marketing header's mega-menu
 // column headings (BUILD / WORK).
-export const SECTION_LBL = 'text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]';
+export const SECTION_LBL = 'text-[length:var(--ui-text-xs)] font-semibold uppercase tracking-[0.05em] text-[var(--ui-text-subtle)]';
 export const CONV_ROW = 'w-full flex items-center px-4 py-1 text-left relative cursor-pointer gap-1.5';
 export const ICON_ACTIVE = 'text-[var(--accent-primary)]';
 export const ICON_IDLE = 'text-[var(--text-tertiary)]';
@@ -23,7 +25,8 @@ export const SECTION_TTL_MS = 60_000;
 
 /* ─── Scoped-storage helpers for sidebar collapse state (per-user).
 
-   Section keys ('agents', 'chats', 'projects') are part of the browser-state
+   Section keys ('agents', 'chats', 'projects'; since the one-shell redesign
+   'pinned' and 'recent') are part of the browser-state
    contract: the storageMigrations v1 pass moves their pre-scoping bare forms
    into the user scope, so a saved collapse choice survives the upgrade. If a
    redesign ever gives a group a new meaning, give it a NEW key and retire

@@ -13,7 +13,7 @@ import { categoryTab, isDynamic, storeSkills, type StoreSkill } from './skillSto
 
 /**
  * The Skill store, the Agent store's neighbour (reached through the "Skills"
- * tab above the Agent store, StoreSwitch.tsx).
+ * tab of the Agents page, pages/agents/AgentsPage.tsx).
  *
  * It shows the skills this account may SEE (`GET /api/skills`: its own, and
  * those shared with the organisation or one of its groups) with the Agent
@@ -32,7 +32,8 @@ import { categoryTab, isDynamic, storeSkills, type StoreSkill } from './skillSto
  */
 export interface SkillStoreProps {
     user: { id?: string; isAdmin?: boolean; permissions?: string[] | null } | null | undefined;
-    onClose: () => void;
+    /** The close X of the old overlay. Without it the store is a tab of the Agents page, whose frame has the title. */
+    onClose?: (() => void) | null;
     onNavigate?: ((to: string) => void) | null;
 }
 
@@ -64,7 +65,7 @@ export default function SkillStore({ user, onClose, onNavigate = null }: SkillSt
     const canManageSkills = holds(user, 'manage_skills');
     // Either agent right: the save is PUT /agents/:id, and its edit grade decides per agent.
     const canManageAgents = holds(user, 'create_agents') || holds(user, 'manage_agents');
-    const open = (id: string) => { onClose(); onNavigate?.(`studio/skills/${id}`); };
+    const open = (id: string) => { onClose?.(); onNavigate?.(`studio/skills/${id}`); };
 
     const toggleFavorite = (id: string) => {
         const next = favorites.includes(id) ? favorites.filter((x) => x !== id) : [...favorites, id];
@@ -165,12 +166,13 @@ interface StoreHeaderProps {
     tabs: { key: string; label: string }[];
     tab: string;
     setTab: (k: string) => void;
-    onClose: () => void;
+    onClose?: (() => void) | null;
 }
 
 function StoreHeader({ t, shown, total, query, setQuery, tabs, tab, setTab, onClose }: StoreHeaderProps) {
     return (
         <div className="px-6 pt-5 pb-4 border-b bg-[var(--bg-primary)] border-[var(--border-subtle)]">
+            {onClose && (
             <div className="flex items-center justify-between mb-3">
                 <div>
                     <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('skillStore.title', 'Skill store')}</h1>
@@ -182,6 +184,7 @@ function StoreHeader({ t, shown, total, query, setQuery, tabs, tab, setTab, onCl
                     <X className="w-5 h-5" />
                 </button>
             </div>
+            )}
             <div className="relative mb-3">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
                 <input

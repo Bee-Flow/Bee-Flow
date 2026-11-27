@@ -1,18 +1,26 @@
-import MyAgentsSection from './sidebar/MyAgentsSection';
-import ProjectsSection from './sidebar/ProjectsSection';
+import { useEffect, type ReactNode } from 'react';
 import RecentChats from './sidebar/RecentChats';
-import { FavoriteAgentsRail, NewProjectRow, SidebarTopBar } from './sidebar/SidebarChrome';
+import RunningLine from './sidebar/RunningLine';
+import { SidebarActions, SidebarTopBar } from './sidebar/SidebarChrome';
 import { chatSurfaceActive } from './sidebar/navSelection';
 import { conversationActions, sidebarConversations } from './sidebar/sidebarConversations';
 import { withDefaults } from './sidebar/sidebarDefaults';
-import type { ProjectRailRoute, SidebarProps } from './Sidebar.types';
+import type { SidebarProps } from './Sidebar.types';
 import { useSidebarState, type SidebarPanelProps, type SidebarListsProps } from './Sidebar.types2';
 import { accountFooter, sidebarRail, sidebarNav, rowRenderers, orgBrandOf } from './Sidebar.helpers';
 
+/**
+ * The one sidebar (proposal 4.1), the same on every screen: the logo bar with
+ * the bell, "New chat", the Search field, the six places, then what only some
+ * people have (Approvals, Studio, Apps, Forms), Pinned, Recent chats, the
+ * running line and the account. 264 px open; collapsed a 56 px rail with the
+ * same controls as icons, each with a tooltip. On a phone it is the drawer the
+ * top bar's menu button opens, with exactly the same content.
+ */
 const Sidebar = (props: SidebarProps) => {
     const p = withDefaults(props);
     const { s, profileRef, scrollRef } = useSidebarState(p);
-    // On mobile, completely hide when closed (hamburger in header opens it)
+    // On a phone the sidebar is a drawer: hidden until the menu button opens it.
     if (!p.isOpen && p.isMobile) return null;
 
     const rail = sidebarRail(p, s, profileRef);
@@ -20,53 +28,60 @@ const Sidebar = (props: SidebarProps) => {
 
     const content = <SidebarPanel p={p} s={s} profileRef={profileRef} scrollRef={scrollRef} />;
     if (p.isMobile && p.isOpen) {
-        return (
-            <div className="fixed inset-0 z-50 flex">
-                <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => p.onClose?.()} />
-                <div className="relative sidebar-slide-in [z-index:1]">{content}</div>
-            </div>
-        );
+        return <SidebarDrawer label={s.t('shell.menu', 'Menu')} onClose={() => p.onClose?.()}>{content}</SidebarDrawer>;
     }
     return content;
 };
 
+/** The phone drawer: a scrim, the sidebar, and Escape or a tap beside it closes it. */
+function SidebarDrawer({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') onClose(); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [onClose]);
+    return (
+        <div className="fixed inset-0 z-50 flex" data-testid="sidebar-drawer">
+            <div className="absolute inset-0 bg-[var(--ui-scrim)]" onClick={onClose} aria-hidden="true" />
+            <div className="relative sidebar-slide-in [z-index:1] h-full" role="dialog" aria-modal="true" aria-label={label}>{children}</div>
+        </div>
+    );
+}
+
 function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     const { t } = s;
     const { isOpen } = p;
-    const { coreNav, secondaryNav } = sidebarNav(p, s);
+    const { places, secondaryNav } = sidebarNav(p, s);
     const renderNavRow = rowRenderers(p, s);
-    const favoriteAgents = p.agents.filter(a => p.favorites.includes(a.id));
+    // On a phone the drawer closes itself before it opens something.
+    const closeDrawer = () => { if (p.isMobile) p.onClose?.(); };
     return (
         <div
-            className={`h-full flex flex-col bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)] flex-shrink-0 transition-all duration-300 ${isOpen ? 'w-72' : 'w-16 cursor-pointer'}`}
+            className={`h-full flex flex-col bg-[var(--ui-bg-app)] border-r border-[var(--ui-border)] flex-shrink-0 transition-[width] duration-200 ${isOpen ? 'w-[264px] max-w-[85vw]' : 'w-14'}`}
             data-testid="sidebar"
             data-surface="subtle"
             data-static
-            onClick={(e) => {
-                if (!isOpen && !(e.target as HTMLElement).closest('button')) {
-                    p.toggleSidebar();
-                }
-            }}
         >
-            <SidebarTopBar t={t} isOpen={isOpen} brand={orgBrandOf(p.user, s.access.deploymentMode)} onDirectChat={p.onDirectChat} toggleSidebar={p.toggleSidebar} />
+            <SidebarTopBar t={t} isOpen={isOpen} isMobile={p.isMobile} brand={orgBrandOf(p.user, s.access.deploymentMode)} toggleSidebar={p.isMobile ? p.onClose : p.toggleSidebar} />
+            <SidebarActions
+                t={t}
+                isOpen={isOpen}
+                onNewChat={p.onDirectChat ? () => { closeDrawer(); p.onDirectChat?.(); } : null}
+                onOpenSearch={p.onOpenSearch ? () => { closeDrawer(); p.onOpenSearch?.(); } : null}
+            />
 
-            {/* ── Nav rows ── ALL pinned: nothing scrolls away into an
-                unlabeled strip. Collapsed, the same rows are icons. Only the
-                lists below (Projects, Favourite agents, Chats) scroll. */}
-            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" className={`px-2 pt-3 pb-1 flex-shrink-0 flex flex-col gap-1 ${isOpen ? '' : 'items-center'}`}>
-                {coreNav.map(renderNavRow)}
+            {/* The places never scroll away; only the lists below them do. */}
+            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" className={`px-2 pt-1 pb-2 flex-shrink-0 flex flex-col gap-0.5 ${isOpen ? '' : 'items-center pt-2'}`}>
+                {places.map(renderNavRow)}
+                {secondaryNav.length > 0 && <div aria-hidden="true" className={`my-1 border-t border-[var(--ui-border)] ${isOpen ? 'mx-1' : 'w-8'}`} />}
                 {secondaryNav.map(renderNavRow)}
             </nav>
 
-            {!isOpen && favoriteAgents.length > 0 && (
-                <FavoriteAgentsRail agents={favoriteAgents} selectedAgentId={p.selectedAgent?.id} onSelectAgent={p.onSelectAgent} />
-            )}
-
-            {/* ── Scrollable lists (Projects + Favourite agents + Chats) ── */}
-            <div ref={scrollRef} data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar ${isOpen ? 'border-t border-[var(--border-subtle)]/50' : ''}`}>
-                <SidebarLists p={p} s={s} favoriteAgents={favoriteAgents} />
+            <div ref={scrollRef} data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar ${isOpen ? 'border-t border-[var(--ui-border)]' : ''}`}>
+                {isOpen && <SidebarLists p={p} s={s} />}
             </div>
 
+            <RunningLine t={t} count={s.coworkCounts.running} isOpen={isOpen} onFallback={() => p.onNavigate('cowork')} />
             {accountFooter(p, s, isOpen, profileRef)}
 
             <style>{`
@@ -79,66 +94,24 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     );
 }
 
-/** Projects in the sidebar: open sidebar, not Simple Mode, the projects licence, and the person's feature flag not off. */
-function projectsVisible({ p, s }: Pick<SidebarListsProps, 'p' | 's'>): boolean {
-    return p.isOpen && !s.simpleMode && s.access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
-}
-
-function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
-    const { t } = s;
-    const { isOpen } = p;
-    const showProjects = projectsVisible({ p, s });
-    const showMyAgents = isOpen && favoriteAgents.length > 0;
+function SidebarLists({ p, s }: SidebarListsProps) {
     return (
-        <>
-            {showProjects && p.projects.length > 0 && (
-                <ProjectsSection
-                    t={t}
-                    projects={p.projects}
-                    projectsOpen={s.projectsOpen}
-                    toggleProjects={s.toggleProjects}
-                    activeProject={p.activeProject}
-                    currentPage={p.currentPage}
-                    onCreateProject={p.onCreateProject}
-                    onOpenProject={p.onOpenProject}
-                    onNewChatInProject={p.onNewChatInProject}
-                    onBrowseProjects={p.onBrowseProjects}
-                />
-            )}
-            {showProjects && p.projects.length === 0 && (
-                <NewProjectRow t={t} onCreateProject={p.onCreateProject} />
-            )}
-
-            {/* ── Favourite agents ── (only when there are favourites, with a divider above) */}
-            {showMyAgents && (<>
-                <div className="mx-3 my-1.5 border-t border-[var(--border-subtle)]" />
-                <MyAgentsSection
-                    t={t}
-                    favoriteAgents={favoriteAgents}
-                    agentsOpen={s.agentsOpen}
-                    toggleAgents={s.toggleAgents}
-                    selectedAgent={p.selectedAgent}
-                    onSelectAgent={p.onSelectAgent}
-                    onToggleFavorite={p.onToggleFavorite}
-                />
-            </>)}
-
-            <RecentChats
-                t={t}
-                isOpen={isOpen}
-                convs={sidebarConversations(p)}
-                hasChatTarget={!!(p.selectedAgent || p.directChatMode)}
-                actions={conversationActions(p, chatSurfaceActive(p))}
-                agents={p.agents}
-                filterAgent={p.selectedAgent ?? null}
-                rowHandlers={{
-                    conversationLabels: p.conversationLabels, projects: p.projects, activeProjectId: p.activeProject?.id,
-                    onRenameConversation: p.onRenameConversation, onPinConversation: p.onPinConversation,
-                    onLabelConversation: p.onLabelConversation, onDeleteLabel: p.onDeleteLabel, onEditLabel: p.onEditLabel,
-                    onCreateLabel: p.onCreateLabel, onMoveToProject: p.onMoveToProject, onShareToProject: p.onShareToProject,
-                }}
-            />
-        </>
+        <RecentChats
+            t={s.t}
+            // Every chat, private and in projects: a chat filed in a project
+            // wears its project chip (ConvRow), it is not hidden.
+            convs={sidebarConversations({ ...p, activeProject: null })}
+            actions={conversationActions(p, chatSurfaceActive(p))}
+            agents={p.agents}
+            onOpenAllChats={() => p.onNavigate('chats')}
+            allChatsActive={p.currentPage === 'chats'}
+            rowHandlers={{
+                conversationLabels: p.conversationLabels, projects: p.projects, activeProjectId: p.activeProject?.id,
+                onRenameConversation: p.onRenameConversation, onPinConversation: p.onPinConversation,
+                onLabelConversation: p.onLabelConversation, onDeleteLabel: p.onDeleteLabel, onEditLabel: p.onEditLabel,
+                onCreateLabel: p.onCreateLabel, onMoveToProject: p.onMoveToProject, onShareToProject: p.onShareToProject,
+            }}
+        />
     );
 }
 

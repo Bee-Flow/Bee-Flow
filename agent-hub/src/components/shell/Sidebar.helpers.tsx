@@ -1,21 +1,16 @@
-import React, { Suspense } from 'react';
+import type React from 'react';
 import NotificationCenter from './NotificationCenter';
 import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
-import { newChatSelected } from './sidebar/navSelection';
-import { buildCoreNav, buildSecondaryNav, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
-import { usesProjectRail, usesStudioRail } from '../../authedApp/appRoutes';
+import { selectedPlace } from './sidebar/navSelection';
+import { approvalsNavItem, buildPlaces, buildSecondaryNav, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
+import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
-import { lazy } from '../../utils/lazyWithReload';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
 import StudioRail from '../admin/Studio/StudioRail';
 import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
-
-// Lazy, so the project rail's chunk stays out of the sidebar's bundle: it is
-// only fetched when a project page opens.
-const ProjectRail = lazy(() => import('../projects/workspace/ProjectRail'));
 
 export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: boolean, profileRef: React.RefObject<HTMLDivElement | null>) {
     return (
@@ -53,9 +48,9 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: 
  *     rail either; a deep link to a section they may open still renders it,
  *     with the sidebar they know beside it.
  *
- * The project rail: on /app/projects/:id* the same swap, for the project's
- * own rail — the page is one project, not a phone, and the hub handed over
- * the rail's route callbacks. The account footer is this sidebar's.
+ * A project is NOT a rail any more (proposal 4.1): it opens inside the
+ * normal shell, the sidebar keeps its structure and Projects is the selected
+ * place; the project's own tabs are in its page.
  */
 export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef: React.RefObject<HTMLDivElement | null>) {
     const { access } = s;
@@ -94,26 +89,6 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
             />
         );
     }
-    const rail = p.projectRail;
-    if (usesProjectRail(p.currentPage, rail?.projectId) && !p.isMobile && rail) {
-        return (
-            <Suspense fallback={<div className="w-60 flex-shrink-0 bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)]" />}>
-                <ProjectRail
-                    projectId={rail.projectId}
-                    activeTab={rail.tab}
-                    onSelectTab={rail.onSelectTab}
-                    onBack={rail.onBack}
-                    onOpenProject={rail.onOpenProject}
-                    onOpenSearch={rail.onOpenSearch}
-                    projects={p.projects}
-                    currentUserId={p.user?.id}
-                    notebooksEnabled={rail.notebooksEnabled}
-                    footer={accountFooter(p, s, s.isDesktop, profileRef)}
-                    headerExtra={<NotificationCenter variant="icon" />}
-                />
-            </Suspense>
-        );
-    }
     return undefined;
 }
 
@@ -133,24 +108,38 @@ function secondaryLists(p: ResolvedSidebarProps, access: SidebarState['access'])
     };
 }
 
-/** The nav rows, as data (sidebar/sidebarNav.tsx). */
+/**
+ * Projects as a place: the projects licence, the person's feature flag not
+ * off, and not the person's own Simple Mode (removed in a later round; until
+ * then it keeps meaning what it meant). A phone is NOT Simple Mode any more:
+ * the drawer has exactly the desktop places.
+ */
+function projectsVisible(p: ResolvedSidebarProps, s: SidebarState): boolean {
+    return !s.simpleMode && s.access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
+}
+
+/** The nav rows, as data (sidebar/sidebarNav.tsx): the six places, then what only some people have. */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
     const { access, t } = s;
-    const coreNav = buildCoreNav({
-        t, onDirectChat: p.onDirectChat, newChatActive: newChatSelected(p),
-        onNavigate: p.onNavigate, currentPage: p.currentPage, studioSection: p.studioRoute?.section,
-        activeCoworkCount: s.activeCoworkCount, showApprovals: access.canBrowseApprovals && access.hasApprovals,
-        pendingApprovalCount: access.pendingApprovalCount, onOpenSearch: p.onOpenSearch,
-        // The person's Simple Mode, not the phone's: Meetings works on a phone (MOBILE_ALLOWED_PAGES).
-        showMeetings: access.canSeeMeetings && !p.user?.simpleMode,
+    const places = buildPlaces({
+        t, onNavigate: p.onNavigate, selected: selectedPlace(p),
+        onOpenAgents: p.onOpenMarketplace,
+        coworkWaiting: s.coworkCounts.waiting,
+        showProjects: projectsVisible(p, s),
+        showMeetings: access.canSeeMeetings && !s.simpleMode,
     });
-    const secondaryNav = buildSecondaryNav({
-        t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,
-        studioSection: p.studioRoute?.section, onOpenMarketplace: p.onOpenMarketplace, showMarketplace: p.showMarketplace,
-        user: p.user,
-        ...secondaryLists(p, access),
-    });
-    return { coreNav, secondaryNav };
+    const secondaryNav = [
+        ...(access.canBrowseApprovals && access.hasApprovals
+            ? [approvalsNavItem(t, p.onNavigate, p.currentPage, p.studioRoute?.section, access.pendingApprovalCount)]
+            : []),
+        ...buildSecondaryNav({
+            t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,
+            studioSection: p.studioRoute?.section,
+            user: p.user,
+            ...secondaryLists(p, access),
+        }),
+    ];
+    return { places, secondaryNav };
 }
 
 /**

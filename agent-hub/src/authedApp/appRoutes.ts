@@ -35,6 +35,9 @@ export const PAGE_ROUTES: Record<string, string> = {
     // detail page of its own — its public address IS the page — so rows here
     // open /f/<token> rather than a /app/forms/:id.
     forms: '/app/forms',
+    // Chats: every chat of this person, private and in projects, with a
+    // filter (the sidebar lists only the eight most recent).
+    chats: '/app/chats',
     // The member library keeps the normal sidebar and omits Studio management.
     documents: '/app/documents',
     reports: '/app/reports',
@@ -90,7 +93,7 @@ export const PAGE_ROUTES: Record<string, string> = {
 // top-level sidebar row therefore needs either a phone-shaped page and an
 // entry here, or the row hidden below 768px; without one of the two, tapping
 // it bounces to /app via MobileRouteGuard.
-export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings']);
+export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'chats', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings']);
 export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(page);
 
 // ── The approvals slice of Studio (B2) ─────────────────────────────────
@@ -139,17 +142,6 @@ export function usesStudioRail(page: string, section: string | null = null): boo
     // kept in the signature for the caller that passes it.
     void section;
     return true;
-}
-
-// Inside one project (/app/projects/:id*) the workspace swaps its global
-// sidebar for the project's own 240px rail
-// (components/projects/workspace/ProjectRail.tsx), exactly as Studio does above.
-// The page key is only ever the bare 'projects' for every /app/projects* URL;
-// WHICH project (if any) is open lives in the project route, so the caller
-// passes its id. The list (no id) and the create form ('new') keep the
-// ordinary sidebar: there is no project to show.
-export function usesProjectRail(page: string, projectId: unknown): boolean {
-    return page === 'projects' && typeof projectId === 'string' && projectId !== '' && projectId !== 'new';
 }
 
 // Reduce a navigateToPage() argument (which may be a bare key, a 'studio/agents'
@@ -224,6 +216,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/ai-tasks/*', page: 'studio' },
     { pattern: '/app/cowork/:coworkId?', page: 'cowork' },
     { pattern: '/app/work/:coworkId?', page: 'cowork' },
+    { pattern: '/app/chats', page: 'chats' },
     { pattern: '/app/documents/*', page: 'documents' },
     // A notebook is a document type: the library and every notebook live in
     // Studio → Documents.
