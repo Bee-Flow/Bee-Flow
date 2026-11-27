@@ -186,10 +186,12 @@ router.get('/user', async (req, res) => {
                     || 'local',
                 organizationId: freshUser?.organizationId || '',
                 orgRole: freshUser?.orgRole || '',
-                // Simple Mode is retired: nothing reads the stored choice any
-                // more (it is kept, not deleted). The SPA tells a member who
-                // had it on, once, that it is gone; these two facts say
+                // Simple Mode is retired: always off for the clients that read
+                // this field (installed mobile apps among them). The stored
+                // choice is kept, not deleted; the SPA tells a member who had
+                // it on, once, that it is gone, and these two facts say
                 // whether that is still due.
+                simpleMode: false,
                 ...(await (async () => {
                     try {
                         const configStore = require('../../stores/configStore');
