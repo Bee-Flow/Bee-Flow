@@ -24,6 +24,10 @@ export interface ThemeSettings {
     glassTierOpaque: GlassTier | null;
     wallpaperUrl: string | null;
     allowUserOverride: boolean;
+    /** The member's High contrast switch (on top of light, dark or system). */
+    highContrast: boolean;
+    /** The removed personal theme this member was moved from, until they have seen the notice. */
+    themeMovedFrom: string | null;
     source: string;
 }
 
@@ -32,8 +36,11 @@ export interface ThemeState extends ThemeSettings {
     error: string | null;
 }
 
+/** What a member saves: their own knobs, and that they have seen the moved-theme notice. */
+export type UserThemePatch = Partial<ThemeSettings> & { themeNoticeSeen?: true };
+
 interface ThemeActions {
-    setUserOverride: (patch: Partial<ThemeSettings>) => Promise<unknown>;
+    setUserOverride: (patch: UserThemePatch) => Promise<unknown>;
     clearUserOverride: () => Promise<unknown>;
     setAdminDefault: (patch: Partial<ThemeSettings>) => Promise<unknown>;
     uploadWallpaper: (file: File | Blob) => Promise<unknown>;

@@ -46,8 +46,35 @@ export function applyThemeToDocument(state: ThemeInput, root: HTMLElement = docu
  */
 export const THEME_DEFAULT_ACCENT = '#9ca3af';
 
+/** The organisation themes drawn on a light page: high contrast pairs them with Light. */
+const LIGHT_PRESETS = new Set(['light', 'paper', 'sepia', 'glass']);
+
+/**
+ * The theme <html> gets for a preset. `system` follows the device. High
+ * contrast is drawn on Light or Dark only (src/ui/tokens.css), so with the
+ * switch on an organisation theme becomes the nearest of the two.
+ */
+export function resolveThemeMode(preset: string | undefined, highContrast: boolean | undefined, prefersDark: boolean): { theme: string; highContrast: boolean } {
+    let theme = preset || 'light';
+    if (theme === 'system') theme = prefersDark ? 'dark' : 'light';
+    if (highContrast) theme = LIGHT_PRESETS.has(theme) ? 'light' : 'dark';
+    return { theme, highContrast: Boolean(highContrast) };
+}
+
+/** Whether the device asks for a dark page (false where it cannot say). */
+export function prefersDarkScheme(view: (Window & typeof globalThis) | null = typeof window === 'undefined' ? null : window): boolean {
+    try {
+        return Boolean(view?.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
+    } catch {
+        return false;
+    }
+}
+
 function applyCoreVars(root: HTMLElement, state: ThemeInput): void {
-    root.setAttribute('data-theme', state.preset || 'light');
+    const mode = resolveThemeMode(state.preset, state.highContrast, prefersDarkScheme(root.ownerDocument?.defaultView ?? null));
+    root.setAttribute('data-theme', mode.theme);
+    if (mode.highContrast) root.setAttribute('data-contrast', 'high');
+    else root.removeAttribute('data-contrast');
     if (state.accent && state.accent.toLowerCase() !== THEME_DEFAULT_ACCENT) {
         root.style.setProperty('--accent-primary', state.accent);
         root.style.setProperty('--accent-primary-fg', readableForeground(state.accent));
