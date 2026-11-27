@@ -10,7 +10,7 @@ import NotificationCenter from './NotificationCenter';
 
 const NOW = new Date().toISOString();
 
-function serve({ needs = [] as unknown[], unread = 0 } = {}) {
+function serve({ needs = [] as unknown[], unread = 0, approvals = { pending: 0 } as Record<string, number> } = {}) {
     stubRecordingFetch(({ url }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path === '/api/cowork') {
@@ -20,7 +20,7 @@ function serve({ needs = [] as unknown[], unread = 0 } = {}) {
             ], maxSchedules: 10 });
         }
         if (path === '/api/cowork/needs-you') return jsonResponse({ needs });
-        if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: { pending: 0 } } });
+        if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: approvals } });
         if (path === '/api/notifications/unread-count') return jsonResponse({ count: unread });
         if (path === '/api/notifications') return jsonResponse({ notifications: unread ? [{ id: 'n1', title: 'Notes are ready', message: 'Overleg', category: 'info', read: false, created_at: NOW }] : [] });
         return jsonResponse({});
@@ -56,6 +56,35 @@ describe('the bell and its drawer', () => {
         await user.click(within(drawer).getByRole('button', { name: 'Review: Approve: send “Weekly digest”' }));
         expect(window.location.pathname).toBe('/app/cowork/w1');
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+    });
+
+    it('an approval that waits is a line that opens the Approvals page: two clicks from anywhere', async () => {
+        serve({ approvals: { pending: 2 } });
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: 'Notifications, 2 waiting for you' }));
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        await user.click(within(drawer).getByRole('button', { name: 'Review: 2 approvals wait for you' }));
+        expect(window.location.pathname).toBe('/app/studio/approvals');
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+    });
+
+    it('keeps a way to the Approvals page for someone whose approvals are all decided, and for nobody else', async () => {
+        serve({ approvals: { pending: 0, approved: 3 } });
+        const user = userEvent.setup();
+        const view = renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        await user.click(await within(drawer).findByRole('button', { name: 'Approvals' }));
+        expect(window.location.pathname).toBe('/app/studio/approvals');
+        view.unmount();
+
+        serve();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+        const empty = await screen.findByRole('dialog', { name: 'Notifications' });
+        await within(empty).findByText('No updates yet.');
+        expect(within(empty).queryByRole('button', { name: 'Approvals' })).toBeNull();
     });
 
     it('with nothing waiting, an unread update is a dot, and Escape closes the drawer', async () => {

@@ -1,9 +1,15 @@
 // The lists in the sidebar's middle (proposal 3.1): Pinned (what the person
-// pinned) and Recent chats (the eight most recent, then "All chats", which
-// opens the Chats place). Each heading folds; the choice is remembered per
-// person under its own key ('pinned', 'recent').
+// pinned; absent while nothing is) and Recent chats (the eight most recent,
+// then "All chats", which opens the Chats place). Each heading folds; the
+// choice is remembered per person under its own key ('pinned', 'recent').
+//
+// Recent chats takes all the height the places leave and is the one part of
+// the sidebar that scrolls, under a heading that stays put. Pinned is as tall
+// as its rows; only someone who pinned more than PINNED_FREE gets a capped,
+// scrolling Pinned, so the recent chats never lose their room.
 import { ChevronDown, MessagesSquare } from 'lucide-react';
 import { useState } from 'react';
+import type React from 'react';
 import ConvRowJs from './ConvRow';
 import type { ConvRowProps } from './ConvRow';
 import { agentBadgeFor, conversationActions } from './sidebarConversations';
@@ -17,6 +23,9 @@ const ConvRow = ConvRowJs;
 
 /** How many recent chats the sidebar lists before "All chats". */
 export const RECENT_LIMIT = 8;
+
+/** Up to this many pinned chats the Pinned section never scrolls. */
+const PINNED_FREE = 5;
 
 /** What ConvRow's menu does with a conversation (rename, pin, label, file). */
 export type ConvRowHandlers = Required<Pick<ConvRowProps, 'conversationLabels' | 'projects'>>
@@ -32,6 +41,8 @@ export interface RecentChatsProps {
     onOpenAllChats: () => void;
     /** The Chats place is on screen: "All chats" is shown as where you are. */
     allChatsActive?: boolean;
+    /** The element that scrolls (the recent chats): an open nav panel closes when it does. */
+    scrollRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 const stamp = (c: SidebarConversation) => {
@@ -53,7 +64,7 @@ function useFold(key: string): [boolean, () => void] {
 
 function SectionHeading({ id, label, open, onToggle }: { id: string; label: string; open: boolean; onToggle: () => void }) {
     return (
-        <h2 className="m-0">
+        <h2 className="m-0 sticky top-0 [z-index:1] bg-[var(--ui-bg-app)]">
             <button
                 type="button"
                 onClick={onToggle}
@@ -68,7 +79,7 @@ function SectionHeading({ id, label, open, onToggle }: { id: string; label: stri
     );
 }
 
-export default function RecentChats({ t, convs, actions, agents, rowHandlers, onOpenAllChats, allChatsActive = false }: RecentChatsProps) {
+export default function RecentChats({ t, convs, actions, agents, rowHandlers, onOpenAllChats, allChatsActive = false, scrollRef }: RecentChatsProps) {
     const [pinnedOpen, togglePinned] = useFold('pinned');
     const [recentOpen, toggleRecent] = useFold('recent');
     const { pinned, recent } = splitSidebarChats(convs);
@@ -85,14 +96,23 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, on
         />
     );
     return (
-        <div className="flex flex-col gap-2 px-1.5 py-2">
+        <div className="flex-1 min-h-0 flex flex-col gap-2 px-1.5 pt-2">
             {pinned.length > 0 && (
-                <section aria-label={t('shell.pinned', 'Pinned')} data-testid="sidebar-pinned">
+                <section
+                    aria-label={t('shell.pinned', 'Pinned')}
+                    data-testid="sidebar-pinned"
+                    className={`flex-shrink-0 ${pinned.length > PINNED_FREE ? 'max-h-[40%] overflow-y-auto custom-scrollbar' : ''}`}
+                >
                     <SectionHeading id="sidebar-pinned-list" label={t('shell.pinned', 'Pinned')} open={pinnedOpen} onToggle={togglePinned} />
                     {pinnedOpen && <div id="sidebar-pinned-list" className="space-y-px">{pinned.map(row)}</div>}
                 </section>
             )}
-            <section aria-label={t('shell.recent_chats', 'Recent chats')} data-testid="sidebar-recent-chats">
+            <section
+                ref={scrollRef}
+                aria-label={t('shell.recent_chats', 'Recent chats')}
+                data-testid="sidebar-recent-chats"
+                className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-2"
+            >
                 <SectionHeading id="sidebar-recent-list" label={t('shell.recent_chats', 'Recent chats')} open={recentOpen} onToggle={toggleRecent} />
                 {recentOpen && (
                     <div id="sidebar-recent-list" className="space-y-px">

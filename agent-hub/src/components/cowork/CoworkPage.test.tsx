@@ -26,8 +26,8 @@ const TESTED = {
 const SENTENCE = 'Every Monday at 09:00, summarise last week’s meetings and send it to me.';
 
 let calls: RecordedCall[];
-interface Serve { items?: CoworkItem[]; needs?: unknown[]; approvals?: number }
-function serve({ items = [ITEM], needs = [], approvals = 0 }: Serve = {}) {
+interface Serve { items?: CoworkItem[]; needs?: unknown[]; approvals?: number; decided?: number }
+function serve({ items = [ITEM], needs = [], approvals = 0, decided = 0 }: Serve = {}) {
     calls = stubRecordingFetch(({ url, method }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path.endsWith('/my-entitlements')) return jsonResponse({ tier: 'full', effective: { core: ['automations'] } });
@@ -47,7 +47,7 @@ function serve({ items = [ITEM], needs = [], approvals = 0 }: Serve = {}) {
         }
         if (path === '/api/cowork/r1/stop') return jsonResponse({ stopped: true });
         if (path === '/api/cowork/needs-you') return jsonResponse({ needs });
-        if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: { pending: approvals } } });
+        if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: { pending: approvals, approved: decided } } });
         if (path === '/api/cowork/home') return jsonResponse({ how: {}, today: [], cost: null });
         if (path === '/api/cowork/shared') return jsonResponse({ items: [] });
         if (path.endsWith('/runs')) return jsonResponse({ runs: [], total: 0 });
@@ -55,7 +55,7 @@ function serve({ items = [ITEM], needs = [], approvals = 0 }: Serve = {}) {
         return jsonResponse({});
     });
 }
-afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); window.history.replaceState(null, '', '/'); });
 
 const pathOf = (c: RecordedCall) => new URL(c.url, 'http://x').pathname;
 const posted = (p: string) => calls.find((c) => c.method === 'POST' && pathOf(c) === p);
@@ -112,6 +112,22 @@ describe('the Cowork library', () => {
         renderPage();
         expect(await screen.findByRole('heading', { name: 'Waiting for you (3)' })).toBeVisible();
         expect(screen.getByText('2 approvals wait for you')).toBeVisible();
+    });
+
+    it('the approvals line opens the Approvals page', async () => {
+        serve({ approvals: 2 });
+        const { user } = renderPage();
+        await user.click(await screen.findByRole('button', { name: 'Review: 2 approvals wait for you' }));
+        expect(window.location.pathname).toBe('/app/studio/approvals');
+    });
+
+    it('with every approval decided, Approvals stays reachable from the More menu', async () => {
+        serve({ decided: 3 });
+        const { user } = renderPage();
+        await screen.findByText('Weekly digest');
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Approvals' }));
+        expect(window.location.pathname).toBe('/app/studio/approvals');
     });
 
     it('a running assignment says its step, and can be stopped on its row', async () => {

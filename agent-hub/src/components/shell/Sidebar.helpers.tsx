@@ -4,7 +4,7 @@ import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
 import { selectedPlace } from './sidebar/navSelection';
-import { approvalsNavItem, buildPlaces, buildSecondaryNav, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
+import { buildAppsNav, buildPlaces, buildStudioEntry, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
@@ -12,7 +12,12 @@ import StudioRail from '../admin/Studio/StudioRail';
 import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
+/**
+ * The footer: the account, and beside it the Studio entry for someone who
+ * builds (above it on the collapsed rail, as an icon with a tooltip).
+ */
 export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: boolean, profileRef: React.RefObject<HTMLDivElement | null>) {
+    const studio = studioEntry(p, s);
     return (
         <SidebarFooter
             isOpen={isOpen}
@@ -27,6 +32,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: 
             showSettings={p.showSettings}
             onNavigate={p.onNavigate}
             onLogout={p.onLogout}
+            studio={studio ? navRowRenderer(p, s, true)(studio) : null}
         />
     );
 }
@@ -40,11 +46,11 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: 
  * because AuthedApp does not render a Sidebar at all (AgentHub does), and
  * because whether we are below the mobile breakpoint is a fact only this
  * component holds. Three conditions, each load-bearing:
- *   usesStudioRail(page, section) — the page IS Studio, and it is not the
- *     Approvals slice (a Studio address with a member audience).
+ *   usesStudioRail(page, section) — the page IS Studio (the Approvals slice
+ *     included: the rail lists it).
  *   !isMobile — a phone keeps the ordinary sidebar (canSeeStudio is false
  *     there anyway).
- *   canSeeStudio — someone who never had a Studio row does not get a Studio
+ *   canSeeStudio — someone who never had a Studio entry does not get a Studio
  *     rail either; a deep link to a section they may open still renders it,
  *     with the sidebar they know beside it.
  *
@@ -73,11 +79,11 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
                 profileRef={profileRef}
                 showProfileMenu={s.showProfileMenu}
                 setShowProfileMenu={s.setShowProfileMenu}
-                // The rail replaces this sidebar, and the top-level Approvals
-                // row is the only entrance to that queue. It is not a Studio
-                // section (hiddenFromNav), so it goes over as its own pair.
-                // Same rule as the sidebar's row: only for someone who is part
-                // of an approval, not for everyone who may browse the queue.
+                // Approvals is not a Studio section (hiddenFromNav), so it
+                // goes over as its own pair: the rail lists it for someone
+                // who is part of an approval, not for everyone who may browse
+                // the queue. (This sidebar has no Approvals row: approvals
+                // are in Cowork's "Waiting for you" and in the bell.)
                 canBrowseApprovals={access.canBrowseApprovals && access.hasApprovals}
                 pendingApprovalCount={access.pendingApprovalCount}
                 // The bell travels with every rail: mentions and approvals
@@ -93,22 +99,6 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
 }
 
 /**
- * The lists behind the Studio, Apps and Forms rows, or null where the row is
- * not shown. `studioSections.length` is part of the gate: a builder permission
- * says this person may BUILD, the sections say there is something to build
- * with. Apps and Forms are listed only once something is published: a
- * directory of nothing is a dead end.
- */
-function secondaryLists(p: ResolvedSidebarProps, access: SidebarState['access']) {
-    const { data } = access;
-    return {
-        studioSections: access.canSeeStudio && access.studioSections.length > 0 ? access.studioSections : null,
-        publishedApps: data.canSeeApps && data.hasApps ? data.publishedApps : null,
-        publishedForms: data.canSeeForms && data.hasForms && !p.isMobile ? data.publishedForms : null,
-    };
-}
-
-/**
  * Projects as a place: the projects licence, the person's feature flag not
  * off, and not the person's own Simple Mode (removed in a later round; until
  * then it keeps meaning what it meant). A phone is NOT Simple Mode any more:
@@ -118,36 +108,52 @@ function projectsVisible(p: ResolvedSidebarProps, s: SidebarState): boolean {
     return !s.simpleMode && s.access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
 }
 
-/** The nav rows, as data (sidebar/sidebarNav.tsx): the six places, then what only some people have. */
+/**
+ * The nav rows, as data (sidebar/sidebarNav.tsx): the six places, then the
+ * one Apps row for someone who has an app or a form to open. Apps and forms
+ * count only once something is published: a directory of nothing is a dead
+ * end. Approvals is not a row (Cowork's count includes what waits there) and
+ * Studio is not one either (accountFooter).
+ */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
     const { access, t } = s;
+    const { data } = access;
     const places = buildPlaces({
         t, onNavigate: p.onNavigate, selected: selectedPlace(p),
         onOpenAgents: p.onOpenMarketplace,
-        coworkWaiting: s.coworkCounts.waiting,
+        coworkWaiting: s.workCounts.waiting,
         showProjects: projectsVisible(p, s),
         showMeetings: access.canSeeMeetings && !s.simpleMode,
     });
-    const secondaryNav = [
-        ...(access.canBrowseApprovals && access.hasApprovals
-            ? [approvalsNavItem(t, p.onNavigate, p.currentPage, p.studioRoute?.section, access.pendingApprovalCount)]
-            : []),
-        ...buildSecondaryNav({
-            t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,
-            studioSection: p.studioRoute?.section,
-            user: p.user,
-            ...secondaryLists(p, access),
-        }),
-    ];
-    return { places, secondaryNav };
+    const apps = buildAppsNav({
+        t, onNavigate: p.onNavigate, currentPage: p.currentPage,
+        publishedApps: data.canSeeApps && data.hasApps ? data.publishedApps : null,
+        publishedForms: data.canSeeForms && data.hasForms && !p.isMobile ? data.publishedForms : null,
+    });
+    return { places, apps };
+}
+
+/**
+ * The footer's Studio entry, or null. `studioSections.length` is part of the
+ * gate: a builder permission says this person may BUILD, the sections say
+ * there is something to build with.
+ */
+function studioEntry(p: ResolvedSidebarProps, s: SidebarState): NavRowItem | null {
+    const { access } = s;
+    return buildStudioEntry({
+        t: s.t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,
+        studioSection: p.studioRoute?.section,
+        user: p.user,
+        studioSections: access.canSeeStudio && access.studioSections.length > 0 ? access.studioSections : null,
+    });
 }
 
 /**
  * Flyout-panel and nav rows render in sidebar/FlyoutRow and sidebar/NavRow;
- * these adapters thread Sidebar's state through as props (renderFlyoutRow is
- * also handed to NavRow for its panel).
+ * this adapter threads Sidebar's state through as props (renderFlyoutRow is
+ * also handed to NavRow for its panel). `compact` draws the footer's entry.
  */
-export function rowRenderers(p: ResolvedSidebarProps, s: SidebarState) {
+export function navRowRenderer(p: ResolvedSidebarProps, s: SidebarState, compact = false) {
     const { flyouts, access, t, locale } = s;
     const renderFlyoutRow = (item: NavItem) => (
         <FlyoutRow
@@ -176,6 +182,7 @@ export function rowRenderers(p: ResolvedSidebarProps, s: SidebarState) {
             closeFlyout={flyouts.closeFlyout}
             scheduleFlyoutClose={flyouts.scheduleFlyoutClose}
             renderFlyoutRow={renderFlyoutRow}
+            compact={compact}
         />
     );
     return renderNavRow;

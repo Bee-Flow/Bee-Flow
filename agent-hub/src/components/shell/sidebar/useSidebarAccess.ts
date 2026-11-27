@@ -1,4 +1,5 @@
 import { useApprovalsNav } from './useApprovalsNav';
+import { canSeeApps as canSeeAppsFor } from '@/authedApp/appsAccess';
 import { canOpenMeetings } from '@/authedApp/meetingsAccess';
 import { useStudioSectionData } from './useStudioSectionData';
 import { isOrgAdminLike as isOrgAdminUser } from '@/utils/orgAdmin';
@@ -19,9 +20,9 @@ interface SidebarUser extends StudioNavUser {
 
 /**
  * What this person may see in the sidebar: the licence, the entitlements and
- * permissions behind the Studio rows, the published apps and forms, and the
- * approvals they handle. Split out of Sidebar.jsx without a change in
- * behaviour.
+ * permissions behind the Studio entry, the published apps and forms, and the
+ * approvals they handle (for the Studio rail; this sidebar has no Approvals
+ * row).
  */
 export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionProp }: {
     user: SidebarUser | null | undefined;
@@ -66,14 +67,14 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
         && canSeeStudioFor({ user, sections: studioNavSections(STUDIO_APPS, gateCtx) });
 
     // Published apps/forms + per-Studio-section recent items + counts for the flyouts.
-    const canSeeApps = canUseCapability('app_studio') && hasPermission('use_apps');
+    const canSeeApps = canSeeAppsFor({ can: canUseCapability, hasPermission });
     const data = useStudioSectionData({ currentPage, canSeeApps, hasPermission, hasLicenseFeature, user, countsEnabled: studioCountsEnabled });
 
     const studioSections = studioNavSections([...STUDIO_APPS, ...data.runtimeStudioApps], gateCtx);
     const canSeeStudio = studioSurface && canSeeStudioFor({ user, sections: studioSections });
 
     // "Waiting on you" — how many approvals this person can decide right now
-    // (the badge), and whether the Approvals row belongs in the menu at all.
+    // (the badge), and whether the Studio rail lists Approvals at all.
     // LICENCE: /approvals/facets is a gated route, so polling it without
     // `approvals` would only collect 403s. ROLE: `use_approvals` says this
     // person handles them. Deliberately NOT the Studio/builder gate: an

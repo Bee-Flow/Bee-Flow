@@ -33,20 +33,15 @@ export function useCoworkItem(id: string) {
 
 export type CoworkItemChange = ApiBody<'PUT /api/cowork/{id}'>;
 
-/** The sidebar's count of running tasks (api/queries/shellSidebar.ts), which a run, pause or delete changes. */
-const SIDEBAR_COUNT_KEY = ['shell', 'sidebar', 'coworkCount'] as const;
-
 /**
- * What the owner does with the item. Each answer reads Cowork (and the sidebar count) again. `onRemoved` runs as soon
+ * What the owner does with the item. Each answer reads Cowork again, and with it the sidebar's and the bell's counts,
+ * which are counted from the same list (components/cowork/workCounts.ts). `onRemoved` runs as soon
  * as the delete succeeded, before anything is read again: the task's own read then answers "gone", and a page that
  * waited for a per-call callback would already have swapped to that state and dropped it.
  */
 export function useCoworkItemActions(id: string, { onRemoved }: { onRemoved?: () => void } = {}) {
     const client = useQueryClient();
-    const settle = () => Promise.all([
-        client.invalidateQueries({ queryKey: ['cowork'] }),
-        client.invalidateQueries({ queryKey: SIDEBAR_COUNT_KEY }),
-    ]);
+    const settle = () => client.invalidateQueries({ queryKey: ['cowork'] });
     const params = { id };
     return {
         runNow: useMutation<unknown, Error, void>({ mutationFn: () => apiJson('POST /api/cowork/{id}/run-now', { params, body: {} }), onSuccess: settle }),

@@ -9,7 +9,7 @@ import type { AppNotification } from './notifications/useNotifications';
 import { useOptionalNavigation } from '../../authedApp/NavigationContext';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { navigate } from '@/router/history';
-import { useWork } from '../cowork/workCounts';
+import { APPROVALS_PATH, useWork } from '../cowork/workCounts';
 
 /** Hand a finished run to the chat surface, on the thread it belongs to. */
 async function continueInChat(n: AppNotification | null | undefined, title: string | undefined, content: string) {
@@ -71,6 +71,7 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
                 onClose={() => setOpen(false)}
                 waiting={work.cards}
                 otherApprovals={work.waiting.otherApprovals}
+                hasApprovals={work.hasApprovals}
                 running={work.running}
                 notifications={notifications}
                 unreadCount={inbox.unreadCount}
@@ -79,7 +80,7 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
                 expandedId={expandedId}
                 actions={actions}
                 onOpenAssignment={openAssignment}
-                onOpenApprovals={() => { setOpen(false); navigate('/app/approvals'); }}
+                onOpenApprovals={() => { setOpen(false); navigate(APPROVALS_PATH); }}
                 onOpenSettings={openSettings}
             />
 

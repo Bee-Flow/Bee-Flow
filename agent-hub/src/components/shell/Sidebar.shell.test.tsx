@@ -1,15 +1,18 @@
-import { render as rtlRender, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ComponentProps } from 'react';
 
 // The shell around the nav rows: how menus close, what stays pinned, what the
-// collapsed rail offers and which rows a member gets. Licence, entitlements and
+// collapsed rail offers, which rows a member gets and where Studio, Apps and
+// approvals went when the menu became compact. Licence, entitlements and
 // polls are stubbed the way Sidebar.studioNav.test.jsx stubs them.
 
-const { licenseMock, storeMock } = vi.hoisted(() => ({
+const { licenseMock, storeMock, fetchMock } = vi.hoisted(() => ({
     licenseMock: { hasFeature: (_f: string): boolean => true },
     storeMock: { data: {} as Record<string, string> },
+    // What the server answers per path; nothing by default (every read misses).
+    fetchMock: { answers: {} as Record<string, unknown> },
 }));
 
 vi.mock('../../hooks/useTranslation', () => import('@/test/useTranslationMock'));
@@ -20,7 +23,13 @@ vi.mock('../licensing/LicenseContext', () => ({
 vi.mock('../licensing/EntitlementsContext', () => ({
     useEntitlements: () => ({ can: () => true, lockReason: () => null, loading: false, error: null }),
 }));
-vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: async () => ({ ok: false }) }));
+vi.mock('../../utils/helpers', () => ({
+    API_BASE: '',
+    authFetch: async (url: string) => {
+        const answer = fetchMock.answers[String(url).split('?')[0]];
+        return answer === undefined ? { ok: false } : { ok: true, status: 200, json: async () => answer };
+    },
+}));
 vi.mock('../../utils/scopedStorage', () => ({
     default: {
         getItem: (k: string) => storeMock.data[k] ?? null,
@@ -69,6 +78,7 @@ beforeEach(() => {
     cleanup();
     licenseMock.hasFeature = () => true;
     storeMock.data = {};
+    fetchMock.answers = {};
 });
 
 describe('Sidebar — menus close like menus', () => {
@@ -115,15 +125,55 @@ describe('Sidebar — menus close like menus', () => {
 const PLACES = ['chats', 'projects', 'meetings', 'documents', 'cowork', 'agents'];
 
 describe('Sidebar — one shell: New chat, Search, the six places', () => {
-    it('lists the six places in order, then what only some people have; nothing of it scrolls', () => {
+    const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
+
+    it('has the six places as its only rows, even for someone with every right; nothing of it scrolls', () => {
         renderSidebar({ chatHistoryMode: 'all-chats', allAgentConversations: [] });
-        const nav = screen.getByTestId('main-navigation');
         const lists = screen.getByTestId('sidebar-lists');
-        const rows = [...nav.querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
-        expect(rows.slice(0, 6)).toEqual(PLACES.map(k => `nav-${k}`));
-        expect(rows).toContain('nav-studio');
+        expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
+        for (const gone of ['approvals', 'forms']) expect(screen.queryByTestId(`nav-${gone}`), gone).toBeNull();
         for (const key of [...PLACES, 'studio']) expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
         expect(lists.contains(screen.getByTestId('sidebar-recent-chats'))).toBe(true);
+    });
+
+    it('adds one Apps row, after the places, for someone who has an app or a form to open', () => {
+        storeMock.data.sidebar_has_apps = '1';
+        storeMock.data.sidebar_has_forms = '1';
+        renderSidebar();
+        expect(navRows()).toEqual([...PLACES, 'apps'].map(k => `nav-${k}`));
+    });
+
+    it('keeps Studio out of the places: one compact entry in the footer, beside the account', async () => {
+        renderSidebar();
+        const footer = screen.getByTestId('sidebar-footer');
+        expect(within(footer).getByTestId('nav-studio')).toHaveTextContent('Studio');
+        expect(within(footer).getByTestId('sidebar-profile')).toBeTruthy();
+        // It opens the same panel of sections the row did.
+        await openStudioPanel(userEvent.setup());
+        expect(within(screen.getByTestId('flyout-studio')).getByTestId('nav-studio-agents')).toBeTruthy();
+    });
+
+    it('collapsed, Studio is an icon in the footer with its name in a tooltip, and opens Studio', async () => {
+        const onNavigate = vi.fn();
+        renderSidebar({ isOpen: false, onNavigate });
+        const studio = within(screen.getByTestId('sidebar-footer')).getByTestId('nav-studio');
+        expect(studio.getAttribute('aria-label')).toBe('Studio');
+        expect(within(studio).getByTestId('rail-tooltip').textContent).toBe('Studio');
+        await userEvent.click(studio);
+        expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^studio\//));
+    });
+
+    it('counts on Cowork everything that waits: the assignments and the approvals, as the bell does', async () => {
+        const running = { id: 'w2', title: 'Inbox sorting', isActive: true, lastStatus: 'running', currentRunStartedAt: new Date().toISOString() };
+        fetchMock.answers = {
+            '/api/cowork': { schedules: [{ id: 'w1', title: 'Weekly digest', isActive: true, lastStatus: 'success' }, running] },
+            '/api/cowork/needs-you': { needs: [{ kind: 'review', itemId: 'w1', title: 'Weekly digest', runId: 'run-1', since: null, reason: 'Which week?', plan: null }] },
+            '/api/automation/approvals/facets': { facets: { status: { pending: 2 } } },
+        };
+        renderSidebar();
+        await waitFor(() => expect(screen.getByTestId('nav-cowork')).toHaveAccessibleName('Cowork (3)'));
+        // One of the two runs now: the running line is there (RunningLine.test.tsx has its words).
+        expect(screen.getByTestId('sidebar-running')).toBeTruthy();
     });
 
     it('"New chat" is a button that is never the selected row, and Search opens the one search', async () => {
@@ -247,6 +297,20 @@ describe('Sidebar — Pinned and Recent chats', () => {
         const recent = screen.getByTestId('sidebar-recent-chats');
         for (const title of ['Contract review', 'Tax question']) expect(within(recent).getByText(title)).toBeTruthy();
         expect(within(recent).queryByText('Lunch plan')).toBeNull();
+    });
+
+    it('leaves Pinned out while nothing is pinned', () => {
+        renderSidebar({ allAgentConversations: convs.filter(c => !c.pinned), agents });
+        expect(screen.queryByTestId('sidebar-pinned')).toBeNull();
+        expect(screen.getByTestId('sidebar-recent-chats')).toBeTruthy();
+    });
+
+    it('gives the recent chats the height that is left: they alone scroll, under a heading that stays put', () => {
+        renderSidebar({ allAgentConversations: convs, agents });
+        const recent = screen.getByTestId('sidebar-recent-chats');
+        expect(recent).toHaveClass('flex-1', 'overflow-y-auto');
+        expect(within(recent).getByRole('heading', { name: 'Recent chats' })).toHaveClass('sticky');
+        for (const still of ['sidebar-lists', 'sidebar-pinned', 'main-navigation']) expect(screen.getByTestId(still), still).not.toHaveClass('overflow-y-auto');
     });
 
     it('lists at most eight recent chats, then "All chats" opens the Chats place', async () => {

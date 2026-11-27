@@ -8,7 +8,9 @@ import type { FlyoutPosition } from './useSidebarFlyouts';
        panel beside the sidebar (the marketing header's mega-menu, turned
        sideways) on hover or click instead of navigating; on phones the same
        row falls back to its onClick. Collapsed sidebar keeps the icon-only
-       power bar. ──
+       power bar. `compact` is the footer's Studio entry: a small labelled
+       button beside the account, whose panel opens beside it and grows
+       upwards from the bottom of the window. ──
 
        data-testid comes from `key`, never from `label` (NAV-20). It used to be
        slugified from the TRANSLATED label, which made the selector a function
@@ -33,12 +35,25 @@ interface NavRowProps {
     closeFlyout: () => void;
     scheduleFlyoutClose: (key: string) => void;
     renderFlyoutRow: (item: NavItem) => ReactNode;
+    /** A small labelled button (the footer's Studio entry) instead of a full-width row. */
+    compact?: boolean;
+}
+
+const COMPACT = 'group relative inline-flex items-center gap-1.5 h-[var(--ui-height-control-sm)] px-2 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] text-[length:var(--ui-text-sm)] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]';
+const COMPACT_ACTIVE = 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)]';
+const COMPACT_IDLE = 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]';
+
+/** Where the panel sits: level with its row, or (compact, in the footer) on the bottom edge of the window. */
+function panelEdge(flyout: FlyoutPosition, compact: boolean): { top: number } | { bottom: number } {
+    if (compact) return { bottom: 8 };
+    const viewport = typeof window !== 'undefined' ? window.innerHeight : 800;
+    return { top: Math.max(8, Math.min(flyout.top, viewport - 360)) };
 }
 
 const NavRow = ({
     item, isOpen, isMobile,
     flyout, openFlyout, hoverFlyout, closeFlyout, scheduleFlyoutClose,
-    renderFlyoutRow,
+    renderFlyoutRow, compact = false,
 }: NavRowProps) => {
         const { key, label, icon: Icon, onClick: onClickOrNull, active, kbd, badge, flyout: flyoutDef } = item;
         const onClick = onClickOrNull ?? undefined;
@@ -72,7 +87,7 @@ const NavRow = ({
                 onClick={hasFlyout
                     ? (e) => (flyoutOpen ? closeFlyout() : openFlyout(key, e.currentTarget))
                     : onClick}
-                className={`group ${ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
+                className={compact ? `${COMPACT} ${active ? COMPACT_ACTIVE : COMPACT_IDLE}` : `group ${ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
                 aria-label={typeof badge === 'number' && badge > 0 ? `${label} (${badge})` : label}
                 aria-current={active ? 'page' : undefined}
                 aria-expanded={hasFlyout ? flyoutOpen : undefined}
@@ -80,9 +95,15 @@ const NavRow = ({
                 data-testid={`nav-${key}`}
                 data-tour={`nav-${key}`}
             >
-                {active && <div aria-hidden="true" className={ACCENT_BAR} />}
-                <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={active ? 2 : 1.75} />
-                <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] ${active ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] group-hover:text-[var(--ui-text)]'}`}>{label}</span>
+                {active && !compact && <div aria-hidden="true" className={ACCENT_BAR} />}
+                {compact
+                    ? <><Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2 : 1.75} /><span className="whitespace-nowrap">{label}</span></>
+                    : (
+                        <>
+                            <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={active ? 2 : 1.75} />
+                            <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] ${active ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] group-hover:text-[var(--ui-text)]'}`}>{label}</span>
+                        </>
+                    )}
                 {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]">{kbd}</kbd>}
                 {typeof badge === 'number' && badge > 0 && (
                     <span aria-hidden="true" className="ml-auto min-w-[20px] text-center text-[length:var(--ui-text-xs)] font-semibold px-1.5 py-0.5 rounded-full tabular-nums bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
@@ -95,7 +116,7 @@ const NavRow = ({
         return (
             <div
                 key={key}
-                className="relative"
+                className={compact ? 'relative flex' : 'relative'}
                 data-flyout-owner={key}
                 onMouseEnter={(e) => {
                     const btn = e.currentTarget.querySelector('button');
@@ -108,7 +129,7 @@ const NavRow = ({
                     <div
                         className="fixed z-50 w-72 rounded-2xl border overflow-hidden"
                         style={{
-                            top: Math.max(8, Math.min(flyout.top, (typeof window !== 'undefined' ? window.innerHeight : 800) - 360)),
+                            ...panelEdge(flyout, compact),
                             left: flyout.left,
                             borderColor: 'var(--border-default)',
                             boxShadow: 'var(--shadow-popover, 0 20px 60px rgba(15,23,42,0.18))',
@@ -118,9 +139,9 @@ const NavRow = ({
                         data-testid={`flyout-${key}`}
                     >
                         <div className="p-1.5 max-h-[70vh] overflow-y-auto custom-scrollbar">
-                            {/* A grouped panel (Studio) renders a heading per
-                                category; the flat ones (Apps, Forms) are
-                                unchanged — one list, no headings. */}
+                            {/* A grouped panel (Studio; Apps for someone with
+                                apps and forms) renders a heading per group; a
+                                flat one is one list, no headings. */}
                             {flyoutDef.groups
                                 ? flyoutDef.groups.map((group, i) => (
                                     <div key={group.key} className={i > 0 ? 'mt-1' : undefined} data-testid={`flyout-group-${group.key}`}>

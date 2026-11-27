@@ -1,11 +1,11 @@
-import { render as rtlRender, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // The Studio screen lost its tab bar: its sections open from a flyout panel
-// beside the sidebar's Studio row (from the same studioApps.jsx registry,
-// gates included), and published App Studio apps open from the Apps row the
-// same way. This file covers that sidebar side; Studio.registry.test.jsx
+// beside the sidebar's Studio entry (in the footer, beside the account; from
+// the same studioApps.jsx registry, gates included), and published App Studio
+// apps open from the Apps row the same way. This file covers that sidebar side; Studio.registry.test.jsx
 // covers the shell side.
 
 // Controllable licence gate, fetch and storage, shared with the hoisted
@@ -573,19 +573,30 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
     });
 });
 
-describe('Sidebar — the top-level Approvals row', () => {
+// Approvals is not a sidebar row: what waits is in the Cowork count, in
+// Cowork's "Waiting for you" and in the bell. The Studio rail still lists it,
+// for someone who is part of an approval; these cases read that entry.
+describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () => {
     beforeEach(resetSidebarMocks);
 
-    it('is listed on any approval, pending or not, and navigates to the section', async () => {
+    const onStudio = { currentPage: 'studio', studioRoute: { section: 'agents', id: null } };
+
+    it('is never a row of the sidebar, waiting or not', async () => {
+        serve({ facets: { status: { pending: 3, approved: 1 } } });
+        renderSidebar();
+        await waitFor(() => expect(storeMock.data['sidebar_has_approvals']).toBe('1'));
+        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+    });
+
+    it('is listed on the rail on any approval, pending or not, and navigates to the section', async () => {
         const user = userEvent.setup();
-        // It is the ONLY entrance since the Studio panel stopped listing the
-        // section, so it must not depend on something being PENDING: the
-        // decided ones are a record people go looking for.
+        // It must not depend on something being PENDING: the decided ones are
+        // a record people go looking for.
         serve({ facets: { status: { approved: 2, rejected: 1 } } });
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        const row = await screen.findByTestId('nav-approvals');
-        // Nothing waiting → no badge, but the row is there.
+        renderSidebar({ onNavigate, ...onStudio });
+        const row = await screen.findByTestId('rail-approvals');
+        // Nothing waiting → no badge, but the entry is there.
         expect(row.textContent).not.toMatch(/\d/);
         await user.click(row);
         expect(onNavigate).toHaveBeenLastCalledWith('studio/approvals');
@@ -593,26 +604,26 @@ describe('Sidebar — the top-level Approvals row', () => {
 
     it('badges what is waiting on this person', async () => {
         serve({ facets: { status: { pending: 3, approved: 1 } } });
-        renderSidebar();
-        const row = await screen.findByTestId('nav-approvals');
-        expect(row.textContent).toContain('3');
+        renderSidebar(onStudio);
+        const row = await screen.findByTestId('rail-approvals');
+        await waitFor(() => expect(row.textContent).toContain('3'));
     });
 
-    it('stays out of the menu for someone who has never been in an approval', async () => {
+    it('stays off the rail for someone who has never been in an approval', async () => {
         serve({ facets: { status: {} } });
-        renderSidebar();
-        // Let the poll resolve — the row must not appear afterwards either.
+        renderSidebar(onStudio);
+        // Let the poll resolve — the entry must not appear afterwards either.
         await waitFor(() => expect(storeMock.data['sidebar_has_approvals']).toBe('0'));
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+        expect(screen.queryByTestId('rail-approvals')).toBeNull();
     });
 
-    it('asks org-wide before taking the row away from an org admin', async () => {
+    it('asks org-wide before taking the entry away from an org admin', async () => {
         // An admin's own inbox being empty is not an empty section: they browse
-        // the whole organisation's record, and that is the row's whole point
+        // the whole organisation's record, and that is the entry's whole point
         // for them.
         serve({ facets: { status: {} }, orgFacets: { status: { approved: 4 } } });
-        renderSidebar({ user: { orgRole: 'org_admin', organizationId: 'org-1', permissions: [] } });
-        expect(await screen.findByTestId('nav-approvals')).toBeTruthy();
+        renderSidebar({ user: { orgRole: 'org_admin', organizationId: 'org-1', permissions: [] }, ...onStudio });
+        expect(await screen.findByTestId('rail-approvals')).toBeTruthy();
     });
 
     it('does not ask org-wide for an admin without an organisation (the org scope would answer 403)', async () => {
@@ -636,30 +647,31 @@ describe('Sidebar — the top-level Approvals row', () => {
         });
         await waitFor(() => expect(seen.some(u => u.includes('scope=mine'))).toBe(true));
         expect(seen.some(u => u.includes('scope=org'))).toBe(false);
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
     });
 
-    it('renders straight away from the remembered answer, before the poll lands', () => {
-        // No reshuffle on every load: the row is drawn in the shape it had last
-        // time and only corrected if the answer actually changed.
+    it('is on the rail straight away from the remembered answer, before the poll lands', () => {
+        // No reshuffle on every load: the entry is drawn in the shape it had
+        // last time and only corrected if the answer actually changed.
         storeMock.data['sidebar_has_approvals'] = '1';
-        renderSidebar();
-        expect(screen.getByTestId('nav-approvals')).toBeTruthy();
+        renderSidebar(onStudio);
+        expect(screen.getByTestId('rail-approvals')).toBeTruthy();
     });
 
     it('goes away when the org role does not grant use_approvals', () => {
         // The licence says this installation sells approvals; the role says
         // whether this person is one of the people who handle them.
-        serve({ facets: { status: { pending: 2 } } });
-        renderSidebar({ hasPermission: (p) => p !== 'use_approvals' });
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+        storeMock.data['sidebar_has_approvals'] = '1';
+        renderSidebar({ hasPermission: (p) => p !== 'use_approvals', ...onStudio });
+        expect(screen.getByTestId('studio-rail')).toBeTruthy();
+        expect(screen.queryByTestId('rail-approvals')).toBeNull();
     });
 
     it('goes away without the approvals licence', () => {
         licenseMock.hasFeature = (f) => f !== 'approvals';
         storeMock.data['sidebar_has_approvals'] = '1';
-        renderSidebar();
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+        renderSidebar(onStudio);
+        expect(screen.getByTestId('studio-rail')).toBeTruthy();
+        expect(screen.queryByTestId('rail-approvals')).toBeNull();
     });
 });
 
@@ -726,33 +738,53 @@ describe('Sidebar — Apps flyout (published apps)', () => {
     });
 });
 
-describe('Sidebar — the Forms row', () => {
+// Forms has no row of its own: it is the second half of the Apps row (and a
+// tab of the Apps page). Sidebar.forms.test.jsx covers what the panel lists.
+describe('Sidebar — forms under the one Apps row', () => {
     beforeEach(resetSidebarMocks);
 
-    it('is listed once the organisation has published a form, and lists it', async () => {
+    it('gives someone with only forms the Apps row, which lists them', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', description: 'Ask for time off', live: true }] });
         renderSidebar();
         // A bare click event: user.click would hover first, and hover opens the flyout, so the click would close it.
-        fireEvent.click(await screen.findByTestId('nav-forms'));
+        fireEvent.click(await screen.findByTestId('nav-apps'));
         expect(screen.getByTestId('nav-forms-all')).toBeTruthy();
         expect(screen.getByTestId('nav-form-f1')).toBeTruthy();
+        expect(screen.queryByTestId('nav-forms')).toBeNull();
+    });
+
+    it('lists apps and forms in one panel, under a heading each', async () => {
+        serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
+        studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
+        renderSidebar();
+        await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
+        await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
+        fireEvent.click(screen.getByTestId('nav-apps'));
+        expect(within(screen.getByTestId('flyout-group-apps')).getByTestId('nav-app-a1')).toBeTruthy();
+        expect(within(screen.getByTestId('flyout-group-forms')).getByTestId('nav-form-f1')).toBeTruthy();
+    });
+
+    it('is lit on the forms pages too', async () => {
+        storeMock.data['sidebar_has_forms'] = '1';
+        renderSidebar({ currentPage: 'forms' });
+        expect(screen.getByTestId('nav-apps')).toHaveAttribute('aria-current', 'page');
     });
 
     it('goes away when the org role does not grant use_forms', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         renderSidebar({ hasPermission: (p) => p !== 'use_forms' });
-        expect(screen.queryByTestId('nav-forms')).toBeNull();
+        expect(screen.queryByTestId('nav-apps')).toBeNull();
     });
 
     it('stays out of the menu when the organisation has published none', async () => {
         serve({ forms: [] });
         renderSidebar();
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('0'));
-        expect(screen.queryByTestId('nav-forms')).toBeNull();
+        expect(screen.queryByTestId('nav-apps')).toBeNull();
     });
 });
 
-describe('Sidebar — the Studio row', () => {
+describe('Sidebar — the Studio entry', () => {
     beforeEach(resetSidebarMocks);
 
     it('opens the first section that actually passed its gate', async () => {
@@ -773,7 +805,7 @@ describe('Sidebar — the Studio row', () => {
     it('is not listed when the org role grants no Studio section', () => {
         // A Member: no builder permission, so every section's gate says no even
         // on a full licence, and a row opening an empty panel is worse than no
-        // row. Their consumer rows (Approvals, Apps, Forms) are unaffected.
+        // row. Their Apps row is unaffected.
         renderSidebar({
             user: { orgRole: 'member', permissions: ['use_notebooks', 'use_datatables', 'use_approvals'] },
             hasPermission: (p) => ['use_notebooks', 'use_datatables', 'use_approvals'].includes(p),

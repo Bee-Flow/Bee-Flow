@@ -31,7 +31,7 @@ export function Drawer({ open, onClose, title, children, footer }: DrawerProps) 
                     <IconButton icon={X} label={t('ui_kit.close', 'Close')} onClick={onClose} />
                 </header>
                 <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
-                {footer && <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--ui-border)] p-4">{footer}</footer>}
+                {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--ui-border)] p-4">{footer}</footer>}
             </div>
         </Modal>
     );

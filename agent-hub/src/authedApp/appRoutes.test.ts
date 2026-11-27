@@ -398,6 +398,13 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/tasks/t1')).toMatchObject({ page: 'cowork', redirect: '/app/cowork/t1' });
     });
 
+    it('forwards /app/approvals to the address the notifications carry, on a phone too', () => {
+        expect(matchAppRoute('/app/approvals')).toMatchObject({ page: 'approvals', redirect: '/app/studio/approvals' });
+        expect(matchAppRoute('/app/approvals/apr_1')).toMatchObject({ page: 'approvals', redirect: '/app/studio/approvals/apr_1' });
+        expect(MOBILE_ALLOWED_PAGES.has(matchAppRoute('/app/approvals').page)).toBe(true);
+        expect(isApprovalsStudioPath(matchAppRoute('/app/approvals/apr_1').redirect)).toBe(true);
+    });
+
     it('reads the legacy ?page= only from the query it is given', () => {
         expect(matchAppRoute('/x/y', '?page=settings').page).toBe('settings');
         expect(matchAppRoute('/x/y', '?page=nope').page).toBe('agents');
