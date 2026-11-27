@@ -20,7 +20,7 @@
  * other closes it inside the same click.
  */
 import {
-    AtSign, BookOpen, Brain, FilePen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
+    AtSign, BookOpen, Brain, FilePen, FolderOpen, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
 } from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
@@ -67,6 +67,8 @@ export interface ComposerToolsProps {
     kbCount?: number;
     showKBPicker?: boolean;
     setShowKBPicker?: (open: boolean) => void;
+    /** "Use a project": this private chat draws on what one of my projects knows. Null: not offered here. */
+    useProject?: { name: string | null; onToggle: () => void } | null;
     canPickSkills?: boolean;
     activeSkillCount?: number;
     skillsOpen?: boolean;
@@ -205,6 +207,18 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             id: 'knowledge', group: 'reach', kind: 'action', icon: BookOpen,
             label: p.kbLabel || t('chat_state.tools_knowledge', 'Knowledge'), hint: p.kbTitle,
             badge: kbCount > 1 ? kbCount : 0, disabled: true,
+        },
+        // The chat stays private; Bee uses the project's instructions, knowledge and memory, and the source bar says so.
+        !!p.useProject && {
+            id: 'use-project', group: 'reach', kind: 'toggle', icon: FolderOpen,
+            label: p.useProject.name
+                ? t('project_work.use_project.on', 'Use a project: {name}', { name: p.useProject.name })
+                : t('project_work.use_project.off', 'Use a project'),
+            hint: p.useProject.name
+                ? t('project_work.use_project.on_hint', 'Bee uses what this project knows. The chat stays private.')
+                : t('project_work.use_project.off_hint', 'Let Bee use what one of your projects knows. The chat stays private.'),
+            on: !!p.useProject.name, dot: !!p.useProject.name, changed: !!p.useProject.name,
+            onSelect: p.useProject.onToggle,
         },
         !!p.canPickSkills && {
             id: 'skills', group: 'reach', kind: 'panel', icon: Zap,

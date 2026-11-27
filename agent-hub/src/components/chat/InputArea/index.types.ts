@@ -103,6 +103,11 @@ export interface InputAreaProps {
     addRows?: readonly ComposerAddRow[];
     /** The page's handle on this composer (ComposerHandle). */
     handleRef?: React.Ref<ComposerHandle>;
+    /**
+     * "Use a project" in the Tools menu of a private chat: the project in use (its name), or null for none, and
+     * what the row does (switch it off, or let the page ask which project). Absent: not offered.
+     */
+    useProject?: { name: string | null; onToggle: () => void } | null;
     /** This composer writes in a team chat (ComposerTeamChat). */
     teamChat?: ComposerTeamChat | null;
 }

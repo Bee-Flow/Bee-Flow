@@ -122,6 +122,8 @@ const InputArea = ({
     sources = null, onOpenSources = null, addRows = [], handleRef,
     // A team chat (index.types.ts: ComposerTeamChat): the `@` menu, and menus cut to what a team message can carry.
     teamChat = null,
+    // "Use a project" in the Tools menu of a private chat.
+    useProject = null,
 }: InputAreaProps) => {
     const { t } = useTranslation();
     const [voiceMode, setVoiceMode] = useState(false);
@@ -392,6 +394,7 @@ const InputArea = ({
         showKBPicker, setShowKBPicker,
         canPickSkills: canShowPills && canPickSkills, activeSkillCount, skillsOpen, setSkillsOpen,
         canPickApps, appsOpen, setAppsOpen,
+        useProject: canShowPills && !incognito ? useProject : null,
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,

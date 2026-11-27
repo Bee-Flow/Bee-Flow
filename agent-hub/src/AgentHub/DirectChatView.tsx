@@ -12,6 +12,7 @@ import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/Sha
 import { deriveChatSources, lostSourceNotices } from '../components/chat/sources/chatSources';
 import SourceLostNotice from '../components/chat/sources/SourceLostNotice';
 import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
+import { projectSourceOf, UseProjectDialog } from '../components/chat/sources/UseProject';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
 import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
@@ -19,6 +20,7 @@ import { lazy } from '../utils/lazyWithReload';
 import { useTranslation } from '../hooks/useTranslation';
 import type { UseCoworkComposerReturn } from '../components/cowork/useCoworkComposer';
 import type { ProjectContextPillProject } from '../components/chat/ProjectContextPill';
+import type { Project } from '../api/queries/projects';
 import type { ChatSignalsState } from '../components/chat/chatSignals/useChatSignals';
 import type { CoworkMode } from '../components/cowork/CoworkModeSwitch';
 import type { ChatMessage } from '../components/chat/MessageItem/messageTypes';
@@ -93,6 +95,8 @@ interface DirectChatViewProps {
     activeProject?: ProjectContextPillProject | null;
     onOpenActiveProject?: (project: { id: string }) => void;
     onLeaveActiveProject: () => void;
+    /** "Use a project" in the Tools menu: makes one of my projects this chat's context. Absent: not offered. */
+    onUseProject?: (project: Project) => void;
     chatSignals?: ChatSignalsState | null;
     /** Incognito chat (useIncognitoSession): nothing of it is stored. */
     incognito?: boolean;
@@ -119,7 +123,7 @@ const DirectChatView = ({
     attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
     retryMessage, editAndRegenerate,
     renderSidePanels,
-    activeProject = null, onOpenActiveProject, onLeaveActiveProject,
+    activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
     // useChatSignals() from useAgentHubData: the chat-signals notice for the
     // endpoint this chat posts to, and the person's own switch. Both composers
     // below get it, so the empty state and the conversation say the same.
@@ -138,6 +142,18 @@ const DirectChatView = ({
     const lostNotices = useMemo(() => lostSourceNotices(messages), [messages]);
     const [sourcesFocus, setSourcesFocus] = useState<{ open: boolean; name: string | null }>({ open: false, name: null });
     const openSources = (name?: string) => setSourcesFocus({ open: true, name: name ?? null });
+    // "Use a project": the project this private chat draws on is a source too, first in the bar.
+    const [pickingProject, setPickingProject] = useState(false);
+    const projectSource = useMemo(() => projectSourceOf(activeProject, t), [activeProject, t]);
+    const barSources = useMemo(() => (projectSource ? [projectSource, ...sources] : sources), [projectSource, sources]);
+    const openSource = (name?: string) => {
+        const hit = name ? barSources.find(source => source.name === name) : undefined;
+        if (hit && hit === projectSource && activeProject) onOpenActiveProject?.(activeProject);
+        else openSources(name);
+    };
+    const useProject = onUseProject && !incognito
+        ? { name: activeProject ? activeProject.name || t('sidebar.projects', 'Projects') : null, onToggle: () => (activeProject ? onLeaveActiveProject() : setPickingProject(true)) }
+        : null;
     // "From Documents" and "Webpage" in the "+" menu open their pickers above the composer.
     const pickerAnchorRef = useRef<HTMLDivElement>(null);
     const [documentPickerOpen, setDocumentPickerOpen] = useState(false);
@@ -198,8 +214,9 @@ const DirectChatView = ({
         selectedKBIds: directChatKBIds,
         onChangeKBIds: setDirectChatKBIds,
         incognito,
-        sources,
-        onOpenSources: openSources,
+        sources: barSources,
+        onOpenSources: openSource,
+        useProject,
         addRows,
         handleRef: composerRef,
     };
@@ -369,6 +386,7 @@ const DirectChatView = ({
                             sources={sources}
                             focusName={sourcesFocus.name}
                         />
+                        {pickingProject && onUseProject && <UseProjectDialog onPick={onUseProject} onClose={() => setPickingProject(false)} />}
                     </>
     );
 };

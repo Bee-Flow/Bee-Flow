@@ -2,6 +2,7 @@ import beeFlowIcon from '../assets/BeeFlow-logo-Icon-2026.svg';
 import AgentChatView from './AgentChatView';
 import DirectChatView from './DirectChatView';
 import type { AgentLike } from './useAgentHubData';
+import type { Project } from '../api/queries/projects';
 
 type Translate = (key: string, fallback?: string) => string;
 
@@ -13,8 +14,8 @@ type Translate = (key: string, fallback?: string) => string;
 interface HubChatContentBase {
     directChatMode: boolean;
     t: Translate;
-    /** Mirrors AgentHub's setter; the pill's "leave" clears the chat context. */
-    setActiveProject: (project: null) => void;
+    /** Mirrors AgentHub's setter: the pill's "leave" clears the chat context, "Use a project" sets it. */
+    setActiveProject: (project: Project | null) => void;
     // The rest is plumbing for AgentChatView / DirectChatView, untyped there.
     [prop: string]: any;
 }
@@ -164,6 +165,7 @@ function directChat(p: HubChatContentProps) {
             activeProject={activeProjectLive}
             onOpenActiveProject={openActiveProject}
             onLeaveActiveProject={() => setActiveProject(null)}
+            onUseProject={setActiveProject}
             chatSignals={chatSignals}
             incognito={incognito}
             onIncognitoChange={setIncognito}
