@@ -56,7 +56,9 @@ beforeEach(() => {
     vi.mocked(authFetch).mockReset();
     vi.mocked(authFetch).mockImplementation((() => json([])) as never);
 });
-afterEach(() => { vi.restoreAllMocks(); });
+// A test that closes the Agents overlay steps back over its history entry; let
+// that step land before the next test mounts a hub of its own.
+afterEach(async () => { vi.restoreAllMocks(); await new Promise((resolve) => setTimeout(resolve, 0)); });
 
 function renderHub(props: Record<string, unknown> = {}) {
     const cb = {

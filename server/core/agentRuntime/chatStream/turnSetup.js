@@ -15,6 +15,8 @@ const testChatMod = require('../testChat');
 const { resolveAgentModel } = require('../modelResolver');
 const { assembleToolStack } = require('../toolStackAssembly');
 const { setupSharedThreadTurnLock } = require('../sharedThread');
+const { agentTurnConversation, conversationNotFound } = require('../../conversation/agentTurnConversation.mts');
+const { resolveTurnProvider } = require('./turnProvider.mts');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 
@@ -54,8 +56,8 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
     const effectiveAgentModel = messageMetadata?.modelTier ? `tier:${messageMetadata.modelTier}` : agent.model;
     const modelToUse = await resolveAgentModel(effectiveAgentModel, userMessage, { ...globalConfig, organizationId: agent.organization_id, userOrgId: messageMetadata?.userOrgId }, { userId, session: userAuth?.session });
 
-    // Get the correct provider config for this model
-    const config = await getProviderForModel(modelToUse);
+    // Get the correct provider config for this model; none: the member reads why, as in a plain chat.
+    const config = await resolveTurnProvider(modelToUse, { getProviderForModel });
     log.info(`[AgentRuntime] Streaming with model: ${modelToUse} from provider: ${config.providerName || 'default'}`);
 
     // Tool stack — assembled in ./toolStackAssembly (integration + skill-scoped
@@ -120,12 +122,17 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
             agent_id: agentId, user_id: userId, messages: [],
         };
     } else if (messageMetadata.conversationId) {
-        // Use the specific conversation
+        // Use the specific conversation: one of this agent that the caller owns or may
+        // read in a project (core/conversation/agentTurnConversation.mts). Any other id
+        // is the 404 of an unknown conversation; a Cowork run starts a fresh thread instead.
+        const verdict = await agentTurnConversation({ conversationId: messageMetadata.conversationId, agentId, userId });
+        if (verdict === 'refused' && !conversationOrigin) throw conversationNotFound();
         // restore:false — keep [person_N]/[email_N] tokens in the history we hand
         // to the LLM on follow-up turns so PII never re-leaks into the model
         // context. UI fetch paths still default to restore:true so users see
         // their original values.
-        conversation = await agentStore.getConversationById(messageMetadata.conversationId, userAuth.encryptionKey, { restore: false });
+        conversation = verdict === 'refused' ? null
+            : await agentStore.getConversationById(messageMetadata.conversationId, userAuth.encryptionKey, { restore: false });
         if (!conversation) {
             // If conversation doesn't exist, create a new one. A Cowork run gets a fresh thread of its own:
             // falling back to the agent's latest chat would write the run into a conversation the person had.

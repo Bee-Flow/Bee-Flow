@@ -170,12 +170,18 @@ export const contentHandlers: SseHandlerMap = {
         // was created so the error doesn't read as "nothing happened"
         // and trigger a duplicate retry (BFSF-221).
         const summary = summarizeWorkItem(tRef.current, workRef?.current);
+        // The reference the server logged this failure under, and its code (provider_unavailable, …):
+        // the bubble shows the reference, so an administrator can find what happened.
+        const correlationId = typeof data.correlationId === 'string' && data.correlationId ? data.correlationId : undefined;
+        const errorCode = typeof data.code === 'string' && data.code ? data.code : undefined;
         setMessages(prev => prev.map(m => {
             if (m.id !== assistantMsgId) return m;
             const base = {
                 ...m,
                 isStreaming: false,
                 isError: true,
+                ...(correlationId ? { correlationId } : {}),
+                ...(errorCode ? { errorCode } : {}),
                 ...(summary ? { workItem: workRef.current } : {}),
             };
             // Tools that already finished in this turn (a ticket created,

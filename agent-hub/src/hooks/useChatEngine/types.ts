@@ -132,6 +132,9 @@ export interface ChatMessage {
     // finished, and the error alone (the content also carries the reply so far)
     completedToolCount?: number;
     errorDetail?: string;
+    /** A failed turn: the reference the server logged it under, and the error's code. */
+    correlationId?: string;
+    errorCode?: string;
     [key: string]: unknown;
 }
 
@@ -239,6 +242,9 @@ export interface SseEventData {
     result?: unknown;
     /** A sentence, or the object an upstream failure came back as. */
     error?: string | { message?: string } | null;
+    /** An `error` event: the reference the server logged the failure under, and the error's code. */
+    correlationId?: string;
+    code?: string;
 
     // ── skills ─────────────────────────────────────────────────────────
     skills?: SkillSummary[];

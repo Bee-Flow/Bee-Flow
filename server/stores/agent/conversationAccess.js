@@ -148,8 +148,24 @@ function cryptoOptsForConversation(access, session = null) {
     };
 }
 
+/**
+ * The agent an agent conversation belongs to, or null when there is no such
+ * conversation. A turn with one agent continues only that agent's
+ * conversations (core/conversation/agentTurnConversation.mts).
+ *
+ * @param {string} conversationId
+ * @returns {Promise<string | null>}
+ */
+async function agentOfConversation(conversationId) {
+    if (!conversationId) return null;
+    const row = await getOne('SELECT agent_id FROM agent_conversations WHERE id = $1', [conversationId]);
+    if (!row) return null;
+    return row.agent_id === null || row.agent_id === undefined ? '' : String(row.agent_id);
+}
+
 module.exports = {
     tableFor,
     resolveConversationAccess,
     cryptoOptsForConversation,
+    agentOfConversation,
 };

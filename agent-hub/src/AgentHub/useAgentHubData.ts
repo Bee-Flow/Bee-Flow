@@ -86,7 +86,7 @@ const useAgentHubData = ({
     const getMemoryLock = useCallback(() => memoryLockOf(user), [user]);
 
     // Chat engine hook — owns messages, isLoading, sendMessage, stopGenerating
-    const { messages, setMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate } = useChatEngine({
+    const { messages, setMessages, isLoading, sendMessage, stopGenerating, detachTurn, retryMessage, editAndRegenerate } = useChatEngine({
         selectedAgent,
         currentConversation: directChatMode ? currentDirectConversation : currentConversation,
         onConversationCreated: useCallback((conversationId) => {
@@ -94,7 +94,8 @@ const useAgentHubData = ({
             setTurnConversation({ type: selectedAgent ? 'agent' : 'direct', id: conversationId });
             setCurrentConversation(prev => ({ ...prev, id: conversationId }));
             if (selectedAgent) {
-                updateAgentUrl(selectedAgent.id, conversationId);
+                // The same chat, now with its id: the entry is rewritten, not added.
+                updateAgentUrl(selectedAgent.id, conversationId, { replace: true });
                 loadConversations(selectedAgent.id);
             }
         }, [selectedAgent, setCurrentConversation, loadConversations]),
@@ -170,7 +171,7 @@ const useAgentHubData = ({
             if (conversationId) setTurnConversation({ type: 'direct', id: conversationId });
             if (conversationId && !currentDirectConversation?.id) {
                 setCurrentDirectConversation(prev => ({ ...prev, id: conversationId }));
-                updateDirectChatUrl(conversationId);
+                updateDirectChatUrl(conversationId, { replace: true });
             }
             if (title) {
                 setCurrentDirectConversation(prev => prev ? { ...prev, title } : prev);
@@ -221,7 +222,7 @@ const useAgentHubData = ({
     // Incognito ends when the chat stops being the active one: see
     // useIncognitoControls for which setter replaces and which one appends.
     const { replaceMessages, leaveIncognito, setIncognito } = useIncognitoControls({
-        endIncognito, setIncognitoSession, setMessages, stopGenerating, setCoworkMode, selectedTier, setSelectedTier,
+        endIncognito, setIncognitoSession, setMessages, stopGenerating, detachTurn, setCoworkMode, selectedTier, setSelectedTier,
     });
 
     // Once a thread has a message in it the mode is settled — see
@@ -274,6 +275,7 @@ const useAgentHubData = ({
 
     const selectConversation = useSelectConversation({
         setCurrentConversation, setMessages: replaceMessages, setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest,
+        detachTurn,
     });
     useHubStartup({
         initialAgentId, initialConversationId, initialDirectConvId,

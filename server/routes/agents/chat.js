@@ -159,8 +159,7 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
     // ── Subscription limit enforcement ──
     const orgIds = await resolveUserOrgIds(req);
     const orgId = orgIds && orgIds.size > 0 ? Array.from(orgIds)[0] : null;
-    const agentType = 'chat';
-    const limitError = await checkSubscriptionLimits(orgId, agentType, userId);
+    const limitError = await checkSubscriptionLimits(orgId, 'chat', userId);
     if (limitError) {
         sendSSEError(res, limitError);
         return;
@@ -233,7 +232,8 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
     // included — several readers treat it as a tri-state).
     const isEphemeral = (testAs || isTestChat) ? true : ephemeral;
 
-    // Set up SSE
+    // A stored conversation is continued only by its owner or a project member who may read it, with its own agent.
+    if (!isEphemeral) await require('../../core/conversation/agentTurnConversation.mts').assertAgentTurnConversation({ conversationId, agentId: req.params.id, userId });
     const { sendEvent, abortController, markEnded } = setupSSE(res);
 
     try {
@@ -326,7 +326,7 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
             log.info('[agents] Agent execution aborted by client');
         } else {
             log.error('Agent streaming chat error:', error);
-            sendEvent('error', require('../../core/http/sseError.mts').sseErrorPayload(error, { tag: '[agents/chat]', req }));
+            sendEvent('error', require('../../usecases/agents/turnErrorPayload.mts').agentTurnErrorPayload(error, { req, orgId: agent?.organization_id || orgId }));
         }
         if (!res.writableEnded) {
             markEnded();

@@ -15,6 +15,8 @@ interface SelectConversationArgs {
     setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
     /** Open the loaded conversation at its latest message (BFSF-453). */
     openAtLatest: () => void;
+    /** Let go of a turn still streaming in the chat on screen (useChatEngine). */
+    detachTurn?: () => void;
 }
 
 /**
@@ -23,7 +25,7 @@ interface SelectConversationArgs {
  * an earlier click from landing on top of a later one.
  */
 export default function useSelectConversation({
-    setCurrentConversation, setMessages, setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest,
+    setCurrentConversation, setMessages, setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest, detachTurn,
 }: SelectConversationArgs) {
     // Generation counter for selectConversation — same guard as
     // NotebooksPage.selectNotebook. Two sequential awaits (the conversation
@@ -35,10 +37,16 @@ export default function useSelectConversation({
     // goes to whichever id won the race. Every write is gated on still being
     // the newest selection.
     const selectConvGenRef = useRef(0);
+    // A new selection: the chat on screen is being replaced, so a turn still streaming there lets
+    // go now, before its `done` could name its conversation in the one being opened.
+    const startSelection = () => {
+        detachTurn?.();
+        return ++selectConvGenRef.current;
+    };
 
     // Load Messages when Conversation Selected
     const selectConversation = async (agentId: string, convId: string) => {
-        const gen = ++selectConvGenRef.current;
+        const gen = startSelection();
         const isStale = () => selectConvGenRef.current !== gen;
         try {
             const res = await fetchAgentConversation(agentId, convId);
