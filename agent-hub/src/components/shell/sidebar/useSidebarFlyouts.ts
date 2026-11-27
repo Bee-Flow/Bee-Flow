@@ -53,12 +53,53 @@ const pointerState = (trail: Trail): { prev: TrailSample; cur: TrailSample } | n
     if (t.length === 0) return null;
     return { prev: t[0], cur: t[t.length - 1] };
 };
+// The browser fires mouseenter BEFORE the mousemove of the same pointer step,
+// so the trail is one sample behind when a row asks for its panel. The hover
+// hands over the point it was entered at, and it joins the trail first.
+const notePoint = (trail: Trail, point?: Point | null) => {
+    if (!point) return;
+    const now = Date.now();
+    trail.current = [...trail.current.filter((s: TrailSample) => now - s.t <= AIM_WINDOW_MS), { x: point.x, y: point.y, t: now }];
+};
+const byTestId = (id: string) => (typeof document === 'undefined'
+    ? null
+    : document.querySelector(`[data-testid="${CSS.escape(id)}"]`));
+// The row (and, by DOM containment, its panel) that owns an open panel.
+const ownerOf = (owner: string) => (typeof document === 'undefined'
+    ? null
+    : document.querySelector(`[data-flyout-owner="${CSS.escape(owner)}"]`));
 const pointerOver = (trail: Trail, el?: Element | null): boolean => {
     const p = pointerState(trail);
     if (!p) return true;                                         // no data → trust the event
     const r = el?.getBoundingClientRect?.();
     return !r || !(r.width > 0) || inside(p.cur, r);
 };
+
+/* Escape, a press anywhere outside the row and its panel, and sidebar
+   scrolling all dismiss the panel — it is fixed-positioned, so it would
+   visually detach from its row otherwise. A panel opened from the keyboard
+   never gets the mouseleave that closes a hovered one, so the outside press
+   is what closes it. closeFlyout takes the sub-panel with it. */
+function useFlyoutDismiss(openKey: string | null, closeFlyout: () => void, scrollRef: React.RefObject<HTMLElement | null>) {
+    useEffect(() => {
+        if (!openKey) return undefined;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeFlyout(); };
+        const onPress = (e: Event) => {
+            const owner = ownerOf(openKey);
+            if (owner && e.target instanceof Node && owner.contains(e.target)) return;
+            closeFlyout();
+        };
+        const scroller = scrollRef.current;
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('pointerdown', onPress);
+        scroller?.addEventListener('scroll', closeFlyout);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            document.removeEventListener('pointerdown', onPress);
+            scroller?.removeEventListener('scroll', closeFlyout);
+        };
+    }, [openKey, closeFlyout, scrollRef]);
+}
 
 export function useSidebarFlyouts(scrollRef: React.RefObject<HTMLElement | null>) {
     const [flyout, setFlyout] = useState<FlyoutPosition | null>(null); // { key, top, left } | null
@@ -111,7 +152,11 @@ export function useSidebarFlyouts(scrollRef: React.RefObject<HTMLElement | null>
                 deferTimers.current[slot] = setTimeout(tick, AIM_TICK_MS);
                 return;
             }
-            if (stillWanted()) action();
+            if (stillWanted()) { action(); return; }
+            // Not over the row that asked (yet): the mousemove of the step that
+            // entered it may still be on its way. Keep asking until the cap
+            // instead of dropping the swap; nothing else would retry it.
+            if (Date.now() - startedAt < AIM_MAX_MS) deferTimers.current[slot] = setTimeout(tick, AIM_TICK_MS);
         };
         tick();
     }, [clearDefer]);
@@ -171,9 +216,10 @@ export function useSidebarFlyouts(scrollRef: React.RefObject<HTMLElement | null>
        hover that would REPLACE an open panel waits while the pointer is on
        course for that panel (see "Aim detection" above). Clicks keep using
        openFlyout/openSubFlyout — a click is never an accident of the path. */
-    const hoverFlyout = useCallback((key: string, anchorEl: Element) => {
+    const hoverFlyout = useCallback((key: string, anchorEl: Element, point?: Point | null) => {
         if (flyoutCloseTimer.current) { clearTimeout(flyoutCloseTimer.current); flyoutCloseTimer.current = null; }
         const open = flyoutRef.current;
+        if (open) notePoint(trail, point);
         if (!open || open.key === key) { openFlyout(key, anchorEl); return; }
         runWhenNotAiming(
             'flyout',
@@ -182,9 +228,10 @@ export function useSidebarFlyouts(scrollRef: React.RefObject<HTMLElement | null>
             () => openFlyout(key, anchorEl),
         );
     }, [openFlyout, runWhenNotAiming]);
-    const hoverSubFlyout = useCallback((key: string, anchorEl: Element) => {
+    const hoverSubFlyout = useCallback((key: string, anchorEl: Element, point?: Point | null) => {
         if (subFlyoutCloseTimer.current) { clearTimeout(subFlyoutCloseTimer.current); subFlyoutCloseTimer.current = null; }
         const open = subFlyoutRef.current;
+        if (open) notePoint(trail, point);
         if (!open || open.key === key) { openSubFlyout(key, anchorEl); return; }
         runWhenNotAiming(
             'subflyout',
@@ -201,6 +248,14 @@ export function useSidebarFlyouts(scrollRef: React.RefObject<HTMLElement | null>
     const closeFlyout = useCallback(() => {
         if (flyoutCloseTimer.current) { clearTimeout(flyoutCloseTimer.current); flyoutCloseTimer.current = null; }
         clearDefer('flyout');
+        // A keyboard user who was inside the panel goes back to the row that
+        // opened it, not to the top of the page.
+        const openRow = flyoutRef.current;
+        if (openRow) {
+            const panel = byTestId(`flyout-${openRow.key}`);
+            const focused = typeof document === 'undefined' ? null : document.activeElement;
+            if (panel && focused && panel.contains(focused)) (byTestId(`nav-${openRow.key}`) as HTMLElement | null)?.focus();
+        }
         setFlyout(null);
         // Never leave the second level orphaned on screen once its parent is
         // gone — it is fixed-positioned and would simply hang there.
@@ -211,20 +266,7 @@ export function useSidebarFlyouts(scrollRef: React.RefObject<HTMLElement | null>
         if (subFlyoutCloseTimer.current) clearTimeout(subFlyoutCloseTimer.current);
         Object.values(deferTimers.current).forEach((t: ReturnType<typeof setTimeout> | null) => t && clearTimeout(t));
     }, []);
-    // Escape and sidebar scrolling both dismiss the panel — it is fixed-
-    // positioned, so it would visually detach from its row otherwise. closeFlyout
-    // takes the sub-panel with it.
-    useEffect(() => {
-        if (!flyout) return undefined;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeFlyout(); };
-        const scroller = scrollRef.current;
-        document.addEventListener('keydown', onKey);
-        scroller?.addEventListener('scroll', closeFlyout);
-        return () => {
-            document.removeEventListener('keydown', onKey);
-            scroller?.removeEventListener('scroll', closeFlyout);
-        };
-    }, [flyout, closeFlyout, scrollRef]);
+    useFlyoutDismiss(flyout?.key ?? null, closeFlyout, scrollRef);
     // A closing level-1 panel can outlive its child by a frame (the two grace
     // timers are independent), so tie the sub-panel's life to its parent's.
     useEffect(() => { if (!flyout) closeSubFlyout(); }, [flyout, closeSubFlyout]);

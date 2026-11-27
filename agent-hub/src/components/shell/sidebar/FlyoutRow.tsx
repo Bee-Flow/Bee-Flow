@@ -17,7 +17,7 @@ interface FlyoutRowProps {
     subFlyout: FlyoutPosition | null;
     closeFlyout: () => void;
     loadSectionItems: (sectionId: string) => unknown;
-    hoverSubFlyout: (key: string, anchorEl: Element) => void;
+    hoverSubFlyout: (key: string, anchorEl: Element, point?: { x: number; y: number }) => void;
     scheduleSubFlyoutClose: (key: string) => void;
     onNavigate?: ((path: string) => void) | null;
     t: TranslateFn;
@@ -120,7 +120,7 @@ const FlyoutRow = ({
                 onMouseEnter={(e: React.MouseEvent<HTMLDivElement>) => {
                     loadSectionItems(subKey);
                     const btn = e.currentTarget.querySelector('button');
-                    if (btn) hoverSubFlyout(subKey, btn);
+                    if (btn) hoverSubFlyout(subKey, btn, { x: e.clientX, y: e.clientY });
                 }}
                 onMouseLeave={() => scheduleSubFlyoutClose(subKey)}
             >

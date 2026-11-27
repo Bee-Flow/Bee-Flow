@@ -47,7 +47,7 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
         if (open) fetchNotifications();
     }, [open, fetchNotifications]);
 
-    useOutsideDismiss(panelRef, () => setOpen(false), { enabled: open, escape: false, defer: false });
+    useOutsideDismiss(panelRef, () => setOpen(false), { enabled: open, defer: false });
 
     const openInDirectChat = useCallback(async (title: string | undefined, content: string, notifId?: string) => {
         setResultModal(null);

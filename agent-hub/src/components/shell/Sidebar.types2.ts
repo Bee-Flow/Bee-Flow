@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { type SidebarAgent } from './sidebar/sidebarConversations';
 import { readExpanded, writeExpanded } from './sidebar/sidebarTokens';
 import { useActiveCoworkCount } from './sidebar/useActiveCoworkCount';
@@ -35,8 +35,14 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     // Studio + Apps flyout panels — state, grace timers and dismissal all live
     // in useSidebarFlyouts (called here so the state stays on Sidebar's fiber).
     const flyouts = useSidebarFlyouts(scrollRef);
+    // A panel belongs to the sidebar as it was when it opened: collapsing it,
+    // a rail taking over, or going to another page closes it, or it would come
+    // back on its own, floating beside a different sidebar.
+    const { closeFlyout } = flyouts;
+    const railKey = `${p.studioRoute?.section ?? ''}|${p.projectRail?.projectId ?? ''}`;
+    useEffect(() => { closeFlyout(); }, [closeFlyout, p.isOpen, p.currentPage, railKey]);
     // Close profile menu on outside click
-    useOutsideDismiss(profileRef, () => setShowProfileMenu(false), { enabled: showProfileMenu, escape: false, defer: false });
+    useOutsideDismiss(profileRef, () => setShowProfileMenu(false), { enabled: showProfileMenu, defer: false });
     const { hiddenSecondaryKeys, setSecondaryRef } = useScrolledAwayNav(p.isOpen, scrollRef);
     const activeCoworkCount = useActiveCoworkCount(p.currentPage);
     // The refs travel apart from the rest, which render reads freely.

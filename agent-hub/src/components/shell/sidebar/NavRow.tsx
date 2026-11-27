@@ -28,7 +28,7 @@ interface NavRowProps {
     isMobile: boolean;
     flyout: FlyoutPosition | null;
     openFlyout: (key: string, anchor: HTMLElement) => void;
-    hoverFlyout: (key: string, anchor: HTMLElement) => void;
+    hoverFlyout: (key: string, anchor: HTMLElement, point?: { x: number; y: number }) => void;
     closeFlyout: () => void;
     scheduleFlyoutClose: (key: string) => void;
     renderFlyoutRow: (item: NavItem) => ReactNode;
@@ -91,9 +91,10 @@ const NavRow = ({
             <div
                 key={key}
                 className="relative"
+                data-flyout-owner={key}
                 onMouseEnter={(e) => {
                     const btn = e.currentTarget.querySelector('button');
-                    if (btn) hoverFlyout(key, btn);
+                    if (btn) hoverFlyout(key, btn, { x: e.clientX, y: e.clientY });
                 }}
                 onMouseLeave={() => scheduleFlyoutClose(key)}
             >
