@@ -22,11 +22,11 @@ import { useShellProps } from '@/authedApp/useShellProps';
  * RIGHTS: the admin dashboard's Access row (Security & access > Access). Two
  * tabs above the page (`tabs`; without it the same two are a section column)
  * switch between:
- *   - Grants  : distribute capabilities to All members + per group (the matrix)
- *   - Ceiling : what the subscription plan (cloud) / licence (self-hosted)
- *               permits, and per organisation which part of it the organisation
- *               may use — editable by a platform admin, read-only for an
- *               organisation admin
+ *   - Who gets it (grants): distribute capabilities to All members + per group (the matrix)
+ *   - What the organisation may use (ceiling): what the subscription plan (cloud) /
+ *               licence (self-hosted) permits, and per organisation which part of it
+ *               the organisation may use. Platform admins only: an organisation admin
+ *               gets the matrix alone, whose locked rows say why they are locked
  *
  * MCP servers are installed under Admin dashboard > Connections > MCP servers
  * (the organisation's) and Whole server > MCP servers; installed servers are
@@ -91,10 +91,12 @@ export default function AccessPermissionsPanel({ user: userProp, activeSection =
     const { choice, orgId, orgName } = useAccessOrg(isSuperAdmin);
     useSelectedOrgOnChange(orgId, isSuperAdmin, reloadEntitlements);
 
+    // An organisation admin has one page: who gets what, with the locked rows saying why. What the organisation
+    // may use is the platform administrator's to change, so only they get it as a second tab.
     const sections = useMemo(() => ([
-        { id: 'grants', label: t('admin_org.ceiling_grants', 'Grants'), icon: ShieldCheck },
-        { id: 'ceiling', label: t('admin.access_ceiling', 'Ceiling'), icon: Crown },
-    ]), [t]);
+        { id: 'grants', label: t('admin_access.tab_grants', 'Who gets it'), icon: ShieldCheck },
+        ...(isSuperAdmin ? [{ id: 'ceiling', label: t('admin_access.tab_available', 'What the organisation may use'), icon: Crown }] : []),
+    ]), [t, isSuperAdmin]);
 
     const validIds = sections.map(s => s.id);
     const active = validIds.includes(activeSection) ? activeSection : 'grants';
@@ -134,12 +136,15 @@ export default function AccessPermissionsPanel({ user: userProp, activeSection =
                     orgName={isSuperAdmin ? orgName : undefined}
                     onCeilingChanged={reloadEntitlements}
                     chooseOrg={chooseOrg}
+                    singleOrg={(choice?.organizations.length ?? 0) === 1}
+                    onGiveOut={() => handleSectionClick('grants')}
                 />
             );
         }
         return null;
     };
 
+    if (tabs && sections.length === 1) return <div className="flex flex-col gap-5" data-testid="access-tabs-page">{renderBody()}</div>;
     if (tabs) return <AccessTabsPage sections={sections} active={active} onSelect={handleSectionClick}>{renderBody()}</AccessTabsPage>;
 
     return (

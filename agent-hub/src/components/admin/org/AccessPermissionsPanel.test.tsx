@@ -94,7 +94,7 @@ describe('AccessPermissionsPanel and the dashboard organisation', () => {
 });
 
 describe('AccessPermissionsPanel in the admin dashboard', () => {
-    it('switches Grants and Ceiling with tabs above the page instead of a section column', async () => {
+    it('switches "Who gets it" and "What the organisation may use" with tabs above the page instead of a section column', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         render(withQueryClient(
@@ -105,12 +105,19 @@ describe('AccessPermissionsPanel in the admin dashboard', () => {
         expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
         // The dashboard's page frame pads the page; the tabs open it.
         expect(screen.getByTestId('access-tabs-page').className).not.toMatch(/\bp-6\b/);
-        expect(screen.getByRole('tab', { name: /Grants/ })).toHaveAttribute('aria-selected', 'true');
-        await user.click(screen.getByRole('tab', { name: /Ceiling/ }));
+        expect(screen.getByRole('tab', { name: /Who gets it/ })).toHaveAttribute('aria-selected', 'true');
+        await user.click(screen.getByRole('tab', { name: /What the organisation may use/ }));
         expect(onNavigate).toHaveBeenCalledWith('admin/access/ceiling');
     });
 
-    it('does not repeat the page title: the frame says "Access", the tab "Grants"', async () => {
+    it('an organisation admin gets one page, who gets what, with no separate ceiling tab', async () => {
+        const orgAdmin = { id: 'u2', isAdmin: false, role: 'user', permissions: ['org_admin'] };
+        render(withQueryClient(<AccessPermissionsPanel tabs user={orgAdmin} activeSection="ceiling" />));
+        expect(await screen.findByRole('switch', { name: 'Webpages' })).toBeInTheDocument();
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    });
+
+    it('does not repeat the page title: the frame says "Access", the tab "Who gets it"', async () => {
         render(withQueryClient(
             <AdminOrgProvider value={choiceOf('org-a')}>
                 <AccessPermissionsPanel tabs user={platformAdmin} activeSection="grants" />

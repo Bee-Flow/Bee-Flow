@@ -9,6 +9,7 @@ import { AccessStatus, CapabilityGroup, CapabilityRow, CategorisedRows } from '.
 import { ApiError } from '@/api/mutate';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
 import { useAccessRead } from '@/api/queries/accessEditorRead';
+import { useGroupAccessRead } from '@/api/queries/orgAdminReads';
 import { SettingRow, SettingsGroup, SettingsList } from '@/components/shared/SettingsList';
 import Spinner from '@/components/shared/Spinner';
 import Toggle from '@/components/shared/Toggle';
@@ -28,43 +29,66 @@ const SAVE_DEBOUNCE_MS = 450;
 interface OrgAccessEditorProps {
     orgId: string;
     onChanged?: () => void;
+    /** One organisation on the server: while it may use everything, the menu folds to one line with "Restrict…". */
+    foldWhenUnrestricted?: boolean;
+    /** Open "Who gets it" for a capability that reaches nobody yet. */
+    onGiveOut?: () => void;
 }
 
-export default function OrgAccessEditor({ orgId, onChanged }: OrgAccessEditorProps) {
+/** Who a capability reaches in the organisation now: everyone, some groups, or nobody yet. */
+type Reach = { kind: 'everyone' } | { kind: 'groups'; count: number } | { kind: 'nobody' };
+
+function reachOf(capId: string, grants: AccessData | null | undefined): Reach | null {
+    if (!grants) return null;
+    if ((grants.everyone || []).includes(capId)) return { kind: 'everyone' };
+    const count = (grants.groups || []).filter(g => (g.granted || []).includes(capId)).length;
+    return count > 0 ? { kind: 'groups', count } : { kind: 'nobody' };
+}
+
+/** The muted line under an allowed capability: who has it, with "Give it out" when nobody does yet. */
+function ReachNote({ reach, onGiveOut }: { reach: Reach; onGiveOut?: () => void }) {
     const { t } = useTranslation();
-    const [available, setAvailable] = useState<Set<string>>(() => new Set());
-    const [unrestricted, setUnrestricted] = useState(true);
-    const [message, setMessage] = useState<AccessMessage | null>(null);
+    let text: string;
+    if (reach.kind === 'everyone') text = t('admin_access.reach_everyone', 'On for everyone');
+    else if (reach.kind === 'groups') text = reach.count === 1 ? t('admin_access.reach_one_group', 'On for 1 group') : t('admin_access.reach_groups', 'On for {count} groups', { count: reach.count });
+    else text = t('admin_access.reach_nobody', 'Allowed, given to nobody yet');
+    return (
+        <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-tertiary)]" data-testid="access-reach">
+            <span>{text}</span>
+            {reach.kind === 'nobody' && onGiveOut && (
+                <button type="button" className="font-medium text-[var(--accent-primary)] underline" onClick={(e) => { e.stopPropagation(); onGiveOut(); }}>
+                    {t('admin_access.give_out', 'Give it out')}
+                </button>
+            )}
+        </p>
+    );
+}
+
+/** The folded menu of the only organisation on the server: one line, and "Restrict…" to open the switches. */
+function FoldedAccess({ onRestrict }: { onRestrict: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <SettingsGroup title={t('admin_org.ceiling_org_access_title', 'Organisation access')}>
+            <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-[var(--text-secondary)]" data-testid="org-access-folded">
+                <span>{t('admin_access.single_org_unrestricted', 'This organisation may use everything the licence includes.')}</span>
+                <button type="button" className="text-sm font-medium text-[var(--accent-primary)] underline" onClick={onRestrict}>
+                    {t('admin_access.restrict', 'Restrict…')}
+                </button>
+            </p>
+        </SettingsGroup>
+    );
+}
+
+type AvailabilityPayload = { unrestricted: true } | { available: string[] };
+
+/** The debounced PUT of the organisation's menu; a failed save reloads it, so the screen never shows what the server does not hold. */
+function useDebouncedSave(orgId: string, { onChanged, setMessage, reload }: {
+    onChanged?: () => void; setMessage: (m: AccessMessage) => void; reload: () => unknown;
+}) {
+    const { t } = useTranslation();
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    const path = apiUrl('GET /auth/organizations/{orgId}/org-availability', { params: { orgId } });
-
-    const { data = null, isFetching: loading, refetch } = useAccessRead<AccessData>('orgAvailability', path, setMessage);
-    const load = useCallback(() => { void refetch(); }, [refetch]);
-
-    // Every answer seeds the switches; a toggle then edits them until the next answer.
-    const [seeded, setSeeded] = useState<AccessData | null>(null);
-    if (data && data !== seeded) {
-        setSeeded(data);
-        setUnrestricted(!!data.unrestricted);
-        setAvailable(new Set(data.unrestricted ? (data.ceiling || []) : (data.available || [])));
-    }
-
-    useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(null), 3000); return () => clearTimeout(timer); }, [message]);
     useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current); }, []);
-
-    const ceiling = useMemo(() => (data?.ceiling || []), [data]);
-    const capsByKind = useMemo(() => {
-        const map: Record<string, AccessCapability[]> = { core: [], beta: [], integration: [] };
-        for (const c of (data?.capabilities || [])) {
-            if (!ceiling.includes(c.id)) continue; // only show what the plan/license allows
-            (map[c.kind] || (map[c.kind] = [])).push(c);
-        }
-        for (const k of Object.keys(map)) map[k].sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
-        return map;
-    }, [data, ceiling]);
-
-    const save = (payload: { unrestricted: true } | { available: string[] }) => {
+    return useCallback((payload: AvailabilityPayload) => {
         if (saveTimer.current) clearTimeout(saveTimer.current);
         saveTimer.current = setTimeout(async () => {
             try {
@@ -76,9 +100,47 @@ export default function OrgAccessEditor({ orgId, onChanged }: OrgAccessEditorPro
                 }
                 setMessage({ type: 'ok', text: t('admin_org.access_matrix_saved', 'Saved') });
                 onChanged?.();
-            } catch (e) { setMessage({ type: 'error', text: messageOf(e, t('admin_org.access_matrix_save_failed', 'Save failed')) }); load(); }
+            } catch (e) { setMessage({ type: 'error', text: messageOf(e, t('admin_org.access_matrix_save_failed', 'Save failed')) }); void reload(); }
         }, SAVE_DEBOUNCE_MS);
-    };
+    }, [orgId, onChanged, setMessage, reload, t]);
+}
+
+export default function OrgAccessEditor({ orgId, onChanged, foldWhenUnrestricted = false, onGiveOut }: OrgAccessEditorProps) {
+    const { t } = useTranslation();
+    const [unfolded, setUnfolded] = useState(false);
+    // Who has what now, so each allowed row can say whom it reaches (the Grants matrix's own read).
+    const grants = useGroupAccessRead<AccessData>(
+        apiUrl('GET /auth/organizations/{orgId}/group-access', { params: { orgId } }),
+        (status) => t('admin_org.access_matrix_failed_load_status', 'Failed to load ({status})', { status }),
+        t('admin_org.access_matrix_failed_load', 'Failed to load'),
+    ).data;
+    const [available, setAvailable] = useState<Set<string>>(() => new Set());
+    const [unrestricted, setUnrestricted] = useState(true);
+    const [message, setMessage] = useState<AccessMessage | null>(null);
+    const { data = null, isFetching: loading, refetch } = useAccessRead<AccessData>(
+        'orgAvailability', apiUrl('GET /auth/organizations/{orgId}/org-availability', { params: { orgId } }), setMessage);
+    const save = useDebouncedSave(orgId, { onChanged, setMessage, reload: refetch });
+
+    // Every answer seeds the switches; a toggle then edits them until the next answer.
+    const [seeded, setSeeded] = useState<AccessData | null>(null);
+    if (data && data !== seeded) {
+        setSeeded(data);
+        setUnrestricted(!!data.unrestricted);
+        setAvailable(new Set(data.unrestricted ? (data.ceiling || []) : (data.available || [])));
+    }
+
+    useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(null), 3000); return () => clearTimeout(timer); }, [message]);
+
+    const ceiling = useMemo(() => (data?.ceiling || []), [data]);
+    const capsByKind = useMemo(() => {
+        const map: Record<string, AccessCapability[]> = { core: [], beta: [], integration: [] };
+        for (const c of (data?.capabilities || [])) {
+            if (!ceiling.includes(c.id)) continue; // only show what the plan/license allows
+            (map[c.kind] || (map[c.kind] = [])).push(c);
+        }
+        for (const k of Object.keys(map)) map[k].sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
+        return map;
+    }, [data, ceiling]);
 
     const setUnrestrictedMode = (val: boolean) => {
         setUnrestricted(val);
@@ -96,18 +158,28 @@ export default function OrgAccessEditor({ orgId, onChanged }: OrgAccessEditorPro
 
     const toggle = (capId: string) => {
         if (unrestricted) return;
+        const allowing = !available.has(capId);
         setAvailable(prev => {
             const n = new Set(prev);
             n.has(capId) ? n.delete(capId) : n.add(capId);
             save({ available: [...n] });
             return n;
         });
+        // Allowed is not given: say so when it reaches nobody yet.
+        if (allowing && reachOf(capId, grants)?.kind === 'nobody') {
+            setTimeout(() => setMessage({ type: 'ok', text: t('admin_access.allowed_nobody', 'Allowed. Nobody has it yet: give it to All members or a group under Who gets it.') }), SAVE_DEBOUNCE_MS + 50);
+        }
     };
 
     if (loading) return <div className="p-4"><Spinner size="sm" /></div>;
     if (!data) return null;
+    if (foldWhenUnrestricted && unrestricted && !unfolded) return <FoldedAccess onRestrict={() => setUnfolded(true)} />;
 
     const cloud = data.mode === 'cloud';
+    const reachNoteFor = (capId: string) => {
+        const reach = available.has(capId) ? reachOf(capId, grants) : null;
+        return reach ? <ReachNote reach={reach} onGiveOut={onGiveOut} /> : undefined;
+    };
     const allowAllLabel = t('admin_org.ceiling_allow_all', 'Allow everything the {ceiling} permits', { ceiling: cloud ? t('admin_org.ceiling_word_plan', 'plan') : t('admin_org.ceiling_word_licence', 'licence') });
     return (
         <SettingsGroup
@@ -136,6 +208,7 @@ export default function OrgAccessEditor({ orgId, onChanged }: OrgAccessEditorPro
                         cap={cap}
                         icon={cap.kind === 'integration' ? getIntegrationIcon(cap.id) : <SectionIcon className="h-4 w-4" />}
                         notSetUp={notSetUpOnServer(data, cap.id)}
+                        note={reachNoteFor(cap.id)}
                         onActivate={unrestricted ? undefined : () => toggle(cap.id)}
                         trailing={unrestricted
                             ? <Lock className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden="true" />
