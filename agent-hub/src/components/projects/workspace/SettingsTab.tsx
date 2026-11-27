@@ -12,6 +12,7 @@ import {
     ProjectConflictError, projectKeys, useUpdateProject, type Project, type ProjectRole,
 } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
+import Modal from '../../shared/Modal';
 import Toggle from '../../shared/Toggle';
 import {
     ColorSwatches, DescriptionField, IconPicker, InstructionsField, NameField,
@@ -192,12 +193,63 @@ function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, locked, rea
     );
 }
 
-export default function SettingsTab({ projectId, project, role, currentUser, readOnly, onDeleted, onLeft, onDirtyChange }: WorkspaceTabProps & {
+interface SettingsTabProps extends WorkspaceTabProps {
     onDeleted?: (id: string) => void;
     onLeft?: () => void;
     /** Tells the shell whether there are unsaved edits, so it can ask before leaving the tab. */
     onDirtyChange?: (dirty: boolean) => void;
+    /** 'dialog': the project frame's "Project settings" dialog (Cancel and Save in its footer). */
+    variant?: 'page' | 'dialog';
+    /** The dialog's close (Cancel, Escape); the frame asks about unsaved edits first. */
+    onClose?: () => void;
+}
+
+/** The sections of the settings, the same in the page and in the dialog. */
+function SettingsSections({ form, project, role, currentUser, readOnly, canEdit, locked, dialog, onDeleted, onLeft }: {
+    form: ReturnType<typeof useSettingsForm>; project: Project; role: ProjectRole; currentUser: WorkspaceTabProps['currentUser'];
+    readOnly: boolean; canEdit: boolean; locked: boolean; dialog: boolean;
+    onDeleted?: (id: string) => void; onLeft?: () => void;
 }) {
+    const { t } = useTranslation();
+    const { draft, edit } = form;
+    return (
+        <>
+            {!canEdit && (
+                <Notice testId="settings-readonly">
+                    {readOnly
+                        ? t('project_home.archived.read_only', 'This project is archived and read-only. Restore it to change anything.')
+                        : t('project_home.settings.readonly', 'Only editors and the owner can change these settings.')}
+                </Notice>
+            )}
+            {form.conflict && <ConflictNotice onRestore={form.restoreMine} />}
+            <ErrorText testId="settings-error">{form.error}</ErrorText>
+            <Card title={t('project_home.settings.about', 'About this project')}>
+                <div className="space-y-4">
+                    <NameField value={draft.name} onChange={edit('name')} disabled={locked} />
+                    <DescriptionField value={draft.description} onChange={edit('description')} disabled={locked} />
+                    <div className="grid gap-5 sm:grid-cols-2">
+                        <IconPicker value={draft.icon} onChange={edit('icon')} disabled={locked} />
+                        <ColorSwatches value={draft.color} onChange={edit('color')} disabled={locked} />
+                    </div>
+                </div>
+            </Card>
+            <Card title={t('project_home.settings.ai', 'AI in this project')}>
+                <div className="space-y-4">
+                    <InstructionsField value={draft.customInstructions} onChange={edit('customInstructions')} disabled={locked} rows={8} />
+                    <MemoryToggle checked={draft.extractMemories} onChange={edit('extractMemories')} disabled={locked} />
+                </div>
+            </Card>
+            {/* In the frame, muting is "Mute notifications" in the project's menu. */}
+            {!dialog && <MuteCard project={project} />}
+            {role === 'owner' && (
+                <OwnerCards project={project} editorsCanInvite={draft.editorsCanInvite} onEditorsCanInvite={edit('editorsCanInvite')} locked={locked} readOnly={readOnly} currentUserId={currentUser?.id} />
+            )}
+            <SettingsDanger project={project} role={role} currentUserId={currentUser?.id} onDeleted={onDeleted} onLeft={onLeft} />
+        </>
+    );
+}
+
+export default function SettingsTab({ projectId, project, role, currentUser, readOnly, onDeleted, onLeft, onDirtyChange, variant = 'page', onClose }: SettingsTabProps) {
     const { t } = useTranslation();
     const form = useSettingsForm(projectId, project, role);
     const { dirty } = form;
@@ -207,7 +259,32 @@ export default function SettingsTab({ projectId, project, role, currentUser, rea
     }, [dirty, onDirtyChange]);
     const canEdit = canEditProject(role) && !readOnly;
     const locked = !canEdit || form.saving;
-    const { draft, edit } = form;
+    const save = () => form.save(t('project_home.create.name_required', 'Give the project a name.'));
+    const sections = (
+        <SettingsSections form={form} project={project} role={role} currentUser={currentUser} readOnly={!!readOnly}
+            canEdit={canEdit} locked={locked} dialog={variant === 'dialog'} onDeleted={onDeleted} onLeft={onLeft} />
+    );
+
+    if (variant === 'dialog') {
+        const status = statusChipFor(form, t);
+        return (
+            <Modal open onClose={() => onClose?.()} size="lg" title={t('project_frame.settings.title', 'Project settings')}
+                data-testid="project-settings-dialog"
+                footer={(
+                    <div className="flex items-center justify-end gap-2 w-full">
+                        {status && <span className="mr-auto text-xs text-[var(--text-tertiary)]" role="status">{status}</span>}
+                        <SecondaryButton onClick={() => onClose?.()}>{canEdit ? t('ui_kit.cancel', 'Cancel') : t('ui_kit.close', 'Close')}</SecondaryButton>
+                        {canEdit && (
+                            <PrimaryButton onClick={save} disabled={!form.dirty} busy={form.saving} data-testid="settings-save">
+                                {t('project_home.settings.save', 'Save')}
+                            </PrimaryButton>
+                        )}
+                    </div>
+                )}>
+                <div className="space-y-5" data-testid="project-settings-tab">{sections}</div>
+            </Modal>
+        );
+    }
 
     return (
         <div className="h-full flex flex-col min-h-0" data-testid="project-settings-tab">
@@ -217,7 +294,7 @@ export default function SettingsTab({ projectId, project, role, currentUser, rea
                 statusChip={statusChipFor(form, t)}
                 primary={canEdit ? (
                     <PrimaryButton
-                        onClick={() => form.save(t('project_home.create.name_required', 'Give the project a name.'))}
+                        onClick={save}
                         disabled={!form.dirty}
                         busy={form.saving}
                         data-testid="settings-save"
@@ -228,38 +305,7 @@ export default function SettingsTab({ projectId, project, role, currentUser, rea
                 ) : undefined}
             />
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                <div className="max-w-3xl mx-auto px-6 py-6 space-y-5">
-                    {!canEdit && (
-                        <Notice testId="settings-readonly">
-                            {readOnly
-                                ? t('project_home.archived.read_only', 'This project is archived and read-only. Restore it to change anything.')
-                                : t('project_home.settings.readonly', 'Only editors and the owner can change these settings.')}
-                        </Notice>
-                    )}
-                    {form.conflict && <ConflictNotice onRestore={form.restoreMine} />}
-                    <ErrorText testId="settings-error">{form.error}</ErrorText>
-                    <Card title={t('project_home.settings.about', 'About this project')}>
-                        <div className="space-y-4">
-                            <NameField value={draft.name} onChange={edit('name')} disabled={locked} />
-                            <DescriptionField value={draft.description} onChange={edit('description')} disabled={locked} />
-                            <div className="grid gap-5 sm:grid-cols-2">
-                                <IconPicker value={draft.icon} onChange={edit('icon')} disabled={locked} />
-                                <ColorSwatches value={draft.color} onChange={edit('color')} disabled={locked} />
-                            </div>
-                        </div>
-                    </Card>
-                    <Card title={t('project_home.settings.ai', 'AI in this project')}>
-                        <div className="space-y-4">
-                            <InstructionsField value={draft.customInstructions} onChange={edit('customInstructions')} disabled={locked} rows={8} />
-                            <MemoryToggle checked={draft.extractMemories} onChange={edit('extractMemories')} disabled={locked} />
-                        </div>
-                    </Card>
-                    <MuteCard project={project} />
-                    {role === 'owner' && (
-                        <OwnerCards project={project} editorsCanInvite={draft.editorsCanInvite} onEditorsCanInvite={edit('editorsCanInvite')} locked={locked} readOnly={!!readOnly} currentUserId={currentUser?.id} />
-                    )}
-                    <SettingsDanger project={project} role={role} currentUserId={currentUser?.id} onDeleted={onDeleted} onLeft={onLeft} />
-                </div>
+                <div className="max-w-3xl mx-auto px-6 py-6 space-y-5">{sections}</div>
             </div>
         </div>
     );

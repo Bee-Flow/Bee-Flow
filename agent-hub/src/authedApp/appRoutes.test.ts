@@ -135,8 +135,8 @@ describe('member documents routing', () => {
 });
 
 describe('usesProjectRail — the project rail flag', () => {
-    it('is true on the projects page with a project open', () => {
-        expect(usesProjectRail('projects', '1a4834b9')).toBe(true);
+    it('is false with a project open: the global sidebar stays next to the project frame', () => {
+        expect(usesProjectRail('projects', '1a4834b9')).toBe(false);
     });
     it('is false on the list, the create form and other pages', () => {
         expect(usesProjectRail('projects', null)).toBe(false);

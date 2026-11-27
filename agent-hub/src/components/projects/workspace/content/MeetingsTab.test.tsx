@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import { EDITOR_ID, getRouter, MEMBERS, OWNER_ID, tabProps, type RouteAnswer } from './contentTestKit';
 import type { ContentTabProps } from './types';
-import { useUndoCapture } from '../undoTestKit';
 
 // Fresh spies per test (assigned in beforeEach) rather than reset ones.
 const { client, capture, recorder } = vi.hoisted(() => ({
@@ -81,11 +80,10 @@ describe('MeetingsTab: list and states', () => {
         const user = userEvent.setup();
         const { onOpenSub } = renderTab('editor');
         const row = await screen.findByTestId('project-meeting-m-1');
-        expect(within(row).getByText('42:07')).toBeInTheDocument();
-        expect(within(row).getByText('4')).toBeInTheDocument();
-        expect(within(row).getByText('You')).toBeInTheDocument();
-        expect(within(screen.getByTestId('project-meeting-m-2')).getByText('Transcribing…')).toBeInTheDocument();
-        await user.click(within(row).getByText('Weekly sync'));
+        // The standard row: one meta line with the kind, the length, the action items and who recorded it.
+        expect(row).toHaveTextContent(/Meeting · .*42:07 · 4 action items · You/);
+        expect(screen.getByTestId('project-meeting-m-2')).toHaveTextContent('Transcribing…');
+        await user.click(within(row).getByRole('button', { name: 'Weekly sync' }));
         expect(onOpenSub).toHaveBeenCalledWith('m-1');
     });
 
@@ -100,21 +98,22 @@ describe('MeetingsTab: list and states', () => {
         client.get.mockImplementation(routes([]));
         renderTab('editor');
         expect(await screen.findByText('No meetings yet')).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: 'Record or upload' }).length).toBe(2);
+        expect(screen.getAllByRole('button', { name: 'New meeting' }).length).toBe(2);
     });
 
     it('gives a viewer no record, add or remove controls', async () => {
         renderTab('viewer');
         await screen.findByText('Weekly sync');
-        expect(screen.queryByRole('button', { name: 'Record or upload' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New meeting' })).not.toBeInTheDocument();
         expect(within(screen.getByTestId('studio-section-header')).getByRole('heading', { name: 'Meetings' })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Add existing meeting' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /from the project/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Move an existing meeting here' })).not.toBeInTheDocument();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Actions for Weekly sync' }));
+        expect(screen.queryByRole('menuitem', { name: 'Move out of project' })).not.toBeInTheDocument();
     });
 });
 
 describe('MeetingsTab: add and remove', () => {
-    const undo = useUndoCapture();
     it('offers only my own recordings in the picker and files the one I pick', async () => {
         const user = userEvent.setup();
         client.get.mockImplementation(routes(MEETINGS, {
@@ -124,35 +123,39 @@ describe('MeetingsTab: add and remove', () => {
             ] },
         }));
         renderTab('editor', { intent: 'add' });
-        const dialog = await screen.findByRole('dialog', { name: 'Add a meeting' });
+        const dialog = await screen.findByRole('dialog', { name: 'Move a meeting here' });
         expect(await within(dialog).findByText('Design review')).toBeInTheDocument();
         expect(within(dialog).queryByText('All hands')).not.toBeInTheDocument();
-        await user.click(within(dialog).getByRole('button', { name: 'Add Design review' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Move Design review here' }));
         await waitFor(() => expect(client.put).toHaveBeenCalledWith(
             '/api/projects/p1/resources', { kind: 'meeting', id: 'm-mine', attach: true },
         ));
-        expect(await within(dialog).findByText('Added')).toBeInTheDocument();
+        expect(await within(dialog).findByText('Moved here')).toBeInTheDocument();
     });
 
-    it('takes my meeting out at once and only calls the API when the Undo toast runs out', async () => {
+    it('moves my meeting out of the project only after a confirmation that says who stops seeing it; nothing looks like delete', async () => {
         const user = userEvent.setup();
         renderTab('editor');
-        await user.click(await screen.findByRole('button', { name: 'Remove Weekly sync from the project' }));
-        expect(screen.queryByText('Weekly sync')).not.toBeInTheDocument();
+        await screen.findByText('Weekly sync');
+        expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Actions for Weekly sync' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Move out of project' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Move "Weekly sync" out of Launch plan?' });
+        expect(dialog).toHaveTextContent('Members will no longer see this. It becomes private to you.');
         expect(client.put).not.toHaveBeenCalled();
-        act(() => undo.last().onExpire());
-        await waitFor(() => expect(client.put).toHaveBeenCalledTimes(1));
-        expect(client.put).toHaveBeenCalledWith(
+        await user.click(within(dialog).getByRole('button', { name: 'Move out of project' }));
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith(
             '/api/projects/p1/resources', { kind: 'meeting', id: 'm-1', attach: false },
-        );
+        ));
     });
 
-    it('brings the meeting back on Undo and never calls the API', async () => {
+    it('keeps the meeting when the move out is cancelled', async () => {
         const user = userEvent.setup();
         renderTab('editor');
-        await user.click(await screen.findByRole('button', { name: 'Remove Weekly sync from the project' }));
-        act(() => undo.last().onUndo());
-        expect(await screen.findByText('Weekly sync')).toBeInTheDocument();
+        await user.click(await screen.findByRole('button', { name: 'Actions for Weekly sync' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Move out of project' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+        expect(screen.getByText('Weekly sync')).toBeInTheDocument();
         expect(client.put).not.toHaveBeenCalled();
     });
 });
@@ -326,8 +329,8 @@ describe('MeetingsTab: adding a meeting that is already shared', () => {
         expect(screen.getByTestId('picker-blocked-own-2')).toHaveTextContent('Already shared another way');
         expect(screen.getByTestId('picker-blocked-own-3')).toBeInTheDocument();
         expect(screen.queryByTestId('picker-blocked-own-1')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Add Org note' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Add Personal note' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Move Org note here' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Move Personal note here' })).toBeEnabled();
     });
 });
 

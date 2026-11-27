@@ -1,0 +1,81 @@
+// The rows of the project's Meetings and Documents tabs: the standard list
+// row (ui/ListRow) the global places use, a meta line "kind · people · date",
+// and a row menu. Nothing on a row looks like delete unless it is delete:
+// "Move out of project" replaces the bare X and asks first, saying who will
+// no longer see the item.
+
+import { FileText, FolderOutput, Mic, NotebookPen, Presentation, Sheet, SquareArrowOutUpRight } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import type React from 'react';
+import useRelativeTime from '@/hooks/useRelativeTime';
+import useTranslation from '@/hooks/useTranslation';
+import { ListRow } from '@/ui/ListRow';
+import { Menu } from '@/ui/Menu';
+
+export interface RowItem {
+    id: string;
+    kind: 'meeting' | 'document' | 'notebook';
+    title: string;
+    /** A document's type (document, spreadsheet, presentation, page). */
+    docType?: string;
+    /** The rest of the meta line after the kind: length, action items, owner. */
+    details: string[];
+    at?: string | null;
+    /** Somebody else changed it since the reader last looked. */
+    unread?: boolean;
+    /** May the reader move it out (its owner, or an owner of the project)? */
+    movable: boolean;
+    /** More on the right: who is looking at it, the folder button. */
+    trailing?: React.ReactNode;
+}
+
+const DOC_ICONS: Record<string, LucideIcon> = { presentation: Presentation, spreadsheet: Sheet, page: NotebookPen };
+
+function iconOf(item: RowItem): LucideIcon {
+    if (item.kind === 'meeting') return Mic;
+    if (item.kind === 'notebook') return NotebookPen;
+    return (item.docType && DOC_ICONS[item.docType]) || FileText;
+}
+
+export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, testId }: {
+    items: RowItem[];
+    kindLabel: (item: RowItem) => string;
+    onOpen: (item: RowItem) => void;
+    onMoveOut: (item: RowItem) => void;
+    testId: string;
+}) {
+    const { t } = useTranslation();
+    const rel = useRelativeTime();
+    return (
+        <div className="-mx-3 flex flex-col" data-testid={testId} role="list">
+            {items.map((item) => {
+                const meta = [kindLabel(item), ...item.details, item.at ? rel(item.at) : ''].filter(Boolean).join(' · ');
+                const menuItems = [
+                    { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => onOpen(item) },
+                    ...(item.movable ? [{ id: 'move-out', label: t('project_frame.move.out', 'Move out of project'), icon: FolderOutput, onSelect: () => onMoveOut(item) }] : []),
+                ];
+                return (
+                    <div role="listitem" key={`${item.kind}-${item.id}`} data-testid={`project-${item.kind}-${item.id}`}>
+                        <ListRow
+                            icon={iconOf(item)}
+                            title={item.title}
+                            meta={meta}
+                            onOpen={() => onOpen(item)}
+                            trailing={(item.unread || item.trailing) ? (
+                                <>
+                                    {item.trailing}
+                                    {item.unread && (
+                                        <span className="size-2 rounded-full bg-[var(--ui-accent)]" data-testid={`project-${item.kind}-unread-${item.id}`}>
+                                            <span className="sr-only">{t('documents.project.unread', 'Changed since you last looked')}</span>
+                                        </span>
+                                    )}
+                                </>
+                            ) : undefined}
+                            menu={<Menu items={menuItems} label={t('project_frame.row.menu', 'Actions for {name}', { name: item.title })} />}
+                        />
+                    </div>
+                );
+            })}
+        </div>
+    );
+}

@@ -35,6 +35,8 @@ export interface ItemPickerDialogProps {
     /** Resolves when the item is in; rejects with the reason it was refused. */
     onPick: (id: string) => Promise<unknown>;
     emptyText: string;
+    /** The item moves into the project (its one home): the row says "Move here", not "Add". */
+    move?: boolean;
 }
 
 interface RowProps {
@@ -44,9 +46,10 @@ interface RowProps {
     disabled: boolean;
     error: string | undefined;
     onAdd: () => void;
+    move?: boolean;
 }
 
-function PickerRow({ item, added, busy, disabled, error, onAdd }: RowProps) {
+function PickerRow({ item, added, busy, disabled, error, onAdd, move = false }: RowProps) {
     const { t } = useTranslation();
     return (
         <li className="flex items-center gap-3 px-3 py-2 border-b border-[var(--border-subtle)] last:border-b-0">
@@ -59,18 +62,18 @@ function PickerRow({ item, added, busy, disabled, error, onAdd }: RowProps) {
             {added ? (
                 <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
                     <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                    {t('project_content.picker_added', 'Added')}
+                    {move ? t('project_frame.move.picker_moved', 'Moved here') : t('project_content.picker_added', 'Added')}
                 </span>
             ) : (
                 <button
                     type="button"
                     onClick={onAdd}
                     disabled={disabled || !!item.blocked}
-                    aria-label={t('project_content.picker_add_named', 'Add {name}', { name: item.label })}
+                    aria-label={move ? t('project_frame.move.picker_move_named', 'Move {name} here', { name: item.label }) : t('project_content.picker_add_named', 'Add {name}', { name: item.label })}
                     className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[12px] font-medium border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-50"
                 >
                     {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
-                    {t('project_content.picker_add', 'Add')}
+                    {move ? t('project_frame.move.picker_move', 'Move here') : t('project_content.picker_add', 'Add')}
                 </button>
             )}
         </li>
@@ -114,7 +117,7 @@ function PickerBody({ loading, error, onRetry, rows, emptyText, children }: {
     return <>{children}</>;
 }
 
-export default function ItemPickerDialog({ open, onClose, title, description, loading, error, onRetry, items, alreadyIn, onPick, emptyText }: ItemPickerDialogProps) {
+export default function ItemPickerDialog({ open, onClose, title, description, loading, error, onRetry, items, alreadyIn, onPick, emptyText, move }: ItemPickerDialogProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
     const { pendingId, added, errors, pick } = usePicking(onPick);
@@ -148,6 +151,7 @@ export default function ItemPickerDialog({ open, onClose, title, description, lo
                         <PickerRow
                             key={item.id}
                             item={item}
+                            move={move}
                             added={alreadyIn.has(item.id) || added.has(item.id)}
                             busy={pendingId === item.id}
                             disabled={pendingId !== null}

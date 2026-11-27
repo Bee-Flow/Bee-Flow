@@ -4,7 +4,7 @@
 // meeting opened in place (sub = meeting id).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Mic, Plus } from 'lucide-react';
+import { AlertTriangle, FolderInput, Loader2, Mic } from 'lucide-react';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useProjectSection, type ProjectMeeting } from '@/api/queries/projectContent';
 import { projectKeys } from '@/api/queries/projects';
@@ -15,10 +15,12 @@ import EmptyState from '@/components/shared/EmptyState';
 import { toast } from '@/components/shared/Toast';
 import { GhostButton, LoadingRow, Notice, PrimaryButton, ViewerNote, SecondaryButton, WorkspaceColumn } from '../workspaceUi';
 import SectionToolbar from '../SectionToolbar';
-import MeetingsTable, { type MeetingsTableProps } from './MeetingsTable';
+import { formatMeetingDuration, meetingStatusLabel } from './labels';
+import { MoveOutDialog } from '../../frame/MoveHomeDialogs';
+import ProjectItemRows, { type RowItem } from '../../frame/ProjectItemRows';
 import { MeetingPicker } from './pickers';
 import { canEditContent, canRemoveItem, type ContentTabProps } from './types';
-import { useMemberNames, useRemoveFromProject } from './useContentActions';
+import { useMemberNames } from './useContentActions';
 import useProjectMeetingCapture, { type ProjectMeetingCapture } from './useProjectMeetingCapture';
 
 const MeetingDetail = lazy(() => import('@/pages/meeting-notes/detail/MeetingDetail'));
@@ -84,24 +86,44 @@ function CaptureNotice({ capture }: { capture: ProjectMeetingCapture }) {
     );
 }
 
-type TableHandlers = Pick<MeetingsTableProps, 'ownerName' | 'mayRemove' | 'removingId' | 'onOpen' | 'onRemove'>;
+/** A meeting as the standard row: kind, length, action items, who recorded it, when. */
+function useMeetingRows(meetings: ProjectMeeting[], ownerName: (id: string | null | undefined) => string, mayMove: (m: ProjectMeeting) => boolean): RowItem[] {
+    const { t } = useTranslation();
+    return meetings.map((m) => ({
+        id: m.id,
+        kind: 'meeting',
+        title: m.title || t('project_content.meeting_untitled', 'Untitled meeting'),
+        details: [
+            meetingStatusLabel(t, m.status),
+            formatMeetingDuration(m.durationSeconds),
+            typeof m.actionItemCount === 'number' && m.actionItemCount > 0
+                ? t('project_frame.row.action_items', '{count} action items', { count: m.actionItemCount }) : '',
+            ownerName(m.userId),
+        ].filter(Boolean),
+        at: m.createdAt || null,
+        movable: mayMove(m),
+    }));
+}
 
-function MeetingsBody({ status, meetings, onRetry, onCapture, table }: {
-    status: 'loading' | 'error' | 'ok'; meetings: ProjectMeeting[]; onRetry: () => void; onCapture: (() => void) | null; table: TableHandlers;
+function MeetingsBody({ status, rows, searching, onRetry, onCapture, onOpen, onMoveOut }: {
+    status: 'loading' | 'error' | 'ok'; rows: RowItem[]; searching: boolean; onRetry: () => void; onCapture: (() => void) | null;
+    onOpen: (row: RowItem) => void; onMoveOut: (row: RowItem) => void;
 }) {
     const { t } = useTranslation();
+    if (searching && status === 'ok' && rows.length === 0) return <p className="text-sm text-[var(--text-secondary)]">{t('project_content.no_matches', 'Nothing matches your search.')}</p>;
     if (status === 'error') return <Notice tone="error" role="alert" icon={AlertTriangle} action={onRetry && <GhostButton onClick={onRetry}>{t('project_content.retry', 'Try again')}</GhostButton>}>{t('project_content.meetings_error', 'The meetings of this project could not be loaded.')}</Notice>;
-    if (status === 'ok' && meetings.length === 0) {
+    if (status === 'loading') return <LoadingRow label={t('project_home.loading', 'Loading…')} />;
+    if (rows.length === 0) {
         return (
             <EmptyState
                 icon={<Mic className="w-10 h-10" />}
                 title={t('project_content.meetings_empty_title', 'No meetings yet')}
                 description={t('project_content.meetings_empty_desc', 'Record or upload a meeting and its transcript, summary and action items land here. Every member can read them; only the person who recorded a meeting can change it.')}
-                action={onCapture ? { label: t('project_content.meetings_capture', 'Record or upload'), onClick: onCapture } : undefined}
+                action={onCapture ? { label: t('project_frame.add.meeting', 'New meeting'), onClick: onCapture } : undefined}
             />
         );
     }
-    return <MeetingsTable meetings={meetings} loading={status === 'loading'} empty={null} {...table} />;
+    return <ProjectItemRows items={rows} kindLabel={() => t('project_home.recent.meeting', 'Meeting')} onOpen={onOpen} onMoveOut={onMoveOut} testId="project-meetings" />;
 }
 
 function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent, capture }: ContentTabProps & { capture: ProjectMeetingCapture }) {
@@ -110,22 +132,20 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
     const me = currentUser?.id || null;
     const [search, setSearch] = useState('');
     const [pickerOpen, setPickerOpen] = useState(() => canEdit && intent === 'add');
+    const [movingOut, setMovingOut] = useState<RowItem | null>(null);
     const section = useProjectSection<ProjectMeeting>(projectId, 'meetings');
     const ownerName = useMemberNames(projectId, me);
-    const removal = useRemoveFromProject(projectId, 'meeting');
-    const items = removal.without(section.items);
+    const items = section.items;
     useStartFromIntent(canEdit && intent === 'capture', capture.start);
     const inProject = useMemo(() => new Set(items.map(m => m.id)), [items]);
-
-    const onRemove = (m: ProjectMeeting) => removal.remove(m.id, {
-        message: t('project_home.removed_from_project', '"{name}" removed from the project', { name: m.title || t('project_content.meeting_untitled', 'Untitled meeting') }),
-    });
+    const needle = search.trim().toLocaleLowerCase();
+    const rows = useMeetingRows(items.filter(m => (m.title || '').toLocaleLowerCase().includes(needle)), ownerName, (m) => canRemoveItem(role, m.userId, me));
 
     const extras = canEdit ? (
-        <SecondaryButton icon={Plus} onClick={() => setPickerOpen(true)} testId="meetings-add-existing">{t('project_content.meetings_add_existing', 'Add existing meeting')}</SecondaryButton>
+        <SecondaryButton icon={FolderInput} onClick={() => setPickerOpen(true)} testId="meetings-add-existing">{t('project_frame.move.existing_meeting', 'Move an existing meeting here')}</SecondaryButton>
     ) : null;
     const primary = canEdit ? (
-        <PrimaryButton icon={Mic} onClick={capture.start} disabled={capture.uploading || capture.filing} testId="meetings-capture">{t('project_content.meetings_capture', 'Record or upload')}</PrimaryButton>
+        <PrimaryButton icon={Mic} onClick={capture.start} disabled={capture.uploading || capture.filing} testId="meetings-capture">{t('project_frame.add.meeting', 'New meeting')}</PrimaryButton>
     ) : null;
 
     return (
@@ -139,17 +159,12 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
             />
             {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_content.meetings_viewer_note', 'You can read the meeting notes in this project. Ask the owner to make you an editor to add meetings.')}</ViewerNote>}
             <CaptureNotice capture={capture} />
-            {search.trim() && section.status === 'ok' && !items.some(m => (m.title || '').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) ? <p className="text-sm text-[var(--text-secondary)]">{t('project_content.no_matches', 'Nothing matches your search.')}</p> : <MeetingsBody
-                status={section.status} meetings={items.filter(m => (m.title || '').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))} onRetry={section.refetch}
-                onCapture={canEdit ? capture.start : null}
-                table={{
-                    ownerName, removingId: removal.pendingId, onRemove,
-                    mayRemove: (m) => canRemoveItem(role, m.userId, me),
-                    onOpen: (m) => onOpenSub(m.id),
-                }}
-            />
-            }
+            <MeetingsBody status={section.status} rows={rows} searching={!!needle && items.length > 0} onRetry={section.refetch}
+                onCapture={canEdit ? capture.start : null} onOpen={(row) => onOpenSub(row.id)} onMoveOut={setMovingOut} />
             {pickerOpen && <MeetingPicker projectId={projectId} open onClose={() => setPickerOpen(false)} inProject={inProject} />}
+            {movingOut && (
+                <MoveOutDialog projectId={projectId} projectName={project.name} kind="meeting" id={movingOut.id} name={movingOut.title} onClose={() => setMovingOut(null)} />
+            )}
         </WorkspaceColumn>
     );
 }
