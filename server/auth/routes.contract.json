@@ -2762,6 +2762,9 @@
     "GET /api/projects/package/blueprints/:blueprintId": {
       "gate": "auth"
     },
+    "GET /api/projects/sidebar-pins": {
+      "gate": "auth"
+    },
     "GET /api/projects/summary": {
       "gate": "auth"
     },
@@ -8186,6 +8189,9 @@
       "gate": "auth"
     },
     "PUT /api/projects/:id/resources": {
+      "gate": "auth"
+    },
+    "PUT /api/projects/:id/sidebar-pin": {
       "gate": "auth"
     },
     "PUT /api/projects/:id/stages/:stage/bindings": {

@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/projects`
 
-149 routes, 107 with a request schema. Back to the [endpoint reference](../reference.md).
+151 routes, 108 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -1002,6 +1002,16 @@ No request schema.
 
 No request schema.
 
+### `PUT /api/projects/:id/sidebar-pin`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `pinned` | boolean | yes |  |
+
 ### `GET /api/projects/:id/sprints`
 
 **Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
@@ -1531,6 +1541,14 @@ No request schema.
 | `manifest` | object |  |  |
 | `name` | string |  | max length 120 |
 | `resolutions` | any |  |  |
+
+## `sidebar-pins`
+
+### `GET /api/projects/sidebar-pins`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`
+
+No request schema.
 
 ## `summary`
 

@@ -351,6 +351,12 @@ router.use('/', require('./projects/threads').makeThreadsRouter({
     recordProjectChange,
 }));
 
+// ── Pinned to the sidebar ────────────────────────────────
+//
+// GET /sidebar-pins (the caller's own pins, a one-segment path, so above every
+// /:id route) and PUT /:id/sidebar-pin (viewer+) in routes/projects/sidebarPins.mts.
+router.use('/', require('./projects/sidebarPins.mts').sidebarPinsRouter);
+
 // ── Read / update / delete ───────────────────────────────
 
 // GET /:id — get project details + shares

@@ -1188,6 +1188,12 @@
     ]
    },
    {
+    "sql": "DELETE FROM \"project_sidebar_pins\" WHERE \"user_id\" = $1",
+    "params": [
+     "full-leaver"
+    ]
+   },
+   {
     "sql": "DELETE FROM \"project_member_state\" WHERE \"user_id\" = $1",
     "params": [
      "full-leaver"
@@ -2048,14 +2054,14 @@
   "errorLines": [
    "[UserStore] erasure step 'certificate lookups' failed for user 'fault-1' (57014)"
   ],
-  "statements": 266,
-  "trace": "77a182450694d80fa764b73d16e12a20525cbc099998a1820a3edae29a199548",
+  "statements": 267,
+  "trace": "f8e09687dd89c2e288554ab92cdeedaec5675b551629a1d5dec885db917110b4",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "9e2bb2ec4d59fca83c5226d2aaf0b1758aa1b56acd4f9e1969df11f3072b0117",
+   "trace": "08709f8276a3cce2f5d1611533045152b8a6324e6fdcbb41a87695ea7393ac48",
    "left": 1
   }
  },
@@ -2076,14 +2082,14 @@
   "errorLines": [
    "[UserStore] erasure step 'config keys' failed for user 'fault-2' (57014)"
   ],
-  "statements": 258,
-  "trace": "af505d97c373fc6b09a7a864bce3c71b6e7d09cb402d5570b822f1f3974c3385",
+  "statements": 259,
+  "trace": "cb4f52666136ec983c18aec947920886901a13455d9e31865f81e2e135204365",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "25c530b2612f1c4d4b51b938d87cb91789d6db38c7e7f647654e9dbfc71f879e",
+   "trace": "e149218573008604458e621adbbec580f0b82a5863c63d94b4c6f2a10af7744c",
    "left": 0
   }
  },
@@ -2105,14 +2111,14 @@
    "[SessionCache] bustSessionsForUser error: canceling statement due to statement timeout",
    "[UserStore] erasure step 'sessions' failed for user 'fault-3' (57014)"
   ],
-  "statements": 267,
-  "trace": "701a09a7bbad62509eb1d4c4807171751c070bf8811ccb9c92988a1f7eb17abd",
+  "statements": 268,
+  "trace": "67b4f83383391fdd5002edde28228ed95374c4206eb6c4ba4714510135cc8748",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "3cab3a08c0b4031eb666476a7777eff5f65940e64a9c9a74a7573fcd6e8cd92a",
+   "trace": "0a8ea9571c8b54e7989305725ba023b19b990ddd6da0ff5cce7e2b592f7bc830",
    "left": 0
   }
  },
@@ -2133,14 +2139,14 @@
   "errorLines": [
    "[UserStore] erasure step 'mcp_tokens' failed for user 'fault-4' (57014)"
   ],
-  "statements": 267,
-  "trace": "9ec6dac3c245853a8c1bda1a947532a5adb1dd5575053fe6d490f2f939476742",
+  "statements": 268,
+  "trace": "772457f54b67dd6a7349d469be692ee9b9dd23a2dbe329b350b1c6ea044dc241",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "a23a04a88e66cff92a5122e26020e94de28b8a1ab428f6f785a3e5db7945e0c2",
+   "trace": "9b86d3f959d5028d6714a882973b6c135ffb78c62d69f323eecda12e7a5a5797",
    "left": 0
   }
  },
@@ -2161,14 +2167,14 @@
   "errorLines": [
    "[UserStore] erasure step 'mcp credentials' failed for user 'fault-5' (57014)"
   ],
-  "statements": 265,
-  "trace": "d7f6798a19295ab55552cf0cbd24bc4f26f1d656ba534b466b45538e83f18e65",
+  "statements": 266,
+  "trace": "926a3e60d377ca6bbd56266c22f7943385e3486ea88fd186d3873892cab80b1b",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "282278e6005799df06b9aeb59f692348ef56107bf1af5446cf3561bdcc05a7b8",
+   "trace": "ca1e3b8b02e9f16d1b52eca0c1d8220e974c7ec097b3ab39a75ae7e4e5d48ad0",
    "left": 0
   }
  },
@@ -2189,14 +2195,14 @@
   "errorLines": [
    "[UserStore] erasure step 'cms upload tickets' failed for user 'fault-6' (57014)"
   ],
-  "statements": 266,
-  "trace": "258ea6b38aa3f2330fc2ddba7cbbb7e67da9e33be8b5fcb5a56b6c714e0a3af8",
+  "statements": 267,
+  "trace": "73652e461452b2e7a23fd93ebdb735878c127317c0a6d04e4f1edc5579dd51d1",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "f58ab87d3d4cd29912336dd757f23960f22f15aab40b78bcea3890daefceb9f0",
+   "trace": "178671083be24b2f418701a3b5fa4aadd49eb3031f7facbec50b0ed659004d7a",
    "left": 0
   }
  },
@@ -2217,14 +2223,14 @@
   "errorLines": [
    "[UserStore] erasure step 'notebooks' failed for user 'fault-7' (ECONNREFUSED)"
   ],
-  "statements": 267,
-  "trace": "b533a96b25f4ceef30f67d7404be939ff723f9987c75619f3d468ea71cdb17a6",
+  "statements": 268,
+  "trace": "2c9bf4759b6fdac3d7e1d97521f0bbe51cc593abe0960cb5cd9900251ae2115b",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "c47a59772ae5288ab587e6fc8d7df9b62da92cfbfbfc82f84cadcb83a8b12950",
+   "trace": "315dbc3de23a587a04f29010d536b9d7f83d8329cacca21546cd26d23d35afc3",
    "left": 0
   }
  },
@@ -2245,14 +2251,14 @@
   "errorLines": [
    "[UserStore] erasure step 'notebook_conversations' failed for user 'fault-8' (57014)"
   ],
-  "statements": 267,
-  "trace": "324683f2b99295fe281a22644352bb5fce7da22f78e7587468729d6e091c400d",
+  "statements": 268,
+  "trace": "303c2ccf888f0ddadd3671d8dcb0c377445013f7883219bab1c516f34c3d990b",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "0fb8f7fc42f89835a73cc5f22580302008a28bf68463bf20290b8014ca2ebb4a",
+   "trace": "0ef6b6681457e4df704e44c8e60d4ad5fb653cbb66d2859d8335c89dcf0bb687",
    "left": 0
   }
  },
@@ -2275,14 +2281,14 @@
    "[UserStore] erasure step 'user_memories' failed for user 'fault-9' (57014)",
    "[UserStore] deleting owned project p-fault-9 failed: canceling statement due to statement timeout"
   ],
-  "statements": 267,
-  "trace": "df151f8d1ca4c75d3914912a751746567d9ce434562097246a9cafc9962afe6a",
+  "statements": 268,
+  "trace": "1c9b846f3e78364569e70fe012e06d5444ff1a4c93759e9bcb49fc79025832fa",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "2735760f3f530225fbb9a5d4b1815a93db3e35890580609c79e1ad595db5e649",
+   "trace": "83220b440e9021cdf67b2c6818a938aae97d46fd472b40aaf77f8c9e540ccc9a",
    "left": 0
   }
  },
@@ -2303,14 +2309,14 @@
   "errorLines": [
    "[UserStore] erasure step 'pii_vault_entries' failed for user 'fault-10' (57014)"
   ],
-  "statements": 267,
-  "trace": "40314ed1f2b0ecbda24278d201717bb342da6a8fac1a8b970f14dd2f79b52524",
+  "statements": 268,
+  "trace": "e107247ddf2ebc00a5d504fbf96ae98e2646f30a33ebe519eac4c3ac5e0e5bc0",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "6ecf4be6122523ecc01a9f41e4076b17412289e4821d744bb71fd43a61113307",
+   "trace": "589e0d13a2aacbe6cc3ae3b82d90ccb96f8f86f41d5b15a3e04dba7355a80a7a",
    "left": 0
   }
  },
@@ -2331,14 +2337,14 @@
   "errorLines": [
    "[UserStore] erasure step 'pii_vault_counters' failed for user 'fault-11' (57014)"
   ],
-  "statements": 267,
-  "trace": "9183f0462e3d9904fdbc78499189c34f7a9af4bb7ad443604488900e8237110e",
+  "statements": 268,
+  "trace": "94a767fd78059e6e0593d1af956d414c7759658b13c38a425416f49fcaf1cb63",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "3e2dd68ba9a3b7f05609ee8ab16fa38d2a5f7f251c4d4a033fbf41c27a802e74",
+   "trace": "d9bb339827b80176b07b1a541b8c2ff5b5b1a2e0bbfd4bce3ce51b8f4c1f1df5",
    "left": 0
   }
  },
@@ -2361,14 +2367,14 @@
    "[UserStore] erasure step 'conversations' failed for user 'fault-12' (57014)",
    "[UserStore] erasure step 'agents' failed for user 'fault-12' (57014)"
   ],
-  "statements": 264,
-  "trace": "ffe83b08337e33c9d92f008c637c8d2987d5a4ac85c02c0638162834b7f5c6bf",
+  "statements": 265,
+  "trace": "8bd6322c82c9f81d6f3a5660be9f4430f2ecb959ea673928f66c07d752d51efd",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "b17ef8c4517fe4e5dedb893a545a938d9723bca5d8da50778e51538f282a94d4",
+   "trace": "5c23b4c0ec8a7630f1c6c4df7920bea155d5e72339754c9f2d5e65f3ea113fda",
    "left": 0
   }
  },
@@ -2389,14 +2395,14 @@
   "errorLines": [
    "[UserStore] erasure step 'execution_history' failed for user 'fault-13' (57014)"
   ],
-  "statements": 267,
-  "trace": "6b55a575b2312b25a857e1ce4ec843612fa2be6a19ee416faf7d34a535d069b0",
+  "statements": 268,
+  "trace": "611ca1c869f04da150395b2e751c63e03d2c2f5ef713a041e860cfbf3ad7c0fc",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "68ea0bd5bb49514619a5bf066c6aa3aaa9e8e9c757844067a2919230d20c1d6a",
+   "trace": "298ab7a2a02cb6be94286d3e691fc78befac613ad5c478cdeb29c2957b50c2cb",
    "left": 0
   }
  },
@@ -2417,14 +2423,14 @@
   "errorLines": [
    "[UserStore] erasure step 'message_feedback' failed for user 'fault-14' (57014)"
   ],
-  "statements": 267,
-  "trace": "03ea811147097383683e3c64559be86582b2cb2c5a78e19df82786675eca6c9f",
+  "statements": 268,
+  "trace": "e543a0893273a8eebf48c0ee7f249ab557ba0a41d9143ab6d0f35ea566787ca3",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "25a71d5eab59dd1a59305fe02ba4adbc05b846573f47888c1d77253427fcd0d8",
+   "trace": "7bad330d8ed12fcd6a0216e9c90ff36ed3bba22167dda03c4b0c8aa2efd466e4",
    "left": 0
   }
  },
@@ -2445,14 +2451,14 @@
   "errorLines": [
    "[UserStore] erasure step 'ai_usage_log' failed for user 'fault-15' (57014)"
   ],
-  "statements": 267,
-  "trace": "15f5e8b6ab94b7ad030a6cf781716ff777e80ef3bb7060ba547ab7b439881fa7",
+  "statements": 268,
+  "trace": "31fd99241f850610dadf998ae01542419d3d4b32f6f2f814800da8ba45388e9c",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "81ab1df822bc3ca6b4993372257f296bae6d1433a17f4efebc6534cfe181749b",
+   "trace": "071fcadfd4f9c96c47bf0299a5b2caac692c13b77ba182f766156ee145ce654f",
    "left": 0
   }
  },
@@ -2473,14 +2479,14 @@
   "errorLines": [
    "[UserStore] erasure step 'chat_signal_objections' failed for user 'fault-16' (57014)"
   ],
-  "statements": 267,
-  "trace": "728dcbb47e4213b9ae5621bdea47ab13c7d2b2058602d34ddca602abf60e56c3",
+  "statements": 268,
+  "trace": "b7188a6dfc063e16b4309d405fcbd10c1bc4863b60d4928bf7d63c872b14f717",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "b1a49abc02249773bbd91206297f93c7f5210bb0fb5b6938fcd663a1fb90af5b",
+   "trace": "8ee52ed47ff68b080d015785f5bac9e7ed57b4e6bfd8e909773ba4c93d0c872c",
    "left": 0
   }
  },
@@ -2501,14 +2507,14 @@
   "errorLines": [
    "[UserStore] erasure step 'kb_query_log' failed for user 'fault-17' (57014)"
   ],
-  "statements": 266,
-  "trace": "cfc16bddd0a4ae6e0d97a2a9764918c209172136017f1626996849c91cef01cd",
+  "statements": 267,
+  "trace": "f7a4b7cc3665525adbfc62bb45b34377b4bfe143a9ac640febe65d1e963e8177",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "7a0ecaa86179ab6220625dcfe8be0f19773bc39022fbbffdf16a7b76bb8b342b",
+   "trace": "afacf161999edd35084eeaf1c2deedca230624e36169c95d09b27d00af7f38a0",
    "left": 0
   }
  },
@@ -2529,14 +2535,14 @@
   "errorLines": [
    "[UserStore] erasure step 'suggestion traces' failed for user 'fault-18' (57014)"
   ],
-  "statements": 267,
-  "trace": "d4e5fd99313bf0e07dfda7578185e07adb534a0197418ab58e765b1f12bef807",
+  "statements": 268,
+  "trace": "26e909018e22e5d41501901c7992b1dc092d574eece049b2efdd43fb9203bf7d",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "2b1901ab3c701e6b5a60200612917e89e99e2247f0b776389a3aca22e164df51",
+   "trace": "c852030114bfcae54ca4000460ca6706811934c9214b9f36c27b64570477594f",
    "left": 0
   }
  },
@@ -2557,14 +2563,14 @@
   "errorLines": [
    "[UserStore] erasure step 'automation_credentials' failed for user 'fault-19' (57014)"
   ],
-  "statements": 267,
-  "trace": "e81871184eef056cd118b6b044cadccada50cce691e5e90895efcaec3fa3282b",
+  "statements": 268,
+  "trace": "f461ec8768ec68df814674d07c010252615a3f8fdf03ac3dd88abeabcd40251f",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "14c3eb4adafe543ba3a06e025810b264f082f6eda5080f8c7c7b94b439a37ab8",
+   "trace": "77b821f3947ca532fd252f7bf223e857229f43a895183a796067923b4bd79017",
    "left": 0
   }
  },
@@ -2585,14 +2591,14 @@
   "errorLines": [
    "[UserStore] erasure step 'integration cache' failed for user 'fault-20' (57014)"
   ],
-  "statements": 267,
-  "trace": "d5a251036f0c9b93300c45752d71e4bac20fc7809714a709d9eee2501186e0ca",
+  "statements": 268,
+  "trace": "26298f6b1e528c2f0b2245589d6836e70da481d0211344b71b9b4e4ab7e2933c",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "19c6df3df595eafb701d59cfcaf232c70fde03444daf540a1c959358f8bc0434",
+   "trace": "8ee5e18ad0e2c0767b6633b55dd366cc796599f7c153f2a5dd7df010ab476ac5",
    "left": 0
   }
  },
@@ -2615,14 +2621,14 @@
    "[UserStore] erasure step 'connection_grants' failed for user 'fault-21' (57014)",
    "[UserStore] erasure step 'integration_connections' failed for user 'fault-21' (57014)"
   ],
-  "statements": 267,
-  "trace": "35359c79da89fcd103e1cc993308b00b8c936236efb880975624b38d55d0304a",
+  "statements": 268,
+  "trace": "7d71df7b0835927d13d360dcb67123960d87a1e817ab6e7be95b4fc2909aba5f",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "ac29d23a07d2101cfaacfe276e042e2981090438bdd2846a98fbce95db81a27a",
+   "trace": "b817065e96312bd04d1d8a58330ad6ac407a85d02d5940842a8bb93f6ed9bbbe",
    "left": 0
   }
  },
@@ -2643,14 +2649,14 @@
   "errorLines": [
    "[UserStore] erasure step 'integration_connections' failed for user 'fault-22' (57014)"
   ],
-  "statements": 267,
-  "trace": "fc1a39bbc43d5d07b68be003c4f971417cf9d47963fc31e54d4c01c7cf68d8f9",
+  "statements": 268,
+  "trace": "be355dc365a9f4dcdb853009f2a257a546609c2a431409fca4cdf70d4fd4a4e3",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "ee298623b4c27072ed0a5364084edcf2cc994b0a304b5319e3b2cbd5cfa8d980",
+   "trace": "e0561b3b8b4c77ac81f073b26c076cbda74a126fef8f166c6c7c5348db315c2d",
    "left": 0
   }
  },
@@ -2671,14 +2677,14 @@
   "errorLines": [
    "[UserStore] erasure step 'voiceprints' failed for user 'fault-23' (57014)"
   ],
-  "statements": 267,
-  "trace": "6ff654585d3ff179ed2724a0df0d06d282b5232906bf9e68c2ba51928651de1d",
+  "statements": 268,
+  "trace": "1cccfe9ff73abffa97d38753db3a267830bb63e360bd71dcefe56607e63e4194",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "104f1b8f1fe9bc298bd4c2a02bdc4eb03e0abb821e81e067ecb0d4683cafacb3",
+   "trace": "1e0867a53295b6783584765fdf99e8cb39235ae94ca6d681bdc667d244508bee",
    "left": 0
   }
  },
@@ -2699,14 +2705,14 @@
   "errorLines": [
    "[UserStore] deleting owned project p-fault-24 failed: teardown refused"
   ],
-  "statements": 267,
-  "trace": "a89b11dab6e7763422b31506b091f277ba177af9e4c009f69522e8673834e6cf",
+  "statements": 268,
+  "trace": "d8dfb6e62dbe1237e38835614092e0d76da576db3a619dc7ad4dd7dfcb7aa6ff",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "a6c7119f7ea8ac0788c643d1444d215f1312760c12902ca5a7ed38acc0b26a5d",
+   "trace": "7d714ccad9812642af3b2a6ab2ac2da23460d3f1a38dea278644645245767a83",
    "left": 0
   }
  },
@@ -2729,14 +2735,14 @@
    "[UserStore] deleting owned project p-fault-25 failed: canceling statement due to statement timeout",
    "[UserStore] erasure step 'project_shares' failed for user 'fault-25' (57014)"
   ],
-  "statements": 266,
-  "trace": "ca29582983d3a8e9d13930fc5668d24d5fae31edaed24cfb4e678692e8f5838f",
+  "statements": 267,
+  "trace": "29bf301442f27abb745e2bdec33e7c5a0f07e5c08d4e26962bbaf759cf33cfcb",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "bc22da9b6732a5dd389f6ff75f8b70866c471193f6cf1f665b1d77c7396b7dd3",
+   "trace": "af4a36cafac66d35ca171214b7cb26d67bae4559766ee562e416b818471ab30e",
    "left": 0
   }
  },
@@ -2757,14 +2763,14 @@
   "errorLines": [
    "[UserStore] erasing comments failed: canceling statement due to statement timeout"
   ],
-  "statements": 266,
-  "trace": "bb943c7d33bb01e45e615961d12f962e146b693c7286dfbf326f1d883c35b8f9",
+  "statements": 267,
+  "trace": "f8a484dca37462e1be67b85372422c44331efd136bb3756703106b54689d99d0",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "54e4dddbfdb450b9dd5d8d36be2dd7210c903db0f6b5e6046473cd01aada3171",
+   "trace": "86a0b19fe106786673a233275112e756f2b870a610c8830216a8e9a8c8485752",
    "left": 0
   }
  },
@@ -2785,14 +2791,14 @@
   "errorLines": [
    "[UserStore] erasure step 'agents' failed for user 'fault-27' (57014)"
   ],
-  "statements": 267,
-  "trace": "9d7c74355c0d3aa02d18e1692d5db25dea023677bc1af20d6d44f23d44647b05",
+  "statements": 268,
+  "trace": "f110e9517b65558bcb106db2e1d129ad0fc890e81f4585f436f892842148aebe",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "c6d743145b920b09990a1ac12d70b5c0e88fcb9223b2025f147cc09e40ec1330",
+   "trace": "6960f47a8d133d49be4580a937c5b965c3cfda54ea762303e6905551b6f673dd",
    "left": 0
   }
  },
@@ -2813,14 +2819,14 @@
   "errorLines": [
    "[UserStore] erasure step 'reminders' failed for user 'fault-28' (57014)"
   ],
-  "statements": 267,
-  "trace": "6178d2c3b04b216f5d6be1391e4b39d5e4389faa6a71e2b7f2cc1edfa06d5a13",
+  "statements": 268,
+  "trace": "d9f47946970feb8e1019f9ddeebb65eac44419cb5f2dd8baf8a8485cb1e3fd31",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "3f879a94fdb748aa7f938dbb449b52c92a59f859af006919bd0d8be0d4e2f43f",
+   "trace": "1727a6a7ea723f3a61f08e648fbd9931717bf3e8d2fa732b0db7daa63f81fde3",
    "left": 0
   }
  },
@@ -2841,14 +2847,14 @@
   "errorLines": [
    "[UserStore] erasure step 'datatables' failed for user 'fault-29' (57014)"
   ],
-  "statements": 265,
-  "trace": "f8698871d91eb8fd02a3105adbed08703ecaf25f73d5999bdbdc5f94aebdccc6",
+  "statements": 266,
+  "trace": "29f153cbce685c067dc7488ce69306d8990a6086b3a608850938bd22d7232cc7",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "3ded89361b1fabc8470ddcea9ed8a0a8e67627dda2bcacf1c712fb6ff68bb39c",
+   "trace": "1ad4c02cabf79cead8410de35d80935ffa035dd2cb1353ed09005c14538c18ed",
    "left": 0
   }
  },
@@ -2869,14 +2875,14 @@
   "errorLines": [
    "[UserStore] erasure step 'notifications' failed for user 'fault-30' (57014)"
   ],
-  "statements": 267,
-  "trace": "75830d25935fee68f7a225957fb052805e9f03d0fe81b79a9804faecc9e4b7d4",
+  "statements": 268,
+  "trace": "b318455a6741152a369d69c3cb7b84326f4e386b3875dff0353c6f2a10bdc05c",
   "accountKept": 1,
   "retry": {
    "outcome": {
     "returned": true
    },
-   "trace": "47601baad073f9b0b74a69a531f52a32d5f395a6c19a5a71095bd0f354d1973e",
+   "trace": "ac3e1561003c9ae022b079212e5fa667b2c23e2dd31600322bc4870245f54748",
    "left": 0
   }
  }
