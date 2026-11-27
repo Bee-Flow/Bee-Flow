@@ -151,6 +151,8 @@ export interface ProjectWorkspacePageProps {
     onRouteChange?: (tab: string, sub: string | null) => void;
     user: AppUserLike | null;
     onClose: () => void;
+    /** Open another project (the switcher next to the project's name). */
+    onSwitchProject?: (projectId: string) => void;
     onSaved?: (project: Project) => void;
     /** The project is gone for this user: deleted, or they left it. */
     onDeleted?: (projectId: string) => void;

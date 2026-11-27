@@ -13,4 +13,6 @@ module.exports = {
     "project_reach.private.ask": "Ask Bee privately",
     "project_reach.private.hint": "Only you see this chat. Bee uses what the project knows.",
     "project_reach.private.add": "Private chat with Bee",
+    "project_reach.switch.label": "Switch project",
+    "project_reach.switch.all": "All projects",
 };

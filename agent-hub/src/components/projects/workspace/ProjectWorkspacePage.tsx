@@ -247,7 +247,7 @@ function useReadState(projectId: string, currentUserId: string | null | undefine
 
 function Workspace(props: WorkspaceProps) {
     const { t } = useTranslation();
-    const { projectId, initialTab, initialSub, onRouteChange, currentUser, onClose, onNavigate } = props;
+    const { projectId, initialTab, initialSub, onRouteChange, currentUser, onClose, onSwitchProject, onNavigate } = props;
     const projectQuery = useProjectQuery(projectId);
     const { confirm, confirmDialog } = useConfirm();
     const settingsDirty = useRef(false);
@@ -327,6 +327,7 @@ function Workspace(props: WorkspaceProps) {
                 onSelectTab={(tab) => go(tab)}
                 onOverlay={(o) => go(OVERLAY_ROUTE[o])}
                 onBack={() => leaveThen(onClose)}
+                onSwitchProject={onSwitchProject ? (id) => leaveThen(() => onSwitchProject(id)) : undefined}
                 hidden={hidden}
                 fill={fill} itemOpen={openTab === 'chats' && !!openSub}
                 addMenu={<AddMenu project={project} role={role} go={go} />}

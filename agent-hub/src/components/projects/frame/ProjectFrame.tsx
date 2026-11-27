@@ -1,5 +1,6 @@
 // The project frame (proposal 5.7.5): the global sidebar stays, and the
-// project is one page with a breadcrumb, its home chip, the member avatars,
+// project is one page with a breadcrumb (and a switcher to my other projects
+// next to the name), its home chip, the member avatars,
 // Share, a three-dot menu and six tabs. Members are the Share dialog,
 // Project settings a dialog, Activity a drawer: each one click from here.
 //
@@ -26,6 +27,7 @@ import useConfirm from '../../shared/useConfirm';
 import { FrameItemHeaderSlot, InProjectFrame } from '../workspace/frameContext';
 import { FRAME_TABS, useFrameCounts, type FrameOverlay, type FrameTabId } from './frameTabs';
 import ProjectAvatars from './ProjectAvatars';
+import ProjectSwitcher from './ProjectSwitcher';
 import { projectHome } from './useProjectShare';
 
 const ID_PREFIX = 'project-frame';
@@ -86,6 +88,8 @@ export interface ProjectFrameProps {
     onOverlay: (overlay: FrameOverlay) => void;
     /** The Projects crumb. */
     onBack: () => void;
+    /** Another project, from the switcher next to the name. Absent: no switcher. */
+    onSwitchProject?: (projectId: string) => void;
     /** Hidden tabs (Tasks in a Studio Solution). */
     hidden?: readonly FrameTabId[];
     /** Full width and height under the header: the task board, an item opened in a tab. */
@@ -103,7 +107,7 @@ export interface ProjectFrameProps {
 }
 
 export default function ProjectFrame({
-    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, hidden = [], fill, bands, addMenu, itemOpen = false, children,
+    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, onSwitchProject, hidden = [], fill, bands, addMenu, itemOpen = false, children,
 }: ProjectFrameProps) {
     const [itemSlot, setItemSlot] = useState<HTMLElement | null>(null);
     const { t } = useTranslation();
@@ -124,6 +128,7 @@ export default function ProjectFrame({
         <PageHeader
             title={project.name}
             crumbs={[{ label: t('project_home.list.title', 'Projects'), onClick: onBack }]}
+            titleAction={onSwitchProject ? <ProjectSwitcher projectId={project.id} onSwitch={onSwitchProject} onAll={onBack} /> : undefined}
             home={<HomeChip home={projectHome(project, members.data)} onClick={share} />}
             secondary={(
                 <>

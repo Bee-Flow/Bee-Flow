@@ -42307,6 +42307,8 @@ const EN_DEFAULTS = {
     "project_reach.private.ask": "Ask Bee privately",
     "project_reach.private.hint": "Only you see this chat. Bee uses what the project knows.",
     "project_reach.private.add": "Private chat with Bee",
+    "project_reach.switch.label": "Switch project",
+    "project_reach.switch.all": "All projects",
     "project_work.chats.add_from_project": "From this project",
     "project_work.chats.add_from_project_hint": "Mention a document, a meeting or a task: Bee reads it for this message",
     "project_work.chats.bee_always": "after every message",

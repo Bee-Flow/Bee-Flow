@@ -7,7 +7,9 @@
     "project_reach.pin.help": "Zet een teamchat, taak, vergadering of document hier vast via het ⋯-menu, zodat iedereen in het project het vindt.",
     "project_reach.private.ask": "Vraag Bee privé",
     "project_reach.private.hint": "Alleen jij ziet deze chat. Bee gebruikt wat het project weet.",
-    "project_reach.private.add": "Privéchat met Bee"
+    "project_reach.private.add": "Privéchat met Bee",
+    "project_reach.switch.label": "Ander project",
+    "project_reach.switch.all": "Alle projecten"
   },
   "sameAsEnglish": []
 }
