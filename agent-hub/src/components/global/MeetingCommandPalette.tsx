@@ -10,19 +10,15 @@ import type { LibraryMeeting } from '../../pages/meeting-notes/library/MeetingRo
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { useLicenseContext } from '@/components/licensing/LicenseContext';
+import { canUseMeetingNotes, permissionCheck } from '@/components/meetings/meetingAccess';
+import type { MeetingAccessUser } from '@/components/meetings/meetingAccess';
 
 declare global {
     interface Window {
         /** The id of the note MeetingNotesPage opens on its next mount (it clears it on read). */
         __beeflowPendingMeetingId?: string | null;
     }
-}
-
-interface PaletteUser {
-    featureFlags?: { meeting_notes?: boolean };
-    betaFeatures?: unknown[];
-    isAdmin?: boolean;
-    permissions?: string[] | null;
 }
 
 interface PaletteAction {
@@ -38,7 +34,7 @@ type PaletteItem =
     | { kind: 'recent'; payload: LibraryMeeting };
 
 interface MeetingCommandPaletteProps {
-    user?: PaletteUser | null;
+    user?: MeetingAccessUser | null;
     onNavigate?: (page: string) => void;
 }
 
@@ -52,10 +48,10 @@ const NO_RECENT: LibraryMeeting[] = [];
 export default function MeetingCommandPalette({ user, onNavigate }: MeetingCommandPaletteProps) {
     const { t } = useTranslation();
     const { openCapture } = useCapture();
-    const flagsOn = user?.featureFlags?.meeting_notes !== false;
-    const beta = Array.isArray(user?.betaFeatures) && user.betaFeatures.includes('meeting_notes');
-    const adminLike = !!user?.isAdmin || (user?.permissions || []).includes('all');
-    const allowed = flagsOn && (adminLike || beta);
+    const { hasFeature: hasLicenseFeature } = useLicenseContext();
+    // The same gate as the Meetings row: licence, the organisation's access
+    // and the person's own `use_meeting_notes`.
+    const allowed = canUseMeetingNotes({ user, hasLicenseFeature, hasPermission: permissionCheck(user) });
 
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -91,12 +87,12 @@ export default function MeetingCommandPalette({ user, onNavigate }: MeetingComma
     }, [open]);
 
     const actions = useMemo<PaletteAction[]>(() => ([
-        { id: 'record', label: 'Start recording', icon: Mic, accent: '#ffd400', run: () => { openCapture('record'); setOpen(false); } },
-        { id: 'upload', label: 'Upload audio file', icon: Upload, accent: 'var(--accent-primary)', run: () => { openCapture('upload'); setOpen(false); } },
+        { id: 'record', label: t('meetings.palette_record', 'Start recording'), icon: Mic, accent: '#ffd400', run: () => { openCapture('record'); setOpen(false); } },
+        { id: 'upload', label: t('meetings.palette_upload', 'Upload audio file'), icon: Upload, accent: 'var(--accent-primary)', run: () => { openCapture('upload'); setOpen(false); } },
         // Bee Flow has no meeting bot (removed): this opens the source picker,
         // where Talk, Google Meet and Teams recordings are imported.
-        { id: 'import', label: 'Import a meeting recording', icon: Video, accent: '#10b981', run: () => { openCapture(null); setOpen(false); } },
-    ]), [openCapture]);
+        { id: 'import', label: t('meetings.palette_import', 'Import a meeting recording'), icon: Video, accent: '#10b981', run: () => { openCapture(null); setOpen(false); } },
+    ]), [openCapture, t]);
 
     const filteredActions = useMemo(() => (
         !query ? actions : actions.filter((a) => a.label.toLowerCase().includes(query.toLowerCase()))
@@ -144,7 +140,7 @@ export default function MeetingCommandPalette({ user, onNavigate }: MeetingComma
             placement="top"
             variant="bare"
             size="auto"
-            label="Meeting actions"
+            label={t('meetings.palette_label', 'Meeting actions')}
             className="max-w-xl"
         >
             <div
@@ -167,7 +163,7 @@ export default function MeetingCommandPalette({ user, onNavigate }: MeetingComma
 
                 <div className="max-h-[50vh] overflow-auto">
                     {filteredActions.length > 0 && (
-                        <Section label="Capture">
+                        <Section label={t('meetings.palette_section_capture', 'Capture')}>
                             {filteredActions.map((a, i) => {
                                 const idx = i;
                                 const active = activeIdx === idx;
@@ -181,14 +177,14 @@ export default function MeetingCommandPalette({ user, onNavigate }: MeetingComma
                         </Section>
                     )}
                     {filteredRecent.length > 0 && (
-                        <Section label="Recent meetings">
+                        <Section label={t('meetings.palette_section_recent', 'Recent meetings')}>
                             {filteredRecent.map((r, i) => {
                                 const idx = filteredActions.length + i;
                                 const active = activeIdx === idx;
                                 return (
                                     <Row key={r.id} active={active} onMouseEnter={() => setActiveIdx(idx)} onClick={() => runItem({ kind: 'recent', payload: r })}>
                                         <FileAudio className="w-4 h-4 text-[var(--text-muted)]" />
-                                        <span className="text-sm flex-1 truncate">{r.title || 'Untitled'}</span>
+                                        <span className="text-sm flex-1 truncate">{r.title || t('meetings.untitled', 'Untitled meeting')}</span>
                                         <span className="text-[11px] text-[var(--text-muted)]">{formatRelativeDate(r.createdAt)}</span>
                                     </Row>
                                 );

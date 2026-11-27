@@ -492,4 +492,10 @@ module.exports = {
     'meetings.admin_talk.language_desc': 'Language used when auto-transcribing Talk recordings.',
     'meetings.capture_tile_upload_formats': 'Drop a .mp3, .wav, .m4a, .webm or .mp4 file.',
     'meetings.upload_formats_accepted': 'Supports .mp3, .wav, .m4a, .webm, .mp4 and other audio files, up to 500 MB',
+    'meetings.palette_record': 'Start recording',
+    'meetings.palette_upload': 'Upload audio file',
+    'meetings.palette_import': 'Import a meeting recording',
+    'meetings.palette_label': 'Meeting actions',
+    'meetings.palette_section_capture': 'Capture',
+    'meetings.palette_section_recent': 'Recent meetings',
 };
