@@ -7,7 +7,7 @@
  *
  * `decideCommentAi` is the rule for a person's comment. A thread's `ai_mode`
  * is `off` (never), `mention` (the default: only when the comment asks — the
- * "Ask AI" action, `@ai` or `@assistant`) or `auto`. In `auto` an explicit
+ * "Ask Bee" action, `@Bee`, or the older `@ai` / `@assistant`) or `auto`. In `auto` an explicit
  * request is answered at once like in `mention`; any other comment is handed
  * to the participation engine (projects/participation), which decides later,
  * quietly, whether the AI should join (projects/comments/surface.js). A
@@ -72,14 +72,14 @@ const DEFAULT_TIMEOUT_MS = 90_000;
 const LOCK_MARGIN_MS = 30_000;
 const MEMBER_NAME = 'A project member';
 
-const ASKS_ASSISTANT = /(^|[^\w@])@(ai|assistant)(?![\w-])/i;
+const { mentionsBee } = require('../beeMention.mts');
 
 /**
- * Does this comment address the assistant by name?
+ * Does this comment address Bee by name (`@Bee`, or the older `@ai` / `@assistant`)?
  * @param {unknown} content
  */
 function mentionsAi(content) {
-    return ASKS_ASSISTANT.test(String(content || ''));
+    return mentionsBee(content);
 }
 
 /**

@@ -14,7 +14,7 @@ import { isImeEnter, isImeKey } from './ime';
 import type { ChatTier } from './useChatTier';
 import { Avatar, PrimaryButton, SecondaryButton } from '../workspaceUi';
 import {
-    findMentionQuery, insertMention, matchCandidates, mentions, resolveMentions, type MentionCandidate, type MentionQuery,
+    findMentionQuery, insertMention, matchCandidates, mentionsCandidate, resolveMentions, type MentionCandidate, type MentionQuery,
 } from './mentions';
 import TemplateFillPicker from '@/components/chat/InputArea/TemplateFillPicker';
 import { templatePickMessage } from '@/components/chat/templatePick';
@@ -149,11 +149,11 @@ function useComposerState(props: ChatComposerProps) {
         candidatesRef.current = props.candidates;
     });
 
-    // A starter chip drops its text (and the mentions it names, so @ai really asks) into the box.
+    // A starter chip drops its text (and the mentions it names, so @Bee really asks) into the box.
     const prefill = props.prefill;
     const applyPrefill = useEffectEvent(() => {
         if (!prefill) return;
-        picked.current = candidatesRef.current.filter(c => mentions(prefill.text, c.token));
+        picked.current = candidatesRef.current.filter(c => mentionsCandidate(prefill.text, c));
         setText(prefill.text);
         inputRef.current?.focus();
     });
@@ -227,7 +227,7 @@ function TemplatePickButton({ tier, onSend }: { tier?: string; onSend: ChatCompo
     return (
         <div className="relative">
             <SecondaryButton onClick={() => setOpen(!open)} aria-expanded={open} data-testid="team-chat-fill-template"
-                title={t('chat_templates.team_hint', 'Fill in one of your templates together with the AI and your colleagues')}>
+                title={t('chat_templates.team_hint', 'Fill in one of your templates together with Bee and your colleagues')}>
                 <FilePen className="w-3.5 h-3.5" aria-hidden="true" />{t('chat_templates.team_button', 'Template')}
             </SecondaryButton>
             <div className="absolute bottom-full right-0 mb-2 w-72"><TemplateFillPicker enabled open={open} onPick={pick} /></div>
@@ -270,8 +270,8 @@ export default function ChatComposer(props: ChatComposerProps) {
                     )}
                     {props.aiEnabled && <TemplatePickButton tier={props.tier?.value} onSend={props.onSend} />}
                     <SecondaryButton onClick={() => s.submit(true)} disabled={empty || !props.aiEnabled}
-                        title={props.aiEnabled ? t('project_chat.ask_ai_hint', 'Send and ask the AI to answer') : t('project_chat.ai_is_off', 'The AI is off in this chat')}>
-                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />{t('project_chat.ask_ai', 'Ask AI')}
+                        title={props.aiEnabled ? t('project_chat.ask_ai_hint', 'Send and ask Bee to answer') : t('project_chat.ai_is_off', 'Bee is off in this chat')}>
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />{t('project_chat.ask_ai', 'Ask Bee')}
                     </SecondaryButton>
                     <PrimaryButton onClick={() => s.submit(false)} disabled={empty} aria-label={t('project_chat.send', 'Send')} title={t('project_chat.send', 'Send')}>
                         <SendHorizontal className="w-3.5 h-3.5" aria-hidden="true" />

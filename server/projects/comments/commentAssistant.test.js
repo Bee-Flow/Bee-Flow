@@ -148,6 +148,7 @@ test('the rule for a person\'s comment', () => {
     assert.deepStrictEqual(decideCommentAi({ aiMode: 'mention', content: 'hi', askAi: true }), { trigger: true, aiTrigger: 'ask' });
     assert.deepStrictEqual(decideCommentAi({ aiMode: 'mention', content: 'hi @AI!' }), { trigger: true, aiTrigger: 'mention' });
     assert.deepStrictEqual(decideCommentAi({ aiMode: 'auto', content: '@assistant check' }), { trigger: true, aiTrigger: 'mention' });
+    assert.deepStrictEqual(decideCommentAi({ aiMode: 'mention', content: 'What do you think, @Bee?' }), { trigger: true, aiTrigger: 'mention' });
     assert.deepStrictEqual(decideCommentAi({ aiMode: 'mention', content: 'mail me at x@ai.example' }), { trigger: false, reason: 'not_mentioned' });
     assert.deepStrictEqual(decideCommentAi({ aiMode: 'auto', content: 'anyone?' }), { trigger: false, reason: 'auto_pending' });
 });

@@ -44,12 +44,12 @@ function renderChat(role: 'owner' | 'editor' | 'viewer' = 'editor') {
     return { ...view, onBack };
 }
 
-it('shows the messages with their authors, and the AI answer through the markdown renderer', async () => {
+it('shows the messages with their authors, and Bee answer through the markdown renderer', async () => {
     renderChat();
     expect(await screen.findByText('Message 1')).toBeInTheDocument();
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
     expect(screen.getByTestId('markdown')).toHaveTextContent('**Hi** there');
-    expect(screen.getAllByText('AI assistant').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Bee').length).toBeGreaterThan(0);
 });
 
 it('marks the chat read up to the newest message', async () => {
@@ -133,18 +133,18 @@ it('@ opens the member menu; picking a name inserts it and sends the mention', a
     expect(server.called('POST', `${CHAT}/messages`)[0].body).toMatchObject({ content: 'Hi @Ada Lovelace look', mentions: ['u-ada'], askAi: false });
 });
 
-it('picking the AI from the menu asks it to answer, and shows it answering', async () => {
+it('picking Bee from the menu asks it to answer, and shows it answering', async () => {
     server.on('POST', `${CHAT}/messages`, { message: message(3, { authorUserId: 'u-me' }), ai: { status: 'queued' } });
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
     await user.type(screen.getByRole('textbox', { name: 'Message' }), '@A');
     const menu = await screen.findByRole('listbox', { name: 'Mention someone' });
-    await user.click(within(menu).getByRole('option', { name: /AI assistant/ }));
+    await user.click(within(menu).getByRole('option', { name: /Bee/ }));
     await user.keyboard('summarise please{Enter}');
 
-    await waitFor(() => expect(server.called('POST', `${CHAT}/messages`)[0]?.body).toMatchObject({ content: '@ai summarise please', askAi: true }));
-    expect(await screen.findByText('AI assistant is answering…')).toBeInTheDocument();
+    await waitFor(() => expect(server.called('POST', `${CHAT}/messages`)[0]?.body).toMatchObject({ content: '@Bee summarise please', askAi: true }));
+    expect(await screen.findByText('Bee is answering…')).toBeInTheDocument();
 });
 
 it('a viewer reads the chat but cannot post, rename or change the AI mode', async () => {
@@ -153,7 +153,7 @@ it('a viewer reads the chat but cannot post, rename or change the AI mode', asyn
     expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
     expect(screen.getByText('You can read this chat. Only editors can post in it.')).toBeInTheDocument();
     expect(screen.getByTestId('team-chat-ai-mode-readonly')).toHaveTextContent('AI on mention');
-    expect(screen.queryByRole('radiogroup', { name: 'When the AI answers' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'When Bee answers' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Chat actions' })).not.toBeInTheDocument();
 });
 
@@ -186,34 +186,34 @@ it('a live "message created" event pulls the new message after the newest one he
     expect(server.called('GET', `${CHAT}/messages`).some(c => c.query.after === '2')).toBe(true);
 });
 
-it('shows who is typing, the AI at work, and an AI that could not answer', async () => {
+it('shows who is typing, Bee at work, and an AI that could not answer', async () => {
     renderChat();
     await screen.findByText('Message 1');
     emit(stream, 'presence.typing', { actorId: 'u-ada', conversationId: 'c1', transient: true });
     expect(await screen.findByText('Ada Lovelace is typing…')).toBeInTheDocument();
 
     emit(stream, 'chat.ai.started', { actorId: 'u-ada', payload: { chatId: 'c1' }, transient: true });
-    expect(await screen.findByText('AI assistant is answering…')).toBeInTheDocument();
+    expect(await screen.findByText('Bee is answering…')).toBeInTheDocument();
 
     emit(stream, 'chat.ai.finished', { payload: { chatId: 'c1', status: 'failed' }, transient: true });
-    expect(await screen.findByText('The AI could not answer. Try asking again.')).toBeInTheDocument();
-    expect(screen.queryByText('AI assistant is answering…')).not.toBeInTheDocument();
+    expect(await screen.findByText('Bee could not answer. Try asking again.')).toBeInTheDocument();
+    expect(screen.queryByText('Bee is answering…')).not.toBeInTheDocument();
 });
 
-it('says plainly when privacy protection stopped the AI', async () => {
+it('says plainly when privacy protection stopped Bee', async () => {
     renderChat();
     await screen.findByText('Message 1');
     emit(stream, 'chat.ai.finished', { payload: { chatId: 'c1', status: 'blocked' }, transient: true });
-    expect(await screen.findByText('Privacy protection stopped the AI from answering this message.')).toBeInTheDocument();
+    expect(await screen.findByText('Privacy protection stopped Bee from answering this message.')).toBeInTheDocument();
 });
 
-it('tells the author when the AI is over its usage limit', async () => {
+it('tells the author when Bee is over its usage limit', async () => {
     server.on('POST', `${CHAT}/messages`, { message: message(3, { authorUserId: 'u-me' }), ai: { status: 'skipped', reason: 'limit' } });
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
     await user.type(screen.getByRole('textbox', { name: 'Message' }), '@ai help{Enter}');
-    expect(await screen.findByText('The AI did not answer: the AI usage limit has been reached.')).toBeInTheDocument();
+    expect(await screen.findByText('Bee did not answer: the AI usage limit has been reached.')).toBeInTheDocument();
 });
 
 it('a message that cannot be decrypted says so instead of showing anything', async () => {
@@ -270,16 +270,16 @@ it('Reply, Edit and Delete are reachable from the keyboard: the bar hides by opa
     expect(within(mine).getByRole('textbox', { name: 'Edit message' })).toHaveValue('My own words');
 });
 
-it('a chat whose mode the organisation withdrew says it is limited, and why the AI stayed quiet', async () => {
+it('a chat whose mode the organisation withdrew says it is limited, and why Bee stayed quiet', async () => {
     server.on('GET', CHAT, { chat: teamChat({ aiMode: 'always', effectiveAiMode: 'mention' }), role: 'editor' });
     server.on('POST', `${CHAT}/messages`, { message: message(3, { authorUserId: 'u-me' }), ai: { status: 'skipped', reason: 'ai_mode_not_allowed' } });
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
     expect(screen.getByTestId('team-chat-mode-withdrawn')).toHaveTextContent('Limited');
-    expect(screen.getByTestId('team-chat-mode-withdrawn')).toHaveTextContent('the AI only answers when someone mentions it');
+    expect(screen.getByTestId('team-chat-mode-withdrawn')).toHaveTextContent('Bee only answers when someone mentions it');
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello{Enter}');
-    expect(await screen.findByText('Your organisation no longer lets the AI answer every message here. Mention @ai to ask it.')).toBeInTheDocument();
+    expect(await screen.findByText('Your organisation no longer lets Bee answer every message here. Mention @Bee to ask it.')).toBeInTheDocument();
 });
 
 describe('deleting a message offers Undo', () => {
