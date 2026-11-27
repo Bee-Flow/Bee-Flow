@@ -60,9 +60,9 @@ function useMoreItems(props: PageToolbarProps): EditorMenuItem[] {
 export default function PageToolbar(props: PageToolbarProps) {
     const { t } = useTranslation();
     const { doc, isPanel } = props;
-    const share = useEditorShare(doc, props.currentUserId ?? null);
-    const rename = useRenameItem(doc.name, !props.readOnly, props.onRename);
     const filing = useFilingItem(doc, props.currentUserId ?? null);
+    const share = useEditorShare(doc, props.currentUserId ?? null, filing.open);
+    const rename = useRenameItem(doc.name, !props.readOnly, props.onRename);
     const downloads: EditorMenuItem[] = [
         { id: 'pdf', label: t('documents.download_pdf', 'Download PDF'), icon: FileDown, disabled: props.downloading, onSelect: props.onDownload },
         { id: 'print', label: t('documents.print', 'Print'), icon: Printer, disabled: props.downloading, onSelect: props.onPrint },

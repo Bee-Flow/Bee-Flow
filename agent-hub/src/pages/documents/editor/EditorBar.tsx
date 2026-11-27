@@ -10,7 +10,7 @@ import { Download, Share2, Sparkles, type LucideIcon } from 'lucide-react';
 import type React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
-import { HomeChip, type ItemHome } from '@/ui/HomeChip';
+import type { ItemHome } from '@/ui/HomeChip';
 import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 
@@ -28,9 +28,8 @@ export interface EditorBarProps {
     /** Beside a chat: the crumb closes the panel instead of going back to the library. */
     isPanel: boolean;
     onLeave: () => void;
-    home: ItemHome;
-    /** Opens Share; absent for a reader who may not change who can open it. */
-    onHome?: () => void;
+    /** The home chip, with the Share dialog behind it where the reader may open it (editorBarParts useEditorShare). */
+    home: React.ReactNode;
     /** The save state and who else is here. */
     status?: React.ReactNode;
     askBee: { onClick: () => void; pressed?: boolean; disabled?: boolean };
@@ -52,7 +51,7 @@ export function homeOf(doc: { projectId?: string | null; sharing?: { audience?: 
     return { kind: 'private' };
 }
 
-export default function EditorBar({ name, isPanel, onLeave, home, onHome, status, askBee, share, downloads, more }: EditorBarProps) {
+export default function EditorBar({ name, isPanel, onLeave, home, status, askBee, share, downloads, more }: EditorBarProps) {
     const { t } = useTranslation();
     const back = isPanel ? t('doc_redesign.bar.close', 'Close') : t('doc_redesign.bar.documents', 'Documents');
     const askLabel = t('doc_redesign.bar.ask_bee', 'Ask Bee');
@@ -63,7 +62,7 @@ export default function EditorBar({ name, isPanel, onLeave, home, onHome, status
             crumbs={[{ label: back, onClick: onLeave }]}
             home={(
                 <div className="flex min-w-0 items-center gap-2" data-testid="editor-bar-home">
-                    <span className="max-sm:hidden"><HomeChip home={home} onClick={onHome} /></span>
+                    <span className="max-sm:hidden">{home}</span>
                     {status}
                 </div>
             )}

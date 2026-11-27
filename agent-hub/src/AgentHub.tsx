@@ -643,6 +643,7 @@ const AgentHub = ({
                         modelTiers, selectedTier, setSelectedTier, renderSidePanels, activeProjectLive, openActiveProject, chatSignals,
                         directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
                         currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,
+                        currentDirectConversationRow: directConversations.find(c => c.id === currentDirectConversation?.id) ?? null,
                         attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,

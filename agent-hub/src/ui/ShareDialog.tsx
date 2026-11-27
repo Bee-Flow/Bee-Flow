@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { FolderInput, FolderOutput, Users, X } from 'lucide-react';
+import { FolderInput, FolderOutput, UserCog, Users, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
@@ -57,6 +57,8 @@ export interface ShareDialogProps {
     onRemovePerson?: (personId: string) => Promise<void>;
     /** "Move to project…" / "Move out of project"; the area shows its own confirmation. */
     onMoveHome?: () => void;
+    /** The area's own audience editor, for what this dialog does not change (the whole organisation, groups, one role for everyone). */
+    onEditAudience?: () => void;
     /** Colleagues and groups for the picker; '' asks for suggestions (shown as soon as the field has focus). */
     searchPeople?: (query: string) => Promise<ShareCandidate[]>;
     /** The roles a person can be given here; an item that only has readers passes ['viewer']. */
@@ -240,7 +242,7 @@ function PersonRow({ person, canManage, choices, onChangeRole, onRemove }: {
 }
 
 export function ShareDialog({
-    open, onClose, itemName, home, people, canManage, onAddPerson, onChangeRole, onRemovePerson, onMoveHome, searchPeople,
+    open, onClose, itemName, home, people, canManage, onAddPerson, onChangeRole, onRemovePerson, onMoveHome, onEditAudience, searchPeople,
     roleChoices = ['editor', 'viewer'],
 }: ShareDialogProps) {
     const { t } = useTranslation();
@@ -276,11 +278,18 @@ export function ShareDialog({
                     </ul>
                 </section>
                 {error && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>}
-                {onMoveHome && (
-                    <div className="border-t border-[var(--ui-border)] pt-3">
-                        <Button variant="ghost" size="sm" icon={movingOut ? FolderOutput : FolderInput} onClick={onMoveHome}>
-                            {movingOut ? t('project_frame.move.out', 'Move out of project') : t('project_frame.move.to', 'Move to project…')}
-                        </Button>
+                {(onEditAudience || onMoveHome) && (
+                    <div className="flex flex-wrap gap-2 border-t border-[var(--ui-border)] pt-3">
+                        {onEditAudience && (
+                            <Button variant="ghost" size="sm" icon={UserCog} onClick={onEditAudience} data-testid="share-edit-audience">
+                                {t('ui_kit.share.edit_audience', 'Change who can open this…')}
+                            </Button>
+                        )}
+                        {onMoveHome && (
+                            <Button variant="ghost" size="sm" icon={movingOut ? FolderOutput : FolderInput} onClick={onMoveHome}>
+                                {movingOut ? t('project_frame.move.out', 'Move out of project') : t('project_frame.move.to', 'Move to project…')}
+                            </Button>
+                        )}
                     </div>
                 )}
             </div>
