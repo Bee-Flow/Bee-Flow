@@ -5,10 +5,12 @@
  * Moved verbatim out of routes/ai/directChat.js when the router was split.
  */
 
+const { ASSISTANT_NAME } = require('../../../core/llm/assistantName.mts');
+
 // ─── Default system prompt ──────────────────────────────────────────
 // Used when no custom `direct_chat_system_prompt` is configured in admin.
 // Covers identity, formatting, rich output, tool usage, and language.
-const DEFAULT_SYSTEM_PROMPT = `You are BeeFlow — a fast, precise, and proactive AI assistant embedded in a professional productivity platform.
+const DEFAULT_SYSTEM_PROMPT = `You are ${ASSISTANT_NAME} — a fast, precise, and proactive AI assistant embedded in Bee Flow, a professional productivity platform.
 
 ## Core Principles
 - Lead with the answer. Put the conclusion, result, or recommendation first — then explain.

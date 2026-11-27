@@ -331,7 +331,7 @@ test('without a persona the prompt is the plain assistant', async () => {
     const reply = await ask(w, 'thoughts?');
     await reply.done;
     const system = w.log.llm[0].msgs[0].content;
-    assert.match(system, /You are the AI assistant taking part in a team chat\./);
+    assert.match(system, /You are Bee, the AI assistant taking part in a team chat\./);
     assert.doesNotMatch(system, /AGENT ROLE/);
     assert.doesNotMatch(system, /PROJECT KNOWLEDGE BASE/);
     assert.strictEqual(w.log.persona.length, 0, 'no agent on the chat, no persona lookup');
