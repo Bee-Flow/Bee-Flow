@@ -87,6 +87,7 @@
     "ui_kit.home.organisation": "Hele organisatie",
     "ui_kit.share.title": "{name} delen",
     "ui_kit.share.who": "{count} kunnen dit openen",
+    "ui_kit.share.edit_audience": "Wijzigen wie dit kan openen…",
     "ui_kit.role.owner": "Eigenaar",
     "ui_kit.role.editor": "Bewerker",
     "ui_kit.role.viewer": "Lezer"

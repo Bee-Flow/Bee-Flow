@@ -10,7 +10,7 @@ import NotificationCenter from './NotificationCenter';
 
 const NOW = new Date().toISOString();
 
-function serve({ needs = [] as unknown[], unread = 0, approvals = { pending: 0 } as Record<string, number> } = {}) {
+function serve({ needs = [] as unknown[], unread = 0, approvals = { pending: 0 } as Record<string, number>, meetings = [] as unknown[] } = {}) {
     stubRecordingFetch(({ url }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path === '/api/cowork') {
@@ -20,6 +20,7 @@ function serve({ needs = [] as unknown[], unread = 0, approvals = { pending: 0 }
             ], maxSchedules: 10 });
         }
         if (path === '/api/cowork/needs-you') return jsonResponse({ needs });
+        if (path === '/api/transcriptions') return jsonResponse({ transcriptions: meetings });
         if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: approvals } });
         if (path === '/api/notifications/unread-count') return jsonResponse({ count: unread });
         if (path === '/api/notifications') return jsonResponse({ notifications: unread ? [{ id: 'n1', title: 'Notes are ready', message: 'Overleg', category: 'info', read: false, created_at: NOW }] : [] });
@@ -85,6 +86,29 @@ describe('the bell and its drawer', () => {
         const empty = await screen.findByRole('dialog', { name: 'Notifications' });
         await within(empty).findByText('No updates yet.');
         expect(within(empty).queryByRole('button', { name: 'Approvals' })).toBeNull();
+    });
+
+    it('lists the meetings being transcribed under Running, and one opens where it lives', async () => {
+        serve({ meetings: [
+            { id: 'm1', title: 'Overleg kantoorverhuizing', status: 'processing' },
+            { id: 'm2', title: 'Kwartaalcijfers', status: 'processing', projectId: 'p1' },
+            { id: 'm3', title: 'Weekstart', status: 'completed' },
+        ] });
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        // The assignment on the go, and the two recordings still being transcribed; the finished meeting is not running.
+        expect(await within(drawer).findByRole('heading', { name: 'Running (3)' })).toBeVisible();
+        const running = within(within(drawer).getByTestId('notif-running'));
+        expect(running.getAllByText('Transcribing')).toHaveLength(2);
+        expect(running.queryByText('Weekstart')).toBeNull();
+        await user.click(running.getByText('Kwartaalcijfers'));
+        expect(window.location.pathname).toBe('/app/projects/p1/meetings/m2');
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+        await user.click(screen.getByRole('button', { name: 'Notifications' }));
+        await user.click(await screen.findByText('Overleg kantoorverhuizing'));
+        expect(window.location.pathname).toBe('/app/meetings/m1');
     });
 
     it('with nothing waiting, an unread update is a dot, and Escape closes the drawer', async () => {

@@ -43902,6 +43902,7 @@ const EN_DEFAULTS = {
     "ui_kit.home.organisation": "Whole organisation",
     "ui_kit.share.title": "Share {name}",
     "ui_kit.share.who": "{count} can open this",
+    "ui_kit.share.edit_audience": "Change who can open this…",
     "ui_kit.role.owner": "Owner",
     "ui_kit.role.editor": "Editor",
     "ui_kit.role.viewer": "Viewer",

@@ -1,10 +1,11 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import { ShareDialog } from '@/ui/ShareDialog';
 import { EDITOR_ID, makeFakeApi, makeMembers, makeProject, OWNER_ID } from '../workspace/workspaceTestApi';
-import ItemHomeControl from './ItemHomeControl';
+import ItemHomeControl, { type HomeOverlay } from './ItemHomeControl';
 import { MoveToProjectDialog } from './MoveHomeDialogs';
 import { useProjectShare } from './useProjectShare';
 
@@ -99,5 +100,53 @@ describe('ItemHomeControl', () => {
         const confirm = await screen.findByRole('dialog', { name: 'Move "Offerte" out of Launch plan?' });
         await user.click(within(confirm).getByRole('button', { name: 'Move out of project' }));
         await waitFor(() => expect(api.callsTo('PUT', '/api/projects/p1/resources')[0]?.body).toEqual({ kind: 'document', id: 'd1', attach: false }));
+    });
+
+    it('says what the area knows about an item outside a project, and hands the move and the audience to the area', async () => {
+        const user = userEvent.setup();
+        const onMove = vi.fn();
+        const onEditAudience = vi.fn();
+        render(withQueryClient(<ItemHomeControl kind="document" id="d1" name="Offerte" project={null} isOwner me={OWNER_ID} meName="Olivia Owner"
+            home={{ kind: 'organisation' }} onMove={onMove} onEditAudience={onEditAudience} />));
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Whole organisation');
+        await user.click(screen.getByTestId('home-chip'));
+        expect(screen.getByText('Everyone in your organisation can open this.')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Change who can open this…' }));
+        expect(onEditAudience).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog', { name: 'Share Offerte' })).toBeNull();
+        await user.click(screen.getByTestId('home-chip'));
+        await user.click(screen.getByRole('button', { name: 'Move to project…' }));
+        expect(onMove).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('opens its move from the page too (a menu), and tells the page where the item lives afterwards', async () => {
+        const user = userEvent.setup();
+        const onChanged = vi.fn();
+        function Page() {
+            const [overlay, setOverlay] = useState<HomeOverlay>(null);
+            return (
+                <>
+                    <button type="button" onClick={() => setOverlay('move')}>Menu: move</button>
+                    <ItemHomeControl kind="meeting" id="m1" name="Overleg" project={null} isOwner me={OWNER_ID} overlay={overlay} onOverlayChange={setOverlay} onChanged={onChanged} />
+                </>
+            );
+        }
+        render(withQueryClient(<Page />));
+        await user.click(screen.getByRole('button', { name: 'Menu: move' }));
+        const move = await screen.findByRole('dialog', { name: 'Move "Overleg" to a project' });
+        await user.click(await within(move).findByRole('radio', { name: 'Kantoorverhuizing' }));
+        await user.click(within(move).getByRole('button', { name: 'Move' }));
+        await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ projectId: 'p2' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('a chat is never moved from here, and a reader changes nothing', async () => {
+        const user = userEvent.setup();
+        render(withQueryClient(<ItemHomeControl kind="chat" id="c1" name="Planning" project={null} isOwner me={OWNER_ID} meName="Olivia Owner" />));
+        await user.click(screen.getByTestId('home-chip'));
+        expect(screen.getByText('Only you can open this.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Move to project…' })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Add people or groups…' })).toBeNull();
     });
 });

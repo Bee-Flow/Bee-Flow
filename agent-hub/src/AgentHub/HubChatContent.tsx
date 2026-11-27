@@ -101,7 +101,7 @@ function directChat(p: HubChatContentProps) {
     const {
         activeProjectLive, activeSkillIds, attachedWebpageSelection, canUseWebpagesSide, chatInput,
         chatSignals, clearWebpageSelection, closeDocumentPanel, closeWebpagePanel, conversationStarted,
-        coworkComposer, coworkMode, currentDirectConversation, directActivatedSessionSkillIds,
+        coworkComposer, coworkMode, currentDirectConversation, currentDirectConversationRow, directActivatedSessionSkillIds,
         directChatKBIds, directChatKbs, directCompletedSessionSkillIds, directSessionSkills,
         editAndRegenerate, handleToggleSkill, handleVoiceTurnComplete, inCoworkMode, isLoading, isMobile,
         messages, messagesContainerRef, messagesEndRef, modelTiers, notebooksEnabled, openActiveProject,
@@ -152,6 +152,7 @@ function directChat(p: HubChatContentProps) {
             directActivatedSessionSkillIds={directActivatedSessionSkillIds}
             directCompletedSessionSkillIds={directCompletedSessionSkillIds}
             currentDirectConversation={currentDirectConversation}
+            currentDirectConversationRow={currentDirectConversationRow}
             directChatKbs={directChatKbs}
             directChatKBIds={directChatKBIds}
             setDirectChatKBIds={setDirectChatKBIds}

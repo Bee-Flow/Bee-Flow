@@ -1,29 +1,29 @@
 import type React from 'react';
 import { useState } from 'react';
-import { Copy, Download, Palette, Pencil, RefreshCw, RotateCcw, Sparkles, Trash2, UsersRound } from 'lucide-react';
+import { Copy, Download, FolderInput, FolderOutput, Palette, Pencil, RefreshCw, RotateCcw, Sparkles, Trash2, UsersRound } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
-import { HomeChip, type ItemHome } from '@/ui/HomeChip';
 import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
-import PhoneHeader from '../PhoneHeader';
 import type { MeetingNote } from './meetingDetailTypes';
 
 /**
  * The meeting page's header (redesign 5.6): "Meetings / <title>", the home
  * chip (where the meeting lives; opens the Share dialog), Ask Bee and Share,
  * and one menu for the rest: Rename, Regenerate notes, Notes style, Export,
- * Copy transcript, Edit speakers, Re-transcribe, Delete. Only what this viewer
- * may do is in the menu; with nothing left the menu is not drawn.
+ * Move to project, Copy transcript, Edit speakers, Re-transcribe, Delete. Only
+ * what this viewer may do is in the menu; with nothing left the menu is not drawn.
  */
 export interface MeetingPageHeaderProps {
     meeting: MeetingNote;
-    home: ItemHome;
+    /** The home chip with the Share dialog behind it (ItemHomeControl). */
+    home: React.ReactNode;
     /** Back to the list ("Meetings" crumb); absent where there is no list to go back to. */
     onBack?: () => void;
-    onOpenShare?: () => void;
+    /** "Move to project…", or "Move out of project" for a meeting that lives in one: the Share dialog's move. */
+    onMove?: () => void;
     /** The share control (owner: who can open it; reader: who shared it); null inside a project. */
     share?: React.ReactNode;
     onToggleChat?: () => void;
@@ -42,7 +42,7 @@ export interface MeetingPageHeaderProps {
 }
 
 export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
-    const { meeting, home, onBack, onOpenShare, share, onToggleChat, chatVisible = false, onRename } = props;
+    const { meeting, home, onBack, share, onToggleChat, chatVisible = false, onRename } = props;
     const { t } = useTranslation();
     const [renaming, setRenaming] = useState(false);
     const canEdit = meeting.isOwner !== false;
@@ -51,27 +51,24 @@ export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
 
     return (
         <>
-            <PhoneHeader>
-                <PageHeader
-                    className="min-w-0 flex-1"
-                    title={title}
-                    crumbs={onBack ? [{ label: t('meetings_page.title', 'Meetings'), onClick: onBack }] : []}
-                    home={<HomeChip home={home} onClick={onOpenShare} />}
-                    secondary={(
-                        <>
-                            {onToggleChat && (
-                                <Button variant={chatVisible ? 'secondary' : 'ghost'} size="sm" icon={Sparkles} onClick={onToggleChat}
-                                    aria-pressed={chatVisible} aria-label={t('meetings_page.ask_bee', 'Ask Bee')} data-testid="meeting-ask-bee">
-                                    <span className="hidden sm:inline">{t('meetings_page.ask_bee', 'Ask Bee')}</span>
-                                </Button>
-                            )}
-                            {/* On a phone the home chip is the way in (the Share dialog); the header has no room for both. */}
-                            {share ? <span className="hidden sm:inline-flex">{share}</span> : null}
-                        </>
-                    )}
-                    more={items.length > 0 ? <Menu items={items} label={t('meetings_page.more', 'More for this meeting')} /> : null}
-                />
-            </PhoneHeader>
+            <PageHeader
+                title={title}
+                crumbs={onBack ? [{ label: t('meetings_page.title', 'Meetings'), onClick: onBack }] : []}
+                home={home}
+                secondary={(
+                    <>
+                        {onToggleChat && (
+                            <Button variant={chatVisible ? 'secondary' : 'ghost'} size="sm" icon={Sparkles} onClick={onToggleChat}
+                                aria-pressed={chatVisible} aria-label={t('meetings_page.ask_bee', 'Ask Bee')} data-testid="meeting-ask-bee">
+                                <span className="hidden sm:inline">{t('meetings_page.ask_bee', 'Ask Bee')}</span>
+                            </Button>
+                        )}
+                        {/* On a phone the home chip is the way in (the Share dialog); the header has no room for both. */}
+                        {share ? <span className="hidden sm:inline-flex">{share}</span> : null}
+                    </>
+                )}
+                more={items.length > 0 ? <Menu items={items} label={t('meetings_page.more', 'More for this meeting')} /> : null}
+            />
             {renaming && onRename && (
                 <RenameDialog initial={meeting.title || ''} onClose={() => setRenaming(false)} onSave={onRename} />
             )}
@@ -81,6 +78,14 @@ export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
 
 type T = ReturnType<typeof useTranslation>['t'];
 
+/** "Move to project…", or "Move out of project" for a meeting that lives in one; its owner's only. */
+function moveItem(p: MeetingPageHeaderProps, t: T, canEdit: boolean) {
+    if (!canEdit || !p.onMove) return null;
+    return p.meeting.projectId
+        ? { id: 'move', icon: FolderOutput, label: t('project_frame.move.out', 'Move out of project'), onSelect: p.onMove }
+        : { id: 'move', icon: FolderInput, label: t('project_frame.move.to', 'Move to project…'), onSelect: p.onMove };
+}
+
 function menuItems(p: MeetingPageHeaderProps, t: T, canEdit: boolean, startRename: () => void) {
     const items = [
         canEdit && p.onRename && { id: 'rename', icon: Pencil, label: t('meetings_page.rename', 'Rename'), onSelect: startRename },
@@ -88,6 +93,7 @@ function menuItems(p: MeetingPageHeaderProps, t: T, canEdit: boolean, startRenam
         p.onNotesStyle && { id: 'style', icon: Palette, label: t('meetings_page.notes_style', 'Notes style'), onSelect: p.onNotesStyle },
         p.onExport && { id: 'md', icon: Download, label: t('meetings.export_md', 'Export as Markdown'), onSelect: () => p.onExport?.('md') },
         p.onExport && { id: 'txt', icon: Download, label: t('meetings.export_txt', 'Export as Text'), onSelect: () => p.onExport?.('txt') },
+        moveItem(p, t, canEdit),
         p.onCopyTranscript && { id: 'copy', icon: Copy, label: t('meetings.copy_transcript', 'Copy transcript'), onSelect: p.onCopyTranscript },
         p.onEditSpeakers && { id: 'speakers', icon: UsersRound, label: t('meeting_notes.edit_speakers', 'Edit speakers'), onSelect: p.onEditSpeakers },
         // Owner-only (the server refuses everyone else), and never when the audio is gone for good.

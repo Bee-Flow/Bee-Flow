@@ -30,9 +30,9 @@ export interface SheetBarProps {
 export default function SheetBar(props: SheetBarProps) {
     const { t } = useTranslation();
     const { initial, readOnly, ready, downloading } = props;
-    const share = useEditorShare({ ...initial, name: props.name }, props.currentUserId);
-    const rename = useRenameItem(props.name, !readOnly, props.onRename);
     const filing = useFilingItem(initial, props.currentUserId);
+    const share = useEditorShare({ ...initial, name: props.name }, props.currentUserId, filing.open);
+    const rename = useRenameItem(props.name, !readOnly, props.onRename);
     const downloads: EditorMenuItem[] = [
         { id: 'xlsx', label: t('spreadsheet.download_xlsx', 'Download Excel'), icon: FileSpreadsheet, disabled: downloading || !ready, onSelect: () => props.onDownload('xlsx') },
         { id: 'csv', label: t('spreadsheet.download_csv', 'Download CSV'), icon: FileDown, disabled: downloading || !ready, onSelect: () => props.onDownload('csv') },

@@ -7,6 +7,7 @@ import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHome';
 import ContinueSection from '../components/chat/home/ContinueSection';
 import InputArea from '../components/chat/InputArea';
 import MessageItem from '../components/chat/MessageItem';
+import ChatTitleHome, { type ChatHomeSource } from '../components/chat/ChatTitleHome';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
 import { deriveChatSources, lostSourceNotices } from '../components/chat/sources/chatSources';
@@ -36,7 +37,8 @@ import type { ComposerAddRow } from '../components/chat/InputArea/composerTools'
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
 // The direct-chat pane (redesign 5.1/5.2): a quiet toolbar (the phone menu,
-// the project a chat belongs to, a labelled Incognito switch), the chat home
+// the project a chat belongs to, the title and home chip of an open chat, a
+// labelled Incognito switch), the chat home
 // (greeting, composer, starter chips, Continue) or the conversation, the
 // source bar and the Sources drawer, the webpage selection chip and the side
 // panels. Opening a document or a webpage next to the chat moved from the
@@ -81,6 +83,8 @@ interface DirectChatViewProps {
     directActivatedSessionSkillIds: string[];
     directCompletedSessionSkillIds: string[];
     currentDirectConversation: IdRef | null;
+    /** The open chat's row in the chat list: its title and sharing as they are now (a rename or a share from the sidebar). */
+    currentDirectConversationRow?: ChatHomeSource | null;
     directChatKbs?: { id: string; name: string; document_count: number; usage_contexts: string[] }[] | null;
     directChatKBIds?: string[];
     setDirectChatKBIds: Dispatch<SetStateAction<string[]>>;
@@ -115,7 +119,7 @@ const DirectChatView = ({
     modelTiers, selectedTier, setSelectedTier,
     activeSkillIds, handleToggleSkill, handleVoiceTurnComplete,
     directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
-    currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,
+    currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
     attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
     retryMessage, editAndRegenerate,
     renderSidePanels,
@@ -129,6 +133,8 @@ const DirectChatView = ({
 }: DirectChatViewProps) => {
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
+    // A saved chat that is open has a title and a home; a new or an incognito chat has neither yet.
+    const openChatId = conversationStarted && !incognito ? currentDirectConversation?.id || null : null;
     // Incognito offers no tier that runs something stored (Swarm).
     const tiers = (incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers;
     // The page's handle on its composer: the starter chips and "Add again" reach the box through it.
@@ -233,7 +239,7 @@ const DirectChatView = ({
                             belongs to, and a labelled Incognito switch for a new
                             chat. Opening a document or webpage next to the chat
                             lives in the composer's "+" menu now. */}
-                        {(isMobile || !conversationStarted || activeProject) && (
+                        {(isMobile || !conversationStarted || activeProject || openChatId) && (
                             <div className={`relative h-14 flex items-center justify-between gap-2 ${isMobile ? 'px-3' : 'px-6'} bg-[var(--bg-primary)]/80 backdrop-blur-md sticky top-0 z-20 border-b border-[var(--border-subtle)]/50`}>
                                 <div className="flex min-w-0 items-center gap-2">
                                     {isMobile && (
@@ -252,6 +258,9 @@ const DirectChatView = ({
                                             onOpen={() => onOpenActiveProject?.(activeProject)}
                                             onLeave={() => onLeaveActiveProject?.()}
                                         />
+                                    )}
+                                    {openChatId && (
+                                        <ChatTitleHome chat={{ ...currentDirectConversation, ...currentDirectConversationRow, id: openChatId }} me={user} />
                                     )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">

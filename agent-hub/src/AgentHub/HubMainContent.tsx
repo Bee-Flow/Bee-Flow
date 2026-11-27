@@ -83,8 +83,6 @@ export interface HubMainContentProps {
     openProjectThread: Fn;
     startProjectChat: Fn;
     notebooksEnabled: boolean;
-    projectSearchOpen: boolean;
-    setProjectSearchOpen: (open: boolean) => void;
     /** Opens one of the member's own chats (the search result page). */
     handleSearchResultSelect?: Fn;
     /** Everything the chat slot (agent chat, direct chat, welcome) needs. */
@@ -258,7 +256,7 @@ function projectsSlot(props: HubMainContentProps) {
     const {
         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, t, user, goToProject,
         closeProjects, queryClient, activeProject, setActiveProject, openProjectThread, onNavigate,
-        startProjectChat, notebooksEnabled, projectSearchOpen, setProjectSearchOpen,
+        startProjectChat, notebooksEnabled,
     } = props;
     return (
         /* Projects — the list at /app/projects, one workspace at
@@ -285,8 +283,6 @@ function projectsSlot(props: HubMainContentProps) {
             onNavigate={onNavigate}
             onStartChat={startProjectChat}
             notebooksEnabled={notebooksEnabled}
-            searchOpen={projectSearchOpen}
-            onSearchOpenChange={setProjectSearchOpen}
         />
     );
 }

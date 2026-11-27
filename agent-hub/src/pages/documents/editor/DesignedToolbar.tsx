@@ -126,9 +126,9 @@ export default function DesignedToolbar(props: DesignedToolbarProps) {
     const { t } = useTranslation();
     const { doc, isPanel, readOnly } = props;
     const exportFile = useTemplateFileExport(doc.id, doc.name, props.onBeforeExport);
-    const share = useEditorShare(doc, props.currentUserId ?? null);
-    const rename = useRenameItem(doc.name, !readOnly, props.onRename);
     const filing = useFilingItem(doc, props.currentUserId ?? null);
+    const share = useEditorShare(doc, props.currentUserId ?? null, filing.open);
+    const rename = useRenameItem(doc.name, !readOnly, props.onRename);
     const downloads = useDownloads(props, exportFile);
     const more = [...(rename.item ? [rename.item] : []), ...useMoreItems(props), ...(filing.item ? [filing.item] : [])];
     const status = (

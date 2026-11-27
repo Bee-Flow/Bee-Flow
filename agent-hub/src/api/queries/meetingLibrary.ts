@@ -36,6 +36,35 @@ export function useTranscriptionsQuery(enabled = true) {
     });
 }
 
+/** A meeting whose recording is being transcribed now. */
+export interface TranscribingMeeting { id: string; title: string | null; projectId: string | null }
+
+/** How many of the newest notes are looked at for one that is still transcribing: a recording just made is among them. */
+const TRANSCRIBING_WINDOW = 30;
+
+/**
+ * The meetings being transcribed now, for the notifications drawer's "Running" group: one request for the
+ * newest notes (not the library's walk over every page), read again every 4 s while one is still processing.
+ * A refusal (no Meetings for this person) is simply nothing running.
+ */
+export function useTranscribingMeetingsQuery(enabled: boolean) {
+    return useQuery({
+        queryKey: [...meetingLibraryKeys.all, 'transcribing'] as const,
+        enabled,
+        staleTime: 0,
+        retry: false,
+        queryFn: async (): Promise<TranscribingMeeting[]> => {
+            const notes: Note[] = await api.listTranscriptions({ limit: TRANSCRIBING_WINDOW });
+            return notes.filter((n) => n && n.status === 'processing' && typeof n.id === 'string').map((n) => ({
+                id: n.id as string,
+                title: typeof n.title === 'string' && n.title.trim() ? n.title : null,
+                projectId: typeof n.projectId === 'string' && n.projectId ? n.projectId : null,
+            }));
+        },
+        refetchInterval: (query) => (query.state.data?.length ? 4000 : false),
+    });
+}
+
 interface RawTagCount { tag: string; count: number | string }
 
 /** `GET /api/transcriptions/tags`: counts over EVERY note the caller may read. An unreadable answer is null (the chips fall back to the rows on screen). */

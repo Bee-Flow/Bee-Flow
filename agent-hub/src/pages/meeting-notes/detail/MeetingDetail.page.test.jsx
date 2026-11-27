@@ -218,4 +218,37 @@ describe('the meeting page', () => {
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
         expect(screen.getByTestId('home-chip').textContent).toContain('Whole organisation');
     });
+
+    it('the home chip opens the Share dialog, with the move to a project in it', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByTestId('home-chip'));
+        const share = await screen.findByRole('dialog', { name: 'Share Weekly sync' });
+        expect(share.textContent).toContain('Only you can open this.');
+        await user.click(screen.getByRole('button', { name: 'Move to project…' }));
+        expect(await screen.findByRole('dialog', { name: 'Move "Weekly sync" to a project' })).toBeTruthy();
+    });
+
+    it('"Move to project…" in the menu asks the same question, for the owner only', async () => {
+        const user = userEvent.setup();
+        const view = renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'More for this meeting' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Move to project…' }));
+        expect(await screen.findByRole('dialog', { name: 'Move "Weekly sync" to a project' })).toBeTruthy();
+        view.unmount();
+        Object.assign(meeting, { isOwner: false, sharedBy: { name: 'Ilse Verbeek' } });
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'More for this meeting' }));
+        expect(screen.queryByRole('menuitem', { name: 'Move to project…' })).toBeNull();
+    });
+
+    it('a reader sees who owns the meeting in the Share dialog, and cannot move it', async () => {
+        const user = userEvent.setup();
+        Object.assign(meeting, { isOwner: false, sharedBy: { name: 'Ilse Verbeek' } });
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByTestId('home-chip'));
+        const share = await screen.findByRole('dialog', { name: 'Share Weekly sync' });
+        expect(share.textContent).toContain('Ilse Verbeek');
+        expect(screen.queryByRole('button', { name: 'Move to project…' })).toBeNull();
+    });
 });

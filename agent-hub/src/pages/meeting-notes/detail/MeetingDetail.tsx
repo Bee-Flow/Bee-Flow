@@ -1,9 +1,9 @@
 import React from 'react';
 import { ItemPage } from '@/ui/PageTemplates';
-import { ShareDialog } from '@/ui/ShareDialog';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import AssistantSidebar from './AssistantSidebar';
 import AudioUnavailable, { AudioNotBackedUp } from './AudioUnavailable';
+import MeetingHomeControl from './MeetingHomeControl';
 import MeetingMetaLine from './MeetingMetaLine';
 import MeetingOutputsBar from './MeetingOutputsBar';
 import MeetingPageHeader from './MeetingPageHeader';
@@ -15,7 +15,6 @@ import SpeakerEditor from './SpeakerEditor';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import TagRow from './TagRow';
 import TemplateEditor from './TemplateEditor';
-import { meetingHome, meetingSharePeople } from './meetingHome';
 import { TABS, TAB_ORDER, type MeetingTab } from './meetingTabs';
 import { regenerateArgForNote } from './regenerateArg';
 import useActionItemTasks from './useActionItemTasks';
@@ -25,6 +24,7 @@ import useMeetingPaneState from './useMeetingPaneState';
 import useMeetingUsage, { useProcessingSettled } from './useMeetingUsage';
 import WaveformPlayer from './WaveformPlayer';
 import MakeTasksFlow from './MakeTasksFlow';
+import type { HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import DangerZone from '@/components/shared/DangerZone';
 import Modal from '@/components/shared/Modal';
 import { toast } from '@/components/shared/Toast';
@@ -110,8 +110,9 @@ function useOverlays() {
     const [tasksOpen, setTasksOpen] = React.useState(false);
     const [deleting, setDeleting] = React.useState(false);
     const [stylesOpen, setStylesOpen] = React.useState(false);
-    const [shareOpen, setShareOpen] = React.useState(false);
-    return { tasksOpen, setTasksOpen, deleting, setDeleting, stylesOpen, setStylesOpen, shareOpen, setShareOpen };
+    // The home chip's dialogs: who can open the meeting, and its move (also "Move to project…" in the menu).
+    const [home, setHome] = React.useState<HomeOverlay>(null);
+    return { tasksOpen, setTasksOpen, deleting, setDeleting, stylesOpen, setStylesOpen, home, setHome };
 }
 
 export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null, onMakeTasks = null }: MeetingDetailProps) {
@@ -136,7 +137,13 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
 
     const isOwner = data.isOwner !== false;
     const projectName = (project.data as { name?: string } | undefined)?.name || t('meetings_page.project', 'Project');
-    const home = meetingHome(data, projectName);
+    const home = (
+        <MeetingHomeControl
+            meeting={data} projectName={projectName} viewer={{ id: currentUserId, name: currentUserName }}
+            overlay={overlays.home} onOverlayChange={overlays.setHome}
+            setLocal={setLocal} onRowChanged={onChanged} refresh={refresh}
+        />
+    );
     const tab = (TAB_ORDER as readonly string[]).includes(panes.tab) ? panes.tab as MeetingTab : TABS.NOTES;
 
     const seek = (tsOrSec: number | string) => {
@@ -155,7 +162,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 meeting={data}
                 home={home}
                 onBack={onBack}
-                onOpenShare={() => overlays.setShareOpen(true)}
+                onMove={isOwner ? () => overlays.setHome('move') : undefined}
                 share={projectId ? null : <MeetingVisibility meeting={data} canManage={isOwner} onChange={({ isPublished, sharedGroups, sharedWith, sharedWithPeople }) => {
                     const people = sharedWith ? { sharedWith, sharedWithPeople } : {};
                     setLocal((p) => ({ ...p, isPublished, sharedGroups, ...people }));
@@ -266,7 +273,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                     <div className="h-[80vh]">{assistant}</div>
                 </Modal>
             )}
-            <MeetingOverlays m={m} overlays={overlays} currentUserId={currentUserId} currentUserName={currentUserName} onNavigate={onNavigate} onChanged={onChanged} home={home} />
+            <MeetingOverlays m={m} overlays={overlays} currentUserId={currentUserId} currentUserName={currentUserName} onNavigate={onNavigate} onChanged={onChanged} />
             {confirmDialog}
         </>
     );
@@ -301,11 +308,11 @@ function RecordingSlot({ data, showHints, refresh, onReady, onDuration, panes }:
     );
 }
 
-/** The speaker and template editors, notes styles, Add to tasks, Share, and the delete dialog. */
-function MeetingOverlays({ m, overlays, currentUserId, currentUserName, onNavigate, onChanged, home }: {
+/** The speaker and template editors, notes styles, Add to tasks, and the delete dialog. */
+function MeetingOverlays({ m, overlays, currentUserId, currentUserName, onNavigate, onChanged }: {
     m: MeetingDetailState; overlays: ReturnType<typeof useOverlays>;
     currentUserId?: string | null; currentUserName: string; onNavigate: ((href: string) => void) | null;
-    onChanged: (id: string, patch: MeetingRowPatch) => void; home: ReturnType<typeof meetingHome>;
+    onChanged: (id: string, patch: MeetingRowPatch) => void;
 }) {
     const { t, data, panes, edits, setLocal, usage, commands } = m;
     if (!data) return null;
@@ -333,14 +340,6 @@ function MeetingOverlays({ m, overlays, currentUserId, currentUserName, onNaviga
                 <MakeTasksFlow meeting={data} currentUser={{ id: currentUserId, name: currentUserName }} onClose={() => overlays.setTasksOpen(false)}
                     onFiled={(projectId) => { setLocal((p) => ({ ...p, projectId })); onChanged?.(data.id, { projectId }); }} />
             )}
-            <ShareDialog
-                open={overlays.shareOpen}
-                onClose={() => overlays.setShareOpen(false)}
-                itemName={data.title || t('meetings.untitled', 'Untitled meeting')}
-                home={home}
-                people={meetingSharePeople(data, { id: currentUserId, name: currentUserName }, t('meetings_page.owner', 'Owner'))}
-                canManage={data.isOwner !== false}
-            />
             {overlays.deleting && (
                 <Modal open onClose={() => overlays.setDeleting(false)} title={t('meetings_page.delete_title', 'Delete this meeting?')} size="sm">
                     <MeetingDangerZone

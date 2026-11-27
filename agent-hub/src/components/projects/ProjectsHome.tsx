@@ -17,7 +17,6 @@ import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
 import { Tabs } from '@/ui/Tabs';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
-import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
 import MyTasksTab from './frame/MyTasksTab';
 import { useProjectFacts, type ProjectFacts } from './frame/projectFacts';
 import { projectIcon, projectTileStyle } from './workspace/projectVisuals';
@@ -206,11 +205,8 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
     const myTaskCount = Object.values(facts).reduce((n, f) => n + (f.myOpenTasks?.length ?? 0), 0);
 
     const header = (
-        <div className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)] pl-2 md:pl-0">
-            <PhoneMenuButton />
-            <PageHeader title={t('project_home.list.title', 'Projects')} className="min-w-0 flex-1 border-b-0"
-                primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
-        </div>
+        <PageHeader title={t('project_home.list.title', 'Projects')}
+            primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
     );
     const tabs = (
         <Tabs idPrefix="projects-place" label={t('project_home.list.title', 'Projects')} value={place} onChange={setPlace}

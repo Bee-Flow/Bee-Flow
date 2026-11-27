@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectKeys } from '@/api/queries/projects';
 import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
+import { PhoneMenuContext, ShellSearchContext } from '@/ui/shellChrome';
 import { ProjectLiveProvider } from './ProjectLiveContext';
 import ProjectWorkspacePage from './ProjectWorkspacePage';
 import { mayNavigate } from '@/utils/unsavedNavigation';
@@ -125,6 +126,32 @@ describe('ProjectWorkspacePage — navigation', () => {
         expect(screen.queryByTestId('project-rail')).toBeNull();
         expect(screen.queryByRole('searchbox', { name: /Search this project/ })).toBeNull();
         expect(api.callsTo('POST', '/api/projects/p1/presence').length).toBeGreaterThan(0);
+    });
+
+    it('on a phone has one menu button and one search, the search of the whole app (which starts on this project)', async () => {
+        const phone = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+            matches: query === '(max-width: 767px)', media: query, onchange: null,
+            addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+        }));
+        try {
+            serve();
+            const openSearch = vi.fn();
+            const user = userEvent.setup();
+            render(withQueryClient(
+                <PhoneMenuContext.Provider value={vi.fn()}>
+                    <ShellSearchContext.Provider value={openSearch}>
+                        <PageInHub projectId="p1" user={{ id: OWNER_ID }} onClose={vi.fn()} onOpenThread={vi.fn()} onNavigate={vi.fn()} onStartChat={vi.fn()} />
+                    </ShellSearchContext.Provider>
+                </PhoneMenuContext.Provider>,
+            ));
+            await screen.findByTestId('project-overview-tab');
+            expect(screen.getAllByTestId('phone-menu-button')).toHaveLength(1);
+            expect(screen.queryByRole('button', { name: 'Search this project' })).toBeNull();
+            await user.click(screen.getByRole('button', { name: 'Search' }));
+            expect(openSearch).toHaveBeenCalledTimes(1);
+        } finally {
+            phone.mockRestore();
+        }
     });
 
     it('never offers a Notebooks tab, and tells every section whether notebooks are on', async () => {
@@ -448,19 +475,6 @@ describe('ProjectWorkspacePage — what changed', () => {
 
 describe('ProjectWorkspacePage — archived', () => {
     const archived = () => makeProject({ archivedAt: '2026-10-01T10:00:00Z', archivedBy: OWNER_ID });
-
-    it('keeps archived search results read-only', async () => {
-        serve(archived(), {
-            'GET /api/projects/p1/search': { items: [{ type: 'task', id: 't1', title: 'Launch checklist' }], nextCursor: null },
-            'GET /api/projects/p1/pins': { items: [] },
-        });
-        const { props, view } = renderPage({ onSearchOpenChange: vi.fn() });
-        await screen.findByTestId('project-overview-tab');
-        view.rerender(withQueryClient(<PageInHub {...props} searchOpen />));
-        const dialog = await screen.findByRole('dialog');
-        expect(await within(dialog).findByRole('button', { name: /Launch checklist/ })).toBeEnabled();
-        expect(within(dialog).queryByRole('button', { name: 'Pin for everyone' })).toBeNull();
-    });
 
     it('shows the band with who archived it, and Restore (owner) calls the mutation', async () => {
         const api = serve(archived(), { 'POST /api/projects/p1/restore': { success: true, archivedAt: null } });

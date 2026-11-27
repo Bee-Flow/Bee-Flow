@@ -111,6 +111,36 @@ describe('the editor bar', () => {
         expect(await screen.findByRole('dialog', { name: 'Share Offerte De Vries BV' })).toBeInTheDocument();
     });
 
+    it('the home chip opens the one Share dialog: who can open it by name, its audience and its move', async () => {
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            const url = String(input instanceof Request ? input.url : input);
+            if (url.endsWith('/principals')) return json({ users: [{ id: 'u-ilse', name: 'Ilse Verbeek' }], groups: [{ id: 'g-tax', name: 'Team Belastingen' }] });
+            if (url.endsWith('/sharing')) return json({ sharing: { audience: 'restricted', sharedGroups: ['g-tax'], sharedUserIds: ['u-ilse'], access: 'edit', organizationId: 'o1' } });
+            return json({});
+        });
+        render(<PageToolbar {...pageProps({ doc: doc({ docType: 'page', sharing: { audience: 'restricted' } }) })} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByTestId('home-chip'));
+        const share = await screen.findByRole('dialog', { name: 'Share Offerte De Vries BV' });
+        expect(await within(share).findByText('2 people and 1 group can open this.')).toBeInTheDocument();
+        expect(within(share).getByTestId('share-person-user:u-ilse')).toHaveTextContent('Ilse VerbeekEditor');
+        expect(within(share).getByTestId('share-person-group:g-tax')).toHaveTextContent('Team BelastingenEditor');
+        // The move is the document's own filing (a project and a folder), not a second way to move it.
+        await userEvent.click(within(share).getByRole('button', { name: 'Move to project…' }));
+        expect(await screen.findByRole('dialog', { name: 'Move to a project' })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+        await userEvent.click(screen.getByTestId('home-chip'));
+        await userEvent.click(await screen.findByRole('button', { name: 'Change who can open this…' }));
+        expect(await screen.findByRole('combobox', { name: 'Who has access' })).toBeInTheDocument();
+    });
+
+    it('shows a reader of somebody else\'s document where it lives, as a label', () => {
+        render(<PageToolbar {...pageProps({ currentUserId: 'you', doc: doc({ docType: 'page', sharing: { audience: 'organisation' } }) })} />, { wrapper: queryWrapper() });
+        const chip = screen.getByTestId('home-chip');
+        expect(chip).toHaveTextContent('Whole organisation');
+        expect(chip.tagName).toBe('SPAN');
+    });
+
     it('lists Bee\'s open suggestions of a page in the three-dot menu', async () => {
         const p = pageProps({ openSuggestions: 3 });
         render(<PageToolbar {...p} />, { wrapper: queryWrapper() });

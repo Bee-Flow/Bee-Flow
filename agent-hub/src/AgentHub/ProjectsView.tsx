@@ -38,9 +38,6 @@ export interface ProjectsViewProps {
     onStartChat: StartChat;
     /** Whether this person may use notebooks (plan, switch, permission). Absent: true. */
     notebooksEnabled?: boolean;
-    /** The project search dialog; the hub owns the flag because the sidebar rail opens it. */
-    searchOpen?: boolean;
-    onSearchOpenChange?: (open: boolean) => void;
 }
 
 function PageFallback() {
@@ -58,7 +55,7 @@ function PageFallback() {
  */
 export default function ProjectsView({
     route, projects, loading, error, user,
-    onGoToProject, onClose, onSaved, onDeleted, onOpenThread, onNavigate, onStartChat, notebooksEnabled, searchOpen, onSearchOpenChange,
+    onGoToProject, onClose, onSaved, onDeleted, onOpenThread, onNavigate, onStartChat, notebooksEnabled,
 }: ProjectsViewProps) {
     const projectId = route.projectId;
     // Archived projects are not in the hub's list; the list page reads them for its "Archived" pill.
@@ -84,8 +81,6 @@ export default function ProjectsView({
             onNavigate={onNavigate}
             onStartChat={onStartChat}
             notebooksEnabled={notebooksEnabled}
-            searchOpen={searchOpen}
-            onSearchOpenChange={onSearchOpenChange}
         />
     ) : null;
     // New project is a dialog over the list (`projectId === ''`), not a page of its own.

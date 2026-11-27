@@ -7,7 +7,7 @@
 // item opened in a tab (a team chat, a document, a meeting) take the full
 // width and height under the same header and tabs.
 
-import { Activity, Archive, Bell, BellOff, Search, Settings, Share2, Trash2, Users } from 'lucide-react';
+import { Activity, Archive, Bell, BellOff, Settings, Share2, Trash2, Users } from 'lucide-react';
 import type React from 'react';
 import { useSetProjectMute } from '@/api/queries/notificationPrefs';
 import { useArchiveProject, useProjectMembersQuery, type Project, type ProjectRole } from '@/api/queries/projects';
@@ -15,13 +15,11 @@ import useTranslation from '@/hooks/useTranslation';
 import { useViewport } from '@/hooks/useViewport';
 import { Button } from '@/ui/Button';
 import { HomeChip } from '@/ui/HomeChip';
-import { IconButton } from '@/ui/IconButton';
 import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { ItemPage } from '@/ui/PageTemplates';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import { cx } from '@/ui/cx';
-import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
 import { InProjectFrame } from '../workspace/frameContext';
@@ -93,15 +91,13 @@ export interface ProjectFrameProps {
     fill: boolean;
     /** Bands above the content: connection, project kind, archived. */
     bands?: React.ReactNode;
-    /** The project search on a phone (the global search is scoped on a desktop). */
-    onSearch?: () => void;
     /** The Add menu on a phone's top bar. */
     addMenu?: React.ReactNode;
     children: React.ReactNode;
 }
 
 export default function ProjectFrame({
-    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, hidden = [], fill, bands, onSearch, addMenu, children,
+    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, hidden = [], fill, bands, addMenu, children,
 }: ProjectFrameProps) {
     const { t } = useTranslation();
     const { isMobile } = useViewport();
@@ -114,14 +110,9 @@ export default function ProjectFrame({
         id, label: counts[id] ? `${labels[id]} ${counts[id]}` : labels[id],
     }));
 
+    // On a phone the page header brings the menu button and the one search, which starts on this project.
     const header = isMobile ? (
-        <div className="flex items-center border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)] pl-2">
-            <PhoneMenuButton />
-            <PageHeader title={project.name} className="min-w-0 flex-1 border-b-0 px-2"
-                secondary={onSearch ? <IconButton icon={Search} label={t('project_home.search_project', 'Search this project')} onClick={onSearch} /> : undefined}
-                primary={addMenu}
-                more={<Menu items={more.items} />} />
-        </div>
+        <PageHeader title={project.name} primary={addMenu} more={<Menu items={more.items} />} />
     ) : (
         <PageHeader
             title={project.name}

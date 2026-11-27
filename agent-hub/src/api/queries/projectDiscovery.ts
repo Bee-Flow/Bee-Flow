@@ -1,9 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../client';
 import { projectKeys } from './projects';
-export type ProjectItemType = 'chat' | 'task' | 'document' | 'notebook' | 'meeting' | 'file';
+type ProjectItemType = 'chat' | 'task' | 'document' | 'notebook' | 'meeting' | 'file';
 export interface ProjectItem { type: ProjectItemType; id: string; title: string; archived?: boolean; threadType?: 'direct' | 'agent'; agentId?: string | null }
-export const ITEM_TYPES: ProjectItemType[] = ['chat', 'task', 'document', 'notebook', 'meeting', 'file'];
 const base = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 export const discoveryKeys = {
     pins: (id: string) => [...projectKeys.detail(id), 'pins'],
