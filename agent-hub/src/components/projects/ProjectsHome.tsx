@@ -1,8 +1,9 @@
 // Projects (proposal 5.7.3): the standard Library page. Two tabs, Projects
 // and My tasks. A card shows what helps choose: name, one line of
-// description, who is in it, my open tasks there and the last activity; my
-// role is not printed on the card. Archived projects are an option of the
-// filter, not a view of their own.
+// description, who is in it, my role there (Owner, Editor, Viewer), my open
+// tasks there and the last activity. The filter chips say how many projects
+// each holds. Archived projects are an option of the filter, not a view of
+// their own.
 
 import { Archive, FolderOpen, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -80,7 +81,17 @@ function Faces({ people }: { people: NonNullable<ProjectFacts['people']> }) {
     );
 }
 
-function ProjectCard({ project, facts, onOpen }: { project: Project; facts: ProjectFacts | undefined; onOpen: () => void }) {
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+/** My role by name, the same three words as everywhere (Owner, Editor, Viewer); unknown stays unsaid. */
+function roleName(t: Translate, role: ProjectRole | null): string {
+    if (role === 'owner') return t('project_home.role.owner', 'Owner');
+    if (role === 'editor') return t('project_home.role.editor', 'Editor');
+    if (role === 'viewer') return t('project_home.role.viewer', 'Viewer');
+    return '';
+}
+
+function ProjectCard({ project, role, facts, onOpen }: { project: Project; role: ProjectRole | null; facts: ProjectFacts | undefined; onOpen: () => void }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
     const open = facts?.myOpenTasks?.length ?? null;
@@ -99,7 +110,7 @@ function ProjectCard({ project, facts, onOpen }: { project: Project; facts: Proj
                 footer={(
                     <>
                         {people && people.length > 0 && <Faces people={people} />}
-                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>{[tasks, when].filter(Boolean).join(' · ')}</span>
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`project-meta-${project.id}`}>{[roleName(t, role), tasks, when].filter(Boolean).join(' · ')}</span>
                         {project.archivedAt && (
                             <span className={cx('inline-flex items-center gap-1 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`project-archived-chip-${project.id}`}>
                                 <Archive className="size-3" aria-hidden="true" />
@@ -113,17 +124,29 @@ function ProjectCard({ project, facts, onOpen }: { project: Project; facts: Proj
     );
 }
 
-function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, hasArchived }: {
+/** How many projects each chip holds: the same rule as the filter itself. */
+function useFilterCounts(list: Project[], archivedList: Project[], userId: string | undefined): Record<Exclude<Filter, 'all'>, number> {
+    return useMemo(() => {
+        const roles = list.map((p) => listRole(p, userId));
+        return {
+            mine: roles.filter((r) => r === 'owner').length,
+            shared: roles.filter((r) => r !== null && r !== 'owner').length,
+            archived: archivedList.length,
+        };
+    }, [list, archivedList, userId]);
+}
+
+function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, counts }: {
     query: string; setQuery: (v: string) => void;
     filter: Filter; setFilter: (v: Filter) => void;
     sort: Sort; setSort: (v: Sort) => void;
-    hasArchived: boolean;
+    counts: Record<Exclude<Filter, 'all'>, number>;
 }) {
     const { t } = useTranslation();
     const chips: Array<{ id: Filter; label: string }> = [
-        { id: 'mine', label: t('project_frame.list.owned', 'Owned by me') },
-        { id: 'shared', label: t('project_home.list.filter_shared', 'Shared with me') },
-        ...(hasArchived || filter === 'archived' ? [{ id: 'archived' as const, label: t('project_home.list.filter_archived', 'Archived') }] : []),
+        { id: 'mine', label: `${t('project_frame.list.owned', 'Owned by me')} ${counts.mine}` },
+        { id: 'shared', label: `${t('project_home.list.filter_shared', 'Shared with me')} ${counts.shared}` },
+        ...(counts.archived > 0 || filter === 'archived' ? [{ id: 'archived' as const, label: `${t('project_home.list.filter_archived', 'Archived')} ${counts.archived}` }] : []),
     ];
     return (
         <>
@@ -188,7 +211,7 @@ function ProjectsList({ list, archivedList, loading, error, user, filter, query,
     if (visible.length === 0) return <NoMatches filter={filter} query={query} onClear={onClear} />;
     return (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {visible.map((p) => <ProjectCard key={p.id} project={p} facts={facts[p.id]} onOpen={() => onSelectProject(p)} />)}
+            {visible.map((p) => <ProjectCard key={p.id} project={p} role={listRole(p, user?.id)} facts={facts[p.id]} onOpen={() => onSelectProject(p)} />)}
         </div>
     );
 }
@@ -203,6 +226,7 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
     const archivedList = useMemo(() => (Array.isArray(archivedProjects) ? archivedProjects : []).filter((p) => !!p.archivedAt), [archivedProjects]);
     const facts = useProjectFacts(list, user?.id);
     const myTaskCount = Object.values(facts).reduce((n, f) => n + (f.myOpenTasks?.length ?? 0), 0);
+    const counts = useFilterCounts(list, archivedList, user?.id);
 
     const header = (
         <PageHeader title={t('project_home.list.title', 'Projects')}
@@ -219,7 +243,7 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
         <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">
             <LibraryPage header={header}
                 toolbar={place === 'projects' && (list.length > 0 || archivedList.length > 0) ? (
-                    <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} hasArchived={archivedList.length > 0} />
+                    <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} counts={counts} />
                 ) : undefined}>
                 <div className="-mt-2 mb-4">{tabs}</div>
                 {place === 'projects' ? (

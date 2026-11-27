@@ -247,3 +247,27 @@ it('marks a team chat as being answered while Bee works on it', async () => {
     emit(stream, 'chat.ai.started', { payload: { chatId: 'c2' }, transient: true });
     expect(await screen.findByTestId('chat-row-answering')).toBeInTheDocument();
 });
+
+it('pins a team chat on the overview for everyone from its row menu; a private chat offers no pin', async () => {
+    server.on('GET', `${BASE}/pins`, { items: [] }).on('PUT', `${BASE}/pins`, { ok: true });
+    const user = userEvent.setup();
+    renderTab();
+    const row = (await screen.findByTestId('chat-row-c1')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Pin for everyone' }));
+    await waitFor(() => expect(server.called('PUT', `${BASE}/pins`)).toHaveLength(1));
+    expect(server.called('PUT', `${BASE}/pins`)[0].body).toEqual({ type: 'chat', id: 'c1' });
+
+    const mine = (await screen.findByTestId('chat-row-d1')).closest('li') as HTMLElement;
+    await user.click(within(mine).getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: 'Pin for everyone' })).toBeNull();
+});
+
+it('opens "Just me and Bee" straight away when the Add menu asked for a private chat', async () => {
+    const view = renderLive(
+        <ProjectChatsTab projectId="p1" project={PROJECT as Project} role="editor" currentUser={{ id: 'u-me', name: 'Tom Me' }}
+            sub={null} intent="private" onOpenSub={vi.fn()} onOpenThread={vi.fn()} onStartChat={vi.fn(() => true)} onNavigate={vi.fn()} />,
+    );
+    expect(await screen.findByRole('dialog', { name: 'Just me and Bee' })).toBeInTheDocument();
+    view.unmount();
+});

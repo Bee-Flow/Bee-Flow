@@ -70,6 +70,7 @@ export default function ProjectsView({
             }}
             user={user}
             onClose={() => onGoToProject(null)}
+            onSwitchProject={(id) => onGoToProject(id)}
             onSaved={(saved) => {
                 onSaved(saved);
                 // A project that was just created leaves the create

@@ -520,8 +520,7 @@ router.delete('/:id', requireRole('owner', { allowArchived: true }), async (req,
 
 // ── Members: shares, member list, invite picker, roles, transfer, avatars ──
 //
-// routes/projects/members.js. Built over this router's own stores, role gate,
-// feed and bell, so the route tests' doubles see it.
+// routes/projects/members.js, over this router's own stores, role gate, feed and bell (the route tests' doubles see them).
 router.use('/', require('./projects/members').makeMembersRouter({
     requireProjectRole: requireRole,
     projectStore,
@@ -531,6 +530,7 @@ router.use('/', require('./projects/members').makeMembersRouter({
     recordProjectChange,
     collabNotifier,
     perUserRateLimit,
+    countGroupMembers: (orgId, groupIds) => require('../stores/automationStore').countGroupMembers(orgId, groupIds),
 }));
 
 // ── Mute, activity feed, live stream, typing ─────────────

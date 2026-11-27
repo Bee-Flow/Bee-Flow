@@ -72,22 +72,26 @@ describe('ProjectsHome — list', () => {
         gate.allowed = true;
     });
 
-    it('shows every project newest first as a card, without printing my role', async () => {
+    it('shows every project newest first as a card, with my role by name in its footer', async () => {
         renderHome();
         expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeInTheDocument();
         expect(cardOrder()).toEqual(['d', 'b', 'a', 'c']);
-        expect(within(screen.getByTestId('project-card-a')).queryByText('Owner')).toBeNull();
+        expect(screen.getByTestId('project-meta-a')).toHaveTextContent(/^Owner/);
+        expect(screen.getByTestId('project-meta-b')).toHaveTextContent(/^Editor/);
+        expect(screen.getByTestId('project-meta-c')).toHaveTextContent(/^Viewer/);
+        expect(screen.getByTestId('project-meta-d')).toHaveTextContent(/^Owner/);
         expect(within(screen.getByTestId('project-card-a')).getByText('Numbers')).toBeInTheDocument();
         await waitFor(() => expect(screen.getByTestId('project-card-a')).toHaveTextContent('1 open task for you'));
     });
 
     it('filters Owned by me and Shared with me, searches, and sorts A–Z', async () => {
         const { user } = renderHome();
-        await user.click(screen.getByRole('button', { name: 'Owned by me' }));
+        // Each chip says how many projects it holds.
+        await user.click(screen.getByRole('button', { name: 'Owned by me 2' }));
         expect(cardOrder()).toEqual(['d', 'a']);
-        await user.click(screen.getByRole('button', { name: 'Shared with me' }));
+        await user.click(screen.getByRole('button', { name: 'Shared with me 2' }));
         expect(cardOrder()).toEqual(['b', 'c']);
-        await user.click(screen.getByRole('button', { name: 'Shared with me' }));
+        await user.click(screen.getByRole('button', { name: 'Shared with me 2' }));
         await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'az');
         expect(cardOrder()).toEqual(['b', 'a', 'c', 'd']);
         await user.type(screen.getByTestId('projects-search'), 'hand');
@@ -168,13 +172,13 @@ describe('ProjectsHome — archived', () => {
 
     it('has no Archived filter while nothing is archived', () => {
         renderHome();
-        expect(screen.queryByRole('button', { name: 'Archived' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull();
     });
 
     it('offers Archived as a filter that lists only archived projects, each with a chip', async () => {
         const { user } = renderHome({ archivedProjects: ARCHIVED });
         expect(cardOrder()).toEqual(['d', 'b', 'a', 'c']);
-        await user.click(screen.getByRole('button', { name: 'Archived' }));
+        await user.click(screen.getByRole('button', { name: 'Archived 1' }));
         expect(cardOrder()).toEqual(['z']);
         expect(screen.getByTestId('project-archived-chip-z')).toBeInTheDocument();
     });

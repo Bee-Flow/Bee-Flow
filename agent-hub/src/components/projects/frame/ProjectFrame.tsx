@@ -1,5 +1,6 @@
 // The project frame (proposal 5.7.5): the global sidebar stays, and the
-// project is one page with a breadcrumb, its home chip, the member avatars,
+// project is one page with a breadcrumb (and a switcher to my other projects
+// next to the name), its home chip, the member avatars,
 // Share, a three-dot menu and six tabs. Members are the Share dialog,
 // Project settings a dialog, Activity a drawer: each one click from here.
 //
@@ -8,7 +9,7 @@
 // width and height under the same header and tabs.
 
 import { Activity, Archive, Bell, BellOff, Settings, Share2, Trash2, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type React from 'react';
 import { useSetProjectMute } from '@/api/queries/notificationPrefs';
 import { useArchiveProject, useProjectMembersQuery, type Project, type ProjectRole } from '@/api/queries/projects';
@@ -24,8 +25,10 @@ import { cx } from '@/ui/cx';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
 import { FrameItemHeaderSlot, InProjectFrame } from '../workspace/frameContext';
+import { useProjectUnread } from '../workspace/useProjectUnread';
 import { FRAME_TABS, useFrameCounts, type FrameOverlay, type FrameTabId } from './frameTabs';
 import ProjectAvatars from './ProjectAvatars';
+import ProjectSwitcher from './ProjectSwitcher';
 import { projectHome } from './useProjectShare';
 
 const ID_PREFIX = 'project-frame';
@@ -77,6 +80,14 @@ function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameO
     return { items, confirmDialog };
 }
 
+/** The tabs where somebody else changed something since I last looked (notebooks count as Documents). */
+function useChangedTabs(projectId: string): Partial<Record<FrameTabId, boolean>> {
+    const { tabs } = useProjectUnread(projectId);
+    return useMemo(() => ({
+        chats: tabs.chats, meetings: tabs.meetings, documents: tabs.documents || tabs.notebooks, knowledge: tabs.knowledge,
+    }), [tabs]);
+}
+
 export interface ProjectFrameProps {
     project: Project;
     role: ProjectRole;
@@ -86,6 +97,8 @@ export interface ProjectFrameProps {
     onOverlay: (overlay: FrameOverlay) => void;
     /** The Projects crumb. */
     onBack: () => void;
+    /** Another project, from the switcher next to the name. Absent: no switcher. */
+    onSwitchProject?: (projectId: string) => void;
     /** Hidden tabs (Tasks in a Studio Solution). */
     hidden?: readonly FrameTabId[];
     /** Full width and height under the header: the task board, an item opened in a tab. */
@@ -103,7 +116,7 @@ export interface ProjectFrameProps {
 }
 
 export default function ProjectFrame({
-    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, hidden = [], fill, bands, addMenu, itemOpen = false, children,
+    project, role, currentUserId, tab, onSelectTab, onOverlay, onBack, onSwitchProject, hidden = [], fill, bands, addMenu, itemOpen = false, children,
 }: ProjectFrameProps) {
     const [itemSlot, setItemSlot] = useState<HTMLElement | null>(null);
     const { t } = useTranslation();
@@ -113,8 +126,12 @@ export default function ProjectFrame({
     const members = useProjectMembersQuery(project.id);
     const more = useMoreItems(project, role, onOverlay, isMobile);
     const share = () => onOverlay('share');
+    const changed = useChangedTabs(project.id);
+    const newChanges = t('project_reach.tab.new_changes', 'New changes');
+    // A tab with a count says it already; the others get a dot when somebody else changed something there.
     const items = FRAME_TABS.filter((id) => !hidden.includes(id)).map((id) => ({
         id, label: counts[id] ? `${labels[id]} ${counts[id]}` : labels[id],
+        dot: !counts[id] && changed[id] ? newChanges : undefined,
     }));
 
     // On a phone the page header brings the menu button and the one search, which starts on this project.
@@ -124,6 +141,7 @@ export default function ProjectFrame({
         <PageHeader
             title={project.name}
             crumbs={[{ label: t('project_home.list.title', 'Projects'), onClick: onBack }]}
+            titleAction={onSwitchProject ? <ProjectSwitcher projectId={project.id} onSwitch={onSwitchProject} onAll={onBack} /> : undefined}
             home={<HomeChip home={projectHome(project, members.data)} onClick={share} />}
             secondary={(
                 <>

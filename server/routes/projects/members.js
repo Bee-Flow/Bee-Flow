@@ -41,7 +41,9 @@ const { memberAvatar, makeMemberDirectory } = require('../../usecases/projects/m
  *   resolveUserGroups: typeof import('../../auth/audience').resolveUserGroups,
  *   recordProjectChange: typeof import('../../core/projectContent/changeFeed').recordProjectChange,
  *   collabNotifier: ReturnType<typeof import('../../projects/collabNotify').makeCollabNotifier>,
- *   perUserRateLimit: typeof import('../../utils/perUserRateLimit').perUserRateLimit }} deps
+ *   perUserRateLimit: typeof import('../../utils/perUserRateLimit').perUserRateLimit,
+ *   countGroupMembers?: (orgId: string, groupIds: string[]) => Promise<Map<string, number>> }} deps
+ *   `countGroupMembers`: how many people each group of the member list holds (absent: no counts).
  */
 function makeMembersRouter(deps) {
     const router = express.Router();
@@ -49,7 +51,7 @@ function makeMembersRouter(deps) {
         projectStore, userStore, getUserId, resolveUserGroups, recordProjectChange, collabNotifier, perUserRateLimit,
     } = deps;
     const requireRole = deps.requireProjectRole;
-    const { describeMembers } = makeMemberDirectory({ userStore });
+    const { describeMembers } = makeMemberDirectory({ userStore, countGroupMembers: deps.countGroupMembers });
 
     // The bell for membership changes. Best effort: the change stands whether or not anyone is told.
     /**

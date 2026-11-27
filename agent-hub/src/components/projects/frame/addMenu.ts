@@ -1,8 +1,8 @@
 // The one "Add" menu of a project: on the Overview it is the tab's primary
 // button, on a phone the [+] of the top bar. Exactly the five things a tab can
-// make, plus inviting people. It replaces the five "Add to this project" cards.
+// make (a chat with the team or a private one with Bee), plus inviting people. It replaces the five "Add to this project" cards.
 
-import { BookOpen, CheckSquare, FileText, MessagesSquare, Mic, UserPlus } from 'lucide-react';
+import { BookOpen, CheckSquare, FileText, Lock, MessagesSquare, Mic, UserPlus } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Project, ProjectRole } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
@@ -19,6 +19,7 @@ export function useAddItems(project: Project, role: ProjectRole, go: GoTo, onInv
     if (project.archivedAt) return [];
     const items: AddItem[] = canEditProject(role) ? [
         { id: 'chat', label: t('project_frame.add.chat', 'New chat'), icon: MessagesSquare, onSelect: () => go('chats', null, 'create') },
+        ...(project.kind === 'solution' ? [] : [{ id: 'private-chat', label: t('project_reach.private.add', 'Private chat with Bee'), icon: Lock, onSelect: () => go('chats', null, 'private') }]),
         ...(project.kind === 'solution' ? [] : [{ id: 'task', label: t('project_frame.add.task', 'New task'), icon: CheckSquare, onSelect: () => go('tasks', null, 'create') }]),
         { id: 'meeting', label: t('project_frame.add.meeting', 'New meeting'), icon: Mic, onSelect: () => go('meetings', null, 'capture') },
         { id: 'document', label: t('project_frame.add.document', 'New document'), icon: FileText, onSelect: () => go('documents', null, 'create') },

@@ -33,6 +33,8 @@ export interface PageHeaderProps {
     crumbs?: Crumb[];
     /** The item's home (private / project / organisation): a HomeChip. */
     home?: React.ReactNode;
+    /** One small control right after the title, on a laptop or larger: a switcher to a sibling item (another project). */
+    titleAction?: React.ReactNode;
     /** At most one primary Button. */
     primary?: React.ReactNode;
     /** At most two secondary Buttons/IconButtons. */
@@ -42,7 +44,7 @@ export interface PageHeaderProps {
     className?: string;
 }
 
-export function PageHeader({ title, crumbs = [], home, primary, secondary, more, className }: PageHeaderProps) {
+export function PageHeader({ title, crumbs = [], home, titleAction, primary, secondary, more, className }: PageHeaderProps) {
     const { t } = useTranslation();
     const openMenu = usePhoneMenu();
     const openSearch = useShellSearch();
@@ -78,7 +80,7 @@ export function PageHeader({ title, crumbs = [], home, primary, secondary, more,
                             <span aria-hidden="true">/</span>
                         </li>
                     ))}
-                    <li className="min-w-0">
+                    <li className="flex min-w-0 items-center gap-0.5">
                         <h1
                             className="m-0 truncate text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] font-semibold text-[var(--ui-text)] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]"
                             aria-current={crumbs.length > 0 ? 'page' : undefined}
@@ -86,6 +88,7 @@ export function PageHeader({ title, crumbs = [], home, primary, secondary, more,
                         >
                             {title}
                         </h1>
+                        {titleAction ? <span className="hidden shrink-0 md:inline-flex">{titleAction}</span> : null}
                     </li>
                 </ol>
             </nav>

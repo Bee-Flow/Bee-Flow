@@ -13,12 +13,23 @@ const info = (over: Partial<{ microsoft: boolean; google: boolean; orgImport: bo
 });
 
 describe('Upcoming without a calendar', () => {
-    it('offers one action: connect the calendar (Microsoft when the installation has it)', async () => {
+    it('offers one action: connect the calendar (Microsoft when that is what the installation has)', async () => {
         const user = userEvent.setup();
         const onConnect = vi.fn();
-        render(<CalendarConnect info={info({ microsoft: true, google: true, adminName: 'Ilse Verbeek' })} onConnect={onConnect} />);
+        render(<CalendarConnect info={info({ microsoft: true, adminName: 'Ilse Verbeek' })} onConnect={onConnect} />);
         expect(screen.getAllByRole('button')).toHaveLength(1);
         await user.click(screen.getByRole('button', { name: 'Connect calendar' }));
+        expect(onConnect).toHaveBeenCalledWith('microsoft');
+    });
+
+    it('offers both when the installation has Microsoft and Google: a Google calendar is not left out', async () => {
+        const user = userEvent.setup();
+        const onConnect = vi.fn();
+        render(<CalendarConnect info={info({ microsoft: true, google: true })} onConnect={onConnect} />);
+        expect(screen.getAllByRole('button')).toHaveLength(2);
+        await user.click(screen.getByRole('button', { name: 'Connect Google calendar' }));
+        expect(onConnect).toHaveBeenCalledWith('google');
+        await user.click(screen.getByRole('button', { name: 'Connect Microsoft calendar' }));
         expect(onConnect).toHaveBeenCalledWith('microsoft');
     });
 

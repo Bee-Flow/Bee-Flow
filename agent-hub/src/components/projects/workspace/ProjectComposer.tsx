@@ -1,5 +1,5 @@
 // One project conversation: members and AI work in the same place.
-import { MessageSquare, Send, Users } from 'lucide-react';
+import { Lock, MessageSquare, Send, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { Project, ProjectRole } from '@/api/queries/projects';
 import { useCreateProjectChat } from '@/api/queries/projectChats';
@@ -8,10 +8,10 @@ import { rememberFirstAnswer } from './chat/firstAnswer';
 import { isImeEnter } from './chat/ime';
 import { projectErrorText } from './projectErrorText';
 import { canEditProject, type StartChat } from './types';
-import { ErrorText, PrimaryButton } from './workspaceUi';
+import { ErrorText, PrimaryButton, SecondaryButton } from './workspaceUi';
 
 const MAX_FIRST_MESSAGE = 20000;
-export default function ProjectComposer({ project, role, readOnly = false, onOpenTeamChat }: {
+export default function ProjectComposer({ project, role, readOnly = false, onStartChat, onOpenTeamChat }: {
     project: Project; role: ProjectRole; onStartChat: StartChat; onOpenTeamChat: (chatId: string) => void;
     /** The project is archived: nothing can be started. */
     readOnly?: boolean;
@@ -32,6 +32,11 @@ export default function ProjectComposer({ project, role, readOnly = false, onOpe
             onOpenTeamChat(res.chat.id);
         } catch (e) { setError(projectErrorText(t, e)); }
     };
+    // The same words, as a private chat with Bee: only I see it, and it uses what the project knows.
+    const askPrivately = () => {
+        if (!ready) return;
+        if (onStartChat({ project, message: text.trim(), share: false })) setText('');
+    };
     if (project.kind === 'solution') return <p data-testid="composer-solution">{t('project_home.composer.solution', 'A Studio Solution holds no chats. Start chats in a project.')}</p>;
     if (readOnly) return <p className="text-sm text-[var(--text-secondary)]" data-testid="composer-archived">{t('project_home.archived.read_only', 'This project is archived and read-only. Restore it to change anything.')}</p>;
     if (!canEditProject(role)) return <p className="text-sm text-[var(--text-secondary)]" data-testid="composer-readonly">{t('project_home.composer.readonly', 'You can read everything in this project. Ask the owner for editor access to start chats and add work.')}</p>;
@@ -45,6 +50,9 @@ export default function ProjectComposer({ project, role, readOnly = false, onOpe
             data-testid="composer-input" />
         <div className="flex items-center gap-3 px-5 pb-4">
             <p className="flex-1 text-xs text-[var(--text-secondary)] m-0 flex items-start gap-2"><Users className="w-4 h-4 shrink-0" aria-hidden="true" />{t('project_chat.shared_ai_hint', 'Everyone in this project can read along. Mention @Bee when you want its help.')}</p>
+            <SecondaryButton icon={Lock} onClick={askPrivately} disabled={!ready} testId="composer-private" title={t('project_reach.private.hint', 'Only you see this chat. Bee uses what the project knows.')}>
+                {t('project_reach.private.ask', 'Ask Bee privately')}
+            </SecondaryButton>
             <PrimaryButton onClick={submit} disabled={!ready} busy={create.isPending} data-testid="composer-send"><Send className="w-4 h-4" aria-hidden="true" />{t('project_chat.start_chat', 'Start chat')}</PrimaryButton>
         </div>
         {error && <div className="px-5 pb-4"><ErrorText testId="composer-error">{error}</ErrorText></div>}

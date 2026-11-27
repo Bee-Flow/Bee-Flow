@@ -38,15 +38,18 @@ function memberAvatar(projectId, userId, user) {
 }
 
 /**
- * @param {{ userStore: Pick<typeof import('../../stores/userStore'), 'getUser'|'getGroup'> }} deps
+ * @param {{ userStore: Pick<typeof import('../../stores/userStore'), 'getUser'|'getGroup'>,
+ *   countGroupMembers?: (orgId: string, groupIds: string[]) => Promise<Map<string, number>> }} deps
+ *   `countGroupMembers`: how many active people of the organisation each group holds (the share dialog's
+ *   "12 people" under a group). Absent: groups carry no count.
  */
-function makeMemberDirectory({ userStore }) {
+function makeMemberDirectory({ userStore, countGroupMembers }) {
     /**
      * Names for the owner and the member rows of one project.
      *
      * Only principals of the PROJECT'S organisation are described (org-less
      * projects: org-less principals only), from an explicit allow-list of fields:
-     * a user is `{ name, avatar?, avatarType? }`, a group `{ name }`. Never an e-mail address: any
+     * a user is `{ name, avatar?, avatarType? }`, a group `{ name, memberCount? }`. Never an e-mail address: any
      * viewer may read this list, and the organisation's directory
      * (users.getOrgMembersForDirectory) gives a non-admin no addresses either; a
      * picker or a member list needs a label, not an address. A share row pointing across
@@ -54,7 +57,7 @@ function makeMemberDirectory({ userStore }) {
      * may carry, stays an id without a name. A lookup that fails leaves that
      * principal unnamed rather than failing the member list.
      *
-     * @returns {Promise<{ people: Record<string, {name?: string}>, groups: Record<string, {name?: string}> }>}
+     * @returns {Promise<{ people: Record<string, {name?: string}>, groups: Record<string, {name?: string, memberCount?: number}> }>}
      */
     async function describeMembers(project, shares) {
         const org = await projectOrgOf(project);
@@ -90,6 +93,16 @@ function makeMemberDirectory({ userStore }) {
             if (!group || group.id !== id || (group.organizationId || '') !== org) return;
             groups[id] = typeof group.name === 'string' && group.name ? { name: group.name } : {};
         }));
+        // Only the groups named above (the project's own organisation) are counted, and only its people.
+        const named = Object.keys(groups);
+        if (countGroupMembers && org && named.length) {
+            try {
+                const counts = await countGroupMembers(org, named);
+                for (const id of named) groups[id].memberCount = counts.get(id) ?? 0;
+            } catch (err) {
+                log.warn('[Projects] group member count failed:', /** @type {Error} */ (err).message);
+            }
+        }
         return { people, groups };
     }
 

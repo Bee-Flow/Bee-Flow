@@ -46,8 +46,8 @@ export interface ProjectMembers {
     members: ProjectShare[];
     /** Display names for the owner and user members, keyed by user id. */
     people: Record<string, ProjectPerson>;
-    /** Display names for group members, keyed by group id. */
-    groups: Record<string, { name?: string }>;
+    /** Display names for group members, keyed by group id, and how many people of the organisation each holds. */
+    groups: Record<string, { name?: string; memberCount?: number }>;
 }
 
 export interface ProjectActivityItem {

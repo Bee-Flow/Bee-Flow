@@ -55,6 +55,20 @@ describe('OverviewTab — the shared project composer', () => {
         expect(onStartChat).not.toHaveBeenCalled();
         expect(screen.getByTestId('composer-input')).toHaveValue('');
     });
+    it('asks Bee privately with the same words: a private chat that uses the project, no team chat', async () => {
+        const { user, api, onStartChat } = renderOverview('editor');
+        await user.type(screen.getByTestId('composer-input'), 'Summarise the risks');
+        await user.click(screen.getByTestId('composer-private'));
+        expect(onStartChat).toHaveBeenCalledWith(expect.objectContaining({ message: 'Summarise the risks', share: false }));
+        expect(api.callsTo('POST', '/api/projects/p1/chats')).toHaveLength(0);
+        expect(screen.getByTestId('composer-input')).toHaveValue('');
+    });
+
+    it('tells an editor with nothing pinned where pinning lives now: the ⋯ menu of an item', async () => {
+        renderOverview('editor', { 'GET /api/projects/p1/pins': { items: [] } });
+        expect(await within(screen.getByTestId('overview-pins')).findByText(/from its ⋯ menu/)).toBeInTheDocument();
+    });
+
     it('keeps the draft if creating the shared chat fails', async () => {
         const { user, onOpenTab } = renderOverview('editor', { 'POST /api/projects/p1/chats': reply(403, { error: 'You need editor access to start a chat' }) });
         await user.type(screen.getByTestId('composer-input'), 'Hello team');
@@ -84,7 +98,10 @@ describe('OverviewTab — the Add menu and the right column', () => {
     it('adds through one menu: the five things a tab makes, and inviting people', async () => {
         const { user, onOpenTab } = renderOverview('owner');
         await user.click(screen.getByRole('button', { name: 'Add' }));
-        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['New chat', 'New task', 'New meeting', 'New document', 'Add knowledge', 'Invite people']);
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['New chat', 'Private chat with Bee', 'New task', 'New meeting', 'New document', 'Add knowledge', 'Invite people']);
+        await user.click(screen.getByRole('menuitem', { name: 'Private chat with Bee' }));
+        expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'private');
+        await user.click(screen.getByRole('button', { name: 'Add' }));
         await user.click(screen.getByRole('menuitem', { name: 'Add knowledge' }));
         expect(onOpenTab).toHaveBeenCalledWith('knowledge', null, 'upload');
         await user.click(screen.getByRole('button', { name: 'Add' }));

@@ -460,6 +460,17 @@ describe('ProjectWorkspacePage — what changed', () => {
         await waitFor(() => expect(api.callsTo('POST', '/api/projects/p1/visit')).toHaveLength(1));
     });
 
+    it('puts a "New changes" dot on a tab without a count when somebody else changed something there', async () => {
+        serve(makeProject(), {
+            'POST /api/projects/p1/visit': { prevVisitAt: null, visitStartedAt: now },
+            'GET /api/projects/p1/changes': changesRoute,
+        });
+        renderPage();
+        expect(await screen.findByTestId('tab-dot-documents')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /^Documents.*New changes$/ })).toBeInTheDocument();
+        expect(screen.queryByTestId('tab-dot-meetings')).toBeNull();
+    });
+
     it('marks a document seen once it has been open a moment', async () => {
         const api = serve(makeProject(), {
             'POST /api/projects/p1/visit': { prevVisitAt: null, visitStartedAt: now },

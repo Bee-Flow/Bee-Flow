@@ -23,6 +23,8 @@ export interface ProjectDocument {
     kind?: string;
     userId?: string;
     projectId?: string | null;
+    /** Who changed it last (absent or null: nobody since its owner made it, or not known). */
+    updatedBy?: string | null;
     updatedAt?: string;
     createdAt?: string;
 }

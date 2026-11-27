@@ -110,6 +110,24 @@ describe('MeetingsTab: list and states', () => {
         const user = userEvent.setup();
         await user.click(screen.getByRole('button', { name: 'Actions for Weekly sync' }));
         expect(screen.queryByRole('menuitem', { name: 'Move out of project' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Pin for everyone' })).not.toBeInTheDocument();
+    });
+});
+
+describe('MeetingsTab: pin for everyone', () => {
+    it('pins a meeting on the overview from its row menu, and offers Unpin for one that is pinned', async () => {
+        const user = userEvent.setup();
+        client.get.mockImplementation(routes(MEETINGS, { '/api/projects/p1/pins': { items: [{ type: 'meeting', id: 'm-2', title: 'Client call' }] } }));
+        renderTab('editor');
+        await screen.findByText('Weekly sync');
+        await user.click(screen.getByRole('button', { name: 'Actions for Weekly sync' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Pin for everyone' }));
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/projects/p1/pins', { type: 'meeting', id: 'm-1' }));
+
+        expect(await screen.findByTestId('project-meeting-pinned-m-2')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Actions for Client call' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Unpin from the overview' }));
+        await waitFor(() => expect(client.delete).toHaveBeenCalledWith('/api/projects/p1/pins/meeting/m-2'));
     });
 });
 

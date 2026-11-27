@@ -37,7 +37,7 @@ export function ProjectPins({ projectId, onOpenTab, role, onOpenThread }: Pick<W
         {query.isPending && <LoadingRow label={t('project_home.loading', 'Loading…')} />}
         {(query.error || pin.error) && <ErrorText>{projectErrorText(t, query.error || pin.error)}</ErrorText>}
         {query.data?.items.length === 0 && <p className="m-0 text-[12px] text-[var(--text-tertiary)]">{canPin
-            ? t('project_home.pin_help', 'Use project search to pin important conversations, tasks and sources here.')
+            ? t('project_reach.pin.help', 'Pin a team chat, task, meeting or document here from its ⋯ menu, so everyone in the project finds it.')
             : t('project_home.pin_none', 'Nothing is pinned yet.')}</p>}
         {!query.isError && query.data?.items.map(item => <div key={`${item.type}:${item.id}`} className="flex gap-2 items-center -mx-1.5">
             <button type="button" className="flex-1 min-w-0 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-tertiary)]" onClick={() => item.threadType ? onOpenThread?.({ id: item.id, type: item.threadType, agentId: item.agentId || null }) : onOpenTab?.(itemTab(item), item.id)}>

@@ -11,6 +11,8 @@ import { onRovingKeyDown } from './rovingFocus';
 interface TabItem<T extends string> {
     id: T;
     label: string;
+    /** A small dot after the label, for "something changed here" where a count would say too much; the text is what a screen reader hears. */
+    dot?: string;
 }
 
 interface TabsProps<T extends string> {
@@ -58,6 +60,12 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
                         )}
                     >
                         {item.label}
+                        {item.dot && (
+                            <>
+                                <span aria-hidden="true" className="ml-1.5 inline-block size-1.5 -translate-y-0.5 rounded-full bg-[var(--ui-accent)]" data-testid={`tab-dot-${item.id}`} />
+                                <span className="sr-only">{`, ${item.dot}`}</span>
+                            </>
+                        )}
                     </button>
                 );
             })}

@@ -15,8 +15,13 @@ export function useProjectSearch(id: string, q: string, type: string, enabled = 
         getNextPageParam: page => page?.nextCursor ?? undefined,
     });
 }
-export function useProjectPins(id: string) {
-    return useQuery({ queryKey: discoveryKeys.pins(id), queryFn: ({ signal }) => apiClient.get<{ items: ProjectItem[] }>(`${base(id)}/pins`, { signal }), refetchInterval: 30_000 });
+/** The project's pins. The Overview polls them; a tab that only marks its rows reads what the live channel refreshes (`poll: false`). */
+export function useProjectPins(id: string, { poll = true, enabled = true }: { poll?: boolean; enabled?: boolean } = {}) {
+    return useQuery({
+        queryKey: discoveryKeys.pins(id), enabled,
+        queryFn: ({ signal }) => apiClient.get<{ items: ProjectItem[] }>(`${base(id)}/pins`, { signal }),
+        refetchInterval: poll ? 30_000 : false,
+    });
 }
 export function useSetProjectPin(id: string) {
     const qc = useQueryClient();

@@ -80,10 +80,11 @@ export interface WorkspaceUser {
  * A one-shot request a quick action carries into a tab: "create" (open the
  * new-item form), "add" (pick an existing item), "capture" (record or upload
  * a meeting), "upload" (open the file chooser), "invite" (open the invite
- * form). A tab that does not know the intent ignores it.
+ * form), "private" (start a private chat with Bee). A tab that does not know the intent ignores it.
  */
 export type ContentIntent = 'create' | 'add' | 'capture' | 'upload';
-export type WorkspaceIntent = ContentIntent | 'invite';
+/** "private": open the Chats tab's "Just me and Bee" (a private chat that uses the project). */
+export type WorkspaceIntent = ContentIntent | 'invite' | 'private';
 
 /** Props every workspace tab receives. */
 export interface WorkspaceTabProps {
@@ -119,7 +120,7 @@ export interface ContentTabProps extends Omit<WorkspaceTabProps, 'intent'> {
 }
 
 export function contentIntentOf(intent: WorkspaceIntent | null | undefined): ContentIntent | null {
-    return intent && intent !== 'invite' ? intent : null;
+    return intent && intent !== 'invite' && intent !== 'private' ? intent : null;
 }
 
 export interface ChatsTabProps extends WorkspaceTabProps {
@@ -150,6 +151,8 @@ export interface ProjectWorkspacePageProps {
     onRouteChange?: (tab: string, sub: string | null) => void;
     user: AppUserLike | null;
     onClose: () => void;
+    /** Open another project (the switcher next to the project's name). */
+    onSwitchProject?: (projectId: string) => void;
     onSaved?: (project: Project) => void;
     /** The project is gone for this user: deleted, or they left it. */
     onDeleted?: (projectId: string) => void;

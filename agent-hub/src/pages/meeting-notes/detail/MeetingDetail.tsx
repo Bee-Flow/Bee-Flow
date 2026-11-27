@@ -15,7 +15,8 @@ import SpeakerEditor from './SpeakerEditor';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import TagRow from './TagRow';
 import TemplateEditor from './TemplateEditor';
-import { TABS, TAB_ORDER, type MeetingTab } from './meetingTabs';
+import { TABS, type MeetingTab } from './meetingTabs';
+import { tabOf, useMomentPlayer } from './useMomentPlayer';
 import { regenerateArgForNote } from './regenerateArg';
 import useActionItemTasks, { useActionItemsFollowTasks } from './useActionItemTasks';
 import useMeetingCommands from './useMeetingCommands';
@@ -35,7 +36,6 @@ import useTranslation from '@/hooks/useTranslation';
 import { projectRoutePath } from '@/utils/projectRoutes';
 import useMediaQuery from '../hooks/useMediaQuery';
 import useTranscription from '../hooks/useTranscription';
-import { parseTimestampToSeconds } from '../lib/format';
 import * as api from '@/api/transcriptionsApi';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ApiError, MeetingNote, MeetingRowPatch } from './meetingDetailTypes';
@@ -47,7 +47,8 @@ import type { ApiError, MeetingNote, MeetingRowPatch } from './meetingDetailType
  *
  *   Notes       summary and decisions on the left, action items on the right
  *               with one "Add to tasks"; never opens with statistics or an
- *               audio warning
+ *               audio warning. A timestamp clicked here opens the player
+ *               above the notes and plays from there, staying on Notes
  *   Transcript  speakers and timestamps (click a line to play from there),
  *               with the meeting statistics folded at the bottom
  *   Recording   the player, or why there is no audio
@@ -129,8 +130,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
     const onDuration = React.useCallback((seconds: number) => {
         if (id) setPlayed((p) => (p?.id === id && p.seconds === seconds ? p : { id, seconds }));
     }, [id]);
-    // A jump to a moment from the Notes tab opens the Recording tab and plays from there once the player is ready.
-    const pendingSeek = React.useRef<number | null>(null);
+    const moments = useMomentPlayer(data, panes);
 
     if (loading && !data) return <DetailSkeleton t={t} />;
     if (error && !data) return <MeetingLoadError t={t} error={error as ApiError} onRetry={refresh} />;
@@ -145,17 +145,9 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
             setLocal={setLocal} onRowChanged={onChanged} refresh={refresh}
         />
     );
-    const tab = (TAB_ORDER as readonly string[]).includes(panes.tab) ? panes.tab as MeetingTab : TABS.NOTES;
+    const tab = tabOf(panes.tab);
 
-    const seek = (tsOrSec: number | string) => {
-        if (tab !== TABS.NOTES) { panes.player.seek(tsOrSec); return; }
-        pendingSeek.current = typeof tsOrSec === 'number' ? tsOrSec : parseTimestampToSeconds(tsOrSec);
-        panes.setTab(TABS.RECORDING);
-    };
-    const onPlayerReady = (handle: { seek: (sec: number) => void }) => {
-        panes.player.onPlayerReady(handle);
-        if (pendingSeek.current !== null) { handle.seek(pendingSeek.current); pendingSeek.current = null; }
-    };
+    const { notesPlayer, seek, onPlayerReady } = moments;
 
     const header = (
         <>
@@ -229,7 +221,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                                 onDismiss={() => panes.setRegenerateOffer(false)}
                             />
                         )}
-                        {tab !== TABS.NOTES && <RecordingSlot data={data} showHints={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes} />}
+                        {(tab !== TABS.NOTES || notesPlayer) && <RecordingSlot data={data} showHints={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes} />}
                         {tab === TABS.NOTES && panes.seriesPrevious && <SeriesPreviousCard previous={panes.seriesPrevious} onOpenNote={onOpenNote} />}
                         {tab !== TABS.RECORDING && (
                             <SummaryActionsLayout

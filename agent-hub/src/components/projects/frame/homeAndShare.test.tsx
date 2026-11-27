@@ -1,12 +1,14 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import { ShareDialog } from '@/ui/ShareDialog';
-import { EDITOR_ID, makeFakeApi, makeMembers, makeProject, OWNER_ID } from '../workspace/workspaceTestApi';
+import { Toaster } from '@/components/shared/Toast';
+import { EDITOR_ID, GROUP_ID, makeFakeApi, makeMembers, makeProject, OWNER_ID } from '../workspace/workspaceTestApi';
 import ItemHomeControl, { type HomeOverlay } from './ItemHomeControl';
 import { MoveToProjectDialog } from './MoveHomeDialogs';
+import ProjectShareExtras from './ProjectShareExtras';
 import { useProjectShare } from './useProjectShare';
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
@@ -45,6 +47,11 @@ function ProjectShare() {
     return <ShareDialog open onClose={() => {}} {...share} />;
 }
 
+function ProjectShareWithExtras({ me }: { me: string }) {
+    const share = useProjectShare(makeProject(), 'editor', me);
+    return <ShareDialog open onClose={() => {}} {...share}><ProjectShareExtras projectId="p1" me={me} readOnly={false} /></ShareDialog>;
+}
+
 describe('the Share dialog of a project', () => {
     it('lists the members by role, suggests colleagues on focus and invites with the chosen role', async () => {
         const user = userEvent.setup();
@@ -57,6 +64,51 @@ describe('the Share dialog of a project', () => {
         await waitFor(() => expect(api.callsTo('POST', '/api/projects/p1/share')).toHaveLength(1));
         expect(api.callsTo('POST', '/api/projects/p1/share')[0].body).toEqual({ sharedWithType: 'group', sharedWithId: 'g-tax', permission: 'editor' });
         expect(api.callsTo('GET', '/api/projects/p1/principals')[0].query.get('q')).toBeNull();
+    });
+});
+
+describe('the Share dialog of a project: removing, groups and my colour', () => {
+    it('removes a member only after the Undo of its toast has gone; Undo keeps them', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            api.routes['DELETE /api/projects/p1/members/s-viewer'] = { success: true };
+            const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+            render(withQueryClient(<><ProjectShare /><Toaster /></>));
+            await user.click(await screen.findByRole('button', { name: 'Remove Vera Viewer' }));
+            expect(screen.queryByTestId('share-person-s-viewer')).toBeNull();
+            await user.click(await screen.findByRole('button', { name: 'Undo' }));
+            expect(await screen.findByTestId('share-person-s-viewer')).toBeInTheDocument();
+            expect(api.callsTo('DELETE', '/api/projects/p1/members/s-viewer')).toHaveLength(0);
+
+            await user.click(screen.getByRole('button', { name: 'Remove Vera Viewer' }));
+            await act(async () => { vi.advanceTimersByTime(9000); });
+            await waitFor(() => expect(api.callsTo('DELETE', '/api/projects/p1/members/s-viewer')).toHaveLength(1));
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('says how many people a group holds, and that a group grants access too', async () => {
+        api.routes['GET /api/projects/p1/members'] = makeMembers({ groups: { [GROUP_ID]: { name: 'Marketing', memberCount: 12 } } });
+        render(withQueryClient(<ProjectShareWithExtras me={EDITOR_ID} />));
+        expect(await within(await screen.findByTestId('share-person-s-group')).findByText('12 people')).toBeInTheDocument();
+        expect(screen.getByTestId('share-group-rights')).toHaveTextContent('Group membership also grants access');
+    });
+
+    it('lets me choose my own colour in the project', async () => {
+        api.routes[`PUT /api/projects/p1/members/${EDITOR_ID}/color`] = { success: true };
+        const user = userEvent.setup();
+        render(withQueryClient(<ProjectShareWithExtras me={EDITOR_ID} />));
+        const row = await screen.findByTestId('share-my-colour');
+        await user.click(within(row).getByTestId('member-colour-button'));
+        await user.click(screen.getByTestId('member-colour-8b5cf6'));
+        await waitFor(() => expect(api.callsTo('PUT', `/api/projects/p1/members/${EDITOR_ID}/color`)[0]?.body).toEqual({ color: '#8b5cf6' }));
+    });
+
+    it('offers no colour to someone who is not in the project', async () => {
+        render(withQueryClient(<ProjectShareWithExtras me="u-outsider" />));
+        await screen.findByTestId('share-person-s-group');
+        expect(screen.queryByTestId('share-my-colour')).toBeNull();
     });
 });
 

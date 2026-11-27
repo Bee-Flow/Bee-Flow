@@ -22,6 +22,7 @@ import SectionToolbar from '../SectionToolbar';
 import { FilterChip } from '@/ui/FilterChip';
 import { MoveOutDialog } from '../../frame/MoveHomeDialogs';
 import ProjectItemRows, { type RowItem } from '../../frame/ProjectItemRows';
+import { useItemPin, type ItemPin } from '../../frame/useItemPin';
 import ItemViewers from '../ItemViewers';
 import { docTypeLabel } from './labels';
 import DocumentFolderBar, { MoveToFolderButton } from './DocumentFolderBar';
@@ -143,11 +144,18 @@ function useDocumentRows({ projectId, documents, notebooks, kind, search, role, 
     const ownerName = useMemberNames(projectId, me);
     const q = search.trim().toLowerCase();
     const match = (name: string) => !q || name.toLowerCase().includes(q);
+    // Who changed it last, when that is not its owner: "edited by Eddie" (nothing for a name the project does not know).
+    const editedBy = (d: ProjectDocument): string => {
+        if (!d.updatedBy || d.updatedBy === d.userId) return '';
+        if (d.updatedBy === me) return t('project_reach.edited_by_you', 'edited by you');
+        const name = ownerName(d.updatedBy);
+        return name ? t('documents.library.edited_by', 'edited by {name}', { name }) : '';
+    };
     const docs: RowItem[] = kind === 'notebook' ? [] : documents
         .filter((d) => (kind === 'all' || kindOfDoc(d) === kind) && match(d.name || ''))
         .map((d) => ({
             id: d.id, kind: 'document', title: d.name, docType: d.docType,
-            details: [ownerName(d.userId)], at: d.updatedAt || d.createdAt || null,
+            details: [ownerName(d.userId), editedBy(d)], at: d.updatedAt || d.createdAt || null,
             unread: isUnread(d.id), movable: canRemoveItem(role, d.userId, me),
             trailing: (
                 <>
@@ -192,9 +200,9 @@ function MoveHereButtons({ notebooks, onPick }: { notebooks: boolean; onPick: (k
 }
 
 /** Could not load, loading, nothing yet, nothing matching, or the rows. */
-function DocumentsBody({ status, total, rows, filtered, onRetry, onCreate, onOpen, onMoveOut }: {
+function DocumentsBody({ status, total, rows, filtered, onRetry, onCreate, onOpen, onMoveOut, pin }: {
     status: 'loading' | 'error' | 'ok'; total: number; rows: RowItem[]; filtered: boolean; onRetry: () => void;
-    onCreate: (() => void) | null; onOpen: (r: RowItem) => void; onMoveOut: (r: RowItem) => void;
+    onCreate: (() => void) | null; onOpen: (r: RowItem) => void; onMoveOut: (r: RowItem) => void; pin: ItemPin;
 }) {
     const { t } = useTranslation();
     if (status === 'error') return <Notice tone="error" role="alert" icon={AlertTriangle} action={<GhostButton onClick={onRetry}>{t('project_content.retry', 'Try again')}</GhostButton>}>{t('project_content.documents_error', 'The documents of this project could not be loaded.')}</Notice>;
@@ -204,7 +212,7 @@ function DocumentsBody({ status, total, rows, filtered, onRetry, onCreate, onOpe
     return (
         <ProjectItemRows items={rows} testId="project-documents"
             kindLabel={(r) => (r.kind === 'notebook' ? t('project_home.recent.notebook', 'Notebook') : docTypeLabel(t, r.docType))}
-            onOpen={onOpen} onMoveOut={onMoveOut} />
+            onOpen={onOpen} onMoveOut={onMoveOut} pin={pin} />
     );
 }
 
@@ -244,6 +252,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const section = useProjectSection<ProjectDocument>(projectId, 'documents');
     const notebookSection = useProjectSection<ProjectNotebook>(projectId, 'notebooks');
     const unread = useProjectUnread(projectId);
+    const pin = useItemPin(projectId, role);
     const items = section.items;
     const notebooks = useMemo(() => (notebooksOn ? notebookSection.items : []), [notebooksOn, notebookSection.items]);
     const create = useDocumentCreate(projectId, (doc) => { setCreateOpen(false); onOpenSub(doc.id); }, onOpenTab);
@@ -274,7 +283,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
             <DocumentsBody status={section.status} total={total} rows={rows} filtered={!!search.trim() || kind !== 'all'} onRetry={section.refetch}
                 onCreate={canEdit ? openCreate : null}
                 onOpen={(r) => openRow(r, notebooksOn, onOpenSub, onOpenTab)}
-                onMoveOut={setMovingOut} />
+                onMoveOut={setMovingOut} pin={pin} />
             <StarterGallery
                 open={createOpen} busy={create.busy} error={create.error}
                 notebooks={notebooksOn} spreadsheets={mine.data?.spreadsheets === true} templates={mine.data?.templates}

@@ -39,7 +39,10 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
     const [view, setView] = useState<View>('past');
     const [reportMode, setReportMode] = useState(false);
     const [stylesOpen, setStylesOpen] = useState(false);
+    // The Upcoming panel stays mounted (hidden on Past), so its tab can say how many meetings are coming.
+    const [upcomingCount, setUpcomingCount] = useState<number | null>(null);
     const id = 'meetings';
+    const upcomingLabel = t('meetings_page.upcoming', 'Upcoming');
 
     const header = (
         <PageHeader
@@ -67,12 +70,12 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
                     onChange={setView}
                     items={[
                         { id: 'past', label: t('meetings_page.past', 'Past') },
-                        { id: 'upcoming', label: t('meetings_page.upcoming', 'Upcoming') },
+                        { id: 'upcoming', label: upcomingCount ? `${upcomingLabel} ${upcomingCount}` : upcomingLabel },
                     ]}
                     className="mb-4"
                 />
-                <div role="tabpanel" id={tabPanelId(id, view)} aria-labelledby={tabId(id, view)}>
-                    {view === 'past' ? (
+                {view === 'past' && (
+                    <div role="tabpanel" id={tabPanelId(id, 'past')} aria-labelledby={tabId(id, 'past')}>
                         <MeetingLibrary
                             meetings={meetings}
                             loading={loading}
@@ -85,9 +88,10 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
                             selectMode={reportMode}
                             onExitSelectMode={() => setReportMode(false)}
                         />
-                    ) : (
-                        <UpcomingPanel onOpenNote={onOpen} />
-                    )}
+                    </div>
+                )}
+                <div role="tabpanel" id={tabPanelId(id, 'upcoming')} aria-labelledby={tabId(id, 'upcoming')} hidden={view !== 'upcoming'}>
+                    <UpcomingPanel onOpenNote={onOpen} onRowsChange={setUpcomingCount} />
                 </div>
             </LibraryPage>
             {stylesOpen && <NotesStylesDrawer open onClose={() => setStylesOpen(false)} />}

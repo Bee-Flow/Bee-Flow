@@ -4,13 +4,14 @@
 // "Move out of project" replaces the bare X and asks first, saying who will
 // no longer see the item.
 
-import { FileText, FolderOutput, Mic, NotebookPen, Presentation, Sheet, SquareArrowOutUpRight } from 'lucide-react';
+import { FileText, FolderOutput, Mic, NotebookPen, Pin, Presentation, Sheet, SquareArrowOutUpRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type React from 'react';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import { ListRow } from '@/ui/ListRow';
 import { Menu } from '@/ui/Menu';
+import type { ItemPin } from './useItemPin';
 
 export interface RowItem {
     id: string;
@@ -37,11 +38,13 @@ function iconOf(item: RowItem): LucideIcon {
     return (item.docType && DOC_ICONS[item.docType]) || FileText;
 }
 
-export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, testId }: {
+export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, pin, testId }: {
     items: RowItem[];
     kindLabel: (item: RowItem) => string;
     onOpen: (item: RowItem) => void;
     onMoveOut: (item: RowItem) => void;
+    /** "Pin for everyone" / "Unpin" in the row menu (editors and owners). */
+    pin?: ItemPin;
     testId: string;
 }) {
     const { t } = useTranslation();
@@ -50,8 +53,10 @@ export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, t
         <div className="-mx-3 flex flex-col" data-testid={testId} role="list">
             {items.map((item) => {
                 const meta = [kindLabel(item), ...item.details, item.at ? rel(item.at) : ''].filter(Boolean).join(' · ');
+                const pinned = pin?.isPinned(item.kind, item.id) === true;
                 const menuItems = [
                     { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => onOpen(item) },
+                    ...(pin ? pin.menuItems(item.kind, item.id, item.title) : []),
                     ...(item.movable ? [{ id: 'move-out', label: t('project_frame.move.out', 'Move out of project'), icon: FolderOutput, onSelect: () => onMoveOut(item) }] : []),
                 ];
                 return (
@@ -61,8 +66,9 @@ export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, t
                             title={item.title}
                             meta={meta}
                             onOpen={() => onOpen(item)}
-                            trailing={(item.unread || item.trailing) ? (
+                            trailing={(item.unread || item.trailing || pinned) ? (
                                 <>
+                                    {pinned && <Pin className="size-3.5 text-[var(--ui-text-muted)]" role="img" aria-label={t('project_home.pinned', 'Pinned for everyone')} data-testid={`project-${item.kind}-pinned-${item.id}`} />}
                                     {item.trailing}
                                     {item.unread && (
                                         <span className="size-2 rounded-full bg-[var(--ui-accent)]" data-testid={`project-${item.kind}-unread-${item.id}`}>

@@ -59,7 +59,9 @@ vi.mock('./WaveformPlayer', () => ({ default: () => <div data-testid="player" />
 vi.mock('./AssistantSidebar', () => ({ default: () => <div data-testid="ask-bee-panel" /> }));
 vi.mock('./SpeakerEditor', () => ({ default: () => null }));
 vi.mock('./TemplateEditor', () => ({ default: () => null }));
-vi.mock('./SummaryActionsLayout', () => ({ default: ({ tab }) => <div data-testid="body" data-tab={tab} /> }));
+vi.mock('./SummaryActionsLayout', () => ({
+    default: ({ tab, onSeek }) => <div data-testid="body" data-tab={tab}><button type="button" onClick={() => onSeek('00:42')}>at 00:42</button></div>,
+}));
 vi.mock('./MeetingVisibility', () => ({ default: () => null }));
 vi.mock('@/components/shared/Toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -203,6 +205,25 @@ describe('the meeting page', () => {
         expect(screen.getByTestId('player')).toBeTruthy();
         await user.click(screen.getByRole('tab', { name: 'Transcript' }));
         expect(screen.getByTestId('player')).toBeTruthy();
+    });
+
+    it('plays a moment from the Notes tab in a player above the notes, staying on Notes', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        expect(screen.queryByTestId('player')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'at 00:42' }));
+        expect(screen.getByTestId('player')).toBeTruthy();
+        expect(screen.getByTestId('body').dataset.tab).toBe('notes');
+        expect(screen.getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('without audio a moment from the notes opens the Recording tab, which says why', async () => {
+        const user = userEvent.setup();
+        Object.assign(meeting, { audio: { available: false, recoverable: false } });
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'at 00:42' }));
+        expect(screen.getByRole('tab', { name: 'Recording' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByText(/no longer available/i)).toBeTruthy();
     });
 
     it('Ask Bee opens the side panel with this meeting', async () => {
