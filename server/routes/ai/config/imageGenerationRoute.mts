@@ -94,7 +94,10 @@ export function createImageGenerationRouter(overrides: ImageGenerationRouteDeps 
     const router = express.Router();
     let resolved: Required<ImageGenerationRouteDeps> | null = null;
     const deps = (): Required<ImageGenerationRouteDeps> => (resolved ??= { ...defaults(), ...overrides });
-    const auth: RequestHandler = (req, res, next) => deps().requireAuth(req, res, next);
+    // The tagged gate itself (not a wrapper), so the route contract can read it; the
+    // org-admin check of the named organisation follows in targetOrg.
+    const auth: RequestHandler = overrides.requireAuth
+        ?? (nodeRequire('../../../auth/permissions') as { requireAuth: RequestHandler }).requireAuth;
 
     router.get('/config/org-image-generation', auth, validate({ query: ImageGenerationQuery }), async (req: Request, res: Response) => {
         const d = deps();

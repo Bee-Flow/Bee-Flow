@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/projects`
 
-148 routes, 106 with a request schema. Back to the [endpoint reference](../reference.md).
+149 routes, 107 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -262,6 +262,16 @@ No request schema.
 **Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
 
 No request schema.
+
+### `POST /api/projects/:id/chats/:chatId/messages/:messageId/ask`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `modelTier` | string or null |  |  |
 
 ### `POST /api/projects/:id/chats/:chatId/messages/:messageId/feedback`
 

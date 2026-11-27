@@ -164,6 +164,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `items` | array of string | yes | max items 100 |
+| `agentId` | string |  | min length 1; max length 200 |
 
 ### `GET /api/automation/:id/counts`
 

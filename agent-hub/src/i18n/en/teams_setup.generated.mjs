@@ -377,4 +377,11 @@ export default {
     "teams_setup.code.no_recording_to_probe": "That meeting has no recording to test with.",
     "teams_setup.code.covered_by_org_import": "Organisation-wide import covers this account, so no stored connection is needed.",
     "teams_setup.members.ready_auto_import_off": "Reachable, but automatic import is off",
+    "teams_setup.members.connection_not_needed": "Not needed (organisation-wide import)",
+    "teams_setup.members.not_needed": "Not needed",
+    "teams_setup.members.without_purposes": "Without: {purposes}",
+    "teams_setup.members.problem_expired": "{count} must connect Microsoft 365 again themselves, under Settings › Connections. Until then Bee Flow cannot read their meetings.",
+    "teams_setup.members.problem_permissions": "{count} connected Microsoft 365 without the Teams permissions. They connect again under Settings › Connections and accept them.",
+    "teams_setup.members.problem_imports": "In this period: {skipped} skipped and {failed} failed imports. The table shows why.",
+    "teams_setup.members.org_vs_members_hint": "The checks above are for the whole organisation. The table below shows each member.",
 };

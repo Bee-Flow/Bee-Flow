@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # Other endpoints
 
-233 routes, 120 with a request schema. Back to the [endpoint reference](../reference.md).
+239 routes, 126 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -300,6 +300,73 @@ No request schema.
 | `endDate` | string |  |  |
 | `orgId` | string |  | max length 200 |
 
+### `POST /api/feedback/report`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `comment` | string | yes | min length 1; max length 4000 |
+| `conversationId` | string or null |  |  |
+| `conversation` | array of object or null |  |  |
+| `correlationIds` | array of string or null |  |  |
+| `screen` | string or null |  |  |
+| `agentId` | string or null |  |  |
+| `agentName` | string or null |  |  |
+| `model` | string or null |  |  |
+| `timings` | array of object or null |  |  |
+
+### `GET /api/feedback/reports`
+
+**Access:** middleware `requireOwnOrgAdmin`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `status` | one of `"new"`, `"looking"`, `"solved"` |  |  |
+| `orgId` | string |  | max length 200 |
+
+### `PATCH /api/feedback/reports/:id`
+
+**Access:** middleware `requireOwnOrgAdmin`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 200 |
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `status` | one of `"new"`, `"looking"`, `"solved"` | yes |  |
+
+### `GET /api/feedback/reports/:id/conversation`
+
+**Access:** middleware `requireOwnOrgAdmin`
+
+**Path parameters**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `id` | string | yes | min length 1; max length 200 |
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | max length 200 |
+
 ### `GET /api/feedback/summary`
 
 **Access:** Platform admin · middleware `requireAdvancedMonitoring`
@@ -360,6 +427,14 @@ No request schema.
 | `excludedMeetingCodes` | array of string |  |  |
 | `updatedAt` | string or null |  |  |
 | `updatedBy` | string or null |  |  |
+
+## `api/groups`
+
+### `GET /api/groups/picker`
+
+**Access:** Signed-in user
+
+**Query:** object (no other keys)
 
 ## `api/guard`
 
@@ -603,6 +678,10 @@ No request schema.
 | `bell.left` | boolean |  |  |
 | `bell.owner_changed` | boolean |  |  |
 | `bell.task_assigned` | boolean |  |  |
+| `bell.cowork_done` | boolean |  |  |
+| `bell.cowork_needs_input` | boolean |  |  |
+| `bell.approval_requested` | boolean |  |  |
+| `bell.meeting_ready` | boolean |  |  |
 | `email` | object |  | no other keys |
 | `email.chat_mention` | boolean |  |  |
 | `email.comment_mention` | boolean |  |  |
@@ -1222,6 +1301,17 @@ No request schema.
 **Body:** object (no other keys)
 
 ## `api/search`
+
+### `GET /api/search`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `q` | string |  |  |
+| `older` | integer |  | min 0; max 1000000 |
 
 ### `POST /api/search/embed`
 

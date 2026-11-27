@@ -22,6 +22,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -711,6 +712,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -718,6 +720,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -737,6 +740,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -856,6 +860,9 @@
     "GET /ai/config/org-custom-chat-models": {
       "gate": "auth"
     },
+    "GET /ai/config/org-image-generation": {
+      "gate": "auth"
+    },
     "GET /ai/config/service-email/oauth/start": {
       "gate": "platform",
       "via": "superAdmin"
@@ -885,6 +892,9 @@
       "gate": "auth"
     },
     "GET /ai/direct/conversations/:id/workspace": {
+      "gate": "auth"
+    },
+    "GET /ai/help-contact": {
       "gate": "auth"
     },
     "GET /ai/labels": {
@@ -2102,6 +2112,14 @@
       "gate": "middleware",
       "via": "requireAdvancedMonitoring,requireOwnOrgAdmin"
     },
+    "GET /api/feedback/reports": {
+      "gate": "middleware",
+      "via": "requireOwnOrgAdmin"
+    },
+    "GET /api/feedback/reports/:id/conversation": {
+      "gate": "middleware",
+      "via": "requireOwnOrgAdmin"
+    },
     "GET /api/feedback/summary": {
       "gate": "platform",
       "via": "superAdmin"
@@ -2110,6 +2128,9 @@
       "gate": "auth"
     },
     "GET /api/gmeet-notes-settings/user/me": {
+      "gate": "auth"
+    },
+    "GET /api/groups/picker": {
       "gate": "auth"
     },
     "GET /api/guard/health": {
@@ -2779,6 +2800,9 @@
     "GET /api/reminders": {
       "gate": "middleware",
       "via": "requireSignedIn"
+    },
+    "GET /api/search": {
+      "gate": "auth"
     },
     "GET /api/search/health": {
       "gate": "middleware",
@@ -3616,6 +3640,9 @@
     "GET /api/transcriptions/:id/export": {
       "gate": "auth"
     },
+    "GET /api/transcriptions/:id/principals": {
+      "gate": "auth"
+    },
     "GET /api/transcriptions/:id/series-previous": {
       "gate": "auth"
     },
@@ -4359,6 +4386,10 @@
         "manage_datatables"
       ]
     },
+    "PATCH /api/feedback/reports/:id": {
+      "gate": "middleware",
+      "via": "requireOwnOrgAdmin"
+    },
     "PATCH /api/house-styles/:orgId/:id": {
       "gate": "auth"
     },
@@ -4518,6 +4549,9 @@
     "PATCH /api/transcriptions/:id/publish": {
       "gate": "auth"
     },
+    "PATCH /api/transcriptions/:id/shared-with": {
+      "gate": "auth"
+    },
     "PATCH /api/transcriptions/:id/speakers": {
       "gate": "auth"
     },
@@ -4544,6 +4578,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -4563,6 +4598,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -4574,6 +4610,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -4581,6 +4618,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -4588,6 +4626,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -4648,6 +4687,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -4655,6 +4695,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -4662,6 +4703,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -5755,6 +5797,9 @@
     "POST /api/feedback": {
       "gate": "auth"
     },
+    "POST /api/feedback/report": {
+      "gate": "auth"
+    },
     "POST /api/house-styles/:orgId": {
       "gate": "auth"
     },
@@ -6280,6 +6325,9 @@
       "gate": "auth"
     },
     "POST /api/projects/:id/chats/:chatId/messages": {
+      "gate": "auth"
+    },
+    "POST /api/projects/:id/chats/:chatId/messages/:messageId/ask": {
       "gate": "auth"
     },
     "POST /api/projects/:id/chats/:chatId/messages/:messageId/feedback": {
@@ -7573,6 +7621,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -7588,6 +7637,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -7595,6 +7645,7 @@
       "gate": "permission",
       "anyOf": [
         "all",
+        "create_agents",
         "manage_agents"
       ]
     },
@@ -7612,8 +7663,15 @@
       "gate": "platform",
       "via": "superAdmin"
     },
+    "PUT /ai/config/org-image-generation": {
+      "gate": "auth"
+    },
     "PUT /ai/direct/conversations/:id/workspace": {
       "gate": "auth"
+    },
+    "PUT /ai/help-contact": {
+      "gate": "scope",
+      "via": "orgAdminOfOwnOrg"
     },
     "PUT /ai/learning/admin/courses/:courseId": {
       "gate": "scope",

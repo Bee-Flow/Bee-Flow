@@ -21,7 +21,7 @@ No request schema.
 
 ### `POST /agents`
 
-**Access:** Permission `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
 
 No request schema.
 
@@ -33,7 +33,7 @@ No request schema.
 
 ### `PUT /agents/:id`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
 
 **Body**
 
@@ -213,7 +213,7 @@ No request schema.
 
 ### `POST /agents/:id/persona/parse`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
 
 **Body**
 
@@ -242,13 +242,13 @@ No request schema.
 
 ### `GET /agents/:id/tests`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
 
 No request schema.
 
 ### `POST /agents/:id/tests`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
 
 **Body**
 
@@ -263,7 +263,7 @@ No request schema.
 
 ### `PUT /agents/:id/tests/:testId`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
 
 **Body**
 
@@ -275,13 +275,13 @@ No request schema.
 
 ### `DELETE /agents/:id/tests/:testId`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
 
 No request schema.
 
 ### `POST /agents/:id/tests/run`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
 
 **Body**
 
@@ -293,7 +293,7 @@ No request schema.
 
 ### `GET /agents/:id/tests/runs`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
 
 **Query**
 
@@ -303,7 +303,7 @@ No request schema.
 
 ### `POST /agents/:id/tests/suggest`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate` · the handler also checks who the caller is
 
 **Body**
 
@@ -327,7 +327,7 @@ No request schema.
 
 ### `PUT /agents/:id/tools/:componentId/params`
 
-**Access:** Permission `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
+**Access:** Permission `create_agents` or `manage_agents` · Resource role `edit` or higher · middleware `trainingGate`
 
 **Body**
 
@@ -355,7 +355,7 @@ No request schema.
 
 ### `GET /agents/all`
 
-**Access:** Permission `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
 
 **Query**
 
@@ -364,6 +364,7 @@ No request schema.
 | `usage` | one of `"0"`, `"1"`, `"true"`, `"false"` |  |  |
 | `t` | string |  |  |
 | `orgId` | string |  |  |
+| `restricted` | one of `"0"`, `"1"` |  |  |
 
 ## `categories`
 
@@ -735,7 +736,7 @@ No request schema.
 
 ### `POST /agents/wizard/commit`
 
-**Access:** Permission `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
 
 **Body**
 
@@ -746,7 +747,7 @@ No request schema.
 
 ### `POST /agents/wizard/draft`
 
-**Access:** Permission `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
 
 **Body**
 
@@ -758,7 +759,7 @@ No request schema.
 
 ### `POST /agents/wizard/refine`
 
-**Access:** Permission `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
+**Access:** Permission `create_agents` or `manage_agents` · middleware `trainingGate` · the handler also checks who the caller is
 
 **Body**
 
