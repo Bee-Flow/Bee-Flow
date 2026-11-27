@@ -36,7 +36,7 @@ export function SidebarTopBar({ t, isOpen, brand, onDirectChat, toggleSidebar }:
                         <button
                             onClick={onDirectChat || undefined}
                             className="flex items-center gap-2.5 rounded-xl transition-transform hover:scale-105"
-                            aria-label={t('sidebar.new_chat', 'New Chat')}
+                            aria-label={t('sidebar.new_chat', 'New chat')}
                         >
                             {brand
                                 ? <div className="w-[4.5rem] h-[4.5rem] rounded-xl overflow-hidden flex items-center justify-center bg-[var(--bg-primary)]">

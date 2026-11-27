@@ -25,18 +25,18 @@ function setUp(answer: (call: RecordedCall) => Response) {
 }
 
 describe('useTaskSetup', () => {
-    it('a task that waits for its steps gets them set up and tested, and says where to approve them', async () => {
+    it('an assignment that waits for its steps gets them set up and tested, and says where to approve them', async () => {
         const { onDone, hook } = setUp(({ url }) => (url.endsWith('/plan/make') ? stream(MADE) : jsonResponse({})));
         await act(async () => { await hook.result.current.begin({ id: 'new', title: 'Meeting overview', setup: WAITS }); });
         expect(made()).toHaveLength(1);
-        expect(onDone).toHaveBeenCalledWith('Your task is ready for review.', expect.objectContaining({ id: 'new' }));
+        expect(onDone).toHaveBeenCalledWith('Your assignment is ready for review.', expect.objectContaining({ id: 'new' }));
         expect(hook.result.current.setup).toBeNull();
     });
 
-    it('a set-up that fails never becomes "the AI does it": the task waits, and the message says where to choose', async () => {
+    it('a set-up that fails never becomes "Bee does it": the assignment waits, and the message says where to choose', async () => {
         const { onDone, hook } = setUp(({ url }) => (url.endsWith('/plan/make') ? stream('event: error\ndata: {"error":"No plan could be made for this brief.","code":"cowork_planner_empty"}\n\n') : jsonResponse({})));
         await act(async () => { await hook.result.current.begin({ id: 'new', title: 'Meeting overview', setup: WAITS }); });
-        expect(onDone).toHaveBeenCalledWith('Setup stopped. Open the task to see what needs your attention.', expect.objectContaining({ id: 'new' }));
+        expect(onDone).toHaveBeenCalledWith('Setup stopped. Open the assignment to see what needs your attention.', expect.objectContaining({ id: 'new' }));
         expect(String(onDone.mock.calls[0]?.[0])).not.toMatch(/AI does|plan/i);
     });
 
@@ -44,23 +44,23 @@ describe('useTaskSetup', () => {
         const outcome = { state: { automationId: 'auto-1', tried: { status: 'failed', blocksApproval: true } } };
         const { onDone, hook } = setUp(() => stream('event: done\ndata: ' + JSON.stringify(outcome) + '\n\n'));
         await act(async () => { await hook.result.current.begin({ id: 'new', title: 'Meeting overview', setup: WAITS }); });
-        expect(onDone).toHaveBeenCalledWith('Setup stopped. Open the task to see what needs your attention.', expect.objectContaining({ id: 'new' }));
+        expect(onDone).toHaveBeenCalledWith('Setup stopped. Open the assignment to see what needs your attention.', expect.objectContaining({ id: 'new' }));
     });
 
     it('a refusal before the making even starts is the same: it waits, nothing is decided for its owner', async () => {
         const { onDone, hook } = setUp(({ url }) => (url.endsWith('/plan/make') ? jsonResponse({ error: 'No AI model is configured for this workspace, so a plan cannot be made yet.' }, 409) : jsonResponse({})));
         await act(async () => { await hook.result.current.begin({ id: 'new', title: 'Meeting overview', setup: WAITS }); });
-        expect(onDone).toHaveBeenCalledWith('Setup stopped. Open the task to see what needs your attention.', expect.objectContaining({ id: 'new' }));
+        expect(onDone).toHaveBeenCalledWith('Setup stopped. Open the assignment to see what needs your attention.', expect.objectContaining({ id: 'new' }));
     });
 
-    it('a task whose organisation has no fixed steps is the AI\'s from the start: nothing is set up, and it says so', async () => {
+    it('an assignment whose organisation has no fixed steps is Bee\'s from the start: nothing is set up, and it says so', async () => {
         const { onDone, hook } = setUp(() => jsonResponse({}));
         await act(async () => { await hook.result.current.begin({ id: 'new', title: 'Meeting overview', setup: { ...WAITS, steps: null } }); });
         expect(made()).toHaveLength(0);
-        expect(onDone).toHaveBeenCalledWith('Started. The AI works this task out on every run.', expect.objectContaining({ id: 'new' }));
+        expect(onDone).toHaveBeenCalledWith('Started. Bee works this assignment out on every run.', expect.objectContaining({ id: 'new' }));
     });
 
-    it('given only its id and name, it reads the task first to know whether it waits for its steps', async () => {
+    it('given only its id and name, it reads the assignment first to know whether it waits for its steps', async () => {
         const { hook } = setUp(({ url }) => {
             if (url.endsWith('/plan/make')) return stream(MADE);
             return url.endsWith('/api/cowork/new') ? jsonResponse({ id: 'new', title: 'Meeting overview', runCount: 0, setup: WAITS }) : jsonResponse({});

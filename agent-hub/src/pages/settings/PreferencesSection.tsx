@@ -306,7 +306,7 @@ const PreferencesSection = ({
                     <Row
                         first={!hasLanguageRow && !showChatHistory && !showStartup}
                         label={t('settings.simple_mode_toggle', 'Enable Simple Mode')}
-                        description={`${t('settings.simple_mode_desc', 'Show only New Chat, Search, Agents and your chat history. Hides Studio, Meeting Notes, Notebooks, Webpages and other settings.')}${isMobile ? ` ${t('settings.simple_mode_mobile_note', 'Always on for small screens.')}` : ''}`}
+                        description={`${t('settings.simple_mode_desc', 'Show only New chat, Search, Agents and your chat history. Hides Studio, Meetings, Notebooks, Webpages and other settings.')}${isMobile ? ` ${t('settings.simple_mode_mobile_note', 'Always on for small screens.')}` : ''}`}
                         right={<Toggle on={isSimpleMode || isMobile} onClick={handleSimpleModeToggle} disabled={simpleSaving || isMobile} ariaLabel={t('settings.simple_mode_toggle', 'Enable Simple Mode')} />}
                     />
                 </div>

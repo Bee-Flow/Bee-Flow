@@ -48,7 +48,7 @@ it('reads the mode as a badge, and a read-only selector shows only that', () => 
 });
 
 it('a notice and a join reason in words', () => {
-    expect(noticeExcerpt('ai_auto_on', t)).toBe('The AI now joins by itself');
+    expect(noticeExcerpt('ai_auto_on', t)).toBe('Bee now joins by itself');
     expect(noticeExcerpt('something_new', t)).toBe('The chat settings changed');
     expect(joinReasonText('unanswered_question', t)).toBe('a question had gone unanswered');
     expect(joinReasonText('summary_or_next_steps_requested', t)).toBe('someone asked for a summary or next steps');

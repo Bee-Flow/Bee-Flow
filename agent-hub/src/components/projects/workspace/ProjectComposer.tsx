@@ -40,11 +40,11 @@ export default function ProjectComposer({ project, role, readOnly = false, onOpe
         <textarea value={text} onChange={e => setText(e.target.value)} maxLength={MAX_FIRST_MESSAGE} rows={3}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !isImeEnter(e)) { e.preventDefault(); void submit(); } }}
             aria-label={t('project_home.composer.label', 'First message')}
-            placeholder={t('project_chat.project_prompt', 'Share an update, discuss an idea, or mention @AI for help…')}
+            placeholder={t('project_chat.project_prompt', 'Share an update, discuss an idea, or mention @Bee for help…')}
             className="w-full resize-none bg-transparent px-5 py-4 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none"
             data-testid="composer-input" />
         <div className="flex items-center gap-3 px-5 pb-4">
-            <p className="flex-1 text-xs text-[var(--text-secondary)] m-0 flex items-start gap-2"><Users className="w-4 h-4 shrink-0" aria-hidden="true" />{t('project_chat.shared_ai_hint', 'Everyone in this project can read along. Mention @AI when you want its help.')}</p>
+            <p className="flex-1 text-xs text-[var(--text-secondary)] m-0 flex items-start gap-2"><Users className="w-4 h-4 shrink-0" aria-hidden="true" />{t('project_chat.shared_ai_hint', 'Everyone in this project can read along. Mention @Bee when you want its help.')}</p>
             <PrimaryButton onClick={submit} disabled={!ready} busy={create.isPending} data-testid="composer-send"><Send className="w-4 h-4" aria-hidden="true" />{t('project_chat.start_chat', 'Start chat')}</PrimaryButton>
         </div>
         {error && <div className="px-5 pb-4"><ErrorText testId="composer-error">{error}</ErrorText></div>}

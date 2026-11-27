@@ -38,7 +38,7 @@ function subline(item: ChatListItem, ctx: ChatRowContext, t: TranslateFn): strin
         if (!last) return t('project_chat.no_messages_yet', 'No messages yet');
         if (last.authorKind === 'system') return noticeExcerpt(last.notice, t);
         const who = last.authorKind === 'assistant'
-            ? t('project_chat.ai_assistant', 'AI assistant')
+            ? t('project_chat.ai_assistant', 'Bee')
             : (ctx.nameOf(last.authorUserId) || t('project_chat.someone', 'A member'));
         return `${who}: ${last.excerpt}`;
     }
@@ -57,7 +57,7 @@ function Badges({ item, answering }: { item: ChatListItem; answering: boolean })
         <>
             {answering && (
                 <span className={`${CHIP} bg-[var(--item-active-bg)] text-[var(--accent-primary)]`} data-testid="chat-row-answering">
-                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />{t('project_chat.ai_answering', 'AI answering…')}
+                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />{t('project_chat.ai_answering', 'Bee is answering…')}
                 </span>
             )}
             {item.kind === 'team' && (

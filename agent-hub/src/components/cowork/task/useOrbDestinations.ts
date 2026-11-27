@@ -15,8 +15,8 @@ export default function useOrbDestinations(select: (view: OrbView) => void, open
                 select('overview');
                 setTasks(answer.tasks);
             }
-            return answer.tasks.length ? t('cowork_task.orb.choose_work', 'Which task would you like to open?')
-                : t('cowork_task.orb.no_work', 'I couldn’t find another matching task. Try a different name.');
+            return answer.tasks.length ? t('cowork_task.orb.choose_work', 'Which assignment would you like to open?')
+                : t('cowork_task.orb.no_work', 'I couldn’t find another matching assignment. Try a different name.');
         }
         if (answer.choices?.length) {
             setChoices(answer.choices);

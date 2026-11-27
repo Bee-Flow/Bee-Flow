@@ -37,13 +37,13 @@ const renderChat = () => renderLive(
     <ProjectTeamChat projectId="p1" project={PROJECT} role="editor" currentUser={{ id: 'u-me', name: 'Tom Me' }} chatId="c1" onBack={vi.fn()} />,
 );
 
-it('keeps "the AI could not answer" when the chat refetches right after the failure', async () => {
+it('keeps "Bee could not answer" when the chat refetches right after the failure', async () => {
     renderChat();
     await screen.findByText('Message 1');
     const before = server.called('GET', CHAT).length;
     emit(stream, 'chat.ai.finished', { payload: { chatId: 'c1', status: 'failed' }, transient: true });
     await waitFor(() => expect(server.called('GET', CHAT).length).toBeGreaterThan(before));
-    expect(await screen.findByText('The AI could not answer. Try asking again.')).toBeInTheDocument();
+    expect(await screen.findByText('Bee could not answer. Try asking again.')).toBeInTheDocument();
 });
 
 it('shows the stored notice of an unanswered question, so it survives a reload', async () => {
@@ -51,10 +51,10 @@ it('shows the stored notice of an unanswered question, so it survives a reload',
         messages: [message(1), message(2, { authorKind: 'system', authorUserId: 'u-ada', content: '', notice: 'ai_failed' })], hasMore: false,
     }));
     renderChat();
-    expect(await screen.findByText('The AI could not answer this message.')).toBeInTheDocument();
+    expect(await screen.findByText('Bee could not answer this message.')).toBeInTheDocument();
 });
 
-it('tells the member the AI only answers when asked, and Ask AI asks it about that message', async () => {
+it('tells the member Bee only answers when asked, and Ask Bee asks it about that message', async () => {
     server
         .on('POST', `${CHAT}/messages`, { message: message(2, { authorUserId: 'u-me', content: 'Who is the key user?' }), ai: { status: 'skipped', reason: 'not_mentioned' } })
         .on('POST', `${CHAT}/messages/m2/ask`, { ai: { status: 'queued' } });
@@ -62,19 +62,19 @@ it('tells the member the AI only answers when asked, and Ask AI asks it about th
     renderChat();
     await screen.findByText('Message 1');
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Who is the key user?{Enter}');
-    expect(await screen.findByText('The AI only answers when you ask it.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Ask AI about this' }));
+    expect(await screen.findByText('Bee only answers when you ask it.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ask Bee about this' }));
     await waitFor(() => expect(server.called('POST', `${CHAT}/messages/m2/ask`)).toHaveLength(1));
-    expect(await screen.findByText('AI assistant is answering…')).toBeInTheDocument();
-    expect(screen.queryByText('The AI only answers when you ask it.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Bee is answering…')).toBeInTheDocument();
+    expect(screen.queryByText('Bee only answers when you ask it.')).not.toBeInTheDocument();
 });
 
-it('says nothing about the AI for a remark that is not a question while colleagues are around', async () => {
+it('says nothing about Bee for a remark that is not a question while colleagues are around', async () => {
     server.on('POST', `${CHAT}/messages`, { message: message(2, { authorUserId: 'u-me', content: 'Done with the draft' }), ai: { status: 'skipped', reason: 'not_mentioned' } });
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Done with the draft{Enter}');
     await screen.findByText('Done with the draft');
-    expect(screen.queryByText('The AI only answers when you ask it.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bee only answers when you ask it.')).not.toBeInTheDocument();
 });

@@ -50,7 +50,7 @@ function TrustQuestion({ need, solo, onOpenTask, onDone }: NeedKindProps) {
         <NeedFrame
             need={need} solo={solo} onOpenTask={onOpenTask} actions={actions} error={act.error}
             title={t('cowork_home.need.sent_to', 'Sent to {to}', { to })}
-            sub={t('cowork_home.need.trust_sub', 'Always allow this task to send to {to} from now on?', { to })}
+            sub={t('cowork_home.need.trust_sub', 'Always allow this assignment to send to {to} from now on?', { to })}
         />
     );
 }
@@ -89,7 +89,7 @@ export function SendCard(props: NeedKindProps) {
     const actions = (
         <>
             <a className={PILL_PRIMARY} href={APPROVALS_LINK}>{t('cowork_home.need.to_approvals', 'Open in Approvals')}</a>
-            <button type="button" className={PILL_QUIET} onClick={() => props.onOpenTask(props.need.itemId)}>{t('cowork_home.need.open_task', 'Open the task')}</button>
+            <button type="button" className={PILL_QUIET} onClick={() => props.onOpenTask(props.need.itemId)}>{t('cowork_home.need.open_task', 'Open the assignment')}</button>
         </>
     );
     return <NeedFrame {...props} title={t('cowork_home.need.send_title', 'A message waits for you')} sub={t('cowork_home.need.send_sub', 'Nothing is sent until you say so.')} actions={actions} />;
@@ -147,7 +147,7 @@ export function RepairCard(props: NeedKindProps) {
             <button type="button" className={PILL_PRIMARY} disabled={act.isPending || !proposal} onClick={() => proposal && act.mutate({ run: () => approve.mutateAsync({ proposalId: proposal.id, fingerprint: proposal.fingerprint }), done: t('cowork_home.done.fix_approved', 'Approved. The fix is in the steps now.') })}>
                 {t('cowork_home.need.approve_fix', 'Approve the fix')}
             </button>
-            <button type="button" className={PILL_QUIET} disabled={act.isPending || !need.repair} onClick={() => need.repair && act.mutate({ run: () => dismiss.mutateAsync(need.repair?.proposalId ?? ''), done: t('cowork_home.done.fix_later', 'Fine. The task keeps waiting for you; you find the fix in the task.') })}>
+            <button type="button" className={PILL_QUIET} disabled={act.isPending || !need.repair} onClick={() => need.repair && act.mutate({ run: () => dismiss.mutateAsync(need.repair?.proposalId ?? ''), done: t('cowork_home.done.fix_later', 'Fine. The assignment keeps waiting for you; you find the fix in the assignment.') })}>
                 {t('cowork_home.need.not_now', 'Not now')}
             </button>
         </>

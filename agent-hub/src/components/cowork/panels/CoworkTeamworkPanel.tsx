@@ -33,7 +33,7 @@ export default function CoworkTeamworkPanel({ open, panel }: CoworkSheetPanelPro
     </PanelButton>;
     if (canSwitch && !expanded) return <GuidedTeamwork initial={initial} onOpenTask={onOpenTask} action={action} />;
     return (
-        <PanelLayout testId="cowork-teamwork-panel" title={t('cowork_panels.team.title', 'Teamwork')} meta={t('cowork_panels.team.meta', 'Tasks of different people that work together. Everyone keeps their own task and their own apps.')} action={action}>
+        <PanelLayout testId="cowork-teamwork-panel" title={t('cowork_panels.team.title', 'Teamwork')} meta={t('cowork_panels.team.meta', 'Assignments of different people that work together. Everyone keeps their own assignment and their own apps.')} action={action}>
             <PanelReadProblem error={desks.error} retry={() => void desks.refetch()} />
             {desks.isPending && <PanelLoading />}
             {list.map((desk) => <CoworkTeamworkDesk key={desk.id} deskId={desk.id} name={desk.name} isOwner={desk.isOwner} onOpenTask={onOpenTask} />)}

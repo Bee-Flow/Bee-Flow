@@ -65,10 +65,10 @@ test('decideAiTrigger: off never, always always, mention only when asked', () =>
     assert.deepStrictEqual(decideAiTrigger({ aiMode: 'auto', content: 'hello', askAi: true }), { trigger: true, kind: 'ask' });
     assert.deepStrictEqual(decideAiTrigger({ aiMode: 'auto', content: '@assistant hello' }), { trigger: true, kind: 'mention' });
     assert.deepStrictEqual(decideAiTrigger({ aiMode: 'auto', content: 'what is the plan?' }), { trigger: false, reason: 'auto_pending' });
-    for (const yes of ['@ai help', 'what now, @AI?', '@assistant: summarise', '(@ai) check', 'hey @Assistant!']) {
+    for (const yes of ['@Bee help', '@bee: summarise', '@ai help', 'what now, @AI?', '@assistant: summarise', '(@ai) check', 'hey @Assistant!']) {
         assert.strictEqual(mentionsAssistant(yes), true, yes);
     }
-    for (const no of ['mail me@ai.example', '@aim high', '@ai-team standup', 'email@assistant.io', 'ai please', '@@ai']) {
+    for (const no of ['mail me@bee.example', '@beekeeper', '@bee-team', 'mail me@ai.example', '@aim high', '@ai-team standup', 'email@assistant.io', 'ai please', '@@ai']) {
         assert.strictEqual(mentionsAssistant(no), false, no);
     }
     assert.strictEqual(mentionsAssistant('@Sales Coach what now?', 'Sales Coach'), true);
@@ -927,7 +927,7 @@ test('current AI status comes from the shared turn lock and identifies the threa
 
 
 test('Auto answers a direct natural-language address without waiting for participation or cooldown', () => {
-    for (const content of ['hoi ai, wat is het weer vandaag', 'Ai kan jij antwoord geven ?', 'AI, can you help?', 'Wat kan je nog meer doen ai?']) {
+    for (const content of ['hoi ai, wat is het weer vandaag', 'Ai kan jij antwoord geven ?', 'AI, can you help?', 'Wat kan je nog meer doen ai?', 'Bee, can you help?', 'Hoi Bee, kun je dit samenvatten']) {
         assert.deepEqual(decideAiTrigger({ aiMode: 'auto', content }), { trigger: true, kind: 'ask' });
         assert.equal(decideAiTrigger({ aiMode: 'mention', content }).trigger, false);
         assert.equal(decideAiTrigger({ aiMode: 'off', content }).trigger, false);

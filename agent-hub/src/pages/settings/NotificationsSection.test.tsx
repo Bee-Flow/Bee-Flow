@@ -39,8 +39,8 @@ describe('NotificationsSection', () => {
         expect(await screen.findByTestId('notification-row-chat_mention')).toBeInTheDocument();
         for (const event of NOTIFICATION_EVENTS) expect(screen.getByTestId(`notification-row-${event}`)).toBeInTheDocument();
         expect(screen.getAllByRole('switch')).toHaveLength(8 * 2 + BELL_NOTIFICATION_EVENTS.length);
-        expect(screen.getByRole('switch', { name: 'A Cowork task is done: Bell' })).toBeChecked();
-        expect(screen.queryByRole('switch', { name: 'A Cowork task is done: E-mail' })).toBeNull();
+        expect(screen.getByRole('switch', { name: 'A Cowork assignment is done: Bell' })).toBeChecked();
+        expect(screen.queryByRole('switch', { name: 'A Cowork assignment is done: E-mail' })).toBeNull();
         expect(screen.getByRole('switch', { name: 'Removed from a project: E-mail' })).not.toBeChecked();
         expect(screen.getByRole('switch', { name: 'Removed from a project: Bell' })).toBeChecked();
     });

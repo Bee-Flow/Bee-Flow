@@ -13,21 +13,21 @@ import { openAdvancedTask, type World } from './taskWorld.testkit';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-describe('deleting a task', () => {
-    it('offers Delete under Task actions, and closes the page with "Task deleted" although the task now reads as gone', async () => {
+describe('deleting an assignment', () => {
+    it('offers Delete under Assignment actions, and closes the page with "Assignment deleted" although the assignment now reads as gone', async () => {
         const said = vi.spyOn(toast, 'success');
         const world: World = {};
         const { user, sent, close } = await openAdvancedTask(world);
-        await user.click(await screen.findByText('Task actions'));
+        await user.click(await screen.findByText('Assignment actions'));
         const actions = screen.getByTestId('cowork-task-actions');
         await user.click(within(actions).getByRole('button', { name: 'Delete' }));
         expect(screen.getByTestId('cowork-task-delete-confirm')).toHaveTextContent("Delete 'Weekly digest'?");
         // From the moment it is deleted, the task's own read answers "not yours (any more)".
         world.item = null;
-        await user.click(screen.getByRole('button', { name: 'Delete task' }));
+        await user.click(screen.getByRole('button', { name: 'Delete assignment' }));
         await waitFor(() => expect(close).toHaveBeenCalled());
         expect(sent('DELETE', '/api/cowork/w1')).toBeTruthy();
-        expect(said).toHaveBeenCalledWith('Task deleted');
+        expect(said).toHaveBeenCalledWith('Assignment deleted');
     });
 
     it('reads the sidebar count again after a delete, a pause or a run', async () => {

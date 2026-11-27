@@ -23,14 +23,14 @@ beforeEach(() => {
 });
 
 describe('TeamsRequirementsCard', () => {
-    it('says what a member needs in Bee Flow: the plan, Meeting Notes access and no admin role', () => {
+    it('says what a member needs in Bee Flow: the plan, Meetings access and no admin role', () => {
         fetchMock.mockResolvedValue(answer(REQUIREMENTS));
         renderWithClient(<TeamsRequirementsCard />);
         expect(screen.getByRole('heading', { name: 'What a member needs' })).toBeTruthy();
         const beeflow = screen.getByTestId('teams-needs-beeflow');
         expect(within(beeflow).getByText('In Bee Flow')).toBeTruthy();
-        expect(within(beeflow).getByText(/A plan that includes Meeting Notes\./)).toBeTruthy();
-        expect(within(beeflow).getByText(/Every member has it, unless you limited Meeting Notes to certain groups under Admin, Access\./)).toBeTruthy();
+        expect(within(beeflow).getByText(/A plan that includes Meetings\./)).toBeTruthy();
+        expect(within(beeflow).getByText(/Every member has it, unless you limited Meetings to certain groups under Admin, Access\./)).toBeTruthy();
         expect(within(beeflow).getByText(/No admin role\./)).toBeTruthy();
     });
 
@@ -52,7 +52,7 @@ describe('TeamsRequirementsCard', () => {
         expect(screen.getByText(/Not needed: Teams Premium or Microsoft 365 Copilot\./)).toBeTruthy();
     });
 
-    it('ticks the plan once the server answers behind the Meeting Notes licence', async () => {
+    it('ticks the plan once the server answers behind the Meetings licence', async () => {
         fetchMock.mockResolvedValue(answer(REQUIREMENTS));
         renderWithClient(<TeamsRequirementsCard />);
         expect(await screen.findByText('Your organisation has this')).toBeTruthy();
@@ -62,7 +62,7 @@ describe('TeamsRequirementsCard', () => {
         fetchMock.mockResolvedValue(answer({ error: 'not licensed' }, 403));
         renderWithClient(<TeamsRequirementsCard />);
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-        expect(screen.getByText(/A plan that includes Meeting Notes\./)).toBeTruthy();
+        expect(screen.getByText(/A plan that includes Meetings\./)).toBeTruthy();
         expect(screen.queryByText('Your organisation has this')).toBeNull();
     });
 });

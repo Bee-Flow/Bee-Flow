@@ -15,17 +15,17 @@ const EXPLICIT_TRIGGERS = Object.freeze(['ask', 'mention', 'always']);
  */
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const ASSISTANT_MENTION = /(^|[^\w@])@(ai|assistant)(?![\w-])/i;
+const { mentionsBee } = require('./beeMention.mts');
 
 /**
- * Does this text address the assistant?
+ * Does this text address the assistant: `@Bee` (or the older `@ai` / `@assistant`), or the chat's agent by name?
  * @param {string} content
  * @param {string|null} [agentName]
  */
 function mentionsAssistant(content, agentName = null) {
     // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos -- a fixed mention pattern and an escapeRegExp()d agent name with no nested repeats: linear
     const text = String(content || '');
-    if (ASSISTANT_MENTION.test(text)) return true;
+    if (mentionsBee(text)) return true;
     const name = typeof agentName === 'string' ? agentName.trim() : '';
     if (!name) return false;
     return new RegExp(`(^|[^\\w@])@${escapeRegExp(name)}(?![\\w-])`, 'i').test(text);
@@ -38,8 +38,8 @@ function mentionsAssistant(content, agentName = null) {
  */
 function addressesAssistant(content) {
     const text = String(content || '').trim();
-    return /^(?:(?:hoi|hey|hi|hello|hallo|beste)\s+)?(?:ai|assistant|assistent)\s*(?:[,!:]|\b(?:(?:kun|kan|wil|zou)\s+(?:je|jij|u)|(?:can|could|would)\s+you|please|help)\b)/iu.test(text)
-        || (/\b(?:je|jij|you)\b/iu.test(text) && /\b(?:ai|assistant|assistent)\s*[?？]$/iu.test(text));
+    return /^(?:(?:hoi|hey|hi|hello|hallo|beste)\s+)?(?:bee|ai|assistant|assistent)\s*(?:[,!:]|\b(?:(?:kun|kan|wil|zou)\s+(?:je|jij|u)|(?:can|could|would)\s+you|please|help)\b)/iu.test(text)
+        || (/\b(?:je|jij|you)\b/iu.test(text) && /\b(?:bee|ai|assistant|assistent)\s*[?？]$/iu.test(text));
 }
 
 /**

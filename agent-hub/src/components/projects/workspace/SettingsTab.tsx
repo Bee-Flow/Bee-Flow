@@ -146,7 +146,7 @@ function MemoryToggle({ checked, onChange, disabled }: { checked: boolean; onCha
             <div className="min-w-0">
                 <p className="text-sm font-medium text-[var(--text-primary)] m-0">{t('project_home.settings.memory', 'Remember useful facts from chats')}</p>
                 <p className="text-xs text-[var(--text-tertiary)] m-0 mt-0.5">
-                    {t('project_home.settings.memory_help', 'The AI saves facts from chats in this project as project memory, so later chats can use them. Review them under Knowledge.')}
+                    {t('project_home.settings.memory_help', 'Bee saves facts from chats in this project as project memory, so later chats can use them. Review them under Knowledge.')}
                 </p>
             </div>
             <Toggle checked={checked} onChange={onChange} disabled={disabled} ariaLabel={t('project_home.settings.memory', 'Remember useful facts from chats')} />

@@ -33,7 +33,7 @@ export function momentWords(at: Date, t: TranslateFn, locale: string, now: Date 
 function waitsFor(item: RowItem, t: TranslateFn): string | null {
     if (isMailTriggerItem({ triggerKind: item.triggerKind ?? null, trigger: item.trigger })) return t('cowork_home.next.mail', 'Waits for a new mail');
     switch (item.triggerKind) {
-        case 'after_cowork': return t('cowork_home.next.after', 'Waits for the other task');
+        case 'after_cowork': return t('cowork_home.next.after', 'Waits for the other assignment');
         case 'webhook': return t('cowork_home.next.webhook', 'Waits for a call');
         case 'row': return t('cowork_home.next.row', 'Waits for a new row');
         case 'file': return t('cowork_home.next.file', 'Waits for a new file');

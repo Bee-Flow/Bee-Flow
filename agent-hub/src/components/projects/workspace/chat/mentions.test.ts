@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { TeamChatMessage } from '@/api/queries/projectChatTypes';
 import { excerptOf, formatDayLabel, groupMessages, isNewDay, mainConversation, summarizeThreads, threadConversation } from './messageGroups';
 import {
-    findMentionQuery, insertMention, matchCandidates, mentions, resolveMentions, splitMentions, type MentionCandidate,
+    BEE_ALIASES, BEE_TOKEN, findMentionQuery, insertMention, matchCandidates, mentions, mentionsBee, resolveMentions, splitMentions,
+    type MentionCandidate,
 } from './mentions';
 
 const ADA: MentionCandidate = { key: 'u-ada', kind: 'user', label: 'Ada Lovelace', token: 'Ada Lovelace', userId: 'u-ada' };
@@ -57,6 +58,33 @@ describe('mentions', () => {
             { text: '.', mention: false },
         ]);
         expect(splitMentions('mail me at x@ai', ['ai'])).toEqual([{ text: 'mail me at x@ai', mention: false }]);
+    });
+});
+
+describe('mentioning Bee', () => {
+    const BEE: MentionCandidate = { key: 'ai', kind: 'ai', label: 'Bee', token: BEE_TOKEN, aliases: BEE_ALIASES };
+    const keysOf = (list: MentionCandidate[]) => list.map(c => c.kind);
+
+    it('offers Bee for @Bee and for the old @ai / @assistant', () => {
+        expect(keysOf(matchCandidates([ADA, BEE], 'be'))).toEqual(['ai']);
+        expect(keysOf(matchCandidates([ADA, BEE], 'ai'))).toEqual(['ai']);
+        expect(keysOf(matchCandidates([ADA, BEE], 'assi'))).toEqual(['ai']);
+    });
+
+    it('asks Bee when the text still names it by its name or an old name', () => {
+        expect(resolveMentions('@Bee what now?', [BEE]).asksAi).toBe(true);
+        expect(resolveMentions('@ai what now?', [BEE]).asksAi).toBe(true);
+        expect(resolveMentions('never mind', [BEE]).asksAi).toBe(false);
+    });
+
+    it('reads @Bee, @ai and @assistant as a question to Bee, but not an address or a longer word', () => {
+        for (const yes of ['@Bee help', 'hi @bee.', '@ai help', '@Assistant?']) expect(mentionsBee(yes), yes).toBe(true);
+        for (const no of ['me@bee.example', '@beekeeper', 'bee please', '@aim']) expect(mentionsBee(no), no).toBe(false);
+    });
+
+    it('paints a stored @ai mention and a new @Bee mention alike', () => {
+        const tokens = [BEE_TOKEN, ...BEE_ALIASES];
+        expect(splitMentions('@ai and @Bee', tokens).filter(p => p.mention).map(p => p.text)).toEqual(['@ai', '@Bee']);
     });
 });
 

@@ -30,7 +30,7 @@ export interface TabSpec {
 
 export const TABS: readonly TabSpec[] = [
     { name: 'index', path: '/', labelKey: 'mobile.tabs.chat', labelFallback: 'Chat', icon: 'MessageSquare' },
-    { name: 'record', path: '/record', labelKey: 'studio.tab.meeting_notes', labelFallback: 'Meeting Notes', icon: 'Mic' },
+    { name: 'record', path: '/record', labelKey: 'studio.tab.meeting_notes', labelFallback: 'Meetings', icon: 'Mic' },
     { name: 'studio', path: '/studio', labelKey: 'studio.sidebar_link', labelFallback: 'Studio', icon: 'LayoutGrid' },
 ];
 

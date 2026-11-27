@@ -6,7 +6,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('retains the delivery question when the user replies with only an address', async () => {
     const address = 'noor@example.org';
-    const instruction = 'Send the task result to ' + address;
+    const instruction = 'Send the assignment result to ' + address;
     const { user, all, sent } = openTask({ conversation: body => {
         const {message} = body as {message: string};
         return message === address ? {action: 'change', instruction, answer: 'I will prepare this change.'}
@@ -25,9 +25,9 @@ it('retains the delivery question when the user replies with only an address', a
 
 it('opens the sharing controls directly while leaving the access decision to the user', async () => {
     const { user, sent } = openTask({ colleagues: [{id: 'noor', name: 'Noor'}], conversation: () => ({
-        action: 'share', answer: 'Choose who may see the task.', instruction: '',
+        action: 'share', answer: 'Choose who may see the assignment.', instruction: '',
     }) });
-    await user.type(await readyTaskInput(), 'Share this task{Enter}');
+    await user.type(await readyTaskInput(), 'Share this assignment{Enter}');
     expect(await screen.findByRole('combobox', {name: 'Colleague'})).toBeVisible();
     expect(sent('PUT', '/api/cowork/w1/shares')).toBeUndefined();
 });
@@ -41,20 +41,20 @@ it('can read finished work and return to live progress during another run', asyn
     expect(await screen.findByTestId('cowork-task-result-text')).toHaveTextContent(RUN.result);
     await user.type(input, 'Open history{Enter}');
     expect(await screen.findByTestId('cowork-task-runs')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Delete this task' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete this assignment' })).toBeNull();
     await user.click(await screen.findByRole('button', {name: 'Back to the orb'}));
     expect(await screen.findByRole('complementary', {name: 'Steps'})).toBeVisible();
 });
 
-it('only deletes the named task after explicit approval at the orb', async () => {
+it('only deletes the named assignment after explicit approval at the orb', async () => {
     const { user, all } = openTask({conversation: () => ({action: 'delete', answer: 'Please confirm.', instruction: ''})});
-    const ask = async () => user.type(await readyTaskInput(), 'Delete the whole task{Enter}');
+    const ask = async () => user.type(await readyTaskInput(), 'Delete the whole assignment{Enter}');
     await ask();
     expect(await screen.findByTestId('cowork-task-delete-confirm')).toHaveTextContent(ITEM.title);
     await user.click(screen.getByRole('button', {name: 'Keep it'}));
     expect(all('DELETE', '/api/cowork/w1')).toHaveLength(0);
     await ask();
-    await user.click(await screen.findByRole('button', {name: 'Delete task'}));
+    await user.click(await screen.findByRole('button', {name: 'Delete assignment'}));
     expect(all('DELETE', '/api/cowork/w1')).toHaveLength(1);
 });
 
@@ -79,6 +79,6 @@ it('uses a short answer as a reply, then opens just the requested proof of runs'
     await user.type(await readyTaskInput(), 'Show the evidence{Enter}');
     await user.click(await screen.findByRole('button', {name: 'Signed receipts'}));
     expect(await screen.findByRole('link', {name: 'Export receipts'})).toBeVisible();
-    expect(screen.queryByRole('button', {name: 'Delete this task'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Delete this assignment'})).toBeNull();
     expect(all('POST', '/api/cowork/w1/conversation')[1].body).toMatchObject({message: 'Signed receipts'});
 });

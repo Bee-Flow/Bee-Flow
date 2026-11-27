@@ -25,13 +25,13 @@ function serve(needs: unknown[]) {
 }
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('Your tasks under the orb', () => {
-    it('lists the tasks that wait for the member, and opens one', async () => {
+describe('Your assignments under the orb', () => {
+    it('lists the assignments that wait for the member, and opens one', async () => {
         serve([{ kind: 'review', itemId: 'w1', title: 'Team meeting overview', runId: 'r1', since: null, reason: null, plan: null }]);
         const onOpenTask = vi.fn();
         renderWithClient(<CoworkHome guided onOpenTask={onOpenTask} onOpenPanel={vi.fn()} />);
         const strip = await screen.findByTestId('cowork-tasks-strip');
-        expect(within(strip).getByText('Your tasks')).toBeInTheDocument();
+        expect(within(strip).getByText('Your assignments')).toBeInTheDocument();
         const rows = await within(strip).findAllByTestId('cowork-task-row');
         expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('Team meeting overview'), expect.stringContaining('Order radar')]);
         await userEvent.setup().click(rows[0]);

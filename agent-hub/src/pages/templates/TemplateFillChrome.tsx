@@ -90,7 +90,7 @@ export function FillSidebar({ fillTemplate, parameterizing, selectedNoteIds, set
                         parameterizing ? (
                             <div className="flex items-center gap-2 py-2">
                                 <div className="w-4 h-4 border-2 border-t-transparent rounded-full animate-spin [border-color:var(--accent-primary)]! [border-top-color:transparent]!" />
-                                <p className="text-xs text-[var(--text-secondary)]">{t('templates.analyzing_document', 'AI is analyzing the document and detecting parameters...')}</p>
+                                <p className="text-xs text-[var(--text-secondary)]">{t('templates.analyzing_document', 'Bee is analyzing the document and detecting parameters...')}</p>
                             </div>
                         ) : (
                             <p className="text-xs text-[var(--text-muted)]">{t('templates.no_parameters', 'No parameters detected in this template')}</p>
@@ -102,7 +102,7 @@ export function FillSidebar({ fillTemplate, parameterizing, selectedNoteIds, set
             {/* Meeting Notes Context — shared MeetingPicker */}
             <div>
                 <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{t('templates.meeting_notes_context', 'Meeting Notes Context')}</h3>
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{t('templates.meeting_notes_context', 'Context from meetings')}</h3>
                     {selectedNoteIds.length > 0 && (
                         <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full [background:color-mix(in_srgb,var(--accent-primary)_14%,transparent)] [color:var(--accent-primary)]!">
                             {t('templates.notes_selected', '{count} selected', { count: selectedNoteIds.length })}
@@ -113,7 +113,7 @@ export function FillSidebar({ fillTemplate, parameterizing, selectedNoteIds, set
                     mode="multi"
                     value={selectedNoteIds}
                     onChange={setSelectedNoteIds}
-                    placeholder={t('templates.search_meeting_notes', 'Search meeting notes…')}
+                    placeholder={t('templates.search_meeting_notes', 'Search meetings…')}
                 />
             </div>
 

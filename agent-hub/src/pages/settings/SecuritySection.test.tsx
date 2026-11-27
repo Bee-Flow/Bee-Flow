@@ -216,12 +216,12 @@ describe('SecuritySection — enrollment', () => {
         expect(screen.getByRole('link', { name: 'Add to the authenticator app on this device' })).toHaveAttribute('href', SETUP.otpauthUrl);
     });
 
-    it('offers the AI help assistant inside enrollment', async () => {
+    it('offers Bee help assistant inside enrollment', async () => {
         const user = userEvent.setup();
         await mount({ status: jsonRes(DISABLED) });
         await user.click(screen.getByRole<HTMLButtonElement>('button', { name: 'Enable' }));
         await screen.findByAltText('MFA QR code');
-        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Questions? Ask the AI assistant' })).toBeInTheDocument();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Questions? Ask Bee' })).toBeInTheDocument();
     });
 
     it('keeps the confirm button disabled until six digits are typed', async () => {

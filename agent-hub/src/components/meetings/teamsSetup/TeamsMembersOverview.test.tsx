@@ -77,7 +77,7 @@ describe('TeamsMembersOverview', () => {
         const three = rowOf('u3');
         expect(within(three).getByText('Expired')).toBeTruthy();
         expect(within(three).getByText('Skipped: the stored Microsoft 365 connection has expired.')).toBeTruthy();
-        expect(within(three).getByText('No Meeting Notes access')).toBeTruthy();
+        expect(within(three).getByText('No access to Meetings')).toBeTruthy();
         expect(within(three).getByText('Not signed in with Microsoft')).toBeTruthy();
     });
 
@@ -100,7 +100,7 @@ describe('TeamsMembersOverview', () => {
         expect(ready('ready')).toBe('Ready');
         expect(ready('covered')).toBe('Ready');
         // Access comes first: without it a connection changes nothing.
-        expect(ready('no-access')).toBe('Needs Meeting Notes access');
+        expect(ready('no-access')).toBe('Needs access to Meetings');
         expect(ready('not-connected')).toBe('Has not connected Microsoft 365');
         expect(ready('expired')).toBe('Must reconnect Microsoft 365');
         expect(ready('revoked')).toBe('Must connect Microsoft 365 again');

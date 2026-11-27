@@ -109,25 +109,25 @@ export function ChangesBody({ coworkId, plan, t }: { coworkId: string; plan: Pla
                     <Change key={`${entry.action}-${entry.at ?? i}-${i}`} entry={entry} current={plan?.approved?.version ?? null} busy={restore.isPending} onRestore={onRestore} t={t} />
                 ))}
             </ul>
-            <p className={META}>{t('cowork_task.changes.restore_hint', 'Restore brings back the steps as they were approved then. Nothing else of the task changes.')}</p>
+            <p className={META}>{t('cowork_task.changes.restore_hint', 'Restore brings back the steps as they were approved then. Nothing else of the assignment changes.')}</p>
             <Failure error={trail.error || restore.error} t={t} />
         </>
     );
 }
 
 export function DeleteTask({ item, onGone, onCancel, t }: { item: Pick<CoworkItem, 'id' | 'title'>; onGone: () => void; onCancel?: () => void; t: TranslateFn }) {
-    const { remove } = useCoworkItemActions(item.id, { onRemoved: () => { toast.success(t('cowork_clarity.task_deleted', 'Task deleted')); onGone(); } });
+    const { remove } = useCoworkItemActions(item.id, { onRemoved: () => { toast.success(t('cowork_clarity.task_deleted', 'Assignment deleted')); onGone(); } });
     const [confirming, setConfirming] = useState(false);
     if (!confirming && !onCancel) {
-        return <div><button type="button" className={`${BTN_LINK} text-[var(--error-ink)]`} onClick={() => setConfirming(true)}>{t('cowork_task.more.delete', 'Delete this task')}</button></div>;
+        return <div><button type="button" className={`${BTN_LINK} text-[var(--error-ink)]`} onClick={() => setConfirming(true)}>{t('cowork_task.more.delete', 'Delete this assignment')}</button></div>;
     }
     return (
-        <div className={`${CARD} ${ENTER}`} role="group" aria-label={t('cowork_task.more.delete', 'Delete this task')}>
+        <div className={`${CARD} ${ENTER}`} role="group" aria-label={t('cowork_task.more.delete', 'Delete this assignment')}>
             <p className="text-[14px] text-[var(--text-primary)]" data-testid="cowork-task-delete-confirm">
                 {t('cowork_task.delete.confirm', "Delete '{title}'? It stops for good, with its runs. This cannot be undone.", { title: item.title })}
             </p>
             <div className={ROW_ACTIONS}>
-                <button type="button" className={BTN_DANGER} disabled={remove.isPending} onClick={() => remove.mutate()}>{t('cowork_task.delete.go', 'Delete task')}</button>
+                <button type="button" className={BTN_DANGER} disabled={remove.isPending} onClick={() => remove.mutate()}>{t('cowork_task.delete.go', 'Delete assignment')}</button>
                 <button type="button" className={BTN_QUIET} disabled={remove.isPending} onClick={onCancel ?? (() => setConfirming(false))}>{t('cowork_task.keep_it', 'Keep it')}</button>
             </div>
             <Failure error={remove.error} t={t} />

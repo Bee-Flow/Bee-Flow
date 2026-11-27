@@ -20,7 +20,7 @@ module.exports = {
     'skills.use': 'Use',
     'skills.title': 'Skills',
     'skills.subtitle': 'Reusable instruction packs for consistent AI task execution',
-    'skills.none_help': 'Create your first skill to teach the AI how to handle specific tasks consistently.',
+    'skills.none_help': "Create your first skill to teach Bee how to handle specific tasks consistently.",
     'skills.create_first': 'Create your first skill',
     'skills.active_in_chat': '{count} skill active in chat',
     'skills.active_in_chat_plural': '{count} skills active in chat',

@@ -40,7 +40,7 @@ describe('SkillsGrid — the panel speaks through t()', () => {
   it('renders the empty state as a sentence, never a bare key', () => {
     renderGrid();
     expect(screen.getByText('No skills yet')).toBeTruthy();
-    expect(screen.getByText('Create your first skill to teach the AI how to handle specific tasks consistently.')).toBeTruthy();
+    expect(screen.getByText('Create your first skill to teach Bee how to handle specific tasks consistently.')).toBeTruthy();
     // The failure this guards against is a key leaking onto the screen.
     expect(document.body.textContent).not.toMatch(/\b(skills|agent_skills)\.[a-z_]+\b/);
   });

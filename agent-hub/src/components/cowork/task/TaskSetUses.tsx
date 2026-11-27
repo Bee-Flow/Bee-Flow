@@ -24,7 +24,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 type Set = (patch: Partial<TaskDraft>) => void;
 
 const MODES: Array<[TaskMode, string, string, string, string]> = [
-    ['ai', 'cowork_task.how.ai', 'The AI works it out every run', 'cowork_task.mode.ai_line', 'It reads your sentence and works out the steps on every run. Most flexible, a bit slower.'],
+    ['ai', 'cowork_task.how.ai', 'Bee works it out every run', 'cowork_task.mode.ai_line', 'It reads your sentence and works out the steps on every run. Most flexible, a bit slower.'],
     ['agent', 'cowork_task.mode.agent', 'An agent of yours does it', 'cowork_task.mode.agent_line', 'One of your own agents runs it, with its own instructions and apps.'],
     ['steps', 'cowork_task.mode.steps', 'Fixed steps', 'cowork_task.mode.steps_line', 'The same steps every run, with AI only where something must be written or judged. Fastest and cheapest.'],
 ];
@@ -33,7 +33,7 @@ const MODES: Array<[TaskMode, string, string, string, string]> = [
 export function howWords(mode: TaskMode, agentName: string | null, t: TranslateFn): string {
     if (mode === 'steps') return t('cowork_task.mode.steps', 'Fixed steps');
     if (mode === 'agent') return agentName ? t('cowork_task.how.agent_named', "Your agent '{agent}' does it", { agent: agentName }) : t('cowork_task.mode.agent', 'An agent of yours does it');
-    return t('cowork_task.how.ai', 'The AI works it out every run');
+    return t('cowork_task.how.ai', 'Bee works it out every run');
 }
 
 const CHIP = `inline-flex items-center gap-1.5 min-h-9 pointer-coarse:min-h-11! px-3 rounded-lg border text-[13px] leading-5 font-medium ${TINT}`;

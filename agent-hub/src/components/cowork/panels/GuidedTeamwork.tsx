@@ -81,7 +81,7 @@ function Membership({desk, turn, done}: {desk: DeskSummary; turn: TeamworkTurn; 
     if (problem) return <PanelReadProblem error={problem} retry={() => { if (detail.error) void detail.refetch(); if (tasks.error) void tasks.refetch(); }} />;
     if (!tasks.data || !detail.data) return <PanelLoading />;
     const eligible = memberChoices(tasks.data.items, detail.data.members, turn, desk.isOwner);
-    if (!eligible.length) return <p>{t('cowork_teamwork.no_matching_tasks', 'None of your tasks can make this change on this desk.')}</p>;
+    if (!eligible.length) return <p>{t('cowork_teamwork.no_matching_tasks', 'None of your assignments can make this change on this desk.')}</p>;
     const id = chosen || preselectTask(turn, eligible);
     return <div className="grid gap-2">
         <TaskPicker id={id} options={eligible} turn={turn} choose={choose}/>
@@ -96,8 +96,8 @@ function DraftForDesk({desk, turn, done}: {desk?: DeskSummary; turn: TeamworkTur
     if (!view.data) return view.error ? <Problem error={view.error} fallback={t('cowork_desks.failed', 'That did not work. Try again.')} /> : <PanelLoading />;
     const own = view.data.members.filter(member => member.mine && member.accepted);
     const anchor = (own.find(member => member.scheduleId === turn.itemId) ?? own[0])?.scheduleId;
-    if (!desk.isOwner) return <p>{t('cowork_teamwork.owner_anchor', 'To change this setup, the desk owner needs an accepted task on the desk.')}</p>;
-    if (!anchor) return <><p>{t('cowork_teamwork.pick_anchor', 'Which of your tasks should join this desk?')}</p>
+    if (!desk.isOwner) return <p>{t('cowork_teamwork.owner_anchor', 'To change this setup, the desk owner needs an accepted assignment on the desk.')}</p>;
+    if (!anchor) return <><p>{t('cowork_teamwork.pick_anchor', 'Which of your assignments should join this desk?')}</p>
         <Membership desk={desk} turn={{...turn, mode:'join'}} done={() => { void view.refetch(); }} /></>;
     return <Draft words={turn.message} itemId={anchor} onBack={done} />;
 }

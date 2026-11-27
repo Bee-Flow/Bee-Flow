@@ -88,7 +88,7 @@ describe('ProjectsHome — list', () => {
 describe('ProjectsHome — empty, loading and failure', () => {
     it('explains what a project is for when there is none', async () => {
         const { props, user } = renderHome({ projects: [] });
-        expect(screen.getByTestId('projects-empty')).toHaveTextContent('Keep documents, notebooks and meeting notes together.');
+        expect(screen.getByTestId('projects-empty')).toHaveTextContent('Keep documents, notebooks and meetings together.');
         await user.click(screen.getByTestId('projects-empty-create'));
         expect(props.onCreateProject).toHaveBeenCalled();
     });

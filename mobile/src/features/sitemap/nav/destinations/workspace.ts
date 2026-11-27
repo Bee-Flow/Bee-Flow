@@ -35,7 +35,7 @@ export const WORKSPACE: Destination[] = [
     }),
     destination({
         id: 'record',
-        label: { i18nKey: 'sidebar.meeting_notes', en: 'Meeting Notes' },
+        label: { i18nKey: 'sidebar.meeting_notes', en: 'Meetings' },
         hint: { i18nKey: 'mobile.sitemap.record.hint', en: 'Record, upload and read your meetings, with insights' },
         icon: 'Mic',
         href: '/record',

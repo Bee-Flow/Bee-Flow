@@ -21,16 +21,16 @@ function aiModeLabel(mode: TeamChatAiMode, t: TranslateFn): string {
 
 /** One line on what a mode does, for the option's tooltip. */
 export function aiModeHint(mode: TeamChatAiMode, t: TranslateFn): string {
-    if (mode === 'off') return t('project_chat.ai_mode_off_hint', 'The AI never answers');
-    if (mode === 'always') return t('project_chat.ai_mode_always_hint', 'The AI answers every message');
+    if (mode === 'off') return t('project_chat.ai_mode_off_hint', 'Bee never answers');
+    if (mode === 'always') return t('project_chat.ai_mode_always_hint', 'Bee answers every message');
     if (mode === 'auto') return t('project_chat.ai_mode_auto_hint', 'AI joins when it can help');
-    return t('project_chat.ai_mode_mention_hint', 'The AI answers when someone mentions it');
+    return t('project_chat.ai_mode_mention_hint', 'Bee answers when someone mentions it');
 }
 
 /** The mode as a sentence-sized badge ("AI on mention"), for lists. */
 export function aiModeBadge(mode: TeamChatAiMode, t: TranslateFn): string {
     if (mode === 'off') return t('project_chat.ai_badge_off', 'AI off');
-    if (mode === 'always') return t('project_chat.ai_badge_always', 'AI answers every message');
+    if (mode === 'always') return t('project_chat.ai_badge_always', 'Bee answers every message');
     if (mode === 'auto') return t('project_chat.ai_badge_auto', 'AI joins when it can help');
     return t('project_chat.ai_badge_mention', 'AI on mention');
 }
@@ -57,7 +57,7 @@ export default function AiModeSelector({ value, onChange, readOnly = false, disa
     policy?: TeamChatAiPolicy | null;
 }) {
     const { t } = useTranslation();
-    const label = t('project_chat.ai_mode_label', 'When the AI answers');
+    const label = t('project_chat.ai_mode_label', 'When Bee answers');
     if (readOnly) {
         return (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-[var(--border-default)] text-[var(--text-secondary)] whitespace-nowrap"

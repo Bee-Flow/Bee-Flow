@@ -73,7 +73,7 @@ describe('CoworkTaskSettings', () => {
         const target = within(what).getByTestId('cowork-task-target');
         expect(target).toHaveTextContent('Target to track');
         expect(target).toHaveTextContent('Public holidays count as working days.');
-        await user.type(within(target).getByLabelText('What should this task achieve? One sentence.'), 'Every invoice chased within a week');
+        await user.type(within(target).getByLabelText('What should this assignment achieve? One sentence.'), 'Every invoice chased within a week');
         await user.click(within(target).getByRole('button', { name: 'Save target' }));
         await waitFor(() => expect(sent('PUT', `${TASK}/goal`)?.body).toEqual({ sentence: 'Every invoice chased within a week', targetPercent: 100 }));
         expect(sent('PUT', TASK)).toBeUndefined();
@@ -95,17 +95,17 @@ describe('CoworkTaskSettings', () => {
         const when = await openRow(user, 'when');
         const kinds = within(when).getByLabelText('It starts');
         expect(within(kinds).getAllByRole('option').map((o) => o.textContent)).toEqual([
-            'On a schedule', 'When a new e-mail arrives', 'After another task finishes', 'When a table gets a new row', 'When a new file lands in a folder', 'When another system calls it (webhook)',
+            'On a schedule', 'When a new e-mail arrives', 'After another assignment finishes', 'When a table gets a new row', 'When a new file lands in a folder', 'When another system calls it (webhook)',
         ]);
         await user.selectOptions(kinds, 'email');
-        expect(when).toHaveTextContent('A task that starts from a mail only drafts its reply');
+        expect(when).toHaveTextContent('An assignment that starts from a mail only drafts its reply');
         await user.selectOptions(kinds, 'webhook');
         await user.click(within(when).getByRole('button', { name: 'Save and test' }));
         await waitFor(() => expect(sent('PUT', `${TASK}/start`)?.body).toEqual({ kind: 'webhook' }));
         expect(sent('PUT', TASK)).toBeUndefined();
     });
 
-    it('Uses: the apps are chips, and switching one on saves the task\'s own list as enabledApps', async () => {
+    it('Uses: the apps are chips, and switching one on saves the assignment\'s own list as enabledApps', async () => {
         const { user, sent } = await openAdvancedTask({ plan: NO_PLAN });
         const uses = await openRow(user, 'uses');
         const chip = await within(uses).findByRole('button', { name: 'OneDrive' });
@@ -135,21 +135,21 @@ describe('CoworkTaskSettings', () => {
         expect(sent('PUT', TASK)?.body).toEqual({ agentId: null, enabledApps: ['outlook', 'onedrive'] });
     });
 
-    it('Uses: fixed steps back to the AI is "Save", says before saving that the steps are taken off, and takes them off', async () => {
+    it('Uses: fixed steps back to Bee is "Save", says before saving that the steps are taken off, and takes them off', async () => {
         const { user, sent } = await openAdvancedTask();
         const uses = await openRow(user, 'uses');
-        await user.click(within(uses).getByRole('radio', { name: 'The AI works it out every run' }));
-        expect(within(uses).getByTestId('cowork-task-save-note')).toHaveTextContent('Saving takes its fixed steps off: from then on the task is worked out again on every run.');
+        await user.click(within(uses).getByRole('radio', { name: 'Bee works it out every run' }));
+        expect(within(uses).getByTestId('cowork-task-save-note')).toHaveTextContent('Saving takes its fixed steps off: from then on the assignment is worked out again on every run.');
         expect(sent('DELETE', `${TASK}/plan`)).toBeUndefined();
         await user.click(within(uses).getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(sent('DELETE', `${TASK}/plan`)).toBeTruthy());
         expect(sent('POST', `${TASK}/plan/make`)).toBeUndefined();
     });
 
-    it('Uses: a task the AI does becomes fixed steps with "Save and test", where the organisation has automations', async () => {
+    it('Uses: an assignment Bee does becomes fixed steps with "Save and test", where the organisation has automations', async () => {
         const { user, sent } = await openAdvancedTask({ plan: NO_PLAN, automations: true });
         const uses = await openRow(user, 'uses');
-        expect(within(uses).getByRole('radio', { name: 'The AI works it out every run' })).toBeChecked();
+        expect(within(uses).getByRole('radio', { name: 'Bee works it out every run' })).toBeChecked();
         await user.click(within(uses).getByRole('radio', { name: 'Fixed steps' }));
         await user.click(within(uses).getByRole('button', { name: 'Save and test' }));
         await waitFor(() => expect(sent('POST', `${TASK}/plan/make`)).toBeTruthy());
@@ -204,10 +204,10 @@ describe('CoworkTaskSettings', () => {
         expect(sent('PUT', `${TASK}/plan/independence`)).toBeUndefined();
     });
 
-    it('Sends to: for a task the AI does it says that asking first belongs to fixed steps', async () => {
+    it('Sends to: for an assignment Bee does it says that asking first belongs to fixed steps', async () => {
         const { user } = await openAdvancedTask({ plan: NO_PLAN, item: { ...ITEM, enabledApps: null } });
         const sends = await openRow(user, 'sends');
         expect(within(sends).getByTestId('cowork-task-ask-why')).toHaveTextContent('This applies to fixed steps.');
-        await waitFor(() => expect(value('uses')).toHaveTextContent('The AI works it out every run'));
+        await waitFor(() => expect(value('uses')).toHaveTextContent('Bee works it out every run'));
     });
 });

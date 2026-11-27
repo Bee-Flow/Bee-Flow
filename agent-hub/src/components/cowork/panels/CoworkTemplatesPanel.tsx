@@ -41,15 +41,15 @@ function PackagePreviewCard({ pkg, shown, onOpenTask, onCancel }: { pkg: Record<
                 </span>
             </div>
             <dl className="m-0 flex flex-col gap-1 text-[14px] leading-5">
-                <dt className={EYEBROW}>{t('cowork_panels.templates.task', 'Task')}</dt>
+                <dt className={EYEBROW}>{t('cowork_panels.templates.task', 'Assignment')}</dt>
                 <dd className="m-0 font-semibold text-[var(--text-primary)]">{shown.title}</dd>
                 <dt className={`mt-1 ${EYEBROW}`}>{t('cowork_panels.templates.does', 'Does')}</dt>
                 <dd className="m-0 whitespace-pre-wrap text-[var(--text-secondary)]">{shown.brief}</dd>
             </dl>
             {shown.plan && <MayDo permissions={shown.plan.permissions} t={t} />}
-            <p className={`m-0 ${META}`}>{t('cowork_panels.templates.paused_note', 'It is added as a paused task and starts with a test. Nothing runs until you approve the steps.')}</p>
+            <p className={`m-0 ${META}`}>{t('cowork_panels.templates.paused_note', 'It is added as a paused assignment and starts with a test. Nothing runs until you approve the steps.')}</p>
             <div className="flex flex-wrap gap-2">
-                <PanelButton busy={add.isPending} onClick={() => add.mutate(pkg, { onSuccess: (used) => onOpenTask(used.item.id) })}>{t('cowork_panels.templates.add_paused', 'Add as a paused task')}</PanelButton>
+                <PanelButton busy={add.isPending} onClick={() => add.mutate(pkg, { onSuccess: (used) => onOpenTask(used.item.id) })}>{t('cowork_panels.templates.add_paused', 'Add as a paused assignment')}</PanelButton>
                 <PanelButton look="inline" disabled={add.isPending} onClick={onCancel}>{t('cowork_panels.cancel', 'Cancel')}</PanelButton>
             </div>
             <Problem error={add.error} fallback={t('cowork_panels.failed_try', 'That did not work. Try again.')} />
@@ -76,9 +76,9 @@ function PackageSection({ onOpenTask }: { onOpenTask: (id: string) => void }) {
         }
     };
     return (
-        <PanelSection section="import" title={t('cowork_panels.templates.file_heading', 'Add a task from a file')}>
+        <PanelSection section="import" title={t('cowork_panels.templates.file_heading', 'Add an assignment from a file')}>
             <div className={CARD}>
-                <p className={BODY}>{t('cowork_panels.templates.package_intro', 'Got a task as a file from someone, from inside or outside your organisation? Add it here. Cowork checks who signed it before anything is added.')}</p>
+                <p className={BODY}>{t('cowork_panels.templates.package_intro', 'Got an assignment as a file from someone, from inside or outside your organisation? Add it here. Cowork checks who signed it before anything is added.')}</p>
                 {!preview.data && (
                     <label className={`${BUTTON_SECONDARY} cursor-pointer self-start hover:bg-[var(--item-hover-bg)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]`}>
                         {t('cowork_panels.templates.choose_task_file', 'Choose a file')}
@@ -86,7 +86,7 @@ function PackageSection({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                     </label>
                 )}
                 {preview.isPending && <p role="status" className={`m-0 ${META}`}>{t('cowork_panels.templates.checking', 'Checking the signature…')}</p>}
-                {unreadable && <p role="alert" className={ALERT}>{t('cowork_panels.templates.not_a_task_file', 'That file is not a task exported from Cowork.')}</p>}
+                {unreadable && <p role="alert" className={ALERT}>{t('cowork_panels.templates.not_a_task_file', 'That file is not an assignment exported from Cowork.')}</p>}
                 <Problem error={preview.error} fallback={t('cowork_panels.failed_try', 'That did not work. Try again.')} />
                 {preview.data && pkg && <PackagePreviewCard pkg={pkg} shown={preview.data} onOpenTask={onOpenTask} onCancel={reset} />}
             </div>
@@ -101,7 +101,7 @@ export default function CoworkTemplatesPanel({ open, fillComposer }: CoworkSheet
     const templates = list.data ?? [];
     return (
         <PanelShell testId="cowork-templates-panel" title={t('cowork_panels.templates.title', 'Start from a template')} meta={t('cowork_panels.templates.meta', 'Made by colleagues. You get your own copy, with your own apps.')}>
-            <PanelOverview>{list.isPending && <PanelLoading />}{list.isSuccess && templates.length === 0 && <p className={`m-0 ${META}`}>{guided ? t('cowork_panels.templates.none_guided', 'No templates yet. Open a task and ask Bee to save it as a template.') : t('cowork_panels.templates.none_yet', 'Your organisation has no templates yet. Save one from a task’s People section.')}</p>}
+            <PanelOverview>{list.isPending && <PanelLoading />}{list.isSuccess && templates.length === 0 && <p className={`m-0 ${META}`}>{guided ? t('cowork_panels.templates.none_guided', 'No templates yet. Open an assignment and ask Bee to save it as a template.') : t('cowork_panels.templates.none_yet', 'Your organisation has no templates yet. Save one from an assignment’s People section.')}</p>}
             <PanelReadProblem error={list.error} retry={() => void list.refetch()} />
             <ul className="m-0 flex list-none flex-col gap-3 p-0">
                 {templates.map((tpl, i) => (

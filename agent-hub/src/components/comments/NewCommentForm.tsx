@@ -51,7 +51,7 @@ export default function NewCommentForm({ target, anchor, candidates, aiPolicy = 
             <CommentComposer
                 candidates={candidates}
                 label={t('comments.new_label', 'New comment')}
-                placeholder={t('comments.new_placeholder', 'Add a comment… Type @ to mention someone or the AI.')}
+                placeholder={t('comments.new_placeholder', 'Add a comment… Type @ to mention someone or Bee.')}
                 submitLabel={t('comments.comment', 'Comment')}
                 aiEnabled={aiMode !== 'off'}
                 busy={create.isPending}
@@ -62,7 +62,7 @@ export default function NewCommentForm({ target, anchor, candidates, aiPolicy = 
                 testId="comment-new-composer"
             />
             <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                {t('comments.ai_mode_label', 'When the AI answers in this thread')}
+                {t('comments.ai_mode_label', 'When Bee answers in this thread')}
                 <select value={aiMode} onChange={e => setAiMode(e.target.value as CommentAiMode)} className={`${SELECT_CLASS} h-7 text-[12px]`}>
                     {AI_MODES.map((mode) => {
                         const allowed = aiModeAllowed(mode, null, aiPolicy);

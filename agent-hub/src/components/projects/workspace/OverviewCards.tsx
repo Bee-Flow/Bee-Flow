@@ -36,7 +36,7 @@ function useQuickActions(role: ProjectRole, notebooksEnabled: boolean): QuickAct
         { id: 'document', Icon: FileText, iconStyle: { color: kindColorVar('document') }, tab: 'documents', intent: 'create', title: t('project_home.quick.document', 'New document'), description: t('project_home.quick.document_desc', 'Write together: a plan, a brief, minutes.') },
         { id: 'notebook', Icon: NotebookPen, iconStyle: { color: 'var(--accent-primary)' }, tab: 'notebooks', intent: 'create', title: t('project_home.quick.notebook', 'New notebook'), description: t('project_home.quick.notebook_desc', 'Notes, research and AI answers side by side.') },
         { id: 'meeting', Icon: Mic, iconStyle: { color: kindColorVar('meeting') }, tab: 'meetings', intent: 'capture', title: t('project_home.quick.meeting', 'Add a meeting'), description: t('project_home.quick.meeting_desc', 'Record or upload a meeting and keep the notes here.') },
-        { id: 'files', Icon: Upload, iconStyle: { color: kindColorVar('kb') }, tab: 'knowledge', intent: 'upload', title: t('project_home.quick.files', 'Upload files'), description: t('project_home.quick.files_desc', 'The AI uses them in every chat in this project.') },
+        { id: 'files', Icon: Upload, iconStyle: { color: kindColorVar('kb') }, tab: 'knowledge', intent: 'upload', title: t('project_home.quick.files', 'Upload files'), description: t('project_home.quick.files_desc', 'Bee uses them in every chat in this project.') },
     ];
     if (!notebooksEnabled) actions.splice(actions.findIndex((a) => a.id === 'notebook'), 1);
     if (role === 'owner') {
@@ -95,7 +95,7 @@ export function InstructionsCard({ project, role, onOpenTab }: { project: Projec
                 <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-wrap line-clamp-6 m-0">{text}</p>
             ) : (
                 <p className="text-[12.5px] text-[var(--text-tertiary)] m-0">
-                    {t('project_home.overview.no_instructions', 'No instructions yet. Tell the AI how to work in this project: tone, audience, what to keep in mind.')}
+                    {t('project_home.overview.no_instructions', 'No instructions yet. Tell Bee how to work in this project: tone, audience, what to keep in mind.')}
                 </p>
             )}
         </Card>

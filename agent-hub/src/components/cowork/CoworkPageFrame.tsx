@@ -37,7 +37,7 @@ export function TaskBack({ onBack }: { onBack: () => void }) {
     return (
         <button type="button" className={`${LINK_BUTTON} self-start`} onClick={onBack} data-testid="cowork-page-back">
             <ArrowLeft aria-hidden="true" size={16} />
-            {t('cowork_pages.back', 'Tasks')}
+            {t('cowork_pages.back', 'Assignments')}
         </button>
     );
 }

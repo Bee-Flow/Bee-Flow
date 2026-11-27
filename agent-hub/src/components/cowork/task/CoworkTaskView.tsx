@@ -102,7 +102,7 @@ function RunRead({ facts, t, children }: { facts: Facts; t: TranslateFn; childre
     const query = facts.runHistory;
     if (query.data) return <>{children}</>;
     return query.isError ? <div className="flex flex-wrap items-center gap-2">
-        <p role="alert">{t('cowork_task.runs.load_failed', 'I couldn’t load the runs for this task.')}</p>
+        <p role="alert">{t('cowork_task.runs.load_failed', 'I couldn’t load the runs for this assignment.')}</p>
         <button type="button" className={LINK_INLINE} disabled={query.isFetching} onClick={() => { void query.refetch(); }}>{t('cowork_task.retry', 'Try again')}</button>
     </div> : <p role="status" className={META}>{t('cowork_pages.loading', 'Loading…')}</p>;
 }
@@ -352,10 +352,10 @@ function CoworkTaskView(props: CoworkSheetPanelProps) {
     const item = useCoworkItem(id);
     const back = <TaskBack onBack={props.close} />;
     const ask = (message: string) => props.fillComposer(message, 'ask');
-    if (item.isPending) return <CoworkPendingPage waitForTask message={t('cowork_task.loading', 'Opening the task…')} ask={ask}>{back}</CoworkPendingPage>;
+    if (item.isPending) return <CoworkPendingPage waitForTask message={t('cowork_task.loading', 'Opening the assignment…')} ask={ask}>{back}</CoworkPendingPage>;
     // Not the reader's own: a task a colleague shared with them, or one that is gone.
     if (item.data === null) return <CoworkTaskShared {...props} />;
-    if (!item.data) return <CoworkPendingPage key="unavailable" message={t('cowork_task.load_failed', 'I couldn’t open this task.')} ask={ask} retry={() => { void item.refetch(); }}>{back}</CoworkPendingPage>;
+    if (!item.data) return <CoworkPendingPage key="unavailable" message={t('cowork_task.load_failed', 'I couldn’t open this assignment.')} ask={ask} retry={() => { void item.refetch(); }}>{back}</CoworkPendingPage>;
     return <OwnTask key={id} {...props} item={item.data} />;
 }
 

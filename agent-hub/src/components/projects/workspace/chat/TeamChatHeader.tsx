@@ -51,7 +51,7 @@ function AgentSelect({ chat, agents, onChange }: { chat: TeamChat; agents: Agent
             aria-label={t('project_chat.agent_label', 'Who answers')}
             className="max-w-[11rem]" wrapperClassName="relative inline-block flex-shrink-0"
         >
-            <option value="">{t('project_chat.ai_assistant', 'AI assistant')}</option>
+            <option value="">{t('project_chat.ai_assistant', 'Bee')}</option>
             {!known && <option value={chat.agentId || ''} disabled>{t('project_chat.agent_other', 'An agent chosen by a colleague')}</option>}
             {agents.map(a => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}
         </SelectField>
@@ -66,7 +66,7 @@ function AutoPausedChip({ chat, now: nowProp }: { chat: TeamChat; now?: number }
     const until = chat.autoPausedUntil ? Date.parse(chat.autoPausedUntil) : NaN;
     if (chat.aiMode !== 'auto' || !Number.isFinite(until) || until <= now) return null;
     const when = new Date(until).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    const why = t('project_participation.paused_title', 'After "Not helpful" feedback the AI stopped joining by itself here. It joins again from {time}. You can still ask it with @ai.', { time: when });
+    const why = t('project_participation.paused_title', 'After "Not helpful" feedback Bee stopped joining by itself here. It joins again from {time}. You can still ask it with @Bee.', { time: when });
     return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-[var(--border-default)] text-[var(--text-secondary)] whitespace-nowrap"
             title={why} data-testid="team-chat-auto-paused">
@@ -81,7 +81,7 @@ function AutoPausedChip({ chat, now: nowProp }: { chat: TeamChat; now?: number }
 function ModeWithdrawnChip({ chat }: { chat: TeamChat }) {
     const { t } = useTranslation();
     if (effectiveMode(chat) === chat.aiMode) return null;
-    const why = t('project_chat.ai_mode_withdrawn_title', 'Your organisation no longer allows this mode here, so the AI only answers when someone mentions it.');
+    const why = t('project_chat.ai_mode_withdrawn_title', 'Your organisation no longer allows this mode here, so Bee only answers when someone mentions it.');
     return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-[var(--border-default)] text-[var(--text-secondary)] whitespace-nowrap"
             title={why} data-testid="team-chat-mode-withdrawn">

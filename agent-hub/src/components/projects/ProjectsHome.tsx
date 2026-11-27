@@ -114,9 +114,9 @@ function ProjectCard({ project, role, onOpen }: { project: Project; role: Projec
 function FirstProject({ onCreate }: { onCreate: () => void }) {
     const { t } = useTranslation();
     const points = [
-        t('project_home.list.point_chat', 'Chat with the AI and with each other, in chats everyone in the project can follow.'),
-        t('project_home.list.point_content', 'Keep documents, notebooks and meeting notes together.'),
-        t('project_home.list.point_knowledge', 'Give the AI instructions and files that apply to every chat in the project.'),
+        t('project_home.list.point_chat', 'Chat with Bee and with each other, in chats everyone in the project can follow.'),
+        t('project_home.list.point_content', 'Keep documents, notebooks and meetings together.'),
+        t('project_home.list.point_knowledge', 'Give Bee instructions and files that apply to every chat in the project.'),
     ];
     return (
         <div className="flex flex-col items-center text-center gap-3 py-12 max-w-md mx-auto" data-testid="projects-empty">

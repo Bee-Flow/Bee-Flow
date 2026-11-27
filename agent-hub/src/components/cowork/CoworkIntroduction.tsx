@@ -128,7 +128,7 @@ function IntroChoices({choose}: {choose: (mode: CoworkMode) => void}) {
     const options: {mode: CoworkMode; name: string; hint: string}[] = [
         {mode: 'orb', name: t('cowork_home.intro.orb', 'Chat with the orb'), hint: t('cowork_home.tour.orb_hint', 'I show what I’m doing while we talk.')},
         {mode: 'chat', name: t('cowork_home.intro.chat', 'Chat only'), hint: t('cowork_home.tour.chat_hint', 'Just the conversation, without the orb.')},
-        {mode: 'advanced', name: t('cowork_overview.advanced', 'Advanced'), hint: t('cowork_home.tour.advanced_hint', 'Your tasks and their settings in one overview.')},
+        {mode: 'advanced', name: t('cowork_overview.advanced', 'Advanced'), hint: t('cowork_home.tour.advanced_hint', 'Your assignments and their settings in one overview.')},
     ];
     return <div className="cowork-intro-choices">{options.map(({mode, name, hint}, index) =>
         <button key={mode} type="button" className={index ? BUTTON_SECONDARY : BUTTON_PRIMARY} onClick={() => choose(mode)}

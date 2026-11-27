@@ -24,7 +24,7 @@ import ChatComposer, { type ComposerDraft } from './ChatComposer';
 import ChatMessageList from './ChatMessageList';
 import ChatSearchBar from './ChatSearchBar';
 import { useChatPeople } from './chatPeople';
-import type { MentionCandidate } from './mentions';
+import { BEE_ALIASES, BEE_TOKEN, type MentionCandidate } from './mentions';
 import { excerptOf } from './messageGroups';
 import TeamChatHeader from './TeamChatHeader';
 import ThreadPanel from './ThreadPanel';
@@ -55,12 +55,12 @@ export interface ProjectTeamChatProps {
 
 /** What to tell the author when the AI will not answer their message, if anything. */
 function aiResultNotice(ai: TeamChatAiResult, askedAi: boolean, t: TranslateFn): string | null {
-    if (ai.status === 'busy') return t('project_chat.ai_busy', 'The AI is still answering an earlier message. Ask again when it is done.');
+    if (ai.status === 'busy') return t('project_chat.ai_busy', 'Bee is still answering an earlier message. Ask again when it is done.');
     if (ai.status !== 'skipped') return null;
-    if (ai.reason === 'limit') return t('project_chat.ai_limit', 'The AI did not answer: the AI usage limit has been reached.');
-    if (ai.reason === 'unavailable' || ai.reason === 'no_model') return t('project_chat.ai_unavailable', 'The AI is not available right now, so it did not answer.');
-    if (ai.reason === 'ai_off' && askedAi) return t('project_chat.ai_off_notice', 'The AI is off in this chat. Turn it on at the top to ask it something.');
-    if (ai.reason === 'ai_mode_not_allowed') return t('project_chat.ai_mode_withdrawn_notice', 'Your organisation no longer lets the AI answer every message here. Mention @ai to ask it.');
+    if (ai.reason === 'limit') return t('project_chat.ai_limit', 'Bee did not answer: the AI usage limit has been reached.');
+    if (ai.reason === 'unavailable' || ai.reason === 'no_model') return t('project_chat.ai_unavailable', 'Bee is not available right now, so it did not answer.');
+    if (ai.reason === 'ai_off' && askedAi) return t('project_chat.ai_off_notice', 'Bee is off in this chat. Turn it on at the top to ask it something.');
+    if (ai.reason === 'ai_mode_not_allowed') return t('project_chat.ai_mode_withdrawn_notice', 'Your organisation no longer lets Bee answer every message here. Mention @Bee to ask it.');
     return null;
 }
 
@@ -102,7 +102,7 @@ function useSender(projectId: string, chat: TeamChat, currentUserId: string | nu
         mutateAsync(vars).then(({ ai, message }) => {
             const threadId = vars.threadId ?? null;
             if (ai.status === 'skipped' && ai.reason === 'not_mentioned' && wantsAnswer(vars.content, alone)) {
-                setNotice({ text: t('project_chat_hints.only_when_asked', 'The AI only answers when you ask it.'), threadId, askLater: { messageId: message.id, modelTier: vars.modelTier ?? null } });
+                setNotice({ text: t('project_chat_hints.only_when_asked', 'Bee only answers when you ask it.'), threadId, askLater: { messageId: message.id, modelTier: vars.modelTier ?? null } });
                 return;
             }
             applyAi(ai, vars.askAi, threadId);
@@ -114,7 +114,7 @@ function useSender(projectId: string, chat: TeamChat, currentUserId: string | nu
         setNotice(null);
         askAbout.mutateAsync(pending.askLater)
             .then(ai => applyAi(ai, true, pending.threadId))
-            .catch(() => setNotice({ ...pending, text: t('project_chat_hints.ask_failed', 'Could not ask the AI. Try again.') }));
+            .catch(() => setNotice({ ...pending, text: t('project_chat_hints.ask_failed', 'Could not ask Bee. Try again.') }));
     }, [askAbout, applyAi, t]);
 
     const clearNotice = useCallback(() => setNotice(null), []);
@@ -135,8 +135,8 @@ function useSender(projectId: string, chat: TeamChat, currentUserId: string | nu
 }
 
 function problemNotice(problem: TeamChatAiProblem, t: TranslateFn): string | null {
-    if (problem === 'blocked') return t('project_chat.ai_blocked', 'Privacy protection stopped the AI from answering this message.');
-    if (problem === 'failed') return t('project_chat.ai_failed', 'The AI could not answer. Try asking again.');
+    if (problem === 'blocked') return t('project_chat.ai_blocked', 'Privacy protection stopped Bee from answering this message.');
+    if (problem === 'failed') return t('project_chat.ai_failed', 'Bee could not answer. Try asking again.');
     return null;
 }
 
@@ -152,12 +152,12 @@ function useNames(projectId: string, chat: TeamChat, currentUser: WorkspaceUser 
             || (id && id === currentUser?.id ? t('project_chat.you', 'You') : t('project_chat.someone', 'A member'));
         const assistantName = (agentId: string | null | undefined) => (agentId
             ? agents.find(a => a.id === agentId)?.name || t('project_chat.agent_fallback', 'Agent')
-            : t('project_chat.ai_assistant', 'AI assistant'));
+            : t('project_chat.ai_assistant', 'Bee'));
         const candidates: MentionCandidate[] = people.people
             .filter(p => p.id !== currentUser?.id)
             .map(p => ({ key: p.id, kind: 'user', label: p.name, token: p.name, userId: p.id, picture: p.avatar }));
         if (chat.aiMode !== 'off') {
-            candidates.push({ key: 'ai', kind: 'ai', label: t('project_chat.ai_assistant', 'AI assistant'), token: 'ai' });
+            candidates.push({ key: 'ai', kind: 'ai', label: t('project_chat.ai_assistant', 'Bee'), token: BEE_TOKEN, aliases: BEE_ALIASES });
             const agentName = chat.agentId ? agents.find(a => a.id === chat.agentId)?.name : null;
             if (agentName) candidates.push({ key: `agent:${chat.agentId}`, kind: 'agent', label: agentName, token: agentName });
         }
@@ -184,7 +184,7 @@ function useNames(projectId: string, chat: TeamChat, currentUser: WorkspaceUser 
             candidates.push({ key: `${it.ref.kind}:${it.ref.id}`, kind: it.ref.kind, label: it.name, token: it.name, ref: it.ref });
         }
         const refTitle = (ref: TeamChatRef) => items.find(i => i.ref.kind === ref.kind && i.ref.id === ref.id)?.name || '';
-        return { nameOf, avatarOf: people.avatarOf, colorOf: people.colorOf, assistantName, candidates, refTitle, tokens: ['ai', 'assistant', ...candidates.map(c => c.token)] };
+        return { nameOf, avatarOf: people.avatarOf, colorOf: people.colorOf, assistantName, candidates, refTitle, tokens: [BEE_TOKEN, ...BEE_ALIASES, ...candidates.map(c => c.token)] };
     }, [people, currentUser, agents, chat.aiMode, chat.agentId, resources, taskData, t]);
 }
 
@@ -196,7 +196,7 @@ function AiNotice({ text, onDismiss, onAsk, asking = false }: { text: string | n
         <div className="flex-shrink-0 px-4 pb-2">
             <Notice icon={Sparkles} tone={onAsk ? 'info' : 'warning'} role="status"
                 action={<div className="flex gap-2">
-                    {onAsk && <SecondaryButton busy={asking} onClick={onAsk}>{t('project_chat_hints.ask_ai', 'Ask AI about this')}</SecondaryButton>}
+                    {onAsk && <SecondaryButton busy={asking} onClick={onAsk}>{t('project_chat_hints.ask_ai', 'Ask Bee about this')}</SecondaryButton>}
                     <GhostButton onClick={onDismiss}>{t('project_chat.dismiss', 'Dismiss')}</GhostButton>
                 </div>}>
                 {text}

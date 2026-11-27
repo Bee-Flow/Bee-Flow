@@ -96,7 +96,7 @@ function ListBody({ list, versions, selectedId, onSelect, people, currentUserId 
     if (!versions.length) {
         return (
             <p className="m-0 px-2.5 py-3 rounded-lg text-[12.5px] text-[var(--text-tertiary)] bg-[var(--bg-secondary)]" data-testid="versions-empty">
-                {t('versions.empty', 'No versions yet. A version is kept after each pause in editing, before and after every AI edit, and whenever somebody names one.')}
+                {t('versions.empty', 'No versions yet. A version is kept after each pause in editing, before and after every edit by Bee, and whenever somebody names one.')}
             </p>
         );
     }

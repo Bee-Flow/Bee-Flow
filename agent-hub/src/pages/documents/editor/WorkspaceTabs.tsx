@@ -22,8 +22,8 @@ export default function WorkspaceTabs({ isDeck, tab, onTab, slideCount, fillOnly
     const { t } = useTranslation();
     const fillIn: [WorkspaceTab, string] = ['preview', t('doc_editor.tab_fill_in', 'Fill in & preview')];
     const tabs: Array<[WorkspaceTab, string]> = fillOnly ? [fillIn] : isDeck
-        ? [['design', t('documents.tools.look', 'Look')], ['parameters', t('documents.tools.parameters', 'Parameters')], fillIn, ['assistant', t('documents.tools.assistant', 'AI assistant')]]
-        : [['parameters', t('documents.tools.parameters', 'Parameters')], ['sections', t('documents.tools.sections', 'Sections')], ['design', t('documents.tools.design', 'Design')], fillIn, ['assistant', t('documents.tools.assistant', 'AI assistant')]];
+        ? [['design', t('documents.tools.look', 'Look')], ['parameters', t('documents.tools.parameters', 'Parameters')], fillIn, ['assistant', t('documents.tools.assistant', 'Bee')]]
+        : [['parameters', t('documents.tools.parameters', 'Parameters')], ['sections', t('documents.tools.sections', 'Sections')], ['design', t('documents.tools.design', 'Design')], fillIn, ['assistant', t('documents.tools.assistant', 'Bee')]];
     return (
         <nav className="flex flex-wrap items-center gap-1 px-4 py-1.5 border-b border-[var(--border-subtle)]" aria-label={t('documents.tools.label', 'Document tools')}>
             {tabs.map(([key, label]) => (

@@ -46,10 +46,10 @@ export default function DocumentSharingDialog({ row, onClose }: { row: LibraryRo
                             <option value="restricted" disabled={!value.organizationId}>{t('documents.sharing.restricted', 'Specific users and groups')}</option>
                         </select>
                     </label>
-                    {!isNotebookRow(row) && <label className="block text-sm">{t('documents.sharing.access', 'What they can do')}
+                    {!isNotebookRow(row) && <label className="block text-sm">{t('documents.sharing.access', 'Their role')}
                         <select className={`${CONTROL} block mt-1 w-full`} value={value.access || 'view'} disabled={save.isPending || value.audience === 'private'} onChange={(e) => change({ access: e.target.value as 'view' | 'edit' })}>
-                            <option value="view">{t('documents.sharing.access_view', 'Can view')}</option>
-                            <option value="edit">{t('documents.sharing.access_edit', 'Can edit')}</option>
+                            <option value="view">{t('documents.sharing.access_view', 'Viewer')}</option>
+                            <option value="edit">{t('documents.sharing.access_edit', 'Editor')}</option>
                         </select>
                     </label>}
                     {value.audience === 'restricted' && <SharingRecipients value={value} directory={directory.data} loading={directory.isPending} pending={save.isPending} empty={!!empty} toggle={toggle} clear={() => change({ sharedGroups: [], sharedUserIds: [] })} />}

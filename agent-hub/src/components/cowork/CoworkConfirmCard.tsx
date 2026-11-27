@@ -77,7 +77,7 @@ const ROW_VALUE = 'm-0 mb-3 sm:mb-0 min-w-0 text-[14px] font-medium text-[var(--
 function hintOf(steps: boolean, t: TranslateFn): string {
     return steps
         ? t('cowork_home.confirm.after_set_up', 'Cowork sets up the steps and tests them once. Nothing is sent during the test, and it runs for real only after you approve the steps.')
-        : t('cowork_home.confirm.after_start_ai', 'Your organisation has no fixed steps, so the AI works this task out on every run.');
+        : t('cowork_home.confirm.after_start_ai', 'Your organisation has no fixed steps, so Bee works this assignment out on every run.');
 }
 
 /** Whether the organisation has automations: then a new task gets fixed steps, set up and tested before it runs. */
@@ -109,7 +109,7 @@ function ConfirmRows({ view, steps, asking, setChanging, onChoose, catalogue, t 
     const clock = isClockPayload(view.payload);
     return (
         <dl className="grid grid-cols-1 sm:grid-cols-[88px_minmax(0,1fr)] gap-x-4 gap-y-1 sm:gap-y-3 items-start m-0">
-            <dt className={ROW_LABEL}><label htmlFor="cowork-confirm-name">{t('cowork_home.confirm.what', 'Task name')}</label></dt>
+            <dt className={ROW_LABEL}><label htmlFor="cowork-confirm-name">{t('cowork_home.confirm.what', 'Assignment name')}</label></dt>
             <dd className={ROW_VALUE}>
                 <input id="cowork-confirm-name" type="text" maxLength={500} className={FIELD_WIDE} value={view.title} onChange={(e) => onChoose({ title: e.target.value })} data-testid="cowork-confirm-name" />
             </dd>
@@ -124,7 +124,7 @@ function ConfirmRows({ view, steps, asking, setChanging, onChoose, catalogue, t 
             </dd>
             </> : <>
                 <dt className={ROW_LABEL}>{t('cowork_home.confirm.result', 'Result')}</dt>
-                <dd className={ROW_VALUE}>{clock ? t('cowork_home.confirm.in_task', 'Available in this Cowork task') : t('cowork_home.confirm.sends_sender', 'The sender of each mail, as a draft')}</dd>
+                <dd className={ROW_VALUE}>{clock ? t('cowork_home.confirm.in_task', 'Available in this Cowork assignment') : t('cowork_home.confirm.sends_sender', 'The sender of each mail, as a draft')}</dd>
             </>}
         </dl>
     );
@@ -135,22 +135,22 @@ function ReviewSummary({ view, steps, t }: Pick<RowsProps, 'view' | 'steps' | 't
     const names = [...(recipients.me ? [t('cowork_home.confirm.me', 'Me')] : []), ...recipients.others];
     const delivery = !isClockPayload(payload) ? t('cowork_home.confirm.sends_sender', 'The sender of each mail, as a draft')
         : names.length ? [t('cowork_home.confirm.sends_to', 'Sends to'), names.join(', ')].join(' · ')
-            : t('cowork_home.confirm.in_task', 'Available in this Cowork task');
+            : t('cowork_home.confirm.in_task', 'Available in this Cowork assignment');
     return <div className="grid gap-1">
 
         <p className={META}>{dayWords(payload, t)} {isClockPayload(payload) && hasTimeOfDay(payload) && timeOf(payload)}</p>
         <p className={META}>{delivery}</p>
         {view.sendsToOthers && <p className={META}>{steps && view.showFirst
             ? t('cowork_home.confirm.show_first_on', 'Nothing goes to someone else before you have seen it, under Needs you.')
-            : steps ? t('cowork_home.confirm.show_first_off', 'Cowork still shows you each message at first. After 10 runs you let through, you can choose “Don’t ask” in the task.')
-                : t('cowork_home.confirm.sends_ai', 'The AI sends what it writes by itself. Showing you each message first needs fixed steps, which your organisation does not have.')}</p>}
+            : steps ? t('cowork_home.confirm.show_first_off', 'Cowork still shows you each message at first. After 10 runs you let through, you can choose “Don’t ask” in the assignment.')
+                : t('cowork_home.confirm.sends_ai', 'Bee sends what it writes by itself. Showing you each message first needs fixed steps, which your organisation does not have.')}</p>}
     </div>;
 }
 
 function ReviewFields(props: RowsProps) {
     return <>
         <details className="rounded-lg bg-[var(--bg-secondary)] px-3 py-2 text-[13px]">
-            <summary className="cursor-pointer font-medium">{props.t('cowork_home.confirm.instructions', 'View task instructions')}</summary>
+            <summary className="cursor-pointer font-medium">{props.t('cowork_home.confirm.instructions', 'View assignment instructions')}</summary>
             <p className="mt-2 whitespace-pre-wrap break-words text-[var(--text-secondary)]">{props.view.payload.prompt}</p>
         </details>
         <ConfirmRows {...props} />
@@ -219,7 +219,7 @@ function DraftReview({ advanced, onAdvanced, cowork, draft, choices, view, steps
     </CoworkActivity>;
     return (
         <section className={`${CARD} ${ENTER} p-4 flex flex-col gap-4`} aria-labelledby="cowork-confirm-heading" data-testid="cowork-confirm" data-tour="cowork-options">
-            <h2 id="cowork-confirm-heading" className="m-0 text-[16px] leading-6 font-semibold text-[var(--text-primary)]">{t('cowork_home.confirm.heading', 'Review your task')}</h2>
+            <h2 id="cowork-confirm-heading" className="m-0 text-[16px] leading-6 font-semibold text-[var(--text-primary)]">{t('cowork_home.confirm.heading', 'Review your assignment')}</h2>
             <ReviewFields view={view} steps={fixed} asking={changing} setChanging={setChanging} onChoose={onChoose} catalogue={catalogue} t={t} />
             <CoworkConfirmAgent view={view} spec={draft.spec} chosen={choices.agentId} steps={steps} onChoose={onChoose} t={t} />
             <button type="button" aria-expanded={advanced} className={LINK_INLINE + ' self-start'} onClick={onAdvanced}>{t('cowork_overview.advanced', 'Advanced')}</button>
@@ -249,7 +249,7 @@ function DraftQuestions(props: DraftProps) {
             onStart(startPayload(answered, true));
         }
     };
-    if (props.rereading && (target || schedule)) return <CoworkActivity message={t('cowork_home.activity.thinking', 'I’m working out what your task needs.')} testId="cowork-confirm" />;
+    if (props.rereading && (target || schedule)) return <CoworkActivity message={t('cowork_home.activity.thinking', 'I’m working out what your assignment needs.')} testId="cowork-confirm" />;
     if (target) return <AskDestination key={target} target={target} t={t} onCancel={onCancel}
         submitLabel={quick && !schedule ? startLabel(false, true, t) : nextLabel} onAnswer={answer => {
             if (target !== 'recipient') { props.onClarify(targetQuestion(target, t) + ' ' + answer); return; }
@@ -269,7 +269,7 @@ export default function CoworkConfirmCard(props: CoworkConfirmCardProps) {
     if (!draft) return null;
     const clarification = draft.spec?.clarification;
     if (clarification && !props.advanced) {
-        if (props.rereading) return <CoworkActivity message={t('cowork_home.activity.thinking', 'I’m working out what your task needs.')} testId="cowork-confirm" />;
+        if (props.rereading) return <CoworkActivity message={t('cowork_home.activity.thinking', 'I’m working out what your assignment needs.')} testId="cowork-confirm" />;
         return <CoworkBriefQuestion useConversation={props.guided} key={clarification.question} clarification={clarification} onAnswer={props.onClarify} onCancel={props.onCancel} />;
     }
     const catalogue = availableApps.filter(app => !app.isStep);

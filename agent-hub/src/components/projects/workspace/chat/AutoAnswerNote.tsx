@@ -40,12 +40,12 @@ export default function AutoAnswerNote({ message, canGiveFeedback, onNotHelpful 
             {canGiveFeedback && !given && (
                 <button type="button" onClick={send} disabled={busy}
                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
-                    title={t('project_participation.not_helpful_hint', 'Tell the AI to hold back in this chat')}>
+                    title={t('project_participation.not_helpful_hint', 'Tell Bee to hold back in this chat')}>
                     <ThumbsDown className="w-3 h-3" aria-hidden="true" />
                     {t('project_participation.not_helpful', 'Not helpful')}
                 </button>
             )}
-            {given && <span role="status">{t('project_participation.feedback_thanks', 'Thanks. The AI will hold back more here.')}</span>}
+            {given && <span role="status">{t('project_participation.feedback_thanks', 'Thanks. Bee will hold back more here.')}</span>}
             {failed && <span role="alert" className="text-[var(--error-ink)]">{t('project_participation.feedback_failed', 'Could not send your feedback. Try again.')}</span>}
         </div>
     );

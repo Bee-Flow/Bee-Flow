@@ -229,7 +229,7 @@ describe('AdminDashboard scope groups', () => {
         // Changed on purpose (wave 2): the target tree of the organisation block.
         expect(rowNames(nav.getByTestId('admin-rail-section-org'))).toEqual([
             'Organisation info', 'Licence & usage', 'People', 'Projects', 'Learning Center', 'Usage & monitoring', 'Reported problems',
-            'Agents', 'Knowledge bases', 'Models', 'Conversations', 'Memory', 'Meeting notes', 'Cowork',
+            'Agents', 'Knowledge bases', 'Models', 'Conversations', 'Memory', 'Meetings', 'Cowork',
             'Preferred sign-in method', 'Access', 'Privacy Shield', 'Encryption', 'MCP client access', 'Compliance',
             'Integration status', 'MCP servers', 'Nextcloud', 'Microsoft 365', 'GitHub sync', 'Automations',
         ]);

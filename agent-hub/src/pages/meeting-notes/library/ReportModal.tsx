@@ -86,7 +86,7 @@ export default function ReportModal({ open, onClose, meetings = [] }: ReportModa
             open={open}
             onClose={onClose}
             size="lg"
-            title={t('meeting_notes.report_title', 'Ask AI about these meetings')}
+            title={t('meeting_notes.report_title', 'Ask Bee about these meetings')}
             description={meetings.map((m: LibraryMeeting) => m.title).join(' · ')}
         >
             <div className="flex flex-col gap-3">

@@ -36,7 +36,7 @@ function open(request: string, existing: Share[] = [], row: PeopleRowId = 'share
 it('prefills the named colleague and requested role, saving only after confirmation', async () => {
     const {user, writes} = open('Deel deze taak met Noor als goedkeurder', [{userId:'s', role:'viewer'}]);
     expect(await screen.findByRole('combobox', {name:'Colleague'})).toHaveValue('n');
-    expect(screen.queryByText('Give this task away')).toBeNull();
+    expect(screen.queryByText('Give this assignment away')).toBeNull();
     const role = screen.getByRole('combobox', {name:'What Noor can do'});
     expect(role).toHaveValue('approver');
     expect(writes()).toHaveLength(0);
@@ -45,7 +45,7 @@ it('prefills the named colleague and requested role, saving only after confirmat
 });
 
 it('requires a choice when the request names no colleague, and never changes an existing grant on selection', async () => {
-    const {user, writes} = open('Share this task', [{userId:'n',role:'viewer'}]);
+    const {user, writes} = open('Share this assignment', [{userId:'n',role:'viewer'}]);
     const who = await screen.findByRole('combobox', {name:'Colleague'});
     expect(who).toHaveValue('');
     await user.selectOptions(who,'n');
@@ -73,7 +73,7 @@ it('prepares a named ownership handover with the consequence and one approval', 
 });
 
 it('continues a result handoff without a desk into a proposal from the same request', async () => {
-    const request = 'Send the results to Noor’s task';
+    const request = 'Send the results to Noor’s assignment';
     const {user, onTeamwork, calls} = open(request, [], 'pass');
     await user.click(await screen.findByRole('button', {name:'Propose a setup'}));
     expect(onTeamwork).toHaveBeenCalledWith('setup',request);
@@ -81,13 +81,13 @@ it('continues a result handoff without a desk into a proposal from the same requ
 });
 
 
-it('opens the named sharing form from the task conversation and preserves the approval boundary', async () => {
+it('opens the named sharing form from the assignment conversation and preserves the approval boundary', async () => {
     const {user, sent} = openTask({colleagues: [{id:'s', name:'Sam'}], conversation: () => ({
         action: 'share', answer: 'Please check access for Sam.', instruction: '',
     })});
-    await user.type(await readyTaskInput(), 'Share this task with Sam{Enter}');
+    await user.type(await readyTaskInput(), 'Share this assignment with Sam{Enter}');
     expect(await screen.findByRole('combobox', {name:'Colleague'})).toHaveValue('s');
-    expect(screen.queryByText('Give this task away')).toBeNull();
+    expect(screen.queryByText('Give this assignment away')).toBeNull();
     expect(sent('PUT', '/api/cowork/w1/shares')).toBeUndefined();
     await user.click(screen.getByRole('button', {name:'Confirm access'}));
     await waitFor(() => expect(sent('PUT','/api/cowork/w1/shares')?.body).toMatchObject({shares:[{userId:'s',role:'viewer'}]}));
@@ -101,7 +101,7 @@ it('prefills a unique first name after a recipient cue and asks when it is ambig
 
 it('does not offer to add a colleague whose access was already removed', async () => {
     const {writes} = open('Stop sharing with Noor');
-    expect(await screen.findByText('Noor already has no access to this task.')).toBeVisible();
+    expect(await screen.findByText('Noor already has no access to this assignment.')).toBeVisible();
     expect(screen.queryByRole('button', {name:'Confirm access'})).toBeNull();
     expect(writes()).toHaveLength(0);
 });
@@ -109,7 +109,7 @@ it('does not offer to add a colleague whose access was already removed', async (
 it('describes and confirms replacing the current approver in one atomic update', async () => {
     const existing = [{userId:'s', role:'approver' as const}];
     const {writes, user} = open('Share with Noor as approver', existing);
-    expect(await screen.findByText('After confirmation, Noor will answer task questions. Sam will keep view access.')).toBeVisible();
+    expect(await screen.findByText('After confirmation, Noor will answer assignment questions. Sam will keep view access.')).toBeVisible();
     expect(writes()).toHaveLength(0);
     await user.click(screen.getByRole('button', {name:'Confirm access'}));
     await waitFor(() => expect(writes()[0]?.body).toEqual({expected: existing, shares:[{userId:'s',role:'viewer'},{userId:'n',role:'approver'}]}));
@@ -130,7 +130,7 @@ it('requires a fresh confirmation after someone modifies access in another sessi
     const other = [{userId:'s',role:'approver' as const}];
     const {user, writes} = open('Share with Noor as approver', [], 'share', other);
     await user.click(await screen.findByRole('button',{name:'Confirm access'}));
-    expect(await screen.findByText('After confirmation, Noor will answer task questions. Sam will keep view access.')).toBeVisible();
+    expect(await screen.findByText('After confirmation, Noor will answer assignment questions. Sam will keep view access.')).toBeVisible();
     expect(writes()).toHaveLength(1);
     await user.click(screen.getByRole('button',{name:'Confirm access'}));
     await waitFor(() => expect(writes()[1]?.body).toEqual({expected:other, shares:[{userId:'s',role:'viewer'},{userId:'n',role:'approver'}]}));

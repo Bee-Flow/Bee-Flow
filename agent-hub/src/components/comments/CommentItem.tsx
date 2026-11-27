@@ -116,7 +116,7 @@ export default function CommentItem(props: CommentItemProps) {
     const { comment } = props;
     const [mode, setMode] = useState<'read' | 'edit' | 'confirm'>('read');
     const isAi = comment.authorKind === 'assistant';
-    const name = isAi ? t('comments.ai_name', 'AI assistant') : (props.authorName || t('comments.someone', 'A project member'));
+    const name = isAi ? t('comments.ai_name', 'Bee') : (props.authorName || t('comments.someone', 'A project member'));
     const actionable = !comment.deleted && !comment.unreadable && (props.canEdit || props.canDelete);
 
     return (

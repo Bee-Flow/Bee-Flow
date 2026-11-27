@@ -71,8 +71,8 @@ function useInvitation(projectId: string) {
         if (!chosen || invite.isPending) return;
         invite.mutate({ sharedWithType: chosen.type, sharedWithId: chosen.id, permission }, { onSuccess: () => {
             setConfirmation(permission === 'viewer'
-                ? t('project_members.added_reader', '{name} can now read along.', { name: chosen.name })
-                : t('project_members.added_taking_part', '{name} can now take part.', { name: chosen.name }));
+                ? t('project_members.added_reader', '{name} is now a viewer.', { name: chosen.name })
+                : t('project_members.added_taking_part', '{name} is now an editor.', { name: chosen.name }));
             setChosen(null);
             setPermission('editor');
         } });
@@ -140,8 +140,8 @@ export default function MemberInviteForm({ projectId, members, focusRequest = 0 
                     className={SELECT_CLASS}
                     data-testid="member-invite-role"
                 >
-                    <option value="editor">{t('project_members.invite_take_part', 'Can take part')}</option>
-                    <option value="viewer">{t('project_members.invite_only_read', 'Can only read')}</option>
+                    <option value="editor">{t('project_members.invite_take_part', 'Editor')}</option>
+                    <option value="viewer">{t('project_members.invite_only_read', 'Viewer')}</option>
                 </select>
                 <PrimaryButton type="submit" disabled={!chosen} busy={invite.isPending} data-testid="member-invite-submit">
                     <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />

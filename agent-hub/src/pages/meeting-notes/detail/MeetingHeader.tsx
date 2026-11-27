@@ -136,7 +136,7 @@ export default function MeetingHeader({
             }}
         >
             <Sparkles size={13} aria-hidden="true" className="[color:var(--type-ai)]" />
-            <span className={OBJHEAD_FOLD.label}>{t('meetings.ask_ai', 'Ask AI')}</span>
+            <span className={OBJHEAD_FOLD.label}>{t('meetings.ask_ai', 'Ask Bee')}</span>
         </button>
     ) : null;
 

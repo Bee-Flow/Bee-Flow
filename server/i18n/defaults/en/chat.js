@@ -14,7 +14,7 @@ module.exports = {
     'chat.documents_button': 'Documents',
     'chat.documents_close': 'Close',
     'chat.documents_picker_title': 'Open a document',
-    'chat.documents_picker_hint': 'The AI only reads the document you open here.',
+    'chat.documents_picker_hint': "Bee only reads the document you open here.",
     'chat.documents_picker_search': 'Search documents',
     'chat.documents_picker_empty': 'No documents yet.',
     'chat.documents_picker_new_page': 'New page',
@@ -86,7 +86,7 @@ module.exports = {
     'chat.composer.shield_checks': 'Personal data is checked before sending',
     'chat.composer.shield_unverified': 'Privacy Shield is on, but personal data cannot be checked right now',
     'chat.composer.placeholder_thread': 'Reply to thread...',
-    'chat.composer.placeholder_direct': 'Message AI...',
+    'chat.composer.placeholder_direct': "Message Bee...",
     'chat.composer.placeholder_agent': 'Message {name}...',
     'chat.composer.agent_fallback': 'Agent',
 
@@ -182,10 +182,10 @@ module.exports = {
     'chat.composer.tools_memory': 'Memory',
     'chat.composer.tools_menu': 'Message tools',
     'chat.composer.tools_voice': 'Voice mode',
-    'chat.composer.tools_voice_hint': 'Talk with your assistant instead of typing',
+    'chat.composer.tools_voice_hint': "Talk with Bee instead of typing",
     'chat.composer.tools_web_search': 'Web search',
     'chat.composer.upload_input_label': 'Upload file attachment',
-    'chat.composer.voice_send_hint': 'Voice Chat (Beta) — talk with your assistant',
+    'chat.composer.voice_send_hint': "Voice Chat (Beta) — talk with Bee",
     'chat.composer.voice_send_label': 'Start voice chat',
     // Chat — draft cards (mail, calendar, contacts, LinkedIn)
     'chat.draft.awaiting_approval': '{action} — Awaiting Approval',
@@ -263,8 +263,8 @@ module.exports = {
     'chat.media.el_tts_model': 'TTS Model',
     'chat.media.el_voice': 'Voice',
     'chat.media.image_alt': 'AI generated image',
-    'chat.media.image_gen_intro': 'Just ask the AI to generate an image in your message. It will automatically use these settings.',
-    'chat.media.image_intro': 'Ask AI to generate an image. These settings apply automatically.',
+    'chat.media.image_gen_intro': "Just ask Bee to generate an image in your message. It will automatically use these settings.",
+    'chat.media.image_intro': "Ask Bee to generate an image. These settings apply automatically.",
     'chat.media.lyria_brightness': 'Brightness',
     'chat.media.lyria_density': 'Density',
     'chat.media.lyria_guidance': 'Guidance',
@@ -411,7 +411,7 @@ module.exports = {
     'chat.picker.sign_in_google': 'Sign in with Google',
     'chat.picker.sso_missing': 'Google SSO is not configured. Ask your admin to set it up in Security settings.',
     // Chat — voice mode
-    'chat.voice.assistant': 'Assistant:',
+    'chat.voice.assistant': "Bee:",
     'chat.voice.beta': 'Beta',
     'chat.voice.connecting': 'Connecting the line…',
     'chat.voice.error': 'Error — tap the phone to exit.',
@@ -436,7 +436,7 @@ module.exports = {
     'chat.citation_passages_plural': '{count} passages from this document',
     // Hardcoded literals converted (2026-10)
     'chat.composer.footer_own_server': 'Bee Flow runs on your own server.',
-    'chat.composer.disclaimer': 'AI can make mistakes. Please verify important information.',
+    'chat.composer.disclaimer': "Bee can make mistakes. Please verify important information.",
     'chat.direct_selection_from_page': 'Selection from page',
     // Hardcoded literals converted (2026-10)
     'chat.model_selector_no_match': 'No models matching "{query}"',
@@ -463,4 +463,7 @@ module.exports = {
     'chat.renderers.chart_error': 'Chart Error',
     'chat.renderers.image_not_loaded': 'Image not loaded',
     'chat.renderers.load_image': 'Load image',
+    'chat.webpage_button': 'Webpage',
+    'chat.webpage_open_hint': 'Open a webpage',
+    'chat.webpage_close_hint': 'Close the webpage',
 };

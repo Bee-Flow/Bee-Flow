@@ -90,7 +90,7 @@ export interface CoreNavOptions {
 export function buildCoreNav(o: CoreNavOptions): NavRowItem[] {
     const { t, onNavigate, currentPage } = o;
     return [
-        { key: 'new-chat', label: t('sidebar.new_chat', 'New Chat'), icon: PenLine, onClick: o.onDirectChat, active: o.newChatActive },
+        { key: 'new-chat', label: t('sidebar.new_chat', 'New chat'), icon: PenLine, onClick: o.onDirectChat, active: o.newChatActive },
         // Cowork sits right under New Chat on purpose: "ask" and "delegate" are
         // the two things people come here to do. Handshake, not Sparkles:
         // Cowork is a colleague taking something off your plate, and Sparkles

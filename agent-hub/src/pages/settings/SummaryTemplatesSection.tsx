@@ -31,7 +31,7 @@ export default function SummaryTemplatesSection() {
                 </p>
             </div>
             <p className="text-[12px] mb-3 text-[var(--text-muted)]">
-                {t('meeting_notes.template_personal_desc', 'Save your own summary styles for Meeting Notes. Pick one from the Regenerate menu, or set a default that new meetings use automatically.')}
+                {t('meeting_notes.template_personal_desc', 'Save your own summary styles for Meetings. Pick one from the Regenerate menu, or set a default that new meetings use automatically.')}
             </p>
 
             <TemplateManager

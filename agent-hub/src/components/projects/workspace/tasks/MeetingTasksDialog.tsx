@@ -157,19 +157,19 @@ function StatusLine({ hintId, nothingNew, improve, onRetry }: {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-3 min-h-6">
             {nothingNew
                 ? <p id={hintId} className="m-0 flex-1 min-w-0 text-[12px] text-[var(--text-secondary)]" data-testid="all-already-tasks"
-                    title={t('project_tasks.all_already', 'Every open action item is already a task. When the AI has answered you can tick one to let it improve that task: a fuller description, labels, steps and who it is for.')}>
-                    {t('project_tasks.all_already_short', 'Every open item is already a task. Tick one to let the AI improve it.')}
+                    title={t('project_tasks.all_already', 'Every open action item is already a task. When Bee has answered you can tick one to let it improve that task: a fuller description, labels, steps and who it is for.')}>
+                    {t('project_tasks.all_already_short', 'Every open item is already a task. Tick one to let Bee improve it.')}
                 </p>
                 : <p id={hintId} className="m-0 flex-1 min-w-0 text-[12px] text-[var(--text-tertiary)]">{t('project_tasks.review_hint', 'Check the items that should become tasks. Each task links back to the meeting.')}</p>}
             {improve.isPending && (
-                <span className={`${CHIP_CLASS} bg-[var(--bg-secondary)] text-[var(--text-secondary)]`} role="status" data-testid="ai-improving" title={t('project_tasks.ai_improving', 'The AI is filling in descriptions, labels and who it is for…')}>
+                <span className={`${CHIP_CLASS} bg-[var(--bg-secondary)] text-[var(--text-secondary)]`} role="status" data-testid="ai-improving" title={t('project_tasks.ai_improving', 'Bee is filling in descriptions, labels and who it is for…')}>
                     <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />{t('project_tasks.ai_working', 'Improving…')}
                 </span>
             )}
             {improve.isError && (
                 <span className="inline-flex items-center gap-1" role="status" data-testid="ai-improve-failed">
-                    <span className={`${CHIP_CLASS} bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning-ink)]`} title={t('project_tasks.ai_failed', 'The AI could not expand these. You can still make them as they are, or try again.')}>
-                        {t('project_tasks.ai_failed_short', 'The AI couldn’t expand these')}
+                    <span className={`${CHIP_CLASS} bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] text-[var(--warning-ink)]`} title={t('project_tasks.ai_failed', 'Bee could not expand these. You can still make them as they are, or try again.')}>
+                        {t('project_tasks.ai_failed_short', 'Bee couldn’t expand these')}
                     </span>
                     <button type="button" onClick={onRetry} className={GHOST_ACTION}>{t('project_tasks.try_again', 'Try again')}</button>
                 </span>

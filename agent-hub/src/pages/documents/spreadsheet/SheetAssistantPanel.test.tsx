@@ -31,9 +31,9 @@ async function open(cells: Record<string, string> = {}, readOnly = false, stored
     const user = userEvent.setup();
     const view = render(withQueryClient(<SpreadsheetEditor initial={DOC} people={{}} variant="page" currentUser={{ id: 'u1' }} />));
     await screen.findByRole('grid');
-    await user.click(screen.getByRole('button', { name: 'Assistant' }));
+    await user.click(screen.getByRole('button', { name: 'Bee' }));
     const cell = (name: string) => view.container.querySelector(`[data-cell="${name}"]`) as HTMLElement;
-    const ask = async (text: string) => { await user.type(screen.getByLabelText('Message to the assistant'), `${text}{Enter}`); };
+    const ask = async (text: string) => { await user.type(screen.getByLabelText('Message to Bee'), `${text}{Enter}`); };
     return { user, cell, ask, ...view };
 }
 
@@ -64,7 +64,7 @@ describe('sheet assistant panel', () => {
         await user.click(cell('B2'));
         await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{ArrowDown}{/Shift}');
         expect(screen.getByTestId('assistant-selection')).toHaveTextContent('Selection: B2:D3');
-        await user.click(screen.getByLabelText('Message to the assistant'));
+        await user.click(screen.getByLabelText('Message to Bee'));
         await ask('x');
         await waitFor(() => expect(assistantApi.askSheetAssistant.mock.calls[0][1].selection).toBe('B2:D3'));
         expect(assistantApi.askSheetAssistant.mock.calls[0][1].modelTier).toBe('auto');
@@ -106,7 +106,7 @@ describe('sheet assistant panel', () => {
 });
 
 describe('sheet assistant panel errors and states', () => {
-    it('shows the server message when the assistant fails', async () => {
+    it('shows the server message when Bee fails', async () => {
         assistantApi.askSheetAssistant.mockRejectedValue(new Error('Usage limit reached'));
         const { ask } = await open();
         await ask('Hi');
@@ -146,7 +146,7 @@ describe('sheet assistant panel errors and states', () => {
     it('remembers whether the panel is open', async () => {
         const { user } = await open();
         expect(localStorage.getItem('sheetAssistantOpen')).toBe('1');
-        await user.click(screen.getByRole('button', { name: 'Close the assistant' }));
+        await user.click(screen.getByRole('button', { name: 'Close Bee' }));
         expect(localStorage.getItem('sheetAssistantOpen')).toBe('0');
     });
 });
@@ -161,7 +161,7 @@ describe('useSheetAssistant tabs', () => {
         refresh: vi.fn(() => Promise.resolve()),
     });
 
-    it('undoes the changes on the tab the assistant changed, also when another tab is shown', async () => {
+    it('undoes the changes on the tab Bee changed, also when another tab is shown', async () => {
         assistantApi.askSheetAssistant.mockResolvedValue({ reply: 'Done.', changes: { A1: { before: '1', after: '2' } }, rounds: 1, tier: null });
         let sheet = fakeSheet('t1');
         const { result, rerender } = renderHook(() => useSheetAssistant('doc-1', sheet as unknown as SheetState));

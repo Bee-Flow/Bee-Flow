@@ -200,7 +200,7 @@ export default function TemplateEditor({
             onClose={onClose}
             size="lg"
             title={isEdit ? t('meeting_notes.template_edit_title', 'Edit template') : t('meeting_notes.template_new_title', 'New summary template')}
-            description={t('meeting_notes.template_editor_desc', 'Write the instructions the AI follows when it generates this summary style.')}
+            description={t('meeting_notes.template_editor_desc', 'Write the instructions Bee follows when it generates this summary style.')}
             footer={footer}
         >
             <div className="flex flex-col gap-4">

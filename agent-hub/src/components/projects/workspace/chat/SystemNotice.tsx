@@ -10,9 +10,9 @@ import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
 /** The notice as one line, for the chat list's excerpt. */
 export function noticeExcerpt(notice: string | null | undefined, t: TranslateFn): string {
-    if (notice === 'ai_auto_on') return t('project_participation.list_notice_auto_on', 'The AI now joins by itself');
-    if (notice === 'ai_failed') return t('project_chat_hints.notice_failed', 'The AI could not answer this message.');
-    if (notice === 'ai_blocked') return t('project_chat_hints.notice_blocked', 'Privacy protection stopped the AI from answering this message.');
+    if (notice === 'ai_auto_on') return t('project_participation.list_notice_auto_on', 'Bee now joins by itself');
+    if (notice === 'ai_failed') return t('project_chat_hints.notice_failed', 'Bee could not answer this message.');
+    if (notice === 'ai_blocked') return t('project_chat_hints.notice_blocked', 'Privacy protection stopped Bee from answering this message.');
     return t('project_participation.notice_other', 'The chat settings changed');
 }
 
@@ -27,8 +27,8 @@ export default function SystemNotice({ message, nameOf, currentUserId, onShowAiS
     const mine = !!currentUserId && message.authorUserId === currentUserId;
     const text = message.notice === 'ai_auto_on'
         ? (mine
-            ? t('project_participation.notice_auto_on_you', 'You let the AI join this chat by itself. It answers when it can help, and says why.')
-            : t('project_participation.notice_auto_on', '{name} let the AI join this chat by itself. It answers when it can help, and says why.', { name: nameOf(message.authorUserId) }))
+            ? t('project_participation.notice_auto_on_you', 'You let Bee join this chat by itself. It answers when it can help, and says why.')
+            : t('project_participation.notice_auto_on', '{name} let Bee join this chat by itself. It answers when it can help, and says why.', { name: nameOf(message.authorUserId) }))
         : noticeExcerpt(message.notice, t);
     const unanswered = message.notice === 'ai_failed' || message.notice === 'ai_blocked';
     const Icon = unanswered ? AlertTriangle : Sparkles;

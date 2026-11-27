@@ -42,8 +42,8 @@ it('keeps talking while reading the result and opens a requested setting in the 
             : { action: 'when', answer: 'Choose when to run it.' };
     } });
     const input = await readyTaskInput();
-    expect(screen.queryByRole('button', { name: 'Adjust this task' })).toBeNull();
-    expect(screen.queryByRole('combobox', { name: 'Other task options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Adjust this assignment' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Other assignment options' })).toBeNull();
     await user.type(input, 'Show the result{Enter}');
     expect(await screen.findByTestId('cowork-task-result-text')).toBeVisible();
     await user.type(input, 'Change the schedule{Enter}');
@@ -95,14 +95,14 @@ it('keeps an explicit clock change in the conversation and saves it only after c
 
 it('places the sign-in notice above the orb and opens integrations from the same notice', async () => {
     openTask({needs: [{...NEEDS_APPROVAL, kind: 'sign_in', plan: null}], runs: []});
-    const notice = await screen.findByText(/The task is paused for sign-in/);
+    const notice = await screen.findByText(/The assignment is paused for sign-in/);
     const orb = notice.closest('.cowork-activity')?.querySelector('.cowork-orb');
     expect(orb).toBeTruthy();
     expect(notice.compareDocumentPosition(orb as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const action = screen.getByRole('link', {name: 'Sign in again'});
     expect(action.getAttribute('href')).toContain('integrations');
     expect(action.closest('.cowork-activity-caption')).toContainElement(notice);
-    expect(screen.queryByRole('button', {name: 'Review task'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Review assignment'})).toBeNull();
 });
 
 it('shows the requested settings beside Bee until the user chooses one', async () => {
@@ -116,7 +116,7 @@ it('shows the requested settings beside Bee until the user chooses one', async (
     expect(screen.queryByRole('navigation', {name:'Settings'})).toBeNull();
 });
 
-it('sends a named removal to the proposal endpoint without modifying the task directly', async () => {
+it('sends a named removal to the proposal endpoint without modifying the assignment directly', async () => {
     const remove = {stepIds:['tell'], fingerprint:'f'.repeat(64)};
     const {user, sent} = openTask({conversation: () => ({action:'change', answer:'Preparing a change.', instruction:'Remove Tell me', remove})});
     await user.type(await readyTaskInput(), 'Remove the notification step{Enter}');
@@ -124,18 +124,18 @@ it('sends a named removal to the proposal endpoint without modifying the task di
     expect(sent('PUT','/api/cowork/w1')).toBeUndefined();
 });
 
-it('resumes a task paused for an unrelated account from beside Bee', async () => {
+it('resumes an assignment paused for an unrelated account from beside Bee', async () => {
     const {user, sent} = openTask({needs: [{...NEEDS_APPROVAL, kind: 'sign_in', plan: null, connection: {canResume: true, providers: []}}]});
     expect(await screen.findByText(/without signing in again/)).toBeVisible();
     await user.click(screen.getByRole('button', {name: 'Resume'}));
     await waitFor(() => expect(sent('PUT', '/api/cowork/w1')?.body).toEqual({isActive: true}));
 });
 
-it('shows other work in place and opens a chosen shared task in its own view', async () => {
+it('shows other work in place and opens a chosen shared assignment in its own view', async () => {
     const {user, open} = openTask({conversation: () => ({action:'answer', answer:'', tasks:[{id:'shared',title:'Meeting digest',detail:'Noor',shared:true}]})});
-    await user.type(await readyTaskInput(), 'What other tasks are there?{Enter}');
+    await user.type(await readyTaskInput(), 'What other assignments are there?{Enter}');
     expect(open).not.toHaveBeenCalled();
-    await user.click(within(await screen.findByRole('navigation', {name:'Tasks'})).getByRole('button', {name:/Meeting digest/}));
+    await user.click(within(await screen.findByRole('navigation', {name:'Assignments'})).getByRole('button', {name:/Meeting digest/}));
     expect(open).toHaveBeenCalledWith({kind:'shared', id:'shared'});
 });
 
@@ -157,17 +157,17 @@ it('keeps a single Bee and its composer outside the scrolling result and Advance
     }
 });
 
-it('keeps Bee available when the task cannot load and restores the task on retry', async () => {
+it('keeps Bee available when the assignment cannot load and restores the assignment on retry', async () => {
     let failed = true;
     const {user, fillComposer} = openTask({failItem: () => failed});
-    await screen.findByText('I couldn’t open this task.');
+    await screen.findByText('I couldn’t open this assignment.');
     const input = screen.getByRole('textbox', {name: 'Ask Bee…'});
-    await user.type(input, 'Show my other tasks{Enter}');
-    expect(fillComposer).toHaveBeenCalledWith('Show my other tasks', 'ask');
+    await user.type(input, 'Show my other assignments{Enter}');
+    expect(fillComposer).toHaveBeenCalledWith('Show my other assignments', 'ask');
     failed = false;
-    await user.type(input, 'What did my task');
+    await user.type(input, 'What did my assignment');
     await user.click(screen.getByRole('button', {name: 'Try again'}));
-    expect(await readyTaskInput()).toHaveValue('What did my task');
+    expect(await readyTaskInput()).toHaveValue('What did my assignment');
     expect(screen.getByTestId('cowork-task-view').querySelectorAll('.cowork-orb')).toHaveLength(1);
 });
 
@@ -184,7 +184,7 @@ it('distinguishes unavailable history from an empty history and can retry it in 
 
 it('reveals destructive or external actions without executing them from the actions menu', async () => {
     const {user, all} = openTask({conversation: () => ({action:'actions', answer:'Choose your action.'})});
-    await user.type(await readyTaskInput(),'What can I do with this task?{Enter}');
+    await user.type(await readyTaskInput(),'What can I do with this assignment?{Enter}');
     await user.click(await screen.findByRole('button', {name:'Run for real now'}));
     expect(await screen.findByRole('group', {name:'Run for real now'})).toHaveTextContent('Weekly digest');
     expect(all('POST','/api/cowork/w1/run-now')).toHaveLength(0);

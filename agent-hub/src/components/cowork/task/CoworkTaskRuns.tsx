@@ -158,7 +158,7 @@ export default function CoworkTaskRuns({ coworkId, runs, total, withReceipts, he
                     <RunRow key={run.id} run={run} coworkId={coworkId} open={open === run.id} onToggle={() => setOpen((o) => (o === run.id ? null : run.id))} withReceipts={withReceipts} onSteps={onSteps} t={t} />
                 ))}
             </ul>
-            {earlier.failed && <p role="alert">{t('cowork_task.runs.load_failed', 'I couldn’t load the runs for this task.')}</p>}
+            {earlier.failed && <p role="alert">{t('cowork_task.runs.load_failed', 'I couldn’t load the runs for this assignment.')}</p>}
             {(done.length > limit || earlier.available) && <button type="button" className={BTN_LINK + ' self-start'} disabled={earlier.pending} onClick={() => { void showMore(); }}>{earlier.pending ? t('cowork_pages.loading', 'Loading…') : t('cowork_task.runs.more', 'Show earlier runs')}</button>}
         </div>
     );

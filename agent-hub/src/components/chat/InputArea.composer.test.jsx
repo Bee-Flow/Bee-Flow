@@ -419,7 +419,7 @@ describe('InputArea — the privacy line (C5)', () => {
 });
 
 describe('InputArea — the compact variant (NB-8)', () => {
-    it('uses the panel’s own words instead of "Message AI..."', async () => {
+    it('uses the panel’s own words instead of "Message Bee..."', async () => {
         render(<Harness compact placeholder="Ask about your sources..." />);
         expect(await screen.findByTestId('chat-message-input'))
             .toHaveAttribute('placeholder', 'Ask about your sources...');
@@ -447,7 +447,7 @@ describe('InputArea — the compact variant (NB-8)', () => {
         expect(screen.queryByTestId('composer-pill-sources')).not.toBeInTheDocument();
     });
 
-    it('keeps the AI notice while dropping the keyboard hint', async () => {
+    it('keeps Bee notice while dropping the keyboard hint', async () => {
         // Both halves, because only the pair says anything: on its own the
         // "not in the document" line also passes when the hint is deleted from
         // the composer altogether, which is a loss rather than the drawer
@@ -459,7 +459,7 @@ describe('InputArea — the compact variant (NB-8)', () => {
 
         render(<Harness compact />);
         await screen.findByTestId('composer-tools-button');
-        expect(screen.getByText(/AI can make mistakes/)).toBeInTheDocument();
+        expect(screen.getByText(/Bee can make mistakes/)).toBeInTheDocument();
         expect(screen.queryByText(/Shift\+Enter/)).not.toBeInTheDocument();
     });
 });

@@ -50,7 +50,7 @@ export function useImproveIntoForm(projectId: string, task: ProjectTask | null |
                 targets.setLabels(prev => [...prev, ...s.labels.filter(l => !prev.some(p => p.toLowerCase() === l))].slice(0, 20));
                 targets.setChecklist(prev => (prev.length ? prev : s.checklist));
                 if (s.assigneeId) targets.setAssigneeIds(prev => (prev.length ? prev : [s.assigneeId as string]));
-                setNote(t('project_tasks.ai_suggested', 'The AI filled in suggestions. Read them, change what you like, and save.'));
+                setNote(t('project_tasks.ai_suggested', 'Bee filled in suggestions. Read them, change what you like, and save.'));
             },
         });
     };
@@ -88,7 +88,7 @@ export default function TaskDescription({ id, value, onChange, locked, busy, ai 
                     <Sparkles className="w-3.5 h-3.5 flex-none text-[var(--accent-primary)]" aria-hidden="true" />{ai.note}
                 </p>
             )}
-            {ai?.failed && <p className="m-0 text-[12px] text-[var(--text-tertiary)]" role="status">{t('project_tasks.ai_failed_one', 'The AI could not improve this task right now.')}</p>}
+            {ai?.failed && <p className="m-0 text-[12px] text-[var(--text-tertiary)]" role="status">{t('project_tasks.ai_failed_one', 'Bee could not improve this task right now.')}</p>}
             {ai?.suggested && (
                 <div className="rounded-lg bg-[var(--bg-secondary)] p-3 space-y-2" data-testid="task-ai-description">
                     <p className="m-0 text-[11.5px] font-medium text-[var(--text-tertiary)]">{t('project_tasks.ai_description_suggestion', 'Suggested description (yours is kept)')}</p>

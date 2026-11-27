@@ -137,7 +137,7 @@ function MeetingsList({ projectId, project, role, currentUser, onOpenSub, intent
                 count={section.status === 'ok' ? items.length : null}
                 primary={primary} extras={extras}
             />
-            {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_content.meetings_viewer_note', 'You can read the meeting notes in this project. Ask the owner for editor access to add meetings.')}</ViewerNote>}
+            {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_content.meetings_viewer_note', 'You can read the meeting notes in this project. Ask the owner to make you an editor to add meetings.')}</ViewerNote>}
             <CaptureNotice capture={capture} />
             {search.trim() && section.status === 'ok' && !items.some(m => (m.title || '').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) ? <p className="text-sm text-[var(--text-secondary)]">{t('project_content.no_matches', 'Nothing matches your search.')}</p> : <MeetingsBody
                 status={section.status} meetings={items.filter(m => (m.title || '').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))} onRetry={section.refetch}

@@ -68,7 +68,7 @@ describe('<TemplateFillCard>', () => {
         expect(api.load).toHaveBeenCalledWith('d1');
         expect(screen.getByTestId('template-fill-progress').textContent).toBe('1 of 3 fields filled in');
         expect(guide()).toHaveAttribute('data-step', 'missing');
-        expect(guide()).toHaveTextContent('1 required field is still empty. Fill it in under “Still needed”, or tell the assistant in the chat.');
+        expect(guide()).toHaveTextContent('1 required field is still empty. Fill it in under “Still needed”, or tell Bee in the chat.');
         expect(screen.getByLabelText(/Amount/)).toBeInTheDocument();
         // What is filled in or optional waits folded away while something is still needed.
         expect(screen.queryByLabelText(/Notes/)).not.toBeInTheDocument();
@@ -92,7 +92,7 @@ describe('<TemplateFillCard>', () => {
         expect(screen.getByTestId('template-fill-save-state').textContent).toBe('Saved');
     });
 
-    it('"Check and finish" says what is missing and asks the assistant nothing while a required field is empty', async () => {
+    it('"Check and finish" says what is missing and asks Bee nothing while a required field is empty', async () => {
         const user = userEvent.setup();
         const api = fakeApi();
         renderCard(<TemplateFillCard toolHistory={[PREVIEW]} api={api} />);
@@ -113,9 +113,9 @@ describe('<TemplateFillCard>', () => {
         expect(api.load).toHaveBeenCalledTimes(1);
     });
 
-    it('a new answer of the assistant in the same turn brings its values in without throwing away what the person is typing', async () => {
+    it('a new answer of Bee in the same turn brings its values in without throwing away what the person is typing', async () => {
         const user = userEvent.setup();
-        const load = vi.fn().mockResolvedValueOnce({ ...DOC, values: {} }).mockResolvedValueOnce({ ...DOC, values: { client: 'Stored by the assistant', notes: 'Also stored' } });
+        const load = vi.fn().mockResolvedValueOnce({ ...DOC, values: {} }).mockResolvedValueOnce({ ...DOC, values: { client: 'Stored by Bee', notes: 'Also stored' } });
         const api = fakeApi({ load, save: vi.fn().mockReturnValue(new Promise(() => {})) });
         const live = (n: number) => Array.from({ length: n }, () => ({ name: 'template_fill_set_values', result: { documentId: 'd1' } }));
         const view = renderCard(<TemplateFillCard toolResults={live(1)} api={api} />);
@@ -204,20 +204,20 @@ describe('<TemplateFillForm> the final check', () => {
         expect(within(screen.getByTestId('template-fill-stages')).getByText('Done').closest('li')).toHaveAttribute('aria-current', 'step');
     });
 
-    it('when the assistant cannot check it, the form says so and still lets the person finish', async () => {
+    it('when Bee cannot check it, the form says so and still lets the person finish', async () => {
         const user = userEvent.setup();
         const save = vi.fn().mockResolvedValue(progress({ finished: true }));
         const api = fakeApi({ save, review: vi.fn().mockRejectedValue(new Error('No AI model is configured, so the check could not run.')) });
         renderCard(<TemplateFillForm doc={FULL} api={api} />);
         await user.click(screen.getByRole('button', { name: 'Check and finish' }));
-        expect(await screen.findByTestId('template-fill-check-failed')).toHaveTextContent('The assistant could not check it now. No AI model is configured');
+        expect(await screen.findByTestId('template-fill-check-failed')).toHaveTextContent('Bee could not check it now. No AI model is configured');
         expect(save).not.toHaveBeenCalled();
         expect(guide()).toHaveTextContent('Everything needed is filled in. You can finish it.');
         await user.click(screen.getByRole('button', { name: 'Finish' }));
         await waitFor(() => expect(save).toHaveBeenCalledWith('d1', {}, { finish: true }));
     });
 
-    it('a document that was checked before (by the assistant in the chat, say) opens with its remarks and offers another check', async () => {
+    it('a document that was checked before (by Bee in the chat, say) opens with its remarks and offers another check', async () => {
         const user = userEvent.setup();
         const api = fakeApi();
         renderCard(<TemplateFillForm doc={{ ...FULL, team: reviewed([doubt]) }} api={api} />);

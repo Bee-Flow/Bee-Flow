@@ -83,7 +83,7 @@ function fillTemplateRow(t: TranslateFn, { canFillTemplate, templatesOpen, setTe
     return !!canFillTemplate && {
         id: 'fill-template', group: 'add', kind: 'panel', icon: FilePen,
         label: t('chat_templates.menu_label', 'Fill in a template'),
-        hint: t('chat_templates.menu_hint', 'Pick one of your templates and fill it in together with the assistant'),
+        hint: t('chat_templates.menu_hint', 'Pick one of your templates and fill it in together with Bee'),
         open: templatesOpen, onOpenChange: setTemplatesOpen,
     };
 }
@@ -177,7 +177,7 @@ export function buildComposerTools({
             label: t('chat.composer.tools_voice', 'Voice mode'), beta: true,
             on: voiceMode,
             dot: voiceMode,
-            hint: t('chat.composer.tools_voice_hint', 'Talk with your assistant instead of typing'),
+            hint: t('chat.composer.tools_voice_hint', 'Talk with Bee instead of typing'),
             onSelect: () => setVoiceMode(!voiceMode),
         },
     ];

@@ -192,7 +192,7 @@ const AgentChatView = ({
                                                     className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--bg-secondary)] transition-colors text-left [color:var(--text-primary)]!"
                                                 >
                                                     <PenLine className="w-4 h-4" />
-                                                    {t('sidebar.new_chat', 'New Chat')}
+                                                    {t('sidebar.new_chat', 'New chat')}
                                                 </button>
                                                 <button
                                                     onClick={() => { handleToggleFavorite(selectedAgent.id); setShowAgentMenu(false); }}
@@ -268,9 +268,9 @@ const AgentChatView = ({
                                                 else setWebpagePickerOpen(v => !v);
                                             }}
                                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors border text-xs font-medium ${sidePanelWebpageId ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] border-[var(--accent-primary)]/30' : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)]'}`}
-                                            title={sidePanelWebpageId ? 'Close Webpage' : 'Open Webpage'}
+                                            title={sidePanelWebpageId ? t('chat.webpage_close_hint', 'Close the webpage') : t('chat.webpage_open_hint', 'Open a webpage')}
                                         >
-                                            🌐 {sidePanelWebpageId ? 'Close' : 'Webpage'}
+                                            🌐 {sidePanelWebpageId ? t('chat.documents_close', 'Close') : t('chat.webpage_button', 'Webpage')}
                                         </button>
                                         <WebpagePickerPopover
                                             anchorRef={webpageButtonRef}

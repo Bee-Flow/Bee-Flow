@@ -87,10 +87,10 @@ interface TasksSectionProps {
 function TasksSection({ list, items, cards, home, testingId, onOpen }: TasksSectionProps) {
     const { t } = useTranslation();
     return (
-        <Section id="tasks" heading={t('cowork_home.tasks.heading', 'Your tasks')}>
+        <Section id="tasks" heading={t('cowork_home.tasks.heading', 'Your assignments')}>
             {list.error && <p role="alert" className={ALERT}>{errorMessage(list.error)}</p>}
             {items.length > 0 && <CoworkTaskRows items={items} cards={cards} home={home} testingId={testingId} onOpen={onOpen} />}
-            {items.length === 0 && list.isSuccess && <p className={`m-0 ${META}`}>{t('cowork_home.tasks.empty', 'No tasks yet. Write one sentence above to start.')}</p>}
+            {items.length === 0 && list.isSuccess && <p className={`m-0 ${META}`}>{t('cowork_home.tasks.empty', 'No assignments yet. Write one sentence above to start.')}</p>}
         </Section>
     );
 }
@@ -114,7 +114,7 @@ function TasksStrip({ items, cards, home, onOpen, guided, embedded }: Pick<Tasks
     const more = waiting.length - STRIP_ROWS;
     return (
         <section className="flex flex-col gap-2" aria-labelledby="cowork-strip-heading" data-testid="cowork-tasks-strip">
-            <h2 id="cowork-strip-heading" className="m-0 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.tasks.heading', 'Your tasks')}</h2>
+            <h2 id="cowork-strip-heading" className="m-0 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.tasks.heading', 'Your assignments')}</h2>
             <CoworkTaskRows items={waiting.slice(0, STRIP_ROWS)} cards={cards} home={home} testingId={null} onOpen={onOpen} />
             {more > 0 && <p className={`m-0 ${META}`}>{t('cowork_clarity.strip_more', 'And {count} more under Advanced.', { count: more })}</p>}
         </section>
@@ -134,12 +134,12 @@ function TeamworkEntry({ onOpen }: { onOpen: () => void }) {
                     <span className="font-medium text-[var(--text-primary)]">
                         {desks.length > 0
                             ? t('cowork_pages.home.teamwork_on', 'You work together in {names}', { names })
-                            : t('cowork_pages.home.teamwork_none', 'Let your tasks work together with colleagues’ tasks')}
+                            : t('cowork_pages.home.teamwork_none', 'Let your assignments work together with colleagues’ assignments')}
                     </span>
                     <span className={META}>
                         {desks.length > 0
                             ? t('cowork_pages.home.teamwork_on_sub', 'See who does what, or set up another.')
-                            : t('cowork_pages.home.teamwork_none_sub', 'Nothing is set up yet. Everyone keeps their own task and their own apps.')}
+                            : t('cowork_pages.home.teamwork_none_sub', 'Nothing is set up yet. Everyone keeps their own assignment and their own apps.')}
                     </span>
                 </span>
                 <ChevronRight aria-hidden="true" size={16} className="flex-shrink-0 text-[var(--text-tertiary)]" />
@@ -232,9 +232,9 @@ export default function CoworkHome({ guided, admin = false, embedded = false, co
     const loading = t('cowork_pages.loading', 'Loading…');
     const hasSharedTasks = shared.length > 0;
     const destinations = {panel: onOpenPanel, admin, embedded, context, returnHome, sharedItems: shared,
-        emptyTasks: readSurface(list, <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no tasks yet. What would you like me to do?')}</p>, loading),
+        emptyTasks: readSurface(list, <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no assignments yet. What would you like me to do?')}</p>, loading),
         attention: readSurface(needsQuery, orEmpty(cards.length, needs, t('cowork_panels.settings.digest_none', 'Nothing needs you right now.')), loading),
-        shared: readSurface(sharedQuery, orEmpty(shared.length, sharedRows, t('cowork_home.dialog.no_shared', 'Nobody has shared a task with you yet.')), loading),
+        shared: readSurface(sharedQuery, orEmpty(shared.length, sharedRows, t('cowork_home.dialog.no_shared', 'Nobody has shared an assignment with you yet.')), loading),
     };
     return (
         <div ref={homeElement} className="cowork-home flex flex-col gap-9" data-testid="cowork-home">

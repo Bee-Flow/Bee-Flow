@@ -83,7 +83,7 @@ export default function useSheetAsk({ assistant, grid, usedRows, tier, focusGrid
         assistant.send(question, snap.selection, depth?.value ?? 'auto', snap.kind).then((msg) => {
             if (!msg || msg.error) {
                 setPhase('input');
-                setError(msg ? msg.content : t('spreadsheet.ask.busy', 'The assistant is still answering another question.'));
+                setError(msg ? msg.content : t('spreadsheet.ask.busy', 'Bee is still answering another question.'));
                 return;
             }
             setResult({ id: msg.id, reply: msg.content, changed: !!msg.changes });

@@ -192,7 +192,7 @@ export default function HouseStylePanel({ onBack }: HouseStylePanelProps) {
                 {/* ── Presentations ── */}
                 <Card title={t('documents.style.deck', 'Presentations')}>
                     <p className="text-sm mb-3 text-[var(--text-muted)]">
-                        {t('documents.style.deck_hint', 'How a deck the assistant or an automation builds looks. Text colours are always kept readable, whatever the letterhead ink is. Every choice can be overridden on a single deck.')}
+                        {t('documents.style.deck_hint', 'How a deck Bee or an automation builds looks. Text colours are always kept readable, whatever the letterhead ink is. Every choice can be overridden on a single deck.')}
                     </p>
                     <div className="mb-4" data-testid="house-style-deck-preview">
                         <DeckPreview theme={deckTheme} loading={deckThemeLoading} />
@@ -229,7 +229,7 @@ export default function HouseStylePanel({ onBack }: HouseStylePanelProps) {
 function HouseStylePanelCard4({ t, style, disabled, set }: { t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams | null) => string; style: HouseStyle; disabled: boolean; set: (key: string, value: boolean | string | number) => void; }) {
     return <Card title={t('documents.style.details', 'Company details')}>
         <p className="text-sm mb-3 text-[var(--text-muted)]">
-            {t('documents.style.details_hint', 'The assistant writes these into the document itself, so you can still correct them by hand on a single invoice.')}
+            {t('documents.style.details_hint', 'Bee writes these into the document itself, so you can still correct them by hand on a single invoice.')}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {TEXT_FIELDS.map((f) => (

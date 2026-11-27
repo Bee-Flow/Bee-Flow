@@ -20,7 +20,7 @@ function MemorySection({ projectId, canEdit, extractMemories }: { projectId: str
     return (
         <Card as="h3"
             title={t('project_content.memory_title', 'Project memory')}
-            description={t('project_content.memory_desc', 'What the assistant remembers for this project, shared by every member. Editors can add, change and remove entries.')}
+            description={t('project_content.memory_desc', 'What Bee remembers for this project, shared by every member. Editors can add, change and remove entries.')}
             testId="project-memory-section"
         >
             <div className="rounded-lg border border-[var(--border-subtle)] overflow-hidden">
@@ -42,7 +42,7 @@ export default function KnowledgeTab({ projectId, project, role, currentUser, in
         <WorkspaceColumn testId="project-knowledge-tab">
             <SectionToolbar kind="kb" title={t('project_content.knowledge_title', 'Knowledge')} />
             <p className="-mt-2 text-[12px] text-[var(--text-tertiary)]">
-                {t('project_content.knowledge_desc', 'Everything the AI in this project\'s chats can draw on, for every member.')}
+                {t('project_content.knowledge_desc', 'Everything Bee in this project\'s chats can draw on, for every member.')}
             </p>
             {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_content.knowledge_viewer_note', 'You can see what this project knows. Ask the owner for editor access to add files or knowledge bases.')}</ViewerNote>}
             {sub && <FileContent projectId={projectId} fileId={sub} onClose={() => onOpenSub(null)} />}

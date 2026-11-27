@@ -138,7 +138,7 @@ export default function MeetingLibrary({
                                     style={PRIMARY_ACTION_STYLE}
                                 >
                                     <Sparkles className="w-3 h-3" aria-hidden="true" />
-                                    {t('meetings.ask_ai', 'Ask AI')}
+                                    {t('meetings.ask_ai', 'Ask Bee')}
                                 </button>
                                 <button
                                     type="button"

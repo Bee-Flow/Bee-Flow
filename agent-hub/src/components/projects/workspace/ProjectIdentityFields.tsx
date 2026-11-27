@@ -98,7 +98,7 @@ export function InstructionsField({ value, onChange, disabled, rows = 6 }: Field
     const id = useId();
     return (
         <FormField
-            label={t('project_home.field.instructions', 'Instructions for the AI')}
+            label={t('project_home.field.instructions', 'Instructions for Bee')}
             htmlFor={id}
             description={t('project_home.field.instructions_help', 'Added to every AI chat in this project: tone, context, what to keep in mind.')}
             trailing={<CharCount value={value} max={MAX_INSTRUCTIONS} />}
