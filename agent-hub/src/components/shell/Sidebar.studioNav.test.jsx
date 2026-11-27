@@ -147,7 +147,7 @@ describe('Sidebar — member documents', () => {
         renderSidebar({ isOpen, onNavigate, user: { id: 'member', permissions: ['page_chat'] }, hasPermission: () => false, currentPage: 'documents', directChatMode: true });
         expect(screen.queryByTestId('nav-studio')).toBeNull();
         expect(screen.getByTestId('nav-documents')).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByTestId('nav-new-chat')).not.toHaveAttribute('aria-current');
+        expect(screen.getByTestId('sidebar-new-chat')).not.toHaveAttribute('aria-current');
         await user.click(screen.getByTestId('nav-documents'));
         expect(onNavigate).toHaveBeenCalledWith('documents');
     });

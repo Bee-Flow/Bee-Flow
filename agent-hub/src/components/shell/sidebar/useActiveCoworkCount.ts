@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react';
-import { useActiveCoworkCountQuery } from '@/api/queries/shellSidebar';
+import { useActiveCoworkCountQuery, type SidebarCoworkCounts } from '@/api/queries/shellSidebar';
+
+const NONE: SidebarCoworkCounts = { active: 0, running: 0, waiting: 0 };
 
 /**
- * How much is currently running or scheduled, shown as a badge on the Cowork
- * row. Counted from /api/cowork, not /api/ai-tasks: prompt tasks were
- * migrated into cowork, and the old count was fetched every render pass but
- * never actually displayed anywhere.
+ * What Cowork is doing for this person: the Cowork row counts what waits for
+ * them, the footer says how much is running. Counted from /api/cowork, not
+ * /api/ai-tasks: prompt tasks were migrated into cowork.
  *
- * Re-read whenever the user leaves or enters Cowork (`currentPage` changes),
+ * Re-read whenever the user leaves or enters a page (`currentPage` changes),
  * so create / pause / delete over there is reflected when they come back.
- * Split out of Sidebar.jsx without a change in behaviour.
  */
-export function useActiveCoworkCount(currentPage: string | undefined): number {
+export function useActiveCoworkCount(currentPage: string | undefined): SidebarCoworkCounts {
     const { data, refetch } = useActiveCoworkCountQuery();
     const lastPage = useRef(currentPage);
     useEffect(() => {
@@ -19,5 +19,5 @@ export function useActiveCoworkCount(currentPage: string | undefined): number {
         lastPage.current = currentPage;
         void refetch();
     }, [currentPage, refetch]);
-    return data ?? 0;
+    return data ?? NONE;
 }

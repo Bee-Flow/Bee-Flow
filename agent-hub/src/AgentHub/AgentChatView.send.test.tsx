@@ -7,7 +7,6 @@ import AgentChatView from './AgentChatView';
 
 let composer: { onSendMessage: (...a: unknown[]) => void } | null = null;
 vi.mock('../components/chat/InputArea', () => ({ default: (p: { onSendMessage: (...a: unknown[]) => void }) => { composer = p; return null; } }));
-vi.mock('./DocumentsHeaderButton', () => ({ default: () => null }));
 vi.mock('./EmptyChatState', () => ({ default: (p: { composerProps?: { onSendMessage: (...a: unknown[]) => void } }) => { composer = p.composerProps ?? composer; return null; } }));
 
 const noop = () => {};

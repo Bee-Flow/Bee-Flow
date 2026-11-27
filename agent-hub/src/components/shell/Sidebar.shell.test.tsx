@@ -112,37 +112,73 @@ describe('Sidebar — menus close like menus', () => {
     });
 });
 
-describe('Sidebar — pinned rows and the collapsed rail', () => {
-    it('keeps every nav row pinned; only the lists scroll', () => {
+const PLACES = ['chats', 'projects', 'meetings', 'documents', 'cowork', 'agents'];
+
+describe('Sidebar — one shell: New chat, Search, the six places', () => {
+    it('lists the six places in order, then what only some people have; nothing of it scrolls', () => {
         renderSidebar({ chatHistoryMode: 'all-chats', allAgentConversations: [] });
         const nav = screen.getByTestId('main-navigation');
         const lists = screen.getByTestId('sidebar-lists');
-        for (const key of ['new-chat', 'search', 'agents', 'studio']) {
-            expect(nav.contains(screen.getByTestId(`nav-${key}`)), key).toBe(true);
-            expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
-        }
-        expect(lists.contains(screen.getByTestId('sidebar-chats-header'))).toBe(true);
-        expect(screen.getByTestId('sidebar-chats-header').className).toMatch(/sticky/);
+        const rows = [...nav.querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
+        expect(rows.slice(0, 6)).toEqual(PLACES.map(k => `nav-${k}`));
+        expect(rows).toContain('nav-studio');
+        for (const key of [...PLACES, 'studio']) expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
+        expect(lists.contains(screen.getByTestId('sidebar-recent-chats'))).toBe(true);
     });
 
-    it('collapsed, shows the same rows as icons and the bell', () => {
+    it('"New chat" is a button that is never the selected row, and Search opens the one search', async () => {
+        const user = userEvent.setup();
+        const onDirectChat = vi.fn();
+        const onOpenSearch = vi.fn();
+        renderSidebar({ onDirectChat, onOpenSearch, directChatMode: true, directConversations: [] });
+        expect(screen.getByTestId('sidebar-new-chat')).not.toHaveAttribute('aria-current');
+        await user.click(screen.getByTestId('sidebar-new-chat'));
+        expect(onDirectChat).toHaveBeenCalled();
+        expect(screen.getByTestId('sidebar-search')).toHaveTextContent(/Ctrl K|⌘K/);
+        await user.click(screen.getByTestId('sidebar-search'));
+        expect(onOpenSearch).toHaveBeenCalled();
+    });
+
+    it('collapsed, is a 56 px rail with New chat, Search, the places, the bell and the account, each named', () => {
         renderSidebar({ isOpen: false });
-        for (const key of ['new-chat', 'search', 'agents', 'studio']) {
-            const row = screen.getByTestId(`nav-${key}`);
-            expect(row.getAttribute('aria-label'), key).toBeTruthy();
-        }
+        expect(screen.getByTestId('sidebar')).toHaveClass('w-14');
+        for (const key of PLACES) expect(screen.getByTestId(`nav-${key}`).getAttribute('aria-label'), key).toBeTruthy();
+        expect(screen.getByTestId('sidebar-new-chat').getAttribute('aria-label')).toBe('New chat');
+        expect(screen.getByTestId('sidebar-search').getAttribute('aria-label')).toMatch(/^Search/);
         expect(screen.getByTestId('bell')).toBeTruthy();
+        expect(screen.getByTestId('sidebar-profile')).toBeTruthy();
     });
 
-    it('collapsed, offers an expand control and names every icon in a tooltip', async () => {
+    it('collapsed, offers an expand control in the collapse control\'s place and names every icon in a tooltip', async () => {
         const toggleSidebar = vi.fn();
         renderSidebar({ isOpen: false, toggleSidebar });
         await userEvent.click(screen.getByTestId('expand-sidebar-control'));
         expect(toggleSidebar).toHaveBeenCalledTimes(1);
-        for (const key of ['new-chat', 'search', 'agents']) {
+        for (const key of PLACES) {
             const row = screen.getByTestId(`nav-${key}`);
             expect(within(row).getByTestId('rail-tooltip').textContent, key).toBe(row.getAttribute('aria-label'));
         }
+        expect(within(screen.getByTestId('sidebar-new-chat')).getByTestId('rail-tooltip').textContent).toBe('New chat');
+    });
+
+    it('collapses from the keyboard too', async () => {
+        const user = userEvent.setup();
+        const toggleSidebar = vi.fn();
+        renderSidebar({ toggleSidebar });
+        screen.getByTestId('toggle-sidebar').focus();
+        await user.keyboard('{Enter}');
+        expect(toggleSidebar).toHaveBeenCalledTimes(1);
+    });
+
+    it('selects a place by the home of what is on screen: a chat in a project selects Projects', () => {
+        renderSidebar({ directChatMode: true, currentDirectConversation: { id: 'c1' }, activeProject: { id: 'p1' } });
+        expect(screen.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-chats')).not.toHaveAttribute('aria-current');
+    });
+
+    it('selects nothing on Settings', () => {
+        renderSidebar({ showSettings: true, currentPage: 'settings' });
+        for (const key of PLACES) expect(screen.getByTestId(`nav-${key}`), key).not.toHaveAttribute('aria-current');
     });
 });
 
@@ -155,12 +191,12 @@ describe('Sidebar — the bell on every rail', () => {
 });
 
 describe('Sidebar — Meetings is a row of its own', () => {
-    it('sits under Documents and opens /app/meetings', async () => {
+    it('sits between Projects and Documents and opens /app/meetings', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
         const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
-        expect(rows.indexOf('nav-meetings')).toBe(rows.indexOf('nav-documents') + 1);
+        expect(rows.indexOf('nav-meetings')).toBe(rows.indexOf('nav-documents') - 1);
         await user.click(screen.getByTestId('nav-meetings'));
         expect(onNavigate).toHaveBeenCalledWith('meetings');
     });
@@ -168,7 +204,7 @@ describe('Sidebar — Meetings is a row of its own', () => {
     it('is lit on the Meetings page', () => {
         renderSidebar({ currentPage: 'meetings' });
         expect(screen.getByTestId('nav-meetings').getAttribute('aria-current')).toBe('page');
-        expect(screen.getByTestId('nav-new-chat').getAttribute('aria-current')).toBeNull();
+        expect(screen.getByTestId('nav-chats').getAttribute('aria-current')).toBeNull();
     });
 
     it('is not offered without the meeting notes licence', () => {
@@ -196,32 +232,33 @@ describe('Sidebar — Meetings is a row of its own', () => {
     });
 });
 
-describe('Sidebar — one chat list, with a filter for the agent on screen', () => {
-    const NOW = new Date().toISOString();
+describe('Sidebar — Pinned and Recent chats', () => {
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
     const convs = [
-        { id: 'c1', title: 'Contract review', agent_id: 'ag1', agent_name: 'Contracts', updated_at: NOW },
-        { id: 'c2', title: 'Lunch plan', _source: 'direct', updated_at: NOW },
-        { id: 'c3', title: 'Tax question', agent_id: 'ag2', agent_name: 'Tax', updated_at: NOW },
+        { id: 'c1', title: 'Contract review', agent_id: 'ag1', agent_name: 'Contracts', updated_at: at(1) },
+        { id: 'c2', title: 'Lunch plan', _source: 'direct', updated_at: at(2), pinned: true },
+        { id: 'c3', title: 'Tax question', agent_id: 'ag2', agent_name: 'Tax', updated_at: at(3), project_id: 'p1' },
     ];
     const agents = [{ id: 'ag1', name: 'Contracts' }, { id: 'ag2', name: 'Tax' }];
 
-    it('shows every chat by default, without picking an agent first', () => {
+    it('shows every chat, private and in a project, with the pinned ones under Pinned', () => {
         renderSidebar({ allAgentConversations: convs, agents });
-        const lists = screen.getByTestId('sidebar-lists');
-        for (const title of ['Contract review', 'Lunch plan', 'Tax question']) expect(within(lists).getByText(title)).toBeTruthy();
-        expect(screen.queryByTestId('chats-filter')).toBeNull();
+        expect(within(screen.getByTestId('sidebar-pinned')).getByText('Lunch plan')).toBeTruthy();
+        const recent = screen.getByTestId('sidebar-recent-chats');
+        for (const title of ['Contract review', 'Tax question']) expect(within(recent).getByText(title)).toBeTruthy();
+        expect(within(recent).queryByText('Lunch plan')).toBeNull();
     });
 
-    it('narrows to the agent on screen with the chip, and back', async () => {
+    it('lists at most eight recent chats, then "All chats" opens the Chats place', async () => {
         const user = userEvent.setup();
-        renderSidebar({ allAgentConversations: convs, agents, selectedAgent: { id: 'ag1' } });
-        const lists = screen.getByTestId('sidebar-lists');
-        await user.click(screen.getByTestId('chats-filter-agent'));
-        expect(within(lists).getByText('Contract review')).toBeTruthy();
-        expect(within(lists).queryByText('Lunch plan')).toBeNull();
-        expect(within(lists).queryByText('Tax question')).toBeNull();
-        await user.click(screen.getByTestId('chats-filter-all'));
-        expect(within(lists).getByText('Tax question')).toBeTruthy();
+        const onNavigate = vi.fn();
+        const many = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, title: `Chat ${i}`, _source: 'direct', updated_at: at(i) }));
+        renderSidebar({ allAgentConversations: many, agents, onNavigate });
+        const recent = screen.getByTestId('sidebar-recent-chats');
+        expect(within(recent).getByText('Chat 7')).toBeTruthy();
+        expect(within(recent).queryByText('Chat 8')).toBeNull();
+        await user.click(screen.getByTestId('sidebar-all-chats'));
+        expect(onNavigate).toHaveBeenCalledWith('chats');
     });
 
     it('keeps a per-agent choice someone made in Settings', () => {
@@ -230,11 +267,9 @@ describe('Sidebar — one chat list, with a filter for the agent on screen', () 
     });
 });
 
-describe('Sidebar — Favourite agents', () => {
-    it('names the hearted agents for what they are', () => {
-        renderSidebar({ agents: [{ id: 'ag1', name: 'Contracts' }], favorites: ['ag1'] });
-        expect(screen.getByText('Favourite agents')).toBeTruthy();
-        expect(screen.queryByText('My Agents')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Remove from favourite agents' })).toBeTruthy();
+describe('Sidebar — the running line', () => {
+    it('is not there while nothing runs', () => {
+        renderSidebar();
+        expect(screen.queryByTestId('sidebar-running')).toBeNull();
     });
 });

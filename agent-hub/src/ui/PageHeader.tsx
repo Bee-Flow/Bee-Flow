@@ -1,5 +1,9 @@
 import type React from 'react';
-import { cx, TEXT_SM } from './cx';
+import { ChevronLeft, Menu as MenuIcon, Search } from 'lucide-react';
+import { useTranslation } from '@/hooks/useTranslation';
+import { IconButton } from './IconButton';
+import { cx, FOCUS_RING, TEXT_SM } from './cx';
+import { usePhoneMenu, useReportPageHeader, useShellSearch } from './shellChrome';
 
 /**
  * PageHeader: the one header every page has (proposal 4.1). 56 px; left the
@@ -7,6 +11,11 @@ import { cx, TEXT_SM } from './cx';
  * the home chip on item pages; right at most one primary action, at most two
  * secondary actions, then the "more" menu. No counts, icon tiles or
  * descriptions in the header: a description is one muted line under it.
+ *
+ * On a phone (4.8) the same header is the top bar: the menu button that opens
+ * the sidebar drawer, the title (the breadcrumb folds to one back arrow to the
+ * nearest parent), the search and the page's actions. The breadcrumb is the
+ * only back affordance a page has; a page never has a close X.
  *
  * CONTRACT (redesign round 2): every page uses this; the shell group owns the
  * final look, the props stay as they are.
@@ -34,33 +43,57 @@ export interface PageHeaderProps {
 }
 
 export function PageHeader({ title, crumbs = [], home, primary, secondary, more, className }: PageHeaderProps) {
+    const { t } = useTranslation();
+    const openMenu = usePhoneMenu();
+    const openSearch = useShellSearch();
+    useReportPageHeader();
+    const parent = crumbs.length > 0 ? crumbs[crumbs.length - 1] : null;
     return (
         <header
             className={cx(
-                'flex h-[var(--ui-height-header,56px)] shrink-0 items-center gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-bg)] px-4 sm:px-8',
+                'flex h-[var(--ui-height-header)] shrink-0 items-center gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 md:gap-3 md:px-8',
                 className,
             )}
             data-testid="page-header"
         >
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+            {openMenu && (
+                <IconButton icon={MenuIcon} label={t('trust_ui.phone.open_menu', 'Open the menu')} onClick={openMenu} className="md:hidden" data-testid="phone-menu-button" />
+            )}
+            {parent?.onClick && (
+                <IconButton
+                    icon={ChevronLeft}
+                    label={t('shell.back_to', 'Back to {place}', { place: parent.label })}
+                    onClick={parent.onClick}
+                    className="md:hidden"
+                    data-testid="page-header-back"
+                />
+            )}
+            <nav aria-label={t('shell.breadcrumb', 'Breadcrumb')} className="flex min-w-0 flex-1 items-center md:flex-none">
                 <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0">
                     {crumbs.map((c) => (
-                        <li key={c.label} className={cx('flex shrink-0 items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        <li key={c.label} className={cx('hidden shrink-0 items-center gap-1.5 text-[var(--ui-text-muted)] md:flex', TEXT_SM)}>
                             {c.onClick ? (
-                                <button type="button" onClick={c.onClick} className="rounded px-0.5 hover:text-[var(--ui-text)]">{c.label}</button>
+                                <button type="button" onClick={c.onClick} className={cx('rounded-[var(--ui-radius-sm)] px-0.5 hover:text-[var(--ui-text)] hover:underline', FOCUS_RING)}>{c.label}</button>
                             ) : <span>{c.label}</span>}
                             <span aria-hidden="true">/</span>
                         </li>
                     ))}
                     <li className="min-w-0">
-                        <h1 className="m-0 truncate text-[length:var(--ui-text-lg,18px)] font-semibold text-[var(--ui-text)]" aria-current={crumbs.length > 0 ? 'page' : undefined}>
+                        <h1
+                            className="m-0 truncate text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] font-semibold text-[var(--ui-text)] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]"
+                            aria-current={crumbs.length > 0 ? 'page' : undefined}
+                            title={title}
+                        >
                             {title}
                         </h1>
                     </li>
                 </ol>
             </nav>
-            {home ? <div className="shrink-0">{home}</div> : null}
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            {home ? <div className="min-w-0 max-w-[40%] shrink md:max-w-none">{home}</div> : null}
+            <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
+                {openMenu && openSearch && (
+                    <IconButton icon={Search} label={t('shell.search', 'Search')} onClick={openSearch} className="md:hidden" data-testid="phone-search-button" />
+                )}
                 {secondary}
                 {primary}
                 {more}

@@ -1,17 +1,22 @@
-// The sidebar's "Chats" section: the conversations, grouped by date. Split out
-// of Sidebar.jsx without a change in behaviour.
-import { Pin } from 'lucide-react';
+// The lists in the sidebar's middle (proposal 3.1): Pinned (what the person
+// pinned) and Recent chats (the eight most recent, then "All chats", which
+// opens the Chats place). Each heading folds; the choice is remembered per
+// person under its own key ('pinned', 'recent').
+import { ChevronDown, MessagesSquare } from 'lucide-react';
 import { useState } from 'react';
 import ConvRowJs from './ConvRow';
 import type { ConvRowProps } from './ConvRow';
-import { agentBadgeFor, conversationActions, groupConversationsByDate } from './sidebarConversations';
+import { agentBadgeFor, conversationActions } from './sidebarConversations';
 import type { SidebarAgent, SidebarConversation } from './sidebarConversations';
-import { SECTION_LBL } from './sidebarTokens';
+import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL, readExpanded, writeExpanded } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
 
 // ConvRow is TypeScript now; the alias keeps the compiled text.
 const ConvRow = ConvRowJs;
+
+/** How many recent chats the sidebar lists before "All chats". */
+export const RECENT_LIMIT = 8;
 
 /** What ConvRow's menu does with a conversation (rename, pin, label, file). */
 export type ConvRowHandlers = Required<Pick<ConvRowProps, 'conversationLabels' | 'projects'>>
@@ -19,81 +24,95 @@ export type ConvRowHandlers = Required<Pick<ConvRowProps, 'conversationLabels' |
 
 export interface RecentChatsProps {
     t: Translate;
-    isOpen: boolean;
     convs: SidebarConversation[];
-    /** Whether an agent or direct chat is chosen: the empty list says "no chats yet", not "pick one". */
-    hasChatTarget: boolean;
     actions: ReturnType<typeof conversationActions>;
     agents: SidebarAgent[];
     rowHandlers: ConvRowHandlers;
-    /** The agent being chatted with, for the "this agent" filter of the all-chats list. */
-    filterAgent?: SidebarAgent | null;
+    /** Opens the Chats place (every chat, with a filter). */
+    onOpenAllChats: () => void;
+    /** The Chats place is on screen: "All chats" is shown as where you are. */
+    allChatsActive?: boolean;
 }
 
-/** "All / this agent": a filter on the one timeline, not a setting. */
-function AgentFilterChip({ t, agent, only, setOnly }: { t: Translate; agent: SidebarAgent; only: boolean; setOnly: (v: boolean) => void }) {
-    const chip = (active: boolean) => `px-1.5 py-0.5 rounded-md text-[10px] font-medium transition-colors ${active
-        ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]'
-        : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`;
+const stamp = (c: SidebarConversation) => {
+    const raw = c.updated_at || c.created_at;
+    return raw ? new Date(raw).getTime() : 0;
+};
+
+/** The pinned chats, and the most recent of the rest (newest first, at most `limit`). */
+export function splitSidebarChats(convs: readonly SidebarConversation[], limit = RECENT_LIMIT): { pinned: SidebarConversation[]; recent: SidebarConversation[] } {
+    const pinned = convs.filter(c => !!c.pinned);
+    const recent = convs.filter(c => !c.pinned).sort((a, b) => stamp(b) - stamp(a)).slice(0, limit);
+    return { pinned, recent };
+}
+
+function useFold(key: string): [boolean, () => void] {
+    const [open, setOpen] = useState(() => readExpanded(key, true));
+    return [open, () => setOpen(v => { writeExpanded(key, !v); return !v; })];
+}
+
+function SectionHeading({ id, label, open, onToggle }: { id: string; label: string; open: boolean; onToggle: () => void }) {
     return (
-        <div role="group" aria-label={t('shell_nav.chats_filter_label', 'Show chats')} className="flex items-center gap-0.5" data-testid="chats-filter">
-            <button type="button" className={chip(!only)} aria-pressed={!only} onClick={() => setOnly(false)} data-testid="chats-filter-all">
-                {t('shell_nav.chats_filter_all', 'All')}
+        <h2 className="m-0">
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                aria-controls={id}
+                className="w-full flex items-center justify-between px-3 h-8 rounded-[var(--ui-radius-sm)] select-none hover:bg-[var(--ui-bg-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
+            >
+                <span className={SECTION_LBL}>{label}</span>
+                <ChevronDown aria-hidden="true" className={`w-3.5 h-3.5 text-[var(--ui-text-subtle)] transition-transform ${open ? '' : '-rotate-90'}`} />
             </button>
-            <button type="button" className={`${chip(only)} max-w-[110px] truncate`} aria-pressed={only} onClick={() => setOnly(true)} title={agent.name} data-testid="chats-filter-agent">
-                {t('shell_nav.chats_filter_agent', 'This agent')}
-            </button>
-        </div>
+        </h2>
     );
 }
 
-export default function RecentChats({ t, isOpen, convs: allConvs, hasChatTarget, actions, agents, rowHandlers, filterAgent = null }: RecentChatsProps) {
-    const [onlyAgent, setOnlyAgent] = useState(false);
-    const chip = actions.isAllChats && filterAgent ? filterAgent : null;
-    const convs = chip && onlyAgent ? allConvs.filter(c => c.agent_id === chip.id && c._source !== 'direct') : allConvs;
+export default function RecentChats({ t, convs, actions, agents, rowHandlers, onOpenAllChats, allChatsActive = false }: RecentChatsProps) {
+    const [pinnedOpen, togglePinned] = useFold('pinned');
+    const [recentOpen, toggleRecent] = useFold('recent');
+    const { pinned, recent } = splitSidebarChats(convs);
+    const row = (c: SidebarConversation) => (
+        <ConvRow
+            key={c.id}
+            conv={c}
+            t={t}
+            active={actions.convIsActive(c)}
+            selectConv={actions.selectConv}
+            deleteConv={actions.deleteConv}
+            {...rowHandlers}
+            agentBadge={actions.isAllChats ? agentBadgeFor(c, agents) : null}
+        />
+    );
     return (
-        <div className={`flex flex-col ${isOpen ? '' : 'hidden'}`}>
-            {/* Sticky: scrolling a long history keeps the heading (and its
-                filter) in view above the rows. */}
-            <div className="sticky top-0 z-[1] bg-[var(--bg-secondary)] flex items-center justify-between px-3 h-9 select-none" data-testid="sidebar-chats-header">
-                <span className={SECTION_LBL}>{t('sidebar.chats')}</span>
-                {chip
-                    ? <AgentFilterChip t={t} agent={chip} only={onlyAgent} setOnly={setOnlyAgent} />
-                    : convs.length > 0 && (
-                        <span className="text-[10px] text-[var(--text-tertiary)] font-medium tabular-nums">{convs.length}</span>
-                    )}
-            </div>
-
-            <div className="px-1.5 pb-1">
-                {isOpen ? (convs.length === 0 ? (
-                    <p className="px-3 py-2 text-[12px] text-[var(--text-tertiary)]">
-                        {hasChatTarget || actions.isAllChats ? t('sidebar.no_chats_yet') : t('sidebar.select_agent_to_begin')}
-                    </p>
-                ) : (
-                    groupConversationsByDate(convs, t).map(group => (
-                        <div key={group.label} className="mt-3 first:mt-0">
-                            <h3 className={`px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${group.isPinned ? 'text-[var(--accent-primary)]' : 'text-gray-500'}`}>
-                                {group.isPinned && <Pin className="w-2.5 h-2.5 inline mr-1 -mt-0.5 -rotate-45" />}
-                                {group.label}
-                            </h3>
-                            <div className="space-y-px">
-                                {group.items.map(c => (
-                                    <ConvRow
-                                        key={c.id}
-                                        conv={c}
-                                        t={t}
-                                        active={actions.convIsActive(c)}
-                                        selectConv={actions.selectConv}
-                                        deleteConv={actions.deleteConv}
-                                        {...rowHandlers}
-                                        agentBadge={actions.isAllChats ? agentBadgeFor(c, agents) : null}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    ))
-                )) : null}
-            </div>
+        <div className="flex flex-col gap-2 px-1.5 py-2">
+            {pinned.length > 0 && (
+                <section aria-label={t('shell.pinned', 'Pinned')} data-testid="sidebar-pinned">
+                    <SectionHeading id="sidebar-pinned-list" label={t('shell.pinned', 'Pinned')} open={pinnedOpen} onToggle={togglePinned} />
+                    {pinnedOpen && <div id="sidebar-pinned-list" className="space-y-px">{pinned.map(row)}</div>}
+                </section>
+            )}
+            <section aria-label={t('shell.recent_chats', 'Recent chats')} data-testid="sidebar-recent-chats">
+                <SectionHeading id="sidebar-recent-list" label={t('shell.recent_chats', 'Recent chats')} open={recentOpen} onToggle={toggleRecent} />
+                {recentOpen && (
+                    <div id="sidebar-recent-list" className="space-y-px">
+                        {recent.length === 0 && pinned.length === 0 && (
+                            <p className="px-3 py-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)]">{t('shell.no_chats_yet', 'No chats yet. Start one with New chat.')}</p>
+                        )}
+                        {recent.map(row)}
+                        <button
+                            type="button"
+                            onClick={onOpenAllChats}
+                            aria-current={allChatsActive ? 'page' : undefined}
+                            className={`${ROW} ${allChatsActive ? ROW_ACTIVE : ROW_IDLE} text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]`}
+                            data-testid="sidebar-all-chats"
+                        >
+                            <MessagesSquare className="w-4 h-4" aria-hidden="true" />
+                            {t('shell.all_chats', 'All chats')}
+                        </button>
+                    </div>
+                )}
+            </section>
         </div>
     );
 }

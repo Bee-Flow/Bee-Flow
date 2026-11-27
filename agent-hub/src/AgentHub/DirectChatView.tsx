@@ -1,6 +1,5 @@
 import { Menu, X } from 'lucide-react';
 import React from 'react';
-import DocumentsHeaderButton from './DocumentsHeaderButton';
 import EmptyChatState from './EmptyChatState';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import DirectChatWelcome from '../components/chat/DirectChatWelcome';
@@ -8,12 +7,12 @@ import InputArea from '../components/chat/InputArea';
 import MessageItem from '../components/chat/MessageItem';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
-import CoworkModeToggle from '../components/cowork/CoworkModeToggle';
+import { ComposerCreateContext, type ComposerCreateActions } from '../components/shell/composerCreateActions';
+import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import CoworkWelcome from '../components/cowork/CoworkWelcome';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
 import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
-import { lazy } from '../utils/lazyWithReload';
 import { useTranslation } from '../hooks/useTranslation';
 import type { UseCoworkComposerReturn } from '../components/cowork/useCoworkComposer';
 import type { ProjectContextPillProject } from '../components/chat/ProjectContextPill';
@@ -28,10 +27,8 @@ import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from 'react'
 import type { HubUser, IdRef } from './useAgentHubData';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 
-const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
-
-// The direct-chat pane: minimal toolbar (Cowork switch, documents / webpage
-// buttons), the mode-dependent welcome state, the chat pane, the webpage
+// The direct-chat pane: minimal toolbar (menu, project, Incognito; the Cowork
+// switch and the documents / webpage buttons are in the composer's plus menu), the mode-dependent welcome state, the chat pane, the webpage
 // selection chip and the side panels. Moved verbatim from the
 // `directChatMode` branch of AgentHub.jsx's main ternary; all state stays in
 // AgentHub and arrives via props.
@@ -51,8 +48,8 @@ interface DirectChatViewProps {
     webpageButtonRefDirect?: { current: HTMLButtonElement | null };
     sidePanelWebpageId: string | null;
     closeWebpagePanel: () => void;
-    webpagePickerOpen: boolean;
-    setWebpagePickerOpen: Dispatch<SetStateAction<boolean>>;
+    webpagePickerOpen?: boolean;
+    setWebpagePickerOpen?: Dispatch<SetStateAction<boolean>>;
     openWebpageInSidePanel: (id: string) => void;
     messagesContainerRef: { current: HTMLDivElement | null };
     messagesEndRef: { current: HTMLDivElement | null };
@@ -97,11 +94,11 @@ interface DirectChatViewProps {
 
 const DirectChatView = ({
     isMobile, setSidebarOpen, user,
-    notebooksEnabled, conversationStarted,
+    conversationStarted,
     coworkMode, setCoworkMode, inCoworkMode,
     sidePanelDocumentId, openDocumentInSidePanel, closeDocumentPanel,
-    canUseWebpagesSide, webpageButtonRefDirect, sidePanelWebpageId, closeWebpagePanel,
-    webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
+    canUseWebpagesSide, sidePanelWebpageId, closeWebpagePanel,
+    openWebpageInSidePanel,
     messagesContainerRef, messagesEndRef, shouldForceScrollRef,
     messages, chatInput, setChatInput, sendMessage, stopGenerating, isLoading,
     modelTiers, selectedTier, setSelectedTier,
@@ -153,18 +150,25 @@ const DirectChatView = ({
         onChangeKBIds: setDirectChatKBIds,
         incognito,
     };
+    // What the header's switch and pills did, for the composer's plus menu.
+    const createActions: ComposerCreateActions = {
+        // Cowork produces a stored run: not offered in incognito.
+        cowork: incognito ? null : { value: coworkMode, onChange: setCoworkMode, locked: conversationStarted },
+        document: incognito || inCoworkMode ? null : { openId: sidePanelDocumentId, open: openDocumentInSidePanel, close: closeDocumentPanel },
+        webpage: canUseWebpagesSide && !incognito && !inCoworkMode ? { openId: sidePanelWebpageId, open: openWebpageInSidePanel, close: closeWebpagePanel } : null,
+    };
     return (
                     /* Direct Chat Mode */
-                    <>
-                        {/* Minimal toolbar for Direct Chat. It also has to appear
-                            for the Chat ⇄ Cowork switch alone: the switch lives
-                            in here now, and a workspace without Notebooks would
-                            otherwise have no header to put it in. The same
-                            goes for the project pill: a chat inside a project
-                            always says so. */}
-                        {(isMobile || notebooksEnabled || !conversationStarted || activeProject) && (
-                            <div className={`relative h-14 flex items-center justify-between ${isMobile ? 'px-3' : 'px-6'} bg-[var(--bg-primary)]/80 backdrop-blur-md sticky top-0 z-20 border-b border-[var(--border-subtle)]/50`}>
-                                <div className="flex items-center gap-2">
+                    <ComposerCreateContext.Provider value={createActions}>
+                        {/* The chat's own bar: the menu and the search on a
+                            phone, the project the chat belongs to, and the
+                            Incognito switch before the chat starts. The
+                            Chat/Cowork switch and the Documents and Webpage
+                            pills are not here any more: the composer's plus
+                            menu offers them (components/shell/composerCreateActions). */}
+                        {(isMobile || !conversationStarted || activeProject) && (
+                            <div className={`relative h-14 flex items-center justify-between gap-2 ${isMobile ? 'px-3' : 'px-6'} bg-[var(--bg-primary)]/80 backdrop-blur-md sticky top-0 z-20 border-b border-[var(--border-subtle)]/50`}>
+                                <div className="flex items-center gap-2 min-w-0">
                                     {isMobile && (
                                         <button
                                             onClick={() => setSidebarOpen(true)}
@@ -183,48 +187,11 @@ const DirectChatView = ({
                                         />
                                     )}
                                 </div>
-                                {/* Centred — see the agent header above. */}
-                                <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
-                                    {/* Cowork produces a stored run: not offered in incognito. */}
-                                    <CoworkModeToggle
-                                        enabled
-                                        value={coworkMode}
-                                        onChange={setCoworkMode}
-                                        locked={conversationStarted || incognito}
-                                    />
+                                <div className="flex items-center gap-2 shrink-0">
                                     {onIncognitoChange && (
                                         <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
                                     )}
-                                </div>
-                                <div className="flex items-center gap-2 relative shrink-0 whitespace-nowrap">
-                                    {!isMobile && !inCoworkMode && !incognito && (
-                                        <DocumentsHeaderButton
-                                            sidePanelDocumentId={sidePanelDocumentId}
-                                            openDocumentInSidePanel={openDocumentInSidePanel}
-                                            closeDocumentPanel={closeDocumentPanel}
-                                        />
-                                    )}
-                                    {!isMobile && canUseWebpagesSide && !inCoworkMode && !incognito && (
-                                        <>
-                                            <button
-                                                ref={webpageButtonRefDirect}
-                                                onClick={() => {
-                                                    if (sidePanelWebpageId) closeWebpagePanel();
-                                                    else setWebpagePickerOpen(v => !v);
-                                                }}
-                                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors border text-xs font-medium ${sidePanelWebpageId ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] border-[var(--accent-primary)]/30' : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)]'}`}
-                                                title={sidePanelWebpageId ? t('chat.webpage_close_hint', 'Close the webpage') : t('chat.webpage_open_hint', 'Open a webpage')}
-                                            >
-                                                🌐 {sidePanelWebpageId ? t('chat.documents_close', 'Close') : t('chat.webpage_button', 'Webpage')}
-                                            </button>
-                                            <WebpagePickerPopover
-                                                anchorRef={webpageButtonRefDirect}
-                                                open={webpagePickerOpen && !sidePanelWebpageId}
-                                                onClose={() => setWebpagePickerOpen(false)}
-                                                onSelect={openWebpageInSidePanel}
-                                            />
-                                        </>
-                                    )}
+                                    {isMobile && <PhoneSearchButton />}
                                 </div>
                             </div>
                         )}
@@ -330,7 +297,7 @@ const DirectChatView = ({
                             {/* The side panels are workspaces stored with a conversation. */}
                             {!incognito && renderSidePanels('direct')}
                         </div>
-                    </>
+                    </ComposerCreateContext.Provider>
     );
 };
 

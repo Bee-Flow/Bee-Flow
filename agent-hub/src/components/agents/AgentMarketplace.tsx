@@ -248,6 +248,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
         <div className="flex-1 flex flex-col overflow-hidden w-full h-full bg-[var(--bg-secondary)]" data-testid="agent-marketplace">
             {/* Header */}
             <div className="px-6 pt-5 pb-4 border-b bg-[var(--bg-primary)] border-[var(--border-subtle)]">
+                {onClose && (
                 <div className="flex items-center justify-between mb-3">
                     <div>
                         <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('store.title')}</h1>
@@ -269,6 +270,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                         </button>
                     </div>
                 </div>
+                )}
 
                 <div className="relative mb-3">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />

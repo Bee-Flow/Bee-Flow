@@ -5,9 +5,6 @@ const DEFAULTS = {
     isMobile: false,
     favorites: [], agents: [],
     studioRoute: null,
-    // { projectId, tab, onSelectTab, onBack, onOpenProject, onOpenSearch,
-    // notebooksEnabled } on one project's pages, otherwise null.
-    projectRail: null,
     hasPermission: null,
     directConversations: [],
     projects: [],

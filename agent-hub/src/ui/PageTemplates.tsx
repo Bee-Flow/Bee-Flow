@@ -1,5 +1,5 @@
 import type React from 'react';
-import { cx } from './cx';
+import { cx, TEXT_MD } from './cx';
 
 /**
  * The page templates of the redesign (proposal 4.2). Each fixes one content
@@ -17,7 +17,8 @@ interface PageProps {
 }
 
 const SCROLL = 'min-h-0 flex-1 overflow-y-auto';
-const PAD = 'px-4 py-6 sm:px-8';
+const PAD = 'px-4 py-6 md:px-8 md:py-8';
+const PAGE = 'flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)]';
 
 /** Library: one toolbar row, then a list or grid (Chats, Projects, Meetings, Documents, Agents, Cowork). */
 export function LibraryPage({ header, toolbar, description, children, className }: PageProps & {
@@ -27,12 +28,12 @@ export function LibraryPage({ header, toolbar, description, children, className 
     description?: React.ReactNode;
 }) {
     return (
-        <div className={cx('flex h-full min-w-0 flex-col', className)} data-testid="library-page">
+        <div className={cx(PAGE, className)} data-testid="library-page">
             {header}
             <div className={SCROLL}>
                 <div className={cx('mx-auto w-full max-w-[960px]', PAD)}>
-                    {description ? <p className="m-0 mb-4 text-[var(--ui-text-muted)]">{description}</p> : null}
-                    {toolbar ? <div className="mb-4 flex flex-wrap items-center gap-2">{toolbar}</div> : null}
+                    {description ? <p className={cx('m-0 mb-4 text-[var(--ui-text-muted)]', TEXT_MD)}>{description}</p> : null}
+                    {toolbar ? <div className="mb-4 flex min-h-[var(--ui-height-toolbar)] flex-wrap items-center gap-2">{toolbar}</div> : null}
                     {children}
                 </div>
             </div>
@@ -50,9 +51,9 @@ export function ItemPage({ header, tabs, aside, children, className, wide = fals
     wide?: boolean;
 }) {
     return (
-        <div className={cx('flex h-full min-w-0 flex-col', className)} data-testid="item-page">
+        <div className={cx(PAGE, className)} data-testid="item-page">
             {header}
-            {tabs ? <div className="shrink-0 border-b border-[var(--ui-border)] px-4 sm:px-8">{tabs}</div> : null}
+            {tabs ? <div className="shrink-0 px-4 md:px-8">{tabs}</div> : null}
             <div className="flex min-h-0 flex-1">
                 <div className={SCROLL}>
                     <div className={cx('w-full', wide ? '' : 'mx-auto max-w-[960px]', PAD)}>{children}</div>
@@ -66,7 +67,7 @@ export function ItemPage({ header, tabs, aside, children, className, wide = fals
 /** Editor: the page header is the editor bar; the content is full width (documents, sheets, decks, template fill-in). */
 export function EditorPage({ header, children, className }: PageProps) {
     return (
-        <div className={cx('flex h-full min-w-0 flex-col', className)} data-testid="editor-page">
+        <div className={cx(PAGE, className)} data-testid="editor-page">
             {header}
             <div className="min-h-0 flex-1 overflow-auto">{children}</div>
         </div>
@@ -79,7 +80,7 @@ export function SettingsPage({ header, nav, children, className }: PageProps & {
     nav: React.ReactNode;
 }) {
     return (
-        <div className={cx('flex h-full min-w-0 flex-col', className)} data-testid="settings-page">
+        <div className={cx(PAGE, className)} data-testid="settings-page">
             {header}
             <div className="flex min-h-0 flex-1">
                 <nav className="hidden w-[200px] shrink-0 overflow-y-auto border-r border-[var(--ui-border)] p-3 md:block">{nav}</nav>
