@@ -99,23 +99,28 @@ async function executeSessionSkillTool(toolName, toolArgs, context) {
 }
 
 // ─── Image Generation ──────────────────────────────────────────
+// Each image goes to the client ONCE (the tool's own `image` event, with where
+// it is stored and its reference); onImageGenerated only keeps it for the
+// answer that is saved, it never sends it again.
 async function executeGenerateImage(toolName, toolArgs, context) {
     const { executeImageGenTool } = require('./imageGenTool');
     const { send, onImageGenerated } = context;
-    let capturedImageData = null;
     const imgSend = (type, data) => {
-        if (type === 'image' && data?.data) {
-            capturedImageData = data;
-        }
         if (send) send(type, data);
+        if (type === 'image' && data?.data && onImageGenerated) {
+            onImageGenerated({
+                data: data.data, mimeType: data.mimeType || null,
+                ...(data.url ? { url: data.url } : {}), ...(data.ref ? { ref: data.ref } : {}),
+            });
+        }
     };
-    const result = await executeImageGenTool(toolArgs, context.imageGenSettings, imgSend, context.req, context);
-    // Enrich captured image data with proxy URL for persistent storage
-    if (capturedImageData && onImageGenerated) {
-        if (result?.imageUrl) capturedImageData.url = result.imageUrl;
-        onImageGenerated(capturedImageData);
-    }
-    return result;
+    return await executeImageGenTool(toolArgs, imgSend, context.req, context);
+}
+
+// ─── Images to reuse (list_images) ─────────────────────────────
+async function executeListImagesTool(toolName, toolArgs, context) {
+    const { executeListImages } = require('./imageGenTool');
+    return await executeListImages(toolArgs, context);
 }
 
 // ─── Video Generation ──────────────────────────────────────────
@@ -232,6 +237,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'cowork_outcome', order: 16, isTool: n => n === 'cowork_report_outcome', execute: executeCoworkOutcome },
     { name: 'session_skills', order: 20, isTool: isSessionSkillTool, execute: executeSessionSkillTool },
     { name: 'generate_image', order: 30, isTool: n => n === 'generate_image', execute: executeGenerateImage },
+    { name: 'list_images', order: 31, isTool: n => n === 'list_images', execute: executeListImagesTool },
     { name: 'generate_video', order: 60, isTool: n => n === 'generate_video', execute: executeGenerateVideo },
     { name: 'elevenlabs', order: 70, isTool: n => require('./elevenLabsTools').isElevenLabsTool(n), execute: executeElevenLabs },
     { name: 'set_reminder', order: 400, isTool: n => n === 'set_reminder', execute: executeSetReminder },

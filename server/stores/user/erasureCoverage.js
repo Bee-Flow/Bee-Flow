@@ -85,6 +85,8 @@ const ERASURE_COVERAGE = Object.freeze({
     cowork_schedules: { mode: 'deleted', column: 'user_id' },
     cowork_runs: { mode: 'cascade', parent: 'cowork_schedules' },
     cowork_daily_mail: { mode: 'deleted', column: 'user_id' },
+    // The member's image assets (pointers to their own stored images): gone with the account.
+    image_assets: { mode: 'deleted', column: 'user_id' },
     cowork_habit_signals: { mode: 'deleted', column: 'user_id' },
     cowork_habit_offers: { mode: 'deleted', column: 'user_id' },
     // A replay of a plan and its per-run verdicts (counts and step ids): the owner's, gone with the account.

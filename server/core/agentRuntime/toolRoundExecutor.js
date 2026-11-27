@@ -183,7 +183,7 @@ async function executeToolRound({
     agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
     toolPolicy = null,
     _failingToolCounts, MAX_TOOL_REPEAT, _toolHistory, _emailDrafts,
-    _calendarDrafts, _linkedInDrafts, _mapEmbeds, _audioFiles, _generatedFiles = [],
+    _calendarDrafts, _linkedInDrafts, _mapEmbeds, _audioFiles, _generatedFiles = [], _images = [],
     _kbSources, _seenChunkIds, _pendingToolCalls = [], _pendingToolCounts = new Map(),
 }) {
     // Borrowed-connection attribution for this batch, keyed by
@@ -229,7 +229,7 @@ async function executeToolRound({
         agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
         toolPolicy, toolCalls, messages, durableMessages, MAX_TOOL_REPEAT,
         _toolHistory, _emailDrafts, _calendarDrafts, _linkedInDrafts, _mapEmbeds,
-        _audioFiles, _generatedFiles, _kbSources, _seenChunkIds,
+        _audioFiles, _generatedFiles, _images, _kbSources, _seenChunkIds,
         _pendingToolCalls, _pendingToolCounts,
         _lentByToolCall, _heldThisRound, _isTestChatRound, _toolDecisions,
         pendingLoopDetected: false,
@@ -335,7 +335,7 @@ module.exports = {
  *   _toolHistory: Record<string, unknown>[], _emailDrafts: Record<string, unknown>[],
  *   _calendarDrafts: Record<string, unknown>[], _linkedInDrafts: Record<string, unknown>[],
  *   _mapEmbeds: Record<string, unknown>[], _audioFiles: Record<string, unknown>[],
- *   _generatedFiles?: Record<string, unknown>[], _kbSources: Record<string, unknown>[],
+ *   _generatedFiles?: Record<string, unknown>[], _images?: Record<string, unknown>[], _kbSources: Record<string, unknown>[],
  *   _seenChunkIds: Set<string>, _pendingToolCalls?: Record<string, unknown>[],
  *   _pendingToolCounts?: Map<string, number>,
  * }} ToolRoundInput
@@ -343,7 +343,7 @@ module.exports = {
 
 /**
  * The round context the ./toolRound/ steps read: the round's inputs (the three lists defaulted) plus the per-round state.
- * @typedef {Omit<ToolRoundInput, 'currentToolCalls' | 'persistDurable' | '_failingToolCounts' | '_generatedFiles' | '_pendingToolCalls' | '_pendingToolCounts'>
- *   & { _generatedFiles: Record<string, unknown>[], _pendingToolCalls: Record<string, unknown>[], _pendingToolCounts: Map<string, number> }
+ * @typedef {Omit<ToolRoundInput, 'currentToolCalls' | 'persistDurable' | '_failingToolCounts' | '_generatedFiles' | '_images' | '_pendingToolCalls' | '_pendingToolCounts'>
+ *   & { _generatedFiles: Record<string, unknown>[], _images: Record<string, unknown>[], _pendingToolCalls: Record<string, unknown>[], _pendingToolCounts: Map<string, number> }
  *   & { _lentByToolCall: Map<string, LentConnection>, _heldThisRound: Set<string>, _isTestChatRound: boolean, _toolDecisions: Map<string, 'approve'|'decline'>, pendingLoopDetected: boolean }} ToolRoundContext
  */

@@ -271,6 +271,20 @@ describe('storage robustness — throwing localStorage', () => {
     });
 });
 
+describe('per-user v2: no image panel, no hidden media switches', () => {
+    it('removes the image panel choice and the right-click switches of a user already on v1', () => {
+        localStorage.setItem('beeflow:u2:storageSchema', '1');
+        localStorage.setItem('beeflow:u2:imageGenSettings', '{"model":"azure/old","aspectRatio":"16:9"}');
+        localStorage.setItem('beeflow:u2:disabledMedia', '{"image":true,"video":true}');
+        localStorage.setItem('beeflow:u2:nanoBananaSettings', '{"video":{"duration":8}}');
+        runUserStorageMigrations('u2');
+        expect(localStorage.getItem('beeflow:u2:imageGenSettings')).toBeNull();
+        expect(localStorage.getItem('beeflow:u2:disabledMedia')).toBeNull();
+        expect(localStorage.getItem('beeflow:u2:nanoBananaSettings')).toBe('{"video":{"duration":8}}');
+        expect(localStorage.getItem('beeflow:u2:storageSchema')).toBe('2');
+    });
+});
+
 describe('readDeviceJSON', () => {
     it('returns the fallback on missing or corrupt JSON', () => {
         expect(readDeviceJSON('nope', { d: 1 })).toEqual({ d: 1 });

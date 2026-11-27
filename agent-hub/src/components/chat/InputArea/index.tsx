@@ -175,7 +175,7 @@ const InputArea = ({
     // useAppsCatalog, which reads it through the module-cached
     // useIntegrationStatus rather than fetching it a second time.
     const {
-        orgEnabledIntegrations, hasGoogleKey, hasImageGen, hasElevenLabsKey,
+        orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey,
         disableSearchOnUpload: orgDisableSearchOnUpload, searchProvider: searchProviderConfig,
     } = useComposerOrgSettings();
     // Which apps exist, which are on, and how to flip one — shared with the
@@ -266,11 +266,11 @@ const InputArea = ({
     const voiceReady = useVoiceChatReady(user) && !incognito; // voice runs a session of its own
     const externalToolsOk = !selectedAgent?.config?.disableExternalTools;
     const orgOn = (id: string) => !orgEnabledIntegrations || orgEnabledIntegrations.includes(id);
-    const showImageGen = externalToolsOk && orgOn('image-gen') && hasImageGen;
     const showMusicGen = externalToolsOk && orgOn('music-gen') && hasGoogleKey;
     const showElevenLabs = externalToolsOk && orgOn('elevenlabs') && hasElevenLabsKey;
     const showVideoGen = externalToolsOk && orgOn('video-gen') && hasGoogleKey;
-    const canCreateMedia = showImageGen || showMusicGen || showElevenLabs || showVideoGen;
+    // Images are asked for in the chat itself (no settings row), so they do not open this menu.
+    const canCreateMedia = showMusicGen || showElevenLabs || showVideoGen;
     const canWebSearch = externalToolsOk && searchProviderConfig !== 'disabled' && orgOn('agent-search');
     const webSearchBlocked = orgDisableSearchOnUpload && attachments.length > 0;
     // `!!kbClaim` is the honesty gate, not a convenience: without the server's
@@ -410,7 +410,7 @@ const InputArea = ({
         <ComposerPills
             composerTools={composerTools} inCoworkMode={inCoworkMode} compact={compact} canShowPills={canShowPills}
             canCreateMedia={canCreateMedia} mediaMenuOpen={mediaMenuOpen} setMediaMenuOpen={setMediaMenuOpen}
-            showImageGen={showImageGen} showMusicGen={showMusicGen} showElevenLabs={showElevenLabs} showVideoGen={showVideoGen}
+            showMusicGen={showMusicGen} showElevenLabs={showElevenLabs} showVideoGen={showVideoGen}
             canPickApps={canPickApps} availableApps={availableApps} isAppEnabled={isAppEnabled} toggleApp={toggleApp}
             appsOpen={appsOpen} setAppsOpen={setAppsOpen} onPickApp={onPickApp} {...fill}
             tierClaim={tierClaim} tierPillLabel={tierPillLabel} directMode={directMode}

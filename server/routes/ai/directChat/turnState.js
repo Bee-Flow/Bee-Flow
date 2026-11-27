@@ -186,7 +186,7 @@ function createTurnState({
         // so the user can approve before any file is touched.
         webpagePlanProposedThisTurn: false,
         notebookWriteCommitted: false,
-        generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string }>} */ ([]),
+        generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string, ref?: string }>} */ ([]),
         generatedAudio: /** @type {Array<{ url: string, source: string }>} */ ([]),
         generatedFiles: /** @type {Array<Record<string, unknown>>} */ ([]),
         collectedEmailDrafts: /** @type {Array<{ to?: string, subject?: string, body?: string, [key: string]: unknown }>} */ ([]),

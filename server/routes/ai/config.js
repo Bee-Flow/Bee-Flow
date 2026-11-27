@@ -19,6 +19,9 @@ router.use(require('./config/instanceConfig'));
 // ─── Model Tier Config (standard/EU/custom/org + per-user resolution) ─
 router.use(require('./config/modelTiers'));
 
+// ─── Image generation per organisation (allowed models, default limit) ─
+router.use(require('./config/imageGenerationRoute.mts').createImageGenerationRouter());
+
 // ─── Web-Search Inference Routing ────────────────────────────────
 router.use(require('./config/webSearchInference'));
 

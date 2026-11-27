@@ -327,10 +327,15 @@ async function hydrateHistoryAttachments(messages, opts = {}) {
     if (end < 1) return messages;
 
     const fullTexts = await planFullTexts(messages, end, userId, { budget: opts.fileBudget, load: opts.loadText });
-
+    const imageHistory = require('../media/imageHistory.mts');
     for (let i = 0; i < end; i++) {
-        const msg = messages[i];
+        let msg = messages[i];
         if (!msg || typeof msg !== 'object') continue;
+        // A generated image of an earlier turn: the AI reads its reference, so it can reuse it.
+        if (imageHistory.needsImageReferences(msg)) {
+            msg = { ...msg, content: imageHistory.withImageReferences(msg.content, msg.images) };
+            messages[i] = msg;
+        }
 
         const hasSidecarAttachments = Array.isArray(msg.attachments) && msg.attachments.length > 0;
         const contentIsArray = Array.isArray(msg.content);

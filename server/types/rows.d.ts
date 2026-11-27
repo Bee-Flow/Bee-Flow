@@ -1755,6 +1755,18 @@ declare namespace DbRow {
         updated_at: string | null;
         user_id: string;
     }
+    /** Row of `image_assets`. */
+    interface ImageAssets {
+        conversation_id: string | null;
+        created_at: Date;
+        id: string;
+        mime_type: string | null;
+        organization_id: string | null;
+        origin: string;
+        rights: string;
+        storage_key: string;
+        user_id: string;
+    }
     /** Row of `integration_activity_log`. */
     interface IntegrationActivityLog {
         acting_user_id: string | null;

@@ -149,7 +149,6 @@ function directPayload(input: TurnRequestInput, reasoningEffort: string | null):
         ...(history !== undefined ? { history } : {}),
         ...sidePanelPayload(input),
         ...(directMode?.systemPrompt ? { systemPrompt: directMode.systemPrompt } : {}),
-        imageGenSettings: scopedStorage.getJSON('imageGenSettings', {}),
         nanoBananaSettings: scopedStorage.getJSON('nanoBananaSettings', {}),
         disabledMedia: scopedStorage.getJSON('disabledMedia', {}),
         webSearchEnabled: readWebSearchEnabled(),

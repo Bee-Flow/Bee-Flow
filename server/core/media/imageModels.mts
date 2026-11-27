@@ -109,23 +109,30 @@ export async function isImageGenerationAvailable(): Promise<boolean> {
     return !!googleApiKey || !!azure;
 }
 
-/** The models a user can pick from, Google first. No secrets, no prices. */
-export async function listImageModels(): Promise<Array<{ id: string; label: string; provider: 'google' | 'azure' }>> {
+/** One configured model: its id, a label for the admin, and (Azure) the model behind the deployment. */
+export type ListedImageModel = { id: string; label: string; provider: 'google' | 'azure'; model?: string };
+
+/** The configured models, Google first. No secrets, no prices. */
+export async function listImageModels(): Promise<ListedImageModel[]> {
     const { googleApiKey, azure } = await loadImageProviders();
-    const out: Array<{ id: string; label: string; provider: 'google' | 'azure' }> = [];
+    const out: ListedImageModel[] = [];
     if (googleApiKey) {
         for (const m of GOOGLE_IMAGE_MODELS) out.push({ id: m.id, label: m.label, provider: 'google' });
     }
     for (const m of azure?.models || []) {
-        out.push({ id: `azure/${m.deployment}`, label: m.model === m.deployment ? m.deployment : `${m.model} (${m.deployment})`, provider: 'azure' });
+        out.push({ id: `azure/${m.deployment}`, label: m.model === m.deployment ? m.deployment : `${m.model} (${m.deployment})`, provider: 'azure', model: m.model });
     }
     return out;
 }
 
+const isGoogleImageModel = (id: string): boolean => GOOGLE_IMAGE_MODELS.some((m) => m.id === id);
+
 /**
  * The backend that serves a request. The model the caller asked for wins when
- * it is available; otherwise Google's default when there is a Google key, and
- * otherwise the first Azure deployment. null when nothing is configured.
+ * it is one of the configured models; otherwise Google's default when there is
+ * a Google key, and otherwise the first Azure deployment. An id that is not
+ * configured (a retired preview, a typo, a stale browser setting) is never
+ * sent to a provider. null when nothing is configured.
  */
 export async function resolveImageBackend(requested?: string | null): Promise<ImageBackend | null> {
     const { googleApiKey, azure } = await loadImageProviders();
@@ -137,7 +144,7 @@ export async function resolveImageBackend(requested?: string | null): Promise<Im
     if (wanted.toLowerCase().startsWith('azure/')) {
         const hit = azure?.models.find(m => m.deployment === wanted.slice('azure/'.length));
         if (hit) return azureBackend(hit);
-    } else if (wanted && googleApiKey) {
+    } else if (wanted && googleApiKey && isGoogleImageModel(wanted)) {
         return { provider: 'google', model: wanted, apiKey: googleApiKey };
     }
     if (googleApiKey) return { provider: 'google', model: DEFAULT_GOOGLE_IMAGE_MODEL, apiKey: googleApiKey };

@@ -209,9 +209,12 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         // tools; already in the "Now:" prompt line).
         timezone: messageMetadata.timezone || null,
         nanoBananaSettings: messageMetadata.nanoBananaSettings || null,
+        // The tool already sent the image to the client; here it is only kept
+        // for the answer (where it is stored and its reference, not the bytes).
         onImageGenerated: (/** @type {Record<string, unknown>} */ data) => {
-            onEvent('image', data);
+            if (typeof data.url === 'string') rc._images.push({ url: data.url, mimeType: data.mimeType ?? null, ...(typeof data.ref === 'string' ? { ref: data.ref } : {}) });
         },
+        incognito: messageMetadata.incognito === true,
         // Org context — activate_skill (and other org-scoped
         // tools) need it; it must be set even when no lent
         // connection overrides it below, or dynamic-skill activation

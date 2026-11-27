@@ -241,6 +241,8 @@ Requests per minute one signed-in user may make on the routes that spend money o
 
 These are a guard against bursts, per minute. How many images one person may make per hour, 24 hours, 7 days or 30 days is not an environment variable: an admin sets it per organisation, group and member, see [Image limits](../admin/users-and-groups.md#image-limits).
 
+`IMAGE_MAX_PER_CALL` (default `4`) is the most images the AI makes in one request ("four variants"), never more than the person's image limit leaves; `0` means no cap beyond that limit.
+
 ## Teams meeting notes
 
 Optional; empty means the default. For the limits, `0` means unlimited (for the probe timeout: no

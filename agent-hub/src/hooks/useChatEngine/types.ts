@@ -280,6 +280,9 @@ export interface SseEventData {
     meta?: unknown;
     mimeType?: string;
     data?: unknown;
+    /** image: the stored image's reference (asset:…) and what is left of the image limit after it. */
+    ref?: string;
+    remaining?: { window: string; limit: number; left: number } | null;
     documentId?: string;
     /** document_suggestions: the batch the AI proposed and how many changes it holds. */
     batchId?: string;

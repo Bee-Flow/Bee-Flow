@@ -3,7 +3,7 @@
  * as the template-fill form renders it. A `list` field carries its columns in
  * `fields`.
  */
-export type TemplateFillFieldType = 'text' | 'number' | 'date' | 'boolean' | 'choice' | 'list';
+export type TemplateFillFieldType = 'text' | 'number' | 'date' | 'boolean' | 'choice' | 'list' | 'image';
 
 export interface TemplateFillField {
     key: string;

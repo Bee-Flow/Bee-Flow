@@ -10,7 +10,7 @@
 import type { FillField } from '@/api/templateFillApi';
 import type { TemplateFillField, TemplateFillFieldType } from './templateFillTypes';
 
-const FIELD_TYPES = new Set(['text', 'number', 'date', 'boolean', 'choice', 'list']);
+const FIELD_TYPES = new Set(['text', 'number', 'date', 'boolean', 'choice', 'list', 'image']);
 
 const isEmptyValue = (v: unknown): boolean => v === undefined || v === null || v === ''
     || (Array.isArray(v) && v.length === 0);

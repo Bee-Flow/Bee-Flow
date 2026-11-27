@@ -121,7 +121,8 @@ export function buildComposerTools({
         },
         canCreateMedia && {
             id: 'media', group: 'add', kind: 'panel', icon: '🎨',
-            label: t('chat.composer.tools_media', 'Create image, music, video'),
+            // Images are asked for in the chat itself; this row opens music and video.
+            label: t('image_gen.media_menu', 'Create music or video'),
             open: mediaMenuOpen, onOpenChange: setMediaMenuOpen,
         },
         fillTemplateRow(t, fill),

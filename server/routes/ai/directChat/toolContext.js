@@ -25,7 +25,9 @@ function createToolContextFactory(turn) {
         webSearchGuardEnabled: turn.webSearchGuardEnabled,
         // The resolved shield, for its tool block lists (core/privacy/toolPiiGate.js).
         orgShield: turn.orgShield,
-        imageGenSettings: turn.imageGenSettings, nanoBananaSettings: turn.nanoBananaSettings,
+        nanoBananaSettings: turn.nanoBananaSettings,
+        // Incognito: a generated image is shown once and never stored (core/tools/imageGenTool.js).
+        incognito: turn.incognito === true,
         attachments: turn.attachments, timezone: turn.timezone,
         // The earlier files of this conversation (read_attachment).
         chatFiles: turn.chatFiles,

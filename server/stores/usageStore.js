@@ -30,7 +30,7 @@ const {
 } = require('./usage/breakdowns');
 const {
     TEST_CHAT_SOURCE, STUDIO_APP_ACTION_SOURCE, RUN_COUNT_WINDOWS, getTestChatCounts, getStudioAppRunCounts,
-    IMAGE_GENERATION_SOURCE, getUserImageCounts,
+    IMAGE_GENERATION_SOURCE, getUserImageCounts, getImageWindowResetAt,
 } = require('./usage/counts');
 
 const { logUsage } = createLogUsage({
@@ -50,6 +50,7 @@ module.exports = {
     STUDIO_APP_ACTION_SOURCE,
     RUN_COUNT_WINDOWS,
     getUserImageCounts,
+    getImageWindowResetAt,
     IMAGE_GENERATION_SOURCE,
     getUsageSummary,
     getUsageByModel,
