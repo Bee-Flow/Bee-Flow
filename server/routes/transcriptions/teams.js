@@ -79,15 +79,29 @@ const FromTeamsBody = bodyOf({
     context_terms: worded('context_terms is text.').optional(),
 });
 
+/**
+ * Did the organisation turn automatic Teams import off for everyone? Unreadable: no.
+ * @param {string | null | undefined} orgId
+ */
+async function orgTurnedAutoImportOff(orgId) {
+    if (!orgId) return false;
+    try { return (await d.settings.getOrgSettings(orgId))?.autoImport === false; } catch (err) {
+        return fallbackSwallowed('routes/transcriptions/teams:orgTurnedAutoImportOff', err, false);
+    }
+}
+
 router.get('/teams-meetings', requireAuth, validate({ query: NO_QUERY }), async (/** @type {import('express').Request<{}, any, any, import('zod').infer<typeof NO_QUERY>>} */ req, res) => {
     const userId = sessionUser(req).id;
     const orgId = await resolveUserOrgFromReq(req);
     const settings = await d.settings.resolveTeamsNotesSettings({ orgId, userId });
+    // The organisation switched automatic import off for everyone: the Upcoming tab says so
+    // ("your admin has turned this off") instead of offering a switch the member cannot use.
+    const autoImportOrgOff = await orgTurnedAutoImportOff(orgId);
     const { session, connection } = await resolveTeamsSession(req);
 
     // Not connected / missing scopes is a first-run state, not an error.
     if (!session || !connection.teamsScopesGranted) {
-        return res.json({ connection, autoImport: settings.autoImport, autoRecordConfig: settings.autoRecordConfig, count: 0, meetings: [] });
+        return res.json({ connection, autoImport: settings.autoImport, autoImportOrgOff, autoRecordConfig: settings.autoRecordConfig, count: 0, meetings: [] });
     }
 
     let meetings;
@@ -95,7 +109,7 @@ router.get('/teams-meetings', requireAuth, validate({ query: NO_QUERY }), async 
         meetings = await d.calendar.listUpcomingTeamsMeetings({ session, windowHours: 48 });
     } catch (err) {
         if (!isGrantGone(err)) throw asTeamsCalendarError(err);
-        return res.json({ connection: { ...connection, needsReauth: true }, autoImport: settings.autoImport, autoRecordConfig: settings.autoRecordConfig, count: 0, meetings: [] });
+        return res.json({ connection: { ...connection, needsReauth: true }, autoImport: settings.autoImport, autoImportOrgOff, autoRecordConfig: settings.autoRecordConfig, count: 0, meetings: [] });
     }
     const meetingPrefs = d.meetingPrefs;
     const prefs = await meetingPrefs.loadMeetingPrefs({ provider: 'teams', userId, orgId });
@@ -126,6 +140,7 @@ router.get('/teams-meetings', requireAuth, validate({ query: NO_QUERY }), async 
     res.json({
         connection,
         autoImport: settings.autoImport,
+        autoImportOrgOff,
         autoRecordConfig: settings.autoRecordConfig,
         count: out.length,
         meetings: out,

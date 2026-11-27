@@ -240,4 +240,8 @@ module.exports = {
     'meeting_notes.dest_task': 'Task in project…',
     'meeting_notes.dest_assign': 'Assign to colleague',
     'meeting_notes.dest_more': 'More',
+    'meeting_notes.teams_auto_on': 'Teams: recorded meetings you organise are imported automatically.',
+    'meeting_notes.teams_auto_off': 'Teams: recorded meetings you organise are not imported automatically.',
+    'meeting_notes.teams_auto_org_off': 'Teams: your admin has turned automatic import off.',
+    'meeting_notes.teams_auto_turn_on': 'Turn on',
 };

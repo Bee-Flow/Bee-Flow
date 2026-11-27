@@ -5,6 +5,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { openGoogleConsentPopup, openMicrosoftConsentPopup } from '@/api/oauthPopupLaunchers';
 import TagRow from '../detail/TagRow';
 import ReconnectBanner from './ReconnectBanner';
+import TeamsAutoImportStatus from './TeamsAutoImportStatus';
 import { setMeetingRecord, setGoogleMeetMeetingRecord, setTeamsMeetingRecord } from '@/api/transcriptionsApi';
 import { useUpcomingGmeetMeetings, useUpcomingTalkMeetings, useUpcomingTeamsMeetings } from '@/api/queries/upcomingMeetings';
 import { metaSegments, meetingTags, dateBlockParts, recordReasonHint, toggleStateLabel, attendeeNotices, autoRecordingHint } from '../lib/upcomingMeta';
@@ -430,6 +431,10 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
                     buttonLabel={t('meetings.upcoming_reconnect', 'Reconnect')}
                     busyLabel={t('meetings.upcoming_reconnecting', 'Reconnecting…')}
                 />
+            )}
+
+            {!teams.loading && !teams.error && !teamsNeedsReauth && teamsScopesGranted && (
+                <TeamsAutoImportStatus autoImport={teamsAutoImport} orgOff={teams.data?.autoImportOrgOff === true} />
             )}
 
             <div className="flex-1 overflow-y-auto px-3 pb-3">
