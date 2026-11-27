@@ -203,7 +203,7 @@ async function getUserOverride(userId) {
     if (!userId) return null;
     const raw = await configStore.getConfig(`branding.user.${userId}`);
     if (!raw || typeof raw !== 'object') return null;
-    // One time per member: a personal theme that is no longer offered moves
+    // One time per member: a personal theme that is not offered any more moves
     // to Light or Dark, and the move is saved with where it came from.
     const { override, changed } = moveRemovedPreset(raw, { notice: true });
     if (changed) await configStore.setConfig(`branding.user.${userId}`, override);
