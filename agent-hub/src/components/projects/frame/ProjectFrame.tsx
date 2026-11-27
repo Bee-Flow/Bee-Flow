@@ -9,6 +9,7 @@
 // width and height under the same header and tabs.
 
 import { Activity, Archive, Bell, BellOff, Settings, Share2, Trash2, Users } from 'lucide-react';
+import { useProjectPinItem } from '@/components/shell/sidebar/useProjectPinItem';
 import { useMemo, useState } from 'react';
 import type React from 'react';
 import { useSetProjectMute } from '@/api/queries/notificationPrefs';
@@ -50,6 +51,7 @@ function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameO
     const { t } = useTranslation();
     const mute = useSetProjectMute(project.id);
     const archive = useArchiveProject(project.id);
+    const pin = useProjectPinItem(project.id);
     const { confirm, confirmDialog } = useConfirm();
     const muted = project.muted === true;
     const onArchive = async () => {
@@ -63,6 +65,8 @@ function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameO
     const items = [
         ...(phone ? [{ id: 'members', label: t('project_frame.menu.members', 'Members'), icon: Users, onSelect: () => onOverlay('share') }] : []),
         { id: 'settings', label: t('project_frame.settings.title', 'Project settings'), icon: Settings, onSelect: () => onOverlay('settings') },
+        // Your own shortcut in the sidebar's Pinned section (LOSS-AUDIT 2.5); not for an archived project.
+        ...(!project.archivedAt ? [{ id: pin.id, label: pin.label, icon: pin.icon, onSelect: pin.onSelect }] : []),
         { id: 'activity', label: t('project_home.tab.activity', 'Activity'), icon: Activity, onSelect: () => onOverlay('activity') },
         {
             id: 'mute', icon: muted ? Bell : BellOff,

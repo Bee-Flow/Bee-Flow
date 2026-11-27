@@ -108,7 +108,7 @@ describe('ProjectsHome — list', () => {
 
     it('opens a project and creates one', async () => {
         const { props, user } = renderHome();
-        await user.click(within(screen.getByTestId('project-card-a')).getByRole('button'));
+        await user.click(within(screen.getByTestId('project-card-a')).getByRole('button', { name: /^(?!Pin|Unpin)/ }));
         expect(props.onSelectProject).toHaveBeenCalledWith(PROJECTS[0]);
         await user.click(screen.getByTestId('projects-create'));
         expect(props.onCreateProject).toHaveBeenCalled();

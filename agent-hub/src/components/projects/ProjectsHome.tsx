@@ -12,6 +12,8 @@ import useRelativeTime from '../../hooks/useRelativeTime';
 import useTranslation from '../../hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { IconButton } from '@/ui/IconButton';
+import { useProjectPinItem } from '@/components/shell/sidebar/useProjectPinItem';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChip } from '@/ui/FilterChip';
 import { PageHeader } from '@/ui/PageHeader';
@@ -91,6 +93,16 @@ function roleName(t: Translate, role: ProjectRole | null): string {
     return '';
 }
 
+/** Pin to the sidebar: the person's own shortcut (LOSS-AUDIT 2.5). Shown on hover, on focus, and while pinned. */
+function CardPin({ projectId }: { projectId: string }) {
+    const pin = useProjectPinItem(projectId);
+    return (
+        <IconButton icon={pin.icon} label={pin.label} size="sm" pressed={pin.pinned} onClick={pin.onSelect}
+            className={cx('absolute right-2 top-2 z-10', pin.pinned ? '' : 'opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100')}
+            data-testid={`project-pin-${projectId}`} />
+    );
+}
+
 function ProjectCard({ project, role, facts, onOpen }: { project: Project; role: ProjectRole | null; facts: ProjectFacts | undefined; onOpen: () => void }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
@@ -101,7 +113,8 @@ function ProjectCard({ project, role, facts, onOpen }: { project: Project; role:
         : t('project_frame.card.tasks_other', '{count} open tasks for you', { count: open });
     const people = facts?.people ?? null;
     return (
-        <div data-testid={`project-card-${project.id}`} className="flex">
+        <div data-testid={`project-card-${project.id}`} className="group/card relative flex">
+            {!project.archivedAt && <CardPin projectId={project.id} />}
             <Card
                 title={project.name || t('project_home.untitled', 'Untitled')}
                 description={project.description || undefined}
