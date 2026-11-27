@@ -4,6 +4,8 @@ import { toast } from '@/components/shared/Toast';
 import { imageLimitsToInput, parseImageLimitsInput } from '@/utils/imageLimits';
 import type { ImageLimits, ImageLimitsInput } from '@/utils/imageLimits';
 import ImageLimitsField from './ImageLimitsField';
+import { useOrgImageGeneration } from '@/api/queries/orgImageGeneration';
+import { useAdminOrgChoice } from '@/components/admin/dashboard/useAdminOrg';
 
 interface ImageLimitsEditorProps {
     /** The stored limits; null/undefined = none set. */
@@ -24,6 +26,8 @@ export default function ImageLimitsEditor({ value, label, hint, onSave }: ImageL
     const [draft, setDraft] = useState<ImageLimitsInput | null>(null);
     const [saving, setSaving] = useState(false);
     const shown = draft ?? imageLimitsToInput(value);
+    // The organisation's default, shown in the empty windows: what applies when nothing is set here.
+    const inherited = useOrgImageGeneration(useAdminOrgChoice()?.orgId).data?.orgLimits ?? null;
 
     const save = async () => {
         if (!draft) return;
@@ -42,7 +46,7 @@ export default function ImageLimitsEditor({ value, label, hint, onSave }: ImageL
 
     return (
         <div>
-            <ImageLimitsField compact value={shown} onChange={setDraft} label={label} hint={hint} />
+            <ImageLimitsField compact value={shown} onChange={setDraft} label={label} hint={hint} inherited={inherited} />
             {draft && (
                 <div className="flex items-center gap-2 mt-2">
                     <button

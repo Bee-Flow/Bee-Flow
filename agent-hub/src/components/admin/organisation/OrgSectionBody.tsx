@@ -69,7 +69,7 @@ const DIRECT_PANELS: Readonly<Record<string, (p: OrgSectionBodyProps) => ReactNo
             <OrgCollabEditor orgId={p.orgId} />
         </div>
     ),
-    // The organisation's own model tiers, and the limits on images people send to a model.
+    // The organisation's own model tiers, and image generation: the models members may use and the default image limit.
     models: (p) => (
         <div className="space-y-8">
             <OrgCustomTiersPanel />

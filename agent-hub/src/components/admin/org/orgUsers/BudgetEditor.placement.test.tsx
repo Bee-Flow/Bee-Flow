@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithClient } from '@/test/render';
 import { describe, it, expect, vi } from 'vitest';
 import LicenseContext from '@/components/licensing/LicenseContext';
 import GroupSettings from './GroupSettings';
@@ -10,7 +11,8 @@ const GROUP_LABEL = 'AI budget per member per month (€)';
 const USER_LABEL = 'Monthly AI budget (€)';
 
 function withMode(mode: string, ui: React.ReactNode) {
-    return render(<LicenseContext.Provider value={{ deploymentMode: mode } as never}>{ui}</LicenseContext.Provider>);
+    // The image limit editors read the organisation's default image limit (a query).
+    return renderWithClient(<LicenseContext.Provider value={{ deploymentMode: mode } as never}>{ui}</LicenseContext.Provider>);
 }
 
 const groupUi = (
