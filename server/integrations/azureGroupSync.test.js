@@ -130,6 +130,8 @@ test('a run the brake holds back removes nothing, keeps the counts in the status
     assert.equal(notices.length, 1);
     assert.equal(notices[0].orgId, 'B');
     assert.match(notices[0].message, /3 of 3/);
+    await f.sync.syncAzureGroupsToOrg('B');
+    assert.equal(notices.length, 1, 'a sync that stays held back does not repeat the notice');
     const confirmed = await f.sync.syncAzureGroupsToOrg('B', { confirmRemovals: true });
     assert.equal(confirmed.heldBack, undefined);
     assert.deepEqual(f.removals.sort(), ['multi:azure-A', 'multi:azure-B']);

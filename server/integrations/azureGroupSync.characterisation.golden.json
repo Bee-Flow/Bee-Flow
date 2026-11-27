@@ -6681,6 +6681,10 @@
     "users.getAllUsers"
    ],
    [
+    "config.getConfig",
+    "azure_group_sync_status_B"
+   ],
+   [
     "config.setConfig",
     "azure_group_sync_status_B",
     {

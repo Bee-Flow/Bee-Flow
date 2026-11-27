@@ -7,7 +7,7 @@ const { forbidden, unavailable } = require('../core/http/errors');
 const { getClientCredentialsToken, graphGet, getAppRoleAssignments, getGroupMembers } = require('./azureGraph');
 const { syncDirectory } = require('./azureGroupSyncSteps');
 const DEFAULT_SYNC_SETTINGS = { destructiveSync: false, autoActivateUsers: true, periodicSync: false, syncIntervalHours: 6 };
-/** @typedef {(orgId: string, notice: { category: string, title: string, message: string, link?: string | null, dedupe?: { key: string, window?: 'hour' | 'day' } }) => Promise<number>} NotifyAdmins */
+/** @typedef {(orgId: string, notice: { category: string, title: string, message: string, link?: string | null }) => Promise<number>} NotifyAdmins */
 /** @type {NotifyAdmins} */
 const NO_NOTICE = async () => 0;
 
@@ -45,16 +45,22 @@ async function setSyncSettings(orgId, patch) {
 }
 
 /**
- * Tell the organisation's admins (log line and bell, once a day) that a run held
- * its removals back: counts only.
+ * Log a run that held its removals back and, when the brake has just engaged
+ * (the run before it was not held back), tell the organisation's admins in the
+ * bell: counts only, never a name. A periodic sync that stays held back does
+ * not repeat the notice.
  * @param {string} orgId
  * @param {{ removals: number, memberships: number }} heldBack
+ * @param {boolean} notify
  */
-async function reportHeldBack(orgId, heldBack) {
+async function reportHeldBack(orgId, heldBack, notify) {
     log.warn('[AzureGroupSync]', `Held back for org ${orgId}: the sync would remove ${heldBack.removals} of ${heldBack.memberships} group memberships`);
-    await notifyAdmins(orgId, { category: 'urgent', title: 'Microsoft 365 group sync held back',
-        message: `The group sync would remove ${heldBack.removals} of ${heldBack.memberships} group memberships at once, so it removed nothing. Check the Bee Flow app in Microsoft 365, then run Sync now and confirm.`,
-        link: null, dedupe: { key: `azure_sync_held_back:${orgId}`, window: 'day' } });
+    if (!notify) return;
+    try {
+        await notifyAdmins(orgId, { category: 'urgent', title: 'Microsoft 365 group sync held back',
+            message: `The group sync would remove ${heldBack.removals} of ${heldBack.memberships} group memberships at once, so it removed nothing. Check the Bee Flow app in Microsoft 365, then run Sync now and confirm.`,
+            link: null });
+    } catch (err) { log.warn('[AzureGroupSync]', `admin notice failed: ${err.message}`); }
 }
 
 /**
@@ -74,10 +80,12 @@ async function syncAzureGroupsToOrg(orgId, { confirmRemovals = false } = {}) {
                 graph: { getClientCredentialsToken, graphGet, getAppRoleAssignments, getGroupMembers } }, run);
         } catch (err) { run.errors.push(err.message); }
         const { details, errors, syncedGroups, syncedUsers, heldBack } = run;
+        // The brake engages on this run when the run before it was not held back: only then are the admins told.
+        const wasHeldBack = heldBack ? !!(await getSyncStatus(orgId))?.heldBack : false;
         const status = { lastSyncAt: new Date().toISOString(), lastSyncResult: errors.length ? 'partial' : 'success', syncedGroups, syncedUsers, errors,
             ...(heldBack ? { heldBack } : {}) };
         await configStore.setConfig(`azure_group_sync_status_${orgId}`, status);
-        if (heldBack) await reportHeldBack(orgId, heldBack);
+        if (heldBack) await reportHeldBack(orgId, heldBack, !wasHeldBack);
         return { ok: !errors.length, synced: { groups: syncedGroups, users: syncedUsers }, details, errors, ...(heldBack ? { heldBack } : {}) };
     });
 }
@@ -136,13 +144,28 @@ return { syncAzureGroupsToOrg, getSyncSettings, setSyncSettings, getSyncStatus,
     start, initPeriodicSyncs, stopAllPeriodicSyncs };
 
 }
+/** The active admins of an organisation (the legacy 'admin' spelling and single-tenant 'default' included). */
+const ORG_ADMINS_SQL = `SELECT id FROM users WHERE COALESCE(NULLIF("organizationId", ''), 'default') = $1
+    AND (role = 'admin' OR "orgRole" IN ('org_admin', 'admin')) AND (status IS NULL OR status = '' OR status = 'active')`;
+
+/** @type {NotifyAdmins} a bell notice to each admin of the organisation; counts only in the text */
+async function notifyOrgAdmins(orgId, { category, title, message, link = null }) {
+    const rows = await require('../db').getAll(ORG_ADMINS_SQL, [orgId]);
+    const store = require('../stores/notificationStore');
+    let sent = 0;
+    for (const { id } of rows || []) {
+        try { await store.createNotification({ userId: id, category, title, message, link }); sent++; } catch (err) { require('../telemetry/log').warn('[AzureGroupSync] admin notice failed:', err.message); }
+    }
+    return sent;
+}
+
 let instance;
 function defaultSync() {
     return instance ||= createAzureGroupSync({ userStore: require('../stores/userStore'), configStore: require('../stores/configStore'),
         loadConfig: require('../auth/permissions').loadConfig, withSyncLock: require('./azureSyncLock').withAzureSyncLock,
         findUnboundIdentity: require('../stores/microsoftIdentityStore').findUnboundIdentity,
         membershipStore: require('../stores/azureSyncMembershipStore'), log: require('../telemetry/log'),
-        notifyAdmins: (orgId, notice) => require('../compliance/adminNotices').notify(orgId, notice) });
+        notifyAdmins: notifyOrgAdmins });
 }
 module.exports = { createAzureGroupSync, getClientCredentialsToken,
     syncAzureGroupsToOrg: (...args) => defaultSync().syncAzureGroupsToOrg(...args),
