@@ -217,6 +217,15 @@ async function executeDatatable(toolName, toolArgs, context) {
     });
 }
 
+// ─── read_attachment (an earlier file of this conversation) ────
+// The chat turn hands over the files of its own conversation as
+// `context.chatFiles` (core/documents/chatFiles.mts); without them there is
+// nothing to read.
+async function executeReadAttachmentTool(_toolName, toolArgs, context) {
+    const { executeReadAttachment } = require('../documents/chatFiles.mts');
+    return await executeReadAttachment(toolArgs, context?.chatFiles || []);
+}
+
 const BUILTIN_TOOL_FAMILIES = [
     { name: 'activate_skill', order: 10, isTool: n => n === require('./skillInjection').ACTIVATE_SKILL_TOOL_NAME, execute: executeActivateSkillTool },
     { name: 'cowork_review', order: 15, isTool: n => n === 'cowork_request_review', execute: executeCoworkReview },
@@ -227,6 +236,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'elevenlabs', order: 70, isTool: n => require('./elevenLabsTools').isElevenLabsTool(n), execute: executeElevenLabs },
     { name: 'set_reminder', order: 400, isTool: n => n === 'set_reminder', execute: executeSetReminder },
     { name: 'set_ai_task', order: 410, isTool: n => n === 'set_ai_task', execute: executeSetAiTask },
+    { name: 'read_attachment', order: 415, isTool: n => n === 'read_attachment', execute: executeReadAttachmentTool },
     { name: 'datatable', order: 460, isTool: n => require('./datatableTools').isDatatableTool(n), execute: executeDatatable },
 ];
 

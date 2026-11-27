@@ -35,6 +35,33 @@ function modelSupportsVisionById(modelId) {
 }
 
 /**
+ * The one vision call that writes out the text of a scan (core/documents/scanTranscript.mts),
+ * on the provider of this turn's model. Resolved only when a scan needs it.
+ * @param {string} modelId
+ * @param {string | null} userId
+ * @param {string | null} conversationId
+ */
+function scanTranscriber(modelId, userId, conversationId) {
+    if (!modelId) return null;
+    return async (/** @type {{ mimeType: string, base64: string }[]} */ pages, /** @type {string} */ name) => {
+        try {
+            const { getProviderForModel } = require('../aiAgent');
+            const { getAdapter } = require('../providers');
+            const cfg = await getProviderForModel(modelId);
+            const apiUrl = String(cfg.url || '').replace(/\/+$/, '');
+            const { transcribeScanPages } = require('../documents/scanTranscript.mts');
+            return await transcribeScanPages({
+                provider: { adapter: getAdapter(cfg.providerType, apiUrl), apiKey: cfg.apiKey, apiUrl, modelId: cfg.model || modelId },
+                pages, name, usage: { source: 'chat_file_read', userId, conversationId },
+            });
+        } catch (err) {
+            log.warn(`[AttachmentProcessor] No transcript for ${log.nameForLog(name)}: ${/** @type {Error} */ (err).message}`);
+            return null;
+        }
+    };
+}
+
+/**
  * @param {import('./attachmentKinds').Attachment[] | undefined} attachments
  * @param {{ content: string | import('./attachmentKinds').MessagePart[] }} lastMsg
  * @param {string | null} [userId]
@@ -64,6 +91,7 @@ async function processAttachments(attachments = [], lastMsg, userId = null, opts
         maybeScan,
         userId,
         attachmentExtractor: () => require('../documents/attachmentExtractor'),
+        transcribe: scanTranscriber(opts.modelId ?? '', userId, opts.conversationId || null),
     };
 
     for (const att of attachments) {

@@ -76,9 +76,12 @@ const SOURCES = Object.freeze({
     agent_test_suggest: { area: 'agents', test: true },
     agent_persona: { area: 'agents' },
     swarm_orchestrator: { area: 'agents' },
-    // Direct chat (no agent) and the title the server writes for it.
+    // Direct chat (no agent), the title the server writes for it, and the
+    // text of a scanned file a chat reads once.
     direct_chat: { area: 'chat', interactive: true },
     chat_title: { area: 'chat' },
+    // A scanned file in a chat, read once by the chat's vision model.
+    chat_file_read: { area: 'chat' },
     // Automations: a run's AI steps, the builder chat, the repeating-work scan.
     automation: { area: 'automations' },
     automation_builder: { area: 'automations', interactive: true },

@@ -6,8 +6,13 @@
  * and records its persistent sidecar through `pushAttachment`. Split out of
  * attachmentIntake.js; behaviour unchanged.
  *
- * Shared context `ctx`: { userId, adapter, modelId, config, shield,
+ * Shared context `ctx`: { userId, orgId, convId, adapter, modelId, config, shield,
  * contentParts, persistedAttachments, pushAttachment, scan, summaries, req, send, documentScope }.
+ *
+ * Every sidecar carries `read`: what the chat could take from the file
+ * (READ_STATES), which the member's file chip shows. A file that fails to
+ * process still gets a sidecar with a note, so the conversation keeps saying
+ * truthfully that it could not be read.
  */
 
 const crypto = require('crypto');
@@ -16,6 +21,31 @@ const log = require('../../../telemetry/log');
 const { importUploadedSpreadsheet, isSpreadsheetUpload } = require('./spreadsheetImportIntake');
 
 const IMAGE_FALLBACK_MAX_BASE64 = 300 * 1024;
+
+/**
+ * What the chat could take from a file, for the member's file chip:
+ *   read        the text was read (pages when known)
+ *   scan        a scan, read from its pictures (the text is kept)
+ *   pictures    a scan shown as pictures in its own turn only (no text kept)
+ *   unreadable  nothing could be read
+ * @typedef {{ state: 'read' | 'scan' | 'pictures' | 'unreadable', pages?: number }} ReadState
+ */
+
+/**
+ * @param {ReadState['state']} state
+ * @param {unknown} [pages]
+ * @returns {ReadState}
+ */
+function readState(state, pages) {
+    return typeof pages === 'number' && pages > 0 ? { state, pages } : { state };
+}
+
+/**
+ * The note a file that could not be read leaves, in the turn and on its
+ * sidecar: plain, so the model tells the person instead of guessing.
+ * @param {string} name
+ */
+const unreadableNote = (name) => `[${name}: the content of this file could not be read, so it is not available here. If the person asks about it, say that you cannot see what is in it.]`;
 
 /**
  * @param {string | undefined} content
@@ -141,7 +171,7 @@ async function handleInlineText(att, ctx, { header, footer, type }) {
     const safe = await ctx.scan(att.content, undefined, att.name);
     const text = `${header}\n${safe}\n${footer}`;
     ctx.contentParts.push({ type: 'text', text });
-    await ctx.pushAttachment({ name: att.name, type }, text);
+    await ctx.pushAttachment({ name: att.name, type, read: readState('read') }, text);
 }
 
 /**
@@ -160,7 +190,7 @@ async function handlePdf(att, ctx) {
         });
         const pdfProxyUrl = stored ? stored.url : null;
 
-        const { extractAttachment, formatTextHeader, formatImagesHeader, formatFailureNote } = require('../../../core/documents/attachmentExtractor');
+        const { extractAttachment, formatTextHeader, formatFailureNote } = require('../../../core/documents/attachmentExtractor');
         const { nativePdfPart, isShieldActive } = require('../../../core/documents/nativePdf');
         const result = await extractAttachment(att, { modelSupportsVision: adapter.supportsVision(modelId) });
         log.info(`[DirectChat] PDF ${log.nameForLog(att.name)} extraction → kind=${result.kind}, source=${result.source || 'n/a'}`);
@@ -189,30 +219,79 @@ async function handlePdf(att, ctx) {
                 base64Data, mediaType: att.type, filename: att.name, pages: result.meta?.numPages, tag: 'DirectChat',
             });
             if (pdfPart) contentParts.push(pdfPart);
-            await pushAttachment({ name: att.name, type: att.type, url: pdfProxyUrl }, docText);
+            await pushAttachment({ name: att.name, type: att.type, url: pdfProxyUrl, read: readState('read', result.meta?.numPages) }, docText);
         } else if (result.kind === 'images') {
-            // Vision fallback: inline a header note, then the page images.
-            const visionHeader = formatImagesHeader(att, result);
-            contentParts.push({ type: 'text', text: visionHeader });
-            for (const img of result.images) {
-                contentParts.push({
-                    type: 'image_url',
-                    image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'auto' },
-                });
-            }
-            // Persist the header so replays know which file was visually
-            // analysed; the rendered pages are not re-uploaded (expensive, and
-            // mostly recoverable via the original PDF URL).
-            await pushAttachment({ name: att.name, type: att.type, url: pdfProxyUrl }, visionHeader);
+            await pushScanPages(att, result, pdfProxyUrl, ctx);
         } else {
             const failureNote = formatFailureNote(att, result);
             contentParts.push({ type: 'text', text: failureNote });
-            await pushAttachment({ name: att.name, type: att.type, url: pdfProxyUrl }, failureNote);
+            await pushAttachment({ name: att.name, type: att.type, url: pdfProxyUrl, read: readState('unreadable') }, failureNote);
         }
     } catch (e) {
+        if (e && /** @type {{ code?: string }} */ (e).code === 'ATTACHMENT_PII_BLOCKED') throw e;
         log.error(`[DirectChat] PDF processing failed for ${log.nameForLog(att.name)}:`, /** @type {Error} */ (e).message);
-        contentParts.push({ type: 'text', text: `[PDF: ${att.name} — failed to process: ${/** @type {Error} */ (e).message}]` });
+        await pushUnreadable(att, ctx);
     }
+}
+
+/**
+ * The provider of this turn, for the one transcription call of a scan.
+ * @param {AttachmentCtx} ctx
+ */
+function visionProviderOf(ctx) {
+    const { adapter, modelId, config } = ctx;
+    if (!adapter || !modelId || typeof (/** @type {{ chat?: unknown }} */ (adapter)).chat !== 'function') return null;
+    return /** @type {import('../../../core/documents/scanTranscript.mts').VisionProvider} */ (/** @type {unknown} */ ({
+        adapter, modelId, apiKey: config?.apiKey || '', apiUrl: String(config?.url || '').replace(/\/+$/, ''),
+    }));
+}
+
+/**
+ * Vision fallback for a scan: the page pictures go into this turn, and the
+ * model of this turn writes their text out once, so later turns can still
+ * read the scan (core/documents/scanTranscript.mts). The transcript passes the
+ * Privacy Shield like any extracted text.
+ * @param {ChatAttachment} att
+ * @param {{ images: Array<{ mimeType: string, base64: string }>, meta?: { renderedPages?: number, numPages?: number } }} result
+ * @param {string | null} url
+ * @param {AttachmentCtx} ctx
+ */
+async function pushScanPages(att, result, url, ctx) {
+    const { contentParts, pushAttachment, scan } = ctx;
+    const { formatImagesHeader } = require('../../../core/documents/attachmentExtractor');
+    contentParts.push({ type: 'text', text: formatImagesHeader(att, result) });
+    for (const img of result.images) {
+        contentParts.push({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'auto' } });
+    }
+    const pages = result.meta?.renderedPages || result.meta?.numPages;
+    const { transcribeScanPages } = require('../../../core/documents/scanTranscript.mts');
+    const transcript = await transcribeScanPages({
+        provider: visionProviderOf(ctx), pages: result.images, name: att.name,
+        usage: { source: 'chat_file_read', userId: ctx.userId, orgId: ctx.orgId || null, conversationId: ctx.convId || null },
+    });
+    if (transcript) {
+        const safe = await scan(transcript, undefined, att.name);
+        const text = `[${att.name}: text read from the scanned pages]\n---\n${safe}\n---`;
+        contentParts.push({ type: 'text', text });
+        await pushAttachment({ name: att.name, type: att.type, url, read: readState('scan', pages) }, text);
+        return;
+    }
+    // No transcript: the pictures were seen in this turn only. Said as such,
+    // so a later turn does not believe pages follow.
+    await pushAttachment({ name: att.name, type: att.type, url, read: readState('pictures', pages) },
+        `[${att.name}: a scan without readable text. Its pages were shown as pictures in the turn it was attached; no text of it was kept, so it cannot be read again here.]`);
+}
+
+/**
+ * A file whose processing failed: the turn and its sidecar say so plainly.
+ * @param {ChatAttachment} att
+ * @param {AttachmentCtx} ctx
+ * @param {string | null} [url]
+ */
+async function pushUnreadable(att, ctx, url = null) {
+    const note = unreadableNote(att.name);
+    ctx.contentParts.push({ type: 'text', text: note });
+    await ctx.pushAttachment({ name: att.name, type: att.type, url, read: readState('unreadable') }, note);
 }
 
 /**
@@ -246,17 +325,18 @@ async function handleOffice(att, ctx) {
             const safeDocxText = await scan(docxText, undefined, att.name);
             const docText = `[${officeLabel}: ${att.name}]\n---\n${safeDocxText}\n---`;
             contentParts.push({ type: 'text', text: docText });
-            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl }, docText);
+            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl, read: readState('read') }, docText);
             log.info(`[DirectChat] Extracted ${docxText.length} chars from DOCX: ${log.nameForLog(att.name)}`);
         } else {
             // extraction returned empty/error: fall back to container
             const note = `[${officeLabel}: ${att.name} — no extractable text, may contain only images]`;
             contentParts.push({ type: 'text', text: note });
-            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl }, note);
+            await pushAttachment({ name: att.name, type: att.type, url: docxProxyUrl, read: readState('unreadable') }, note);
         }
     } catch (e) {
+        if (e && /** @type {{ code?: string }} */ (e).code === 'ATTACHMENT_PII_BLOCKED') throw e;
         log.error(`[DirectChat] ${isDeck ? 'PPTX' : 'DOCX'} processing failed for ${log.nameForLog(att.name)}:`, /** @type {Error} */ (e).message);
-        contentParts.push({ type: 'text', text: `[${isDeck ? 'PPTX' : 'DOCX'}: ${att.name} — failed to process: ${/** @type {Error} */ (e).message}]` });
+        await pushUnreadable(att, ctx);
     }
 }
 
@@ -282,41 +362,146 @@ async function handleSpreadsheet(att, ctx) {
             const safeSheetText = await scan(sheetText, undefined, att.name);
             const docText = `[Spreadsheet: ${att.name}]\n---\n${safeSheetText}\n---${importedNote}`;
             contentParts.push({ type: 'text', text: docText });
-            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase }, docText);
+            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase, read: readState('read') }, docText);
             log.info(`[DirectChat] Extracted ${sheetText.length} chars from spreadsheet: ${log.nameForLog(att.name)}`);
         } else {
             const note = (sheetText || `[Spreadsheet: ${att.name} — no data found]`) + importedNote;
             contentParts.push({ type: 'text', text: note });
-            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase }, note);
+            await pushAttachment({ name: att.name, type: att.type, url: sheetProxyUrl, ...importedBase, read: readState('unreadable') }, note);
         }
     } catch (e) {
+        if (e && /** @type {{ code?: string }} */ (e).code === 'ATTACHMENT_PII_BLOCKED') throw e;
         log.error(`[DirectChat] Spreadsheet processing failed for ${log.nameForLog(att.name)}:`, /** @type {Error} */ (e).message);
-        contentParts.push({ type: 'text', text: `[Spreadsheet: ${att.name} — failed to process: ${/** @type {Error} */ (e).message}]` });
+        await pushUnreadable(att, ctx);
     }
 }
 
 /**
+ * A file no reader here understands: kept (uploaded) so the person can open
+ * it again, and said plainly to the model, which otherwise answered from
+ * "This file has been uploaded" as if it had read it.
  * @param {ChatAttachment} att
+ * @param {AttachmentCtx} ctx
  */
 async function handleGenericFile(att, ctx) {
-    // Generic file: upload to RustFS for persistent access
     const buffer = Buffer.from(base64Of(att.content), 'base64');
     const filename = safeName(att.name);
     const stored = await uploadOriginal({
         userId: ctx.userId, filename: () => `${uniquePrefix()}_${filename}`,
         buffer: () => buffer, contentType: att.type || 'application/octet-stream', label: 'file',
     });
-    const fileProxyUrl = stored ? stored.url : null;
-    const note = `[Attached file: ${filename}] This file has been uploaded${fileProxyUrl ? ' and stored' : ''}.${att.type ? ' Type: ' + att.type : ''}`;
-    ctx.contentParts.push({ type: 'text', text: note });
-    await ctx.pushAttachment({ name: att.name, type: att.type, url: fileProxyUrl }, note);
+    await pushUnreadable(att, ctx, stored ? stored.url : null);
 }
+
+/**
+ * Any other upload, through the same extractor the agent path uses: plain
+ * text, Markdown, JSON or code sent by the composer as a data: URL, and CAD
+ * files. What the extractor cannot read goes to handleGenericFile.
+ * @param {ChatAttachment} att
+ * @param {AttachmentCtx} ctx
+ */
+async function handleExtractable(att, ctx) {
+    const { contentParts, pushAttachment, scan, adapter, modelId } = ctx;
+    const { extractAttachment, formatImagesHeader } = require('../../../core/documents/attachmentExtractor');
+    let result;
+    try {
+        result = await extractAttachment(att, { modelSupportsVision: adapter.supportsVision(modelId) });
+    } catch (e) {
+        log.warn(`[DirectChat] Extraction failed for ${log.nameForLog(att.name)}: ${/** @type {Error} */ (e).message}`);
+        return handleGenericFile(att, ctx);
+    }
+    const hasText = result.kind === 'text' && typeof result.text === 'string' && result.text.trim();
+    const hasPictures = result.kind === 'images' && Array.isArray(result.images) && result.images.length > 0;
+    if (!hasText && !hasPictures) return handleGenericFile(att, ctx);
+    const stored = await uploadOriginal({
+        userId: ctx.userId, filename: () => `${uniquePrefix()}_${safeName(att.name)}`,
+        buffer: () => Buffer.from(base64Of(att.content), 'base64'), contentType: att.type || 'application/octet-stream', label: 'file',
+    });
+    const url = stored ? stored.url : null;
+    if (hasText) {
+        const safe = await scan(/** @type {string} */ (result.text), result.pages, att.name);
+        const docText = `[${att.name}]\n---\n${safe}\n---`;
+        contentParts.push({ type: 'text', text: docText });
+        await pushAttachment({ name: att.name, type: att.type, url, read: readState('read') }, docText);
+        return;
+    }
+    // A drawing rendered as views: the header text rides along with the pictures.
+    const header = `${formatImagesHeader(att, result)}${result.text ? `\n${result.text}` : ''}`;
+    contentParts.push({ type: 'text', text: header });
+    for (const img of result.images) {
+        contentParts.push({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.base64}`, detail: 'auto' } });
+    }
+    await pushAttachment({ name: att.name, type: att.type, url, read: readState('pictures') }, header);
+}
+
+/**
+ * The fields of a sent-back sidecar this person may carry: storage keys under
+ * their own prefix, a link to our own file route, the stored text and state.
+ * @param {ChatAttachment & StoredSidecar} att
+ * @param {string} userId
+ */
+function ownStoredSidecar(att, userId) {
+    const own = /** @param {unknown} k */ (k) => typeof k === 'string' && !!userId && k.startsWith(`users/${userId}/`);
+    /** @type {Record<string, unknown> & { name: string }} */
+    const sidecar = { name: att.name, type: att.type };
+    if (own(att.storageKey)) sidecar.storageKey = att.storageKey;
+    if (typeof att.url === 'string' && att.url.startsWith('/api/storage/file/')) sidecar.url = att.url;
+    if (own(att.extractionKey)) sidecar.extractionKey = att.extractionKey;
+    if (typeof att.extractedText === 'string' && att.extractedText) sidecar.extractedText = att.extractedText;
+    const read = att.read && typeof att.read === 'object' ? /** @type {Partial<ReadState>} */ (att.read) : null;
+    if (read && typeof read.state === 'string' && READ_STATES.has(read.state)) sidecar.read = readState(read.state, read.pages);
+    return sidecar;
+}
+
+/**
+ * The text of a sent-back sidecar: the stored full text, else the kept text.
+ * @param {Record<string, unknown>} sidecar
+ */
+async function storedTextOf(sidecar) {
+    if (typeof sidecar.extractionKey === 'string') {
+        const { loadExtractedTextCached } = require('../../../core/documents/extractedTextStore');
+        const full = await loadExtractedTextCached(sidecar.extractionKey);
+        if (full) return full;
+    }
+    return typeof sidecar.extractedText === 'string' ? sidecar.extractedText : null;
+}
+
+/**
+ * A file sent back from the conversation itself (retry or edit after a
+ * reload): no content, but the sidecar stored with the message. Kept, so the
+ * new user row still holds the file, and its text goes into the turn again.
+ * @param {ChatAttachment & StoredSidecar} att
+ * @param {AttachmentCtx} ctx
+ */
+async function handleStoredSidecar(att, ctx) {
+    const { userId, contentParts, persistedAttachments, scan, adapter, modelId } = ctx;
+    const sidecar = ownStoredSidecar(att, userId);
+    if (typeof att.type === 'string' && att.type.startsWith('image/')) {
+        if (typeof sidecar.storageKey === 'string' && adapter.supportsVision(modelId)) {
+            const { generateTempDownloadUrl } = require('../../../utils/tempDownloadUrl');
+            contentParts.push({ type: 'image_url', image_url: { url: generateTempDownloadUrl(sidecar.storageKey, 900), detail: 'auto' } });
+        }
+    } else {
+        const text = await storedTextOf(sidecar);
+        if (text) contentParts.push({ type: 'text', text: await scan(text, undefined, att.name) });
+    }
+    persistedAttachments.push(sidecar);
+}
+
+const READ_STATES = new Set(['read', 'scan', 'pictures', 'unreadable']);
+
+/**
+ * A stored sidecar sent back without its content.
+ * @param {ChatAttachment & StoredSidecar} att
+ */
+const isStoredSidecar = (att) => !att.content && !!(att.extractedText || att.extractionKey || att.url || att.storageKey);
 
 /**
  * Route one attachment to its format handler (first match wins).
  * @param {ChatAttachment} att
  */
 async function processAttachment(att, ctx) {
+    if (isStoredSidecar(att)) return handleStoredSidecar(att, ctx);
     if (att.type && att.type.startsWith('image/') && att.content) return handleImage(att, ctx);
     if (att.source === 'google-drive' && att.content) {
         // Google Drive file: already exported as plain text, inject directly
@@ -333,11 +518,12 @@ async function processAttachment(att, ctx) {
         return handleInlineText(att, ctx, { header: `--- Gmail: ${att.name} ---`, footer: `--- End of ${att.name} ---`, type: 'gmail' });
     }
     if (att.content && att.type && att.type.startsWith('text/') && !String(att.content).startsWith('data:')) {
-        // Other plain-text attachments (text/plain, text/markdown...): inline
-        // as text instead of base64-decoding into garbage.
+        // Text that is already text (an integration picker): inline as is.
         return handleInlineText(att, ctx, { header: `--- ${att.name} ---`, footer: `--- End of ${att.name} ---`, type: att.type });
     }
-    if (att.content) return handleGenericFile(att, ctx);
+    // Everything else, a composer upload of a .txt / .md / .json included
+    // (always a data: URL), goes through the extractor.
+    if (att.content) return handleExtractable(att, ctx);
     return undefined;
 }
 
@@ -348,6 +534,7 @@ module.exports = { processAttachment };
  *   type?: string,
  *   content?: string,
  *   source?: string }} ChatAttachment
+ * @typedef {{ storageKey?: unknown, url?: unknown, extractionKey?: unknown, extractedText?: unknown, read?: unknown }} StoredSidecar
  */
 
 /**
@@ -355,9 +542,11 @@ module.exports = { processAttachment };
  *   send: (event: string, data: unknown) => void,
  *   documentScope: { markCreated(id: unknown): void } | undefined,
  *   userId: string,
+ *   orgId?: string | null,
+ *   convId?: string | null,
  *   adapter: { supportsVision(modelId: string): boolean, supportsDocuments?: (modelId: string) => boolean },
  *   modelId: string,
- *   config: { providerType?: string } | null | undefined,
+ *   config: { providerType?: string, apiKey?: string, url?: string } | null | undefined,
  *   shield: { enabled?: boolean } | null | undefined,
  *   contentParts: Array<Record<string, unknown>>,
  *   persistedAttachments: Array<Record<string, unknown>>,

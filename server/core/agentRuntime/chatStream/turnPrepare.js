@@ -7,6 +7,21 @@
  */
 
 /**
+ * Add read_attachment to the turn's live tool list when the stored
+ * conversation holds a file to read.
+ * @param {import('./turnState').ToolDef[]} tools
+ * @param {{ messages?: unknown } | null | undefined} conversation
+ * @param {string} userId
+ */
+function offerChatFiles(tools, conversation, userId) {
+    const { collectChatFiles, readAttachmentTool, READ_ATTACHMENT_TOOL_NAME } = require('../../documents/chatFiles.mts');
+    const files = collectChatFiles(conversation?.messages, userId, { trusted: true });
+    if (files.length === 0 || !Array.isArray(tools)) return;
+    if (tools.some(t => t?.function?.name === READ_ATTACHMENT_TOOL_NAME)) return;
+    tools.push(/** @type {import('./turnState').ToolDef} */ (readAttachmentTool(files)));
+}
+
+/**
  * `phases` carries the phase functions themselves ({ setupTurn,
  * resolveProjectContext, assembleTurnHistory, runTurnPreflight,
  * createSkillActivationHandler }), handed in by ./turnLoop: they sit in the
@@ -42,6 +57,11 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
     });
     const { userSave, promptUserMsg, messages } = _history;
 
+    // The earlier files of this conversation can be read back in full
+    // (read_attachment, core/documents/chatFiles.mts): the history replay
+    // above points the model at it when part of a file is left out.
+    offerChatFiles(_setup.tools, conversation, userId);
+
     // The shield, the prompt halves, the guardrails, the outbound DLP verdict,
     // the un-tokenising event wrapper and the project/KB injection — see
     // ./turnPreflight. Two bindings come back REBOUND rather than merely
@@ -70,4 +90,4 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
     };
 }
 
-module.exports = { prepareTurn };
+module.exports = { prepareTurn, offerChatFiles };

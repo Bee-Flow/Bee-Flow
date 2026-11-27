@@ -120,6 +120,8 @@ function createTurnState({
         resolvedHistory: /** @type {PromptAndHistory['resolvedHistory']} */ (UNSET),
         // Documents the document tools may touch (core/documents/aiDocumentScope.js); set after the history is resolved.
         documentScope: /** @type {ReturnType<typeof import('../../../core/documents/aiDocumentScope').createDocumentScope>} */ (UNSET),
+        // The earlier files of this conversation read_attachment may read (core/documents/chatFiles.mts).
+        chatFiles: /** @type {import('../../../core/documents/chatFiles.mts').ChatFile[]} */ ([]),
         clientHistoryProvided: /** @type {PromptAndHistory['clientHistoryProvided']} */ (UNSET),
         validProjectId: /** @type {PromptAndHistory['validProjectId']} */ (UNSET),
         extractMemoriesEnabled: /** @type {PromptAndHistory['extractMemoriesEnabled']} */ (UNSET),
