@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
+import { kinds } from './library/libraryTestKit';
 
 /**
  * A spreadsheet is a document type for a reader who may use datatables: a row
@@ -36,20 +37,6 @@ beforeEach(() => {
     api.listDocumentsPage.mockResolvedValue({ documents: [sheetRow], total: 1, people: {}, notebooks: false, spreadsheets: true });
 });
 
-type U = ReturnType<typeof userEvent.setup>;
-/** The labels in a row's menu. */
-async function rowActions(u: U, name: string): Promise<string[]> {
-    await u.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
-    const items = screen.getAllByRole('menuitem').map((m) => m.textContent || '');
-    await u.keyboard('{Escape}');
-    return items;
-}
-/** Choose an action from a row's menu. */
-async function rowAction(u: U, name: string, item: string) {
-    await u.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
-    await u.click(await screen.findByRole('menuitem', { name: item }));
-}
-const kinds = () => within(screen.getByRole('combobox', { name: 'Kind' })).getAllByRole('option').map((o) => o.getAttribute('value'));
 
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 

@@ -2,7 +2,7 @@
 // ("=SUM(A1:A5)"), shown as their results. Saved cell by cell as it is typed
 // (useSheet); a viewer reads and copies, nothing more.
 
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, SquareFunction } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { People, StudioDocument } from '../documentQueries';
@@ -104,7 +104,7 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                     aria-label={formulaBarVisible ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar')}
                     disabled={!ready}
                 >
-                    <span className="font-mono italic text-[12px]" aria-hidden="true">fx</span>
+                    <SquareFunction size={14} aria-hidden="true" />
                 </button>
                 {!sheet.readOnly && (
                     <button

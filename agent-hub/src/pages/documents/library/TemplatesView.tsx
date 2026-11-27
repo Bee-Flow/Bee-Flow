@@ -20,7 +20,7 @@ import LibraryList, { useConfirmedActions, useRowActions, useRowMeta, type Libra
 export type TemplatesPart = 'template' | 'section';
 
 /** The first page as a picture: a sheet of paper with its title and lines, or a slide. */
-export function PagePreview({ name, deck }: { name: string; deck: boolean }) {
+function PagePreview({ name, deck }: { name: string; deck: boolean }) {
     return (
         <span aria-hidden="true" className="flex aspect-[4/3] w-full items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]" data-testid="template-preview">
             {deck ? (
