@@ -43218,6 +43218,8 @@ const EN_DEFAULTS = {
     "trust_ui.chat_error.service_body": "Something went wrong on our side while Bee was answering. This is not caused by your question.",
     "trust_ui.chat_error.title": "Bee could not answer",
     "trust_ui.chat_error.try_again": "Try again",
+    "trust_ui.phone.open_menu": "Open the menu",
+    "trust_ui.sidebar.expand": "Expand the sidebar",
     "twoba.client_id_label": "Client id",
     "twoba.client_secret_label": "Client secret",
     "twoba.connected": "Connected: chat, agents and automations price articles with your 2BA conditions",

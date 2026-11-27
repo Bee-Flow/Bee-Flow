@@ -1,6 +1,6 @@
 import { Users, Link2, BarChart2, Cloud, FolderGit2, GraduationCap, FileText, Scale, Plug, ShieldCheck, RefreshCw } from 'lucide-react';
 import { useState, useEffect } from 'react';
-import { SETTINGS_ORG_ID_TO_URL, settingsOrgAdminTarget } from '../authedApp/settingsRoutes';
+import { SETTINGS_ORG_ID_TO_URL, settingsOrgAdminTarget, settingsPathNamesSection } from '../authedApp/settingsRoutes';
 import ComplianceHub from '../components/admin/compliance';
 import useComplianceCounts from '../components/admin/compliance/data/useComplianceCounts';
 import { SECTIONS as ORG_SECTIONS } from '../components/admin/org/OrgInfoPanel';
@@ -187,13 +187,22 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
     // Mobile master–detail: the section menu ('list') and a single section's
     // content ('detail') are shown one at a time on phones. Desktop shows both
     // side by side and ignores this flag.
-    const [mobileDetail, setMobileDetail] = useState(false);
+    // An address that names a section (/app/settings/appearance, a link, a
+    // reload, Back) opens that section's page on a phone, not the list with
+    // the row merely highlighted.
+    const [mobileDetail, setMobileDetail] = useState(() => settingsPathNamesSection());
     // SubscriptionGate routes a no-plan org to the License tab, and a consumer's
     // Stripe return lands on theirs; surface those directly on mobile (their
     // rows are hidden there) so the plan and the checkout result are visible.
     useEffect(() => {
         if (isMobile && phoneExemptTab) setMobileDetail(true);
     }, [isMobile, phoneExemptTab]);
+    // Back and Forward between the list and a section follow the address.
+    useEffect(() => {
+        const onPop = () => setMobileDetail(settingsPathNamesSection());
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
+    }, []);
 
     const handleNavClick = (id: string) => {
         setActiveTab(id);
@@ -224,7 +233,7 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
         <div className="h-full flex flex-col [background:var(--bg-primary)] [position:relative]">
             {/* ── Title bar ── */}
             {!hideTitleBar && (
-                <SettingsTitleBar titleLabel={titleLabel} onBack={() => { if (mobileInDetail) setMobileDetail(false); else handleClose(); }} />
+                <SettingsTitleBar titleLabel={titleLabel} showMenu={!mobileInDetail} onBack={() => { if (mobileInDetail) setMobileDetail(false); else handleClose(); }} />
             )}
 
             {/* ── Body ── */}

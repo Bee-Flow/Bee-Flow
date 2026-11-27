@@ -44,8 +44,10 @@ describe('Meetings route', () => {
         expect(resolveNavigationTarget('studio/meeting-notes/m2', { replace: true }, DESKTOP).replace).toBe(true);
     });
 
-    it('stays off phones, like the Studio page it came from', () => {
-        expect(isPageAllowedOnMobile(mobilePageKey('meetings/m1'))).toBe(false);
-        expect(go('meetings', { ...DESKTOP, isMobile: true })).toBe('/app');
+    it('opens on a phone too: Meetings is one of the places a member uses every week', () => {
+        expect(isPageAllowedOnMobile(mobilePageKey('meetings/m1'))).toBe(true);
+        expect(isPageAllowedOnMobile(mobilePageKey('meeting-notes/m1'))).toBe(true);
+        expect(go('meetings', { ...DESKTOP, isMobile: true })).toBe('/app/meetings');
+        expect(go('documents', { ...DESKTOP, isMobile: true })).toBe('/app/documents');
     });
 });

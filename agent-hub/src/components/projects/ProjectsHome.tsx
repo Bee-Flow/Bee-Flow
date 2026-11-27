@@ -14,6 +14,8 @@ import { projectIcon, projectTileStyle } from './workspace/projectVisuals';
 import { FilterPills, RequireTier, StudioSectionHeader } from './workspace/studioParts';
 import type { AppUserLike } from './workspace/types';
 import { ErrorText, INPUT_CLASS, PrimaryButton, SecondaryButton, Skeleton } from './workspace/workspaceUi';
+import PhoneMenuButton from '@/components/shell/phone/PhoneMenuButton';
+import { usePhoneMenu } from '@/components/shell/phone/phoneMenuContext';
 
 export interface ProjectsHomeProps {
     projects: Project[];
@@ -201,6 +203,7 @@ function NoMatches({ filter, query, onClear }: { filter: Filter; query: string; 
 }
 
 function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, onSelectProject, onCreateProject, onClose }: ProjectsHomeProps) {
+    const phoneMenu = usePhoneMenu();
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState<Filter>('all');
@@ -228,7 +231,9 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
                 icon={FolderOpen}
                 title={t('project_home.list.title', 'Projects')}
                 statusChip={loading && list.length === 0 ? null : String(list.length)}
-                onBack={onClose}
+                // On a phone the menu takes the place of "Back to chat": it reaches every place, the chat included.
+                leading={<PhoneMenuButton />}
+                onBack={phoneMenu ? undefined : onClose}
                 backLabel={t('project_home.list.back', 'Back to chat')}
                 primary={(
                     <PrimaryButton onClick={onCreateProject} data-testid="projects-create">

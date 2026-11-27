@@ -82,7 +82,6 @@ export interface CoreNavOptions {
     showApprovals: boolean;
     pendingApprovalCount?: number;
     onOpenSearch?: (() => void) | null;
-    isMobile: boolean;
     /** Meetings' gate (licence × programme × use_meeting_notes). */
     showMeetings?: boolean;
 }
@@ -108,12 +107,11 @@ export function buildCoreNav(o: CoreNavOptions): NavRowItem[] {
             : []),
         { key: 'search', label: t('sidebar.search'), icon: Search, onClick: o.onOpenSearch, active: false },
         // Personal and shared documents need no Studio builder permissions.
-        // The desktop editors keep the existing restriction on phone access.
-        ...(!o.isMobile ? [{ key: 'documents', label: t('documents.title', 'Documents'), icon: FileText, onClick: go(onNavigate, 'documents'), active: currentPage === 'documents' }] : []),
+        // On a phone too (MOBILE_ALLOWED_PAGES): the library is a list there.
+        { key: 'documents', label: t('documents.title', 'Documents'), icon: FileText, onClick: go(onNavigate, 'documents'), active: currentPage === 'documents' },
         // Meetings: something a member USES every week, so a row of its own
-        // under Documents rather than a section behind Studio. Desktop only,
-        // like the Studio page it came from.
-        ...(o.showMeetings && !o.isMobile ? [{ key: 'meetings', label: t('sidebar.meetings', 'Meetings'), icon: Mic, onClick: go(onNavigate, 'meetings'), active: currentPage === 'meetings' }] : []),
+        // under Documents rather than a section behind Studio, on a phone as well.
+        ...(o.showMeetings ? [{ key: 'meetings', label: t('sidebar.meetings', 'Meetings'), icon: Mic, onClick: go(onNavigate, 'meetings'), active: currentPage === 'meetings' }] : []),
     ];
 }
 

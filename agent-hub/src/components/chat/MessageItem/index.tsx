@@ -287,6 +287,13 @@ interface BubbleProps {
     feedback: ReturnType<typeof useMessageFeedback>;
 }
 
+/** What the error card's buttons do: regenerate this answer, and report it. Only an answer has them. */
+function errorCardActions(p: MessageItemProps, isAssistant: boolean, onReport: () => void) {
+    if (!isAssistant) return { onRetry: null, onReport: null };
+    const { onRetry, idx } = p;
+    return { onRetry: onRetry ? () => onRetry(idx) : null, onReport };
+}
+
 /** The bubble (user), card (tool) or column (assistant) holding the message itself. */
 function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback }: BubbleProps) {
     const { t } = useTranslation();
@@ -310,8 +317,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                         msg={msg}
                         reasoningVisible={reasoningVisible}
                         sessionSkills={sessionSkills}
-                        onRetry={isAssistant && p.onRetry ? () => p.onRetry?.(p.idx) : null}
-                        onReport={isAssistant ? onReport : null}
+                        {...errorCardActions(p, isAssistant, onReport)}
                     />
                 )}
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}

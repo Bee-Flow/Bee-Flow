@@ -140,8 +140,9 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
         t, onDirectChat: p.onDirectChat, newChatActive: newChatSelected(p),
         onNavigate: p.onNavigate, currentPage: p.currentPage, studioSection: p.studioRoute?.section,
         activeCoworkCount: s.activeCoworkCount, showApprovals: access.canBrowseApprovals && access.hasApprovals,
-        pendingApprovalCount: access.pendingApprovalCount, onOpenSearch: p.onOpenSearch, isMobile: p.isMobile,
-        showMeetings: access.canSeeMeetings && !s.simpleMode,
+        pendingApprovalCount: access.pendingApprovalCount, onOpenSearch: p.onOpenSearch,
+        // The person's Simple Mode, not the phone's: Meetings works on a phone (MOBILE_ALLOWED_PAGES).
+        showMeetings: access.canSeeMeetings && !p.user?.simpleMode,
     });
     const secondaryNav = buildSecondaryNav({
         t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,

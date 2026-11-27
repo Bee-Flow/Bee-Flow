@@ -82,6 +82,8 @@ export interface StudioSectionHeaderProps {
     extras?: React.ReactNode | null;
     onBack?: React.MouseEventHandler<HTMLButtonElement>;
     backLabel?: string;
+    /** Before the back button: the phone menu button on a page the hub shows (PhoneMenuButton). */
+    leading?: React.ReactNode;
     className?: string;
     testId?: string;
 }

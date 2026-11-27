@@ -240,6 +240,16 @@ export function settingsTabFromPath(pathname: string | null | undefined = window
     return 'preferences';
 }
 
+/**
+ * Whether the address names one settings section (/app/settings/<section>…)
+ * rather than Settings as a whole (/app/settings). On a phone the first opens
+ * that section's page, the second the section list.
+ */
+export function settingsPathNamesSection(pathname: string | null | undefined = window.location.pathname): boolean {
+    const parts = String(pathname || '').split('/').filter(Boolean);
+    return parts[0] === 'app' && parts[1] === 'settings' && !!parts[2];
+}
+
 /** The canonical address of a tab id — the inverse of settingsTabFromPath. */
 export function settingsPathForTab(tabId: string): string {
     if (SETTINGS_TOP_LEVEL_TAB_IDS.includes(tabId)) return `/app/settings/${tabId}`;

@@ -376,6 +376,7 @@ export default function StudioSectionHeader({
     extras,
     onBack,
     backLabel,
+    leading,
     className = '',
     testId = 'studio-section-header',
 }: StudioSectionHeaderProps) {
@@ -391,6 +392,7 @@ export default function StudioSectionHeader({
             className={`@container/objhead flex items-center gap-x-2.5 px-3 h-12 flex-nowrap min-w-0 border-b border-[var(--border-default)] bg-[var(--bg-secondary)] ${className}`.trim()}
             data-testid={testId}
         >
+            {leading}
             {onBack && <BackButton onBack={onBack} label={backLabel || t('studio.header.back', 'Back')} />}
             <KindTile kind={kind} icon={icon} />
             <div className={`${titleMin ? 'shrink-0' : 'min-w-0'} ${tabList.length > 0 || titleMin ? 'max-w-[22rem] @max-[1440px]/objhead:max-w-[12rem]' : ''} flex items-center gap-2`}>

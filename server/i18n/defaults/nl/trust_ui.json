@@ -4,7 +4,9 @@
     "trust_ui.chat_error.report": "Meld het bij mijn beheerder",
     "trust_ui.chat_error.service_body": "Er ging bij ons iets mis terwijl Bee antwoordde. Dit ligt niet aan je vraag.",
     "trust_ui.chat_error.title": "Bee kon niet antwoorden",
-    "trust_ui.chat_error.try_again": "Opnieuw proberen"
+    "trust_ui.chat_error.try_again": "Opnieuw proberen",
+    "trust_ui.phone.open_menu": "Menu openen",
+    "trust_ui.sidebar.expand": "Zijbalk uitklappen"
   },
   "sameAsEnglish": [
     "trust_ui.chat_error.details"

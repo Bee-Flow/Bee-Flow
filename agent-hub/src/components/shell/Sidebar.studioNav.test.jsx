@@ -152,9 +152,9 @@ describe('Sidebar — member documents', () => {
         expect(onNavigate).toHaveBeenCalledWith('documents');
     });
 
-    it('keeps the desktop document editors out of the phone menu', () => {
+    it('offers Documents in the phone menu too: the library works on a phone', () => {
         renderSidebar({ isMobile: true });
-        expect(screen.queryByTestId('nav-documents')).toBeNull();
+        expect(screen.getByTestId('nav-documents')).toBeTruthy();
     });
 });
 
