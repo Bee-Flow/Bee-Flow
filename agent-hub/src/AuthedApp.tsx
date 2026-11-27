@@ -29,6 +29,8 @@ const OnboardingTour = lazy(() => import('./components/onboarding/OnboardingTour
 const LessonPlayerHost = lazy(() => import('./components/onboarding/LessonPlayerHost'));
 import ErrorBoundary from './components/shell/ErrorBoundary';
 import MaintenanceBanner from './components/shell/MaintenanceBanner';
+import { ThemeMovedNotice } from './components/appearance/ThemeMovedNotice';
+import { isPlatformAdmin } from './utils/adminAccess';
 import { LicenseProvider } from './components/licensing/LicenseContext';
 import { SubscriptionProvider } from './components/licensing/SubscriptionContext';
 import { EntitlementsProvider } from './components/licensing/EntitlementsContext';
@@ -53,6 +55,7 @@ const CaptureProvider = lazy(() => import('./pages/meeting-notes/capture/Capture
 const CaptureModal = lazy(() => import('./pages/meeting-notes/capture/CaptureModal'));
 const MeetingCommandPalette = lazy(() => import('./components/global/MeetingCommandPalette'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
+const UiGalleryPage = lazy(() => import('./pages/uiGallery/UiGalleryPage'));
 const AppRunPage = lazy(() => import('./pages/apps/AppRunPage'));
 const AgentDesigner = lazy(() => import('./components/agents/AgentDesigner/index'));
 
@@ -487,6 +490,7 @@ function App() {
             if (user?.featureFlags?.templates === false) return navigateToPage('agents');
             return routed('templates', <TemplatesPage user={user} onBack={() => navigateToPage('agents')} />);
         }
+        if (page === 'uiGallery') return routed('uiGallery', <UiGalleryPage allowed={import.meta.env.DEV || isPlatformAdmin(user)} />);
 
         return <AgentHub onNavigate={navigateToPage} user={user} onUpdateUser={(patch: Partial<HubUser>) => setUser(prev => prev ? { ...prev, ...patch } : prev)} initialAgentId={initialChatRef.current.agentId} initialConversationId={initialChatRef.current.conversationId} initialDirectConvId={initialChatRef.current.directConvId} onLogout={handleLogout} currentPage={page}
             showSettings={page === 'settings'} onCloseSettings={closeTo('/app/settings')}
@@ -543,6 +547,7 @@ function AppRecorderProvider({ user, navigateToPage, isAuthenticated, currentPag
             dismissible toast. Renders nothing when no window is open, and
             only polls for signed-in users. */}
                     {isAuthenticated && <MaintenanceBanner />}
+                    {isAuthenticated && <ThemeMovedNotice />}
 
                     {/* No-subscription gate: org users without an active plan can
             only reach the License & Usage page so they can subscribe. */}

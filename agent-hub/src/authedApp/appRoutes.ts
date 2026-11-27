@@ -55,6 +55,9 @@ export const PAGE_ROUTES: Record<string, string> = {
     // "send this to a colleague", that was the sharpest edge in it.
     projects: '/app/projects',
     webpages: '/app/webpages',
+    // Every building block of src/ui/ in Light, Dark and High contrast: for
+    // platform administrators and a development build (the page refuses others).
+    uiGallery: '/app/ui-gallery',
 };
 
 // ── Mobile access control ──────────────────────────────────────
@@ -238,6 +241,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
     { pattern: '/app/reports', page: 'reports' },
     { pattern: '/app/templates', page: 'templates' },
+    { pattern: '/app/ui-gallery', page: 'uiGallery' },
     // The desktop client's hand-over addresses.
     { pattern: '/app/knowledge', page: 'studio', redirect: '/app/studio/knowledge' },
     { pattern: '/app/knowledge/:id/*', page: 'studio', redirect: '/app/studio/knowledge/:id' },
