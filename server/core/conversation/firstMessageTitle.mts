@@ -1,11 +1,11 @@
 /**
  * firstMessageTitle.mts: the title a chat gets from its first message.
  *
- * A new chat used to be "New Chat" until a title model had answered, and when
- * that model was not reachable it stayed "New Chat" for good: a sidebar full of
- * identical rows. Now the chat is named from the person's own first message the
- * moment it is sent, without any model call. A model title may still replace it
- * later (finalizeAftercare.scheduleTitle treats this title as replaceable).
+ * A chat is named from the person's own first message the moment it is sent,
+ * without any model call: a title that waits for a model stays "New Chat" for
+ * good when that model is not reachable, and a sidebar of identical rows tells
+ * nobody anything. A model title may still replace it later
+ * (finalizeAftercare.scheduleTitle treats this title as replaceable).
  *
  * Plain string handling on purpose, no regular expressions: the input is
  * request text.

@@ -5,10 +5,9 @@
  * chat's row or "New chat" for a chat that has not started. Settings is not a
  * place in the sidebar, so on Settings nothing is selected.
  *
- * It used to be a list of pages that switch "New chat" OFF, and every page
- * missing from that list (Projects, Settings, Templates, ...) left "New chat"
- * lit next to the page that was really open; the open chat's row stayed lit
- * on every page as well.
+ * Decided by what the main column shows, not by a list of pages that switch
+ * "New chat" off: such a list misses every page added later, which then has
+ * two rows lit at once.
  */
 export interface NavSelectionInput {
     currentPage: string;

@@ -1,7 +1,7 @@
 /**
  * A new chat is named after its first message right away, without a model:
- * an answer that fails (the AI service not reachable) no longer leaves a
- * "New Chat" row behind. A model title may still replace that title, and when
+ * an answer that fails (the AI service not reachable) leaves a named row,
+ * not "New Chat". A model title may still replace that title, and when
  * the title model fails the chat keeps it.
  *
  * Run: cd server && node --test routes/ai/directChat/finalizeAftercare.firstTitle.test.js

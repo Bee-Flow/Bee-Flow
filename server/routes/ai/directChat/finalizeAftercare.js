@@ -60,8 +60,8 @@ function titleIsReplaceable(title, messages) {
 
 /**
  * A chat created by this turn is named after the person's first message right
- * away, before any model is asked: a failed answer no longer leaves a
- * "New Chat" row behind. The text is the one the gates let through (tokens put
+ * away, before any model is asked: a failed answer leaves a named row, not
+ * "New Chat". The text is the one the gates let through (tokens put
  * back, redactions kept out). Best effort: a failure leaves the placeholder.
  * @param {{ convId?: string | null, userId: string, incognito?: boolean, tokenizedMessage?: unknown, piiTokenMap?: unknown,
  *   send: (event: string, data: unknown) => void }} turn

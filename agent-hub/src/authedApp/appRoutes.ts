@@ -74,10 +74,10 @@ export const PAGE_ROUTES: Record<string, string> = {
 // landed on is the point of assignable approvals.
 //
 // 'documents' and 'meetings' are two of the six places a member uses every
-// week; on a phone they used to fall back to the chat home, which read as
-// "this does not exist here". The library and the meeting list stack to one
-// column below 768px and Meetings has its own list/detail layout there; the
-// shell gives both a top bar with the menu (PhoneTopBar).
+// week, and a bounce to the chat home reads as "this does not exist here".
+// The library and the meeting list stack to one column below 768px and
+// Meetings has its own list/detail layout there; the shell gives both a top
+// bar with the menu (PhoneTopBar).
 //
 // Adding a page here is not a nav decision, it is a promise that the screen
 // works on a phone. Note the asymmetry with the native app while you are in

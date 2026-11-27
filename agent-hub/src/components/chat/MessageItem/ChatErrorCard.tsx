@@ -44,6 +44,12 @@ function accountTitle(text: string): { key: string; en: string } {
     return { key: 'chat.msg.err_sub_limit', en: 'Subscription Limit Reached' };
 }
 
+/** What the card's buttons do under one message: regenerate this answer, and report it. Only an answer has them. */
+export function errorCardActions(isAssistant: boolean, idx: number, onRetry: ((idx: number) => void) | undefined, onReport: () => void) {
+    if (!isAssistant) return { onRetry: null, onReport: null };
+    return { onRetry: onRetry ? () => onRetry(idx) : null, onReport };
+}
+
 export interface ChatErrorCardProps {
     /** The error as the server sent it: shown as is for an account problem, behind "Details" otherwise. */
     text: string;

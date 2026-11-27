@@ -374,11 +374,8 @@ export default function StudioSectionHeader({
     capsule,
     primary,
     extras,
-    onBack,
-    backLabel,
-    leading,
-    className = '',
-    testId = 'studio-section-header',
+    onBack, backLabel, leading,
+    className = '', testId = 'studio-section-header',
 }: StudioSectionHeaderProps) {
     const { t } = useTranslation();
     const tabList = Array.isArray(tabs) ? tabs.filter(Boolean) : [];

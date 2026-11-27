@@ -3,8 +3,8 @@ import { settingsPathNamesSection } from './settingsRoutes';
 
 /**
  * On a phone, Settings is a list first and a section's page second. An address
- * that names a section opens that page; it used to show the list with the row
- * highlighted and no page at all.
+ * that names a section opens that page, not the list with the row highlighted
+ * and no page at all.
  */
 describe('settingsPathNamesSection', () => {
     it.each([

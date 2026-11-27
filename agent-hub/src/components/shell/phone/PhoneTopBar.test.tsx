@@ -1,12 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PhoneTopBar from './PhoneTopBar';
 import { PhoneMenuContext } from './phoneMenuContext';
 
-const viewport = vi.hoisted(() => ({ isMobile: true }));
-vi.mock('@/hooks/useViewport', () => ({ useViewport: () => ({ isMobile: viewport.isMobile, isCompact: false }) }));
-afterEach(() => { viewport.isMobile = true; });
+/** A viewport of the given kind: useViewport reads it from matchMedia. */
+function viewportIs(phone: boolean) {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+        matches: phone && query === '(max-width: 767px)', media: query, onchange: null,
+        addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+    }));
+}
+beforeEach(() => viewportIs(true));
+afterEach(() => { vi.restoreAllMocks(); });
 
 function renderBar(openMenu: (() => void) | null) {
     render(
@@ -27,7 +33,7 @@ describe('the phone top bar', () => {
     });
 
     it('renders the page alone on a desktop', () => {
-        viewport.isMobile = false;
+        viewportIs(false);
         renderBar(vi.fn());
         expect(screen.queryByTestId('phone-top-bar')).not.toBeInTheDocument();
         expect(screen.getByText('page')).toBeInTheDocument();

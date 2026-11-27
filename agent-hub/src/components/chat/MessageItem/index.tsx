@@ -8,6 +8,7 @@ import MessageAttachments from './MessageAttachments';
 import {
     AssistantAvatar, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
 } from './MessageChrome';
+import { errorCardActions } from './ChatErrorCard';
 import MessageContentBody from './MessageContentBody';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
@@ -287,13 +288,6 @@ interface BubbleProps {
     feedback: ReturnType<typeof useMessageFeedback>;
 }
 
-/** What the error card's buttons do: regenerate this answer, and report it. Only an answer has them. */
-function errorCardActions(p: MessageItemProps, isAssistant: boolean, onReport: () => void) {
-    if (!isAssistant) return { onRetry: null, onReport: null };
-    const { onRetry, idx } = p;
-    return { onRetry: onRetry ? () => onRetry(idx) : null, onReport };
-}
-
 /** The bubble (user), card (tool) or column (assistant) holding the message itself. */
 function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback }: BubbleProps) {
     const { t } = useTranslation();
@@ -317,7 +311,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                         msg={msg}
                         reasoningVisible={reasoningVisible}
                         sessionSkills={sessionSkills}
-                        {...errorCardActions(p, isAssistant, onReport)}
+                        {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport)}
                     />
                 )}
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}

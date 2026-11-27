@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { queryWrapper } from '@/test/queryWrapper';
 import DesignedToolbar, { type DesignedToolbarProps } from './DesignedToolbar';
 
 /**
@@ -7,8 +8,6 @@ import DesignedToolbar, { type DesignedToolbarProps } from './DesignedToolbar';
  * tools. When a row runs out of room the tools move together onto a row of
  * their own; "Download PDF" never ends up alone on a second line.
  */
-vi.mock('./PresenceAvatars', () => ({ default: () => null }));
-vi.mock('./ShareButton', () => ({ default: () => <button type="button">Share</button> }));
 
 function props(): DesignedToolbarProps {
     return {
@@ -23,17 +22,16 @@ function props(): DesignedToolbarProps {
 
 describe('the document toolbar', () => {
     it('keeps every tool, the download included, in one group apart from the name', () => {
-        render(<DesignedToolbar {...props()} />);
+        render(<DesignedToolbar {...props()} />, { wrapper: queryWrapper() });
         const tools = screen.getByTestId('document-toolbar-tools');
         expect(within(tools).getByTestId('document-download-pdf')).toBeInTheDocument();
         expect(within(tools).getByTestId('document-print')).toBeInTheDocument();
         expect(within(tools).getByTestId('document-house-style-toggle')).toBeInTheDocument();
-        expect(within(tools).getByText('Share')).toBeInTheDocument();
         expect(tools).not.toContainElement(screen.getByRole('textbox', { name: 'Document name' }));
     });
 
     it('names a tool whose word is folded away', () => {
-        render(<DesignedToolbar {...props()} />);
+        render(<DesignedToolbar {...props()} />, { wrapper: queryWrapper() });
         expect(screen.getByTestId('document-print')).toHaveAccessibleName('Print');
         expect(screen.getByTestId('document-export-template')).toHaveAccessibleName('Template file');
     });

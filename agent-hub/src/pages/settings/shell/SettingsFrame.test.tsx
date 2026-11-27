@@ -1,10 +1,17 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneMenuContext } from '@/components/shell/phone/phoneMenuContext';
 import { SettingsTitleBar } from './SettingsFrame';
 
-vi.mock('@/hooks/useViewport', () => ({ useViewport: () => ({ isMobile: true, isCompact: false }) }));
+// A phone: useViewport reads the width from matchMedia.
+beforeEach(() => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+        matches: query === '(max-width: 767px)', media: query, onchange: null,
+        addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+    }));
+});
+afterEach(() => { vi.restoreAllMocks(); });
 
 /** On a phone the settings list has the menu button every phone screen has; a section's page its back arrow. */
 describe('the settings title bar on a phone', () => {
