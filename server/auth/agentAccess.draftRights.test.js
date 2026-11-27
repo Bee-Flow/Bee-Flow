@@ -51,6 +51,14 @@ test('an organisation admin and an agent admin change a colleague\'s draft', asy
     }
 });
 
+test('a home admin role counts in the home organisation only', async () => {
+    for (const orgRole of ['org_admin', 'admin', 'agent_admin']) {
+        const a = access({ user: { organizationId: 'orgB', orgRole } });
+        assert.equal(await a.canModifyAgent(draft(), 'me', req()), false, orgRole);
+        assert.equal(await a.canModifyAgent(agent(), 'me', req()), true, `${orgRole}: published agents stay reachable`);
+    }
+});
+
 test('the admin role held in the agent\'s organisation through a group counts too', async () => {
     for (const marker of ['org_admin', 'agent_admin']) {
         const a = access({ held: { manage_agents: ['orgA'], [marker]: ['orgA'] } });

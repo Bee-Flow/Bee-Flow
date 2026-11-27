@@ -161,9 +161,13 @@ function sharedGroupsOf(agent: AgentRow): string[] {
     return [];
 }
 
-/** Organisation or agent admin for `orgId`: by home role (`admin` = pre-rename org admin), or by the role marker a group gives there. */
+/**
+ * Organisation or agent admin for `orgId`: by home role when `orgId` is the home
+ * organisation (`admin` = pre-rename org admin), or by the role marker held there.
+ */
 function isAgentAdmin(c: EditContext, orgId: string): boolean {
-    return ['org_admin', 'admin', 'agent_admin'].includes(String(c.user?.orgRole))
+    const home = !!c.user?.organizationId && c.user.organizationId === orgId;
+    return (home && ['org_admin', 'admin', 'agent_admin'].includes(String(c.user?.orgRole)))
         || ['org_admin', 'agent_admin'].some((marker) => c.permissions.holds(marker, orgId));
 }
 
