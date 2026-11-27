@@ -212,8 +212,12 @@ export interface CoworkSpec {
     prompt?: string;
     repeatInterval?: string;
     agentId?: string;
-    /** Why the composer picked that agent (the brief named it); a server sentence, shown only as a fallback. */
+    /** Why the composer picked that agent (the brief named it); a server sentence, kept for the record. */
     agentReason?: string | null;
+    /** The name of the agent the composer picked. */
+    agentName?: string;
+    /** The agents this person may run, offered under "Change" on the confirm card. */
+    agentChoices?: Array<{ id: string; name: string }>;
     daysOfWeek?: string[];
     timeOfDay?: string;
     /** The brief asks for the work each time a new e-mail arrives. */

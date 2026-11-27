@@ -13,4 +13,8 @@ module.exports = {
     "cowork_clarity.reading": "Bee is reading your request…",
     "cowork_clarity.edit": "Edit",
     "cowork_clarity.for_example": "For example: {example}",
+    "cowork_clarity.agent_label": "Agent",
+    "cowork_clarity.no_agent": "No agent: Bee does it itself",
+    "cowork_clarity.uses_agent_named": "Uses agent {name}: you named it in your sentence",
+    "cowork_clarity.uses_agent": "Uses agent {name}",
 };

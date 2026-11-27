@@ -99,16 +99,17 @@ function resolveAgent(raw, { brief, agents }) {
 
     const agent = agents.find(a => a.id === wanted);
     if (!agent) return { agentId: null, agentReason: null };
+    const agentName = agent.name || agent.id;
 
     const haystack = normaliseWhitespace(brief);
     const name = normaliseWhitespace(agent.name);
     if (name && haystack.includes(name)) {
-        return { agentId: agent.id, agentReason: `You named ${agent.name}.` };
+        return { agentId: agent.id, agentReason: `You named ${agent.name}.`, agentName };
     }
 
     const quote = typeof raw.agentQuote === 'string' ? normaliseWhitespace(raw.agentQuote) : '';
     if (quote && quote.length >= 3 && haystack.includes(quote)) {
-        return { agentId: agent.id, agentReason: `Matched “${raw.agentQuote.trim()}”.` };
+        return { agentId: agent.id, agentReason: `Matched “${raw.agentQuote.trim()}”.`, agentName };
     }
 
     // Model wanted an agent but nothing in the brief supports it.
@@ -199,7 +200,7 @@ function normaliseSpec(raw, /** @type {{brief?: any, agents?: any[]}} */ { brief
     // so a model that says runOnce:false while giving no interval still gets a
     // one-off rather than a schedule that never repeats but claims it does.
     const runOnce = !onMail && !repeatInterval && !daysOfWeek;
-    const { agentId, agentReason } = resolveAgent(obj, { brief, agents });
+    const { agentId, agentReason, agentName } = resolveAgent(obj, { brief, agents });
 
     return {
         ...clarificationFields(obj.clarification),
@@ -213,6 +214,7 @@ function normaliseSpec(raw, /** @type {{brief?: any, agents?: any[]}} */ { brief
         runOnce,
         agentId,
         agentReason,
+        ...(agentName ? { agentName } : {}),
     };
 }
 

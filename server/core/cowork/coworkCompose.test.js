@@ -32,6 +32,7 @@ test('an agent named in the brief is accepted', () => {
     );
     assert.strictEqual(spec.agentId, 'a-bugs');
     assert.match(spec.agentReason, /Bugs & Feedback Agent/);
+    assert.strictEqual(spec.agentName, 'Bugs & Feedback Agent', 'the confirm card names the agent it picked');
 });
 
 test('an agent nobody asked for is dropped', () => {

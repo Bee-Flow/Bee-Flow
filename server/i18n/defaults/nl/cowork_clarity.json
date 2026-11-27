@@ -7,7 +7,13 @@
     "cowork_clarity.you_asked": "Je vroeg: {sentence}",
     "cowork_clarity.reading": "Bee leest je verzoek…",
     "cowork_clarity.edit": "Aanpassen",
-    "cowork_clarity.for_example": "Bijvoorbeeld: {example}"
+    "cowork_clarity.for_example": "Bijvoorbeeld: {example}",
+    "cowork_clarity.agent_label": "Agent",
+    "cowork_clarity.no_agent": "Geen agent: Bee doet het zelf",
+    "cowork_clarity.uses_agent_named": "Gebruikt agent {name}: je noemde die in je zin",
+    "cowork_clarity.uses_agent": "Gebruikt agent {name}"
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "cowork_clarity.agent_label"
+  ]
 }
