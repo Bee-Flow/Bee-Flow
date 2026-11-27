@@ -562,10 +562,8 @@ app.use('/api/playbooks', requireModule('apps'), requireModule('automation'), re
 // module/licence/capability/permission gate per key and OMITS what the caller
 // may not see, so the response never 403s as a whole (routes/studio/counts.js).
 app.use('/api/studio', requireAuthedUser, require('./routes/studio/counts'));
-// Studio rail search — the same nine kinds, the same mount gate and the same
-// per-kind gating/omission rules as counts above, plus one of its own: a kind
-// whose store FAILS is named in `errors` instead of quietly disappearing, so a
-// store outage can never read as "no matches" (routes/studio/search.js).
+// Studio search — the same nine kinds and per-kind gating/omission rules as counts above, plus: a kind
+// whose store FAILS is named in `errors`, so an outage never reads as "no matches" (routes/studio/search.js).
 app.use('/api/studio', requireAuthedUser, require('./routes/studio/search'));
 // Studio Home "Needs attention" — six existing producers aggregated into one
 // list. Auth only at the mount for the same reason as its two siblings; the
@@ -668,6 +666,7 @@ app.use('/api/support-inbox', requireModule('support'), requireCapability('suppo
 // It wrote to the table knowledge_metadata, which nothing in the product read. The Studio knowledge bases
 // live at /api/kb (below).
 app.use('/api/kb', requireTraining('knowledge'), require('./routes/knowledgeBases'));
+app.use('/api/search', require('./routes/globalSearch.mts').globalSearchRouter); // Ctrl+K search: GET / only, ahead of the service below
 if (process.env.SEARCH_ROUTER_ENABLED !== '0') app.use('/api/search', require('./routes/search')); // see routes/search.js header
 app.use('/api/languages', require('./routes/admin/languageRoutes'));
 app.use('/api/icons', require('./routes/icons'));

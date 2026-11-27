@@ -20,6 +20,10 @@
  */
 
 const log = require('../../telemetry/log');
+const { snippetAround, matchingMessage, messagesOfBlob } = require('../../utils/searchSnippet.mts');
+
+/** How many conversations an in-process (encrypted) strategy reads per request. */
+const ENCRYPTED_WINDOW = 200;
 
 // The store modules hand their own db and crypto functions in (`deps`): the
 // conversation crypto modules sit in the server's large import cycle, and a
@@ -45,6 +49,28 @@ const log = require('../../telemetry/log');
  * @property {(stored: any, id: string, type: string, ctx: any) => any} openTitle
  * @property {(id: string, ctx: any) => Promise<any>} getMessages
  * @property {(blob: string, key: any, id: string, userId: string) => string} decryptMessages
+ */
+
+/**
+ * What a search could read. Without encryption the whole history is searched in
+ * SQL. With it, the in-process strategies read a window of the most recent
+ * conversations (ENCRYPTED_WINDOW, from `scanOffset`): `truncated` says there
+ * are older ones that this request did not read, and `nextOffset` is where the
+ * next window starts ("Search older").
+ * @typedef SearchScope
+ * @property {boolean} encrypted
+ * @property {number} scanned       conversations the in-process strategies read
+ * @property {boolean} truncated
+ * @property {number} nextOffset
+ */
+
+/**
+ * @typedef SearchFilters
+ * @property {string} [agentId]
+ * @property {string} [startDate]
+ * @property {string} [endDate]
+ * @property {number} [scanOffset]   where the encrypted window starts (0: the most recent)
+ * @property {Partial<SearchScope>} [scope]  filled in with what was searched, for a caller that reports it
  */
 
 /** @type {ConversationSearchSpec} Agent conversations: joined agent name/avatar and an agentId filter. */
@@ -74,9 +100,9 @@ const DIRECT_SEARCH = {
  * @param {ConversationSearchDeps} deps
  * @param {string} userId
  * @param {string} query
- * @param {{ agentId?: string, startDate?: string, endDate?: string }} filters
+ * @param {SearchFilters} filters
  * @param {string | Buffer | null | undefined} encryptionKey  the caller's session DEK, if any
- * @returns {Promise<{ results: any[], searchCtx: any }>}
+ * @returns {Promise<{ results: any[], searchCtx: any, scope: SearchScope }>}
  */
 async function searchConversationRows(spec, deps, userId, query, filters, encryptionKey) {
     const { getAll, resolveCrypto, openTitle, getMessages, decryptMessages } = deps;
@@ -101,26 +127,38 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
     // likeQuery is the next param after the filter params
     const likeIdx = filterIdx;
 
+    const scanOffset = Math.max(0, Math.floor(Number(filters.scanOffset) || 0));
+    /** @type {SearchScope} */
+    const scope = { encrypted: false, scanned: 0, truncated: false, nextOffset: scanOffset };
+
     // ── Strategy A: title OR migrated message content (single JOIN query) ────
+    // One row per conversation; when a message matched, the earliest matching
+    // one rides along (match_content / match_role) for the snippet.
     const stratA = await getAll(`
-        SELECT DISTINCT ${rowCols}
-        FROM ${table} c
-        ${joins}
-        LEFT JOIN conversation_messages cm
-            ON cm.conversation_id = c.id ${spec.messageJoin || ''} AND c.messages_migrated = TRUE
-        WHERE c.user_id = $1
-          AND (c.title ILIKE $${likeIdx} OR cm.content ILIKE $${likeIdx})
-          ${filterClauses}
-        ORDER BY c.updated_at DESC
+        SELECT * FROM (
+            SELECT DISTINCT ON (c.id) ${rowCols},
+                   CASE WHEN cm.content ILIKE $${likeIdx} THEN cm.content END AS match_content,
+                   CASE WHEN cm.content ILIKE $${likeIdx} THEN cm.role END AS match_role
+            FROM ${table} c
+            ${joins}
+            LEFT JOIN conversation_messages cm
+                ON cm.conversation_id = c.id ${spec.messageJoin || ''} AND c.messages_migrated = TRUE
+            WHERE c.user_id = $1
+              AND (c.title ILIKE $${likeIdx} OR cm.content ILIKE $${likeIdx})
+              ${filterClauses}
+            ORDER BY c.id, (cm.content ILIKE $${likeIdx}) DESC NULLS LAST, cm.seq ASC
+        ) hits
+        ORDER BY hits.updated_at DESC
         LIMIT 50
     `, [...filterParams, likeQuery]);
 
-    const results = [...stratA];
+    const results = stratA.map(({ match_content: content, match_role: role, ...row }) => withSnippet(row, snippetAround(content, query), role));
     const matchedIds = new Set(results.map(r => r.id));
 
     // ── Strategy A2: migrated conversations whose content or TITLE is ENCRYPTED ──
     const searchCtx = await resolveCrypto({ userId, encryptionKey });
     if (searchCtx.encryptMessages || searchCtx.encryptTitle) {
+        scope.encrypted = true;
         const encMigrated = await getAll(`
             SELECT ${rowCols}
             FROM ${table} c
@@ -129,20 +167,22 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
               ${searchCtx.encryptMessages ? 'AND c.messages_migrated = TRUE' : ''}
               ${filterClauses}
             ORDER BY c.updated_at DESC
-            LIMIT 200
+            LIMIT ${ENCRYPTED_WINDOW} OFFSET ${scanOffset}
         `, filterParams);
+        noteWindow(scope, encMigrated.length, scanOffset);
         let added = 0;
         for (const conv of encMigrated) {
             if (matchedIds.has(conv.id)) continue;
             try {
                 const title = openTitle(conv.title, conv.id, kind, searchCtx);
-                let hit = !!title && String(title).toLowerCase().includes(lowerQuery);
-                if (!hit && searchCtx.encryptMessages && conv.messages_migrated) {
-                    const msgs = await getMessages(conv.id, searchCtx);
-                    hit = JSON.stringify(msgs).toLowerCase().includes(lowerQuery);
+                const titleHit = !!title && String(title).toLowerCase().includes(lowerQuery);
+                /** @type {{ snippet: string, role: string } | null} */
+                let inMessage = null;
+                if (!titleHit && searchCtx.encryptMessages && conv.messages_migrated) {
+                    inMessage = matchingMessage(await getMessages(conv.id, searchCtx), query);
                 }
-                if (hit) {
-                    results.push({ ...conv, title });
+                if (titleHit || inMessage) {
+                    results.push(withSnippet({ ...conv, title }, inMessage?.snippet ?? null, inMessage?.role ?? null));
                     matchedIds.add(conv.id);
                     if (++added >= 50) break;
                 }
@@ -156,7 +196,7 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
     if (!encryptionKey) {
         // ── Strategy B: non-migrated blobs, no encryption — search in SQL ──
         const stratB = await getAll(`
-            SELECT ${rowCols}
+            SELECT ${blobCols}
             FROM ${table} c
             ${joins}
             WHERE c.user_id = $1
@@ -166,11 +206,15 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
             ORDER BY c.updated_at DESC
             LIMIT 50
         `, [...filterParams, likeQuery]);
-        for (const r of stratB) {
-            if (!matchedIds.has(r.id)) { results.push(r); matchedIds.add(r.id); }
+        for (const { messages_json: blob, ...r } of stratB) {
+            if (matchedIds.has(r.id)) continue;
+            const inMessage = matchingMessage(messagesOfBlob(blob), query);
+            results.push(withSnippet(r, inMessage?.snippet ?? null, inMessage?.role ?? null));
+            matchedIds.add(r.id);
         }
     } else {
         // ── Strategy C: non-migrated encrypted blobs — bounded JS fallback ──
+        scope.encrypted = true;
         const encCandidates = await getAll(`
             SELECT ${blobCols}
             FROM ${table} c
@@ -179,15 +223,17 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
               AND c.messages_migrated = FALSE
               ${filterClauses}
             ORDER BY c.updated_at DESC
-            LIMIT 200
+            LIMIT ${ENCRYPTED_WINDOW} OFFSET ${scanOffset}
         `, filterParams);
+        noteWindow(scope, encCandidates.length, scanOffset);
         let cAdded = 0;
         for (const conv of encCandidates) {
             if (matchedIds.has(conv.id)) continue;
             try {
                 const decrypted = decryptMessages(conv.messages_json || '[]', encryptionKey, conv.id, userId);
                 if (decrypted.toLowerCase().includes(lowerQuery)) {
-                    results.push({ ...conv, messages_json: decrypted });
+                    const inMessage = matchingMessage(messagesOfBlob(decrypted), query);
+                    results.push(withSnippet({ ...conv, messages_json: decrypted }, inMessage?.snippet ?? null, inMessage?.role ?? null));
                     matchedIds.add(conv.id);
                     if (++cAdded >= 50) break;
                 }
@@ -197,7 +243,36 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
         }
     }
 
-    return { results, searchCtx };
+    if (filters.scope && typeof filters.scope === 'object') Object.assign(filters.scope, scope);
+    return { results, searchCtx, scope };
+}
+
+/**
+ * A result row with its excerpt: the matching message's text when one
+ * matched, else null and `match_role: 'title'` (the conversation was found by
+ * its title; the client says so in the reader's language).
+ * @template {object} R
+ * @param {R} row
+ * @param {string | null} snippet
+ * @param {string | null | undefined} role
+ */
+function withSnippet(row, snippet, role) {
+    return { ...row, snippet, match_role: snippet ? (role || 'user') : 'title' };
+}
+
+/**
+ * Widen the scope with one in-process window: how many rows it read, and
+ * whether it was full (so older conversations exist that it did not read).
+ * @param {SearchScope} scope
+ * @param {number} read
+ * @param {number} offset
+ */
+function noteWindow(scope, read, offset) {
+    scope.scanned = Math.max(scope.scanned, read);
+    if (read >= ENCRYPTED_WINDOW) {
+        scope.truncated = true;
+        scope.nextOffset = offset + ENCRYPTED_WINDOW;
+    }
 }
 
 /**
@@ -209,4 +284,4 @@ function byUpdatedDesc(a, b) {
     return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
 }
 
-module.exports = { searchConversationRows, byUpdatedDesc, AGENT_SEARCH, DIRECT_SEARCH };
+module.exports = { searchConversationRows, byUpdatedDesc, AGENT_SEARCH, DIRECT_SEARCH, ENCRYPTED_WINDOW };

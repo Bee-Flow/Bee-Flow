@@ -1,0 +1,78 @@
+import { useCallback, useEffect, useState } from 'react';
+import { fetchSearch, useSearchQuery } from '../../api/queries/shellSearch';
+import type { ChatScope, SearchAnswer, SearchHit } from '../../api/queries/shellSearch';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+
+/**
+ * The request half of the search overlay: debounce, the three answers, and
+ * "Search older chats".
+ *
+ * THE THING THIS MUST NOT DO is answer "nothing found" when the truth is "we
+ * could not look". So:
+ *   failed  — the request itself failed: nothing at all was searched.
+ *   answer  — what the server said, `errors` (kinds it could not search) included.
+ *   null    — nothing asked yet (too short, or still waiting out the debounce).
+ */
+
+const DEBOUNCE_MS = 250;
+/** Mirrors MIN_QUERY_LENGTH in server/routes/globalSearch.mts. */
+export const MIN_QUERY_LENGTH = 2;
+
+/** The term once it has rested for DEBOUNCE_MS; '' while the box is closed or too short. */
+function useDebouncedTerm(active: boolean, trimmed: string): string {
+    const [debounced, setDebounced] = useState<string>('');
+    if (!active && debounced) setDebounced('');
+    useEffect(() => {
+        if (!active) return undefined;
+        const timer = setTimeout(() => setDebounced(trimmed), DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [active, trimmed]);
+    return debounced;
+}
+
+function useAnswer(isOpen: boolean, trimmed: string) {
+    const active = isOpen && trimmed.length >= MIN_QUERY_LENGTH;
+    const debounced = useDebouncedTerm(active, trimmed);
+    const ready = active && debounced === trimmed;
+    const query = useSearchQuery(debounced, ready);
+    // Sticky until the next answer settles, so the notice does not flicker while retyping.
+    const settled = ready && !query.isFetching;
+    const [failedSticky, setFailedSticky] = useState<boolean>(false);
+    if (!active && failedSticky) setFailedSticky(false);
+    else if (settled && failedSticky !== query.isError) setFailedSticky(query.isError);
+    const failed = active && failedSticky;
+    const answer: SearchAnswer | null = active && !failed ? (query.data ?? null) : null;
+    return { debounced, answer, failed, loading: active && !settled };
+}
+
+interface OlderState {
+    hits: SearchHit[];
+    scope: ChatScope | null;
+    loading: boolean;
+    failed: boolean;
+}
+const NO_OLDER: OlderState = { hits: [], scope: null, loading: false, failed: false };
+
+/** "Search older chats": the next window of encrypted chats, added to what is shown. */
+function useOlderChats(debounced: string, answer: SearchAnswer | null) {
+    // Older chats belong to one term: a new term starts again from the most recent ones.
+    const [older, setOlder] = useState<OlderState>(NO_OLDER);
+    useAdjustOnChange([debounced], () => setOlder(NO_OLDER));
+    const chatScope: ChatScope | null = older.scope ?? answer?.scope?.chats ?? null;
+    const loadOlder = useCallback(async () => {
+        if (!chatScope?.truncated || older.loading || !debounced) return;
+        setOlder((o) => ({ ...o, loading: true, failed: false }));
+        try {
+            const next = await fetchSearch(debounced, chatScope.nextOffset);
+            setOlder((o) => ({ hits: [...o.hits, ...(next.results?.chats || [])], scope: next.scope?.chats ?? null, loading: false, failed: false }));
+        } catch {
+            setOlder((o) => ({ ...o, loading: false, failed: true }));
+        }
+    }, [chatScope, older.loading, debounced]);
+    return { olderHits: older.hits, chatScope, olderLoading: older.loading, olderFailed: older.failed, loadOlder };
+}
+
+export function useSearch(isOpen: boolean, trimmed: string) {
+    const { debounced, answer, failed, loading } = useAnswer(isOpen, trimmed);
+    return { answer, loading, failed, ...useOlderChats(debounced, answer) };
+}

@@ -435,14 +435,7 @@ function createSearchRouter(deps = null) {
     return router;
 }
 
-/** @typedef {ReturnType<typeof createSearchRouter> & { createSearchRouter: typeof createSearchRouter, KIND_KEYS: typeof KIND_KEYS, MAX_PER_KIND: typeof MAX_PER_KIND, MIN_QUERY_LENGTH: typeof MIN_QUERY_LENGTH, MAX_QUERY_LENGTH: typeof MAX_QUERY_LENGTH, escapeLike: typeof escapeLike, nameOf: typeof nameOf }} SearchRouter */
-const router = createSearchRouter();
-
-module.exports = router;
-/** @type {SearchRouter} */ (module.exports).createSearchRouter = createSearchRouter;
-/** @type {SearchRouter} */ (module.exports).KIND_KEYS = KIND_KEYS;
-/** @type {SearchRouter} */ (module.exports).MAX_PER_KIND = MAX_PER_KIND;
-/** @type {SearchRouter} */ (module.exports).MIN_QUERY_LENGTH = MIN_QUERY_LENGTH;
-/** @type {SearchRouter} */ (module.exports).MAX_QUERY_LENGTH = MAX_QUERY_LENGTH;
-/** @type {SearchRouter} */ (module.exports).escapeLike = escapeLike;
-/** @type {SearchRouter} */ (module.exports).nameOf = nameOf;
+// KINDS, rankAndCap and makeDefaultDeps are also the Studio half of the global search (routes/globalSearch.js).
+const exported = { createSearchRouter, KIND_KEYS, KINDS, MAX_PER_KIND, MIN_QUERY_LENGTH, MAX_QUERY_LENGTH, escapeLike, nameOf, rankAndCap, makeDefaultDeps };
+/** @typedef {ReturnType<typeof createSearchRouter> & typeof exported} SearchRouter */
+module.exports = /** @type {SearchRouter} */ (Object.assign(createSearchRouter(), exported));

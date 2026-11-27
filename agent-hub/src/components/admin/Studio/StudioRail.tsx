@@ -1,7 +1,7 @@
 import { ArrowLeft, Lock, Search, ShieldCheck } from 'lucide-react';
 import { isMac, modKeyLabel } from '@/utils/platform';
 import type { LucideIcon } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
 import { studioSectionLabel } from './studioNav';
 import { STUDIO_START } from './studioStart';
@@ -12,7 +12,6 @@ import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
 import SidebarFooter from '../../shell/sidebar/SidebarFooter';
-import StudioSearchOverlay from '../../shell/StudioSearchOverlay';
 
 /**
  * StudioRail — the 240px rail that REPLACES the workspace sidebar on
@@ -116,6 +115,8 @@ interface StudioRailProps {
     showStart?: boolean;
     /** Beside the back button: the notification bell, so the rail never hides it. */
     headerExtra?: React.ReactNode;
+    /** Opens the one search (the hub's overlay, shell/SearchOverlay.tsx), the same as Ctrl+K everywhere else. */
+    onOpenSearch?: (() => void) | null;
 }
 
 /** One rail row. Same behaviour contract as FlyoutRow, different active skin. */
@@ -173,9 +174,12 @@ export default function StudioRail({
     // sections their role opens (not a builder) gets just those sections.
     showStart = true,
     headerExtra,
+    onOpenSearch = null,
 }: StudioRailProps) {
     const { t, locale } = useTranslation();
-    const [searchOpen, setSearchOpen] = useState(false);
+    // Read inside the key handler without rebinding it on every render.
+    const openSearchRef = useRef(onOpenSearch);
+    useEffect(() => { openSearchRef.current = onOpenSearch; }, [onOpenSearch]);
 
     /* ⌘K — bound in the CAPTURE phase, and it stops the event there.
        Two other window listeners already claim this chord: the hub's global
@@ -205,7 +209,7 @@ export default function StudioRail({
             e.preventDefault();
             e.stopPropagation();
             if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-            setSearchOpen((open) => !open);
+            openSearchRef.current?.();
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
@@ -248,7 +252,7 @@ export default function StudioRail({
             <div className="px-2 pb-2 flex-shrink-0">
                 <button
                     type="button"
-                    onClick={() => setSearchOpen(true)}
+                    onClick={() => onOpenSearch?.()}
                     className="w-full flex items-center gap-2 px-2.5 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-left hover:border-[var(--border-default)] transition-colors"
                     data-testid="studio-rail-search"
                 >
@@ -359,12 +363,6 @@ export default function StudioRail({
                 showSettings={showSettings}
                 onNavigate={onNavigate}
                 onLogout={onLogout}
-            />
-
-            <StudioSearchOverlay
-                isOpen={searchOpen}
-                onClose={() => setSearchOpen(false)}
-                onNavigate={onNavigate}
             />
         </div>
     );
