@@ -2,7 +2,6 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { type SidebarAgent } from './sidebar/sidebarConversations';
 import { readExpanded, writeExpanded } from './sidebar/sidebarTokens';
 import { useActiveCoworkCount } from './sidebar/useActiveCoworkCount';
-import { useScrolledAwayNav } from './sidebar/useScrolledAwayNav';
 import { useSidebarAccess } from './sidebar/useSidebarAccess';
 import { useSidebarFlyouts } from './sidebar/useSidebarFlyouts';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
@@ -14,8 +13,7 @@ import type { ResolvedSidebarProps } from './Sidebar.types';
 
 /**
  * Everything the sidebar holds or reads before it renders: the open sections,
- * the profile menu, the flyouts, what this person may see, and the rows that
- * scrolled away.
+ * the profile menu, the flyouts and what this person may see.
  */
 export function useSidebarState(p: ResolvedSidebarProps) {
     const { t, locale } = useTranslation();
@@ -43,13 +41,12 @@ export function useSidebarState(p: ResolvedSidebarProps) {
     useEffect(() => { closeFlyout(); }, [closeFlyout, p.isOpen, p.currentPage, railKey]);
     // Close profile menu on outside click
     useOutsideDismiss(profileRef, () => setShowProfileMenu(false), { enabled: showProfileMenu, defer: false });
-    const { hiddenSecondaryKeys, setSecondaryRef } = useScrolledAwayNav(p.isOpen, scrollRef);
     const activeCoworkCount = useActiveCoworkCount(p.currentPage);
     // The refs travel apart from the rest, which render reads freely.
     const s = {
         t, locale, isDesktop, showProfileMenu, setShowProfileMenu, studioMenuHidden, access,
         agentsOpen, toggleAgents, projectsOpen, toggleProjects, flyouts,
-        hiddenSecondaryKeys, setSecondaryRef, activeCoworkCount,
+        activeCoworkCount,
         // Simple Mode strips the sidebar to: New Chat, Search, Agents, Chat
         // History. Phone-sized screens always run the simplified surface —
         // see AgentHub's `simpleMode` — regardless of the stored preference.

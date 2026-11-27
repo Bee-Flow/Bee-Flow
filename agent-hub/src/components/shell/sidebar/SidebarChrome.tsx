@@ -1,5 +1,5 @@
-// The fixed pieces of the sidebar around its nav rows: the logo bar, the
-// narrow mode's favourite agents and the strip of rows that scrolled away.
+// The fixed pieces of the sidebar around its nav rows: the logo bar (with the
+// bell, open or collapsed) and the narrow mode's favourite agents.
 // Split out of Sidebar.jsx without a change in behaviour.
 import { Plus } from 'lucide-react';
 import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
@@ -7,7 +7,6 @@ import beeFlowLogo from '@/assets/bee-flow-logo.svg';
 import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import NotificationCenterJs from '../NotificationCenter';
 import type { SidebarAgent } from './sidebarConversations';
-import type { NavItem } from './sidebarNav';
 import { ACCENT_BAR, ROW, ROW_IDLE } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -57,14 +56,21 @@ export function SidebarTopBar({ t, isOpen, brand, onDirectChat, toggleSidebar }:
                         </div>
                     </>
                 ) : (
-                    <button
-                        onClick={toggleSidebar || undefined}
-                        className="hover:bg-[var(--bg-tertiary)] rounded-xl text-[var(--text-primary)] transition-all transform hover:scale-105 flex items-center justify-center w-12 h-12 overflow-hidden p-1"
-                    >
-                        {brand
-                            ? <img src={brand.logoUrl} alt={brand.altText} className="w-full h-full rounded-lg object-contain" />
-                            : <img src={beeFlowIcon} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-8 h-8 rounded-lg object-contain" />}
-                    </button>
+                    // Collapsed: the logo expands the sidebar, and the bell stays
+                    // reachable — mentions and approvals arrive there.
+                    <div className="flex flex-col items-center gap-1">
+                        <button
+                            onClick={toggleSidebar || undefined}
+                            className="hover:bg-[var(--bg-tertiary)] rounded-xl text-[var(--text-primary)] transition-all transform hover:scale-105 flex items-center justify-center w-12 h-12 overflow-hidden p-1"
+                            aria-label={t('sidebar.toggle_sidebar', 'Toggle sidebar')}
+                            data-testid="expand-sidebar"
+                        >
+                            {brand
+                                ? <img src={brand.logoUrl} alt={brand.altText} className="w-full h-full rounded-lg object-contain" />
+                                : <img src={beeFlowIcon} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-8 h-8 rounded-lg object-contain" />}
+                        </button>
+                        <NotificationCenter variant="icon" />
+                    </div>
                 )}
             </div>
 
@@ -107,28 +113,6 @@ export function FavoriteAgentsRail({ agents, selectedAgentId, onSelectAgent }: {
                     ) : (agent.avatar || agent.name?.[0]?.toUpperCase())}
                 </button>
             ))}
-        </div>
-    );
-}
-
-/** The secondary-nav rows that scrolled out of view, as a compact icon strip. */
-export function ScrolledAwayStrip({ items }: { items: NavItem[] }) {
-    return (
-        <div className="px-2 py-1.5 flex items-center gap-1 flex-wrap flex-shrink-0 border-b border-[var(--border-subtle)]/50">
-            {items.map(item => {
-                const Icon = item.icon;
-                return (
-                    <button
-                        key={item.key}
-                        onClick={item.onClick || undefined}
-                        title={item.label}
-                        aria-label={item.label}
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${item.active ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'}`}
-                    >
-                        {Icon && <Icon className="w-4 h-4" strokeWidth={item.active ? 2.25 : 1.75} />}
-                    </button>
-                );
-            })}
         </div>
     );
 }

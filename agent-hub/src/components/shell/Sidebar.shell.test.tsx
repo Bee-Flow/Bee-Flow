@@ -100,3 +100,34 @@ describe('Sidebar — menus close like menus', () => {
         expect(screen.queryByTestId('flyout-studio')).toBeNull();
     });
 });
+
+describe('Sidebar — pinned rows and the collapsed rail', () => {
+    it('keeps every nav row pinned; only the lists scroll', () => {
+        renderSidebar({ chatHistoryMode: 'all-chats', allAgentConversations: [] });
+        const nav = screen.getByTestId('main-navigation');
+        const lists = screen.getByTestId('sidebar-lists');
+        for (const key of ['new-chat', 'search', 'agents', 'studio']) {
+            expect(nav.contains(screen.getByTestId(`nav-${key}`)), key).toBe(true);
+            expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
+        }
+        expect(lists.contains(screen.getByTestId('sidebar-chats-header'))).toBe(true);
+        expect(screen.getByTestId('sidebar-chats-header').className).toMatch(/sticky/);
+    });
+
+    it('collapsed, shows the same rows as icons and the bell', () => {
+        renderSidebar({ isOpen: false });
+        for (const key of ['new-chat', 'search', 'agents', 'studio']) {
+            const row = screen.getByTestId(`nav-${key}`);
+            expect(row.getAttribute('aria-label'), key).toBeTruthy();
+        }
+        expect(screen.getByTestId('bell')).toBeTruthy();
+    });
+});
+
+describe('Sidebar — the bell on every rail', () => {
+    it('the Studio rail carries the bell', () => {
+        renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents' } });
+        const rail = screen.getByTestId('studio-rail');
+        expect(within(rail).getByTestId('bell')).toBeTruthy();
+    });
+});

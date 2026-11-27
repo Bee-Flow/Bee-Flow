@@ -6,6 +6,7 @@ import HubMainContent from './AgentHub/HubMainContent';
 import { createHubNavigation } from './AgentHub/hubNavigation';
 import { createCloseAllOverlays } from './AgentHub/hubOverlays';
 import { themePreviewHints, updateAgentUrl, updateDirectChatUrl } from './AgentHub/hubUrl';
+import { rememberSidebarOpen, rememberedSidebarOpen } from './AgentHub/sidebarMemory';
 import useAgentCatalog from './AgentHub/useAgentCatalog';
 import useAgentFavorites from './AgentHub/useAgentFavorites';
 import useAgentHubActions from './AgentHub/useAgentHubActions';
@@ -125,7 +126,16 @@ const AgentHub = ({
     // Sidebar defaults to its full-width state only on true desktops (>=1280).
     // Default to expanded on anything wider than a tablet; only small screens
     // start in icon-rail mode. The user can still toggle it.
-    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && !themePreviewHints().collapseSidebar);
+    // A collapse the person chose is remembered (per person) and wins on
+    // every width that has a rail; phones always start closed.
+    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && !themePreviewHints().collapseSidebar
+        && rememberedSidebarOpen(user?.id, true));
+    const toggleSidebar = useCallback(() => {
+        setSidebarOpen(open => {
+            if (window.innerWidth >= 768) rememberSidebarOpen(user?.id, !open);
+            return !open;
+        });
+    }, [user?.id]);
     const [studioFullscreen, setStudioFullscreen] = useState(false);
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
@@ -560,7 +570,7 @@ const AgentHub = ({
                 isOpen={sidebarOpen}
                 isMobile={isMobile}
                 onClose={() => setSidebarOpen(false)}
-                toggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+                toggleSidebar={toggleSidebar}
                 onNewChat={handleNewChat}
                 selectedAgent={selectedAgent}
                 onClearSelection={() => setSelectedAgent(null)}

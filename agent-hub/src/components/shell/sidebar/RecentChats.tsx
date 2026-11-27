@@ -30,7 +30,9 @@ export interface RecentChatsProps {
 export default function RecentChats({ t, isOpen, convs, hasChatTarget, actions, agents, rowHandlers }: RecentChatsProps) {
     return (
         <div className={`flex flex-col ${isOpen ? '' : 'hidden'}`}>
-            <div className="flex items-center justify-between px-3 h-9 select-none">
+            {/* Sticky: scrolling a long history keeps the heading (and its
+                filter) in view above the rows. */}
+            <div className="sticky top-0 z-[1] bg-[var(--bg-secondary)] flex items-center justify-between px-3 h-9 select-none" data-testid="sidebar-chats-header">
                 <span className={SECTION_LBL}>{t('sidebar.chats')}</span>
                 {convs.length > 0 && (
                     <span className="text-[10px] text-[var(--text-tertiary)] font-medium tabular-nums">{convs.length}</span>
