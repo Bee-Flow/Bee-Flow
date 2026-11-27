@@ -6,6 +6,20 @@ import { chainOf } from './beeEditorHelpers';
 import { isSafeImageSrc, uploadNotebookImage } from './imageUpload';
 import type { EditorSync } from './useEditorSync';
 
+type ImageUploader = (file: File) => Promise<{ src?: unknown; alt?: string } | null>;
+
+/** A failed upload, logged without its message; the notice stays until it is dismissed or the next picture goes in (a timed one was gone before it was read). */
+function uploadErrorKind(err: unknown): 'too_large' | 'failed' {
+  console.error('[BeeEditor] image upload failed', errorName(err) || 'Error');
+  return errorMessage(err) === 'image_too_large' ? 'too_large' : 'failed';
+}
+
+/** The caller's uploader, else the notebook's endpoint; null when neither can take the picture. */
+function pickUploader(own: ImageUploader | null | undefined, notebookId: string | null | undefined): ImageUploader | null {
+  if (own) return own;
+  return notebookId ? (f: File) => uploadNotebookImage(notebookId, f) : null;
+}
+
 /**
  * Applying external content changes, the placeholder and image upload: the
  * hooks of BeeEditor that follow its mount effect (mountEditorView), in the
@@ -52,8 +66,7 @@ export default function useEditorViewLifecycle(s: EditorShared, props: BeeEditor
   /* image upload: the caller's uploader (onUploadImage), else the notebook's endpoint */
   const uploadImage = useCallback(async (file: File) => {
     if (!file || !/^image\//.test(file.type)) return;
-    const nbId = notebookIdRef.current;
-    const upload = onUploadImageRef.current || (nbId ? (f: File) => uploadNotebookImage(nbId, f) : null);
+    const upload = pickUploader(onUploadImageRef.current, notebookIdRef.current);
     if (!upload) return;
     try {
       const result = await upload(file);
@@ -63,9 +76,7 @@ export default function useEditorViewLifecycle(s: EditorShared, props: BeeEditor
       const view = viewRef.current;
       if (view) chainOf(view).focus().setImage({ src: String(result?.src), alt: result?.alt || file.name }).run();
     } catch (err) {
-      console.error('[BeeEditor] image upload failed', errorName(err) || 'Error');
-      // The notice stays until it is dismissed or the next picture goes in: a timed one was gone before it was read.
-      setUploadError(errorMessage(err) === 'image_too_large' ? 'too_large' : 'failed');
+      setUploadError(uploadErrorKind(err));
     }
   }, [notebookIdRef, onUploadImageRef, setUploadError, viewRef]);
 

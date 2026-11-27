@@ -78,10 +78,15 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     );
 }
 
+/** Projects in the sidebar: open sidebar, not Simple Mode, the projects licence, and the person's feature flag not off. */
+function projectsVisible({ p, s }: Pick<SidebarListsProps, 'p' | 's'>): boolean {
+    return p.isOpen && !s.simpleMode && s.access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
+}
+
 function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
     const { t } = s;
     const { isOpen } = p;
-    const showProjects = isOpen && !s.simpleMode && s.access.hasLicenseFeature('projects') && p.user?.featureFlags?.projects !== false;
+    const showProjects = projectsVisible({ p, s });
     const showMyAgents = isOpen && favoriteAgents.length > 0;
     return (
         <>
@@ -103,10 +108,8 @@ function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
             )}
 
             {/* ── Favourite agents ── (only when there are favourites, with a divider above) */}
-            {showMyAgents && (
+            {showMyAgents && (<>
                 <div className="mx-3 my-1.5 border-t border-[var(--border-subtle)]" />
-            )}
-            {showMyAgents && (
                 <MyAgentsSection
                     t={t}
                     favoriteAgents={favoriteAgents}
@@ -116,7 +119,7 @@ function SidebarLists({ p, s, favoriteAgents }: SidebarListsProps) {
                     onSelectAgent={p.onSelectAgent}
                     onToggleFavorite={p.onToggleFavorite}
                 />
-            )}
+            </>)}
 
             <RecentChats
                 t={t}
