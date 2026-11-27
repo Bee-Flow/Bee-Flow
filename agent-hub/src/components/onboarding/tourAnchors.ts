@@ -43,10 +43,12 @@ export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     // The "Building blocks" group in the automations list (sidebar), where reusable Steps live.
     'automation-building-blocks': { selector: '[data-tour="automation-building-blocks"]', owner: 'Studio/AutomationsStudio/BuildingBlocksGroup.tsx', reveal: {} },
 
-    // Cowork home (/app/cowork with no task open): the box with "Show what I understood", and the confirmation card
-    // with its four rows, which only renders after that button was pressed. The chat's Cowork mode carries the same
-    // two anchors on its older composer and its chips (cowork/CoworkComposer.tsx, cowork/CoworkOptionsBar.tsx).
-    'cowork-composer': { selector: '[data-tour="cowork-composer"]', owner: 'cowork/CoworkHomeComposer.tsx', reveal: {} },
+    // Cowork home (/app/cowork): Bee's input under the orb, where new work is described, and the confirmation Bee shows
+    // of what she understood, which only renders after a sentence was sent. "Set it up yourself" (/app/cowork/new)
+    // carries the same two anchors on its box and its review (cowork/assignments/NewAssignment.tsx,
+    // cowork/assignments/AssignmentReview.tsx), and so does the chat's Cowork mode on its older composer and its
+    // chips (cowork/CoworkComposer.tsx, cowork/CoworkOptionsBar.tsx).
+    'cowork-composer': { selector: '[data-tour="cowork-composer"]', owner: 'cowork/assignments/CoworkLibrary.tsx', reveal: {} },
     'cowork-options': { selector: '[data-tour="cowork-options"]', owner: 'cowork/CoworkConfirmCard.tsx', reveal: {}, ephemeral: true },
 };
 

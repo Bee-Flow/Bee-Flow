@@ -17,7 +17,7 @@ import useCoworkList from './useCoworkList';
 import useCoworkNeedCards from './useCoworkNeedCards';
 import { isRunning, waitingCount } from './assignments/assignmentModel';
 
-export interface WorkCounts {
+interface WorkCounts {
     /** Everything that waits for the member: the bell's number and the Cowork place's number. */
     waiting: number;
     /** Assignments Bee is running now: the sidebar's "n running" line. */

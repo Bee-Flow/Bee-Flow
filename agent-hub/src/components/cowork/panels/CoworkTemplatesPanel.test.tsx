@@ -1,5 +1,5 @@
 // Templates, a page of Cowork: "Use" hands a template's sentence to the composer; a task from a file shows who signed
-// it before anything is added, and "Add as a paused task" opens the new task. The network is the seam (a recording fetch);
+// it before anything is added, and "Add as a paused assignment" opens the new task. The network is the seam (a recording fetch);
 // no module is mocked.
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

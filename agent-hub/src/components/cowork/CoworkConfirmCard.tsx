@@ -16,7 +16,7 @@ import CoworkTimeField from './CoworkTimeField';
 import { repeatLabel } from './coworkSchedule';
 import useCoworkApps from './useCoworkApps';
 import type { CoworkDraft, UseCoworkComposerReturn } from './useCoworkComposer';
-import { useEntitlements } from '../licensing/EntitlementsContext';
+import { useMayHaveSteps } from './useMayHaveSteps';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 
@@ -78,12 +78,6 @@ function hintOf(steps: boolean, t: TranslateFn): string {
     return steps
         ? t('cowork_home.confirm.after_set_up', 'Cowork sets up the steps and tests them once. Nothing is sent during the test, and it runs for real only after you approve the steps.')
         : t('cowork_home.confirm.after_start_ai', 'Your organisation has no fixed steps, so Bee works this assignment out on every run.');
-}
-
-/** Whether the organisation has automations: then a new task gets fixed steps, set up and tested before it runs. */
-export function useMayHaveSteps(): boolean {
-    const ent = useEntitlements() as { loading: boolean; can?: (id: string) => boolean };
-    return !ent.loading && typeof ent.can === 'function' && ent.can('automations');
 }
 
 export interface CoworkConfirmCardProps {

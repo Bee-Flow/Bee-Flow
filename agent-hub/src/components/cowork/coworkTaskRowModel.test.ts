@@ -1,4 +1,4 @@
-// The right-hand line of a row of "Your tasks" (./coworkTaskRowModel.ts): what comes next, in the status's words.
+// The right-hand line of a row of "Your assignments" (./coworkTaskRowModel.ts): what comes next, in the status's words.
 import { describe, expect, it } from 'vitest';
 import { momentWords, nextLine } from './coworkTaskRowModel';
 

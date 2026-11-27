@@ -57,6 +57,7 @@ module.exports = {
     "assignments.need.setup": "“{title}” could not be set up",
     "assignments.need.sign_in": "“{title}” needs you to sign in again",
     "assignments.new.title": "New assignment",
+    "assignments.new.yourself": "Set it up yourself",
     "assignments.offer.make": "Make this an assignment",
     "assignments.offer.recurring": "This comes back regularly. Make this an assignment?",
     "assignments.offer.weekly": "You ask this every {day}. Make this an assignment?",

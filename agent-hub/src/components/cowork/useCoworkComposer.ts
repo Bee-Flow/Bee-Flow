@@ -13,7 +13,7 @@
  * the blanks, it does not overrule a decision the user already made.
  *
  * With `confirm`, nothing is created on send: what was worked out waits as a
- * `draft`, shown as one plain card (./CoworkConfirmCard.tsx). `start()`
+ * `draft`, shown as the review of "New assignment" (./assignments/AssignmentReview.tsx). `start()`
  * creates it, or what the card made of it (the Cowork home's card hands in the
  * draft with its owner's own choices: the name, the day, the apps, who it
  * sends to); `change()` puts it back into the chips to adjust, and the next

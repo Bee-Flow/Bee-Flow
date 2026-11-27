@@ -1,6 +1,6 @@
 /**
  * The one plain sentence that says what a cowork does and when (./CoworkOverview.tsx, and the card that confirms a new
- * one, ./CoworkConfirmCard.tsx): "Every weekday 16:30, the AI works on: “Answer the new supplier mails.” Nothing is
+ * one, ./assignments/AssignmentReview.tsx): "Every weekday 16:30, the AI works on: “Answer the new supplier mails.” Nothing is
  * sent without you." Built from the item itself (how it starts, its brief or its plan) and, for a plan, from what the
  * approved plan may send and how independent it is. Pure.
  *

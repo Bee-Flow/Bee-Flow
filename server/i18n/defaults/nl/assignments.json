@@ -52,6 +52,7 @@
     "assignments.need.setup": "“{title}” kon niet worden ingericht",
     "assignments.need.sign_in": "Voor “{title}” moet je opnieuw inloggen",
     "assignments.new.title": "Nieuwe opdracht",
+    "assignments.new.yourself": "Zelf instellen",
     "assignments.offer.make": "Maak hier een opdracht van",
     "assignments.offer.recurring": "Dit komt steeds terug. Maak je er een opdracht van?",
     "assignments.offer.weekly": "Je vraagt dit elke {day}. Maak je er een opdracht van?",

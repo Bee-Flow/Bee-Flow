@@ -1,14 +1,16 @@
 /**
- * Cowork (proposal 5.4): one Library page with one primary button, "New assignment".
+ * Cowork (proposal 5.4): one Library page with one primary button, "New assignment", and Bee at the top of it.
  *
+ *   Bee                   the orb with "Ask Bee" (`bee`, ../CoworkHome.tsx): describing new work is telling Bee, who
+ *                         sets it up; "New assignment" puts the cursor there
  *   Waiting for you (n)   what Bee needs from the member, most urgent first: approve, answer, check (../CoworkNeedCard.tsx)
  *   Your assignments      the filters All · On · Paused · Needs attention · Shared with me, one row per assignment
- *   Start from an example a few sentences, one tap from a filled-in "New assignment"
+ *   Start from an example a few sentences, one tap from Bee's input filled in
  *
- * Preferences, templates, Teamwork and the admin rules are pages of their own, in the "More" menu. No orb, no second
- * input: describing new work is the "New assignment" page.
+ * "Set it up yourself" (under Bee's input, and in the "More" menu) is the three-step form (./NewAssignment.tsx).
+ * Preferences, templates, Teamwork, the default view and the admin rules are in the "More" menu too.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Plus, Repeat } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
@@ -121,23 +123,32 @@ function Assignments({ filter, onOpenTask, onNew }: { filter: AssignmentFilter; 
 
 export interface CoworkLibraryProps {
     admin: boolean;
+    /** Bee: the orb with "Ask Bee", at the top of the library. */
+    bee: ReactNode;
     onOpenTask: (id: string, focus?: TaskFocus) => void;
     onOpenPanel: (panel: CoworkSheetPanel) => void;
-    /** "New assignment", with a sentence to start from (an example). */
-    onNew: (sentence?: string) => void;
+    /** "New assignment": Bee's input takes the focus, with a sentence to start from (an example). */
+    onAskBee: (sentence?: string) => void;
+    /** "Set it up yourself": the three-step form. */
+    onSetUp: () => void;
+    /** Choose again how Cowork opens: with the orb, chat only, or advanced. */
+    onChooseView: () => void;
 }
 
-export default function CoworkLibrary({ admin, onOpenTask, onOpenPanel, onNew }: CoworkLibraryProps) {
+export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onAskBee, onSetUp, onChooseView }: CoworkLibraryProps) {
     const { t } = useTranslation();
     const [filter, setFilter] = useState<LibraryFilter>('all');
     const [flash, setFlash] = useState('');
     const { cards, waiting, hasApprovals } = useWork();
     const home = useCoworkHome().data;
-    const newOne = useCallback(() => onNew(), [onNew]);
+    const newOne = useCallback(() => onAskBee(), [onAskBee]);
+    const setUp = t('assignments.new.yourself', 'Set it up yourself');
     const more = [
+        { id: 'set-up', label: setUp, onSelect: onSetUp },
         { id: 'templates', label: pageName('templates', t), onSelect: () => onOpenPanel({ kind: 'templates' }) },
         { id: 'teamwork', label: pageName('teamwork', t), onSelect: () => onOpenPanel({ kind: 'teamwork' }) },
         { id: 'preferences', label: pageName('settings', t), onSelect: () => onOpenPanel({ kind: 'settings' }) },
+        { id: 'view', label: t('cowork_home.intro.view', 'Default view'), onSelect: onChooseView },
         // The approvals this person is part of, decided ones too: what waits is a line under "Waiting for you".
         ...(hasApprovals ? [{ id: 'approvals', label: t('sidebar.approvals', 'Approvals'), onSelect: () => navigate(APPROVALS_PATH) }] : []),
         ...(admin ? [{ id: 'org', label: pageName('org', t), onSelect: () => onOpenPanel({ kind: 'org' }) }] : []),
@@ -147,7 +158,12 @@ export default function CoworkLibrary({ admin, onOpenTask, onOpenPanel, onNew }:
         more={<Menu items={more} />} />;
     const toolbar = filterLabels(t).map(([id, label]) => <FilterChip key={id} label={label} selected={filter === id} onChange={() => setFilter(id)} />);
     return (
-        <LibraryPage header={header} toolbar={toolbar} description={t('assignments.description', 'Bee does work for you: on a schedule, or when something happens.')}>
+        <LibraryPage header={header} description={t('assignments.description', 'Bee does work for you: on a schedule, or when something happens.')}>
+            <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">
+                {bee}
+                <Button variant="ghost" size="sm" onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</Button>
+            </section>
+            <div className="mb-4 flex flex-wrap items-center gap-2">{toolbar}</div>
             {flash && <p role="status" className={`mb-4 ${MUTED}`} data-testid="cowork-flash">{flash}</p>}
             <div className="mb-6 flex flex-col gap-2 empty:hidden"><CoworkHomeNotices budgetPercent={home?.budget?.percent} /></div>
             <WaitingForYou cards={cards} waiting={waiting} onOpenTask={onOpenTask} onDone={setFlash} />
@@ -157,7 +173,7 @@ export default function CoworkLibrary({ admin, onOpenTask, onOpenPanel, onNew }:
             </section>
             <section aria-labelledby="cowork-examples-heading" className="flex flex-col gap-2">
                 <h2 id="cowork-examples-heading" className={SECTION_HEAD}>{t('assignments.examples.heading', 'Start from an example')}</h2>
-                <ExampleChips onPick={(sentence) => onNew(sentence)} />
+                <ExampleChips onPick={(sentence) => onAskBee(sentence)} />
             </section>
         </LibraryPage>
     );

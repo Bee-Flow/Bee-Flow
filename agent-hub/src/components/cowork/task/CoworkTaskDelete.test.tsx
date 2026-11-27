@@ -1,5 +1,5 @@
 // Deleting an opened task (./CoworkTaskView.tsx, ./CoworkTaskHistory.tsx) against a recording fetch: Delete sits
-// with Pause and Share under "Task actions", and once the task is gone the page closes with "Task deleted", also
+// with Pause and Share under "Assignment actions", and once the task is gone the page closes with "Assignment deleted", also
 // when the task's own read answers "gone" right after the delete, and the sidebar count is read again.
 import { QueryClient } from '@tanstack/react-query';
 import { act, renderHook, screen, waitFor, within } from '@testing-library/react';

@@ -1,5 +1,5 @@
 // Cowork preferences, a page of Cowork: each switch saves through the API at once, the morning e-mail shows what it
-// would say now, and "Suggest a task when I repeat a question" cannot be switched on while the organisation has turned
+// would say now, and "Suggest an assignment when I repeat a question" cannot be switched on while the organisation has turned
 // it off. The network is the seam (a recording fetch); no module is mocked.
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

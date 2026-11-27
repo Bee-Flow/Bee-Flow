@@ -1,5 +1,5 @@
 // Teamwork, a page of Cowork: the desks the reader is on as cards (roles with stand-ins, who an invitation waits for,
-// which task sends each result to which), and "Send each result to a colleague's task": a sentence, a proposal changed
+// which task sends each result to which), and "Send each result to a colleague's assignment": a sentence, a proposal changed
 // with dropdowns, "Send invitations".
 // The network is the seam (a recording fetch); no module is mocked.
 import { screen, waitFor, within } from '@testing-library/react';
