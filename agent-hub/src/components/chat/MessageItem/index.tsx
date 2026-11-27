@@ -313,7 +313,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                         msg={msg}
                         reasoningVisible={reasoningVisible}
                         sessionSkills={sessionSkills}
-                        {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport)}
+                        {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport, p.modelTiers)}
                     />
                 )}
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
