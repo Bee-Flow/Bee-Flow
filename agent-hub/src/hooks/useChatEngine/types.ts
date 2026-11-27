@@ -286,6 +286,8 @@ export interface SseEventData {
     sheetIndex?: number;
     notebookspaceContent?: string;
     attachments?: PiiAttachment[];
+    /** `attachments_read`: per file of the user turn, what the chat could read of it. */
+    files?: unknown[];
 
     // ── knowledge and attribution ──────────────────────────────────────
     sources?: KbSource[];
