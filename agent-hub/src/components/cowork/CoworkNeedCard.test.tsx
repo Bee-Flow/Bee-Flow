@@ -140,7 +140,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
 
     it('a set-up that fails again keeps the task waiting and says so; choosing the AI there can be undone too', async () => {
         calls = stubRecordingFetch(({ url }) => (url.endsWith('/plan/make') ? jsonResponse({ error: 'No AI model is configured for this workspace, so a plan cannot be made yet.' }, 409) : jsonResponse({})));
-        renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'no_model' })} />);
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'timeout' })} />);
         const user = userEvent.setup();
         await user.click(screen.getByRole('button', { name: 'Try setting up again' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('That did not work this time either. The task keeps waiting for you.');
@@ -148,6 +148,14 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         await waitFor(() => expect(posted('/api/cowork/w1/setup', 'PUT')?.body).toEqual({ mode: 'ai' }));
         await user.click(await screen.findByRole('button', { name: 'Undo' }));
         expect(await screen.findByText('Cowork could not set up the steps.')).toBeInTheDocument();
+    });
+
+    it('without an AI to use, it says whom to ask and offers no AI fallback that would fail the same way', async () => {
+        serve();
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'no_model' })} />);
+        expect(await screen.findByText(/Ask your administrator/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Let the AI work it out every run' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Try setting up again' })).toBeInTheDocument();
     });
 
     it('repair: approves the fix with the fingerprint of the proposal looked at; Not now puts it aside', async () => {

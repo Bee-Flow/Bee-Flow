@@ -1,5 +1,6 @@
 // @typecheck strict
 const { setupSSE, startSseHeartbeat } = require('../core/http/sseHelpers');
+const { bestEffort } = require('../utils/bestEffort');
 
 
 // Only expose user-facing answer text. Partial routing JSON, reasoning and action arguments stay private.
@@ -30,7 +31,10 @@ async function sendConversation(res, respond, answerOnly = false) {
         sendEvent('reply', reply);
     } catch (err) {
         const { HttpError } = require('../core/http/errors');
-        sendEvent('error', err instanceof HttpError ? err.message : 'Bee could not finish this reply. Please try again.');
+        const { isAiUnavailable, AI_UNAVAILABLE_TEXT } = require('../core/cowork/aiUnavailable.mts');
+        // Why it failed, when that is something the member can act on; the reason itself stays in the log.
+        if (!(err instanceof HttpError)) bestEffort('routes/coworkConversationStream:reply', err);
+        sendEvent('error', err instanceof HttpError ? err.message : isAiUnavailable(err) ? AI_UNAVAILABLE_TEXT : 'Bee could not finish this reply. Please try again.');
     } finally {
         stop();
         markEnded();

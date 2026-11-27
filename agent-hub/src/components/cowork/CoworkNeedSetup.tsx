@@ -4,7 +4,7 @@
  *
  *   setup      Cowork could not set up the steps of a new task (why, as a class), or its owner left before it
  *              finished. The task waits. "Try setting up again" makes the steps once more and tests them; "Let the AI
- *              work it out every run" releases it without steps.
+ *              work it out every run" releases it without steps (not offered when there is no AI to use).
  *   AiChosen   what any card shows right after "Let the AI work it out every run": that it is so, and Undo for a few
  *              seconds, which puts back the steps, their approval and the card it came from (PUT /api/cowork/:id/setup,
  *              ../../api/coworkSetup.ts). Without Undo the choice stands and the card goes.
@@ -106,7 +106,8 @@ export function SetupCard(props: NeedKindProps) {
             <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: again.run, done: t('cowork_home.setup.done', 'The steps are ready and tested. Open and approve them under Needs you.') })}>
                 {t('cowork_home.setup_card.again', 'Try setting up again')}
             </button>
-            <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={ai.choose}>{t('cowork_home.fix.ai_every_run', 'Let the AI work it out every run')}</button>
+            {/* Without an AI to use, the AI cannot work it out every run either: no fallback that fails the same way. */}
+            {need.cause !== 'no_model' && <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={ai.choose}>{t('cowork_home.fix.ai_every_run', 'Let the AI work it out every run')}</button>}
         </>
     );
     return (
