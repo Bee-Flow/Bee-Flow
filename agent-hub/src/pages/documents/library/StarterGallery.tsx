@@ -1,11 +1,12 @@
 // Starting a new document, grouped by what it is for: Write (a page; a
 // notebook, a page with sources and an assistant that reads them), Calculate
-// (a spreadsheet), For customers (a blank customer document or a starter with
-// fields filled in per customer), Present (a presentation), and the reader's
-// own templates. In the Templates and Reusable sections views only what can be
+// (a spreadsheet), From a template (a blank customer document or a starter
+// with fields filled in per customer, and a link to every template), Present
+// (a presentation), and the reader's own templates. Started from the
+// Templates tab it is "New template", and also imports a template file. In the Templates and Reusable sections views only what can be
 // one there is offered: a page, notebook or spreadsheet is never a template.
 
-import { BookOpen, FileChartColumn, FilePenLine, FileText, HandCoins, LayoutTemplate, Mail, Presentation, Receipt, Sheet, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { BookOpen, FileChartColumn, FilePenLine, FileText, FileUp, HandCoins, LayoutTemplate, Mail, Presentation, Receipt, Sheet, ShieldCheck, type LucideIcon } from 'lucide-react';
 import React from 'react';
 import Modal from '@/components/shared/Modal';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
@@ -33,10 +34,14 @@ export interface StarterGalleryProps {
     view?: GalleryView;
     onChoose: (choice: NewChoice) => void;
     onClose: () => void;
+    /** "See all templates": the library's Templates tab. */
+    onSeeTemplates?: () => void;
+    /** Import a .bftemplate file as a new template (offered when making a template). */
+    onImport?: () => void;
 }
 
 const ICONS: Record<string, LucideIcon> = {
-    page: FileText, notebook: BookOpen, spreadsheet: Sheet, document: FilePenLine, presentation: Presentation,
+    import: FileUp, page: FileText, notebook: BookOpen, spreadsheet: Sheet, document: FilePenLine, presentation: Presentation,
     invoice: Receipt, quote: HandCoins, letter: Mail, report: FileChartColumn, security: ShieldCheck,
 };
 
@@ -57,10 +62,13 @@ function Tile({ docType, title, hint, onClick, busy, testId }: { docType: string
     );
 }
 
-function Group({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
+function Group({ id, title, hint, link, children }: { id: string; title: string; hint?: string; link?: React.ReactNode; children: React.ReactNode }) {
     return (
         <section aria-labelledby={id}>
-            <h3 id={id} className="text-sm font-semibold mb-1 text-[var(--text-primary)]">{title}</h3>
+            <div className="mb-1 flex items-baseline justify-between gap-3">
+                <h3 id={id} className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
+                {link}
+            </div>
             {hint && <p className="text-xs mb-2 text-[var(--text-tertiary)]">{hint}</p>}
             <div className="grid sm:grid-cols-2 gap-3 mt-2">{children}</div>
         </section>
@@ -98,10 +106,13 @@ function WriteGroups({ props, t }: GroupProps) {
 }
 
 function CustomerGroup({ props, t, starters }: GroupProps & { starters: ReturnType<typeof useStarters> }) {
-    const { busy, onChoose } = props;
+    const { busy, onChoose, onSeeTemplates } = props;
     const list = (starters.data || []).filter((s) => s.docType !== 'presentation');
+    const link = onSeeTemplates
+        ? <button type="button" className="text-xs underline text-[var(--text-secondary)] hover:text-[var(--text-primary)]" onClick={onSeeTemplates} data-testid="documents-see-templates">{t('doc_redesign.gallery.see_all', 'See all templates')}</button>
+        : undefined;
     return (
-        <Group id="doc-gallery-customers" title={t('doc_gallery.group_customers', 'For customers')}>
+        <Group id="doc-gallery-customers" title={t('doc_redesign.gallery.from_template', 'From a template')} link={link}>
             <Tile docType="document" title={t('doc_gallery.blank_customer', 'Blank customer document')} hint={t('doc_gallery.customer_hint', 'A laid-out document such as a quote or letter, with fields you fill in per customer.')} busy={busy} onClick={() => onChoose({ type: 'designed', starter: null })} testId="documents-new-designed" />
             {list.map((s) => <Tile key={s.id} docType={s.docType} title={s.name} hint={fieldsHint(s, t)} busy={busy} onClick={() => onChoose({ type: 'designed', starter: s })} />)}
             {starters.isPending && <p className="text-xs text-[var(--text-tertiary)]" role="status">{t('documents.new.loading', 'Loading templates…')}</p>}
@@ -144,11 +155,17 @@ export default function StarterGallery(props: StarterGalleryProps) {
     const { t, locale: preferred, strings } = useTranslation();
     const starters = useStarters(readingLocale(preferred, strings, ['documents.new.title']) || 'en', open);
     const note = viewNote(view, t);
+    const title = view === 'document' ? t('documents.new_button', 'New document') : view === 'template' ? t('doc_redesign.templates.new', 'New template') : t('doc_redesign.gallery.new_text_block', 'New text block');
     return (
-        <Modal open={open} onClose={onClose} title={t('documents.new.title', 'Start a document')} size="lg" disableEscapeClose={busy}>
+        <Modal open={open} onClose={onClose} title={title} size="lg" disableEscapeClose={busy}>
             <div className="space-y-5" data-testid="document-gallery">
                 {error && <p role="alert" className="text-[12px] text-[var(--error)]">{error}</p>}
                 {note && <p className="text-xs text-[var(--text-secondary)]" data-testid="document-gallery-note">{note}</p>}
+                {props.onImport && (
+                    <Group id="doc-gallery-import" title={t('doc_redesign.gallery.import_group', 'From a file')}>
+                        <Tile docType="import" title={t('doc_redesign.library.import', 'Import a template file')} hint={t('doc_template_file.import_hint', 'Import a .bftemplate file as a new template')} busy={busy} onClick={props.onImport} testId="documents-gallery-import" />
+                    </Group>
+                )}
                 {view === 'document' && <WriteGroups props={props} t={t} />}
                 <CustomerGroup props={props} t={t} starters={starters} />
                 {view !== 'section' && <PresentGroup props={props} t={t} starters={starters} />}

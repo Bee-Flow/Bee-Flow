@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import LibraryList, { type LibraryListProps } from './LibraryList';
 import type { LibraryRow } from '../documentQueries';
@@ -6,7 +7,7 @@ import type { LibraryRow } from '../documentQueries';
 /**
  * A template a Solution stage manages: the server refuses its archive, so the
  * row offers no Archive and cannot be selected for a bulk action. An ordinary
- * template of the same owner still can.
+ * template of the same owner still can. A row's actions sit in its menu.
  */
 
 const now = new Date().toISOString();
@@ -21,27 +22,36 @@ function props(rows: LibraryRow[]): LibraryListProps {
     };
 }
 
-it('a managed template offers neither Archive nor a selection box; an ordinary one does', () => {
+/** The labels of a row's menu, opened. */
+async function menuOf(name: string): Promise<string[]> {
+    await userEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+    const items = screen.getAllByRole('menuitem').map((m) => m.textContent || '');
+    await userEvent.keyboard('{Escape}');
+    return items;
+}
+
+it('a managed template offers neither Archive nor a selection box; an ordinary one does', async () => {
     render(<LibraryList {...props([managed, free])} />);
     const stage = screen.getByTestId('library-row-t1');
-    expect(within(stage).queryByRole('button', { name: 'Archive Stage offer' })).not.toBeInTheDocument();
+    expect(await menuOf('Stage offer')).not.toContain('Archive');
     expect(within(stage).queryByRole('checkbox')).not.toBeInTheDocument();
     const own = screen.getByTestId('library-row-t2');
-    expect(within(own).getByRole('button', { name: 'Archive Own offer' })).toBeInTheDocument();
+    expect(await menuOf('Own offer')).toContain('Archive');
     expect(within(own).getByRole('checkbox', { name: 'Select Own offer' })).toBeInTheDocument();
 });
 
-it('an organisation admin sees no Archive on a managed team template either', () => {
+it('an organisation admin sees no Archive on a managed team template either', async () => {
     render(<LibraryList {...props([{ ...managed, userId: 'someone', visibility: 'team' }])} orgAdmin />);
-    expect(screen.queryByRole('button', { name: 'Archive Stage offer' })).not.toBeInTheDocument();
+    expect(await menuOf('Stage offer')).not.toContain('Archive');
 });
 
 it('offers a template file download on designed documents and templates, not on pages', async () => {
     const onExport = vi.fn();
     const doc: LibraryRow = { id: 'd1', name: 'Notes', userId: 'me', docType: 'page', kind: 'document', updatedAt: now };
     render(<LibraryList {...props([free, doc])} onExport={onExport} />);
-    expect(screen.queryByTestId('library-export-d1')).not.toBeInTheDocument();
-    screen.getByRole('button', { name: 'Download Own offer as a template file' }).click();
+    expect(await menuOf('Notes')).not.toContain('Template file');
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Own offer' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Template file' }));
     expect(onExport).toHaveBeenCalledWith(free);
 });
 
@@ -52,4 +62,14 @@ it('a row says Shared for some people and Organisation for everyone, from the au
     expect(screen.getByTestId('library-row-a')).not.toHaveTextContent('Organisation');
     expect(screen.getByTestId('library-row-b')).toHaveTextContent('Organisation');
     expect(screen.getByTestId('library-row-c')).not.toHaveTextContent(/Shared|Organisation/);
+});
+
+it('a row is the standard list row: its name opens it, Share shows beside it, and the selection box is there for bulk actions', async () => {
+    const p = { ...props([free]), onShare: vi.fn() };
+    render(<LibraryList {...p} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Own offer' }));
+    expect(p.onOpen).toHaveBeenCalledWith(free);
+    await userEvent.click(screen.getByRole('button', { name: 'Share Own offer' }));
+    expect(p.onShare).toHaveBeenCalledWith(free);
+    expect(await menuOf('Own offer')).toEqual(['Share', 'Make a copy', 'Archive']);
 });
