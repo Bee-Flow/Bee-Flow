@@ -36,8 +36,7 @@ export type CoworkSheetPanel =
 
 export type CoworkSheetKind = CoworkSheetPanel['kind'];
 
-export type HomeTransfer = 'ask' | 'create' | 'attention' | 'shared';
-export type ComposerSeed = {text: string; n: number; takeAction?: () => HomeTransfer | undefined};
+type HomeTransfer = 'ask' | 'create' | 'attention' | 'shared';
 
 /** What every page receives. */
 export interface CoworkSheetPanelProps {

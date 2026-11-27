@@ -179,8 +179,3 @@ export async function openAdvancedTask(...args: Parameters<typeof openTask>) {
     return world;
 }
 
-/** Wait for the task context before sending a question about it. Loading has its own working home composer. */
-export async function readyTaskInput() {
-    await screen.findByTestId('page-header');
-    return screen.getAllByRole('textbox', {name: 'Ask Bee…'})[0];
-}

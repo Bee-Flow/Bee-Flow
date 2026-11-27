@@ -153,7 +153,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
     const { view, onChoose } = props;
     const nameId = useId();
     return (
-        <section className={`${PANEL} p-4 sm:p-6`} aria-labelledby="assignment-review-heading" data-testid="assignment-review">
+        <section className={`${PANEL} p-4 sm:p-6`} aria-labelledby="assignment-review-heading" data-testid="assignment-review" data-tour="cowork-options">
             <h2 id="assignment-review-heading" className="m-0 mb-1 text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.review.heading', 'This is what Bee will do')}</h2>
             <p className={`${MUTED} mb-4`}>{t('assignments.review.intro', 'Check it once. You can change anything here before the test.')}</p>
             <dl className="m-0 grid grid-cols-1 items-start gap-x-6 gap-y-1 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-y-4">

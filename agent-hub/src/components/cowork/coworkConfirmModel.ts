@@ -1,5 +1,5 @@
 /**
- * The one confirmation before a new task exists (./CoworkConfirmCard.tsx): what the composer worked out of the
+ * The one review before a new assignment exists (./assignments/AssignmentReview.tsx): what the composer worked out of the
  * sentence (./useCoworkComposer.ts with `confirm`), as What, When, Uses and Sends to. Pure: the clock comes in.
  *
  * When the sentence does not say when ("summarise my meetings", "every week, …" without a day), the card asks "Which

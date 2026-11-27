@@ -15,7 +15,7 @@ import { Button } from '@/ui/Button';
 import { ItemPage } from '@/ui/PageTemplates';
 import { PageHeader } from '@/ui/PageHeader';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
-import { useMayHaveSteps } from '../CoworkConfirmCard';
+import { useMayHaveSteps } from '../useMayHaveSteps';
 import { confirmView, isClockPayload, missingDestination, needsScheduleAnswer, startPayload, type ConfirmChoices } from '../coworkConfirmModel';
 import { takeHandedBrief } from '../coworkHandedBrief';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
@@ -83,7 +83,7 @@ function Describe({ text, setText, busy, error, onNext, onCancel }: {
 }) {
     const { t } = useTranslation();
     return (
-        <form className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} onSubmit={(e) => { e.preventDefault(); onNext(); }} data-testid="assignment-describe">
+        <form className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} onSubmit={(e) => { e.preventDefault(); onNext(); }} data-testid="assignment-describe" data-tour="cowork-composer">
             <label htmlFor="assignment-brief" className="text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.describe.label', 'What should Bee do for you?')}</label>
             <textarea id="assignment-brief" rows={4} maxLength={4000} className={`${FIELD} resize-y`} value={text} onChange={(e) => setText(e.target.value)}
                 placeholder={t('assignments.describe.placeholder', 'For example: every Monday at 09:00, summarise last week’s meetings and send it to me.')} />
