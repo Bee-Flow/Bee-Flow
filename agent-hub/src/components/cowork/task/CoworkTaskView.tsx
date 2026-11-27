@@ -113,12 +113,14 @@ function RunHistory({itemId, facts, onSteps, t}: {itemId: string; facts: Facts; 
     </RunRead>;
 }
 
-function TopOfTask({ item, facts, onRun, onShare, t }: { item: CoworkItem; facts: Facts; onRun: () => void; onShare: () => void; t: TranslateFn }) {
+function TopOfTask({ item, facts, onRun, onShare, onGone, t }: { item: CoworkItem; facts: Facts; onRun: () => void; onShare: () => void; onGone: () => void; t: TranslateFn }) {
     const actions = useCoworkItemActions(item.id);
+    const [deleting, setDeleting] = useState(false);
     return (
         <>
             {!facts.live && <CoworkTaskActions item={item} heldBy={facts.heldBy} busy={actions.runNow.isPending || actions.toggle.isPending} t={t}
-                onRunNow={() => { actions.runNow.mutate(); onRun(); }} onToggle={() => actions.toggle.mutate()} onShare={onShare} />}
+                onRunNow={() => { actions.runNow.mutate(); onRun(); }} onToggle={() => actions.toggle.mutate()} onShare={onShare} onDelete={() => setDeleting(true)} />}
+            {deleting && <DeleteTask item={item} onGone={onGone} onCancel={() => setDeleting(false)} t={t} />}
             <Failure error={actions.runNow.error || actions.toggle.error} t={t} />
         </>
     );
@@ -214,7 +216,7 @@ function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnPr
         if (question) send(question, {keepDraft: true});
     }, [panel, send, takePending, dialogPending]);
     const header = <CoworkTaskHeader item={item} status={facts.status} t={t} />;
-    const actions = <TopOfTask item={item} facts={facts} onRun={() => openTab('result')} onShare={() => { setPeople('share'); openTab('people'); }} t={t} />;
+    const actions = <TopOfTask item={item} facts={facts} onRun={() => openTab('result')} onShare={() => { setPeople('share'); openTab('people'); }} onGone={close} t={t} />;
     const change = <CoworkTaskChange coworkId={item.id} draft={facts.plan?.draft} approved={!!facts.plan?.upToDate}
         live={facts.live} onSetting={row => { setSetting(row); openTab('settings', row); }} t={t} />;
     const panels = {
@@ -242,7 +244,8 @@ function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnPr
     </AdvancedTask>;
     return <GuidedTask onGone={close} back={<TaskBack onBack={close} />} chat={chat} item={item} facts={facts} view={view} saved={saved} setView={setView} onAdvanced={() => beeTransition(() => setAdvanced(true))}
         panels={panels} header={header} actions={<CoworkTaskActions item={item} heldBy={facts.heldBy} expanded busy={chat.busy}
-            onRunNow={() => conversationView('run')} onToggle={() => conversationView(item.isActive === false ? 'resume' : 'pause')} onShare={() => conversationView('share')} t={t} />} t={t} />;
+            onRunNow={() => conversationView('run')} onToggle={() => conversationView(item.isActive === false ? 'resume' : 'pause')} onShare={() => conversationView('share')}
+            onDelete={() => conversationView('delete')} t={t} />} t={t} />;
 }
 
 function AdvancedTask({heading, facts, item, chat, onBack, onGuided, children, t}: {

@@ -39701,6 +39701,8 @@ const EN_DEFAULTS = {
     "chat_templates.fields_default": "Used if left empty",
     "compliance_layout.sections": "Compliance sections",
     "compliance_layout.sections_current": "Compliance sections: {section}",
+    "cowork_clarity.delete": "Delete",
+    "cowork_clarity.task_deleted": "Task deleted",
     "cowork_desks.accept": "Accept",
     "cowork_desks.accept_and_start": "Accept, and start \"{title}\" after {owner}'s \"{after}\"",
     "cowork_desks.choose": "Desk to put it on",

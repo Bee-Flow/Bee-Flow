@@ -3,12 +3,12 @@
  * its Settings, right under it. A task someone shared says when it runs, by whom it is shared, and what the reader
  * may do with it.
  *
- * Under it, the three actions an owner has: "Run for real now", Pause or Resume, and Share (which opens the Share row
- * under People). A button that is off says why, on the button and in a line under the buttons: while something is on
+ * Under it, the actions an owner has: "Run for real now", Pause or Resume, Share (which opens the Share row under
+ * People), and Delete (with the same confirmation as at the end of History). A button that is off says why, on the button and in a line under the buttons: while something is on
  * the go, and for running also while the task waits for its owner (its steps wait for approval or a first test, or
  * something has to be fixed first).
  */
-import { Pause, Play, Share2 } from 'lucide-react';
+import { Pause, Play, Share2, Trash2 } from 'lucide-react';
 import { SWAP } from '../coworkMotion';
 import { isMailTriggerItem } from '../mailTrigger';
 import CoworkStatusPill from '../CoworkStatusPill';
@@ -77,11 +77,13 @@ interface ActionsProps {
     onRunNow: () => void;
     onToggle: () => void;
     onShare: () => void;
+    /** Asks to delete the task; the caller shows the confirmation. */
+    onDelete?: () => void;
     t: TranslateFn;
 }
 
-/** Run for real now, Pause or Resume, Share. A task a new mail starts cannot be run by hand, and says so. */
-export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunNow, onToggle, onShare, t }: ActionsProps) {
+/** Run for real now, Pause or Resume, Share, Delete. A task a new mail starts cannot be run by hand, and says so. */
+export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunNow, onToggle, onShare, onDelete, t }: ActionsProps) {
     const paused = item.isActive === false;
     const byMail = isMailTriggerItem({ triggerKind: item.triggerKind ?? null, trigger: item.trigger });
     const why = heldWords(heldBy, t);
@@ -95,6 +97,9 @@ export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunN
         <button type="button" className={BTN_QUIET} onClick={onShare}>
             <Share2 aria-hidden="true" size={16} />{t('cowork_task.more.share', 'Share')}
         </button>
+        {onDelete && <button type="button" className={`${BTN_QUIET} text-[var(--error-ink)]`} disabled={live || busy} onClick={onDelete}>
+            <Trash2 aria-hidden="true" size={16} />{t('cowork_clarity.delete', 'Delete')}
+        </button>}
     </div>;
     return (
         <div className="flex flex-col gap-2" data-testid="cowork-task-actions">

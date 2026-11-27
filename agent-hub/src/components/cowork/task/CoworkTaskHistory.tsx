@@ -20,6 +20,7 @@ import { BTN_DANGER, BTN_LINK, BTN_QUIET, CARD, Failure, FoldRow, META, ROW_ACTI
 import { useCoworkProposalActions } from '@/api/coworkProposals';
 import { receiptsUrl, useReceipts, type ReceiptsView } from '@/api/coworkReceipts';
 import { useCoworkItemActions } from '@/api/coworkTask';
+import { toast } from '@/components/shared/Toast';
 import { useCoworkTrail, type TrailEntry } from '@/api/coworkTrail';
 import type { PlanState } from '@/api/coworkPlan.types';
 import type { CoworkItem } from '@/api/cowork.types';
@@ -115,7 +116,7 @@ export function ChangesBody({ coworkId, plan, t }: { coworkId: string; plan: Pla
 }
 
 export function DeleteTask({ item, onGone, onCancel, t }: { item: Pick<CoworkItem, 'id' | 'title'>; onGone: () => void; onCancel?: () => void; t: TranslateFn }) {
-    const { remove } = useCoworkItemActions(item.id);
+    const { remove } = useCoworkItemActions(item.id, { onRemoved: () => { toast.success(t('cowork_clarity.task_deleted', 'Task deleted')); onGone(); } });
     const [confirming, setConfirming] = useState(false);
     if (!confirming && !onCancel) {
         return <div><button type="button" className={`${BTN_LINK} text-[var(--error-ink)]`} onClick={() => setConfirming(true)}>{t('cowork_task.more.delete', 'Delete this task')}</button></div>;
@@ -126,7 +127,7 @@ export function DeleteTask({ item, onGone, onCancel, t }: { item: Pick<CoworkIte
                 {t('cowork_task.delete.confirm', "Delete '{title}'? It stops for good, with its runs. This cannot be undone.", { title: item.title })}
             </p>
             <div className={ROW_ACTIONS}>
-                <button type="button" className={BTN_DANGER} disabled={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: onGone })}>{t('cowork_task.delete.go', 'Delete task')}</button>
+                <button type="button" className={BTN_DANGER} disabled={remove.isPending} onClick={() => remove.mutate()}>{t('cowork_task.delete.go', 'Delete task')}</button>
                 <button type="button" className={BTN_QUIET} disabled={remove.isPending} onClick={onCancel ?? (() => setConfirming(false))}>{t('cowork_task.keep_it', 'Keep it')}</button>
             </div>
             <Failure error={remove.error} t={t} />
