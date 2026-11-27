@@ -61,11 +61,12 @@ export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
                         <>
                             {onToggleChat && (
                                 <Button variant={chatVisible ? 'secondary' : 'ghost'} size="sm" icon={Sparkles} onClick={onToggleChat}
-                                    aria-pressed={chatVisible} data-testid="meeting-ask-bee">
+                                    aria-pressed={chatVisible} aria-label={t('meetings_page.ask_bee', 'Ask Bee')} data-testid="meeting-ask-bee">
                                     <span className="hidden sm:inline">{t('meetings_page.ask_bee', 'Ask Bee')}</span>
                                 </Button>
                             )}
-                            {share ?? null}
+                            {/* On a phone the home chip is the way in (the Share dialog); the header has no room for both. */}
+                            {share ? <span className="hidden sm:inline-flex">{share}</span> : null}
                         </>
                     )}
                     more={items.length > 0 ? <Menu items={items} label={t('meetings_page.more', 'More for this meeting')} /> : null}
