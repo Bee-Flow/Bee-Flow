@@ -16,6 +16,8 @@ const { resolveAgentModel } = require('../modelResolver');
 const { assembleToolStack } = require('../toolStackAssembly');
 const { setupSharedThreadTurnLock } = require('../sharedThread');
 const { agentTurnConversation, conversationNotFound } = require('../../conversation/agentTurnConversation.mts');
+const { resolveTurnProvider } = require('./turnProvider.mts');
+const orgHealth = require('../../../services/orgHealth');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 
@@ -55,8 +57,8 @@ async function setupTurn({ agentId, userId, userMessage, userAuth, onEvent, mess
     const effectiveAgentModel = messageMetadata?.modelTier ? `tier:${messageMetadata.modelTier}` : agent.model;
     const modelToUse = await resolveAgentModel(effectiveAgentModel, userMessage, { ...globalConfig, organizationId: agent.organization_id, userOrgId: messageMetadata?.userOrgId }, { userId, session: userAuth?.session });
 
-    // Get the correct provider config for this model
-    const config = await getProviderForModel(modelToUse);
+    // Get the correct provider config for this model; none: the member reads why, as in a plain chat.
+    const config = await resolveTurnProvider({ modelId: modelToUse, orgId: agent.organization_id || messageMetadata?.userOrgId || null }, { getProviderForModel, problem: orgHealth.problem });
     log.info(`[AgentRuntime] Streaming with model: ${modelToUse} from provider: ${config.providerName || 'default'}`);
 
     // Tool stack — assembled in ./toolStackAssembly (integration + skill-scoped
