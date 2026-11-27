@@ -197,7 +197,7 @@ const AgentChatView = ({
                                                     onClick={() => { handleToggleFavorite(selectedAgent.id); setShowAgentMenu(false); }}
                                                     className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--bg-secondary)] transition-colors text-left [color:var(--text-primary)]!"
                                                 >
-                                                    {favorites.includes(selectedAgent.id) ? 'Remove from favorites' : 'Add to favorites'}
+                                                    {favorites.includes(selectedAgent.id) ? t('shell_nav.agent_unfavourite', 'Remove from favourite agents') : t('shell_nav.agent_favourite', 'Add to favourite agents')}
                                                 </button>
                                                 {(selectedAgent.owner_id === user?.id || user?.isAdmin || (user?.permissions || []).includes('all')) && (
                                                     <>

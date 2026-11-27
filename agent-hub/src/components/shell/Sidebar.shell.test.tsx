@@ -204,3 +204,12 @@ describe('Sidebar — one chat list, with a filter for the agent on screen', () 
         expect(within(screen.getByTestId('sidebar-lists')).queryByText('Tax question')).toBeNull();
     });
 });
+
+describe('Sidebar — Favourite agents', () => {
+    it('names the hearted agents for what they are', () => {
+        renderSidebar({ agents: [{ id: 'ag1', name: 'Contracts' }], favorites: ['ag1'] });
+        expect(screen.getByText('Favourite agents')).toBeTruthy();
+        expect(screen.queryByText('My Agents')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Remove from favourite agents' })).toBeTruthy();
+    });
+});

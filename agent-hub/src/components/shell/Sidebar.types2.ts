@@ -65,7 +65,7 @@ export interface SidebarPanelProps {
     scrollRef: React.RefObject<HTMLDivElement | null>;
 }
 
-/** Projects, My Agents and the recent chats, in the scrolling middle. */
+/** Projects, Favourite agents and the recent chats, in the scrolling middle. */
 export interface SidebarListsProps {
     p: ResolvedSidebarProps;
     s: SidebarState;

@@ -15,7 +15,8 @@ interface MyAgentsSectionProps {
     onToggleFavorite?: (agentId: string) => void;
 }
 
-/* ── "My Agents" group: favourite agents with avatar + unfavourite affordance.
+/* ── "Favourite agents" group (was "My Agents", which read as "agents I
+   built"): the hearted agents with avatar + unfavourite affordance.
    Moved verbatim out of Sidebar's JSX; state stays in Sidebar, props in. ── */
 const MyAgentsSection = ({
     t, favoriteAgents, agentsOpen, toggleAgents,
@@ -23,7 +24,7 @@ const MyAgentsSection = ({
 }: MyAgentsSectionProps) => (
                 <div>
                     <div className={SECTION_HDR} onClick={toggleAgents}>
-                        <span className={SECTION_LBL}>{t('sidebar.my_agents')}</span>
+                        <span className={SECTION_LBL}>{t('shell_nav.favourite_agents', 'Favourite agents')}</span>
                         <ChevronDown className={`w-3.5 h-3.5 text-[var(--text-tertiary)] transition-transform duration-200 ${agentsOpen ? '' : '-rotate-90'}`} />
                     </div>
 
@@ -53,8 +54,8 @@ const MyAgentsSection = ({
                                         <button
                                             onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onToggleFavorite?.(agent.id); }}
                                             className="opacity-0 group-hover/a:opacity-100 p-1 text-[var(--text-tertiary)] hover:text-red-500 rounded transition-opacity flex-shrink-0"
-                                            title={t('sidebar.remove_from_favorites', 'Remove from favorites')}
-                                            aria-label={t('sidebar.remove_from_favorites', 'Remove from favorites')}
+                                            title={t('shell_nav.agent_unfavourite', 'Remove from favourite agents')}
+                                            aria-label={t('shell_nav.agent_unfavourite', 'Remove from favourite agents')}
                                         >
                                             <X className="w-3.5 h-3.5" />
                                         </button>

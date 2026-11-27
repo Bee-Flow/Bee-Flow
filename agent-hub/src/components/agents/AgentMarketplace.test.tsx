@@ -1,0 +1,55 @@
+import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { withQueryClient } from '@/test/queryWrapper';
+
+vi.mock('../../hooks/useTranslation', () => import('@/test/useTranslationMock'));
+
+import AgentMarketplace from './AgentMarketplace';
+
+// The Agents overlay as a member meets it: the favourite heart is always
+// there and says what it does, the agent editor is offered exactly when the
+// hub hands over an editor (manage_agents), and the filters are words a
+// member reads, not developer keywords.
+
+const AGENTS = [
+    { id: 'ag1', name: 'Contracts', description: 'Reviews contracts' },
+    { id: 'ag2', name: 'Tax', description: '' },
+];
+type Props = ComponentProps<typeof AgentMarketplace>;
+const renderStore = (props: Partial<Props> = {}) => render(withQueryClient(
+    <AgentMarketplace agents={AGENTS} favorites={['ag1']} onToggleFavorite={vi.fn()} onSelect={vi.fn()} onClose={vi.fn()} {...props} />,
+));
+
+describe('AgentMarketplace', () => {
+    it('shows the heart on every card, labelled, and toggles it', () => {
+        const onToggleFavorite = vi.fn();
+        renderStore({ onToggleFavorite });
+        const remove = screen.getByRole('button', { name: 'Remove from favourite agents' });
+        const add = screen.getByRole('button', { name: 'Add to favourite agents' });
+        expect(remove.className).not.toMatch(/opacity-0/);
+        expect(add.className).not.toMatch(/opacity-0/);
+        expect(add).toHaveAttribute('aria-pressed', 'false');
+        fireEvent.click(add);
+        expect(onToggleFavorite).toHaveBeenCalledWith('ag2');
+    });
+
+    it('offers the agent editor to someone the hub hands an editor, without an admin role', () => {
+        renderStore({ onEditAgent: vi.fn(), user: { id: 'u1', permissions: ['manage_agents'] } });
+        expect(screen.getByTestId('marketplace-agent-editor')).toBeTruthy();
+    });
+
+    it('offers no agent editor without one, even to an admin', () => {
+        renderStore({ user: { id: 'u1', isAdmin: true, permissions: ['all'] } });
+        expect(screen.queryByTestId('marketplace-agent-editor')).toBeNull();
+    });
+
+    it('has no developer keyword chips, and translated sort labels', () => {
+        renderStore();
+        fireEvent.click(screen.getByText('store.advanced'));
+        expect(screen.queryByText('Coding')).toBeNull();
+        expect(screen.queryByText('Data & APIs')).toBeNull();
+        expect(screen.getByRole('option', { name: 'Recommended' })).toBeTruthy();
+        expect(screen.getByLabelText('Sort')).toBeTruthy();
+    });
+});
