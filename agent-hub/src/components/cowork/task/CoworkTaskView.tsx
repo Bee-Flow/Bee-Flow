@@ -1,54 +1,51 @@
-import { useCoworkMode } from '../coworkDisplayMode';
+/** An owned Cowork assignment as an item page: its header, the tabs Overview, Runs, (Steps,) Settings, and Ask Bee beside it. */
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { teamworkRequest } from '../coworkTeamworkRequest';
-import CoworkOperationReview, { type TaskOperation } from './CoworkOperationReview';
 import type { CoworkGlobalDestination } from '@/api/coworkProposals';
 import { administersOrg } from '../coworkViewer';
-import { beeTransition } from '../beeTransition';
-/** An owned Cowork task, with its status and actions above the task's detail tabs. */
-import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { TaskBack } from '../CoworkPageFrame';
 import CoworkPendingPage from '../CoworkPendingPage';
 import { useTakePendingQuestion } from '../usePendingBeeDraft';
-import { HasTaskOrb } from '../CoworkOrb';
 import CoworkNeedCard from '../CoworkNeedCard';
 import { BLOCKS, type NeedCardData } from '../coworkNeedsModel';
 import { taskStatus } from '../coworkTaskStatus';
+import CoworkStatusPill from '../CoworkStatusPill';
+import { whenLine } from '../coworkOverviewModel';
 import useCoworkNeedCards from '../useCoworkNeedCards';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
 import CoworkOrbComposer from './CoworkOrbComposer';
 import useTaskConversation, { type TaskConversation } from './useTaskConversation';
-import CoworkOrbWorkspace from './CoworkOrbWorkspace';
-import CoworkTaskOrb, { TaskAnchor, isSetting, type OrbView } from './CoworkTaskOrb';
-import { LINK_INLINE } from '../coworkUi';
+import { isSetting, type OrbView } from './CoworkTaskOrb';
 import CoworkTaskChange from './CoworkTaskChange';
-import CoworkTaskHeader, { CoworkTaskActions, type HeldBy } from './CoworkTaskHeader';
-import CoworkTaskHistory, { ChangesBody, DeleteTask, ProofBody } from './CoworkTaskHistory';
+import { CoworkTaskActions, type HeldBy } from './CoworkTaskHeader';
+import CoworkTaskHistory, { DeleteTask } from './CoworkTaskHistory';
 import CoworkTaskLive, { isLive } from './CoworkTaskLive';
 import CoworkTaskOffer from './CoworkTaskOffer';
 import CoworkTaskPeople, { type PeopleRowId } from './CoworkTaskPeople';
 import CoworkTaskRuns from './CoworkTaskRuns';
 import CoworkTaskResult, { AutoFixNote } from './CoworkTaskResult';
 import CoworkTaskSettings from './CoworkTaskSettings';
-import TaskSetTarget from './TaskSetTarget';
-import { MemoryPart, SpendingPart } from './TaskSetKeeps';
 import CoworkTaskShared from './CoworkTaskShared';
 import CoworkTaskSteps from './CoworkTaskSteps';
-import CoworkStepRail from './CoworkStepRail';
-import CoworkTaskTabs, { type TaskTab } from './CoworkTaskTabs';
 import CoworkTaskTested, { triedResultOf } from './CoworkTaskTested';
 import { canTry } from '../coworkPlanModel';
-import { inRunOrder, planSteps, latestRunOf, liveRunOf, runFailed, runStatus, taskModeOf } from './coworkTaskModel';
+import { latestRunOf, liveRunOf, runStatus, taskModeOf } from './coworkTaskModel';
 import { Failure, META } from './taskUi';
+import { LINK_INLINE } from '../coworkUi';
 import { useEntitlements } from '../../licensing/EntitlementsContext';
 import { useCoworkItem, useCoworkItemActions } from '@/api/coworkTask';
-import type { PlanState } from '@/api/coworkPlan.types';
-import { useCoworkPlanQuery, useCoworkPlanTry, useCoworkRunTrace } from '@/api/queries/coworkPlan';
+import { useCoworkShares } from '@/api/coworkShares';
+import { useCoworkPlanQuery, useCoworkPlanTry } from '@/api/queries/coworkPlan';
 import { useCoworkAgents, useCoworkRunsQuery } from '@/api/queries/coworkReads';
 import useCoworkPlanMaker from '@/hooks/useCoworkPlanMaker';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { SettingRowId } from './coworkTaskSettingsModel';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { HomeChip, type ItemHome } from '@/ui/HomeChip';
+import { ItemPage } from '@/ui/PageTemplates';
+import { PageHeader } from '@/ui/PageHeader';
+import { Tabs, tabId as uiTabId, tabPanelId } from '@/ui/Tabs';
 
 type OwnProps = CoworkSheetPanelProps & { item: CoworkItem };
 
@@ -162,7 +159,15 @@ function NowOfTask({ item, facts, mayPlan, open, onChange, locale, t }: { item: 
     );
 }
 
-function guidedSetting(view: OrbView) { return isSetting(view) ? view : 'what'; }
+type AssignmentTab = 'overview' | 'runs' | 'steps' | 'settings';
+
+/** Where a page the conversation names opens, as a tab of the assignment page. */
+const TAB_OF: Readonly<Partial<Record<string, AssignmentTab>>> = {
+    history: 'runs', result: 'overview', review: 'overview', overview: 'overview', steps: 'steps', test: 'steps', compare: 'steps',
+    people: 'settings', edit: 'settings', goal: 'settings', memory: 'settings', budget: 'settings', changes: 'runs', proof: 'runs',
+};
+/** The conversation's word for each tab. */
+const VIEW_OF: Readonly<Record<AssignmentTab, OrbView>> = { overview: 'result', runs: 'history', steps: 'steps', settings: 'what' };
 
 const homeTransfers = {new_task: 'create', attention: 'attention', shared_tasks: 'shared'} as const;
 function goHome(next: string): next is keyof typeof homeTransfers {
@@ -173,40 +178,69 @@ function peopleDestination(next: string): next is PeopleRowId {
     return ['share', 'give', 'pass', 'template'].includes(next);
 }
 
-function needsRecovery(next: OrbView, facts: Facts) {
-    if (next === 'run') return !!facts.heldBy;
-    return next === 'resume' && facts.cards.some(card => card.kind === 'sign_in' && !card.connection?.canResume);
+/** Ask Bee about this assignment: the conversation, next to the page (in the right panel, under the content on a phone). */
+function AskBee({ chat, t }: { chat: TaskConversation; t: TranslateFn }) {
+    return (
+        <section className="flex h-full min-h-0 flex-col gap-2 p-4" aria-label={t('assignments.ask_bee', 'Ask Bee')}>
+            <h2 className="m-0 text-[length:var(--ui-text-md)] font-semibold text-[var(--ui-text)]">{t('assignments.ask_bee', 'Ask Bee')}</h2>
+            <p className="m-0 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]">{t('assignments.ask_bee_hint', 'Ask a question about this assignment, or tell Bee what to change.')}</p>
+            <CoworkOrbComposer chat={chat} />
+        </section>
+    );
 }
 
-function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnProps & { facts: Facts }) {
-    const { t, locale } = useTranslation();
-    const mayPlan = useMayPlan();
-    const agents = useCoworkAgents(facts.mode === 'agent');
-    const { advanced, setAdvanced, tabId, tab, setTab, view, setView, setting, setSetting, openTab, saved, setSaved } = useTaskNavigation(panel);
-    const [people, setPeople] = useState<PeopleRowId | null>(null);
-    const [accessTurn, setAccessTurn] = useState({message: '', n: 0});
-    const rebuild = () => { void facts.maker.start(false, facts.plan?.automationId ?? undefined); openTab('result'); };
-    const conversationView = (next: OrbView | PeopleRowId | CoworkGlobalDestination, message = '', section?: string) => {
-        setAdvanced(false);
+function tabsOf(facts: Facts, t: TranslateFn): Array<{ id: AssignmentTab; label: string }> {
+    return [
+        { id: 'overview', label: t('assignments.tabs.overview', 'Overview') },
+        { id: 'runs', label: t('assignments.tabs.runs', 'Runs') },
+        ...(facts.mode === 'steps' || facts.plan?.draft ? [{ id: 'steps' as const, label: t('cowork_task.steps.heading', 'Steps') }] : []),
+        { id: 'settings', label: t('cowork_task.set.heading', 'Settings') },
+    ];
+}
+
+/** The assignment's header: Cowork / its name, and who can open it (the people it is shared with). */
+function AssignmentHeader({ item, onBack, onShare, t }: { item: CoworkItem; onBack: () => void; onShare: () => void; t: TranslateFn }) {
+    const shares = useCoworkShares(item.id, true).query.data ?? [];
+    const home: ItemHome = shares.length > 0 ? { kind: 'people', count: shares.length } : { kind: 'private' };
+    return <PageHeader title={item.title || t('cowork_task.head.untitled', 'Untitled task')} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: onBack }]}
+        home={<HomeChip home={home} onClick={onShare} />} />;
+}
+
+function useConversationRoutes({ item, open, user, fillComposer, openTab, setSetting, setPeople, setAccessTurn, t }: Pick<OwnProps, 'item' | 'open' | 'user' | 'fillComposer'> & {
+    openTab: (tab: AssignmentTab) => void; setSetting: (row: SettingRowId | null) => void; setPeople: (row: PeopleRowId | null) => void;
+    setAccessTurn: (change: (turn: { message: string; n: number }) => { message: string; n: number }) => void; t: TranslateFn;
+}) {
+    return (next: OrbView | PeopleRowId | CoworkGlobalDestination, message = '', section?: string, reply?: (text: string) => void) => {
         if (goHome(next)) return fillComposer(message, homeTransfers[next]);
         if (next === 'teamwork') return open(teamworkRequest(message, item.id, true) ?? {kind: 'teamwork'});
         if (next === 'org') {
             if (administersOrg(user)) open({kind: 'org', section});
-            else chat.setReply(t('cowork_panels.org.not_admin', 'Only administrators of your organisation can see and change these rules.'));
+            else reply?.(t('cowork_panels.org.not_admin', 'Only administrators of your organisation can see and change these rules.'));
             return;
         }
         if (next === 'preferences' || next === 'templates') return open({kind: next === 'preferences' ? 'settings' : next, section});
         if (peopleDestination(next)) {
             setAccessTurn(turn => ({message, n: turn.n + 1}));
             setPeople(next);
-            return setView('people');
+            return openTab('settings');
         }
-        if (next === 'people') setPeople(null);
-        if (needsRecovery(next, facts)) return setView('overview');
-        setView(next);
+        if (next === 'people') { setPeople(null); return openTab('settings'); }
+        if (isSetting(next)) { setSetting(next); return openTab('settings'); }
+        openTab(TAB_OF[next] ?? 'overview');
     };
-    const chat = useTaskConversation({ item, plan: facts.plan, view: advanced ? tab : view, live: facts.live,
-        select: conversationView, openTask: (id, shared) => open({kind: shared ? 'shared' : 'task', id}), rebuild, t });
+}
+
+function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnProps & { facts: Facts }) {
+    const { t, locale } = useTranslation();
+    const mayPlan = useMayPlan();
+    const agents = useCoworkAgents(facts.mode === 'agent');
+    const { tabId, tab, openTab, setting, setSetting } = useTaskNavigation(panel);
+    const [people, setPeople] = useState<PeopleRowId | null>(null);
+    const [accessTurn, setAccessTurn] = useState({message: '', n: 0});
+    const rebuild = () => { void facts.maker.start(false, facts.plan?.automationId ?? undefined); openTab('overview'); };
+    const route = useConversationRoutes({ item, open, user, fillComposer, openTab, setSetting, setPeople, setAccessTurn, t });
+    const chat = useTaskConversation({ item, plan: facts.plan, view: VIEW_OF[tab], live: facts.live,
+        select: (next, message, section) => route(next, message, section, (text) => chat.setReply(text)), openTask: (id, shared) => open({kind: shared ? 'shared' : 'task', id}), rebuild, t });
     const send = chat.send;
     const takePending = useTakePendingQuestion();
     const dialogPending = chat.dialog.isPending;
@@ -215,130 +249,53 @@ function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnPr
         const question = panel.takeQuestion?.() || takePending();
         if (question) send(question, {keepDraft: true});
     }, [panel, send, takePending, dialogPending]);
-    const header = <CoworkTaskHeader item={item} status={facts.status} t={t} />;
-    const actions = <TopOfTask item={item} facts={facts} onRun={() => openTab('result')} onShare={() => { setPeople('share'); openTab('people'); }} onGone={close} t={t} />;
-    const change = <CoworkTaskChange coworkId={item.id} draft={facts.plan?.draft} approved={!!facts.plan?.upToDate}
-        live={facts.live} onSetting={row => { setSetting(row); openTab('settings', row); }} t={t} />;
-    const panels = {
-        result: <NowOfTask item={item} facts={facts} mayPlan={mayPlan} open={open} locale={locale} t={t}
-            onChange={() => { setSetting('what'); openTab('settings', 'what'); }} />,
-        settings: <CoworkTaskSettings item={item} mode={facts.mode} plan={facts.plan} mayPlan={mayPlan} focused={!advanced} open={advanced ? setting : guidedSetting(view)} onOpen={row => { setSetting(row); if (!advanced && !row) setView('overview'); }} onSaved={() => setSaved(true)} onRecipients={chat.askRecipient}
-            onRebuild={rebuild}
-            onOpenTask={(id) => open({ kind: 'task', id })} live={facts.live} locale={locale} t={t} />,
+    const share = () => { setPeople('share'); openTab('settings'); };
+    const panels: Record<AssignmentTab, ReactNode> = {
+        overview: <>
+            <p className="m-0 flex flex-wrap items-center gap-2"><CoworkStatusPill status={facts.status} animate={false} /><span className={META} data-testid="cowork-task-when">{whenLine(item, t)}</span></p>
+            <TopOfTask item={item} facts={facts} onRun={() => openTab('overview')} onShare={share} onGone={close} t={t} />
+            <NowOfTask item={item} facts={facts} mayPlan={mayPlan} open={open} locale={locale} t={t} onChange={() => { setSetting('what'); openTab('settings'); }} />
+        </>,
+        runs: <CoworkTaskHistory item={item} plan={facts.plan} onGone={close} t={t}>
+            <RunHistory itemId={item.id} facts={facts} onSteps={() => openTab('steps')} t={t} />
+        </CoworkTaskHistory>,
         steps: <>
-            {advanced && change}
+            <CoworkTaskChange coworkId={item.id} draft={facts.plan?.draft} approved={!!facts.plan?.upToDate} live={facts.live} onSetting={row => { setSetting(row); openTab('settings'); }} t={t} />
             <div className={facts.live ? undefined : 'peer-open/change:hidden'}>
-                <CoworkTaskSteps coworkId={item.id} mode={facts.mode} plan={facts.plan} latestRun={facts.latest} t={t}
-                    requested={view === 'test' || view === 'compare' ? view : undefined} live={facts.live} readOnly={false} controlsOnly={!advanced && !!facts.plan?.draft} onRebuild={rebuild} agentName={agents.find((a) => a.id === item.agentId)?.name ?? null}
+                <CoworkTaskSteps coworkId={item.id} mode={facts.mode} plan={facts.plan} latestRun={facts.latest} t={t} live={facts.live} readOnly={false} controlsOnly={false} onRebuild={rebuild}
+                    agentName={agents.find((a) => a.id === item.agentId)?.name ?? null}
                     tryOut={{ state: facts.tryOut.state, starting: facts.startingTest, error: facts.tryOut.error, onStart: () => facts.tryOut.start.mutate() }} />
             </div>
         </>,
-        people: <CoworkTaskPeople onAccessSaved={() => { setView('overview'); chat.setReply(t('cowork_task.share.saved', 'Access updated.')); }} onTeamwork={(mode, message) => open({kind: 'teamwork', request: {mode, message, itemId: item.id}})} focused={!advanced} key={advanced ? 'advanced' : accessTurn.n} request={accessTurn.message} coworkId={item.id} title={item.title} open={people} onOpen={setPeople} onGone={close} t={t} />,
-        history: <CoworkTaskHistory item={item} plan={facts.plan} onGone={close} t={t}>
-            <RunHistory itemId={item.id} facts={facts} onSteps={() => openTab('steps')} t={t} />
-        </CoworkTaskHistory>,
+        settings: <>
+            <CoworkTaskSettings item={item} mode={facts.mode} plan={facts.plan} mayPlan={mayPlan} focused={false} open={setting} onOpen={setSetting} onSaved={() => undefined} onRecipients={chat.askRecipient}
+                onRebuild={rebuild} onOpenTask={(id) => open({ kind: 'task', id })} live={facts.live} locale={locale} t={t} />
+            <CoworkTaskPeople onAccessSaved={() => chat.setReply(t('cowork_task.share.saved', 'Access updated.'))} onTeamwork={(mode, message) => open({kind: 'teamwork', request: {mode, message, itemId: item.id}})}
+                focused={false} key={accessTurn.n} request={accessTurn.message} coworkId={item.id} title={item.title} open={people} onOpen={setPeople} onGone={close} t={t} />
+        </>,
     };
-    if (advanced) return <AdvancedTask heading={header} facts={facts} item={item} chat={chat} onBack={close} onGuided={() => setAdvanced(false)} t={t}>
-        {actions}
-        <CoworkTaskTabs idPrefix={tabId} value={tab} onChange={setTab} panels={panels} />
-    </AdvancedTask>;
-    return <GuidedTask onGone={close} back={<TaskBack onBack={close} />} chat={chat} item={item} facts={facts} view={view} saved={saved} setView={setView} onAdvanced={() => beeTransition(() => setAdvanced(true))}
-        panels={panels} header={header} actions={<CoworkTaskActions item={item} heldBy={facts.heldBy} expanded busy={chat.busy}
-            onRunNow={() => conversationView('run')} onToggle={() => conversationView(item.isActive === false ? 'resume' : 'pause')} onShare={() => conversationView('share')}
-            onDelete={() => conversationView('delete')} t={t} />} t={t} />;
-}
-
-function AdvancedTask({heading, facts, item, chat, onBack, onGuided, children, t}: {
-    heading: ReactNode; facts: Facts; item: CoworkItem; chat: TaskConversation;
-    onBack: () => void; onGuided: () => void; children: ReactNode; t: TranslateFn;
-}) {
-    const draft = facts.plan?.draft;
-    const flow = draft ? inRunOrder(draft.view.steps, draft.view.runOrder) : [];
-    const activeStep = useActiveStep(item.id, facts);
-    const index = flow.findIndex(step => step.id === activeStep);
-    const tone = chat.dialog.isPending || chat.busy ? 'thinking' : facts.live ? (flow[index]?.kind === 'ai' ? 'thinking' : 'executing') : 'rest';
-    return <div className="cowork-task-guided is-detail flex flex-col gap-4" data-testid="cowork-task-view" data-status={facts.status}>
-        <TaskAnchor heading={heading} work={{ flow, apps: item.enabledApps, focus: index < 0 ? undefined : index, action: tone }} tone={tone} />
-        <div className="cowork-task-scroll"><HasTaskOrb.Provider value>{children}</HasTaskOrb.Provider></div>
-        <CoworkOrbComposer chat={chat} />
-        <footer className="cowork-task-footer">
-            <TaskBack onBack={onBack} />
-            <button className={LINK_INLINE} onClick={onGuided}>{t('cowork_task.orb.back', 'Back to the orb')}</button>
-        </footer>
-    </div>;
-}
-
-function useActiveStep(itemId: string, facts: Facts) {
-    const trace = useCoworkRunTrace(itemId, facts.liveRun?.id ?? '').data;
-    return facts.tryOut.state?.steps.find(step => step.status === 'running')?.id ?? facts.maker.making.testStep?.id ?? (trace?.recorded ? trace.steps.find(s => s.status === 'running')?.id : undefined);
-}
-
-function GuidedResult({ item, facts, onChange, t }: { item: CoworkItem; facts: Facts; onChange: () => void; t: TranslateFn }) {
-    const { locale } = useTranslation();
-    const [notice, setNotice] = useState('');
-    const plan = facts.plan;
-    if (!facts.live && !facts.latest && plan && triedResultOf(plan)) {
-        const check = facts.cards.find(card => card.kind === 'check');
-        return <>{notice && <p role="status">{notice}</p>}<CoworkTaskTested coworkId={item.id} plan={plan} fingerprint={check?.fingerprint ?? null} changed={check?.changed}
-            onApproved={setNotice} onChange={onChange} onTest={() => facts.tryOut.start.mutate()} testing={facts.startingTest || !canTry(plan)} t={t} /></>;
-    }
-    if (facts.latest && runFailed(facts.latest)) return <CoworkTaskRuns
-        key={facts.latest.id} coworkId={item.id} runs={[facts.latest]} initialRunId={facts.latest.id} withReceipts
-        heading={t('cowork_task.orb.run_details', 'See run details')} t={t} />;
-    return <>{notice && <p role="status">{notice}</p>}<CoworkTaskResult item={item} latest={facts.latest} locale={locale} t={t} /></>;
-}
-
-function SelectableSteps({plan, chat, t}: {plan: PlanState | undefined; chat: TaskConversation; t: TranslateFn}) {
-    if (!plan?.draft) return null;
-    return <CoworkStepRail steps={planSteps(plan, t)} selected={chat.selected} toggle={chat.toggle} disabled={chat.dialog.isPending} t={t} />;
-}
-
-function GuidedTask({ onGone, back, item, facts, view, saved, setView, onAdvanced, chat, panels, header, actions, t }: {
-    onGone: () => void; back: ReactNode; item: CoworkItem; facts: Facts; view: OrbView; saved: boolean; setView: (view: OrbView) => void;
-    onAdvanced: () => void; chat: TaskConversation; panels: Record<TaskTab, ReactNode>; header: ReactNode; actions: ReactNode; t: TranslateFn;
-}) {
-    const active = useActiveStep(item.id, facts);
-    const draft = facts.plan?.draft;
-    const live = facts.live ? <CurrentActivity item={item} facts={facts} t={t} /> : undefined;
-    const workspace = <CoworkOrbWorkspace item={item} plan={facts.plan} chat={chat} select={setView} saved={saved}
-        need={facts.cards[0]} latest={facts.latest} live={live}
-        active={active} t={t} />;
-    const current = view === 'edit' && facts.plan && !draft ? 'what' : view;
-    const result = <RunRead facts={facts} t={t}><GuidedResult item={item} facts={facts} onChange={() => setView('edit')} t={t} /></RunRead>;
-    const history = <RunHistory itemId={item.id} facts={facts} t={t} />;
-    const operation = (name: TaskOperation) => <CoworkOperationReview operation={name} item={item} heldBy={facts.heldBy} t={t} onDone={() => setView('overview')} />;
-    const {locale} = useTranslation();
-    const views = { ...panels,
-        goal: <TaskSetTarget coworkId={item.id} t={t} />,
-        memory: <MemoryPart coworkId={item.id} t={t} />,
-        budget: <SpendingPart coworkId={item.id} limit={item.monthlyBudget ?? null} locale={locale} t={t} />,
-        changes: <ChangesBody coworkId={item.id} plan={facts.plan} t={t} />,
-        proof: <ProofBody coworkId={item.id} t={t} />,
-        test: panels.steps, compare: panels.steps, run: operation('run'), pause: operation('pause'), resume: operation('resume'), delete: <DeleteTask item={item} onGone={onGone} onCancel={() => setView('overview')} t={t} />, result, history, review: panels.result, overview: workspace, edit: workspace, actions, what: panels.settings, when: panels.settings, uses: panels.settings, sends: panels.settings };
-    const detail = current === 'steps' ? <>{!facts.live && <SelectableSteps plan={facts.plan} chat={chat} t={t} />}{views.steps}</> : views[current];
-    const showLive = facts.live && ['overview', 'review', 'edit', 'test'].includes(current);
-    return <CoworkTaskOrb back={back} status={facts.status} coworkId={item.id} view={current} thinking={chat.busy || chat.dialog.isPending} select={setView} onAdvanced={onAdvanced} live={showLive} saved={saved} composer={<CoworkOrbComposer chat={chat} />}
-        heading={header} work={{ flow: draft ? inRunOrder(draft.view.steps, draft.view.runOrder) : [], apps: item.enabledApps, action: isSetting(current) ? 'edit' : 'rest' }} t={t}>
-        {showLive ? workspace : detail}
-    </CoworkTaskOrb>;
+    const tabs = tabsOf(facts, t);
+    const current = tabs.some((x) => x.id === tab) ? tab : 'overview';
+    return (
+        <ItemPage header={<AssignmentHeader item={item} onBack={close} onShare={share} t={t} />}
+            tabs={<Tabs items={tabs} value={current} onChange={openTab} label={t('assignments.tabs.label', 'Assignment sections')} idPrefix={tabId} />}
+            aside={<AskBee chat={chat} t={t} />}>
+            <div id={tabPanelId(tabId, current)} role="tabpanel" aria-labelledby={uiTabId(tabId, current)} tabIndex={0}
+                className="flex min-w-0 flex-col gap-6 outline-none" data-testid="cowork-task-view" data-status={facts.status}>
+                {panels[current]}
+            </div>
+            <div className="mt-8 border-t border-[var(--ui-border)] lg:hidden"><AskBee chat={chat} t={t} /></div>
+        </ItemPage>
+    );
 }
 
 function useTaskNavigation(panel: CoworkSheetPanelProps['panel']) {
-    const initial = panel.kind === 'task' && panel.focus === 'steps' ? 'steps' : 'result';
-    const mode = useCoworkMode();
-    const [advanced, setAdvanced] = useState(mode === 'advanced');
-    const [tab, setTab] = useState<TaskTab>(initial);
-    const [view, choose] = useState<OrbView>(panel.kind === 'task' && panel.focus === 'review' ? 'review' : 'overview');
-    const [saved, setSaved] = useState(false);
+    const initial: AssignmentTab = panel.kind === 'task' && panel.focus === 'steps' ? 'steps' : 'overview';
+    const [tab, setTab] = useState<AssignmentTab>(initial);
     const [setting, setSetting] = useState<SettingRowId | null>(null);
     const tabId = useId();
-    const setView = (next: OrbView) => beeTransition(() => { setSaved(false); choose(next); });
-    const openTab = (next: TaskTab, row: SettingRowId = 'what') => {
-        setTab(next);
-        setView(next === 'settings' ? row : next === 'steps' ? 'overview' : next);
-        if (advanced) document.getElementById(`${tabId}-tab-${next}`)?.focus();
-    };
-    return { advanced, setAdvanced, tabId, tab, setTab, view, setView, setting, setSetting, openTab, saved, setSaved };
+    const openTab = (next: AssignmentTab) => setTab(next);
+    return { tabId, tab, openTab, setting, setSetting };
 }
 
 function OwnTask(props: OwnProps) {

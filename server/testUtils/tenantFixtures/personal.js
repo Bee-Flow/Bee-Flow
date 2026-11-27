@@ -81,7 +81,7 @@ const FIXTURES = [
         },
         routes: [
             'GET /api/cowork/:id', 'GET /api/cowork/:id/runs', 'GET /api/cowork/:id/stats', 'PUT /api/cowork/:id',
-            'POST /api/cowork/:id/run-now', 'POST /api/cowork/:id/toggle', 'POST /api/cowork/:id/runs/:runId/review',
+            'POST /api/cowork/:id/run-now', 'POST /api/cowork/:id/stop', 'POST /api/cowork/:id/toggle', 'POST /api/cowork/:id/runs/:runId/review',
             'GET /api/cowork/:id/plan', 'PUT /api/cowork/:id/plan', 'POST /api/cowork/:id/plan/approve', 'DELETE /api/cowork/:id/plan',
             'POST /api/cowork/:id/plan/try', 'GET /api/cowork/:id/plan/try/:tryId', 'GET /api/cowork/:id/runs/:runId/trace',
             // Cowork fixing the wiring of a plan that is not approved: the owner's only (usecases/coworkPlanWiringRepair.mts).
