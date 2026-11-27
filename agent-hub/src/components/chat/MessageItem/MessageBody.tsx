@@ -4,6 +4,7 @@
 // without a change in behaviour.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import AutomationCallCard from './AutomationCallCard';
 import BrowserLivePreview from './BrowserLivePreview';
 import CalendarDraftCard from './CalendarDraftCard';
 import ContactsDraftCard from './ContactsDraftCard';
@@ -145,6 +146,8 @@ export function GeneratedMediaBlock({ msg, setLightboxImage }: { msg: ChatMessag
             {msg.files && msg.files.length > 0 && <GeneratedFiles msg={msg} />}
             {/* A template being filled in with the user: the form, then the download */}
             <TemplateFillCard toolResults={msg.toolResults} toolHistory={msg.toolHistory} />
+            {/* An automation the agent started needs the person's own app connected, or their yes */}
+            <AutomationCallCard toolResults={msg.toolResults} />
         </>
     );
 }

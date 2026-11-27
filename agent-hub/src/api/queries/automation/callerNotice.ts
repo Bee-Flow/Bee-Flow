@@ -1,5 +1,5 @@
 // The one-time "this runs with your own connections" notice
-// (server routes/automation/runs.js, automation/callerNotice.js): the ONLY place
+// (server routes/automation/callerNoticeRoutes.mts, automation/callerNotice.js): the ONLY place
 // that knows the wire contract of GET /:id/caller-notice and
 // POST /:id/caller-notice/seen.
 
@@ -33,12 +33,16 @@ export async function fetchCallerNotice(automationId: string): Promise<CallerNot
     };
 }
 
-/** Remember that the viewer has read it: the items they were shown go back, so only those are recorded. */
-export async function acknowledgeCallerNotice(automationId: string, items: string[]): Promise<void> {
+/**
+ * Remember that the viewer has read it: the items they were shown go back, so
+ * only those are recorded. `agentId`: confirmed in a chat with that agent, which
+ * lets someone who may use the agent confirm without a share on the automation.
+ */
+export async function acknowledgeCallerNotice(automationId: string, items: string[], agentId: string | null = null): Promise<void> {
     const res = await authFetch(`${API_BASE}/api/automation/${encodeURIComponent(automationId)}/caller-notice/seen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items }),
+        body: JSON.stringify(agentId ? { items, agentId } : { items }),
     });
     if (!res.ok) throw new AutomationRequestError(`Caller notice ${res.status}`, res.status, null);
 }
