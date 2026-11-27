@@ -296,7 +296,7 @@ function attachSessionSkills(assistantSave, { bootstrappedSessionSkills, session
 
 /**
  * The chat's files as this answer saw them (core/documents/chatSources.mts),
- * so the "Based on" line and a notice about a file that can no longer be used
+ * so the "Based on" line and the notice about a file whose text is gone
  * survive a reload. Names and states only.
  * @param {Record<string, unknown>} assistantSave
  * @param {Turn['chatSources'] | undefined} chatSources

@@ -1,4 +1,3 @@
-import { Image, MessageCircle, X } from 'lucide-react';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 
 import { AppDef, seedTextForApp } from '../../apps/appCatalog';
@@ -10,6 +9,7 @@ import AttachmentTray from './AttachmentTray';
 import ComposerActions from './ComposerActions';
 import ComposerBox from './ComposerBox';
 import ComposerFooter from './ComposerFooter';
+import { DropOverlay, ThreadBanner } from './ComposerOverlays';
 import ComposerPills from './ComposerPills';
 import { buildComposerTools } from './composerTools';
 import ExternalFilePickers from './ExternalFilePickers';
@@ -258,7 +258,6 @@ const InputArea = ({
         }
     };
 
-
     // ── What this composer may OFFER ─────────────────────────────────────
     //
     // Everything the composer can do besides typing travels as DATA — the rows
@@ -448,32 +447,12 @@ const InputArea = ({
                 onDragOver={handleDragOver}
                 onDrop={handleDrop}
             >
-                {/* Drag overlay */}
-                {isDragOver && !incognito && (
-                    <div className="absolute inset-0 z-30 flex items-center justify-center bg-[var(--accent-primary)]/10 border-2 border-dashed border-[var(--accent-primary)] rounded-xl backdrop-blur-sm pointer-events-none [margin:8px]"
-                    >
-                        <div className="flex flex-col items-center gap-2 text-[var(--accent-primary)]">
-                            <Image className="w-8 h-8" />
-                            <span className="text-sm font-medium">{t('chat.composer.drop_files', 'Drop files here')}</span>
-                        </div>
-                    </div>
-                )}
+                {isDragOver && !incognito && <DropOverlay />}
                 {/* C9: the same reading column as the message list (760px, the measure from the artboard). It was on
                     `max-w-3xl` (768px), so the conversation ran 8px wider than its own input field. The other half
                     is COLUMN_MAX_W in MessageItem/index.tsx. */}
                 <div className={compact ? 'w-full' : 'max-w-[760px] mx-auto'} data-testid="composer-column">
-                    {/* Thread Banner */}
-                    {activeThreadParent && (
-                        <div className="flex items-center justify-between bg-[var(--bg-secondary)] px-4 py-2 rounded-t-lg border-x border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] animate-slide-up">
-                            <div className="flex items-center gap-2">
-                                <MessageCircle className="w-3 h-3 text-[var(--accent-primary)]" />
-                                <span>{t('chat.composer.replying_to', 'Replying to')} <span className="font-medium text-[var(--text-primary)]">{threadTitle || t('chat.composer.thread_fallback', 'Thread')}</span></span>
-                            </div>
-                            <button onClick={onExitThread} aria-label={t('chat.composer.exit_thread', 'Leave this thread')} title={t('chat.composer.exit_thread', 'Leave this thread')} className="hover:text-[var(--text-primary)] p-1 rounded hover:bg-[var(--bg-tertiary)] transition-colors">
-                                <X className="w-3 h-3" />
-                            </button>
-                        </div>
-                    )}
+                    {activeThreadParent && <ThreadBanner title={threadTitle} onExit={onExitThread} />}
                     {/* The chat's sources: every file of this conversation and its state */}
                     {sources && sources.length > 0 && onOpenSources && (
                         <SourceBar sources={sources} onOpen={onOpenSources} onAdd={incognito ? null : openFilePicker} />
@@ -484,7 +463,6 @@ const InputArea = ({
                         onRemove={removeAttachment}
                         hasThreadBanner={!!activeThreadParent}
                     />
-
 
                     {/* Active Skills Preview — shows which skills apply to the next send */}
                     <ActiveSkillChips
@@ -566,7 +544,6 @@ const InputArea = ({
                         )}
                     />
                     )}
-
 
                     {!inCoworkMode && (
                         <ComposerFooter

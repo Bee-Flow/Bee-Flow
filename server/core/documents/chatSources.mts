@@ -9,8 +9,8 @@
  *   unavailable  the file was read when it was attached, and its text is gone now
  *
  * A file that never had text (it could not be read, or it is older than the
- * read states) is left out: nothing truthful can be said about it, and "can no
- * longer be used" would be wrong for a file that never could.
+ * read states) is left out: nothing truthful can be said about it, and calling
+ * it unusable now would be wrong for a file that never could be read.
  *
  * Names and states only: this goes to the person's own screen and onto their
  * own stored answer, never anywhere else.

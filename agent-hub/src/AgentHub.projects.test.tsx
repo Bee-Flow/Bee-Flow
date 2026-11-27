@@ -218,7 +218,8 @@ describe('AgentHub — the project context does not leak into other chats', () =
         renderHub();
         await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
         await userEvent.click(screen.getByTestId('nav-new-chat'));
-        await userEvent.click(await screen.findByText('Private musings', {}, ARRIVES));
+        // The sidebar's row (first in the page); the chat home lists it under Continue too.
+        await userEvent.click((await screen.findAllByText('Private musings', {}, ARRIVES))[0]);
         await waitFor(() => expect(authFetch).toHaveBeenCalledWith(expect.stringContaining('/ai/direct/conversations/conv-plain')), ARRIVES);
         expect(screen.queryByTestId('project-context-pill')).toBeNull();
     });

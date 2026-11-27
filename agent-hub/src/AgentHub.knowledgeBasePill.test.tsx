@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 /**
- * The knowledge-base pill, wired the way it actually runs.
+ * The knowledge-base row of the composer's Tools menu (was a pill), wired the way it actually runs.
  *
  * The composer's own tests can only pin what it does with the list it is
  * handed. This one pins the hand-off itself, because that is where the honest
@@ -86,25 +86,34 @@ const mount = () => render(withQueryClient(
     <AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} initialDirectConvId="conv-1" />,
 ));
 
+/** Opens the composer's Tools menu, where the Knowledge row lives. */
+const openTools = async () => {
+    const button = await screen.findByTestId('composer-tools-menu-button', {}, { timeout: 4000 });
+    if (button.getAttribute('aria-expanded') !== 'true') await userEvent.click(button);
+};
+
 describe('AgentHub — the knowledge bases a direct chat is grounded on', () => {
     it('names what the server says this conversation carries', async () => {
         mount();
         // The id comes from the detail GET — the authorised list, re-checked on
         // that read — and the NAME from /api/kb. Neither is guessed.
-        const pill = await screen.findByTestId('composer-pill-kb', {}, { timeout: 4000 });
-        await waitFor(() => expect(pill).toHaveTextContent('Handbook'));
+        await openTools();
+        await waitFor(() => expect(screen.getByTestId('composer-tool-knowledge')).toHaveTextContent('Handbook'), { timeout: 4000 });
     });
 
     it('follows the conversation, instead of keeping the last one\'s answer', async () => {
         mount();
-        await waitFor(() => expect(screen.getByTestId('composer-pill-kb')).toHaveTextContent('Handbook'), { timeout: 4000 });
+        await openTools();
+        await waitFor(() => expect(screen.getByTestId('composer-tool-knowledge')).toHaveTextContent('Handbook'), { timeout: 4000 });
 
-        await userEvent.click(await screen.findByText('Expenses'));
+        // The sidebar's row (first in the page); the chat home lists it under Continue too.
+        await userEvent.click((await screen.findAllByText('Expenses'))[0]);
 
         // The second chat carries nothing. Leaving "Handbook" up would claim a
         // source for an answer that will not use it.
-        await waitFor(() => expect(screen.getByTestId('composer-pill-kb')).toHaveTextContent('Knowledge'));
-        expect(screen.getByTestId('composer-pill-kb')).not.toHaveTextContent('Handbook');
+        await openTools();
+        await waitFor(() => expect(screen.getByTestId('composer-tool-knowledge')).toHaveTextContent('Knowledge'));
+        expect(screen.getByTestId('composer-tool-knowledge')).not.toHaveTextContent('Handbook');
     });
 
     it('says nothing at all when the KB list could not be fetched', async () => {
@@ -117,6 +126,7 @@ describe('AgentHub — the knowledge bases a direct chat is grounded on', () => 
             asMock(authFetch).mock.calls.some(([u]) => String(u).includes('/ai/direct/conversations/conv-1')),
         ).toBe(true), { timeout: 4000 });
         await screen.findByTestId('composer-tools-button', {}, { timeout: 4000 });
-        expect(screen.queryByTestId('composer-pill-kb')).not.toBeInTheDocument();
+        if (screen.queryByTestId('composer-tools-menu-button')) await openTools();
+        expect(screen.queryByTestId('composer-tool-knowledge')).not.toBeInTheDocument();
     });
 });
