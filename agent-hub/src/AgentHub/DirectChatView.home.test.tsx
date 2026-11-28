@@ -67,4 +67,15 @@ describe('DirectChatView: the title and home of an open chat', () => {
         renderDirectChatView({ ...directChatViewProps(MESSAGES, { id: 'c1', title: 'Secret' }), incognito: true });
         expect(screen.queryByTestId('chat-title-home')).toBeNull();
     });
+    it('a saved chat that opens without messages says so, with its title, instead of looking like a new chat (GUI review R3)', () => {
+        renderDirectChatView(directChatViewProps([], { id: 'c9', title: 'Hello', user_id: 'u1' }));
+        expect(screen.getByTestId('direct-chat-no-messages')).toBeInTheDocument();
+        expect(screen.getByTestId('chat-title-home')).toBeInTheDocument();
+    });
+
+    it('a brand-new chat (nothing saved yet) shows neither the notice nor a title', () => {
+        renderDirectChatView(directChatViewProps([], null));
+        expect(screen.queryByTestId('direct-chat-no-messages')).toBeNull();
+        expect(screen.queryByTestId('chat-title-home')).toBeNull();
+    });
 });

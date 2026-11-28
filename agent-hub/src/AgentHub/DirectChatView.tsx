@@ -136,7 +136,8 @@ const DirectChatView = ({
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
     // A saved chat that is open has a title and a home; a new or an incognito chat has neither yet.
-    const openChatId = conversationStarted && !incognito ? currentDirectConversation?.id || null : null;
+    // A saved chat counts as open even without messages (its first answer may have failed before anything was stored).
+    const openChatId = !incognito ? currentDirectConversation?.id || null : null;
     // Incognito offers no tier that runs something stored (Swarm).
     const tiers = (incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers;
     // The page's handle on its composer: the starter chips and "Add again" reach the box through it.
