@@ -35,6 +35,11 @@ export const PAGE_ROUTES: Record<string, string> = {
     // detail page of its own — its public address IS the page — so rows here
     // open /f/<token> rather than a /app/forms/:id.
     forms: '/app/forms',
+    // The Toolbox: the member place that holds the published apps, the forms
+    // and the webpages, one tab each. /app/toolbox opens the first tab this
+    // person has; the Apps and Forms tabs keep their own addresses
+    // (/app/apps, /app/forms), the Webpages tab is /app/toolbox/webpages.
+    toolbox: '/app/toolbox',
     // The member library keeps the normal sidebar and omits Studio management.
     documents: '/app/documents',
     reports: '/app/reports',
@@ -56,7 +61,8 @@ export const PAGE_ROUTES: Record<string, string> = {
     // the back button, or survive a reload. For a feature whose entire point is
     // "send this to a colleague", that was the sharpest edge in it.
     projects: '/app/projects',
-    webpages: '/app/webpages',
+    // The Toolbox's Webpages tab; one page opens at /app/toolbox/webpages/<id>.
+    webpages: '/app/toolbox/webpages',
     // Every building block of src/ui/ in Light, Dark and High contrast: for
     // platform administrators and a development build (the page refuses others).
     uiGallery: '/app/ui-gallery',
@@ -154,6 +160,8 @@ export function mobilePageKey(page: string | null | undefined): string {
     // admit it without opening the rest of Studio.
     if (isApprovalsPageArg(page)) return 'approvals';
     const head = String(page).split(/[/:]/)[0];
+    // Webpages are a laptop surface (the builder chat, the code editor): a
+    // phone keeps them out like Studio.
     if (head === 'webpages') return 'studio';
     if (head === 'meetingNotes' || head === 'meeting-notes') return 'meetings';
     return head;
@@ -206,6 +214,11 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // notifications still carry these addresses): forwarded to Meetings.
     { pattern: '/app/studio/meeting-notes', page: 'meetings', redirect: '/app/meetings' },
     { pattern: '/app/studio/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
+    // Webpages' previous life as a Studio section (chat answers, mails and
+    // older bookmarks carry these addresses): forwarded to the Toolbox, an
+    // open page to its own view there.
+    { pattern: '/app/studio/webpages', page: 'webpages', redirect: '/app/toolbox/webpages' },
+    { pattern: '/app/studio/webpages/:webpageId/*', page: 'webpages', redirect: '/app/toolbox/webpages/:webpageId' },
     // Studio's sections are not routes: /app/studio/<segment> is read by
     // components/admin/Studio/studioRoutes.ts from the Studio app registry.
     { pattern: '/app/studio/*', page: 'studio' },
@@ -231,8 +244,15 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/notebooks', page: 'notebooks', redirect: '/app/studio/documents' },
     { pattern: '/app/notebooks/:id/*', page: 'studio' },
     { pattern: '/app/projects/*', page: 'projects' },
-    { pattern: '/app/webpages', page: 'webpages', redirect: '/app/studio/webpages' },
-    { pattern: '/app/webpages/:id/*', page: 'studio' },
+    // The address the webpage tools still mint (core/appPaths.webpagePath).
+    { pattern: '/app/webpages', page: 'webpages', redirect: '/app/toolbox/webpages' },
+    { pattern: '/app/webpages/:webpageId/*', page: 'webpages', redirect: '/app/toolbox/webpages/:webpageId' },
+    // The Toolbox: its own address opens the first tab this person has; the
+    // Apps and Forms tabs answer at their own addresses too.
+    { pattern: '/app/toolbox', page: 'toolbox' },
+    { pattern: '/app/toolbox/apps', page: 'apps', redirect: '/app/apps' },
+    { pattern: '/app/toolbox/forms', page: 'forms', redirect: '/app/forms' },
+    { pattern: '/app/toolbox/webpages/:webpageId?', page: 'webpages' },
     // The directory of published apps, then the run view of one app. The run
     // view is the standalone end-user surface; the directory keeps the sidebar.
     { pattern: '/app/apps', page: 'apps' },

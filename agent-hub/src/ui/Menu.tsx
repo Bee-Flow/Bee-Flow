@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { ChevronDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { IconButton } from './IconButton';
-import { cx, TEXT_MD } from './cx';
+import { cx, TEXT_MD, TEXT_XS } from './cx';
 
 /**
  * Menu: the three-dot menu (or any icon trigger) with a short list of
@@ -23,6 +23,8 @@ export interface MenuItem {
     onSelect: () => void;
     danger?: boolean;
     disabled?: boolean;
+    /** A heading the item sits under ("Advanced"); a run of items with the same group shares one. */
+    group?: string;
 }
 
 interface MenuProps {
@@ -67,9 +69,12 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                 aria-label={name}
                 className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1 shadow-[var(--ui-shadow-float)]"
             >
-                {items.map(({ id, label: text, icon: Icon, onSelect, danger, disabled }) => (
+                {items.map(({ id, label: text, icon: Icon, onSelect, danger, disabled, group }, i) => (
+                    <Fragment key={id}>
+                    {group && group !== items[i - 1]?.group && (
+                        <div role="presentation" className={cx('mt-1 border-t border-[var(--ui-border)] px-3 pb-1 pt-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{group}</div>
+                    )}
                     <button
-                        key={id}
                         type="button"
                         role="menuitem"
                         disabled={disabled}
@@ -86,6 +91,7 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                         {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
                         <span className="truncate">{text}</span>
                     </button>
+                    </Fragment>
                 ))}
             </AnchoredMenu>
         </>

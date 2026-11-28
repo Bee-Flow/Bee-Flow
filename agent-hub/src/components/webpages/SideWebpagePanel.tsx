@@ -21,7 +21,7 @@ interface SideWebpagePanelProps {
 /**
  * Read-only webpage view for the right-hand chat slot. Fetches the webpage
  * once and reuses WebpagePreview for the sandboxed iframe body. Editing
- * lives in Studio › Webpages — the pencil here jumps there.
+ * lives in the Toolbox (Toolbox › Webpages) — the pencil here jumps there.
  */
 export default function SideWebpagePanel({
     webpageId,
@@ -65,13 +65,13 @@ export default function SideWebpagePanel({
 
     const openInEditor = () => {
         if (typeof onNavigate === 'function') {
-            onNavigate(`studio/webpages/${webpageId}`);
+            onNavigate(`webpages/${webpageId}`);
             return;
         }
         // Defensive fallback — route through the app shell rather than a
         // synthetic popstate. The new URL still triggers App's popstate
         // listener via the browser navigation it implies.
-        window.location.assign(`/app/studio/webpages/${webpageId}`);
+        window.location.assign(`/app/toolbox/webpages/${webpageId}`);
     };
 
     const wp = state.data?.webpage;

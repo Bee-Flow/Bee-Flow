@@ -62,6 +62,7 @@ describe('PAGE_ROUTES is frozen', () => {
             cowork: '/app/cowork',
             apps: '/app/apps',
             forms: '/app/forms',
+            toolbox: '/app/toolbox',
             documents: '/app/documents',
             reports: '/app/reports',
             meetings: '/app/meetings',
@@ -70,7 +71,7 @@ describe('PAGE_ROUTES is frozen', () => {
             search: '/app/search',
             notebooks: '/app/notebooks',
             projects: '/app/projects',
-            webpages: '/app/webpages',
+            webpages: '/app/toolbox/webpages',
             uiGallery: '/app/ui-gallery',
         });
     });
@@ -188,8 +189,9 @@ const FROZEN_LEGACY = [
     ['/app/admin/compliance/dpia', 'admin', 'complianceDeadlineNotifier'],
     ['/app/admin/compliance/iso_controls', 'admin', 'compliance/events'],
     ['/app/admin/compliance/iso_training', 'admin', 'complianceDeadlineNotifier'],
-    ['/app/webpages/wp1', 'studio', 'webpage builder/automation tool results'],
-    ['/app/studio/webpages/wp1', 'studio', 'side-panel AI context editor URL'],
+    // Both forward to the page's view in the Toolbox (/app/toolbox/webpages/wp1).
+    ['/app/webpages/wp1', 'webpages', 'webpage builder/automation tool results'],
+    ['/app/studio/webpages/wp1', 'webpages', 'side-panel AI context editor URL'],
 ];
 
 describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets', () => {
@@ -219,7 +221,10 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/studio/cowork/c1', 'cowork'],
             ['/app/meeting-notes/m1', 'meetings'], // forwards to Meetings (/app/meetings/m1)
             ['/app/studio/meeting-notes/m1', 'meetings'], // Meetings' life as a Studio section
-            ['/app/webpages/w1', 'studio'],
+            ['/app/webpages/w1', 'webpages'], // forwards to the Toolbox (/app/toolbox/webpages/w1)
+            ['/app/studio/webpages', 'webpages'], // Webpages' life as a Studio section
+            ['/app/toolbox', 'toolbox'],
+            ['/app/toolbox/webpages/w1', 'webpages'],
             ['/admin', 'admin'], // bare pre-/app forms
             ['/admin/users', 'admin'],
             ['/org-settings', 'orgSettings'],
@@ -386,8 +391,16 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/billing').redirect).toBe('billing');
         expect(matchAppRoute('/app/agent-designer').redirect).toBe('/app/studio/agents');
         expect(matchAppRoute('/app/agent-designer/ag1').redirect).toBeNull();
-        expect(matchAppRoute('/app/webpages').redirect).toBe('/app/studio/webpages');
-        expect(matchAppRoute('/app/webpages/w1').redirect).toBeNull();
+        expect(matchAppRoute('/app/webpages').redirect).toBe('/app/toolbox/webpages');
+        expect(matchAppRoute('/app/webpages/w1').redirect).toBe('/app/toolbox/webpages/w1');
+        // Webpages left Studio for the Toolbox: the list and an open page forward there.
+        expect(matchAppRoute('/app/studio/webpages').redirect).toBe('/app/toolbox/webpages');
+        expect(matchAppRoute('/app/studio/webpages/w1/code')).toMatchObject({ page: 'webpages', redirect: '/app/toolbox/webpages/w1' });
+        expect(matchAppRoute('/app/studio/webpages/new').redirect).toBe('/app/toolbox/webpages/new');
+        expect(matchAppRoute('/app/toolbox/webpages/w1')).toMatchObject({ page: 'webpages', params: { webpageId: 'w1' }, redirect: null });
+        expect(matchAppRoute('/app/toolbox/apps').redirect).toBe('/app/apps');
+        expect(matchAppRoute('/app/toolbox/forms').redirect).toBe('/app/forms');
+        expect(matchAppRoute('/app/toolbox')).toMatchObject({ page: 'toolbox', redirect: null });
         expect(matchAppRoute('/app/notebooks').redirect).toBe('/app/studio/documents');
         expect(matchAppRoute('/app/meeting-notes').redirect).toBe('/app/meetings');
         expect(matchAppRoute('/app/studio/meeting-notes/m1').redirect).toBe('/app/meetings/m1');

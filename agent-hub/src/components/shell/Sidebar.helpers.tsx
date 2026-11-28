@@ -4,7 +4,7 @@ import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
 import { selectedPlace } from './sidebar/navSelection';
-import { buildAppsNav, buildPlaces, buildStudioEntry, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
+import { buildPlaces, buildToolboxNav, buildStudioEntry, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
@@ -100,9 +100,9 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
 
 /**
  * The nav rows, as data (sidebar/sidebarNav.tsx): the six places, then the
- * one Apps row for someone who has an app or a form to open. Apps and forms
- * count only once something is published: a directory of nothing is a dead
- * end. Approvals is not a row (Cowork's count includes what waits there) and
+ * one Toolbox row for someone who has an app, a form or a webpage to open, or
+ * who may make webpages. Apps and forms count only once something is
+ * published: a directory of nothing is a dead end. Approvals is not a row (Cowork's count includes what waits there) and
  * Studio is not one either (accountFooter).
  */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
@@ -115,10 +115,11 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
         showProjects: s.showProjects,
         showMeetings: access.canSeeMeetings && !s.simpleMode,
     });
-    const apps = buildAppsNav({
+    const apps = buildToolboxNav({
         t, onNavigate: p.onNavigate, currentPage: p.currentPage,
         publishedApps: data.canSeeApps && data.hasApps ? data.publishedApps : null,
         publishedForms: data.canSeeForms && data.hasForms && !p.isMobile ? data.publishedForms : null,
+        webpages: access.toolboxWebpages,
     });
     return { places, apps };
 }

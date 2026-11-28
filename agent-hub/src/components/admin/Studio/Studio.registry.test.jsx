@@ -120,16 +120,16 @@ describe('Studio shell — registry-driven sections', () => {
 
     it('does not render a section the ROLE does not open: it sends them to their own first section', async () => {
         const onNavigate = vi.fn();
-        renderAnswered({ section: 'webpages', onNavigate, ...memberWith(['manage_knowledge']) });
+        renderAnswered({ section: 'apps', onNavigate, ...memberWith(['manage_knowledge']) });
         await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledWith('studio/knowledge', { replace: true }));
-        expect(screen.queryByTestId('app-webpages')).toBeNull();
+        expect(screen.queryByTestId('app-apps')).toBeNull();
     });
 
     it('shows the no-access state when nothing in Studio is theirs', async () => {
         const onNavigate = vi.fn();
-        renderAnswered({ section: 'webpages', onNavigate, ...memberWith([]) });
+        renderAnswered({ section: 'apps', onNavigate, ...memberWith([]) });
         expect(await screen.findByTestId('studio-no-access')).toBeTruthy();
-        expect(screen.queryByTestId('app-webpages')).toBeNull();
+        expect(screen.queryByTestId('app-apps')).toBeNull();
         expect(onNavigate).not.toHaveBeenCalled();
     });
 
@@ -144,10 +144,10 @@ describe('Studio shell — registry-driven sections', () => {
         // The default context is still loading: a refusal is already certain
         // (it is the role's), the destination is not.
         const onNavigate = vi.fn();
-        render(<Studio section="webpages" onNavigate={onNavigate} {...memberWith(['manage_knowledge'])} />);
+        render(<Studio section="apps" onNavigate={onNavigate} {...memberWith(['manage_knowledge'])} />);
         await new Promise((r) => setTimeout(r, 20));
         expect(onNavigate).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('app-webpages')).toBeNull();
+        expect(screen.queryByTestId('app-apps')).toBeNull();
         expect(screen.queryByTestId('studio-no-access')).toBeNull();
     });
 

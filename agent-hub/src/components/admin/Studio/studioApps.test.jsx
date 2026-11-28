@@ -570,8 +570,9 @@ describe('create — the universal "New" menu contract', () => {
         expect(onNavigate).toHaveBeenLastCalledWith('studio/knowledge/new');
         app('datatables').create.onCreate(c);
         expect(onNavigate).toHaveBeenLastCalledWith('studio/datatables/new');
+        // Webpages are made in the Toolbox now, by describing them.
         app('webpages').create.onCreate(c);
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/webpages/new');
+        expect(onNavigate).toHaveBeenLastCalledWith('webpages/new');
         app('apps').create.onCreate(c);
         expect(onNavigate).toHaveBeenLastCalledWith('studio/apps/new');
         app('playbooks').create.onCreate(c);
@@ -637,13 +638,13 @@ describe('create — the universal "New" menu contract', () => {
 });
 
 describe('hiddenFromNav', () => {
-    it('approvals and meetings are the sections kept out of the Studio panel', () => {
-        // Each has its own top-level sidebar row. Approvals' descriptor stays
+    it('webpages, approvals and meetings are the sections kept out of the Studio panel', () => {
+        // Each has its own top-level sidebar row (webpages: the Toolbox's). Approvals' descriptor stays
         // so the route, the deep link and the shell rendering are unchanged;
         // Meetings' stays as the gate its row and page read (its Studio
         // addresses forward to /app/meetings) — see Sidebar.studioNav.test.jsx
         // for the nav side.
-        expect(STUDIO_APPS.filter((a) => a.hiddenFromNav).map((a) => a.id)).toEqual(['approvals', 'meetingNotes']);
+        expect(STUDIO_APPS.filter((a) => a.hiddenFromNav).map((a) => a.id).sort()).toEqual(['approvals', 'meetingNotes', 'webpages']);
     });
 });
 

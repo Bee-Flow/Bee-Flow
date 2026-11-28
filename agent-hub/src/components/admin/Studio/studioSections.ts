@@ -423,15 +423,22 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         permission: 'use_webpages',
         gateCapability: 'webpages',
         lockOn: 'disable',
-        // Webpages asks for a name first: "new" is the cue to open the list
-        // with the create form (WebpagesPage.NEW_WEBPAGE_ID), not a webpage id.
-        create: { labelKey: 'studio.new.webpage', labelFallback: 'Webpage', onCreate: navigateTo('studio/webpages/new') },
-        getProps: ({ user, initialWebpageId, onNavigate, hasPermission }) => ({
+        // Webpages left Studio for the Toolbox (a member place, AI-only
+        // creation): no Studio row, no "New → Webpage", and
+        // /app/studio/webpages[/<id>] forwards to /app/toolbox/webpages[/<id>]
+        // (authedApp/appRoutes). The descriptor stays for what reads the
+        // registry by kind (the Studio map, Solutions, the usage counts), and
+        // it still renders for a caller that names the section.
+        hiddenFromNav: true,
+        // Hidden sections stay out of the New menu (it reads the nav
+        // sections); kept for the kind ↔ create contract, and it lands where a
+        // page is made now: the Toolbox's describe box.
+        create: { labelKey: 'studio.new.webpage', labelFallback: 'Webpage', onCreate: navigateTo('webpages/new') },
+        getProps: ({ user, initialWebpageId, onNavigate }) => ({
             user,
             initialWebpageId,
-            onWebpageChange: (id: string | null) => onNavigate && onNavigate(id ? `studio/webpages/${id}` : 'studio/webpages'),
-            embedded: true,
-            hasPermission,
+            onWebpageChange: (id: string | null) => onNavigate && onNavigate(id ? `webpages/${id}` : 'webpages'),
+            onToolbox: () => onNavigate && onNavigate('toolbox'),
         }),
     },
     {

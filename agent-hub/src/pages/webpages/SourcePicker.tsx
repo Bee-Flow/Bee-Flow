@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import AnchoredMenu from '../../components/shared/AnchoredMenu';
 import { kindColorVar, kindIcon } from '../../components/shared/kindColors';
 import useTranslation from '../../hooks/useTranslation';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import { usePickerSourcesQuery } from '../../api/queries/webpagesPanels';
 
@@ -97,11 +98,11 @@ export default function SourcePicker({ value = [], onChange, disabled = false }:
                 aria-haspopup="menu"
                 aria-expanded={open}
                 data-testid="webpages-source-picker"
-                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] [padding:6px_10px] [border-radius:8px] [border:1px_solid_var(--border-default)] [color:var(--text-secondary)]! [background:transparent]!"
+                className={cx('inline-flex h-[var(--ui-height-control-sm)] items-center gap-1.5 whitespace-nowrap rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)] enabled:hover:bg-[var(--ui-bg-subtle)] disabled:opacity-50', TEXT_SM, FOCUS_RING)}
             >
-                <Table size={13} aria-hidden="true" style={{ color: kindColorVar('datatable') }} />
+                <Table size={14} aria-hidden="true" className="text-[var(--ui-text-muted)]" />
                 {t('webpages.build.pick_source', 'Pick a source')}
-                {count > 0 && <span className="tabular-nums text-[var(--text-primary)]">{count}</span>}
+                {count > 0 && <span className="tabular-nums text-[var(--ui-text-muted)]">{count}</span>}
                 <ChevronDown size={12} aria-hidden="true" className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
             </button>
 

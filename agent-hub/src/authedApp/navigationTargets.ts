@@ -84,6 +84,18 @@ function meetingsTarget(page: string, replace: boolean): NavigationTarget | null
     return target(id ? `/app/meetings/${id}` : '/app/meetings', { page: 'meetings' }, replace);
 }
 
+/**
+ * Webpages, in the Toolbox: 'webpages[/<id>]' and the Studio form older
+ * callers still write ('studio/webpages/<id>', 'studio:webpages:<id>').
+ */
+function webpagesTarget(page: string, replace: boolean): NavigationTarget | null {
+    const studioForm = /^studio[/:]webpages(?=$|[/:?])/.exec(page);
+    const head = studioForm ? studioForm[0] : (isPage(page, 'webpages') ? 'webpages' : null);
+    if (!head) return null;
+    const id = page.slice(head.length).split(/[/:?]/).filter(Boolean)[0] || null;
+    return target(id ? `/app/toolbox/webpages/${id}` : '/app/toolbox/webpages', { page: 'webpages' }, replace);
+}
+
 /** The page names, in the order the old navigateToPage tried them, so every alias keeps landing where it did. */
 const RESOLVERS: readonly Resolver[] = [
     // The old Chats address: there is no such page. The chat list in the sidebar is the history, and an
@@ -102,6 +114,7 @@ const RESOLVERS: readonly Resolver[] = [
     },
     (page) => (page === '/' || page === 'home' ? target('/app', {}) : null),
     meetingsTarget,
+    webpagesTarget,
     (page, replace) => {
         if (page !== 'agentDesignerAdvanced' && !page.startsWith('agentDesignerAdvanced:')) return null;
         const agentId = withId(page, 'agentDesignerAdvanced');
@@ -148,12 +161,6 @@ const RESOLVERS: readonly Resolver[] = [
     },
     (page, replace) => (page.startsWith('forms/') ? target(`/app/forms/${page.slice('forms/'.length)}`, { page: 'formView' }, replace) : null),
     (page, replace) => (page.startsWith('apps/') ? target(`/app/apps/${page.slice('apps/'.length)}`, { page: 'appRun' }, replace) : null),
-    // Webpages live inside Studio; the old page names keep landing there.
-    (page, replace) => {
-        if (!isPage(page, 'webpages')) return null;
-        const webpageId = idOf(page, 'webpages');
-        return target(webpageId ? `/app/studio/webpages/${webpageId}` : '/app/studio/webpages', { page: 'studio' }, replace);
-    },
 ];
 
 /** The move a page name asks for. */

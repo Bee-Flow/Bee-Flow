@@ -11,7 +11,7 @@ async function readJson(res: Response) {
 
 /** Settings → Connections deep link that lands the author back on this page. */
 function connectHref(webpageId: string) {
-    return `/app/settings/integrations?return=${encodeURIComponent(`/app/studio/webpages/${webpageId}`)}`;
+    return `/app/settings/integrations?return=${encodeURIComponent(`/app/toolbox/webpages/${webpageId}`)}`;
 }
 
 export function ConnectLink({ webpageId, children }: ConnectLinkProps) {

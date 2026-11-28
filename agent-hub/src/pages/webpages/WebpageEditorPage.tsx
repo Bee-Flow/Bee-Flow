@@ -1,5 +1,4 @@
-import { AlertCircle, X } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react';
 import usePageGuards from './hooks/usePageGuards';
 import useWebpageChat from './hooks/useWebpageChat';
 import { useFlushRegistration, useHeaderCounts, useSaveShortcut, useSettingsSwitchEvents } from './hooks/useWebpageEditorEffects';
@@ -8,25 +7,34 @@ import useWebpagePublishing from './hooks/useWebpagePublishing';
 import useWebpageSave from './hooks/useWebpageSave';
 import SaveStatus from './SaveStatus';
 import WebpageEditorBody from './WebpageEditorBody';
-import WebpageEditorHeader from './WebpageEditorHeader';
+import WebpageRenameDialog from './view/WebpageRenameDialog';
+import WebpageShareDialog from './view/WebpageShareDialog';
+import WebpageViewHeader, { type WebpageViewMode } from './view/WebpageViewHeader';
 import type { WebpageSource } from './WebpageSources';
 import type { ExtraContents, ExtraFileMeta, PrimarySetters, WebpagePatch, WebpageRow } from '../../api/webpageEditorTypes';
 import { api } from '../../api/webpagesApi';
-import ExternalShareSection from '../../components/agents/AgentWizard/pickers/ExternalShareSection';
-import ShareLinksMenu from '../../components/agents/AgentWizard/pickers/ShareLinksMenu';
 import type { RetryModelTiers } from '../../components/chat/MessageItem/MessageActionsRow';
 import type { OrgGroup } from '../../api/queries/orgGroups';
 import { managedOf } from '../../utils/managedPart';
 import type { ChatMessage } from '../../hooks/useChatEngine/types';
-import { useTranslation } from '../../hooks/useTranslation';
 import downloadWebpageZip from '../../utils/downloadWebpageZip';
+import ShareLinksMenu from '@/components/agents/AgentWizard/pickers/ShareLinksMenu';
+import ManagedPartBanner from '@/components/shared/ManagedPartBanner';
+import { useTranslation } from '@/hooks/useTranslation';
+import { Banner } from '@/ui/Banner';
+import { EditorPage, ItemPage } from '@/ui/PageTemplates';
+import { Tabs } from '@/ui/Tabs';
 
 /**
  * Sections a viewer never reaches. Not cosmetic: `GET /:id/versions` and every
  * save are owner-scoped and answer 404 to anyone else, so offering these would
- * be offering an action the screen cannot carry out.
+ * be offering an action the screen cannot carry out. `change` is the builder
+ * chat beside the preview, `code` the code editor.
  */
-const OWNER_ONLY_TABS = ['code', 'history'];
+const OWNER_ONLY_TABS = ['change', 'code', 'history'];
+
+/** How a page opens: read it, change it with Bee, or edit its code. */
+export type WebpageMode = WebpageViewMode;
 
 export interface WebpageEditorPageProps {
     loaded: {
@@ -42,43 +50,42 @@ export interface WebpageEditorPageProps {
     modelTiers?: RetryModelTiers;
     selectedTier?: string;
     onTierChange?: (tier: string) => void;
-    initialEditMode?: boolean;
+    initialMode?: WebpageMode;
+    /** The brief a page was just built from: sent to Bee once, as the first message of its chat. */
+    seedPrompt?: string | null;
     onClose?: () => void;
+    onToolbox?: () => void;
+    onDuplicate?: (id: string) => void;
+    onDelete?: (page: WebpageRow) => void;
     onSaved?: (id: string) => void;
     onMetaChange?: (id: string, patch: WebpagePatch) => void;
     flushRef?: RefObject<(() => Promise<unknown>) | null>;
 }
 
 /**
- * The five sections (plan W2). One `activeTab` replaced three booleans that
- * used to disagree with each other (`viewMode`, the IDE's own `devMode`, and
- * the overlay flag the version list used to carry — W4 removed that last
- * one). The IDE keeps its internal state as the default, but while a tab is
- * driving it the tab wins.
- *   preview  the sandboxed iframe alone
+ * The sections of an open page. One `activeTab` for all of them:
+ *   preview  the page itself (the "Page" tab)
  *   data     links / sources / database
- *   code     the IDE, developer view on
- *   history  the version list — since W4 an ordinary surface, no longer an
- *            overlay on top of the tab you were on (WebpageHistoryTab)
- *   usedby   what depends on this page — an honest "we cannot tell yet"
- *
- * A viewer never opens in the code editor: Code and History are owner-only
- * (both server surfaces behind them answer 404 to anyone else), and the
- * header does not offer them either. Neither is on offer for a managed page;
- * that falls back to Preview.
+ *   history  the version list (owner)
+ *   usedby   what depends on this page
+ *   change   the page beside Bee's chat: "Ask Bee to change it" (owner)
+ *   code     the code editor, under ⋯ → Advanced (owner)
+ * A managed page (a Solution stage writes it) has none of the owner's
+ * sections: it falls back to the page.
  */
-function useEditorTabs(initialEditMode: boolean, isOwner: boolean, managed: unknown, initialManaged: unknown) {
-    const [tabState, setActiveTab] = useState(initialEditMode && isOwner && !initialManaged ? 'code' : 'preview');
-    const activeTab = managed && (tabState === 'code' || tabState === 'history') ? 'preview' : tabState;
-    // Every tab is a SURFACE; "history" used to be an overlay with a
-    // remembered previous tab to return to. The strip now points at what is
-    // really underneath.
+function initialTab(mode: WebpageMode, isOwner: boolean, managed: unknown): string {
+    if (!isOwner || managed || mode === 'view') return 'preview';
+    return mode;
+}
+
+function useEditorTabs(initialMode: WebpageMode, isOwner: boolean, managed: unknown, initialManaged: unknown) {
+    const [tabState, setActiveTab] = useState(() => initialTab(initialMode, isOwner, initialManaged));
+    const activeTab = managed && OWNER_ONLY_TABS.includes(tabState) ? 'preview' : tabState;
     const handleTab = useCallback((id: string) => {
-        // Defence in depth: the header already hides these for a viewer.
         if (!isOwner && OWNER_ONLY_TABS.includes(id)) return;
         setActiveTab(id);
     }, [isOwner]);
-    // "Change in code": open the Code section on the file the turn touched.
+    // "Change in code": open the code editor on the file the turn touched.
     const [focusFile, setFocusFile] = useState<{ key: string; at: number } | null>(null);
     const handleShowInCode = useCallback((file?: string) => {
         setActiveTab('code');
@@ -87,15 +94,26 @@ function useEditorTabs(initialEditMode: boolean, isOwner: boolean, managed: unkn
     return { activeTab, handleTab, focusFile, handleShowInCode };
 }
 
+/** Sends the brief a page was built from, once, as soon as its chat is there. */
+function useSeedPrompt(seedPrompt: string | null | undefined, enabled: boolean, send: (text: string, attachments: []) => void) {
+    const sentRef = useRef(false);
+    const sendOnce = useEffectEvent(() => {
+        if (sentRef.current || !seedPrompt || !enabled) return;
+        sentRef.current = true;
+        send(seedPrompt, []);
+    });
+    useEffect(() => { sendOnce(); }, []);
+}
+
 /** All state and handlers of one open webpage. */
-function useWebpageEditor({ loaded, user, orgGroups = [], selectedTier = 'fast', initialEditMode = false, onSaved, onMetaChange, flushRef }: WebpageEditorPageProps) {
+function useWebpageEditor({ loaded, user, orgGroups = [], selectedTier = 'fast', initialMode = 'view', seedPrompt = null, onSaved, onMetaChange, flushRef }: WebpageEditorPageProps) {
     const pageId = loaded.webpage.id;
     const [page, setPage] = useState<WebpageRow>(loaded.webpage);
     const isOwner = page.userId === user?.id;
     // A page a Solution stage manages is read-only for everyone: no AI builder, no
     // code editor, no history (the header does not offer those tabs either).
     const managed = managedOf(page);
-    const tabs = useEditorTabs(initialEditMode, isOwner, managed, managedOf(loaded.webpage));
+    const tabs = useEditorTabs(initialMode, isOwner, managed, managedOf(loaded.webpage));
     const [sources, setSources] = useState<WebpageSource[]>(loaded.sources);
     const [html, setHtml] = useState(loaded.files.html);
     const [css, setCss] = useState(loaded.files.css);
@@ -114,6 +132,7 @@ function useWebpageEditor({ loaded, user, orgGroups = [], selectedTier = 'fast',
         pageId, selectedTier, content: { html, css, js }, contentRef: save.contentRef, setters, markPrimaryDirty,
         initialMessages: loaded.chatMessages, extras, onSourceAdded,
     });
+    useSeedPrompt(seedPrompt, isOwner && !managed, chat.sendFromChat);
     useSettingsSwitchEvents(pageId, page, setPage, onMetaChange);
 
     // Mark a primary slot dirty when the user types into Monaco. SSE-driven
@@ -189,115 +208,124 @@ function useWebpageEditor({ loaded, user, orgGroups = [], selectedTier = 'fast',
     };
 }
 
+/** The page's own frame on the Page tab: the preview fills the window below the header and the tabs. */
+const PREVIEW_FRAME = 'h-[calc(100dvh-13rem)] min-h-[420px] overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]';
+
+type Editor = ReturnType<typeof useWebpageEditor>;
+
+function viewModeOf(activeTab: string): WebpageViewMode {
+    return activeTab === 'change' || activeTab === 'code' ? activeTab : 'view';
+}
+
+/** The tabs of a page being read: the page, its data, its versions (owner) and what uses it. */
+function ViewTabs({ ed }: { ed: Editor }) {
+    const { t } = useTranslation();
+    const owner = ed.isOwner && !ed.managed;
+    const items = [
+        { id: 'preview', label: t('toolbox.webpages.view.tab_page', 'Page') },
+        { id: 'data', label: t('webpages.tab.data', 'Data & links') },
+        ...(owner ? [{ id: 'history', label: t('webpages.tab.history', 'History') }] : []),
+        { id: 'usedby', label: t('webpages.tab.used_by', 'Used by') },
+    ];
+    return <Tabs items={items} value={ed.tabs.activeTab} onChange={ed.tabs.handleTab} label={t('toolbox.webpages.view.tabs_label', 'About this page')} idPrefix="webpage-view" />;
+}
+
+/** What sits under the header: the managed-page notice and the last error of a file action. */
+function Notices({ ed }: { ed: Editor }) {
+    const { error, setError } = ed.guards;
+    return (
+        <>
+            {ed.managed ? <ManagedPartBanner managed={ed.managed} /> : null}
+            {error ? <Banner tone="danger" message={error} onDismiss={() => setError(null)} /> : null}
+        </>
+    );
+}
+
 /**
- * WebpageEditorPage — one open webpage (Track W0 split of pages/WebpagesPage.jsx).
+ * WebpageEditorPage — one open webpage, in the Toolbox (Toolbox / Webpages /
+ * name). Mounted by the shell with `key={loaded.webpage.id}`, so every page
+ * gets a fresh instance: content state, chat engine, save discipline and the
+ * page-scoped AbortController start from the loaded bundle and end at
+ * unmount (the page-switch guard).
  *
- * Mounted by the shell with `key={loaded.webpage.id}`, so every page gets a
- * fresh instance: content state, chat engine, save discipline and the
- * page-scoped AbortController all start from the loaded bundle and end at
- * unmount. That is the page-switch guard — a handler that outlives its page
- * finds `mountedRef` false and its controller aborted.
- *
- * Props
- *   loaded          { webpage, sources, files:{html,css,js}, chatMessages,
- *                     extraFiles, extraContents }  (see webpagesApi.fetchWebpageBundle)
- *   user            current user (owner gate: IDE toggle, publish, file management)
- *   orgGroups       groups for the visibility capsule
- *   modelTiers / selectedTier / onTierChange   chat model tier (shell-owned so
- *                   it survives opening another page)
- *   initialEditMode open in the IDE (true) or the read-only preview (false)
- *   onClose()       back to the list — the shell flushes via `flushRef` first
- *   onSaved(id)     a save landed (shell bumps the row's updatedAt)
- *   onMetaChange(id, patch)  visibility / settings changed (shell patches the row)
- *   flushRef        ref the shell uses to flush pending edits before unmount
+ * Reading a page is an item page: the page itself, with Data & links,
+ * History and Used by beside it. "Ask Bee to change it" puts the page beside
+ * Bee's chat; ⋯ → Advanced → Edit code opens the code editor. Both fill the
+ * window, with "Done" back to the page. Who can open it is the Share dialog.
  */
 export default function WebpageEditorPage(props: WebpageEditorPageProps) {
     const { t } = useTranslation();
     const ed = useWebpageEditor(props);
-    const { pageId, page, isOwner, publishing, guards, save } = ed;
-    const { error, setError } = guards;
+    const { pageId, page, isOwner, publishing, save, fileActions } = ed;
     const { modelTiers = {}, selectedTier = 'fast', onTierChange, onClose, user } = props;
-    const { fileActions } = ed;
-    // The hidden file input the header's "Add image" drives.
-    const headerUploadRef = useRef<HTMLInputElement | null>(null);
-    return (
-        <div className="relative flex flex-col h-full">
-            <WebpageEditorHeader
+    const [dialog, setDialog] = useState<'share' | 'rename' | null>(null);
+    // The hidden file input the ⋯ menu's "Add an image" drives.
+    const uploadRef = useRef<HTMLInputElement | null>(null);
+    const canEdit = isOwner && !ed.managed;
+    const mode = viewModeOf(ed.tabs.activeTab);
+
+    const header = (
+        <>
+            <WebpageViewHeader
                 page={page}
+                mode={mode}
+                canEdit={canEdit}
                 isOwner={isOwner}
-                managed={ed.managed}
-                activeTab={ed.tabs.activeTab}
-                onTab={ed.tabs.handleTab}
-                counts={ed.headerCounts}
-                statusChip={(
-                    <SaveStatus saveState={save.saveState} lastSavedAt={save.lastSavedAt} onRetry={save.persist} size={11} />
-                )}
-                onRename={ed.handleRename}
+                saveStatus={canEdit ? <SaveStatus saveState={save.saveState} lastSavedAt={save.lastSavedAt} onRetry={save.persist} size={11} /> : null}
+                viewerExtras={!isOwner ? <ShareLinksMenu webpageId={pageId} webpageName={page.name} /> : null}
+                onToolbox={props.onToolbox}
                 onBack={onClose}
-                onPublish={publishing.handlePublishAction}
+                onAskBee={() => ed.tabs.handleTab('change')}
+                onDone={() => ed.tabs.handleTab('preview')}
+                onShare={() => setDialog('share')}
+                onPublishChanges={publishing.handlePublishAction}
                 publishBusy={publishing.publishBusy}
-                capsuleOpen={publishing.publishMenuOpen}
-                onCapsuleToggle={() => publishing.setPublishMenuOpen(v => !v)}
-                onCapsuleClose={() => publishing.setPublishMenuOpen(false)}
-                orgGroups={ed.visibleGroups}
-                onSetPersonal={publishing.handleSetPersonal}
-                onSetEntireOrg={publishing.handleSetEntireOrg}
-                onToggleGroup={publishing.handleToggleGroup}
-                capsuleExtra={<ExternalShareSection webpageId={pageId} webpageName={page.name} />}
-                onAddImage={isOwner ? () => headerUploadRef.current?.click() : undefined}
-                onDownloadZip={ed.handleDownloadZip}
-                extras={!isOwner ? <ShareLinksMenu webpageId={pageId} webpageName={page.name} /> : null}
+                onRename={() => setDialog('rename')}
+                onDuplicate={props.onDuplicate ? () => props.onDuplicate?.(pageId) : undefined}
+                onDownloadZip={() => void ed.handleDownloadZip()}
+                onAddImage={() => uploadRef.current?.click()}
+                onEditCode={() => ed.tabs.handleTab('code')}
+                onDelete={props.onDelete ? () => props.onDelete?.(page) : undefined}
             />
-            {/* The header's "Add image" button drives this; the IDE no longer
-                carries its own copy (plan W2 hoisted both buttons up). */}
+            <Notices ed={ed} />
+        </>
+    );
+    const body = (
+        <WebpageEditorBody
+            activeTab={ed.tabs.activeTab} pageId={pageId} page={page} user={user} isOwner={isOwner} managed={ed.managed}
+            content={ed.content} edits={ed.edits} sources={ed.sources} setSources={ed.setSources} visibleGroups={ed.visibleGroups}
+            audience={{ onSetPersonal: publishing.handleSetPersonal, onSetEntireOrg: publishing.handleSetEntireOrg, onToggleGroup: publishing.handleToggleGroup }}
+            onRestoreVersion={ed.handleRestoreVersion} onVersionsLoaded={ed.handleVersionsLoaded}
+            extras={ed.extras} fileActions={fileActions} chat={ed.chat} save={save}
+            tiers={{ modelTiers, selectedTier, onTierChange }}
+            onTab={ed.tabs.handleTab} onDownloadZip={ed.handleDownloadZip} onShowInCode={ed.tabs.handleShowInCode}
+            focusFile={ed.tabs.focusFile} idePaneRef={ed.idePaneRef}
+        />
+    );
+    const extras = (
+        <>
             <input
-                ref={headerUploadRef}
-                type="file"
-                multiple
+                ref={uploadRef} type="file" multiple className="[display:none]" data-testid="webpage-image-input"
                 accept="image/*,.svg,.woff,.woff2,.ttf,.otf,.ico,.mp3,.mp4,.webm"
-                className="[display:none]"
                 onChange={(e) => {
                     Array.from(e.target.files || []).forEach(f => fileActions.handleAssetUpload(f, 'assets'));
                     e.target.value = '';
                 }}
             />
-
-            {/* Errors from file/asset handlers (upload, create, delete, rename). */}
-            {error && (
-                <div className="shrink-0 px-4 py-2 text-xs flex items-center gap-2 [background:rgba(239,68,68,0.1)] [color:#991b1b]!" role="alert">
-                    <AlertCircle className="w-3.5 h-3.5" /> {error}
-                    <button onClick={() => setError(null)} className="ml-auto" aria-label={t('webpages.dismiss_error', 'Dismiss error')}><X className="w-3 h-3" /></button>
-                </div>
+            {dialog === 'share' && (
+                <WebpageShareDialog open onClose={() => setDialog(null)} page={page} canManage={canEdit} orgGroups={ed.visibleGroups}
+                    audience={{ onSetPersonal: publishing.handleSetPersonal, onSetEntireOrg: publishing.handleSetEntireOrg, onToggleGroup: publishing.handleToggleGroup }} />
             )}
-
-            <div className="flex-1 min-h-0">
-                <WebpageEditorBody
-                    activeTab={ed.tabs.activeTab}
-                    pageId={pageId}
-                    page={page}
-                    user={user}
-                    isOwner={isOwner}
-                    managed={ed.managed}
-                    content={ed.content}
-                    edits={ed.edits}
-                    sources={ed.sources}
-                    setSources={ed.setSources}
-                    visibleGroups={ed.visibleGroups}
-                    audience={{ onSetPersonal: publishing.handleSetPersonal, onSetEntireOrg: publishing.handleSetEntireOrg, onToggleGroup: publishing.handleToggleGroup }}
-                    onRestoreVersion={ed.handleRestoreVersion}
-                    onVersionsLoaded={ed.handleVersionsLoaded}
-                    extras={ed.extras}
-                    fileActions={fileActions}
-                    chat={ed.chat}
-                    save={save}
-                    tiers={{ modelTiers, selectedTier, onTierChange }}
-                    onTab={ed.tabs.handleTab}
-                    onDownloadZip={ed.handleDownloadZip}
-                    onShowInCode={ed.tabs.handleShowInCode}
-                    focusFile={ed.tabs.focusFile}
-                    idePaneRef={ed.idePaneRef}
-                />
-            </div>
-        </div>
+            {dialog === 'rename' && <WebpageRenameDialog name={page.name || ''} onClose={() => setDialog(null)} onRename={(name) => void ed.handleRename(name)} />}
+        </>
+    );
+    if (mode !== 'view') {
+        return <EditorPage header={header}><div className="h-full" data-testid="webpage-view">{body}{extras}</div></EditorPage>;
+    }
+    return (
+        <ItemPage header={header} tabs={<ViewTabs ed={ed} />}>
+            <div data-testid="webpage-view" className={ed.tabs.activeTab === 'preview' ? PREVIEW_FRAME : undefined}>{body}</div>
+            {extras}
+        </ItemPage>
     );
 }
