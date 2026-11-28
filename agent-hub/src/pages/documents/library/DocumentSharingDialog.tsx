@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from '@/ui/Button';
 import Modal from '@/components/shared/Modal';
 import useTranslation from '@/hooks/useTranslation';
 import { documentRequest } from '../documentsApi';
@@ -31,7 +32,7 @@ export default function DocumentSharingDialog({ row, onClose }: { row: LibraryRo
     const empty = needsRecipient(value);
     return (
         <Modal open onClose={() => { if (!save.isPending) onClose(); }} title={t('documents.sharing.title', 'Share {name}', { name: row.name })} size="md"
-            footer={<div className="flex justify-end gap-2"><button type="button" className={CONTROL} onClick={onClose} disabled={save.isPending}>{t('documents.cancel', 'Cancel')}</button><button type="button" className={`${CONTROL} bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]`} disabled={!value || sharing.isError || directory.isError || save.isPending || empty} onClick={() => save.mutate()}>{save.isPending ? t('documents.saving', 'Saving…') : t('common.save', 'Save')}</button></div>}>
+            footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose} disabled={save.isPending}>{t('documents.cancel', 'Cancel')}</Button><Button variant="primary" busy={save.isPending} disabled={!value || sharing.isError || directory.isError || save.isPending || empty} onClick={() => save.mutate()}>{save.isPending ? t('documents.saving', 'Saving…') : t('common.save', 'Save')}</Button></div>}>
             <div className="space-y-4">
                 <p className="text-sm text-[var(--text-secondary)]">{isNotebookRow(row)
                     ? t('doc_archive.sharing_notebook', 'Recipients can read this notebook but not change it. Only you can change its sharing or folder, or archive it.')

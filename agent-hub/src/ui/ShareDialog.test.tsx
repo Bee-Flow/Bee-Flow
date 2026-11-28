@@ -29,6 +29,18 @@ function Harness({ onMoveHome }: { onMoveHome?: () => void }) {
 }
 
 describe('ShareDialog', () => {
+    it('copies the item link when it has one, and shows no button otherwise', async () => {
+        const user = userEvent.setup();
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        const { rerender } = render(<ShareDialog open onClose={() => {}} itemName="X" home={{ kind: 'private' }} people={[ME]} canManage={false} linkUrl="https://x.test/app/projects/1" />);
+        await user.click(screen.getByTestId('share-copy-link'));
+        expect(writeText).toHaveBeenCalledWith('https://x.test/app/projects/1');
+        expect(await screen.findByText('Link copied')).toBeInTheDocument();
+        rerender(<ShareDialog open onClose={() => {}} itemName="X" home={{ kind: 'private' }} people={[ME]} canManage={false} />);
+        expect(screen.queryByTestId('share-copy-link')).toBeNull();
+    });
+
     it('states the result in one sentence, which follows every person added', async () => {
         const user = userEvent.setup();
         render(<Harness />);

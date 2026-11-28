@@ -124,6 +124,22 @@ describe('OverviewTab — the Add menu and the right column', () => {
         expect(onOpenTab).toHaveBeenCalledWith('knowledge');
     });
 
+    it('changes the instructions and adds files from the overview card', async () => {
+        const { user, onOpenTab } = renderOverview('owner');
+        const knows = screen.getByTestId('overview-knowledge');
+        await user.click(await within(knows).findByTestId('knows-files-add'));
+        expect(onOpenTab).toHaveBeenCalledWith('knowledge', null, 'upload');
+        await user.click(within(knows).getByTestId('knows-instructions-edit'));
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('gives a viewer the status lines without the change buttons', () => {
+        renderOverview('viewer');
+        const knows = screen.getByTestId('overview-knowledge');
+        expect(within(knows).queryByTestId('knows-instructions-edit')).toBeNull();
+        expect(within(knows).queryByTestId('knows-files-add')).toBeNull();
+    });
+
     it('lists my open tasks with a readable due date, overdue ones marked, and ticks one off', async () => {
         const task = (id: string, title: string, dueDate: string | null, status = 'todo') => ({ id, title, dueDate, status, assigneeIds: [EDITOR_ID] });
         const { user, onOpenTab, api } = renderOverview('editor', {

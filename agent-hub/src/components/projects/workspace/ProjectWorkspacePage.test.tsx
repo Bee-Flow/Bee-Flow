@@ -120,7 +120,7 @@ describe('ProjectWorkspacePage — navigation', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Launch plan' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Projects' })).toBeInTheDocument();
         expect(tabNames()).toEqual(['Overview', 'Chats', 'Tasks', 'Meetings', 'Documents', 'Knowledge']);
-        await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('Launch plan · 3 members'));
+        await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('3 members'));
         expect(screen.getByTestId('project-share')).toBeInTheDocument();
         // No second sidebar, no second bell, no project search field.
         expect(screen.queryByTestId('project-rail')).toBeNull();

@@ -17,7 +17,7 @@ import { useArchiveProject, useProjectMembersQuery, type Project, type ProjectRo
 import useTranslation from '@/hooks/useTranslation';
 import { useViewport } from '@/hooks/useViewport';
 import { Button } from '@/ui/Button';
-import { HomeChip } from '@/ui/HomeChip';
+import { HomeChip, type ItemHome } from '@/ui/HomeChip';
 import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { ItemPage } from '@/ui/PageTemplates';
@@ -92,6 +92,13 @@ function useChangedTabs(projectId: string): Partial<Record<FrameTabId, boolean>>
     }), [tabs]);
 }
 
+/** The chip next to the project's own name: only how many people it holds. */
+function membersOnlyLabel(t: ReturnType<typeof useTranslation>['t'], home: ItemHome): string | undefined {
+    const count = home.kind === 'project' ? home.memberCount : undefined;
+    if (count == null) return undefined;
+    return count === 1 ? t('project_frame.home.members_one', '1 member') : t('project_frame.home.members_other', '{count} members', { count });
+}
+
 export interface ProjectFrameProps {
     project: Project;
     role: ProjectRole;
@@ -138,6 +145,10 @@ export default function ProjectFrame({
         dot: !counts[id] && changed[id] ? newChanges : undefined,
     }));
 
+    // The title already is the project's name: the chip says only how many people it holds.
+    const home = projectHome(project, members.data);
+    const chipLabel = membersOnlyLabel(t, home);
+
     // On a phone the page header brings the menu button and the one search, which starts on this project.
     const header = isMobile ? (
         <PageHeader title={project.name} primary={addMenu} more={<Menu items={more.items} />} />
@@ -146,7 +157,7 @@ export default function ProjectFrame({
             title={project.name}
             crumbs={[{ label: t('project_home.list.title', 'Projects'), onClick: onBack }]}
             titleAction={onSwitchProject ? <ProjectSwitcher projectId={project.id} onSwitch={onSwitchProject} onAll={onBack} /> : undefined}
-            home={<HomeChip home={projectHome(project, members.data)} onClick={share} />}
+            home={<HomeChip home={home} label={chipLabel} onClick={share} />}
             secondary={(
                 <>
                     {project.muted && <BellOff className="size-4 text-[var(--ui-text-muted)]" role="img" aria-label={t('project_frame.muted', 'Notifications muted')} />}
