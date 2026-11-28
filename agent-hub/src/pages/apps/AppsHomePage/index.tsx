@@ -140,6 +140,8 @@ function SkeletonGrid() {
 
 function Toolbar({ count, query, onQuery, canBuild }: ToolbarProps) {
     const { t } = useTranslation();
+    // Nothing to show (no list yet, nothing to build with): no empty strip under the tabs.
+    if (count === null && !canBuild) return null;
     // Pinned at 48px — the height every screen's header keeps.
     return (
         <div

@@ -469,4 +469,6 @@ module.exports = {
     'chat.webpage_button': 'Webpage',
     'chat.webpage_open_hint': 'Open a webpage',
     'chat.webpage_close_hint': 'Close the webpage',
+    "chat.composer.tools_web_search_note": "Search terms go to the internet.",
+    "chat.composer.tools_web_search_note_org": "Search terms go to the internet. Your organisation turned this on.",
 };

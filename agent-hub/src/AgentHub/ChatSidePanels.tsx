@@ -18,6 +18,8 @@ interface ChatSidePanelsProps {
     isMobile: boolean;
     notebooksEnabled: boolean;
     notebookWrapperClass: string;
+    /** The wrapper of a document beside the chat (wider on a laptop). */
+    documentWrapperClass?: string;
     showNotebook: boolean;
     setShowNotebook: (show: boolean) => void;
     showGammaPreview: boolean;
@@ -54,7 +56,7 @@ interface ChatSidePanelsProps {
 // notebook binds to (and the onAskAI debug log's mode tag). Moved verbatim
 // from AgentHub.jsx's renderSidePanels.
 const ChatSidePanels = ({
-    mode, isMobile, notebooksEnabled, notebookWrapperClass,
+    mode, isMobile, notebooksEnabled, notebookWrapperClass, documentWrapperClass = notebookWrapperClass,
     showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
     notebookContent, setNotebookContent, setNotebookSelection,
     saveNotebook, handleOpenInNotebook,
@@ -108,7 +110,7 @@ const ChatSidePanels = ({
                     </div>
                 )}
                 {!isMobile && sidePanelDocumentId && !showNotebook && !showGammaPreview && !sidePanelWebpageId && (
-                    <div className={notebookWrapperClass}>
+                    <div className={documentWrapperClass}>
                         <SideDocumentPanel
                             documentId={sidePanelDocumentId}
                             onClose={closeDocumentPanel}

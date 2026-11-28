@@ -54,14 +54,15 @@ export default function AppsPlace({ tab, user, hasPermission, onNavigate, childr
             <PageHeader title={title} />
             {both ? (
                 <>
+                    <div className={cx('shrink-0', PAGE_COLUMN)}>
                     <Tabs
                         items={items}
                         value={tab}
                         onChange={(next) => { if (next !== tab) onNavigate(next); }}
                         label={t('shell.apps.tabs_label', 'Apps and forms')}
                         idPrefix={TABS_ID}
-                        className={cx('shrink-0', PAGE_COLUMN)}
                     />
+                    </div>
                     <div role="tabpanel" id={tabPanelId(TABS_ID, tab)} aria-labelledby={tabId(TABS_ID, tab)} className={DIRECTORY}>
                         {children}
                     </div>

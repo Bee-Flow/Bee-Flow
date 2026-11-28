@@ -28,7 +28,7 @@ const PAGE = 'flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)]';
 
 /** The widths a page column takes: a list, a reading column, a list beside its side panel. */
 const LIST_WIDTH = '[--ui-page-width:960px]';
-const SETTINGS_WIDTH = '[--ui-page-width:1024px]';
+const SETTINGS_WIDTH = '[--ui-page-width:960px]';
 
 /** Tabs under the header, in the page's column. */
 function TabsRow({ tabs }: { tabs: React.ReactNode }) {

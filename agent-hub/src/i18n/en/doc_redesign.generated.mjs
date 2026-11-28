@@ -78,4 +78,5 @@ export default {
     "doc_redesign.templates.part": "Templates or text blocks",
     "doc_redesign.text_block": "Text block",
     "doc_redesign.text_blocks": "Text blocks",
+    "doc_redesign.templates.use": "Use",
 };

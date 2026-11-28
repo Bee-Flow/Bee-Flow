@@ -423,6 +423,14 @@ describe('the Cowork library', () => {
         expect(window.location.pathname).toBe('/app/studio/approvals');
     });
 
+    it('shows the pending count on Approvals in the More menu', async () => {
+        serve({ approvals: 2 });
+        const { user } = renderPage();
+        await screen.findByText('Weekly digest');
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        expect(await screen.findByRole('menuitem', { name: 'Approvals (2)' })).toBeVisible();
+    });
+
     it('with every approval decided, Approvals stays reachable from the More menu', async () => {
         serve({ decided: 3 });
         const { user } = renderPage();
