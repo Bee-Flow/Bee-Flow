@@ -2,8 +2,8 @@
 // English GUI defaults — namespace "toolbox": every key whose part before the first "." is "toolbox".
 // Merged into GUI_DEFAULTS by ./index.js. The frontend copy (agent-hub/src/i18n/en-defaults.js)
 // is GENERATED from these files: after an edit, run `node scripts/gen-i18n-defaults.mjs`.
-// The Toolbox: the member place for the published apps, the forms and the webpages (it holds what
-// Studio → Webpages used to), plus the webpage gallery, view and Share dialog that live in it.
+// The Toolbox: the member place for the published apps, the forms and the webpages (webpages are
+// made and opened here, not in Studio), plus the webpage gallery, view and Share dialog in it.
 module.exports = {
     "toolbox.nav.all_webpages": "All webpages",
     "toolbox.nav.all_webpages_desc": "Describe a page and Bee builds it",
