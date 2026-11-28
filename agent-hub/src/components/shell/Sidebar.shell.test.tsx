@@ -1,7 +1,7 @@
-import { render as rtlRender, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import { act, render as rtlRender, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { resetChatListFilter } from './sidebar/chatListFilter';
+import { resetChatListFilter, setChatListAgent } from './sidebar/chatListFilter';
 import type { ComponentProps } from 'react';
 afterEach(() => { resetChatListFilter(); });
 
@@ -330,17 +330,19 @@ describe('Sidebar — Pinned and Recent chats', () => {
         expect(within(history).getByText('Chat 59')).toBeTruthy();
     });
 
-    it('filters by title or agent name, and by the agent select', async () => {
+    it('shows no filter row; "Chats with this agent" narrows the list with a chip that clears it', async () => {
         const user = userEvent.setup();
         renderSidebar({ allAgentConversations: convs, agents });
-        await user.type(screen.getByTestId('chats-filter'), 'tax');
+        expect(screen.queryByTestId('chats-filter')).toBeNull();
+        expect(screen.queryByTestId('sidebar-chat-filter')).toBeNull();
+        act(() => { setChatListAgent('ag1'); });
         const history = screen.getByTestId('sidebar-history');
-        expect(within(history).getByText('Tax question')).toBeTruthy();
-        expect(within(history).queryByText('Contract review')).toBeNull();
-        await user.clear(screen.getByTestId('chats-filter'));
-        await user.selectOptions(screen.getByTestId('chats-agent'), 'ag1');
         expect(within(history).getByText('Contract review')).toBeTruthy();
         expect(within(history).queryByText('Tax question')).toBeNull();
+        expect(screen.getByTestId('sidebar-chat-filter')).toHaveTextContent('Chats with');
+        await user.click(screen.getByTestId('sidebar-chat-filter-clear'));
+        expect(within(history).getByText('Tax question')).toBeTruthy();
+        expect(screen.queryByTestId('sidebar-chat-filter')).toBeNull();
     });
 
     it('lights no place on a private chat page and no row twice', () => {

@@ -10,14 +10,14 @@
 // the sidebar that scrolls, under a heading and a filter that stay put. Pinned
 // is as tall as its rows; only someone who pinned more than PINNED_FREE gets a
 // capped, scrolling Pinned, so the history never loses its room.
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type React from 'react';
 import ConvRowJs from './ConvRow';
 import type { ConvRowProps } from './ConvRow';
 import { agentOptions, filterChats, ALL_AGENTS, type ChatRow } from './chatFilters';
 import { groupChatHistory } from './chatHistoryGroups';
-import { setChatListAgent, setChatListText, useChatListFilter } from './chatListFilter';
+import { setChatListAgent, useChatListFilter } from './chatListFilter';
 import { agentBadgeFor, conversationActions } from './sidebarConversations';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { SidebarAgent, SidebarConversation } from './sidebarConversations';
@@ -84,34 +84,24 @@ function SectionHeading({ id, label, open, onToggle }: { id: string; label: stri
     );
 }
 
-const FIELD = 'h-8 min-w-0 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
-
-/** The filter above the history: a text (title or agent name) and an agent. */
-function HistoryFilter({ t, chats, agents }: { t: Translate; chats: readonly SidebarConversation[]; agents: SidebarAgent[] }) {
+/**
+ * No filter row above the history (Tom, 2026-11-28: everything can be found with Search). Only when an agent chat's
+ * "Chats with this agent" narrowed the list does a small chip say so, with × to show every chat again.
+ */
+function AgentFilterChip({ t, chats, agents }: { t: Translate; chats: readonly SidebarConversation[]; agents: SidebarAgent[] }) {
     const filter = useChatListFilter();
     const options = useMemo(() => agentOptions(chats as ChatRow[], agents, filter.agent, t), [chats, agents, filter.agent, t]);
+    if (filter.agent === ALL_AGENTS) return null;
+    const name = options.find((o) => o.value === filter.agent)?.label ?? '';
     return (
-        <div className="flex gap-1 px-1 pb-1" data-testid="sidebar-chat-filter">
-            <label className="sr-only" htmlFor="sidebar-chats-filter">{t('shell.chats.filter', 'Filter chats')}</label>
-            <input
-                id="sidebar-chats-filter"
-                type="search"
-                value={filter.text}
-                onChange={(e) => setChatListText(e.target.value)}
-                placeholder={t('shell.chats.filter', 'Filter chats')}
-                className={`${FIELD} flex-1 placeholder:text-[var(--ui-text-subtle)]`}
-                data-testid="chats-filter"
-            />
-            <label className="sr-only" htmlFor="sidebar-chats-agent">{t('shell.chats.agent', 'Agent')}</label>
-            <select
-                id="sidebar-chats-agent"
-                value={filter.agent}
-                onChange={(e) => setChatListAgent(e.target.value)}
-                className={`${FIELD} w-[96px] flex-shrink-0`}
-                data-testid="chats-agent"
-            >
-                {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
+        <div className="px-2 pb-1" data-testid="sidebar-chat-filter">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--ui-bg-subtle)] py-0.5 pl-2.5 pr-1 text-[length:var(--ui-text-xs)] text-[var(--ui-text-muted)]">
+                <span className="truncate">{t('shell.chats.with_agent_named', 'Chats with {name}', { name })}</span>
+                <button type="button" onClick={() => setChatListAgent(ALL_AGENTS)} aria-label={t('shell.chats.show_all', 'Show all chats')}
+                    className="grid size-5 shrink-0 place-items-center rounded-full hover:bg-[var(--ui-border)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]" data-testid="sidebar-chat-filter-clear">
+                    <X className="size-3" aria-hidden="true" />
+                </button>
+            </span>
         </div>
     );
 }
@@ -204,7 +194,7 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, sc
                 <SectionHeading id="sidebar-recent-list" label={t('shell.history.title', 'Chats')} open={recentOpen} onToggle={toggleRecent} />
                 {recentOpen && (
                     <>
-                        {(convs.length > 0 || filtering) && <HistoryFilter t={t} chats={convs} agents={agents} />}
+                        <AgentFilterChip t={t} chats={convs} agents={agents} />
                         <HistoryList
                             t={t}
                             groups={groups}
