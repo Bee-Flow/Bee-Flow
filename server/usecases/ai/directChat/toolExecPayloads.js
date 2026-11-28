@@ -81,6 +81,10 @@ function buildDispatchOptions(ctx, tierOverrides) {
         timezone: ctx.timezone || 'Europe/Amsterdam',
         onImageGenerated: ctx.onImageGenerated,
         onSkillsActivated: ctx.onSkillsActivated,
+        // The earlier files of this conversation, for read_file / view_image
+        // (core/documents/chatFiles.mts). Without them those tools find nothing.
+        chatFiles: ctx.chatFiles || [],
+        onViewImage: ctx.onViewImage || null,
     };
 }
 

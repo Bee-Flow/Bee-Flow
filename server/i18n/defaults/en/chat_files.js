@@ -11,4 +11,10 @@ module.exports = {
     "chat_files.scan": "Scan read",
     "chat_files.pictures": "Seen as pictures only",
     "chat_files.unreadable": "Couldn't be read",
+    // The chat's activity row when the AI reads an earlier file again (read_file / view_image).
+    "chat_files.step_read_page": "Read page {page} of {name}",
+    "chat_files.step_read_pages": "Read pages {pages} of {name}",
+    "chat_files.step_read": "Read {name}",
+    "chat_files.step_search": "Searched {name}",
+    "chat_files.step_view_image": "Looked at {name} again",
 };

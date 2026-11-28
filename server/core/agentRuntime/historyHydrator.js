@@ -22,9 +22,10 @@
  */
 const log = require('../../telemetry/log');
 const { isPersistedSidecar } = require('../conversation/historyMerge');
-const { envInt } = require('../../utils/envNumber.mts');
-const { loadExtractedTextCached, MIDDLE_MARKER_OPEN } = require('../documents/extractedTextStore');
-const { mayReadKey, READ_ATTACHMENT_TOOL_NAME } = require('../documents/chatFiles.mts');
+const { MIDDLE_MARKER_OPEN } = require('../documents/extractedTextStore');
+const { planFullTexts } = require('./historyFullTexts.mts');
+const { mayReadKey, READ_FILE_TOOL_NAME } = require('../documents/chatFiles.mts');
+const { historyStub, collapseEarlierFileReads } = require('../documents/chatFilesPrompt.mts');
 
 function isTempStorageUrl(url) {
     return typeof url === 'string' && url.includes('/api/storage/tmp/');
@@ -114,14 +115,6 @@ function refreshExistingContentArray(content, userId) {
 // than the 8k the store keeps inline today).
 const REINJECT_MAX_CHARS = 30_000;
 
-// How many characters of full file text a turn's history may carry, newest
-// file first. Files beyond it replay their start and end, and the model reads
-// the rest with read_attachment (core/documents/chatFiles.mts). 0 = no limit.
-const HISTORY_FILE_CHARS = envInt('CHAT_FILE_HISTORY_CHARS', 160_000, { min: 0 });
-
-/** @param {{ type?: unknown }} att */
-const isImageAttachment = (att) => typeof att.type === 'string' && att.type.startsWith('image/');
-
 /**
  * Whether an attachment carries anything at all beyond its name and type. A
  * bare `{ name, type }` is a file that never reached the server (its turn
@@ -135,13 +128,16 @@ function hasSidecar(att) {
 
 /**
  * The note where part of a file is left out, true to what the model can do:
- * read the rest with the tool when the full text is stored and readable.
+ * read the rest with the tool when the full text is stored and readable and
+ * the turn offers tools, else only that it is not shown.
  * @param {string} name
  * @param {boolean} readable
+ * @param {boolean} [tools]  the turn offers the file tools
  */
-function leftOutNote(name, readable) {
+function leftOutNote(name, readable, tools = true) {
+    if (readable && !tools) return `[…the middle of ${name} is not shown here.]`;
     return readable
-        ? `[…the middle of ${name} is not shown here. To read it, call ${READ_ATTACHMENT_TOOL_NAME} with name "${name}" and a query or a start position.]`
+        ? `[…the middle of ${name} is not shown here. To read it, call ${READ_FILE_TOOL_NAME} with name "${name}" and a query or pages.]`
         : `[…the middle of ${name} was not kept.]`;
 }
 
@@ -162,15 +158,16 @@ function replaceMiddleMarker(text, note) {
 /**
  * @param {Record<string, any>} att
  * @param {string} name
- * @param {{ fullText?: string, readable: boolean }} replay
+ * @param {{ fullText?: string, readable: boolean, tools: boolean }} replay
  */
-function emitExtractedText(att, name, { fullText, readable }) {
+function emitExtractedText(att, name, { fullText, readable, tools }) {
     if (typeof fullText === 'string' && fullText) return { type: 'text', text: fullText };
     const raw = typeof att.extractedText === 'string' ? att.extractedText : '';
     if (!raw) return null;
-    const text = replaceMiddleMarker(raw, leftOutNote(name, readable));
+    const note = leftOutNote(name, readable, tools);
+    const text = replaceMiddleMarker(raw, note);
     if (text.length <= REINJECT_MAX_CHARS) return { type: 'text', text };
-    return { type: 'text', text: `${text.slice(0, REINJECT_MAX_CHARS - 200)}\n\n${leftOutNote(name, readable)}` };
+    return { type: 'text', text: `${text.slice(0, REINJECT_MAX_CHARS - 200)}\n\n${note}` };
 }
 
 /**
@@ -182,8 +179,9 @@ function emitExtractedText(att, name, { fullText, readable }) {
  * @param {Array<Record<string, any>>} attachments
  * @param {string | null} userId
  * @param {Map<unknown, string>} [fullTexts]
+ * @param {{ tools?: boolean }} [opts]  `tools`: the turn offers the file tools
  */
-async function attachmentsToContentBlocks(attachments, userId, fullTexts = new Map()) {
+async function attachmentsToContentBlocks(attachments, userId, fullTexts = new Map(), { tools = true } = {}) {
     const blocks = [];
     for (const att of attachments || []) {
         if (!att || typeof att !== 'object' || !hasSidecar(att)) continue;
@@ -192,6 +190,7 @@ async function attachmentsToContentBlocks(attachments, userId, fullTexts = new M
         const replay = {
             fullText: fullTexts.get(att),
             readable: mayReadKey(att.extractionKey, userId, isPersistedSidecar(att)),
+            tools,
         };
 
         if (type.startsWith('image/')) {
@@ -239,64 +238,20 @@ async function attachmentsToContentBlocks(attachments, userId, fullTexts = new M
 }
 
 /**
- * The history's attachments, newest first.
- * @param {Array<Record<string, any>>} messages
- * @param {number} end
+ * On-demand mode: one line per earlier attachment where it was attached; the
+ * turn lists the files once and the model reads them with read_file /
+ * view_image (core/documents/chatFiles.mts).
+ * @param {Array<Record<string, any>>} attachments
  */
-function newestAttachmentsFirst(messages, end) {
-    /** @type {Array<Record<string, any>>} */
-    const out = [];
-    for (let i = end - 1; i >= 0; i--) {
-        const atts = Array.isArray(messages[i]?.attachments) ? messages[i].attachments : [];
-        for (let j = atts.length - 1; j >= 0; j--) {
-            if (atts[j] && typeof atts[j] === 'object') out.push(atts[j]);
-        }
+function attachmentStubs(attachments) {
+    const blocks = [];
+    for (const att of attachments || []) {
+        if (!att || typeof att !== 'object' || !hasSidecar(att)) continue;
+        blocks.push({ type: 'text', text: historyStub(att.name || 'file', att.type) });
     }
-    return out;
+    return blocks;
 }
 
-/**
- * The stored full text of a file, or null (never an image, never a key this
- * person may not read, never a throw).
- * @param {Record<string, any>} att
- * @param {string | null} userId
- * @param {(key: string) => Promise<string | null>} load
- */
-async function loadReadableText(att, userId, load) {
-    if (isImageAttachment(att) || !mayReadKey(att.extractionKey, userId, isPersistedSidecar(att))) return null;
-    try {
-        return await load(att.extractionKey);
-    } catch (e) {
-        log.warn(`[HistoryHydrator] Full text of ${log.nameForLog(att.name)} not loaded: ${/** @type {Error} */ (e).message}`);
-        return null;
-    }
-}
-
-/**
- * The full texts this turn replays: newest file first, while they fit the
- * history budget. Only keys this person may read (maySignKey's rule).
- * @param {Array<Record<string, any>>} messages
- * @param {number} end  messages[0..end) are history
- * @param {string | null} userId
- * @param {{ budget?: number, load?: (key: string) => Promise<string | null> }} [opts]
- * @returns {Promise<Map<unknown, string>>}
- */
-async function planFullTexts(messages, end, userId, opts = {}) {
-    /** @type {Map<unknown, string>} */
-    const plan = new Map();
-    const budget = opts.budget ?? HISTORY_FILE_CHARS;
-    let remaining = budget === 0 ? Infinity : budget;
-    const load = opts.load || loadExtractedTextCached;
-    for (const att of newestAttachmentsFirst(messages, end)) {
-        if (remaining <= 0) break;
-        const text = await loadReadableText(att, userId, load);
-        if (typeof text === 'string' && text && text.length <= remaining) {
-            plan.set(att, text);
-            remaining -= text.length;
-        }
-    }
-    return plan;
-}
 
 /**
  * Hydrate persisted attachments into message content arrays and refresh any
@@ -311,11 +266,19 @@ async function planFullTexts(messages, end, userId, opts = {}) {
  * Callers that hydrate *before* appending the current turn (direct chat) can
  * pass `skipLast: false` to hydrate every message.
  *
+ * On demand (`filesOnDemand`, a model that takes tools): earlier files and
+ * images are NOT replayed. Each leaves one stub line where it was attached,
+ * the turn lists them ("Files in this conversation") and the model reads
+ * what it needs with read_file / view_image; an earlier read's tool result
+ * becomes a short note too. Without it (a model without tools) the full texts
+ * come back within the budget, as before.
+ *
  * @param {Array}   messages - Message array being built for the LLM
- * @param {{ userId?: string | null, skipLast?: boolean, fileBudget?: number, loadText?: (key: string) => Promise<string | null> }} [opts]
+ * @param {{ userId?: string | null, skipLast?: boolean, fileBudget?: number, loadText?: (key: string) => Promise<string | null>, filesOnDemand?: boolean }} [opts]
  *   `userId`: Needed for lazy base64→RustFS fallback and to read stored file
  *   texts; `skipLast`: Leave the final message alone (default true);
- *   `fileBudget` / `loadText`: the full-text budget and loader (tests)
+ *   `fileBudget` / `loadText`: the full-text budget and loader (tests);
+ *   `filesOnDemand`: stubs instead of file content (see above)
  * @returns {Promise<Array>} the same `messages` array (mutated)
  */
 async function hydrateHistoryAttachments(messages, opts = {}) {
@@ -326,7 +289,9 @@ async function hydrateHistoryAttachments(messages, opts = {}) {
     const end = skipLast ? messages.length - 1 : messages.length;
     if (end < 1) return messages;
 
-    const fullTexts = await planFullTexts(messages, end, userId, { budget: opts.fileBudget, load: opts.loadText });
+    const onDemand = opts.filesOnDemand === true;
+    if (onDemand) collapseEarlierFileReads(messages, end);
+    const fullTexts = onDemand ? new Map() : await planFullTexts(messages, end, userId, { budget: opts.fileBudget, load: opts.loadText });
     const imageHistory = require('../media/imageHistory.mts');
     for (let i = 0; i < end; i++) {
         let msg = messages[i];
@@ -364,7 +329,9 @@ async function hydrateHistoryAttachments(messages, opts = {}) {
                     .filter(Boolean)
             );
 
-            const blocks = await attachmentsToContentBlocks(msg.attachments, userId, fullTexts);
+            const blocks = onDemand
+                ? attachmentStubs(msg.attachments)
+                : await attachmentsToContentBlocks(msg.attachments, userId, fullTexts, { tools: opts.filesOnDemand !== false });
             for (const block of blocks) {
                 if (block.type === 'image_url' && existingUrls.has(block.image_url?.url)) continue;
                 content.push(block);

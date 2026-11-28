@@ -130,7 +130,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -276,7 +278,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -400,7 +404,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -524,7 +530,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -660,7 +668,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -796,7 +806,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -932,7 +944,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -1068,7 +1082,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -1210,7 +1226,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -1352,7 +1370,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -1492,7 +1512,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -1632,7 +1654,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -1769,7 +1793,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -1906,7 +1932,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2046,7 +2074,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2186,7 +2216,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2320,7 +2352,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2454,7 +2488,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2588,7 +2624,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2722,7 +2760,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2856,7 +2896,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -2983,7 +3025,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -3217,7 +3261,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -3368,7 +3414,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -3523,7 +3571,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -3679,7 +3729,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -3835,7 +3887,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -3991,7 +4045,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -4147,7 +4203,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -4303,7 +4361,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -4459,7 +4519,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -4615,7 +4677,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -4771,7 +4835,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -4927,7 +4993,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -5083,7 +5151,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -5239,7 +5309,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -5395,7 +5467,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -5551,7 +5625,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -5703,7 +5779,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -5845,7 +5923,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -6083,7 +6163,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -6225,7 +6307,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -6359,7 +6443,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -6493,7 +6579,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -6769,7 +6857,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -6924,7 +7014,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -7069,7 +7161,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -7213,7 +7307,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -7347,7 +7443,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -7481,7 +7579,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -7615,7 +7715,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -7750,7 +7852,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -8019,7 +8123,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -8161,7 +8267,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -8303,7 +8411,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -8445,7 +8555,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -8715,7 +8827,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -8857,7 +8971,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -8999,7 +9115,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -9141,7 +9259,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -9421,7 +9541,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -9577,7 +9699,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -9721,7 +9845,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -9864,7 +9990,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -10007,7 +10135,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -10150,7 +10280,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -10293,7 +10425,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -10436,7 +10570,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -10579,7 +10715,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -10721,7 +10859,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -13951,7 +14091,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -14086,7 +14228,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -14405,7 +14549,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -14541,7 +14687,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -14677,7 +14825,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -14813,7 +14963,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -14949,7 +15101,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -15083,7 +15237,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -15255,7 +15411,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -15427,7 +15585,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -15569,7 +15729,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -15711,7 +15873,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -15851,7 +16015,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -15991,7 +16157,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -16159,7 +16327,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -16327,7 +16497,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -16450,7 +16622,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -16573,7 +16747,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -16686,7 +16862,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -16799,7 +16977,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -16922,7 +17102,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],
@@ -17045,7 +17227,9 @@
      "activatedSessionSkillIds": [],
      "completedSessionSkillIds": [],
      "roundsInCurrentStep": 3,
-     "timezone": "Europe/Amsterdam"
+     "timezone": "Europe/Amsterdam",
+     "chatFiles": [],
+     "onViewImage": null
     }
    }
   ],

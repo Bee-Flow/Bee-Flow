@@ -1,8 +1,9 @@
 // @typecheck
 /**
- * The history hydrator puts the FULL text of an earlier file back into a later
+ * For a model without the file tools (and the default of older callers), the
+ * history hydrator puts the FULL text of an earlier file back into a later
  * turn (within a budget, newest file first), and tells the truth about what is
- * left out: the read_attachment tool, never a storage key or an "on demand"
+ * left out: the read_file tool, never a storage key or an "on demand"
  * promise.
  *
  * Run: node --test core/agentRuntime/historyHydrator.fullText.test.js
@@ -72,7 +73,7 @@ test('over the budget: the newest file gets its full text, the older one a truth
     assert.ok(textOf(messages[2]).includes('NEWNEWNEW'), 'newest first');
     const oldText = textOf(messages[0]);
     assert.ok(!oldText.includes('OLDOLD'));
-    assert.ok(oldText.includes('call read_attachment with name "old.pdf"'), 'the note names the tool that can read it');
+    assert.ok(oldText.includes('call read_file with name "old.pdf"'), 'the note names the tool that can read it');
     assert.ok(!oldText.includes('left out here]'), 'the stored marker is replaced');
 });
 
@@ -83,5 +84,14 @@ test('a load failure falls back to the kept start and end', async () => {
     const text = textOf(messages[0]);
     assert.ok(text.startsWith('What is this document about?'));
     assert.ok(text.includes(FULL.slice(0, 100)));
-    assert.ok(text.includes('read_attachment'));
+    assert.ok(text.includes('read_file'));
+});
+
+test('a turn without the file tools does not point at them', async () => {
+    const messages = conversation();
+    markPersistedSidecars(messages);
+    await hydrateHistoryAttachments(messages, { userId: 'u1', filesOnDemand: false, loadText: async () => { throw new Error('down'); } });
+    const text = textOf(messages[0]);
+    assert.ok(text.includes('is not shown here.]'));
+    assert.ok(!text.includes('read_file'), 'a model without tools is not told to call one');
 });

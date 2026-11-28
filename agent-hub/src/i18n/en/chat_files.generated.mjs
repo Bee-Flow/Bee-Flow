@@ -14,4 +14,9 @@ export default {
     "chat_files.scan": "Scan read",
     "chat_files.pictures": "Seen as pictures only",
     "chat_files.unreadable": "Couldn't be read",
+    "chat_files.step_read_page": "Read page {page} of {name}",
+    "chat_files.step_read_pages": "Read pages {pages} of {name}",
+    "chat_files.step_read": "Read {name}",
+    "chat_files.step_search": "Searched {name}",
+    "chat_files.step_view_image": "Looked at {name} again",
 };

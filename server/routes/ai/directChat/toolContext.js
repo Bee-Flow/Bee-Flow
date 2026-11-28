@@ -29,8 +29,12 @@ function createToolContextFactory(turn) {
         // Incognito: a generated image is shown once and never stored (core/tools/imageGenTool.js).
         incognito: turn.incognito === true,
         attachments: turn.attachments, timezone: turn.timezone,
-        // The earlier files of this conversation (read_attachment).
+        // The earlier files of this conversation (read_file / view_image); view_image's
+        // picture goes on this turn's own messages, never on a stored row.
         chatFiles: turn.chatFiles,
+        onViewImage: /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
+            require('../../../core/documents/chatFilesPrompt.mts').addImageToLatestUserMessage(turn.messages, part, name);
+        },
         sessionSkills: turn.sessionSkills, webpageBuilderReadSlots: turn.webpageBuilderReadSlots,
         collectedToolHistory: turn.collectedToolHistory,
         // The documents the chat model may touch this turn (core/documents/aiDocumentScope.js).

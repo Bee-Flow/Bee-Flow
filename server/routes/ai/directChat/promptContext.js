@@ -321,7 +321,7 @@ function capabilityContextFor(directChatTools) {
         capabilityContext += `\n\n[MEDIA GENERATION UNAVAILABLE]\nYou do NOT currently have an image or video generation tool. If the user asks you to generate, create, or draw an image or video, tell them it is unavailable on this workspace (an admin can enable it). Do NOT attempt to produce the media via HTML, CSS, Canvas, WebGL, SVG, create_webpage, or any other code-based workaround.`;
     }
     if ([...toolNames].some(n => n.startsWith('gmail_'))) {
-        capabilityContext += `\n\n[GMAIL / ATTACHMENTS]\nTo read an email body use gmail_read; to extract text from an email attachment use gmail_read_attachment. Do NOT call any generic convert/terminal/document-conversion tool — those do not exist. Uploaded chat files already have their text provided to you inline.`;
+        capabilityContext += `\n\n[GMAIL / ATTACHMENTS]\nTo read an email body use gmail_read; to extract text from an email attachment use gmail_read_attachment. Do NOT call any generic convert/terminal/document-conversion tool — those do not exist. A file uploaded to this chat has its text in the message it came with; a file from an earlier message is read with read_file.`;
     }
     return capabilityContext;
 }

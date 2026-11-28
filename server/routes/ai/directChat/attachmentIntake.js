@@ -121,6 +121,8 @@ async function intakeAttachments({ req, res, send, userId, convId, conversationI
             ...base,
             extractedText: tiered.extractedText,
             ...(tiered.extractionKey ? { extractionKey: tiered.extractionKey } : {}),
+            // The size the list of earlier files shows (core/documents/chatFilesPrompt.mts).
+            chars: tiered.fullChars,
         });
     };
 

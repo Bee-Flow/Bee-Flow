@@ -60,7 +60,7 @@ test('dispatcher options: the full surface, timezone default, tier overrides', a
     assert.deepStrictEqual(Object.keys(opts), [
         'userId', 'session', 'userAuth', 'fixedParams', 'agentId', 'conversationId', 'orgId', 'send', 'incognito',
         'nanoBananaSettings', 'req', 'attachments', 'sessionSkills', 'activatedSessionSkillIds', 'completedSessionSkillIds',
-        'roundsInCurrentStep', 'timezone', 'onImageGenerated', 'onSkillsActivated',
+        'roundsInCurrentStep', 'timezone', 'onImageGenerated', 'onSkillsActivated', 'chatFiles', 'onViewImage',
     ]);
     const { send, onImageGenerated, onSkillsActivated, ...plain } = opts;
     assert.deepStrictEqual(plain, {
@@ -68,6 +68,8 @@ test('dispatcher options: the full surface, timezone default, tier overrides', a
         conversationId: 'conv-1', orgId: 'org-n8n', incognito: true, nanoBananaSettings: { nb: 1 }, req: ctx.req,
         attachments: [{ a: 1 }], sessionSkills: [{ id: 's1' }], activatedSessionSkillIds: ['x'], completedSessionSkillIds: ['y'],
         roundsInCurrentStep: 4, timezone: 'Europe/Amsterdam',
+        // read_file / view_image read the conversation's files from here (none in this context).
+        chatFiles: [], onViewImage: null,
     });
     assert.strictEqual(send, ctx.send);
     assert.strictEqual(onImageGenerated, ctx.onImageGenerated);

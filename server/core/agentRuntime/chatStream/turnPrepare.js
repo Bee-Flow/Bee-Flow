@@ -7,18 +7,37 @@
  */
 
 /**
- * Add read_attachment to the turn's live tool list when the stored
- * conversation holds a file to read.
+ * Does this turn read earlier files on demand? Only when the model can call
+ * tools; one that cannot keeps the full replay (../historyHydrator.js).
+ * @param {{ providerType?: string | null } | null | undefined} config
+ * @param {string} modelToUse
+ * @param {unknown} tools
+ */
+function filesOnDemandFor(config, modelToUse, tools) {
+    const { modelTakesTools } = require('../../documents/chatFilesPrompt.mts');
+    return Array.isArray(tools) && modelTakesTools(config?.providerType, modelToUse);
+}
+
+/**
+ * Add read_file (and view_image, for a model that sees images) to the turn's
+ * live tool list when the stored conversation holds a file, and return the
+ * list of those files for the volatile prompt ('' when there is nothing).
  * @param {import('./turnState').ToolDef[]} tools
  * @param {{ messages?: unknown } | null | undefined} conversation
  * @param {string} userId
+ * @param {{ filesOnDemand?: boolean, vision?: boolean }} [opts]
+ * @returns {string}
  */
-function offerChatFiles(tools, conversation, userId) {
-    const { collectChatFiles, readAttachmentTool, READ_ATTACHMENT_TOOL_NAME } = require('../../documents/chatFiles.mts');
+function offerChatFiles(tools, conversation, userId, { filesOnDemand = false, vision = false } = {}) {
+    const { collectChatFiles, chatFileTools } = require('../../documents/chatFiles.mts');
+    const { filesManifest } = require('../../documents/chatFilesPrompt.mts');
     const files = collectChatFiles(conversation?.messages, userId, { trusted: true });
-    if (files.length === 0 || !Array.isArray(tools)) return;
-    if (tools.some(t => t?.function?.name === READ_ATTACHMENT_TOOL_NAME)) return;
-    tools.push(/** @type {import('./turnState').ToolDef} */ (readAttachmentTool(files)));
+    if (!filesOnDemand || files.length === 0 || !Array.isArray(tools)) return '';
+    const offered = new Set(tools.map(t => t?.function?.name));
+    for (const tool of chatFileTools(files, { vision })) {
+        if (!offered.has(tool.function.name)) tools.push(/** @type {import('./turnState').ToolDef} */ (tool));
+    }
+    return filesManifest(files, { vision });
 }
 
 /**
@@ -51,16 +70,18 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
     // current user turn, the attachment replay and (opt-in) compaction. See
     // ./turnHistory, which also owns `persistDurable`, the single point of
     // truth for what gets persisted.
+    // A model that takes tools reads earlier files on demand: the history
+    // keeps a stub where each was attached, the volatile prompt lists them and
+    // read_file / view_image read them (core/documents/chatFiles.mts).
+    const filesOnDemand = filesOnDemandFor(config, modelToUse, _setup.tools);
     const _history = await assembleTurnHistory({
         agent, userId, userMessage, userAuth, messageMetadata, modelToUse,
-        conversation, isEphemeral, historyOverride, onEvent, _sharedThread,
+        conversation, isEphemeral, historyOverride, onEvent, _sharedThread, filesOnDemand,
     });
     const { userSave, promptUserMsg, messages } = _history;
 
-    // The earlier files of this conversation can be read back in full
-    // (read_attachment, core/documents/chatFiles.mts): the history replay
-    // above points the model at it when part of a file is left out.
-    offerChatFiles(_setup.tools, conversation, userId);
+    const vision = filesOnDemand && require('../attachmentProcessor').modelSupportsVisionById(modelToUse);
+    const filesList = offerChatFiles(_setup.tools, conversation, userId, { filesOnDemand, vision });
 
     // The shield, the prompt halves, the guardrails, the outbound DLP verdict,
     // the un-tokenising event wrapper and the project/KB injection — see
@@ -72,6 +93,10 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
         config, modelToUse, conversation, messages, tools: _setup.tools, validProjectId, validProject,
         isStandardTier, onEvent, userSave, promptUserMsg,
     });
+
+    // The list of earlier files rides the volatile half: the same text every
+    // turn until a file is added, and the cached half stays as it is.
+    if (filesList) _preflight.volatileSystemPrompt += filesList;
 
     // Skill activation → mid-loop tool refresh (./skillActivation). Built here,
     // after the preflight, because it closes over the FINAL `tools` array and
@@ -90,4 +115,4 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
     };
 }
 
-module.exports = { prepareTurn, offerChatFiles };
+module.exports = { prepareTurn, offerChatFiles, filesOnDemandFor };

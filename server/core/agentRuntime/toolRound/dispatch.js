@@ -200,9 +200,14 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         // guest the layer is not vouched for.
         confirmLayer: !isGuestAsker({ userId }),
         conversationId: conversation.id,
-        // The earlier files of this conversation (read_attachment): the
-        // stored rows of the conversation the turn runs in, nothing else.
+        // The earlier files of this conversation (read_file / view_image):
+        // the stored rows of the conversation the turn runs in, nothing else.
         chatFiles: require('../../documents/chatFiles.mts').collectChatFiles(conversation.messages, userId, { trusted: true }),
+        // view_image: the picture goes on this turn's prompt copy of the user
+        // message (a new object in the slot; the durable row stays as it is).
+        onViewImage: (/** @type {import('../../documents/chatFiles.mts').ImagePart} */ part, /** @type {string} */ name) => {
+            require('../../documents/chatFilesPrompt.mts').addImageToLatestUserMessage(rc.messages, part, name);
+        },
         send: onEvent,
         req: messageMetadata.req || null,
         // BFSF-254: browser timezone (used by calendar

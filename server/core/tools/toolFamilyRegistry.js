@@ -121,6 +121,8 @@ module.exports = {
  *   runScope?: { runId: string, rootRunId?: string } | null,
  *   userGroupIds?: string[],
  *   userOrgIds?: string[],
+ *   chatFiles?: import('../documents/chatFiles.mts').ChatFile[],
+ *   onViewImage?: ((part: import('../documents/chatFiles.mts').ImagePart, name: string) => void) | null,
  *   [key: string]: unknown,
  * }} ToolContext
  */

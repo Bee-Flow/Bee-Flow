@@ -70,6 +70,36 @@ function fillStepRow(name: string, args: unknown, t: TranslateFn | null): { titl
     return { title: t ? t(key, fallback) : fallback, detail: count };
 }
 
+/**
+ * Reading an earlier file of the chat again (server core/documents/chatFiles.mts):
+ * the row says which file and which pages, like the other steps ("Read pages
+ * 3–5 of Contract.pdf"); a search keeps its query as the detail.
+ * `read_attachment` is read_file's earlier name, still in stored chats.
+ */
+const FILE_READ_TOOLS = new Set<string>(['read_file', 'read_attachment']);
+const isFileStep = (name: string) => FILE_READ_TOOLS.has(name) || name === 'view_image';
+
+function fileStepRow(name: string, args: unknown, t: TranslateFn | null): { title: string; detail: string } | null {
+    const a = isPlainObject(args) ? args : {};
+    const file = str(a.name);
+    if (!file) return null;
+    const say = (key: string, fallback: string, vars: Record<string, string>) => {
+        if (t) return t(key, fallback, vars);
+        return Object.entries(vars).reduce((text, [k, v]) => text.split(`{${k}}`).join(v), fallback);
+    };
+    if (name === 'view_image') return { title: say('chat_files.step_view_image', 'Looked at {name} again', { name: file }), detail: '' };
+    const pages = str(a.pages) || (typeof a.pages === 'number' ? String(a.pages) : null);
+    if (pages) {
+        const shown = pages.split('-').map(p => p.trim()).join('–');
+        return shown.includes('–')
+            ? { title: say('chat_files.step_read_pages', 'Read pages {pages} of {name}', { pages: shown, name: file }), detail: '' }
+            : { title: say('chat_files.step_read_page', 'Read page {page} of {name}', { page: shown, name: file }), detail: '' };
+    }
+    const query = str(a.query);
+    if (query) return { title: say('chat_files.step_search', 'Searched {name}', { name: file }), detail: detailOf({ query }) };
+    return { title: say('chat_files.step_read', 'Read {name}', { name: file }), detail: '' };
+}
+
 const SESSION_SKILL_TOOL_NAMES = new Set<string | undefined>(['activate_session_skill', 'activate_skill']);
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -178,7 +208,8 @@ export function resultFor(msg: ToolMessage | null | undefined, index: number) {
  */
 export function describeChatTool(entry: ToolEntry | null | undefined, { t = null, sessionSkills = [], result = null, streaming = false }: DescribeOptions = {}) {
     const name = str(entry?.name) || '';
-    const step = isFillStep(name) ? fillStepRow(name, entry?.args, t) : null;
+    const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
+        : isFileStep(name) ? fileStepRow(name, entry?.args, t) : null;
     const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || getToolLabel(name);
     const detail = step ? step.detail : detailOf(entry?.args);
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
