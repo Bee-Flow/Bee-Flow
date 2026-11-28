@@ -4,6 +4,7 @@ import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { API_BASE } from '@/utils/helpers';
 import ReportProblemDialog from '@/components/feedback/ReportProblemDialog';
+import { useReturnFocus } from '@/ui/useReturnFocus';
 import NavLink from '../NavLink';
 import { ACCENT_BAR, ICON_ACTIVE, ICON_IDLE, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
 
@@ -63,6 +64,8 @@ const SidebarFooter = ({
     const { canOpenDashboard } = useAdminTabAccess(user);
     // "Report a problem" to the organisation's own administrators (components/feedback).
     const [reporting, setReporting] = useState(false);
+    // Escape inside the menu gives the focus back to the account button, not to <body>.
+    useReturnFocus(showProfileMenu);
     return (
             <div className={`flex-shrink-0 mt-auto relative flex border-t border-[var(--border-subtle)] ${isOpen ? 'items-center' : 'flex-col items-center'}`} data-testid="sidebar-footer">
                 {!isOpen && studio && <div className="pt-2 -mb-1">{studio}</div>}
@@ -76,12 +79,14 @@ const SidebarFooter = ({
                                 setShowProfileMenu((v: boolean) => !v);
                             }
                         }}
-                        className={`flex items-center transition-colors cursor-pointer ${isOpen ? 'w-full gap-2.5 px-4 h-14 ' + (showProfileMenu ? 'bg-[var(--bg-tertiary)]' : 'hover:bg-[var(--bg-tertiary)]') : 'w-10 h-10 my-3 rounded-full justify-center hover:bg-[var(--bg-tertiary)]'}`}
+                        className={`flex items-center transition-colors cursor-pointer ${isOpen ? 'w-full gap-2.5 px-4 h-14 ' + (showProfileMenu || showSettings ? 'bg-[var(--bg-tertiary)]' : 'hover:bg-[var(--bg-tertiary)]') : 'w-10 h-10 my-3 rounded-full justify-center hover:bg-[var(--bg-tertiary)]'}`}
                         role="button"
                         tabIndex={0}
                         aria-label={t('sidebar.open_profile_menu', 'Open profile menu')}
                         aria-expanded={showProfileMenu}
                         aria-controls={showProfileMenu ? PROFILE_MENU_ID : undefined}
+                        // Settings lives behind the account: on Settings the account is where you are, no place is.
+                        data-selected={showSettings ? 'true' : undefined}
                         data-testid="sidebar-profile"
                         data-tour="account"
                     >

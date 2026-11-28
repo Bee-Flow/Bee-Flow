@@ -23,7 +23,11 @@ describe('ui/Drawer', () => {
         await user.click(screen.getByRole('button', { name: 'Sources' }));
         const drawer = screen.getByRole('dialog', { name: 'Sources of this answer' });
         expect(drawer).toHaveTextContent('Offerte Jansen.pdf');
-        expect(drawer.className).toContain('w-[400px]');
+        // One width utility only: w-full next to w-[400px] was a coin toss decided by stylesheet order,
+        // and w-full won, so the drawer covered the whole screen. Full width, capped at 400 px.
+        const widths = drawer.className.split(/\s+/).filter((c) => /^w-/.test(c));
+        expect(widths).toEqual(['w-full']);
+        expect(drawer.className).toContain('max-w-[400px]');
     });
 
     it('closes with its close button and with Escape, the focus back on the opener', async () => {

@@ -108,7 +108,7 @@
     --ui-border-strong: #c9ced6;
     --ui-text: #101828;
     --ui-text-muted: #475467;
-    --ui-text-subtle: #667085;
+    --ui-text-subtle: #5b6577;
     --ui-primary: #101828;
     --ui-on-primary: #ffffff;
     --ui-accent: #f5b800;
@@ -223,6 +223,23 @@
     --ui-danger-soft: color-mix(in srgb, var(--error) 14%, var(--bg-card));
     --ui-on-danger: var(--bg-card);
     --ui-focus: var(--focus-ring);
+}
+
+/* The browser draws the native controls that are left (a select's list, a
+   checkbox, a date picker, the scrollbars) in the look's own scheme: a white
+   checkbox on a dark document row was the browser's light default (GUI review
+   R23). The light rule comes second: both selectors weigh the same as :root. */
+:root,
+[data-theme="dark"],
+[data-theme="glass-dark"],
+[data-theme="obsidian"] {
+    color-scheme: dark;
+}
+[data-theme="light"],
+[data-theme="paper"],
+[data-theme="sepia"],
+[data-theme="glass"] {
+    color-scheme: light;
 }
 
 /* Keyboard focus is visible on every control. Zero specificity (:where), in the

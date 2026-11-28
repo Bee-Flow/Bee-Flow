@@ -10,7 +10,7 @@ import useTranslation from '@/hooks/useTranslation';
 import scopedStorage from '@/utils/scopedStorage';
 import type { DirectoryApp, CategoryFilterProps, ErrorBannerProps, ToolbarProps } from '../AppsHomePage.types';
 import { logger } from '@/utils/logger';
-import { APP_TILE, RECENTS_KEY, REMEMBERED, RECENTS_SHOWN, CATEGORY_LABELS, PILL_CLASSES, CARD_CLASSES, CARD_STYLE, GRID_CLASSES, GENERIC_LOAD_ERROR } from './AppsHomePage.constants';
+import { RECENTS_KEY, REMEMBERED, RECENTS_SHOWN, CATEGORY_LABELS, PILL_CLASSES, CARD_CLASSES, CARD_STYLE, GRID_CLASSES, GENERIC_LOAD_ERROR } from './AppsHomePage.constants';
 import { categoriesInView, visibleUnder, matchesQuery } from './AppsHomePage.helpers';
 import { Directory } from './Directory';
 export { RECENTS_SHOWN } from './AppsHomePage.constants';
@@ -146,16 +146,8 @@ function Toolbar({ count, query, onQuery, canBuild }: ToolbarProps) {
             data-testid="apps-toolbar"
             className="shrink-0 h-12 px-4 border-b flex items-center gap-3 border-[var(--border-subtle)]"
         >
+            {/* The page's title is the Apps page header around it (AppsPlace): this bar is the toolbar. */}
             <div className="flex items-center gap-2 min-w-0">
-                {/* The tile is the APP kind's colour, from the one module
-                    that owns it — the same mark the Studio rail, the New
-                    menu and every reference pill use for an app. */}
-                <span style={APP_TILE.tile}>
-                    <LayoutGrid style={APP_TILE.glyph} aria-hidden="true" />
-                </span>
-                <h1 className="text-sm font-semibold truncate text-[var(--text-primary)]">
-                    {t('apps.title', 'Apps')}
-                </h1>
                 {count !== null && (
                     <span
                         className="hidden sm:inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] border-[var(--border-subtle)] text-[var(--text-secondary)]"

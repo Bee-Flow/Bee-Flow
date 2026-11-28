@@ -53,6 +53,11 @@ describe('the Apps place', () => {
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
+    it('heads the page like every place, once: the directories below have no title of their own', () => {
+        renderPlace({ tab: 'apps' });
+        expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Apps']);
+    });
+
     it.each([
         ['forms only', ['use_forms'], true],
         ['apps only', ['use_apps'], true],

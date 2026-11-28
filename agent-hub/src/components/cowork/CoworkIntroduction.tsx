@@ -77,7 +77,7 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
     const {flow, steps} = introPlan(t);
     // The rail keeps its last step while it fades out, so nothing jumps on its way out.
     const railStep = story.slice(0, scene + 1).reduce((last, item) => item.step ?? last, steps[0].id);
-    return <main className="cowork-intro">
+    return <div className="cowork-intro">
         <small>{t('cowork_home.intro.title', 'Introducing Cowork 2.0')}</small>
         <div className="cowork-intro-workspace">
           <div className="cowork-intro-orb"><CoworkOrb work={orbWork(beat, flow)} tone={beat?.tone ?? 'rest'} /></div>
@@ -93,7 +93,7 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
           </div>
         </div>
         <IntroFooter scene={scene} story={story} go={to => { asked.current = true; go(to); }} skip={() => { asked.current = true; skip(); }} />
-    </main>;
+    </div>;
 }
 
 function IntroEvidence({beat, choose}: {beat?: IntroBeat; choose: (mode: CoworkMode) => void}) {

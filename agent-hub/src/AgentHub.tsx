@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, useEffect, useEffectEvent, useRef, useCallback, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import ChatSidePanels from './AgentHub/ChatSidePanels';
 import { AgentDesignerPanel, LazyFallback, MemoryPanel } from './AgentHub/hubLazySlots';
 import HubMainContent from './AgentHub/HubMainContent';
 import { createHubNavigation } from './AgentHub/hubNavigation';
 import { createCloseAllOverlays } from './AgentHub/hubOverlays';
 import { themePreviewHints, updateAgentUrl, updateDirectChatUrl } from './AgentHub/hubUrl';
-import { useRememberedSidebar } from './AgentHub/sidebarMemory';
+import { useCollapseForRail, useRememberedSidebar } from './AgentHub/sidebarMemory';
 import useAgentCatalog from './AgentHub/useAgentCatalog';
 import useAgentFavorites from './AgentHub/useAgentFavorites';
 import useAgentHubActions from './AgentHub/useAgentHubActions';
@@ -39,6 +39,8 @@ import { logger } from './utils/logger';
 import { PhoneMenuContext } from './components/shell/phone/phoneMenuContext';
 import { conversationActions, sidebarConversations } from './components/shell/sidebar/sidebarConversations';
 import { ShellSearchContext } from './ui/shellChrome';
+import { MAIN_ID, SkipLink } from './ui/SkipLink';
+import { useHubPageTitle } from './authedApp/pageTitle';
 
 declare global {
     interface Window {
@@ -140,29 +142,8 @@ const AgentHub = ({
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-    // Collapse the main sidebar to its icon-rail whenever Studio is open OR a
-    // child explicitly asks for fullscreen (legacy path used by AgentStudio's
-    // edit mode). Stash the prior expanded/collapsed state so we can restore
-    // it when the user navigates back out of Studio.
-    // A project opens inside the normal shell (the sidebar keeps its
-    // structure), so only Studio stashes the sidebar's open state.
-    const collapseForRail = showStudio || studioFullscreen;
-    const sidebarOpenBeforeStudioRef = useRef<boolean>(null);
-    // An Effect Event: it snapshots `sidebarOpen` at the moment the flag flips,
-    // and must not run again when the user toggles the sidebar inside Studio.
-    const syncSidebarToStudio = useEffectEvent((collapse: boolean) => {
-        if (collapse) {
-            if (sidebarOpenBeforeStudioRef.current === null) {
-                sidebarOpenBeforeStudioRef.current = sidebarOpen;
-            }
-            if (sidebarOpen) setSidebarOpen(false);
-        } else if (sidebarOpenBeforeStudioRef.current !== null) {
-            const restore = sidebarOpenBeforeStudioRef.current;
-            sidebarOpenBeforeStudioRef.current = null;
-            if (restore) setSidebarOpen(true);
-        }
-    });
-    useEffect(() => { syncSidebarToStudio(collapseForRail); }, [collapseForRail]);
+    // The icon rail while Studio is open (AgentHub/sidebarMemory); a project and Approvals keep the sidebar.
+    useCollapseForRail((showStudio && studioRoute?.section !== 'approvals') || studioFullscreen, sidebarOpen, setSidebarOpen);
     const {
         notebookContent, setNotebookContent,
         notebookSelection, setNotebookSelection,
@@ -515,6 +496,9 @@ const AgentHub = ({
         },
     };
 
+    const shownPage = showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage;
+    useHubPageTitle({ currentPage: shownPage, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
+        chats: chatsPlace.chats, openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);
     if (designMode) {
         return (
             <Suspense fallback={<LazyFallback />}>
@@ -554,6 +538,7 @@ const AgentHub = ({
         <Suspense fallback={<LazyFallback />}>
         <ProjectLiveProvider projectId={showProjectsStore && activeProjectId ? activeProjectId : null} currentUserId={user?.id ?? null}>
         <div className="flex h-full bg-[var(--bg-primary)] overflow-hidden">
+            <SkipLink />
             <Sidebar
                 key={JSON.stringify([user?.id, user?.organizationId])}
                 isOpen={sidebarOpen}
@@ -578,7 +563,7 @@ const AgentHub = ({
                 onNavigate={(page: string) => { if (isMobile) setSidebarOpen(false); onNavigate(page); }}
                 // The projects view is the page in the main column whenever it is shown,
                 // so the sidebar selects it (and not New chat) even before the address follows.
-                currentPage={showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage}
+                currentPage={shownPage}
                 studioRoute={studioRoute}
                 showSettings={showSettings}
                 showAgentDesigner={showAgentDesigner}
@@ -610,8 +595,8 @@ const AgentHub = ({
                 allAgentConversations={allAgentConversations}
                 onSelectAllChatsConversation={onSelectAllChatsConversation}
             />
-            {/* Main Content Area */}
-            <div className="flex-1 flex flex-col min-w-0 relative">
+            {/* The page: the one main landmark, and where "Skip to content" lands. */}
+            <main id={MAIN_ID} tabIndex={-1} className="flex-1 flex flex-col min-w-0 relative outline-none">
                 <PhoneMenuContext.Provider value={openPhoneMenu}>
                 <ShellSearchContext.Provider value={openSearch}>
                 <HubMainContent
@@ -646,13 +631,12 @@ const AgentHub = ({
                         attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
                         onStartDirectChat: handleDirectChat,
-                        onOpenConversation: (id: string) => { void handleSelectDirectConversation({ id }); },
                         chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
                     }}
                 />
                 </ShellSearchContext.Provider>
                 </PhoneMenuContext.Provider>
-            </div>
+            </main>
             {/* The one search (Ctrl+K here, in a project and in Studio): chats, documents, projects, agents, … */}
             <SearchOverlay
                 isOpen={showSearch} onClose={() => setShowSearch(false)}

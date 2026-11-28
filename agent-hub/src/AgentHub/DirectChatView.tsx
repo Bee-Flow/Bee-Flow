@@ -6,7 +6,6 @@ import DocumentAskHome from '@/pages/documents/DocumentAskHome';
 import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHome';
-import ContinueSection from '../components/chat/home/ContinueSection';
 import InputArea from '../components/chat/InputArea';
 import MessageItem from '../components/chat/MessageItem';
 import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
@@ -109,8 +108,6 @@ interface DirectChatViewProps {
     onIncognitoChange?: (on: boolean) => void;
     /** The view unmounted: an incognito chat ends here. */
     onLeaveIncognito?: () => void;
-    /** "Continue" on the chat home: open one of your recent chats. Without it the section is not shown. */
-    onOpenConversation?: ((id: string) => void) | null;
     /** Rename and move the open chat from its title (the hub's handlers and my projects). Without it the title offers neither. */
     chatHome?: ChatHomeActions;
 }
@@ -134,7 +131,7 @@ const DirectChatView = ({
     // below get it, so the empty state and the conversation say the same.
     chatSignals = null,
     incognito = false, onIncognitoChange, onLeaveIncognito,
-    onOpenConversation = null, chatHome,
+    chatHome,
 }: DirectChatViewProps) => {
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
@@ -302,7 +299,6 @@ const DirectChatView = ({
                                                 onChip={onChip}
                                                 disabledChips={incognito ? ['document', 'meeting', 'template'] : []}
                                                 disabledReason={t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
-                                                continueSection={!incognito && onOpenConversation ? <ContinueSection onOpenConversation={onOpenConversation} /> : null}
                                             >
                                                 {composerPickers}
                                                 <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />

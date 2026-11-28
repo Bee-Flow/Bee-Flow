@@ -22,7 +22,7 @@ import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { ItemPage } from '@/ui/PageTemplates';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
-import { cx } from '@/ui/cx';
+import { cx, PAGE_COLUMN } from '@/ui/cx';
 import toast from '../../shared/Toast';
 import useConfirm from '../../shared/useConfirm';
 import { FrameItemHeaderSlot, InProjectFrame } from '../workspace/frameContext';
@@ -189,11 +189,14 @@ export default function ProjectFrame({
             <FrameItemHeaderSlot.Provider value={itemOpen ? itemSlot : undefined}>
             <div className="h-full min-w-0 bg-[var(--ui-bg-surface)]" data-testid="project-workspace">
                 {fill ? (
-                    <div className="flex h-full min-w-0 flex-col" data-testid="project-frame-fill">
+                    // The header and the tabs stay in the list column of the other tabs (ui/PageTemplates): switching to
+                    // the board does not move the project's name; the board alone takes the full width. An open item
+                    // (a document, a team chat) is an editor: its own header spans the full width.
+                    <div className={cx('flex h-full min-w-0 flex-col', !itemOpen && '[--ui-page-width:960px]')} data-testid="project-frame-fill">
                         {itemOpen ? <div ref={setItemSlot} className="shrink-0" data-testid="project-item-header" /> : (
                             <>
                                 {header}
-                                <div className="shrink-0 border-b border-[var(--ui-border)] px-4 sm:px-8">{tabs}</div>
+                                <div className={cx('shrink-0', PAGE_COLUMN)}>{tabs}</div>
                             </>
                         )}
                         <div className="min-h-0 flex-1">{panel}</div>

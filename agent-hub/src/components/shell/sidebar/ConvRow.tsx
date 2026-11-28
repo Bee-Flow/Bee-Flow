@@ -59,7 +59,7 @@ function LabelDots({ applied }: { applied: ConvLabel[] }) {
             {/* Show the first applied label as a readable name-pill and any
                 extras as larger dots, so the applied state is actually
                 visible instead of an easily-missed 8px dot (BFSF-212). */}
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium truncate"
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[length:var(--ui-text-xs)] font-medium truncate"
                   style={{ background: `${applied[0].color}22`, color: applied[0].color, border: `1px solid ${applied[0].color}` }}
                   title={applied.map((l: ConvLabel) => l.name).join(', ')}>
                 <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: applied[0].color }} />
@@ -139,7 +139,8 @@ const ConvRow = ({
         <div
             onClick={() => selectConv(conv)}
             className={`group ${CONV_ROW}`}
-            title={conv.updated_at ? fmt.dateTime(conv.updated_at) : ''}
+            // The full title (the row cuts it off), and when it last changed.
+            title={conv.updated_at ? `${displayChatTitle(conv.title, t)} · ${fmt.dateTime(conv.updated_at)}` : displayChatTitle(conv.title, t)}
             data-testid={`conv-row-${conv.id}`}
         >
             {active && <div className={ACCENT_BAR_CONV} />}
@@ -172,7 +173,7 @@ const ConvRow = ({
                 // project is painted; any editor can set it, every member sees it.
                 return (
                     <span
-                        className="flex-shrink-0 text-[10px] px-1 py-px rounded flex items-center gap-0.5 max-w-[80px]"
+                        className="flex-shrink-0 text-[length:var(--ui-text-xs)] px-1 py-px rounded flex items-center gap-0.5 max-w-[80px]"
                         style={projectChipStyle(p.color)}
                         title={t('sidebar.conv_in_project', 'In project: {name}', { name: p.name })}
                     >
@@ -185,7 +186,9 @@ const ConvRow = ({
             <div className="relative" ref={menuRef}>
                 <button
                     onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); setShowMenu((v: boolean) => !v); }}
-                    className={`${showMenu ? 'opacity-100' : 'opacity-0'} group-hover:opacity-100 focus:opacity-100 p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] rounded transition-opacity flex-shrink-0`}
+                    // Out of the way until the row is hovered or the button has the focus: hidden by
+                    // opacity alone it still took the width of the title.
+                    className={`${showMenu ? 'opacity-100 w-auto p-1' : 'opacity-0 w-0 p-0 overflow-hidden'} group-hover:opacity-100 group-hover:w-auto group-hover:p-1 focus:opacity-100 focus:w-auto focus:p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] rounded transition-opacity flex-shrink-0`}
                     title={t('sidebar.options', 'Options')}
                     aria-label={t('sidebar.options', 'Options')}
                     data-testid={`conv-options-${conv.id}`}
@@ -216,7 +219,7 @@ const ConvRow = ({
                             </button>
                             {/* Labels */}
                             <div className="mx-1 my-1 border-t border-[var(--border-subtle)]" />
-                            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] flex items-center gap-1.5">
+                            <div className="px-2.5 py-1 text-[length:var(--ui-text-xs)] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] flex items-center gap-1.5">
                                 <Tag className="w-3 h-3" /> {t('sidebar.labels')}
                             </div>
                             <div className="max-h-40 overflow-y-auto">
@@ -256,7 +259,7 @@ const ConvRow = ({
                                     );
                                 })}
                                 {(conversationLabels || []).length === 0 && (
-                                    <div className="px-2.5 py-1.5 text-[11px] text-[var(--text-tertiary)] italic">{t('sidebar.no_labels_yet')}</div>
+                                    <div className="px-2.5 py-1.5 text-[length:var(--ui-text-xs)] text-[var(--text-tertiary)] italic">{t('sidebar.no_labels_yet')}</div>
                                 )}
                             </div>
                             {/* Create new label inline */}

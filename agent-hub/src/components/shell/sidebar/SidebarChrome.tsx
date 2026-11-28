@@ -149,7 +149,7 @@ export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
             >
                 <Search className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                 <span className="flex-1 text-left">{search}</span>
-                <kbd className="px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]">{shortcut}</kbd>
+                <kbd className="px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] font-sans text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)] shadow-[inset_0_-1px_0_var(--ui-border-strong)]" data-testid="search-shortcut">{shortcut}</kbd>
             </button>
         </div>
     );

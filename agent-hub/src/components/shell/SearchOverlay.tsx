@@ -11,6 +11,7 @@ import type { SearchFilterKey, SearchGroupView, SearchRow, SearchTarget } from '
 import { MIN_QUERY_LENGTH, useSearch } from './useSearch';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { IconButton } from '@/ui/IconButton';
+import { useReturnFocus } from '@/ui/useReturnFocus';
 import { projectOfPath, ScopeChips, WhereSwitch } from '../search/ScopeChips';
 import type { SearchWhere } from '../search/ScopeChips';
 import { searchPageAddress } from '../search/searchPageAddress';
@@ -227,6 +228,8 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
     const listRef = useRef<HTMLDivElement>(null);
     const place = useWhere(isOpen);
     const search = useSearch(isOpen, trimmed, { project: place.project });
+    // Escape or a pick gives the focus back to what opened the overlay (the Search field, or wherever Ctrl+K was pressed).
+    useReturnFocus(isOpen);
     useEffect(() => {
         if (!isOpen) return undefined;
         const id = setTimeout(() => inputRef.current?.focus(), 30);

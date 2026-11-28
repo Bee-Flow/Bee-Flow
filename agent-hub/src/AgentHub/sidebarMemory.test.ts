@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rememberSidebarOpen, rememberedSidebarOpen } from './sidebarMemory';
+import { renderHook } from '@testing-library/react';
+import { useState } from 'react';
+import { rememberSidebarOpen, rememberedSidebarOpen, useCollapseForRail } from './sidebarMemory';
 
 // The sidebar's open/collapsed choice survives a reload, per person: read
 // before the hub knows its current storage user, so it takes the id itself.
@@ -23,5 +25,20 @@ describe('sidebarMemory', () => {
     it('remembers nothing without a person', () => {
         rememberSidebarOpen(undefined, false);
         expect(rememberedSidebarOpen(undefined, true)).toBe(true);
+    });
+});
+
+describe('useCollapseForRail', () => {
+    it('collapses the sidebar while asked and gives back the open state it had', () => {
+        const { result, rerender } = renderHook(({ collapse }) => {
+            const [open, setOpen] = useState(true);
+            useCollapseForRail(collapse, open, setOpen);
+            return open;
+        }, { initialProps: { collapse: false } });
+        expect(result.current).toBe(true);
+        rerender({ collapse: true });
+        expect(result.current).toBe(false);
+        rerender({ collapse: false });
+        expect(result.current).toBe(true);
     });
 });

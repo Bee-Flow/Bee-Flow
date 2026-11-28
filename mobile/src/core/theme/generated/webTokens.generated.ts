@@ -234,7 +234,7 @@ export const WEB_TOKENS: Record<WebTheme, WebThemeTokens> = {
             pinned: '#0891b2',
             textPrimary: '#101828',
             textSecondary: '#475467',
-            textMuted: '#667085',
+            textMuted: '#5b6577',
             textTertiary: '#475467',
             borderSubtle: '#e3e6eb',
             borderDefault: '#e3e6eb',

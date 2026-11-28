@@ -6,7 +6,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { IconButton } from './IconButton';
 
 /**
- * Drawer: a 400 px panel on the right (the full width on a phone) for
+ * Drawer: a panel on the right, 400 px at most (the full width on a phone), for
  * notifications, the sources of a chat, Ask Bee next to a meeting or
  * document, the details of an item. Escape and the close button close it,
  * and the focus goes back to what opened it.
@@ -24,7 +24,7 @@ export function Drawer({ open, onClose, title, children, footer }: DrawerProps) 
     const { t } = useTranslation();
     const titleId = useId();
     return (
-        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement="right" labelledBy={titleId} className="w-[400px] max-w-full">
+        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement="right" labelledBy={titleId} className="max-w-[400px]">
             <div className="flex h-full flex-col border-l border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]">
                 <header className="flex h-[var(--ui-height-header)] shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] pl-4 pr-2">
                     <h2 id={titleId} className="truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)]">{title}</h2>

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { scopedKey } from '../utils/scopedStorage';
 import { logger } from '../utils/logger';
 
@@ -43,4 +43,28 @@ export function useRememberedSidebar(userId: string | null | undefined, previewC
         });
     }, [userId]);
     return { sidebarOpen, setSidebarOpen, toggleSidebar };
+}
+
+/**
+ * Collapse the sidebar to its icon rail while `collapse` holds (Studio is open,
+ * or a child asked for fullscreen: AgentStudio's edit mode), and give back the
+ * open state it had before once it no longer does. Approvals is not counted as
+ * Studio by the caller: it is a page of Cowork's, and someone deciding one keeps
+ * the sidebar they know (a builder still gets the Studio rail there).
+ */
+export function useCollapseForRail(collapse: boolean, sidebarOpen: boolean, setSidebarOpen: (open: boolean) => void): void {
+    const before = useRef<boolean | null>(null);
+    // An Effect Event: it snapshots `sidebarOpen` at the moment the flag flips,
+    // and must not run again when the user toggles the sidebar inside Studio.
+    const sync = useEffectEvent((on: boolean) => {
+        if (on) {
+            if (before.current === null) before.current = sidebarOpen;
+            if (sidebarOpen) setSidebarOpen(false);
+        } else if (before.current !== null) {
+            const restore = before.current;
+            before.current = null;
+            if (restore) setSidebarOpen(true);
+        }
+    });
+    useEffect(() => { sync(collapse); }, [collapse]);
 }

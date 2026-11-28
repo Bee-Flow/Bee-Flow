@@ -157,9 +157,14 @@ export function conversationActions(h: ConversationHandlers, onChatSurface = tru
 
 export type AgentBadge = { icon: string; name?: string } | { avatarUrl: string; name?: string };
 
-/** The agent chip a row wears in the all-chats timeline. */
-export function agentBadgeFor(c: SidebarConversation, agents: SidebarAgent[]): AgentBadge {
-    if (c._source === 'direct') return { icon: '💬', name: 'Direct Chat' };
+/**
+ * The agent chip a row wears in the all-chats timeline, or null for a chat
+ * with Bee itself: most rows are those, and a grey speech-bubble disc on
+ * every one of them told nothing and took a fifth of the title's width. Only
+ * a chat with an agent wears that agent's face.
+ */
+export function agentBadgeFor(c: SidebarConversation, agents: SidebarAgent[]): AgentBadge | null {
+    if (c._source === 'direct') return null;
     const a = agents.find(x => x.id === c.agent_id);
     if (!a) return { icon: DEFAULT_AGENT_EMOJI, name: c.agent_name || 'Agent' };
     return isImageAvatar(a.avatar)

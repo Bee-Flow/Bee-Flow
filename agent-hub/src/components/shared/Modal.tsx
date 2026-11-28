@@ -141,6 +141,16 @@ const BODY_CHROME: Record<ModalVariant, string> = {
     bare: 'flex-1 min-h-0 flex flex-col',
 };
 
+/**
+ * The caller's className names a width of its own (w-[480px]). Then the panel
+ * leaves out its w-full: two width utilities on one element are a coin toss
+ * decided by stylesheet order, and w-full won it, so a 480 px side panel
+ * covered the whole screen.
+ */
+function ownWidth(className: string): boolean {
+    return className.split(/\s+/).some((c) => c.startsWith('w-'));
+}
+
 const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -202,6 +212,49 @@ function focusInitial(panel: HTMLElement, initialFocus: React.RefObject<HTMLElem
     (panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? panel).focus();
 }
 
+/** How long restoreFocus waits for a remounted opener: 20 tries, 50 ms apart. */
+const STAND_IN_RETRIES = 20;
+const STAND_IN_RETRY_MS = 50;
+
+/** An attribute selector that finds an element again by an id or test id it carries, or null when it has neither. */
+function standInSelector(el: HTMLElement): string | null {
+    const quote = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
+    const testId = el.getAttribute('data-testid');
+    if (testId) return `[data-testid=${quote(testId)}]`;
+    if (el.id) return `[id=${quote(el.id)}]`;
+    return null;
+}
+
+/**
+ * Give the focus back to the opener. A route change behind the dialog (New
+ * project opens at /projects/new) can remount the page, so the opener may be
+ * gone by the time the dialog closes: then the element that took its place
+ * (same test id or id) gets the focus, once it has mounted, as long as
+ * nothing else took the focus meanwhile. Otherwise the focus fell to <body>
+ * and a keyboard user started over at the top of the page.
+ */
+function restoreFocus(opener: HTMLElement | null): void {
+    if (!opener) return;
+    if (opener.isConnected) {
+        opener.focus?.();
+        return;
+    }
+    const selector = standInSelector(opener);
+    const doc = opener.ownerDocument;
+    if (!selector || !doc) return;
+    const view = doc.defaultView ?? window;
+    // The page behind may still be loading (a lazy route): look again for a short while.
+    const attempt = (left: number) => {
+        const active = doc.activeElement;
+        if (active && active !== doc.body) return;
+        const standIn = doc.querySelector<HTMLElement>(selector);
+        if (standIn) standIn.focus?.();
+        else if (left > 0) view.setTimeout(() => attempt(left - 1), STAND_IN_RETRY_MS);
+    };
+    view.setTimeout(() => attempt(STAND_IN_RETRIES), 0);
+}
+
+
 /** Place the focus on open, and give it back to the opener on close. */
 function useDialogFocus(
     open: boolean,
@@ -213,9 +266,7 @@ function useDialogFocus(
     useEffect(() => {
         if (!open) return undefined;
         if (panelRef.current) focusInitial(panelRef.current, initialFocus);
-        return () => {
-            opener?.focus?.();
-        };
+        return () => restoreFocus(opener);
     }, [open, opener, panelRef, initialFocus]);
 }
 
@@ -303,7 +354,7 @@ export default function Modal({
                     tabIndex={-1}
                     onKeyDown={onPanelKeyDown}
                     className={
-                        `relative w-full ${SIZE[size]} ${PANEL_CHROME[variant]} outline-none ` +
+                        `relative ${ownWidth(className) ? '' : 'w-full '}${SIZE[size]} ${PANEL_CHROME[variant]} outline-none ` +
                         `flex flex-col ${PANEL_SHAPE[placement] ?? PANEL_SHAPE.center} ` +
                         className
                     }

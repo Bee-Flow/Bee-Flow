@@ -225,7 +225,7 @@ export default function PlaybookRun({ playbookId, user = null, onBack, onNavigat
             <div className="flex-1 min-h-0 flex">
                 <PhaseRailAside t={t} phases={phases} activeKey={active ? active.key : null} presenter={presenter} collapsed={railCollapsed}
                     onToggle={() => setRailOpen(railCollapsed)} selectedKey={inspectKey} onSelect={(key) => setInspectKey((cur) => (cur === key ? null : key))} />
-                <main className="relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+                <div className="relative flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
                     <div className="flex-1 min-h-0 relative">
                         {complete ? (
                             <DoneCard playbook={playbook as ServerPlaybook & { title: string }} onNavigate={onNavigate} onBack={onBack} onResume={() => act({ type: 'resume' })} busy={busy} t={t} presenter={presenter} />
@@ -274,7 +274,7 @@ export default function PlaybookRun({ playbookId, user = null, onBack, onNavigat
                             </div>
                         </div>
                     )}
-                </main>
+                </div>
             </div>
             {confirmDialog}
             {error && !notice && (
