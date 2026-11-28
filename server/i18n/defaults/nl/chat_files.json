@@ -7,7 +7,12 @@
     "chat_files.read_pages": "{pages} pagina's gelezen",
     "chat_files.scan": "Scan gelezen",
     "chat_files.pictures": "Alleen als afbeelding gezien",
-    "chat_files.unreadable": "Kon niet worden gelezen"
+    "chat_files.unreadable": "Kon niet worden gelezen",
+    "chat_files.step_read_page": "Pagina {page} van {name} gelezen",
+    "chat_files.step_read_pages": "Pagina's {pages} van {name} gelezen",
+    "chat_files.step_read": "{name} gelezen",
+    "chat_files.step_search": "{name} doorzocht",
+    "chat_files.step_view_image": "{name} opnieuw bekeken"
   },
   "sameAsEnglish": []
 }

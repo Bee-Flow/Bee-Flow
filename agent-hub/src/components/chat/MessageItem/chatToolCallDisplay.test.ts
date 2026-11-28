@@ -96,6 +96,17 @@ describe('describeChatTool', () => {
         });
         expect(row.title).toBe('⟦chat.msg.tool_skill_step⟧2:Draft the reply');
     });
+    it('reading an earlier file says which file and which pages', () => {
+        const read = (args: Record<string, unknown>, name = 'read_file') => describeChatTool(entry(name, { args }));
+        expect(read({ name: 'Contract.pdf', pages: '3-5' })).toMatchObject({ title: 'Read pages 3–5 of Contract.pdf', detail: '', status: 'done' });
+        expect(read({ name: 'Contract.pdf', pages: '15' }).title).toBe('Read page 15 of Contract.pdf');
+        expect(read({ name: 'Contract.pdf', query: 'maintenance budget' })).toMatchObject({ title: 'Searched Contract.pdf', detail: 'maintenance budget' });
+        expect(read({ name: 'Contract.pdf' }).title).toBe('Read Contract.pdf');
+        expect(read({ name: 'plan.pdf', query: 'x' }, 'read_attachment').title).toBe('Searched plan.pdf');
+        expect(read({ name: 'photo.png' }, 'view_image').title).toBe('Looked at photo.png again');
+        const t = (key: string, en: string, p: TranslateParams) => `⟦${key}⟧${p.pages}:${p.name}`;
+        expect(describeChatTool(entry('read_file', { args: { name: 'a.pdf', pages: '2-4' } }), { t }).title).toBe('⟦chat_files.step_read_pages⟧2–4:a.pdf');
+    });
 });
 
 describe('detailPayload', () => {
