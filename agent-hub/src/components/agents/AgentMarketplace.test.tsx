@@ -43,6 +43,20 @@ describe('AgentMarketplace', () => {
         expect(screen.queryByTestId('marketplace-agent-editor')).toBeNull();
     });
 
+    it('without agents explains what an agent is, hides the filters and offers New agent only to a builder', async () => {
+        const onEditAgent = vi.fn();
+        const { unmount } = renderStore({ agents: [], onEditAgent });
+        expect(screen.getByTestId('marketplace-no-agents')).toHaveTextContent('An agent is a ready-made helper');
+        expect(screen.queryByTestId('marketplace-category-popular')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'New agent' }));
+        expect(onEditAgent).toHaveBeenCalledOnce();
+        unmount();
+        renderStore({ agents: [] });
+        expect(screen.queryByRole('button', { name: 'New agent' })).toBeNull();
+        expect(screen.getByText('Your organisation has not shared any agents with you yet.')).toBeInTheDocument();
+        expect(screen.getByText(/Ask your administrator/)).toBeInTheDocument();
+    });
+
     it('has no developer keyword chips, and translated sort labels', async () => {
         const user = userEvent.setup();
         renderStore();

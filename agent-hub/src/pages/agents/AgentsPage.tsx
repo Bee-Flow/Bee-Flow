@@ -35,6 +35,9 @@ export default function AgentsPage({ agents, skills, onNewAgent }: { agents: Rea
                 title={t('shell.places.agents', 'Agents')}
                 primary={onNewAgent ? <Button variant="primary" icon={Plus} onClick={onNewAgent} data-testid="agents-new-agent">{t('shell.agents.new_agent', 'New agent')}</Button> : null}
             />
+            <p className="m-0 shrink-0 px-4 pb-2 text-sm text-[var(--ui-text-muted)] md:px-8" data-testid="agents-explainer">
+                {t('agents_page.explainer', 'An agent is a helper for one kind of work, with its own instructions and knowledge. A skill is a reusable set of instructions that agents and chats can use.')}
+            </p>
             <div className="shrink-0 px-4 md:px-8">
                 <Tabs
                     items={[

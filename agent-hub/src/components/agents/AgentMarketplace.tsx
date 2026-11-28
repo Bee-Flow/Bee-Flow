@@ -2,7 +2,9 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getAgentInitials, getAgentColor } from '../../utils/helpers';
 import { isImageAvatar, resolveAvatarSrc, pickAgentAvatar } from '../../utils/agentAvatar';
-import { ChevronDown, ChevronUp, X, Search, Heart, EyeOff, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronUp, X, Search, Heart, EyeOff, Pencil, Bot, Plus } from 'lucide-react';
+import { EmptyState } from '@/ui/EmptyState';
+import { Button } from '@/ui/Button';
 import { useTranslation } from '../../hooks/useTranslation';
 import scopedStorage from '../../utils/scopedStorage';
 import type { MarketAgent, AgentCardProps, AgentMarketplaceProps } from './AgentMarketplace.types';
@@ -274,6 +276,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                 </div>
                 )}
 
+                {marketplaceAgents.length > 0 && (<>
                 <div className="relative mb-3">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
                     <input
@@ -330,6 +333,7 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                         </div>
                     </div>
                 )}
+                </>)}
             </div>
 
             {/* Content */}
@@ -355,19 +359,25 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                             ))}
                         </div>
 
-                        {filtered.length === 0 && (() => { // no agents at all is not an empty search: no "Clear filters"
-                            const none = marketplaceAgents.length === 0;
-                            const action = none ? (onEditAgent ? { label: t('agent_studio.new_agent', 'New agent'), run: () => onEditAgent() } : null)
-                                : { label: t('store.clear_filters'), run: () => { setActiveCategory('popular'); setSearch(''); } };
-                            return (
-                                <div className="py-16 flex flex-col items-center justify-center" data-testid={none ? 'marketplace-no-agents' : undefined}>
-                                    <div className="text-3xl mb-3">{none ? '🤖' : '📭'}</div>
-                                    <h3 className="text-sm font-semibold mb-1 text-[var(--text-primary)]">{none ? t('agent_studio.empty_title', 'No agents yet') : t('store.no_agents')}</h3>
-                                    <p className="text-xs text-center max-w-xs text-[var(--text-muted)]">{none ? t('agent_studio.empty_body', 'An agent answers questions in your own words, using the knowledge and tools you give it.') : t('store.no_agents_hint')}</p>
-                                    {action && <button onClick={action.run} className="mt-4 px-4 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 bg-[var(--accent-primary)]">{action.label}</button>}
-                                </div>
-                            );
-                        })()}
+                        {marketplaceAgents.length === 0 && (
+                            <div data-testid="marketplace-no-agents">
+                                <EmptyState
+                                    icon={Bot}
+                                    message={t('agents_page.empty_message', 'An agent is a ready-made helper for one kind of work. It answers in your organisation\'s own words, using the knowledge and tools it was given.')}
+                                    example={onEditAgent ? undefined : t('agents_page.empty_example', 'Your organisation has not shared any agents with you yet.')}
+                                    action={onEditAgent ? <Button variant="primary" icon={Plus} onClick={() => onEditAgent()}>{t('agent_studio.new_agent', 'New agent')}</Button> : undefined}
+                                    note={onEditAgent ? undefined : t('agents_page.empty_note', 'Ask your administrator to share an agent with you, or to let you build your own. Until then, Bee in the chat can already help with most things.')}
+                                />
+                            </div>
+                        )}
+                        {marketplaceAgents.length > 0 && filtered.length === 0 && (
+                            <div className="py-16 flex flex-col items-center justify-center">
+                                <div className="text-3xl mb-3">📭</div>
+                                <h3 className="text-sm font-semibold mb-1 text-[var(--text-primary)]">{t('store.no_agents')}</h3>
+                                <p className="text-xs text-center max-w-xs text-[var(--text-muted)]">{t('store.no_agents_hint')}</p>
+                                <button onClick={() => { setActiveCategory('popular'); setSearch(''); }} className="mt-4 px-4 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 bg-[var(--accent-primary)]">{t('store.clear_filters')}</button>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

@@ -121,6 +121,19 @@ function Assignments({ filter, onOpenTask, onNew }: { filter: AssignmentFilter; 
     );
 }
 
+/** "Start from an example": open when there are no assignments yet, folded away once there are. */
+function Examples({ onPick }: { onPick: (sentence: string) => void }) {
+    const { t } = useTranslation();
+    const list = useCoworkList();
+    const some = (list.data?.items.length ?? 0) > 0;
+    return (
+        <details key={some ? 'folded' : 'open'} open={!some} className="flex flex-col gap-2" data-testid="cowork-examples">
+            <summary className="cursor-pointer"><h2 id="cowork-examples-heading" className={`${SECTION_HEAD} inline`}>{t('assignments.examples.heading', 'Start from an example')}</h2></summary>
+            <div className="mt-2"><ExampleChips onPick={onPick} /></div>
+        </details>
+    );
+}
+
 export interface CoworkLibraryProps {
     admin: boolean;
     /** Bee: the orb with "Ask Bee", at the top of the library. */
@@ -158,10 +171,10 @@ export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onA
         more={<Menu items={more} />} />;
     const toolbar = filterLabels(t).map(([id, label]) => <FilterChip key={id} label={label} selected={filter === id} onChange={() => setFilter(id)} />);
     return (
-        <LibraryPage header={header} description={t('assignments.description', 'Bee does work for you: on a schedule, or when something happens.')}>
+        <LibraryPage header={header} description={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')}>
             <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">
                 {bee}
-                <Button variant="ghost" size="sm" onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</Button>
+                <Button variant="secondary" size="sm" onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</Button>
             </section>
             <div className="mb-4 flex flex-wrap items-center gap-2">{toolbar}</div>
             {flash && <p role="status" className={`mb-4 ${MUTED}`} data-testid="cowork-flash">{flash}</p>}
@@ -171,10 +184,7 @@ export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onA
                 <h2 id="cowork-assignments-heading" className={SECTION_HEAD}>{filter === 'shared' ? t('assignments.filter.shared', 'Shared with me') : t('assignments.mine.heading', 'Your assignments')}</h2>
                 {filter === 'shared' ? <SharedRows onOpen={(id) => onOpenPanel({ kind: 'shared', id })} /> : <Assignments filter={filter} onOpenTask={onOpenTask} onNew={newOne} />}
             </section>
-            <section aria-labelledby="cowork-examples-heading" className="flex flex-col gap-2">
-                <h2 id="cowork-examples-heading" className={SECTION_HEAD}>{t('assignments.examples.heading', 'Start from an example')}</h2>
-                <ExampleChips onPick={(sentence) => onAskBee(sentence)} />
-            </section>
+            <Examples onPick={(sentence) => onAskBee(sentence)} />
         </LibraryPage>
     );
 }

@@ -20,10 +20,13 @@ export interface CoworkBriefOptionsProps {
 
 export default function CoworkBriefOptions({ stepTypes, onPickStep, tiers, tier, onTier, t }: CoworkBriefOptionsProps) {
     return (
-        <div className="flex flex-wrap items-start justify-center gap-x-5 gap-y-1" data-testid="cowork-brief-options">
-            <CoworkStepPicker types={stepTypes} onPick={onPickStep} t={t} className="py-1" summary={t('cowork_home.use_automation_step', 'Use an automation step')} />
-            {Object.keys(tiers).length > 0 && <CoworkModelPicker tiers={tiers} value={tier} onChange={onTier} t={t} />}
-        </div>
+        <details className="mx-auto w-fit max-w-full" data-testid="cowork-brief-options">
+            <summary className="cursor-pointer py-1 text-center text-[13px] text-[var(--text-secondary)]">{t('cowork_clarity.more_options', 'More options')}</summary>
+            <div className="mt-1 flex flex-wrap items-start justify-center gap-x-5 gap-y-1">
+                <CoworkStepPicker types={stepTypes} onPick={onPickStep} t={t} className="py-1" summary={t('cowork_home.use_automation_step', 'Use an automation step')} />
+                {Object.keys(tiers).length > 0 && <CoworkModelPicker tiers={tiers} value={tier} onChange={onTier} t={t} />}
+            </div>
+        </details>
     );
 }
 

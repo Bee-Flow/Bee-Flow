@@ -95,7 +95,7 @@ export default function SkillStore({ user, onClose, onNavigate = null }: SkillSt
                 {list.isError && <p role="status" className="text-xs text-[var(--warning)]">{t('skillStore.err_list', 'The skills could not be read.')}</p>}
                 {list.isSuccess && shown.length === 0 && (
                     <p className="py-12 text-center text-sm text-[var(--text-secondary)]" data-testid="skill-store-empty">
-                        {query.trim() ? t('skillStore.none_match', 'No skill matches your search.') : t('skillStore.none_here', 'Nothing here yet.')}
+                        {query.trim() ? t('skillStore.none_match', 'No skill matches your search.') : t('agents_page.skills_empty', 'No skills yet. A skill is a set of instructions Bee can reuse; agents and chats pick them up when they fit.')}
                     </p>
                 )}
                 <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
