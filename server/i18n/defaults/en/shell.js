@@ -26,6 +26,7 @@ module.exports = {
     "shell.chats.labels_title": "Labels",
     "shell.chats.more": "More for {title}",
     "shell.chats.move": "Move to project",
+    "shell.chats.share": "Share…",
     "shell.chats.move_hint": "Filing a chat in a project keeps it private. Share it with the project's members from the same menu.",
     "shell.chats.move_private": "No project (private)",
     "shell.chats.move_save": "Move",

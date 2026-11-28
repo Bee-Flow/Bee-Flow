@@ -36,12 +36,13 @@ beforeEach(() => {
 afterEach(() => { spy.mockRestore(); });
 
 describe('DirectChatView: the title and home of an open chat', () => {
-    it('a private chat shows its title and "Private", and the chip opens the Share dialog', async () => {
+    it('a private chat shows its title without a "Private" chip, and Share in its ⋯ menu opens the Share dialog', async () => {
         const user = userEvent.setup();
         renderDirectChatView(directChatViewProps(MESSAGES, { id: 'c1', title: 'Samenvatting verhuisplanning', user_id: 'u1' }));
         expect(screen.getByRole('heading', { level: 1, name: 'Samenvatting verhuisplanning' })).toBeInTheDocument();
-        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
-        await user.click(screen.getByTestId('home-chip'));
+        expect(screen.queryByTestId('home-chip')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'More for Samenvatting verhuisplanning' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Share…' }));
         const share = await screen.findByRole('dialog', { name: 'Share Samenvatting verhuisplanning' });
         expect(share).toHaveTextContent('Only you can open this.');
     });
@@ -55,9 +56,9 @@ describe('DirectChatView: the title and home of an open chat', () => {
         await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('Kantoorverhuizing · 2 members'));
     });
 
-    it('a chat that is only filed under a project is still private', () => {
+    it('a chat that is only filed under a project is still private: no chip', () => {
         renderDirectChatView(directChatViewProps(MESSAGES, { id: 'c1', title: 'Notes', user_id: 'u1', project_id: 'p1', shared_scope: 'private' }));
-        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
+        expect(screen.queryByTestId('home-chip')).toBeNull();
     });
 
     it('a new chat and an incognito chat have no title or chip', () => {

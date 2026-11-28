@@ -63,6 +63,8 @@ export interface ItemHomeControlProps {
     onOverlayChange?: (overlay: HomeOverlay) => void;
     /** After a move or a sharing change, so the page can show the item as it is now. */
     onChanged?: (change: HomeChange) => void;
+    /** Show no chip while the item is private (the open chat's title: "Private" is the default, not news); the Share dialog stays reachable through `overlay`. */
+    hideChipWhenPrivate?: boolean;
 }
 
 /** Colleagues for a private meeting's picker: suggestions without a query, a search with one. */
@@ -159,7 +161,7 @@ export default function ItemHomeControl(props: ItemHomeControlProps) {
 
     return (
         <>
-            <HomeChip home={home} onClick={() => setOpen('share')} />
+            {!(props.hideChipWhenPrivate && home.kind === 'private') && <HomeChip home={home} onClick={() => setOpen('share')} />}
             <ShareDialog
                 open={open === 'share'} onClose={() => setOpen(null)} itemName={name} home={home} people={people}
                 roleChoices={['viewer']} {...sharing}

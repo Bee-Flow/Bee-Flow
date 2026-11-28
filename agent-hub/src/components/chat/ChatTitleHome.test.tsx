@@ -49,7 +49,8 @@ describe('ChatTitleHome: rename and move from inside the chat', () => {
         const user = userEvent.setup();
         const act = actions();
         renderWithClient(<ChatTitleHome chat={{ id: 'c1', title: 'Planning', user_id: 'u1', project_id: 'p1' }} me={{ id: 'u1' }} actions={act} />);
-        await user.click(screen.getByTestId('home-chip'));
+        await user.click(screen.getByRole('button', { name: 'More for Planning' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Share…' }));
         await user.click(await screen.findByRole('button', { name: 'Move to project…' }));
         expect(screen.getByRole('radio', { name: 'Kantoorverhuizing' })).toBeChecked();
         await user.click(screen.getByRole('radio', { name: 'No project (private)' }));

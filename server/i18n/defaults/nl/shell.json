@@ -51,7 +51,8 @@
     "shell.pinned_unfavourite": "{name} uit favoriete agents halen",
     "shell.pinned_unpin_from_sidebar": "Losmaken uit de zijbalk",
     "shell.pinned_unpin_project": "{name} losmaken",
-    "shell.pinned_unpinned": "Losgemaakt uit de zijbalk."
+    "shell.pinned_unpinned": "Losgemaakt uit de zijbalk.",
+    "shell.chats.share": "Delen…"
   },
   "sameAsEnglish": [
     "shell.apps.tab_apps",

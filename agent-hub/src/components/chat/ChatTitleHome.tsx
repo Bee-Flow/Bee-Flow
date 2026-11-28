@@ -8,9 +8,9 @@
 // here, with the dialogs the Chats page uses (pages/chats/ChatRowMenu).
 
 import { useState } from 'react';
-import { FolderInput, Pencil } from 'lucide-react';
+import { FolderInput, Pencil, Share2 } from 'lucide-react';
 import { useProjectQuery, type Project } from '@/api/queries/projects';
-import ItemHomeControl from '@/components/projects/frame/ItemHomeControl';
+import ItemHomeControl, { type HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import useTranslation from '@/hooks/useTranslation';
 import { MoveDialog, RenameDialog } from '@/pages/chats/ChatRowMenu';
 import type { ChatRow } from '@/pages/chats/chatFilters';
@@ -53,6 +53,7 @@ type Open = null | 'rename' | 'move';
 export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSource & { id: string }; me: { id?: string; name?: string } | null; actions?: ChatHomeActions }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState<Open>(null);
+    const [shareOverlay, setShareOverlay] = useState<HomeOverlay>(null);
     const projectId = sharedProjectOf(chat);
     const project = useProjectQuery(projectId);
     const title = displayChatTitle(chat.title, t);
@@ -60,6 +61,8 @@ export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSou
     const row = rowOf(chat, title);
     const canMove = !!actions?.onMove && (actions.projects.length > 0 || !!row.project_id);
     const items = [
+        // A private chat shows no chip (private is the default), so Share lives here.
+        { id: 'share', label: t('shell.chats.share', 'Share…'), icon: Share2, onSelect: () => setShareOverlay('share') },
         ...(actions?.onRename ? [{ id: 'rename', label: t('shell.chats.rename', 'Rename'), icon: Pencil, onSelect: () => setOpen('rename') }] : []),
         ...(canMove ? [{ id: 'move', label: t('shell.chats.move', 'Move to project'), icon: FolderInput, onSelect: () => setOpen('move') }] : []),
     ];
@@ -71,6 +74,7 @@ export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSou
                 project={projectId ? { id: projectId, name: project.data?.name || t('shell.chats.in_project', 'In a project') } : null}
                 isOwner={isOwner} me={me?.id} meName={me?.name}
                 onMove={canMove ? () => setOpen('move') : undefined}
+                hideChipWhenPrivate overlay={shareOverlay} onOverlayChange={setShareOverlay}
             />
             {isOwner && items.length > 0 && <Menu label={t('shell.chats.more', 'More for {title}', { title })} items={items} />}
             {open === 'rename' && actions?.onRename && <RenameDialog chat={row} onClose={() => setOpen(null)} onRename={(next) => actions.onRename?.(row, next)} />}
