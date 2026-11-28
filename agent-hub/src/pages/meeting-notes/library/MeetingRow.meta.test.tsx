@@ -33,7 +33,13 @@ describe('MeetingRow meta line', () => {
     it('date · duration · open actions, from the list aggregates', () => {
         render(<MeetingRow meeting={{ ...BASE, actionsTotal: 16, actionsOpen: 14 }} active={false} onClick={() => {}} />);
         expect(row()).toContain('14 actions open');
-        expect(row()).toContain('1:01');
+        expect(row()).toContain('1 h 1 min');
+    });
+
+    it('writes one open action in the singular', () => {
+        render(<MeetingRow meeting={{ ...BASE, actionsTotal: 3, actionsOpen: 1 }} active={false} onClick={() => {}} />);
+        expect(row()).toContain('1 action open');
+        expect(row()).not.toContain('1 actions');
     });
 
     it('says "all done" when every action is ticked, and nothing when there are none', () => {

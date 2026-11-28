@@ -1,7 +1,7 @@
 import type React from 'react';
 import { cx, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
-import { formatDuration } from '../lib/format';
+import { formatMeetingLength } from '../lib/format';
 import { getSourceMeta } from '../lib/sourceMeta';
 import { meetingDate } from '../lib/meetingDates';
 import type { MeetingNote } from './meetingDetailTypes';
@@ -17,7 +17,7 @@ export default function MeetingMetaLine({ meeting, durationSeconds, tags }: { me
     const speakers = Number(meeting.speakerCount) || 0;
     const parts = [
         meetingDate(meeting.createdAt, resolvedLocale, 'always'),
-        formatDuration(durationSeconds ?? meeting.durationSeconds),
+        formatMeetingLength(durationSeconds ?? meeting.durationSeconds, t),
         speakers > 0 ? (speakers === 1 ? t('meetings.one_speaker', '1 speaker') : t('meetings.n_speakers', '{count} speakers', { count: speakers })) : null,
         languageOf(meeting.language, resolvedLocale),
     ].filter(Boolean);

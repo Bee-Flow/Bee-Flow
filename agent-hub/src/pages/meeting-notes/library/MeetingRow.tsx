@@ -2,7 +2,7 @@ import { AudioLines, TriangleAlert } from 'lucide-react';
 import { ListRow } from '@/ui/ListRow';
 import { Tag } from '@/ui/Tag';
 import useTranslation from '@/hooks/useTranslation';
-import { formatDuration } from '../lib/format';
+import { formatMeetingLength } from '../lib/format';
 import { failureShort } from '../lib/failureText';
 import { meetingDate } from '../lib/meetingDates';
 import { getSourceMeta } from '../lib/sourceMeta';
@@ -12,7 +12,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
  * One meeting in the Meetings list (redesign 5.6):
  *
  *   Overleg kantoorverhuizing                                Notes ready
- *   27 Nov · 39:00 · Teams · 3 actions open
+ *   27 Nov · 39 min · Teams · 3 actions open
  *
  * The meta line is date · duration · source · one status phrase, read from
  * the list aggregates the server computes (`actionsOpen` / `actionsTotal` /
@@ -70,6 +70,7 @@ export function actionsPhrase(meeting: LibraryMeeting, t: TranslateFn): string {
     if (status === 'failed') return failureShort(t, meeting.failureReason);
     const total = Number(meeting.actionsTotal) || 0;
     const open = Number(meeting.actionsOpen) || 0;
+    if (open === 1) return t('meetings.row_actions_open_one', '1 action open');
     if (open > 0) return t('meetings.row_actions_open', '{count} actions open', { count: open });
     if (total > 0) return t('meetings.row_actions_done', 'all done');
     return '';
@@ -85,7 +86,7 @@ export default function MeetingRow({ meeting, active, onClick }: MeetingRowProps
         : '';
     const meta = [
         meetingDate(meeting.createdAt, resolvedLocale),
-        formatDuration(meeting.durationSeconds),
+        formatMeetingLength(meeting.durationSeconds, t),
         source?.label,
         shared,
         actionsPhrase(meeting, t),

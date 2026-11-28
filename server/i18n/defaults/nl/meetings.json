@@ -17,11 +17,16 @@
     "meetings.palette_section_recent": "Recente vergaderingen",
     "meetings.shared_notify.title": "{owner} heeft een vergadernotitie met je gedeeld",
     "meetings.shared_notify.message": "Vergadering: {title}",
-    "meetings.import_error_not_found": "Microsoft kan deze opname nog niet aanleveren. Meestal wordt die nog verwerkt: probeer het over een tijdje opnieuw."
+    "meetings.import_error_not_found": "Microsoft kan deze opname nog niet aanleveren. Meestal wordt die nog verwerkt: probeer het over een tijdje opnieuw.",
+    "meetings.row_actions_open_one": "1 actie open",
+    "meetings.duration_min": "{m} min",
+    "meetings.duration_h": "{h} u",
+    "meetings.duration_h_min": "{h} u {m} min"
   },
   "sameAsEnglish": [
     "meetings.admin_sources.talk_title",
     "meetings.admin_sources.meet_title",
-    "meetings.admin_sources.teams_title"
+    "meetings.admin_sources.teams_title",
+    "meetings.duration_min"
   ]
 }

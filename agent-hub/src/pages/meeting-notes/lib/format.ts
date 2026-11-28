@@ -14,6 +14,21 @@ export function formatDuration(seconds?: number | null): string {
 }
 
 /**
+ * A meeting's length in words for a meta line: "39 min", "1 h 5 min", "2 h".
+ * (formatDuration is the clock, "39:00", for a player position; a total reads
+ * as a clock only to people who know it is mm:ss.) '' for no length.
+ */
+export function formatMeetingLength(seconds: number | null | undefined, t: TranslateFn): string {
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return '';
+    const total = Math.max(1, Math.round(seconds / 60));
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (h === 0) return t('meetings.duration_min', '{m} min', { m });
+    if (m === 0) return t('meetings.duration_h', '{h} h', { h });
+    return t('meetings.duration_h_min', '{h} h {m} min', { h, m });
+}
+
+/**
  * "just now" / "3 min. ago" / "2 days ago" within a week, then the short date,
  * in the language on screen (`locale` is the app locale: useTranslation's
  * resolvedLocale). English is written the British way, like the rest of the UI.

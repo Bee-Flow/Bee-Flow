@@ -18,13 +18,28 @@ interface DecisionsQuestionsPanelProps {
 }
 
 /**
+ * A stored decision or question as a row. Older notes (and imports) hold plain
+ * strings, newer ones `{ id, text, timestamp }`; a row with no words is dropped,
+ * so the count never promises more than the list shows.
+ */
+function usableRows(items: readonly (MeetingActionItem | string)[]): MeetingActionItem[] {
+    return items
+        .map((item, index): MeetingActionItem => (typeof item === 'string'
+            ? { id: `row-${index}`, text: item }
+            : { ...item, id: item?.id ?? `row-${index}` }))
+        .filter((item) => typeof item.text === 'string' && item.text.trim() !== '');
+}
+
+/**
  * The two structured artifacts extracted alongside action items: decisions
  * that were made, and the questions raised (open ones badged). Renders
  * nothing at all for older notes that predate the extraction — no empty
  * cards, no upgrade nag; Regenerate backfills them.
  */
-export default function DecisionsQuestionsPanel({ decisions = [], questions = [], onSeek }: DecisionsQuestionsPanelProps) {
+export default function DecisionsQuestionsPanel({ decisions: rawDecisions = [], questions: rawQuestions = [], onSeek }: DecisionsQuestionsPanelProps) {
     const { t } = useTranslation();
+    const decisions = usableRows(rawDecisions);
+    const questions = usableRows(rawQuestions);
     if (!decisions.length && !questions.length) return null;
 
     return (

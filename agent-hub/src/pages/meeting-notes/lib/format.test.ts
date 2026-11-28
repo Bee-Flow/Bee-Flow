@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatRelativeDate, formatSpeakerLabel } from './format';
+import { formatMeetingLength, formatRelativeDate, formatSpeakerLabel } from './format';
+import type { TranslateFn } from '@/hooks/useTranslation';
 
 /**
  * formatRelativeDate takes `now - d` in seconds. Pinned so the Date arithmetic
@@ -70,5 +71,22 @@ describe('formatSpeakerLabel', () => {
         expect(formatSpeakerLabel('SPEAKER_01', t)).toBe('Spreker 01');
         expect(formatSpeakerLabel('SPEAKER_01')).toBe('Speaker 01');
         expect(formatSpeakerLabel('anna')).toBe('Anna');
+    });
+});
+
+describe('formatMeetingLength', () => {
+    const t = ((_key: string, fallback: string, vars?: Record<string, unknown>) => fallback.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k]))) as TranslateFn;
+
+    it('reads as words, not as a clock', () => {
+        expect(formatMeetingLength(2340, t)).toBe('39 min');
+        expect(formatMeetingLength(3900, t)).toBe('1 h 5 min');
+        expect(formatMeetingLength(7200, t)).toBe('2 h');
+        expect(formatMeetingLength(20, t)).toBe('1 min');
+    });
+
+    it('is empty without a length', () => {
+        expect(formatMeetingLength(0, t)).toBe('');
+        expect(formatMeetingLength(undefined, t)).toBe('');
+        expect(formatMeetingLength(Infinity, t)).toBe('');
     });
 });
