@@ -1,7 +1,9 @@
 import { render as rtlRender, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { resetChatListFilter } from './sidebar/chatListFilter';
 import type { ComponentProps } from 'react';
+afterEach(() => { resetChatListFilter(); });
 
 // The shell around the nav rows: how menus close, what stays pinned, what the
 // collapsed rail offers, which rows a member gets and where Studio, Apps and
@@ -122,12 +124,12 @@ describe('Sidebar — menus close like menus', () => {
     });
 });
 
-const PLACES = ['chats', 'projects', 'meetings', 'documents', 'cowork', 'agents'];
+const PLACES = ['projects', 'meetings', 'documents', 'cowork', 'agents'];
 
-describe('Sidebar — one shell: New chat, Search, the six places', () => {
+describe('Sidebar — one shell: New chat, Search, the places', () => {
     const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
 
-    it('has the six places as its only rows, even for someone with every right; nothing of it scrolls', () => {
+    it('has the five places as its only rows, even for someone with every right; nothing of it scrolls', () => {
         renderSidebar({ chatHistoryMode: 'all-chats', allAgentConversations: [] });
         const lists = screen.getByTestId('sidebar-lists');
         expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
@@ -223,7 +225,7 @@ describe('Sidebar — one shell: New chat, Search, the six places', () => {
     it('selects a place by the home of what is on screen: a chat in a project selects Projects', () => {
         renderSidebar({ directChatMode: true, currentDirectConversation: { id: 'c1' }, activeProject: { id: 'p1' } });
         expect(screen.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByTestId('nav-chats')).not.toHaveAttribute('aria-current');
+        expect(screen.queryByTestId('nav-chats')).toBeNull();
     });
 
     it('selects nothing on Settings', () => {
@@ -254,7 +256,7 @@ describe('Sidebar — Meetings is a row of its own', () => {
     it('is lit on the Meetings page', () => {
         renderSidebar({ currentPage: 'meetings' });
         expect(screen.getByTestId('nav-meetings').getAttribute('aria-current')).toBe('page');
-        expect(screen.getByTestId('nav-chats').getAttribute('aria-current')).toBeNull();
+        expect(screen.getByTestId('nav-projects').getAttribute('aria-current')).toBeNull();
     });
 
     it('is not offered without the meeting notes licence', () => {
@@ -308,29 +310,42 @@ describe('Sidebar — Pinned and Recent chats', () => {
     it('gives the recent chats the height that is left: they alone scroll, under a heading that stays put', () => {
         renderSidebar({ allAgentConversations: convs, agents });
         const recent = screen.getByTestId('sidebar-recent-chats');
-        expect(recent).toHaveClass('flex-1', 'overflow-y-auto');
-        expect(within(recent).getByRole('heading', { name: 'Recent chats' })).toHaveClass('sticky');
+        expect(screen.getByTestId('sidebar-history')).toHaveClass('flex-1', 'overflow-y-auto', 'overflow-x-hidden');
+        expect(within(recent).getByRole('heading', { name: 'Chats' })).toHaveClass('sticky');
         for (const still of ['sidebar-lists', 'sidebar-pinned', 'main-navigation']) expect(screen.getByTestId(still), still).not.toHaveClass('overflow-y-auto');
     });
 
-    it('lists at most eight recent chats; the Chats row above is the one way to all of them', async () => {
-        const user = userEvent.setup();
-        const onNavigate = vi.fn();
-        const many = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, title: `Chat ${i}`, _source: 'direct', updated_at: at(i) }));
-        renderSidebar({ allAgentConversations: many, agents, onNavigate });
-        const recent = screen.getByTestId('sidebar-recent-chats');
-        expect(within(recent).getByText('Chat 7')).toBeTruthy();
-        expect(within(recent).queryByText('Chat 8')).toBeNull();
-        expect(screen.queryByTestId('sidebar-all-chats')).toBeNull();
-        await user.click(screen.getByTestId('nav-chats'));
-        expect(onNavigate).toHaveBeenCalledWith('chats');
+    it('has no Chats place: the list is the history, grouped by date, older chats loading as it scrolls', () => {
+        const many = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, title: `Chat ${i}`, _source: 'direct', updated_at: at(i) }));
+        renderSidebar({ allAgentConversations: many, agents });
+        expect(screen.queryByTestId('nav-chats')).toBeNull();
+        const history = screen.getByTestId('sidebar-history');
+        expect(within(history).getByRole('group', { name: 'Today' })).toBeTruthy();
+        expect(within(history).getByText('Chat 39')).toBeTruthy();
+        expect(within(history).queryByText('Chat 40')).toBeNull();
+        Object.defineProperty(history, 'scrollHeight', { configurable: true, value: 1000 });
+        Object.defineProperty(history, 'clientHeight', { configurable: true, value: 500 });
+        history.scrollTop = 450;
+        fireEvent.scroll(history);
+        expect(within(history).getByText('Chat 59')).toBeTruthy();
     });
 
-    it('lights one row on the Chats page', () => {
-        renderSidebar({ allAgentConversations: convs, agents, currentPage: 'chats' });
-        const sidebar = screen.getByTestId('sidebar');
-        expect(sidebar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-        expect(screen.getByTestId('nav-chats')).toHaveAttribute('aria-current', 'page');
+    it('filters by title or agent name, and by the agent select', async () => {
+        const user = userEvent.setup();
+        renderSidebar({ allAgentConversations: convs, agents });
+        await user.type(screen.getByTestId('chats-filter'), 'tax');
+        const history = screen.getByTestId('sidebar-history');
+        expect(within(history).getByText('Tax question')).toBeTruthy();
+        expect(within(history).queryByText('Contract review')).toBeNull();
+        await user.clear(screen.getByTestId('chats-filter'));
+        await user.selectOptions(screen.getByTestId('chats-agent'), 'ag1');
+        expect(within(history).getByText('Contract review')).toBeTruthy();
+        expect(within(history).queryByText('Tax question')).toBeNull();
+    });
+
+    it('lights no place on a private chat page and no row twice', () => {
+        renderSidebar({ allAgentConversations: convs, agents, currentPage: 'projects' });
+        expect(screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     });
 
     it('gives a chat with Bee no avatar disc and shows its full title on hover; an agent chat wears its agent', () => {

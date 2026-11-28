@@ -91,6 +91,7 @@ import { runStorageMigrations, runUserStorageMigrations } from './utils/storageM
 import type { AuthedUser, HubUser, PendingNcBinding } from './AuthedApp.types';
 import { RefusedError } from './api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { applyLegacyChatsAddress, isLegacyChatsAddress } from './components/shell/sidebar/chatListFilter';
 
 // Kept exported from this module: the allow-list moved to ./authedApp/appRoutes
 // with the rest of the route table, but AuthedApp.jsx is still its address.
@@ -247,7 +248,10 @@ function App() {
     // in; nothing renders at the forwarding address, so no page flashes.
     const pendingRedirect = isAuthenticated && !isLoading ? route.redirect : null;
     useEffect(() => {
-        if (pendingRedirect) navigateToPage(pendingRedirect, { replace: true });
+        if (!pendingRedirect) return;
+        // A cold load of the old /app/chats?agent=<id>: the agent becomes the sidebar list's filter.
+        if (isLegacyChatsAddress(window.location.pathname)) applyLegacyChatsAddress(window.location.search);
+        navigateToPage(pendingRedirect, { replace: true });
     }, [pendingRedirect, navigateToPage]);
 
     // Tell the (above-auth-boundary) EntitlementsProvider to re-resolve whenever

@@ -27,7 +27,6 @@ export interface PageTitleInput {
 type Label = (t: TranslateFn) => string;
 
 const PAGES: Readonly<Record<string, Label>> = {
-    chats: (t) => t('page_shell.title.chats', 'Chats'),
     projects: (t) => t('page_shell.title.projects', 'Projects'),
     meetings: (t) => t('page_shell.title.meetings', 'Meetings'),
     meetingNotes: (t) => t('page_shell.title.meetings', 'Meetings'),

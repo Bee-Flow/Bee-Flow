@@ -62,7 +62,6 @@ describe('PAGE_ROUTES is frozen', () => {
             cowork: '/app/cowork',
             apps: '/app/apps',
             forms: '/app/forms',
-            chats: '/app/chats',
             documents: '/app/documents',
             reports: '/app/reports',
             meetings: '/app/meetings',
@@ -303,7 +302,7 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
 describe('mobile allow-list is frozen', () => {
     it('matches the frozen set exactly', () => {
         expect([...MOBILE_ALLOWED_PAGES].sort(), MOVE_HINT).toEqual(
-            ['agents', 'approvals', 'appRun', 'apps', 'chats', 'cowork', 'documents', 'formView', 'forms', 'meetings', 'projects', 'search', 'settings'].sort(),
+            ['agents', 'approvals', 'appRun', 'apps', 'cowork', 'documents', 'formView', 'forms', 'meetings', 'projects', 'search', 'settings'].sort(),
         );
     });
 

@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
+import { getChatListFilter, resetChatListFilter } from '../components/shell/sidebar/chatListFilter';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
@@ -77,11 +78,13 @@ describe('AgentChatView incognito', () => {
 });
 
 describe('AgentChatView header (LOSS-AUDIT 2.4, section 4)', () => {
-    it('the agent menu lists every chat with this agent on the Chats place', async () => {
-        const onNavigate = vi.fn();
-        renderView({ showAgentMenu: true, onNavigate, selectedAgent: { id: 'ag 1', name: 'A' } });
+    it('the agent menu filters the sidebar chat list on this agent and opens the sidebar', async () => {
+        const setSidebarOpen = vi.fn();
+        renderView({ showAgentMenu: true, setSidebarOpen, selectedAgent: { id: 'ag 1', name: 'A' } });
         await userEvent.click(screen.getByTestId('agent-menu-past-chats'));
-        expect(onNavigate).toHaveBeenCalledWith('/app/chats?agent=ag%201');
+        expect(setSidebarOpen).toHaveBeenCalledWith(true);
+        expect(getChatListFilter().agent).toBe('ag 1');
+        resetChatListFilter();
     });
 
     it('has no Chat ⇄ Cowork switch: Cowork is in the composer, as in a chat with Bee', () => {

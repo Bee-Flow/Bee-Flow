@@ -28,6 +28,8 @@
     "shell.places.documents": "Documenten",
     "shell.places.meetings": "Vergaderingen",
     "shell.places.projects": "Projecten",
+    "shell.history.last_30_days": "Afgelopen 30 dagen",
+    "shell.history.last_7_days": "Afgelopen 7 dagen",
     "shell.recent_chats": "Recente chats",
     "shell.running": "{count} bezig",
     "shell.search": "Zoeken",
@@ -56,6 +58,7 @@
   },
   "sameAsEnglish": [
     "shell.apps.tab_apps",
+    "shell.history.title",
     "shell.menu",
     "shell.places.agents",
     "shell.places.chats",

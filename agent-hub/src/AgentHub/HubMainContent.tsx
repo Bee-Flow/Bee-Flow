@@ -10,7 +10,6 @@ import type { Project } from '../api/queries/projects';
 import ProjectsView, { type ProjectsRoute } from './ProjectsView';
 import AgentsPage from '../pages/agents/AgentsPage';
 import AppsPlace, { type AppsTab } from '../pages/apps/AppsPlace';
-import ChatsPage, { type ChatsPageProps } from '../pages/chats/ChatsPage';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
@@ -87,8 +86,6 @@ export interface HubMainContentProps {
     handleSearchResultSelect?: Fn;
     /** Everything the chat slot (agent chat, direct chat, welcome) needs. */
     chat: HubChatContentProps;
-    /** The Chats place: every chat, and what opening, pinning and deleting one does. */
-    chatsPlace: ChatsPageProps;
 }
 
 // Plain render functions rather than components: the element tree stays the
@@ -249,10 +246,6 @@ function marketplaceSlot(props: HubMainContentProps) {
     );
 }
 
-function chatsSlot({ chatsPlace }: HubMainContentProps) {
-    return <ChatsPage {...chatsPlace} />;
-}
-
 function projectsSlot(props: HubMainContentProps) {
     const {
         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, t, user, goToProject,
@@ -325,8 +318,6 @@ export default function HubMainContent(props: HubMainContentProps) {
         <PhoneTopBar title={t('sidebar.cowork', 'Cowork')}>
             <CoworkPage user={user} isMobile={isMobile} initialCoworkId={initialCoworkId} onNavigate={onNavigate} />
         </PhoneTopBar>
-    ) : currentPage === 'chats' ? (
-        chatsSlot(props)
     ) : currentPage === 'documents' ? (
         <PhoneTopBar title={t('documents.title', 'Documents')}>
             <DocumentsPage

@@ -3,7 +3,7 @@
  * the six places, the one "Apps" row (apps and forms) for people who have
  * either, and the Studio entry of the footer.
  */
-import { AppWindow, Bot, ClipboardList, FileText, FolderOpen, Handshake, LayoutGrid, MessagesSquare, Mic } from 'lucide-react';
+import { AppWindow, Bot, ClipboardList, FileText, FolderOpen, Handshake, LayoutGrid, Mic } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
 import { appAccent } from './sidebarTokens';
@@ -87,8 +87,7 @@ export interface PlacesOptions {
 }
 
 /**
- * The six places, in this order (proposal 3.1): talk first (Chats), then where
- * teamwork lives (Projects), then the two kinds of content members come back
+ * The places, in this order: where teamwork lives (Projects), then the two kinds of content members come back
  * for (Meetings, Documents), then delegation (Cowork) and the catalogue
  * (Agents). New chat and Search are not places: they sit above, as a button
  * and a field. Every place works on a phone (MOBILE_ALLOWED_PAGES).
@@ -99,7 +98,6 @@ export function buildPlaces(o: PlacesOptions): NavRowItem[] {
         key, label, icon, onClick, active: selected === key, badge,
     });
     return [
-        place('chats', t('shell.places.chats', 'Chats'), MessagesSquare, go(onNavigate, 'chats')),
         ...(o.showProjects ? [place('projects', t('shell.places.projects', 'Projects'), FolderOpen, go(onNavigate, 'projects'))] : []),
         ...(o.showMeetings ? [place('meetings', t('shell.places.meetings', 'Meetings'), Mic, go(onNavigate, 'meetings'))] : []),
         place('documents', t('shell.places.documents', 'Documents'), FileText, go(onNavigate, 'documents')),

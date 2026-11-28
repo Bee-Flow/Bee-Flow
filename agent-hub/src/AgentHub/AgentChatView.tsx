@@ -23,6 +23,7 @@ import type { ProjectContextPillProject } from '../components/chat/ProjectContex
 import type { CoworkMode } from '../components/cowork/CoworkModeSwitch';
 import type { AgentLike, HubUser, IdRef } from './useAgentHubData';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import { setChatListAgent } from '../components/shell/sidebar/chatListFilter';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -200,9 +201,9 @@ const AgentChatView = ({
                                                 >
                                                     {favorites.includes(selectedAgent.id) ? t('shell_nav.agent_unfavourite', 'Remove from favourite agents') : t('shell_nav.agent_favourite', 'Add to favourite agents')}
                                                 </button>
-                                                {/* Every chat with this agent: the Chats place, filtered on it. */}
+                                                {/* Every chat with this agent: the sidebar's chat list, filtered on it (and opened if it was collapsed). */}
                                                 <button
-                                                    onClick={() => { setShowAgentMenu(false); onNavigate(`/app/chats?agent=${encodeURIComponent(selectedAgent.id)}`); }}
+                                                    onClick={() => { setShowAgentMenu(false); setChatListAgent(selectedAgent.id); setSidebarOpen(true); }}
                                                     className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--bg-secondary)] transition-colors text-left [color:var(--text-primary)]!"
                                                     data-testid="agent-menu-past-chats"
                                                 >
