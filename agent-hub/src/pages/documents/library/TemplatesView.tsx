@@ -45,7 +45,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
     return (
         <section aria-labelledby={id} className="flex flex-col gap-3">
             <h2 id={id} className="m-0 text-[length:var(--ui-text-sm)] font-semibold text-[var(--ui-text-muted)]">{title}</h2>
-            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[480px]:grid-cols-2 lg:grid-cols-3">{children}</ul>
+            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{children}</ul>
         </section>
     );
 }

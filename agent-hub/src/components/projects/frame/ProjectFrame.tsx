@@ -192,7 +192,7 @@ export default function ProjectFrame({
                     // The header and the tabs stay in the list column of the other tabs (ui/PageTemplates): switching to
                     // the board does not move the project's name; the board alone takes the full width. An open item
                     // (a document, a team chat) is an editor: its own header spans the full width.
-                    <div className={cx('flex h-full min-w-0 flex-col', !itemOpen && '[--ui-page-width:960px]')} data-testid="project-frame-fill">
+                    <div className={cx('flex h-full min-w-0 flex-col', !itemOpen && '[--ui-page-width:1280px]')} data-testid="project-frame-fill">
                         {itemOpen ? <div ref={setItemSlot} className="shrink-0" data-testid="project-item-header" /> : (
                             <>
                                 {header}

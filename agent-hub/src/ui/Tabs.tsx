@@ -34,7 +34,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
         <div
             role="tablist"
             aria-label={label}
-            className={cx('flex min-w-0 gap-6 overflow-x-auto border-b border-[var(--ui-border)]', className)}
+            className={cx('flex min-w-0 gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-[var(--ui-border)]', className)}
         >
             {items.map((item) => {
                 const selected = item.id === value;

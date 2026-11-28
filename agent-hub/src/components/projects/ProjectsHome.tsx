@@ -210,7 +210,7 @@ function ProjectsList({ list, archivedList, loading, error, user, filter, query,
     const { t } = useTranslation();
     const visible = useVisibleProjects(filter === 'archived' ? archivedList : list, user?.id, query, filter, sort);
     const facts = useProjectFacts(visible, user?.id);
-    if (loading && list.length === 0) return <Skeleton rows={3} variant="cards" label={t('project_home.loading', 'Loading…')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" barClassName="!h-32" />;
+    if (loading && list.length === 0) return <Skeleton rows={3} variant="cards" label={t('project_home.loading', 'Loading…')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" barClassName="!h-32" />;
     if (error && list.length === 0) return <ErrorText testId="projects-error">{t('project_home.list.load_failed', 'Could not load your projects: {error}', { error })}</ErrorText>;
     if (list.length === 0 && archivedList.length === 0) {
         return (
@@ -223,7 +223,7 @@ function ProjectsList({ list, archivedList, loading, error, user, filter, query,
     }
     if (visible.length === 0) return <NoMatches filter={filter} query={query} onClear={onClear} />;
     return (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {visible.map((p) => <ProjectCard key={p.id} project={p} role={listRole(p, user?.id)} facts={facts[p.id]} onOpen={() => onSelectProject(p)} />)}
         </div>
     );

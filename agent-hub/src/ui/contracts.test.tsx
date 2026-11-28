@@ -36,7 +36,7 @@ describe('redesign contracts', () => {
     it('puts the header row, the tabs and the content of a page in one column (title and list on the same left edge)', () => {
         const column = 'max-w-[var(--ui-page-width,none)]';
         render(<LibraryPage header={<PageHeader title="Agents" />} tabs={<div data-testid="tabs">tabs</div>} toolbar={<span>filters</span>}><p>list</p></LibraryPage>);
-        expect(screen.getByTestId('library-page').className).toContain('[--ui-page-width:960px]');
+        expect(screen.getByTestId('library-page').className).toContain('[--ui-page-width:1280px]');
         expect(screen.getByTestId('page-header-row').className).toContain(column);
         expect(screen.getByTestId('tabs').parentElement!.className).toContain(column);
         expect(screen.getByText('list').parentElement!.className).toContain(column);

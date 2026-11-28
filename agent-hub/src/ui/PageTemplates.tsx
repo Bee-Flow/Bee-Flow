@@ -27,8 +27,9 @@ const PAD_Y = 'py-6 md:py-8';
 const PAGE = 'flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)]';
 
 /** The widths a page column takes: a list, a reading column, a list beside its side panel. */
-const LIST_WIDTH = '[--ui-page-width:960px]';
-const SETTINGS_WIDTH = '[--ui-page-width:1024px]';
+// Lists and boards fill a laptop or large screen (Tom 2026-11-28: "more container-filling"); forms stay narrower to read well.
+const LIST_WIDTH = '[--ui-page-width:1280px]';
+const SETTINGS_WIDTH = '[--ui-page-width:960px]';
 
 /** Tabs under the header, in the page's column. */
 function TabsRow({ tabs }: { tabs: React.ReactNode }) {
@@ -72,7 +73,7 @@ export function ItemPage({ header, tabs, aside, children, className, wide = fals
     // content alone takes the full width). Beside a side panel everything starts at the left edge: centred in what
     // the panel leaves, the content would no longer line up with the header above, which spans the panel too.
     const besidePanel = !!aside && !wide;
-    const content = wide ? 'w-full px-4 md:px-8' : besidePanel ? 'w-full max-w-[960px] px-4 md:px-8' : PAGE_COLUMN;
+    const content = wide ? 'w-full px-4 md:px-8' : besidePanel ? 'w-full max-w-[1280px] px-4 md:px-8' : PAGE_COLUMN;
     return (
         <div className={cx(PAGE, besidePanel ? '' : LIST_WIDTH, className)} data-testid="item-page">
             {header}
