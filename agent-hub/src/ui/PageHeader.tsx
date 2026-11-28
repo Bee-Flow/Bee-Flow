@@ -35,6 +35,8 @@ export interface PageHeaderProps {
     home?: React.ReactNode;
     /** One small control right after the title, on a laptop or larger: a switcher to a sibling item (another project). */
     titleAction?: React.ReactNode;
+    /** Shown as the tooltip of the title (a one-line explanation that does not need a line on the page). */
+    titleHint?: string;
     /** At most one primary Button. */
     primary?: React.ReactNode;
     /** At most two secondary Buttons/IconButtons. */
@@ -44,7 +46,7 @@ export interface PageHeaderProps {
     className?: string;
 }
 
-export function PageHeader({ title, crumbs = [], home, titleAction, primary, secondary, more, className }: PageHeaderProps) {
+export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, primary, secondary, more, className }: PageHeaderProps) {
     const { t } = useTranslation();
     const openMenu = usePhoneMenu();
     const openSearch = useShellSearch();
@@ -83,7 +85,7 @@ export function PageHeader({ title, crumbs = [], home, titleAction, primary, sec
                             <h1
                                 className="m-0 truncate text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] font-semibold text-[var(--ui-text)] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]"
                                 aria-current={crumbs.length > 0 ? 'page' : undefined}
-                                title={title}
+                                title={titleHint ?? title}
                             >
                                 {title}
                             </h1>

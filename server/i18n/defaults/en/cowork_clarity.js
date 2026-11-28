@@ -19,4 +19,5 @@ module.exports = {
     "cowork_clarity.uses_agent": "Uses agent {name}",
     "cowork_clarity.strip_more": "And {count} more under Advanced.",
     "cowork_clarity.more_options": "More options",
+    "cowork_clarity.options": "Options",
 };

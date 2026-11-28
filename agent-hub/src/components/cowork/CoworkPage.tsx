@@ -226,7 +226,7 @@ function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, choo
             {homeShown && (
                 <div hidden={!!page} className={page ? 'hidden' : 'cowork-home-frame flex h-full min-h-0 flex-col'} data-dashboard={mode === 'advanced'} onClickCapture={pressed}>
                     <CoworkLibrary admin={admin} onOpenTask={openTask} onOpenPanel={open} onAskBee={askBee} onSetUp={() => open({ kind: 'new' })} onChooseView={chooseView}
-                        bee={<CoworkHome guided listBelow admin={admin} returnHome={close} onAskTask={askTask} onOpenTask={openTask} onOpenPanel={open} seed={seed} />} />
+                        bee={(slots) => <CoworkHome guided listBelow admin={admin} returnHome={close} onAskTask={askTask} onOpenTask={openTask} onOpenPanel={open} seed={seed} {...slots} />} />
                 </div>
             )}
         </div>

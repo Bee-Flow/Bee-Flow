@@ -51,7 +51,7 @@ describe('the orb landing, before an assignment exists', () => {
         const user = userEvent.setup();
         const ask = screen.getByRole('textbox', { name: 'Ask Bee…' });
         await user.type(ask, 'Review my emails');
-        await user.click(screen.getByText('More options'));
+        await user.click(screen.getByText('Options'));
         await user.click(screen.getByText('Use an automation step'));
         await user.click(screen.getByRole('button', { name: 'Condition' }));
         expect(ask).toHaveValue('Review my emails\nUse the Condition step.');
@@ -61,7 +61,7 @@ describe('the orb landing, before an assignment exists', () => {
         const user = userEvent.setup();
         serve();
         renderOrb();
-        await user.click(await screen.findByText('More options'));
+        await user.click(await screen.findByText('Options'));
         expect(await screen.findByRole('combobox', { name: 'AI model' })).toBeVisible();
     });
 
@@ -97,10 +97,11 @@ describe('"Set it up yourself"', () => {
         const user = userEvent.setup();
         const field = screen.getByLabelText('What should Bee do for you?');
         await user.type(field, 'Review my emails');
-        await user.click(await screen.findByText('More options'));
+        await user.click(await screen.findByText('Options'));
         await user.click(await screen.findByText('Use an automation step'));
         await user.click(screen.getByRole('button', { name: 'Condition' }));
         expect(field).toHaveValue('Review my emails\nUse the Condition step.');
+        await user.click(screen.getByText('Options'));
         expect(await screen.findByRole('combobox', { name: 'AI model' })).toBeVisible();
     });
 
