@@ -21,7 +21,7 @@ import { IntegrationRow, ApiKeyField, DisconnectButton } from './IntegrationPrim
 import { GoogleWorkspaceIntegration, LinkedInIntegration, WithingsIntegration } from './OAuthIntegrations';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
 import { GOOGLE_APP_IDS, MICROSOFT_APP_IDS } from '@/utils/integrationFamilies';
-import UnavailableConnections from './connections/UnavailableConnections';
+import UnavailableConnections, { type UnavailableSystem } from './connections/UnavailableConnections';
 import NextcloudIntegration from './connections/NextcloudIntegration';
 import MeetingsFromSystems from './connections/MeetingsFromSystems';
 import AdvancedDisclosure from './AdvancedDisclosure';
@@ -409,11 +409,11 @@ const IntegrationsSection = ({ statuses, onSaved, user }: IntegrationsSectionPro
 
     // The main systems the organisation has not switched on for this member:
     // named in one line with who can switch them on (only once the plan is known).
-    const unavailable = loading || error ? [] : [
-        !MICROSOFT_APP_IDS.some(isEnabled) && 'Microsoft 365',
-        !showNextcloud && 'Nextcloud',
-        !showGoogle && 'Google Workspace',
-    ].filter((name): name is string => !!name);
+    const unavailable: UnavailableSystem[] = loading || error ? [] : [
+        !MICROSOFT_APP_IDS.some(isEnabled) && 'microsoft',
+        !showNextcloud && 'nextcloud',
+        !showGoogle && 'google',
+    ].filter((id): id is UnavailableSystem => !!id);
 
     return (
         <div className="space-y-8" data-testid="settings-connections">
@@ -472,9 +472,10 @@ const IntegrationsSection = ({ statuses, onSaved, user }: IntegrationsSectionPro
                 connections banner open it with #named-connections. */}
             <AdvancedDisclosure
                 testId="connections-advanced"
+                label={t('member_settings.more_connection_options', 'More connection options')}
                 eager
                 openOn={NAMED_CONNECTIONS_HASHES}
-                hint={t('member_settings.named_connections_hint', 'Keep more than one login per system, lend one to a colleague, and manage the HTTP credentials of your automations.')}
+                hint={t('member_settings.named_connections_hint_plain', 'Keep more than one login per system, lend one to a colleague, and manage the saved logins your automations use.')}
             >
                 <ConnectionsManager />
             </AdvancedDisclosure>

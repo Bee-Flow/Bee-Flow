@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeFakeApi } from '@/components/projects/workspace/workspaceTestApi';
 import { withQueryClient } from '@/test/queryWrapper';
@@ -27,16 +28,24 @@ describe('UnavailableConnections', () => {
         vi.stubGlobal('fetch', vi.fn(api.fetchImpl));
     };
 
-    it('names the organisation\'s contact as the one who can switch them on', async () => {
+    it('names each system with what it does and the contact who can switch it on', async () => {
         serve('IT desk, ext. 200');
-        render(withQueryClient(<UnavailableConnections systems={['Microsoft 365', 'Google Workspace']} />));
-        expect(await screen.findByText('Microsoft 365, Google Workspace. Ask IT desk, ext. 200 to switch this on for you.')).toBeInTheDocument();
+        render(withQueryClient(<UnavailableConnections systems={['microsoft', 'google']} />));
+        expect(await screen.findByText('Only IT desk, ext. 200 can switch these on for you.')).toBeInTheDocument();
+        expect(screen.getByText('Outlook, Teams and Microsoft 365')).toBeInTheDocument();
+        expect(screen.getByText('Gmail and Google Workspace')).toBeInTheDocument();
+        expect(screen.queryByTestId('connection-unavailable-nextcloud')).toBeNull();
     });
 
-    it('names the administrator when no contact is set, and draws nothing without systems', async () => {
+    it('names the administrator when no contact is set, and offers to ask', async () => {
         serve(null);
-        const { rerender } = render(withQueryClient(<UnavailableConnections systems={['Microsoft 365']} />));
-        expect(await screen.findByText("Microsoft 365. Your organisation's administrator can switch this on for you.")).toBeInTheDocument();
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+        const { rerender } = render(withQueryClient(<UnavailableConnections systems={['microsoft']} />));
+        expect(await screen.findByText("Your organisation's administrator can switch these on for you.")).toBeInTheDocument();
+        await userEvent.click(screen.getByTestId('connection-ask-microsoft'));
+        expect(writeText).toHaveBeenCalledOnce();
+        expect(await screen.findByText('The request is copied. Send it to your administrator.')).toBeInTheDocument();
         rerender(withQueryClient(<UnavailableConnections systems={[]} />));
         expect(screen.queryByTestId('connections-unavailable')).toBeNull();
     });

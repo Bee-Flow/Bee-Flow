@@ -134,7 +134,8 @@
     "assignments.drawer.age_this_week": "Eerder deze week",
     "assignments.drawer.age_older": "Ouder",
     "assignments.drawer.no_unread": "Geen ongelezen updates.",
-    "assignments.review.change_apps": "De apps wijzigen"
+    "assignments.review.change_apps": "De apps wijzigen",
+    "assignments.description_plain": "Een opdracht is een klus die je Bee één keer geeft en die Bee daarna voor je doet: op een vast moment, of zodra er iets gebeurt."
   },
   "sameAsEnglish": [
     "assignments.drawer.updates"

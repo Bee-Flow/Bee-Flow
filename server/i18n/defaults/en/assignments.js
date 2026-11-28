@@ -140,4 +140,5 @@ module.exports = {
     "assignments.when.label": "When",
     "assignments.when.once": "Once",
     "assignments.when.weekdays": "Every weekday",
+    "assignments.description_plain": "An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.",
 };
