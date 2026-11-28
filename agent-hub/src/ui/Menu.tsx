@@ -73,7 +73,9 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                         type="button"
                         role="menuitem"
                         disabled={disabled}
-                        onClick={() => { setOpen(false); onSelect(); }}
+                        // The trigger takes the focus before the action runs: a dialog the action opens
+                        // then remembers the trigger (not this item, gone once the menu closes) as its opener.
+                        onClick={() => { anchorRef.current?.focus(); setOpen(false); onSelect(); }}
                         className={cx(
                             'flex h-[var(--ui-height-nav)] w-full items-center gap-2 rounded-[var(--ui-radius-md)] px-3 text-left',
                             'enabled:hover:bg-[var(--ui-bg-subtle)] focus-visible:bg-[var(--ui-bg-subtle)] focus-visible:outline-none disabled:opacity-50',

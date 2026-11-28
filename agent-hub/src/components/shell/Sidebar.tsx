@@ -60,7 +60,8 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     // On a phone the drawer closes itself before it opens something.
     const closeDrawer = () => { if (p.isMobile) p.onClose?.(); };
     return (
-        <div
+        <aside
+            aria-label={t('page_shell.sidebar', 'Sidebar')}
             className={`h-full flex flex-col bg-[var(--ui-bg-app)] border-r border-[var(--ui-border)] flex-shrink-0 transition-[width] duration-200 ${isOpen ? 'w-[264px] max-w-[85vw]' : 'w-14'}`}
             data-testid="sidebar"
             data-surface="subtle"
@@ -96,7 +97,7 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
                     to   { opacity: 1; transform: translateY(0); }
                 }
             `}</style>
-        </div>
+        </aside>
     );
 }
 
@@ -129,8 +130,6 @@ function SidebarLists({ p, s, scrollRef }: SidebarListsProps) {
             convs={sidebarConversations({ ...p, activeProject: null })}
             actions={conversationActions(p, chatSurfaceActive(p))}
             agents={p.agents}
-            onOpenAllChats={() => p.onNavigate('chats')}
-            allChatsActive={p.currentPage === 'chats'}
             rowHandlers={{
                 conversationLabels: p.conversationLabels, projects: p.projects, activeProjectId: p.activeProject?.id,
                 onRenameConversation: p.onRenameConversation, onPinConversation: p.onPinConversation,

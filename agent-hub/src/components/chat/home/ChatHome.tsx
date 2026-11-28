@@ -1,7 +1,9 @@
 /**
  * The chat home (redesign 5.1): one fixed greeting by time of day, the
  * composer, four fixed starter chips for the four things members ask for most,
- * then "Waiting for you" and "Continue" when there is something in them.
+ * then "Waiting for you" when something waits. No "Continue" list: the
+ * recent chats are in the sidebar right beside it, and the same four rows
+ * twice on one screen read as a mistake (GUI review R18).
  *
  * Nothing rotates: the greeting and the chips are the same on every visit, so
  * they can be learned. A chip opens the matching picker instead of pasting a
@@ -52,13 +54,11 @@ export interface ChatHomeProps {
     disabledReason?: string;
     /** "Waiting for you": hidden while empty. */
     waiting?: readonly WaitingItem[];
-    /** "Continue": the page's own section (recent chats), or nothing. */
-    continueSection?: ReactNode;
     /** The clock, for tests; the greeting is fixed per visit. */
     now?: () => Date;
 }
 
-export default function ChatHome({ userName = null, children, onChip, disabledChips = [], disabledReason, waiting = [], continueSection = null, now = () => new Date() }: ChatHomeProps) {
+export default function ChatHome({ userName = null, children, onChip, disabledChips = [], disabledReason, waiting = [], now = () => new Date() }: ChatHomeProps) {
     const { t } = useTranslation();
     // Read once per visit: the greeting does not change while the page is open.
     const [part] = useState(() => dayPartOf(now()));
@@ -103,7 +103,6 @@ export default function ChatHome({ userName = null, children, onChip, disabledCh
                     </div>
                 </section>
             )}
-            {continueSection}
         </div>
     );
 }

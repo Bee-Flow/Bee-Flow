@@ -23,6 +23,8 @@ export interface NavSelectionInput {
     currentDirectConversation?: { id: string | null } | null;
     /** The project the chat on screen belongs to (its chat context). */
     activeProject?: { id: string } | null;
+    /** The section of Studio on screen: Approvals belongs to Cowork. */
+    studioRoute?: { section?: string | null } | null;
 }
 
 /** The chat (a new one, a direct chat or an agent chat) holds the main column, with no page or panel over it. */
@@ -49,6 +51,8 @@ const PAGE_PLACES: Readonly<Record<string, Place>> = {
 export function selectedPlace(p: NavSelectionInput): Place | null {
     if (p.showSettings) return null;
     if (p.showMarketplace) return 'agents';
+    // Approvals keeps its Studio address, but what waits there is Cowork's ("Waiting for you").
+    if (p.currentPage === 'studio' && p.studioRoute?.section === 'approvals') return 'cowork';
     const page = PAGE_PLACES[p.currentPage];
     if (page) return page;
     if (!chatSurfaceActive(p) || !chatIsOpen(p)) return null;

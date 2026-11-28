@@ -33,6 +33,20 @@ describe('redesign contracts', () => {
         }
     });
 
+    it('puts the header row, the tabs and the content of a page in one column (title and list on the same left edge)', () => {
+        const column = 'max-w-[var(--ui-page-width,none)]';
+        render(<LibraryPage header={<PageHeader title="Agents" />} tabs={<div data-testid="tabs">tabs</div>} toolbar={<span>filters</span>}><p>list</p></LibraryPage>);
+        expect(screen.getByTestId('library-page').className).toContain('[--ui-page-width:960px]');
+        expect(screen.getByTestId('page-header-row').className).toContain(column);
+        expect(screen.getByTestId('tabs').parentElement!.className).toContain(column);
+        expect(screen.getByText('list').parentElement!.className).toContain(column);
+    });
+
+    it('lets a header outside a template keep the full width', () => {
+        render(<PageHeader title="Studio" />);
+        expect(screen.getByTestId('page-header').className).not.toContain('--ui-page-width:');
+    });
+
     it('ShareDialog lists who can open the item with their role by name', () => {
         render(<ShareDialog open onClose={() => {}} itemName="Overleg" home={{ kind: 'private' }} canManage={false} people={[{ id: 'a', name: 'Anna', role: 'owner' }, { id: 'p', name: 'Pieter', role: 'viewer' }]} />);
         expect(screen.getByText('Share Overleg')).toBeInTheDocument();

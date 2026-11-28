@@ -205,11 +205,11 @@ function FilingBar({ p, rows }: { p: ReturnType<typeof useLibraryPage>; rows: Li
 function LibraryMain({ p, listProps }: { p: ReturnType<typeof useLibraryPage>; listProps: LibraryListProps }) {
     const { f } = p;
     return (
-        <main className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-3">
             <FilingBar p={p} rows={listProps.rows} />
             <LibraryList {...listProps} />
             <Pager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total ?? null} onOffset={f.setOffset} testId="documents-pager" />
-        </main>
+        </div>
     );
 }
 

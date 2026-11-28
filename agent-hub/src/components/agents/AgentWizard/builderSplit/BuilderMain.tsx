@@ -41,7 +41,7 @@ export default function BuilderMain({ t, ro, rel, user, locale, onNavigate, s, a
     const { agent, activeTab, knowledgeBaseIds } = s;
     const { allSkills, tiers } = boot;
     return (
-        <main className="flex-1 min-w-0 overflow-y-auto">
+        <div className="flex-1 min-w-0 overflow-y-auto">
             <AgentHero
                 t={t}
                 ro={ro}
@@ -106,6 +106,6 @@ export default function BuilderMain({ t, ro, rel, user, locale, onNavigate, s, a
             {activeTab === AGENT_TAB_IDS.USED_BY && (
                 <UsedByTabPanel t={t} user={user} usageError={derived.usageError} refetchUsage={derived.refetchUsage} agentUsage={derived.agentUsage} />
             )}
-        </main>
+        </div>
     );
 }

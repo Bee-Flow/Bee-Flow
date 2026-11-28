@@ -104,7 +104,7 @@ export default function SupportInboxPanel(props: SupportInboxPanelProps) {
                             activeTotal={activeTotal} onOpenConnections={() => openSection('connections')}
                         />
                     </aside>
-                    <main className={`${selectedId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col overflow-y-auto`}>
+                    <div className={`${selectedId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col overflow-y-auto`}>
                         {selectedId && (
                             <div className="shrink-0 border-b border-[var(--border-subtle)] px-3 py-2 md:hidden">
                                 <button
@@ -119,7 +119,7 @@ export default function SupportInboxPanel(props: SupportInboxPanelProps) {
                         <div className="min-h-0 flex-1">
                             <SupportThreadDetail selected={selected} edits={edits} composer={composer} selectedId={selectedId} fetchThreads={fetchThreads} />
                         </div>
-                    </main>
+                    </div>
                 </div>
             )}
             {confirmDialog}

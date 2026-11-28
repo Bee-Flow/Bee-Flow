@@ -72,17 +72,6 @@ beforeEach(() => {
 });
 
 describe('AppsHomePage i18n', () => {
-    it('translates the page heading', async () => {
-        asMock(studioAppsApi.listAccessible).mockResolvedValue({
-            apps: [{ id: 'a1', name: 'CRM Pipeline', isPublished: true }],
-        });
-        render(<AppsHomePage />);
-
-        await screen.findByText('CRM Pipeline');
-        expect(screen.getByRole('heading', { name: '«apps.title»' })).toBeInTheDocument();
-        expect(screen.queryByRole('heading', { name: 'Apps' })).not.toBeInTheDocument();
-    });
-
     it('translates the empty state, title and description alike', async () => {
         render(<AppsHomePage />);
 

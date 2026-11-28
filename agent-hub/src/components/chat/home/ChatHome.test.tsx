@@ -2,7 +2,6 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import ChatHome from './ChatHome';
-import { continueRows } from './ContinueSection';
 import { dayPartOf, firstNameOf } from './greeting';
 
 const at = (h: number) => () => new Date(2026, 10, 27, h, 15);
@@ -46,15 +45,5 @@ describe('greeting and Continue helpers', () => {
         expect([at(4)(), at(5)(), at(12)(), at(18)()].map(dayPartOf)).toEqual(['evening', 'morning', 'afternoon', 'evening']);
         expect(firstNameOf('  Lid Testkantoor ')).toBe('Lid');
         expect(firstNameOf('')).toBeNull();
-    });
-
-    it('continues the newest chats, never a project chat', () => {
-        const rows = continueRows([
-            { id: 'a', updated_at: '2026-11-20T10:00:00Z' },
-            { id: 'b', updated_at: '2026-11-27T10:00:00Z' },
-            { id: 'p', updated_at: '2026-11-27T11:00:00Z', project_id: 'x' },
-            { id: 'c', created_at: '2026-11-25T10:00:00Z' },
-        ], 2);
-        expect(rows.map(r => r.id)).toEqual(['b', 'c']);
     });
 });

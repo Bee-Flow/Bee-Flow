@@ -1,28 +1,29 @@
 // The lists in the sidebar's middle (proposal 3.1): Pinned (what the person
 // pinned: projects, favourite agents, then chats; absent while nothing is)
-// and Recent chats (the eight most recent,
-// then "All chats", which opens the Chats place). Each heading folds; the
+// and Recent chats (the eight most recent). Every chat is in the Chats place,
+// the row above: a second "All chats" link to the same list was a third way
+// to the same page, and lit up next to the Chats row. Each heading folds; the
 // choice is remembered per person under its own key ('pinned', 'recent').
 //
 // Recent chats takes all the height the places leave and is the one part of
 // the sidebar that scrolls, under a heading that stays put. Pinned is as tall
 // as its rows; only someone who pinned more than PINNED_FREE gets a capped,
 // scrolling Pinned, so the recent chats never lose their room.
-import { ChevronDown, MessagesSquare } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type React from 'react';
 import ConvRowJs from './ConvRow';
 import type { ConvRowProps } from './ConvRow';
 import { agentBadgeFor, conversationActions } from './sidebarConversations';
 import type { SidebarAgent, SidebarConversation } from './sidebarConversations';
-import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL, readExpanded, writeExpanded } from './sidebarTokens';
+import { SECTION_LBL, readExpanded, writeExpanded } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
 
 // ConvRow is TypeScript now; the alias keeps the compiled text.
 const ConvRow = ConvRowJs;
 
-/** How many recent chats the sidebar lists before "All chats". */
+/** How many recent chats the sidebar lists (the Chats place has every one). */
 export const RECENT_LIMIT = 8;
 
 /** Up to this many pinned rows the Pinned section never scrolls. */
@@ -38,10 +39,6 @@ export interface RecentChatsProps {
     actions: ReturnType<typeof conversationActions>;
     agents: SidebarAgent[];
     rowHandlers: ConvRowHandlers;
-    /** Opens the Chats place (every chat, with a filter). */
-    onOpenAllChats: () => void;
-    /** The Chats place is on screen: "All chats" is shown as where you are. */
-    allChatsActive?: boolean;
     /** The element that scrolls (the recent chats): an open nav panel closes when it does. */
     scrollRef?: React.RefObject<HTMLDivElement | null>;
     /** The pinned projects and favourite agents (PinnedPlaces), above the pinned chats, and how many rows they are. */
@@ -82,7 +79,7 @@ function SectionHeading({ id, label, open, onToggle }: { id: string; label: stri
     );
 }
 
-export default function RecentChats({ t, convs, actions, agents, rowHandlers, onOpenAllChats, allChatsActive = false, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
+export default function RecentChats({ t, convs, actions, agents, rowHandlers, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
     const [pinnedOpen, togglePinned] = useFold('pinned');
     const [recentOpen, toggleRecent] = useFold('recent');
     const { pinned, recent } = splitSidebarChats(convs);
@@ -124,16 +121,6 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, on
                             <p className="px-3 py-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)]">{t('shell.no_chats_yet', 'No chats yet. Start one with New chat.')}</p>
                         )}
                         {recent.map(row)}
-                        <button
-                            type="button"
-                            onClick={onOpenAllChats}
-                            aria-current={allChatsActive ? 'page' : undefined}
-                            className={`${ROW} ${allChatsActive ? ROW_ACTIVE : ROW_IDLE} text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]`}
-                            data-testid="sidebar-all-chats"
-                        >
-                            <MessagesSquare className="w-4 h-4" aria-hidden="true" />
-                            {t('shell.all_chats', 'All chats')}
-                        </button>
                     </div>
                 )}
             </section>

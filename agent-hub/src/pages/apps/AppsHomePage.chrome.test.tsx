@@ -79,24 +79,11 @@ describe('AppsHomePage header', () => {
         expect(heights).toEqual(['h-12']);
     });
 
-    it('wears the app kind’s own mark — as a token, never as the value behind it', async () => {
+    it('leaves the title to the page header around it (AppsPlace): one "Apps" heading per page', async () => {
         asMock(studioAppsApi.listAccessible).mockResolvedValue({ apps: [app('a1')] });
         render(<AppsHomePage />);
         await screen.findByText('App a1');
-
-        const bar = screen.getByTestId('apps-toolbar');
-        const mark = bar.querySelector('[style*="--kind-app"]');
-        // An app is violet everywhere in the product; this page must say so
-        // in the one vocabulary index.css owns, not in the generic accent it
-        // used to borrow and not by spelling the colour out.
-        expect(mark, 'the header mark should take its colour from --kind-app').not.toBeNull();
-        expect(mark!.getAttribute('style')).toContain('var(--kind-app)');
-        expect(mark!.getAttribute('style')).not.toContain('--accent-primary');
-        // Checked as "no raw colour value in the header", not as a list of
-        // the two hexes that were once removed: the next hardcoded colour
-        // will be a different one.
-        expect(bar.innerHTML).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-        expect(bar.innerHTML).not.toMatch(/\brgba?\(/);
+        expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     });
 
     it('counts the apps in the directory next to the title', async () => {

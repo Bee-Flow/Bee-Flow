@@ -104,7 +104,7 @@ const NavRow = ({
                             <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-sm)] ${active ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] group-hover:text-[var(--ui-text)]'}`}>{label}</span>
                         </>
                     )}
-                {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]">{kbd}</kbd>}
+                {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] font-sans text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)]">{kbd}</kbd>}
                 {typeof badge === 'number' && badge > 0 && (
                     <span aria-hidden="true" className="ml-auto min-w-[20px] text-center text-[length:var(--ui-text-xs)] font-semibold px-1.5 py-0.5 rounded-full tabular-nums bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
                         {badge}

@@ -193,12 +193,12 @@ describe('FormsHomePage — the organisation\'s forms', () => {
         await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not load the forms.'));
     });
 
-    it('heads the page with the word Forms and nothing else — no counts, no build button', async () => {
+    it('leaves the title to the Apps page around it — no heading of its own, no counts, no build button', async () => {
         serve([form(), form({ id: 'b' })]);
         render(<FormsHomePage />);
         await screen.findAllByText('Offerte-controle');
 
-        expect(screen.getByRole('heading', { name: 'Forms' })).toBeTruthy();
+        expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         // wart: FRM-01 wants "6 formulieren · 41 inzendingen deze week" here and
         // FRM-14 a button to build one; today the header is a title and a line.
         expect(screen.queryByRole('button', { name: /new|build|create/i })).toBeNull();

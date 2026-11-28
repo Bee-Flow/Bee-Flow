@@ -38,7 +38,7 @@ module.exports = {
     'sidebar.new_project': 'New Project',
     'sidebar.all_projects': 'All projects',
     'sidebar.chats': 'Chats',
-    'sidebar.untitled_chat': 'Untitled Chat',
+    'sidebar.untitled_chat': 'Untitled chat',
     'sidebar.no_chats_yet': 'No chats yet',
     'sidebar.select_agent_to_begin': 'Select an agent to begin',
     'sidebar.pin_to_top': 'Pin to top',

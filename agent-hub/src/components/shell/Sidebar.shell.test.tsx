@@ -313,7 +313,7 @@ describe('Sidebar — Pinned and Recent chats', () => {
         for (const still of ['sidebar-lists', 'sidebar-pinned', 'main-navigation']) expect(screen.getByTestId(still), still).not.toHaveClass('overflow-y-auto');
     });
 
-    it('lists at most eight recent chats, then "All chats" opens the Chats place', async () => {
+    it('lists at most eight recent chats; the Chats row above is the one way to all of them', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         const many = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, title: `Chat ${i}`, _source: 'direct', updated_at: at(i) }));
@@ -321,8 +321,25 @@ describe('Sidebar — Pinned and Recent chats', () => {
         const recent = screen.getByTestId('sidebar-recent-chats');
         expect(within(recent).getByText('Chat 7')).toBeTruthy();
         expect(within(recent).queryByText('Chat 8')).toBeNull();
-        await user.click(screen.getByTestId('sidebar-all-chats'));
+        expect(screen.queryByTestId('sidebar-all-chats')).toBeNull();
+        await user.click(screen.getByTestId('nav-chats'));
         expect(onNavigate).toHaveBeenCalledWith('chats');
+    });
+
+    it('lights one row on the Chats page', () => {
+        renderSidebar({ allAgentConversations: convs, agents, currentPage: 'chats' });
+        const sidebar = screen.getByTestId('sidebar');
+        expect(sidebar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+        expect(screen.getByTestId('nav-chats')).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('gives a chat with Bee no avatar disc and shows its full title on hover; an agent chat wears its agent', () => {
+        const long = 'Draft a short moving plan for our office and the archive';
+        renderSidebar({ allAgentConversations: [{ id: 'd1', title: long, _source: 'direct', updated_at: at(1) }, ...convs], agents });
+        const row = screen.getByTestId('conv-row-d1');
+        expect(row.querySelector('img, .rounded-md')).toBeNull();
+        expect(row.getAttribute('title')).toContain(long);
+        expect(screen.getByTestId('conv-row-c1').querySelector('.rounded-md')).not.toBeNull();
     });
 
     it('keeps a per-agent choice someone made in Settings', () => {

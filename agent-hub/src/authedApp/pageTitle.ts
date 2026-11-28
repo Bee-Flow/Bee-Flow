@@ -1,0 +1,94 @@
+import { useEffect } from 'react';
+import type { TranslateFn } from '@/hooks/useTranslation';
+import { displayChatTitle } from '@/utils/chatTitle';
+
+/**
+ * The browser tab's title per page (WCAG 2.4.2): "Projects - Bee Flow", a
+ * chat's own title inside a chat, a project's name inside a project. Every
+ * route said "Bee Flow - AI", so a screen reader announced the same words on
+ * every page and a row of tabs could not be told apart.
+ */
+const PRODUCT = 'Bee Flow';
+
+export interface PageTitleInput {
+    /** The page key of the address (authedApp/appRoutes PAGE_ROUTES). */
+    currentPage: string;
+    showSettings?: boolean;
+    /** The Agents page is open over the chat surface. */
+    showMarketplace?: boolean;
+    /** The section of Studio on screen ('approvals', 'agents', ...). */
+    studioSection?: string | null;
+    /** The open chat's title, or null on the home of a new chat. */
+    chatTitle?: string | null;
+    /** The open project's name, or null on the list of projects. */
+    projectName?: string | null;
+}
+
+type Label = (t: TranslateFn) => string;
+
+const PAGES: Readonly<Record<string, Label>> = {
+    chats: (t) => t('page_shell.title.chats', 'Chats'),
+    projects: (t) => t('page_shell.title.projects', 'Projects'),
+    meetings: (t) => t('page_shell.title.meetings', 'Meetings'),
+    meetingNotes: (t) => t('page_shell.title.meetings', 'Meetings'),
+    documents: (t) => t('page_shell.title.documents', 'Documents'),
+    cowork: (t) => t('page_shell.title.cowork', 'Cowork'),
+    apps: (t) => t('page_shell.title.apps', 'Apps'),
+    forms: (t) => t('page_shell.title.forms', 'Forms'),
+    studio: (t) => t('page_shell.title.studio', 'Studio'),
+    settings: (t) => t('page_shell.title.settings', 'Settings'),
+    admin: (t) => t('page_shell.title.admin', 'Admin dashboard'),
+    search: (t) => t('page_shell.title.search', 'Search'),
+};
+
+/** Pages that set the title themselves (a running app names itself), or null for any other. */
+const OWN_TITLE = new Set(['appRun', 'formView']);
+
+/** What the tab says, or null for a page that names itself. */
+export function pageTitle(input: PageTitleInput, t: TranslateFn): string | null {
+    const { currentPage } = input;
+    if (OWN_TITLE.has(currentPage)) return null;
+    const part = pagePart(input, t);
+    return part ? `${part} - ${PRODUCT}` : PRODUCT;
+}
+
+function pagePart(input: PageTitleInput, t: TranslateFn): string {
+    const { currentPage } = input;
+    if (input.showSettings) return PAGES.settings(t);
+    if (input.showMarketplace) return t('page_shell.title.agents', 'Agents');
+    if (currentPage === 'studio' && input.studioSection === 'approvals') return t('page_shell.title.approvals', 'Approvals');
+    if (currentPage === 'projects' && input.projectName) return input.projectName;
+    const page = PAGES[currentPage];
+    if (page) return page(t);
+    // The chat surface: the open chat by its title, the home of a new chat as "New chat".
+    if (currentPage === 'agents') return input.chatTitle?.trim() || t('page_shell.title.new_chat', 'New chat');
+    return '';
+}
+
+/** Keeps document.title in step with the page on screen. */
+export function usePageTitle(input: PageTitleInput, t: TranslateFn): void {
+    const title = pageTitle(input, t);
+    useEffect(() => {
+        if (title !== null) document.title = title;
+    }, [title]);
+}
+
+/** What the hub knows when it names the tab: the page, the open chat by id among the chats, the open project by id. */
+export interface HubTitleInput extends Omit<PageTitleInput, 'studioSection' | 'chatTitle' | 'projectName'> {
+    studioRoute?: { section?: string | null } | null;
+    activeProjectId: string | null;
+    projects: ReadonlyArray<{ id: string; name?: string | null }>;
+    chats: ReadonlyArray<{ id: string; title?: unknown }>;
+    openChatId: string | null;
+}
+
+/** usePageTitle for the hub: finds the open chat's title and the open project's name. */
+export function useHubPageTitle(input: HubTitleInput, t: TranslateFn): void {
+    const { studioRoute, activeProjectId, projects, chats, openChatId, ...page } = input;
+    usePageTitle({
+        ...page,
+        studioSection: studioRoute?.section ?? null,
+        projectName: activeProjectId ? projects.find(p => p.id === activeProjectId)?.name ?? null : null,
+        chatTitle: openChatId ? displayChatTitle(chats.find(c => c.id === openChatId)?.title, t) : null,
+    }, t);
+}
