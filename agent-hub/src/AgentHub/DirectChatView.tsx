@@ -14,6 +14,7 @@ import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/Sha
 import { deriveChatSources, lostSourceNotices } from '../components/chat/sources/chatSources';
 import SourceLostNotice from '../components/chat/sources/SourceLostNotice';
 import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
+import SourcesMenu from '../components/chat/sources/SourcesMenu';
 import { projectSourceOf, UseProjectDialog } from '../components/chat/sources/UseProject';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
 import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
@@ -209,8 +210,6 @@ const DirectChatView = ({
         selectedKBIds: directChatKBIds,
         onChangeKBIds: setDirectChatKBIds,
         incognito,
-        sources: barSources,
-        onOpenSources: openSource,
         useProject,
         addRows,
         handleRef: composerRef,
@@ -271,6 +270,7 @@ const DirectChatView = ({
                                     )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">
+                                    <SourcesMenu sources={barSources} onOpen={openSource} onAdd={incognito ? null : () => composerRef.current?.openFilePicker()} />
                                     {onIncognitoChange && (
                                         <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
                                     )}

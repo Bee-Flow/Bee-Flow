@@ -46,7 +46,7 @@ export default function SourceBar({ sources, onOpen, onAdd = null }: SourceBarPr
                                 TEXT_XS, FOCUS_RING,
                             )}
                         >
-                            <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-full', STATUS_DOT[s.status])} />
+                            {s.status !== 'ready' && <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-full', STATUS_DOT[s.status])} />}
                             <span className="truncate font-medium">{s.name}</span>
                             <span className="shrink-0 text-[var(--ui-text-muted)]">{s.word ?? statusWord(t, s.status)}</span>
                         </button>

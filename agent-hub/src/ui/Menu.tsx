@@ -16,7 +16,7 @@ import { cx, TEXT_MD } from './cx';
  * With `button` the trigger is a labelled Button with a caret ("New chat"):
  * for the one action of a page that has a few kinds.
  */
-interface MenuItem {
+export interface MenuItem {
     id: string;
     label: string;
     icon?: LucideIcon;

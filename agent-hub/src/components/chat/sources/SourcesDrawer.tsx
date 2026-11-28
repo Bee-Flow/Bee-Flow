@@ -62,7 +62,7 @@ export default function SourcesDrawer({ open, onClose, sources, focusName = null
                                     )}
                                 </div>
                                 <div className={cx('mt-1 flex items-center gap-1.5', TEXT_XS)}>
-                                    <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-full', STATUS_DOT[s.status])} />
+                                    {s.status !== 'ready' && <span aria-hidden="true" className={cx('size-2 shrink-0 rounded-full', STATUS_DOT[s.status])} />}
                                     <span className="font-medium">{statusWord(t, s.status)}</span>
                                     {typeof s.pages === 'number' && s.pages > 0 && (
                                         <span className="text-[var(--ui-text-muted)]">· {t('chat_state.source_pages', '{count} pages', { count: s.pages })}</span>

@@ -58,7 +58,7 @@
     "chat_state.source_pages": "{count} pagina's",
     "chat_state.sources_title": "Bronnen in deze chat",
     "chat_state.sources_count": "Bronnen ({count})",
-    "chat_state.sources_add": "Een bestand toevoegen",
+    "chat_state.sources_add": "Bestand toevoegen",
     "chat_state.sources_empty": "Nog geen bestanden in deze chat. Voeg er een toe met de plus in het berichtvak.",
     "chat_state.tools": "Hulpmiddelen",
     "chat_state.tools_menu": "Hulpmiddelen voor deze chat",
@@ -75,7 +75,8 @@
     "chat_state.tier_desc_swarm": "Parallelle agents, samengevat antwoord",
     "chat_state.tier_desc_thinking": "Complexe vraagstukken",
     "chat_state.tier_desc_writer": "Lange teksten",
-    "chat_state.tier_desc_deep_thinking": "Geavanceerd redeneren"
+    "chat_state.tier_desc_deep_thinking": "Geavanceerd redeneren",
+    "chat_state.sources_show_all": "Alle bronnen tonen"
   },
   "sameAsEnglish": [
     "chat_state.continue_kind",
