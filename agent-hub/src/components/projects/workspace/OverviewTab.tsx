@@ -7,11 +7,11 @@
 import { FileText, Mic, NotebookPen, Plus, Sparkles, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type React from 'react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useProjectChatsQuery } from '@/api/queries/projectChats';
 import { useProjectFilesQuery } from '@/api/queries/projectContent';
 import { useProjectTasksQuery } from '@/api/queries/projectTasks';
-import { useProjectResourcesQuery, useProjectThreadsQuery, type Project } from '@/api/queries/projects';
+import { useProjectResourcesQuery, useProjectThreadsQuery, type Project, type ProjectRole } from '@/api/queries/projects';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
@@ -26,10 +26,11 @@ import ProjectComplianceHint from './ProjectComplianceHint';
 import ProjectComposer from './ProjectComposer';
 import { ProjectPins } from './ProjectDiscovery';
 import SinceLastVisit from './SinceLastVisit';
-import { normalizeWorkspaceTab, type OpenThreadTarget, type StartChat, type WorkspaceIntent, type WorkspaceTabId, type WorkspaceTabProps } from './types';
+import { canEditProject, normalizeWorkspaceTab, type OpenThreadTarget, type StartChat, type WorkspaceIntent, type WorkspaceTabId, type WorkspaceTabProps } from './types';
 
 type OpenTab = (tab: WorkspaceTabId, sub?: string | null, intent?: WorkspaceIntent | null) => void;
-import { LoadingRow } from './workspaceUi';
+import { InstructionsDialog } from './content/KnowledgeSections';
+import { Card, LoadingRow } from './workspaceUi';
 
 export interface OverviewTabProps extends WorkspaceTabProps {
     onOpenTab: OpenTab;
@@ -118,8 +119,8 @@ function MyOpenTasks({ projectId, me, readOnly, onOpenTab }: { projectId: string
         ? t('project_frame.overview.my_tasks_count', 'My open tasks ({count})', { count: mine.length })
         : t('project_home.my_tasks', 'My open tasks');
     return (
-        <Block title={title} testId="overview-my-tasks"
-            link={<Button variant="ghost" size="sm" className="self-start" onClick={() => onOpenTab('tasks')}>{t('project_frame.overview.all_tasks', 'All tasks')}</Button>}>
+        <Card title={title} testId="overview-my-tasks"
+            action={<Button variant="ghost" size="sm" onClick={() => onOpenTab('tasks')}>{t('project_frame.overview.all_tasks', 'All tasks')}</Button>}>
             {query.isPending && <LoadingRow label={t('project_home.loading', 'Loading…')} />}
             {!query.isPending && mine.length === 0 && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_home.no_my_tasks', 'No open tasks assigned to you.')}</p>}
             {mine.length > 0 && (
@@ -127,39 +128,71 @@ function MyOpenTasks({ projectId, me, readOnly, onOpenTab }: { projectId: string
                     {mine.slice(0, 5).map((task) => <TaskCheckRow key={task.id} projectId={projectId} task={task} readOnly={readOnly} onOpen={() => onOpenTab('tasks', task.id)} />)}
                 </ul>
             )}
-        </Block>
+        </Card>
     );
 }
 
-/** What Bee knows here: one status line each, and the way to the Knowledge tab. */
-function WhatBeeKnows({ project, onOpenTab }: { project: Project; onOpenTab: OpenTab }) {
+/** One line of "What Bee knows here": the status, and the action that changes it. */
+function KnowsRow({ text, action, testId }: { text: string; action?: React.ReactNode; testId?: string }) {
+    return (
+        <li className="flex min-h-8 items-center justify-between gap-2" data-testid={testId}>
+            <span className="min-w-0 flex-1 truncate">{text}</span>
+            {action}
+        </li>
+    );
+}
+
+function ReadableItemsRow({ projectId }: { projectId: string }) {
     const { t } = useTranslation();
-    const resources = useProjectResourcesQuery(project.id);
-    const files = useProjectFilesQuery(project.id);
+    const resources = useProjectResourcesQuery(projectId);
     const docs = Array.isArray(resources.data?.documents) ? resources.data!.documents!.length : null;
     const meetings = Array.isArray(resources.data?.meetings) ? resources.data!.meetings!.length : null;
-    const lines = [
-        project.customInstructions?.trim()
-            ? t('project_frame.knows.instructions_set', 'Instructions: set')
-            : t('project_frame.knows.instructions_unset', 'Instructions: not set'),
-        docs !== null && meetings !== null
-            ? t('project_frame.knows.items', 'Bee can read {documents} and {meetings}', {
-                documents: docs === 1 ? t('project_frame.knows.documents_one', '1 document') : t('project_frame.knows.documents_other', '{count} documents', { count: docs }),
-                meetings: meetings === 1 ? t('project_frame.knows.meetings_one', '1 meeting') : t('project_frame.knows.meetings_other', '{count} meetings', { count: meetings }),
-            })
-            : null,
-        files.data ? (files.data.files.length === 1
-            ? t('project_frame.knows.files_one', '1 reference file')
-            : t('project_frame.knows.files_other', '{count} reference files', { count: files.data.files.length })) : null,
-        project.extractMemories ? t('project_frame.knows.memory_on', 'Memory: on') : t('project_frame.knows.memory_off', 'Memory: off'),
-    ].filter((l): l is string => !!l);
+    if (docs === null || meetings === null) return null;
     return (
-        <Block title={t('project_frame.knows.title', 'What Bee knows here')} testId="overview-knowledge"
-            link={<Button variant="ghost" size="sm" className="self-start" onClick={() => onOpenTab('knowledge')}>{t('project_frame.knows.open', 'Open Knowledge')}</Button>}>
-            <ul className={cx('m-0 list-none p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                {lines.map((l) => <li key={l}>{l}</li>)}
+        <KnowsRow text={t('project_frame.knows.items', 'Bee can read {documents} and {meetings}', {
+            documents: docs === 1 ? t('project_frame.knows.documents_one', '1 document') : t('project_frame.knows.documents_other', '{count} documents', { count: docs }),
+            meetings: meetings === 1 ? t('project_frame.knows.meetings_one', '1 meeting') : t('project_frame.knows.meetings_other', '{count} meetings', { count: meetings }),
+        })} />
+    );
+}
+
+function FilesRow({ projectId, canEdit, onAdd }: { projectId: string; canEdit: boolean; onAdd: () => void }) {
+    const { t } = useTranslation();
+    const files = useProjectFilesQuery(projectId);
+    if (!files.data) return null;
+    const count = files.data.files.length;
+    return (
+        <KnowsRow testId="knows-files"
+            text={count === 1 ? t('project_frame.knows.files_one', '1 reference file') : t('project_frame.knows.files_other', '{count} reference files', { count })}
+            action={canEdit ? (
+                <Button variant="ghost" size="sm" onClick={onAdd} data-testid="knows-files-add">{t('project_frame.knows.add_files', 'Add files')}</Button>
+            ) : undefined} />
+    );
+}
+
+/** What Bee knows here: instructions and files are changed from here; the rest is one status line each. */
+function WhatBeeKnows({ project, role, onOpenTab }: { project: Project; role: ProjectRole; onOpenTab: OpenTab }) {
+    const { t } = useTranslation();
+    const [editing, setEditing] = useState(false);
+    const canEdit = canEditProject(role) && !project.archivedAt;
+    const instructions = !!project.customInstructions?.trim();
+    return (
+        <Card title={t('project_frame.knows.title', 'What Bee knows here')} testId="overview-knowledge"
+            action={<Button variant="ghost" size="sm" onClick={() => onOpenTab('knowledge')}>{t('project_frame.knows.open', 'Open Knowledge')}</Button>}>
+            <ul className={cx('m-0 flex list-none flex-col p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
+                <KnowsRow testId="knows-instructions"
+                    text={instructions ? t('project_frame.knows.instructions_set', 'Instructions: set') : t('project_frame.knows.instructions_unset', 'Instructions: not set')}
+                    action={canEdit ? (
+                        <Button variant="ghost" size="sm" onClick={() => setEditing(true)} data-testid="knows-instructions-edit">
+                            {instructions ? t('project_frame.knows.edit_instructions', 'Edit') : t('project_frame.knows.add_instructions', 'Add instructions')}
+                        </Button>
+                    ) : undefined} />
+                <ReadableItemsRow projectId={project.id} />
+                <FilesRow projectId={project.id} canEdit={canEdit} onAdd={() => onOpenTab('knowledge', null, 'upload')} />
+                <KnowsRow text={project.extractMemories ? t('project_frame.knows.memory_on', 'Memory: on') : t('project_frame.knows.memory_off', 'Memory: off')} />
             </ul>
-        </Block>
+            {editing && <InstructionsDialog project={project} onClose={() => setEditing(false)} />}
+        </Card>
     );
 }
 
@@ -179,24 +212,14 @@ export default function OverviewTab({
 
     return (
         <div className="flex flex-col gap-5" data-testid="project-overview-tab">
-            {addItems.length > 0 && (
-                <div className="flex justify-end" data-testid="overview-add">
-                    <Menu items={addItems} icon={Plus} label={t('project_frame.add.label', 'Add')} />
-                </div>
-            )}
             <StartChecklist project={project} role={role}
                 onInvite={() => onOpenTab('members')}
                 onInstructions={() => onOpenTab('knowledge')}
                 onFirstChat={() => onOpenTab('chats', null, 'create')} />
             <ProjectComplianceHint projectId={projectId} role={role} here="overview" onOpenTab={(tab) => onOpenTab(normalizeWorkspaceTab(tab))} />
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-                <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+                <div className="flex min-w-0 flex-col gap-5">
                     <ProjectComposer project={project} role={role} readOnly={readOnly} onStartChat={onStartChat} onOpenTeamChat={(id) => onOpenTab('chats', id)} />
-                </div>
-                <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-                    <MyOpenTasks projectId={projectId} me={currentUser?.id} readOnly={!!readOnly || role === 'viewer'} onOpenTab={onOpenTab} />
-                </div>
-                <div className="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-span-2 lg:row-start-2">
                     {/* What others changed since my last visit; it stays out of the way on a first visit. */}
                     <SinceLastVisit projectId={projectId} role={role} currentUserId={currentUser?.id}
                         onOpenItem={(type, id) => openRecent({ kind: type, id, title: '', at: null })?.()}
@@ -204,11 +227,15 @@ export default function OverviewTab({
                         onOpenChat={(id) => onOpenTab('chats', id)} />
                     <Recent projectId={projectId} onOpen={openRecent} onAllActivity={() => onOpenTab('activity')} />
                 </div>
-                <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+                <div className="flex min-w-0 flex-col gap-4">
+                    {addItems.length > 0 && (
+                        <div data-testid="overview-add">
+                            <Menu items={addItems} icon={Plus} label={t('project_frame.add.label', 'Add')} button={{ variant: 'secondary', size: 'sm' }} />
+                        </div>
+                    )}
+                    <MyOpenTasks projectId={projectId} me={currentUser?.id} readOnly={!!readOnly || role === 'viewer'} onOpenTab={onOpenTab} />
                     <ProjectPins onOpenThread={onOpenThread} projectId={projectId} role={role} onOpenTab={onOpenTab} />
-                </div>
-                <div className="min-w-0 lg:col-start-2 lg:row-start-3">
-                    <WhatBeeKnows project={project} onOpenTab={onOpenTab} />
+                    <WhatBeeKnows project={project} role={role} onOpenTab={onOpenTab} />
                 </div>
             </div>
         </div>

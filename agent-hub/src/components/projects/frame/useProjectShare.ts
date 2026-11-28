@@ -83,6 +83,7 @@ export function useProjectShare(project: Project, role: ProjectRole, me: string 
 
     return {
         itemName: project.name,
+        linkUrl: `${window.location.origin}/app/projects/${encodeURIComponent(project.id)}`,
         home: projectHome(project, members.data),
         people,
         canManage: canInviteTo(project, role),

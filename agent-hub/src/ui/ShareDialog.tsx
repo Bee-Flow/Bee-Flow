@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
-import { FolderInput, FolderOutput, UserCog, Users, X } from 'lucide-react';
+import { Check, FolderInput, FolderOutput, Link2, UserCog, Users, X } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
@@ -64,6 +64,8 @@ export interface ShareDialogProps {
     searchPeople?: (query: string) => Promise<ShareCandidate[]>;
     /** The roles a person can be given here; an item that only has readers passes ['viewer']. */
     roleChoices?: readonly ShareRole[];
+    /** The item's address, for "Copy link": only people who can already open it get in. Absent: no button. */
+    linkUrl?: string;
     /** The area's own lines under the people list (a project: what a group grants, your colour in its chats). */
     children?: React.ReactNode;
 }
@@ -99,6 +101,29 @@ function shareSentence(t: T, home: ItemHome, people: SharePerson[]): string {
         return t('project_frame.share.sentence_project', '{who} in {project} can open this.', { who: whoText(t, people), project: home.projectName });
     }
     return t('project_frame.share.sentence_people', '{who} can open this.', { who: whoText(t, people) });
+}
+
+/** "Copy link": the address of the item; opening it still needs access. */
+function CopyLink({ url }: { url: string }) {
+    const { t } = useTranslation();
+    const [copied, setCopied] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(url);
+            setFailed(false);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch { setFailed(true); }
+    };
+    return (
+        <div className="flex flex-col gap-1">
+            <Button variant="secondary" size="sm" icon={copied ? Check : Link2} onClick={() => void copy()} className="self-start" data-testid="share-copy-link">
+                {copied ? t('ui_kit.share.link_copied', 'Link copied') : t('ui_kit.share.copy_link', 'Copy link')}
+            </Button>
+            {failed && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_XS)}>{t('ui_kit.share.link_failed', 'Could not copy. Select the address in your browser instead.')}</p>}
+        </div>
+    );
 }
 
 function RoleSelect({ value, choices, onChange, label, disabled }: {
@@ -245,7 +270,7 @@ function PersonRow({ person, canManage, choices, onChangeRole, onRemove }: {
 }
 
 export function ShareDialog({
-    open, onClose, itemName, home, people, canManage, onAddPerson, onChangeRole, onRemovePerson, onMoveHome, onEditAudience, searchPeople,
+    open, onClose, itemName, home, people, canManage, onAddPerson, onChangeRole, onRemovePerson, onMoveHome, onEditAudience, searchPeople, linkUrl,
     roleChoices = ['editor', 'viewer'], children,
 }: ShareDialogProps) {
     const { t } = useTranslation();
@@ -282,6 +307,7 @@ export function ShareDialog({
                     {children}
                 </section>
                 {error && <p role="alert" className={cx('m-0 text-[var(--ui-danger)]', TEXT_SM)}>{error}</p>}
+                {linkUrl && <CopyLink url={linkUrl} />}
                 {(onEditAudience || onMoveHome) && (
                     <div className="flex flex-wrap gap-2 border-t border-[var(--ui-border)] pt-3">
                         {onEditAudience && (

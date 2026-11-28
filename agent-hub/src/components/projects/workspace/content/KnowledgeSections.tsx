@@ -48,7 +48,7 @@ function useSaveProjectField(project: Project) {
     return { save, saving: update.isPending };
 }
 
-function InstructionsDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+export function InstructionsDialog({ project, onClose }: { project: Project; onClose: () => void }) {
     const { t } = useTranslation();
     const [text, setText] = useState(project.customInstructions || '');
     const { save, saving } = useSaveProjectField(project);
