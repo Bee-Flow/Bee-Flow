@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getChatListFilter, resetChatListFilter } from '../components/shell/sidebar/chatListFilter';
 import { resolveNavigationTarget, type NavigationContextInfo } from './navigationTargets';
 
 const desktop: NavigationContextInfo = { isMobile: false, isConsumerAccount: false, currentPathname: '/app' };
@@ -27,14 +28,17 @@ describe('resolveNavigationTarget: one address per page name', () => {
         ['projects/p1/chats/c1', '/app/projects/p1/chats/c1'],
         ['documents/notebook/n1', '/app/documents/notebook/n1'],
         ['/app/d/c1', '/app/d/c1'],
-        ['/app/chats?agent=a1', '/app/chats?agent=a1'],
+        ['/app/chats?agent=a1', '/app'],
+        ['/app/chats', '/app'],
         ['no-such-page', '/'],
     ])('%s → %s', (page, path) => {
         expect(resolve(page).path).toBe(path);
     });
 
-    it('opens the Chats place filtered on one agent ("Chats with this agent")', () => {
-        expect(resolve('/app/chats?agent=a1').state).toEqual({ page: 'chats' });
+    it('forwards the old Chats address home, and its ?agent= becomes the sidebar list\'s agent filter', () => {
+        resolve('/app/chats?agent=a1');
+        expect(getChatListFilter().agent).toBe('a1');
+        resetChatListFilter();
     });
 
     it('stamps the run a Studio address opens into the history state, for the runs panel', () => {

@@ -2,10 +2,8 @@ import type { SidebarAgent, SidebarConversation } from '@/components/shell/sideb
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { displayChatTitle } from '@/utils/chatTitle';
 
-/** A chat as the Chats place lists it. */
+/** A chat as the sidebar's chat list holds it. */
 export type ChatRow = SidebarConversation & { title?: string | null; shared_scope?: string | null; labels_json?: string | null };
-
-export type Scope = 'all' | 'private' | 'projects';
 
 /** The agent filter: every chat, the chats with Bee, or one agent's id. */
 export const ALL_AGENTS = 'all';
@@ -24,17 +22,14 @@ export function agentNameOf(chat: ChatRow, agents: readonly SidebarAgent[]): str
 
 export interface ChatFilter {
     text: string;
-    scope: Scope;
     /** ALL_AGENTS, BEE or an agent id. */
     agent: string;
 }
 
-/** The chats that match the filter text (title or agent name), the scope and the agent. */
+/** The chats that match the filter text (title or agent name) and the agent. */
 export function filterChats(chats: readonly ChatRow[], filter: ChatFilter, agents: readonly SidebarAgent[], t: TranslateFn): ChatRow[] {
     const needle = filter.text.trim().toLocaleLowerCase();
     return chats.filter((c) => {
-        if (filter.scope === 'private' && c.project_id) return false;
-        if (filter.scope === 'projects' && !c.project_id) return false;
         if (filter.agent !== ALL_AGENTS && chatPartner(c) !== filter.agent) return false;
         if (!needle) return true;
         const haystack = [displayChatTitle(c.title, t), agentNameOf(c, agents) ?? ''].join(' ').toLocaleLowerCase();
@@ -49,8 +44,8 @@ export interface AgentOption {
 
 /**
  * The agent filter's choices: all chats, Bee, then every agent this person
- * has chats with (by name), plus the one the address names even before its
- * chats have loaded, so a link from an agent chat never shows an empty select.
+ * has chats with (by name), plus the one selected even before its chats have
+ * loaded, so "Chats with this agent" never shows an empty select.
  */
 export function agentOptions(chats: readonly ChatRow[], agents: readonly SidebarAgent[], selected: string, t: TranslateFn): AgentOption[] {
     const named = new Map<string, string>();

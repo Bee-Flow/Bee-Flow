@@ -2,14 +2,14 @@
  * Which sidebar place is the selected one (proposal 4.1). Only places can be
  * selected, never an action: "New chat" is a button and is never lit. The
  * selection follows the HOME of what the main column shows: anything that
- * lives in a project selects Projects; a private chat selects Chats, the
+ * lives in a project selects Projects; a private chat selects nothing (it is lit in the sidebar's chat list), the
  * meetings page Meetings, and so on; Settings and Help select nothing.
  *
  * Decided by what the main column shows, not by a list of pages that switch
  * a row off: such a list misses every page added later, which then has two
  * rows lit at once.
  */
-export type Place = 'chats' | 'projects' | 'meetings' | 'documents' | 'cowork' | 'agents';
+export type Place = 'projects' | 'meetings' | 'documents' | 'cowork' | 'agents';
 
 export interface NavSelectionInput {
     currentPage: string;
@@ -40,7 +40,6 @@ function chatIsOpen(p: NavSelectionInput): boolean {
 }
 
 const PAGE_PLACES: Readonly<Record<string, Place>> = {
-    chats: 'chats',
     projects: 'projects',
     meetings: 'meetings',
     documents: 'documents',
@@ -60,5 +59,5 @@ export function selectedPlace(p: NavSelectionInput): Place | null {
     const page = PAGE_PLACES[p.currentPage];
     if (page) return page;
     if (!chatSurfaceActive(p) || !chatIsOpen(p)) return null;
-    return p.activeProject ? 'projects' : 'chats';
+    return p.activeProject ? 'projects' : null;
 }

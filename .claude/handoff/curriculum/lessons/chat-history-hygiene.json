@@ -17,8 +17,8 @@
     {
       "type": "tour",
       "id": "where",
-      "target": "[data-tour=\"nav-chats\"]",
-      "navigateTo": "chats",
+      "target": "[data-tour=\"sidebar-chats\"]",
+      "navigateTo": "agents",
       "placement": "right",
       "optional": true,
       "timeoutMs": 7000,
@@ -213,7 +213,7 @@
       "title": "Tidy your own list — we will check it",
       "instruction": "In the sidebar, hover a chat under Pinned or Recent chats — one you started with New chat — that you will need again this week. Use ⋯ → Pin to top. Then open ⋯ on a different chat, choose New label, type a name, pick a colour and add it, then click that label so a tick appears beside it. Rename any chat whose title no longer says what it became while you are in there.",
       "launch": {
-        "navigateTo": "chats",
+        "navigateTo": "agents",
         "label": "Open my chats"
       }
     },

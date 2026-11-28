@@ -7,6 +7,7 @@ import {
     mobilePageKey,
 } from './appRoutes';
 import { documentRoutePath } from './urlParsers';
+import { applyLegacyChatsAddress, isLegacyChatsAddress } from '../components/shell/sidebar/chatListFilter';
 import { isProjectsPage, projectRouteFromPage } from './projectNavigation';
 import { orgLicensePage } from './settingsRoutes';
 import { parseStudioQuery, sectionFromRaw, segmentForSection } from '../components/admin/Studio/studioRoutes';
@@ -85,6 +86,13 @@ function meetingsTarget(page: string, replace: boolean): NavigationTarget | null
 
 /** The page names, in the order the old navigateToPage tried them, so every alias keeps landing where it did. */
 const RESOLVERS: readonly Resolver[] = [
+    // The old Chats address: there is no such page. The chat list in the sidebar is the history, and an
+    // ?agent=<id> on the address becomes its agent filter ("Chats with this agent"); the move is to the home.
+    (page, replace) => {
+        if (page !== 'chats' && !isLegacyChatsAddress(page)) return null;
+        applyLegacyChatsAddress(page.includes('?') ? page.slice(page.indexOf('?')) : '');
+        return target('/app', {}, replace);
+    },
     // An address rather than a page name: go there as is.
     (page, replace) => (page.startsWith('/') ? target(page, { page: matchAppRoute(page).page }, replace) : null),
     (page, replace) => {

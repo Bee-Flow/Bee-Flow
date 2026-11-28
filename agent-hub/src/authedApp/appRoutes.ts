@@ -35,9 +35,6 @@ export const PAGE_ROUTES: Record<string, string> = {
     // detail page of its own — its public address IS the page — so rows here
     // open /f/<token> rather than a /app/forms/:id.
     forms: '/app/forms',
-    // Chats: every chat of this person, private and in projects, with a
-    // filter (the sidebar lists only the eight most recent).
-    chats: '/app/chats',
     // The member library keeps the normal sidebar and omits Studio management.
     documents: '/app/documents',
     reports: '/app/reports',
@@ -96,7 +93,7 @@ export const PAGE_ROUTES: Record<string, string> = {
 // top-level sidebar row therefore needs either a phone-shaped page and an
 // entry here, or the row hidden below 768px; without one of the two, tapping
 // it bounces to /app via MobileRouteGuard.
-export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'chats', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings', 'search']);
+export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings', 'search']);
 export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(page);
 
 // ── The approvals slice of Studio (B2) ─────────────────────────────────
@@ -225,7 +222,9 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/ai-tasks/*', page: 'studio' },
     { pattern: '/app/cowork/:coworkId?', page: 'cowork' },
     { pattern: '/app/work/:coworkId?', page: 'cowork' },
-    { pattern: '/app/chats', page: 'chats' },
+    // There is no Chats page: the sidebar's list is every chat. The old address forwards home
+    // (an ?agent=<id> on it becomes the list's agent filter, see navigationTargets / AuthedApp).
+    { pattern: '/app/chats', page: 'agents', redirect: '/app' },
     { pattern: '/app/documents/*', page: 'documents' },
     // A notebook is a document type: the library and every notebook live in
     // Studio → Documents.

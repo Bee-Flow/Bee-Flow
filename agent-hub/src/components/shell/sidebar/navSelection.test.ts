@@ -6,7 +6,7 @@ import { conversationActions } from './sidebarConversations';
 const home = { currentPage: 'agents', directChatMode: true, selectedAgent: null, currentDirectConversation: { id: null } };
 
 describe('which sidebar place is selected', () => {
-    it.each([['chats', 'chats'], ['projects', 'projects'], ['meetings', 'meetings'], ['documents', 'documents'], ['cowork', 'cowork']])('%s selects %s', (page, place) => {
+    it.each([['projects', 'projects'], ['meetings', 'meetings'], ['documents', 'documents'], ['cowork', 'cowork']])('%s selects %s', (page, place) => {
         expect(selectedPlace({ ...home, currentPage: page })).toBe(place);
     });
 
@@ -29,14 +29,14 @@ describe('which sidebar place is selected', () => {
         expect(selectedPlace({ ...home, showMarketplace: true })).toBe('agents');
     });
 
-    it('a private chat selects Chats, a chat in a project selects Projects', () => {
+    it('a private chat selects no place (its row in the chat list is lit), a chat in a project selects Projects', () => {
         const open = { ...home, currentDirectConversation: { id: 'c1' } };
-        expect(selectedPlace(open)).toBe('chats');
+        expect(selectedPlace(open)).toBeNull();
         expect(selectedPlace({ ...open, activeProject: { id: 'p1' } })).toBe('projects');
     });
 
-    it('an agent chat with a conversation selects Chats', () => {
-        expect(selectedPlace({ ...home, directChatMode: false, selectedAgent: { id: 'a1' }, currentConversation: { id: 'c2' } })).toBe('chats');
+    it('an agent chat with a conversation selects no place', () => {
+        expect(selectedPlace({ ...home, directChatMode: false, selectedAgent: { id: 'a1' }, currentConversation: { id: 'c2' } })).toBeNull();
     });
 
     it('once the chat has a conversation, its row in the recent chats is selected', () => {

@@ -45,8 +45,7 @@ export const NAV_SURFACE_GATES: Record<string, SurfaceGate> = {
     'agents':                                  { feat: [], permView: [], permWrite: [] },
     'apps':                                    { feat: ['app_studio'], permView: [], permWrite: [] },
     // The places of the sidebar (shell/sidebar/sidebarNav.tsx buildPlaces): Projects behind the projects licence,
-    // Meetings behind meeting notes; Chats and Documents are there for everyone.
-    'chats':                                   { feat: [], permView: [], permWrite: [] },
+    // Meetings behind meeting notes; Documents is there for everyone.
     'projects':                                { feat: ['projects'], permView: [], permWrite: [] },
     'meetings':                                { feat: ['meeting_notes'], permView: [], permWrite: [] },
     'documents':                               { feat: [], permView: [], permWrite: [] },

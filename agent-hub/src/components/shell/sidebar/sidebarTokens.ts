@@ -11,7 +11,7 @@ export const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-po
 // Uppercase micro-heading — same voice as the marketing header's mega-menu
 // column headings (BUILD / WORK).
 export const SECTION_LBL = 'text-[length:var(--ui-text-xs)] font-semibold uppercase tracking-[0.05em] text-[var(--ui-text-subtle)]';
-export const CONV_ROW = 'w-full flex items-center px-4 py-1 text-left relative cursor-pointer gap-1.5';
+export const CONV_ROW = 'w-full min-h-8 flex items-center px-4 py-1 text-left relative cursor-pointer gap-1.5';
 export const ICON_ACTIVE = 'text-[var(--accent-primary)]';
 export const ICON_IDLE = 'text-[var(--text-tertiary)]';
 export const TEXT_ACTIVE = 'font-bold text-[var(--text-primary)]';

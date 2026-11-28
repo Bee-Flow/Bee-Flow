@@ -118,7 +118,7 @@ key-based and did not change.
 
 Conversation / agent rows (dynamic, full UUIDs): `conv-row-${conv.id}`, `conv-options-${conv.id}`
 (three-dot menu, hover-revealed), `conv-delete-${conv.id}` ("Delete" item inside that menu),
-`agent-row-${agent.id}` (favorite agents under "My Agents"). Chats list section header text: "Chats".
+`agent-row-${agent.id}` (favorite agents under "My Agents"). The sidebar chat list (the whole history, grouped by date; heading "Chats") has a filter field (testid chats-filter) and an agent select (chats-agent); there is no Chats place or /app/chats page.
 
 ## Direct chat
 

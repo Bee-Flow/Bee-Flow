@@ -28,8 +28,8 @@ describe('pageTitle', () => {
     });
 
     it('writes the title into the document', () => {
-        const { rerender } = renderHook(({ page }) => usePageTitle({ currentPage: page }, t), { initialProps: { page: 'chats' } });
-        expect(document.title).toBe('Chats - Bee Flow');
+        const { rerender } = renderHook(({ page }) => usePageTitle({ currentPage: page }, t), { initialProps: { page: 'projects' } });
+        expect(document.title).toBe('Projects - Bee Flow');
         rerender({ page: 'cowork' });
         expect(document.title).toBe('Cowork - Bee Flow');
     });

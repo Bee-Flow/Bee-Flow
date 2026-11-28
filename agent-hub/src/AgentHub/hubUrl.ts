@@ -16,7 +16,7 @@ import { pageFromPath } from '../authedApp/appRoutes';
  * start agent, a failed send) must not replace that page's address with a
  * chat one; leaving such a page navigates first, so the chat then owns it.
  */
-const PAGES_OVER_CHAT = new Set(['search', 'chats', 'cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView']);
+const PAGES_OVER_CHAT = new Set(['search', 'cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView']);
 const onChatAddress = (): boolean => !PAGES_OVER_CHAT.has(pageFromPath(window.location.pathname));
 
 /** The hub with nothing chosen: the composer of a new direct chat. */

@@ -5,15 +5,15 @@
 // sharing is what lets members in.
 //
 // The owner can also rename the chat and move it to (or out of) a project from
-// here, with the dialogs the Chats page uses (pages/chats/ChatRowMenu).
+// here, with the dialogs in components/shell/sidebar/ChatDialogs.
 
 import { useState } from 'react';
 import { FolderInput, Pencil, Share2 } from 'lucide-react';
 import { useProjectQuery, type Project } from '@/api/queries/projects';
 import ItemHomeControl, { type HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import useTranslation from '@/hooks/useTranslation';
-import { MoveDialog, RenameDialog } from '@/pages/chats/ChatRowMenu';
-import type { ChatRow } from '@/pages/chats/chatFilters';
+import { MoveDialog, RenameDialog } from '@/components/shell/sidebar/ChatDialogs';
+import type { ChatRow } from '@/components/shell/sidebar/chatFilters';
 import { Menu } from '@/ui/Menu';
 import { displayChatTitle } from '@/utils/chatTitle';
 

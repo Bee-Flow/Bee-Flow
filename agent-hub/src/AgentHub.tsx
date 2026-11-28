@@ -37,7 +37,7 @@ import type { SessionSkill } from './components/skills/sessionSkillState';
 import type { AgentHubProps } from './AgentHub.types';
 import { logger } from './utils/logger';
 import { PhoneMenuContext } from './components/shell/phone/phoneMenuContext';
-import { conversationActions, sidebarConversations } from './components/shell/sidebar/sidebarConversations';
+import { sidebarConversations } from './components/shell/sidebar/sidebarConversations';
 import { ShellSearchContext } from './ui/shellChrome';
 import { MAIN_ID, SkipLink } from './ui/SkipLink';
 import { useHubPageTitle } from './authedApp/pageTitle';
@@ -478,32 +478,9 @@ const AgentHub = ({
 
     // The one search: the sidebar field, Ctrl+K and the phone top bar's magnifier.
     const openSearch = () => { closeAllOverlays({ keepPage: true }); setShowSearch(true); };
-    // The Chats place: every chat (the sidebar's list without a project
-    // filter), opened, pinned and deleted the way the sidebar's rows do it.
-    const chatHandlers = {
-        chatHistoryMode, directChatMode, currentConversation, currentDirectConversation,
-        onSelectConversation, onSelectDirectConversation, onSelectAllChatsConversation,
-        onDeleteConversation: handleDeleteConversation, onDeleteDirectConversation: handleDeleteDirectConversation,
-    };
-    const chatActions = conversationActions(chatHandlers, false);
-    const chatsPlace = {
-        chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }),
-        agents, projects,
-        onOpen: chatActions.selectConv,
-        onDelete: chatActions.deleteConv,
-        onPin: handlePinConversation,
-        onNewChat: handleDirectChat,
-        rowHandlers: {
-            conversationLabels, projects,
-            onRenameConversation: handleRenameConversation, onLabelConversation: handleLabelConversation,
-            onCreateLabel: handleCreateLabel, onDeleteLabel: handleDeleteLabel, onEditLabel: handleEditLabel,
-            onMoveToProject: handleMoveToProject, onShareToProject: handleShareToProject,
-        },
-    };
-
     const shownPage = showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage;
     useHubPageTitle({ currentPage: shownPage, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
-        chats: chatsPlace.chats, openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);
+        chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }), openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);
     if (designMode) {
         return (
             <Suspense fallback={<LazyFallback />}>
@@ -616,7 +593,7 @@ const AgentHub = ({
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
                         queryClient, activeProject, setActiveProject, openProjectThread, startProjectChat, notebooksEnabled,
-                        handleSearchResultSelect, chatsPlace,
+                        handleSearchResultSelect,
                     }}
                     chat={{
                         selectedAgent, directChatMode, t, setActiveProject,
