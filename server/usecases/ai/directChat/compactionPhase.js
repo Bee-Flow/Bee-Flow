@@ -34,6 +34,8 @@ async function compactConversation(turn) {
             modelId: turn.modelId,
             userOrgId: turn.userOrgForTiers,
         });
+        // Earlier files are read on demand: compaction does not re-inline their text either.
+        if (turn.filesOnDemand) Object.assign(compactionOpts, { filesOnDemand: true });
         const runCompaction = () => compactMessages(turn.messages, compactionOpts);
         const compactionResult = needsSummarization(turn.messages, compactionOpts)
             ? await withPhase(send, 'compacting', null, runCompaction)

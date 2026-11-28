@@ -130,4 +130,4 @@ function warnOnLargeBase64(lastMsg) {
     }
 }
 
-module.exports = { processAttachments };
+module.exports = { processAttachments, modelSupportsVisionById };

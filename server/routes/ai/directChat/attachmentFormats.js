@@ -149,7 +149,9 @@ async function handlePdf(att, ctx) {
 
         const { extractAttachment, formatTextHeader, formatFailureNote } = require('../../../core/documents/attachmentExtractor');
         const { nativePdfPart, isShieldActive } = require('../../../core/documents/nativePdf');
-        const result = await extractAttachment(att, { modelSupportsVision: adapter.supportsVision(modelId) });
+        // A [Page N] line per page, so read_file can return a page range later (core/documents/pageMarks.mts).
+        const { markPages } = require('../../../core/documents/pageMarks.mts');
+        const result = markPages(await extractAttachment(att, { modelSupportsVision: adapter.supportsVision(modelId) }));
         log.info(`[DirectChat] PDF ${log.nameForLog(att.name)} extraction → kind=${result.kind}, source=${result.source || 'n/a'}`);
 
         if (result.kind === 'text') {

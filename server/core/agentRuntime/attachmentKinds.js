@@ -21,11 +21,11 @@ const log = require('../../telemetry/log');
 /**
  * @typedef {{ name?: string, type?: string, content?: string, source?: string }} Attachment
  * @typedef {{ state: 'read' | 'scan' | 'pictures' | 'unreadable', pages?: number }} ReadState
- * @typedef {{ name?: string, type?: string, storageKey?: string | null, url: string | null, extractedText?: string, extractionKey?: string, read?: ReadState }} PersistedAttachment
+ * @typedef {{ name?: string, type?: string, storageKey?: string | null, url: string | null, extractedText?: string, extractionKey?: string, chars?: number, read?: ReadState }} PersistedAttachment
  * @typedef {Map<Attachment, PersistedAttachment> | null} PersistedByLive
  * @typedef {{ type: string, text?: string, image_url?: { url: string, detail?: string } }} MessagePart
  * @typedef {{ content: MessagePart[] }} LastMsg
- * @typedef {{ kind: string, source?: string, text?: string, pages?: { pageNumber: number, text: string }[], images?: { mimeType: string, base64: string }[] }} ExtractedAttachment
+ * @typedef {{ kind: string, source?: string, text?: string, pages?: { pageNumber: number, text: string }[], images?: { mimeType: string, base64: string }[], meta?: { numPages?: number } }} ExtractedAttachment
  * @typedef {{
  *   modelSupportsVision?: boolean,
  *   maybeScan: import('./attachmentScanGate').MaybeScan,
@@ -57,9 +57,21 @@ async function persistExtractionOntoSidecar(att, fullText, persistedByLive, user
         const tiered = await persistExtractedText(fullText, userId, att.name);
         record.extractedText = tiered.extractedText;
         if (tiered.extractionKey) record.extractionKey = tiered.extractionKey;
+        // The size the list of earlier files shows (core/documents/chatFilesPrompt.mts).
+        record.chars = tiered.fullChars;
     } catch (err) {
         log.warn(`[AttachmentProcessor] Failed to persist extracted text for ${log.nameForLog(att.name)}: ${/** @type {Error} */ (err).message}`);
     }
+}
+
+/**
+ * The `read` state of a text extraction, with its page count when known.
+ * @param {ExtractedAttachment} result
+ * @returns {ReadState}
+ */
+function readWithPages(result) {
+    const pages = result.meta?.numPages;
+    return typeof pages === 'number' && pages > 0 ? { state: 'read', pages } : { state: 'read' };
 }
 
 /**
@@ -126,7 +138,9 @@ function appendTextPart(lastMsg, text) {
  */
 async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, noteUncheckedImage, persistedByLive, userId, attachmentExtractor, transcribe }) {
     const { extractAttachment, formatTextHeader, formatImagesHeader, formatFailureNote } = attachmentExtractor();
-    const result = /** @type {ExtractedAttachment} */ (await extractAttachment(/** @type {import('../documents/attachmentExtractor').Attachment} */ (att), { modelSupportsVision }));
+    // A [Page N] line per page, so read_file can return a page range later (../documents/pageMarks.mts).
+    const { markPages } = require('../documents/pageMarks.mts');
+    const result = /** @type {ExtractedAttachment} */ (markPages(await extractAttachment(/** @type {import('../documents/attachmentExtractor').Attachment} */ (att), { modelSupportsVision })));
     log.info(`[AttachmentProcessor] PDF ${log.nameForLog(att.name)} extraction → kind=${result.kind}, source=${result.source || 'n/a'}`);
 
     const textBlock = lastMsg.content.find((/** @type {{ type: string; }} */ c) => c.type === 'text');
@@ -140,7 +154,7 @@ async function appendPdf(att, lastMsg, { modelSupportsVision, maybeScan, noteUnc
         const appendText = `\n\n${formatTextHeader(att, result)}\n---\n${safeText}\n---\n`;
         if (textBlock) textBlock.text += appendText;
         else lastMsg.content.push({ type: 'text', text: appendText });
-        await persistExtractionOntoSidecar(att, safeText, persistedByLive, userId, { state: 'read' });
+        await persistExtractionOntoSidecar(att, safeText, persistedByLive, userId, readWithPages(result));
     } else if (result.kind === 'images') {
         // Vision fallback: a header note followed by the page images.
         const note = `\n\n${formatImagesHeader(att, result)}\n`;

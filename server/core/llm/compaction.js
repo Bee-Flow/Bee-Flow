@@ -202,7 +202,7 @@ function _foldReason(convMessages, watermark, settings) {
  *
  * @param {Array} messages - Full message array (system + user/assistant/tool messages)
  * @param {{ existingSummary?: string|null, summaryUpTo?: number|null, summaryModelId?: string,
- *   userOrgId?: string|null }} [options] `existingSummary`: Previous compaction summary (from
+ *   userOrgId?: string|null, filesOnDemand?: boolean }} [options] `existingSummary`: Previous compaction summary (from
  *   meta_json); `summaryUpTo`: Watermark: how many non-system messages are already folded into
  *   existingSummary; `summaryModelId`: Model to use for summary generation (tier:fast); `userOrgId`:
  *   Org ID for EU-mode tier overrides
@@ -361,8 +361,11 @@ ${effectiveSummary}`
 
         // Build the summary content: narrative + extracted text per hoisted
         // file (so the model can still answer detail questions about earlier
-        // attachments) + the actual image_url blocks for hoisted images.
-        const fileBlocks = hoistedAttachments
+        // attachments) + the actual image_url blocks for hoisted images. Not
+        // when the turn reads earlier files on demand (`filesOnDemand`, core/
+        // documents/chatFiles.mts): the turn lists them and the model reads
+        // them with read_file, so their text stays out of the prompt here too.
+        const fileBlocks = (options.filesOnDemand ? [] : hoistedAttachments)
             .map(att => {
                 const raw = typeof att.extractedText === 'string' ? att.extractedText : '';
                 if (!raw) return null;
@@ -555,7 +558,8 @@ module.exports = {
  * non-system messages are already folded into existingSummary. `summaryModelId`: Model to use for
  * summary generation (tier:fast). `userOrgId`: Org ID for EU-mode tier overrides.
  * @typedef {{ enabled?: boolean, threshold?: number, recentWindow?: number, overflowTokens?: number,
- *   existingSummary?: string, summaryUpTo?: number, summaryModelId?: string, userOrgId?: string | null }} CompactionOptions
+ *   existingSummary?: string, summaryUpTo?: number, summaryModelId?: string, userOrgId?: string | null,
+ *   filesOnDemand?: boolean }} CompactionOptions
  */
 
 /** @typedef {ReturnType<typeof _resolveSettings>} CompactionSettings */

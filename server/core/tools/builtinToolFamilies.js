@@ -222,13 +222,17 @@ async function executeDatatable(toolName, toolArgs, context) {
     });
 }
 
-// ─── read_attachment (an earlier file of this conversation) ────
+// ─── read_file / view_image (an earlier file of this conversation) ────
 // The chat turn hands over the files of its own conversation as
 // `context.chatFiles` (core/documents/chatFiles.mts); without them there is
-// nothing to read.
-async function executeReadAttachmentTool(_toolName, toolArgs, context) {
-    const { executeReadAttachment } = require('../documents/chatFiles.mts');
-    return await executeReadAttachment(toolArgs, context?.chatFiles || []);
+// nothing to read. view_image puts the picture on the turn's own messages
+// through `context.onViewImage`. read_attachment is read_file's earlier name.
+async function executeChatFileTool(toolName, toolArgs, context) {
+    const { executeReadFile, executeViewImage, VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
+    if (toolName === VIEW_IMAGE_TOOL_NAME) {
+        return executeViewImage(toolArgs, context?.chatFiles || [], { onViewImage: context?.onViewImage || null });
+    }
+    return await executeReadFile(toolArgs, context?.chatFiles || []);
 }
 
 const BUILTIN_TOOL_FAMILIES = [
@@ -242,7 +246,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'elevenlabs', order: 70, isTool: n => require('./elevenLabsTools').isElevenLabsTool(n), execute: executeElevenLabs },
     { name: 'set_reminder', order: 400, isTool: n => n === 'set_reminder', execute: executeSetReminder },
     { name: 'set_ai_task', order: 410, isTool: n => n === 'set_ai_task', execute: executeSetAiTask },
-    { name: 'read_attachment', order: 415, isTool: n => n === 'read_attachment', execute: executeReadAttachmentTool },
+    { name: 'chat_files', order: 415, isTool: n => require('../documents/chatFiles.mts').CHAT_FILE_TOOL_NAMES.has(n), execute: executeChatFileTool },
     { name: 'datatable', order: 460, isTool: n => require('./datatableTools').isDatatableTool(n), execute: executeDatatable },
 ];
 
