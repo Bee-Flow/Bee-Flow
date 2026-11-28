@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react';
 import { PortalRoot } from '@/components/shared/portalRoot';
 import { useTranslation } from '@/hooks/useTranslation';
 import { EmptyState } from '@/ui/EmptyState';
+import { isPlatformAdmin } from '@/utils/adminAccess';
 import { UiGallerySamples } from './UiGallerySamples';
 
 /**
@@ -52,7 +53,9 @@ function LookColumn({ look }: { look: Look }) {
     );
 }
 
-export default function UiGalleryPage({ allowed }: { allowed: boolean }) {
+/** `allowed` decides when given (tests); otherwise developers and platform administrators may open the gallery. */
+export default function UiGalleryPage({ allowed: given, user }: { allowed?: boolean; user?: Parameters<typeof isPlatformAdmin>[0] }) {
+    const allowed = given ?? (import.meta.env.DEV || isPlatformAdmin(user));
     const { t } = useTranslation();
     if (!allowed) {
         return (

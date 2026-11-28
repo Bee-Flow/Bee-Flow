@@ -30,14 +30,12 @@ const LessonPlayerHost = lazy(() => import('./components/onboarding/LessonPlayer
 import ErrorBoundary from './components/shell/ErrorBoundary';
 import MaintenanceBanner from './components/shell/MaintenanceBanner';
 import { AccountNotices } from './pages/settings/notices/AccountNotices';
-import { isPlatformAdmin } from './utils/adminAccess';
 import { LicenseProvider } from './components/licensing/LicenseContext';
 import { SubscriptionProvider } from './components/licensing/SubscriptionContext';
 import { EntitlementsProvider } from './components/licensing/EntitlementsContext';
 const NcOnboardingWizard = lazy(() => import('./components/NcOnboardingWizard'));
 const NcOnboardingPending = lazy(() => import('./components/integrations/nextcloud/NcOnboardingPending'));
 const NcBindingApprovalModal = lazy(() => import('./components/integrations/nextcloud/NcBindingApprovalModal'));
-
 
 // Heavy admin / studio routes are loaded on demand so the initial chat
 // bundle stays lean. Each render site is wrapped in <Suspense> + a per-
@@ -91,7 +89,7 @@ import { runStorageMigrations, runUserStorageMigrations } from './utils/storageM
 import type { AuthedUser, HubUser, PendingNcBinding } from './AuthedApp.types';
 import { RefusedError } from './api/mutate';
 import { apiRequest } from '@/api/typedRequest';
-import { applyLegacyChatsAddress, isLegacyChatsAddress } from './components/shell/sidebar/chatListFilter';
+import { adoptLegacyChatsLocation } from './components/shell/sidebar/chatListFilter';
 
 // Kept exported from this module: the allow-list moved to ./authedApp/appRoutes
 // with the rest of the route table, but AuthedApp.jsx is still its address.
@@ -248,10 +246,8 @@ function App() {
     // in; nothing renders at the forwarding address, so no page flashes.
     const pendingRedirect = isAuthenticated && !isLoading ? route.redirect : null;
     useEffect(() => {
-        if (!pendingRedirect) return;
-        // A cold load of the old /app/chats?agent=<id>: the agent becomes the sidebar list's filter.
-        if (isLegacyChatsAddress(window.location.pathname)) applyLegacyChatsAddress(window.location.search);
-        navigateToPage(pendingRedirect, { replace: true });
+        // A cold load of the old /app/chats?agent=<id> also hands its agent to the sidebar list's filter.
+        if (pendingRedirect) { adoptLegacyChatsLocation(window.location); navigateToPage(pendingRedirect, { replace: true }); }
     }, [pendingRedirect, navigateToPage]);
 
     // Tell the (above-auth-boundary) EntitlementsProvider to re-resolve whenever
@@ -494,7 +490,7 @@ function App() {
             if (user?.featureFlags?.templates === false) return navigateToPage('agents');
             return routed('templates', <TemplatesPage user={user} onBack={() => navigateToPage('agents')} />);
         }
-        if (page === 'uiGallery') return routed('uiGallery', <UiGalleryPage allowed={import.meta.env.DEV || isPlatformAdmin(user)} />);
+        if (page === 'uiGallery') return routed('uiGallery', <UiGalleryPage user={user} />);
 
         return <AgentHub onNavigate={navigateToPage} user={user} onUpdateUser={(patch: Partial<HubUser>) => setUser(prev => prev ? { ...prev, ...patch } : prev)} initialAgentId={initialChatRef.current.agentId} initialConversationId={initialChatRef.current.conversationId} initialDirectConvId={initialChatRef.current.directConvId} onLogout={handleLogout} currentPage={page}
             showSettings={page === 'settings'} onCloseSettings={closeTo('/app/settings')}
@@ -621,8 +617,6 @@ function AppRecorderProvider({ user, navigateToPage, isAuthenticated, currentPag
                     to { transform: translateY(0); opacity: 1; }
                 }
             `}</style>
-
-
 
                 </div>
             </ProjectCaptureProvider>

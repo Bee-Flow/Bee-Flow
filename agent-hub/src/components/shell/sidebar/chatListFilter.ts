@@ -49,4 +49,8 @@ export function applyLegacyChatsAddress(search: string): void {
     const agent = agentOfChatsAddress(search);
     if (agent) setChatListAgent(agent);
 }
+/** An old /app/chats?agent=<id> page load: its agent becomes the sidebar list's filter; any other address changes nothing. */
+export function adoptLegacyChatsLocation(location: { pathname: string; search: string }): void {
+    if (isLegacyChatsAddress(location.pathname)) applyLegacyChatsAddress(location.search);
+}
 export const getChatListFilter = (): ChatListFilter => state;

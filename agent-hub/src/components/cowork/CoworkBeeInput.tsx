@@ -271,6 +271,31 @@ function QuietLinks({ children }: { children?: ReactNode }) {
     return children ? <div className="cowork-quiet-links" data-testid="cowork-quiet-links">{children}</div> : null;
 }
 
+/** What Bee says beside the input: an error, a notice, or that the message waits for the running one. */
+function BeeNotes({ error, notice, queued }: { error?: string | null; notice?: string | null; queued: boolean }) {
+    const { t } = useTranslation();
+    return <>
+        {error && <p role="alert" className={ALERT}>{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+        {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your assignment in a moment.')}</p>}
+    </>;
+}
+
+/** The short answers Bee offers as buttons. */
+function AnswerOptions({ responses, busy, submit }: { responses: readonly string[]; busy: boolean; submit: (value: string) => void }) {
+    if (responses.length === 0) return null;
+    return <div className="cowork-answer-options">{responses.map(value =>
+        <button type="button" key={value} disabled={busy} onClick={() => submit(value)}>{value}</button>)}</div>;
+}
+
+/** Said before typing at the assignment limit. */
+function AtLimitLine({ count }: { count: number }) {
+    const { t } = useTranslation();
+    return <p className={META} data-testid="cowork-at-limit">
+        {t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count })}
+    </p>;
+}
+
 export default function CoworkBeeInput(props: Props) {
     const { t } = useTranslation();
     const {text, edit, inputRef, error, destinations} = props;
@@ -284,12 +309,9 @@ export default function CoworkBeeInput(props: Props) {
             {choices && <TaskChoices choices={choices} pick={pick} empty={destinations?.emptyTasks} />}
             {surface && destinations?.[surface]}
             <YouAsked asked={asked} failed={failed} busy={busy} />
-            {error && <p role="alert" className={ALERT}>{error}</p>}
-            {notice && <p role="status">{notice}</p>}
-            {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your assignment in a moment.')}</p>}
+            <BeeNotes error={error} notice={notice} queued={!!queued} />
             <AfterFailure failed={failed} retry={() => void submit(failed)} edit={() => { edit(failed); inputRef.current?.focus(); }} />
-            {responses.length > 0 && <div className="cowork-answer-options">{responses.map(value =>
-                <button type="button" key={value} disabled={busy} onClick={() => void submit(value)}>{value}</button>)}</div>}
+            <AnswerOptions responses={responses} busy={busy} submit={(value) => void submit(value)} />
         </div></HasTaskOrb.Provider>
         <div className="cowork-conversation" data-bee-pending={Boolean(queued)}>
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void submit(); }} busy={busy || !!queued}
@@ -297,8 +319,6 @@ export default function CoworkBeeInput(props: Props) {
         </div>
         <QuietLinks>{props.below}</QuietLinks>
         {/* Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about. */}
-        {props.atLimit && !props.advanced && !props.taskId && <p className={META} data-testid="cowork-at-limit">
-            {t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: props.maxItems ?? props.items.length })}
-        </p>}
+        {props.atLimit && !props.advanced && !props.taskId && <AtLimitLine count={props.maxItems ?? props.items.length} />}
     </div>;
 }

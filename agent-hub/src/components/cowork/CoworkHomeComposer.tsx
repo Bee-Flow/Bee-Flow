@@ -327,6 +327,26 @@ function QuietBelow({ props, brief, setMessage, input, t }: { props: CoworkHomeC
     </>;
 }
 
+/** One input per surface: the home, or the embedded page Bee opened. */
+function inputKey(props: CoworkHomeComposerProps): string {
+    return props.destinations?.embedded ? props.destinations.context : 'home';
+}
+
+/** The assignment the input talks about: the one being set up, or the one just made. */
+function openTaskId(props: CoworkHomeComposerProps) {
+    return props.setup?.id ?? props.readyTask?.id;
+}
+
+/** Under the orb: what Bee is working on or showing; while writing, the status line and the page's own content. */
+function ComposerScene({ scene, details, status, children }: { scene: string; details: ReactNode; status?: ReactNode; children?: ReactNode }) {
+    const write = scene === 'write';
+    return <>
+        {details && <div data-cowork-engaged={!write}><CoworkSurface scene={scene}>{details}</CoworkSurface></div>}
+        {write && status}
+        {write && children}
+    </>;
+}
+
 export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     const { t } = useTranslation();
     const brief = useTaskBrief(props);
@@ -338,14 +358,13 @@ export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     const activity = homeActivity(editor);
     const details = homeDetails(editor, activity);
     const scene = activity ? 'working' : draft ? 'review' : 'write';
-    return <CoworkBeeInput key={props.destinations?.embedded ? props.destinations.context : 'home'} advanced={!props.guided} seed={props.seed} text={message} edit={setMessage} go={brief.go}
-        inputRef={input} orb={activityOrb(activity, draft)} preparing={!props.setup && submitting} taskId={props.setup?.id ?? props.readyTask?.id}
-        below={scene === 'write' && props.guided && <QuietBelow props={props} brief={brief} setMessage={setMessage} input={input} t={t} />}
+    const write = scene === 'write';
+    return <CoworkBeeInput key={inputKey(props)} advanced={!props.guided} seed={props.seed} text={message} edit={setMessage} go={brief.go}
+        inputRef={input} orb={activityOrb(activity, draft)} preparing={!props.setup && submitting} taskId={openTaskId(props)}
+        below={write && props.guided && <QuietBelow props={props} brief={brief} setMessage={setMessage} input={input} t={t} />}
         pendingDraft={draftContext(draft, brief.text)} onRefine={draft ? brief.clarify : undefined}
         destinations={props.destinations} tier={brief.selectedTier} items={props.items ?? []}
         ask={props.onAskTask} open={props.openTask} error={error} atLimit={props.atLimit} maxItems={props.maxItems}>
-        {details && <div data-cowork-engaged={scene !== 'write'}><CoworkSurface scene={scene}>{details}</CoworkSurface></div>}
-        {scene === 'write' && props.status}
-        {scene === 'write' && props.children}
+        <ComposerScene scene={scene} details={details} status={props.status}>{props.children}</ComposerScene>
     </CoworkBeeInput>;
 }
