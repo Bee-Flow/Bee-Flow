@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFor, TierSliderProps } from '../TierSlider.types';
-import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, DEPTH_TIER_KEYS, TierMeta } from '../tierMeta';
+import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, tierDesc, DEPTH_TIER_KEYS, TierMeta } from '../tierMeta';
 import scopedStorage from '@/utils/scopedStorage';
 import MemoryModeControl from '../../chat/memory/MemoryModeControl';
 import AppEmoji from '../../icons/AppEmoji';
@@ -37,6 +37,17 @@ function TierIcon({ tierKey, meta, className = 'w-3.5 h-3.5', style }: { tierKey
     if (meta.iconSrc) return <img src={meta.iconSrc} alt="" className={`${className} object-contain`} />;
     if (meta.Icon) return <meta.Icon className={className} style={style} />;
     return <AppEmoji id={tierCatalogId(tierKey)} default={meta.emoji} />;
+}
+
+/** One level and nothing else: a slider would be a control with no choice, so say what happens instead. */
+function SingleTierNote({ stops, others }: { stops: number; others: number }) {
+    const { t } = useTranslation();
+    if (stops !== 1 || others !== 0) return null;
+    return (
+        <p className="[font-size:12px] [color:var(--text-secondary)] [text-align:center]" data-testid="tier-slider-single">
+            {t('chat_state.model_single', 'Bee picks the best model for each question. Your administrator has not set up other levels.')}
+        </p>
+    );
 }
 
 /** Kinds of work that don't sit on the depth scale — Flow, Swarm, Write, custom. */
@@ -262,16 +273,18 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, varia
                         can't run under it. */}
                     <div className="[text-align:center] [margin-bottom:14px] [padding:0_26px]">
                         <div className="[font-size:15px] [font-weight:600] [color:var(--text-primary)]">
-                            {currentMeta.label}
+                            {t(`tier.${value}`, currentMeta.label)}
                         </div>
                         {currentMeta.desc && (
                             <div className="[font-size:12px] [color:var(--text-tertiary)] [margin-top:2px]">
-                                {currentMeta.desc}
+                                {tierDesc(t, value, currentMeta)}
                             </div>
                         )}
                     </div>
 
-                    {stops.length > 0 && (
+                    <SingleTierNote stops={stops.length} others={others.length} />
+
+                    {stops.length > 1 && (
                         <TierTrack
                             stops={stops}
                             activeIndex={activeIndex}
@@ -317,6 +330,7 @@ function TierLabelTrigger({ setOpen, open, label }: { setOpen: React.Dispatch<Re
 }
 
 function TierSliderSection({ setOpen, open, currentMeta, depthFraction, isAuto }: { setOpen: React.Dispatch<React.SetStateAction<boolean>>; open: boolean; currentMeta: TierMeta; depthFraction: number | null; isAuto: boolean; }) {
+    const { t } = useTranslation();
     return <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -333,7 +347,7 @@ function TierSliderSection({ setOpen, open, currentMeta, depthFraction, isAuto }
             boxShadow: open ? 'var(--shadow-sm)' : 'none',
         }}
         title={`${currentMeta.label} — ${currentMeta.desc || ''}`.trim()}
-        aria-label={`Response depth: ${currentMeta.label}`}
+        aria-label={t('chat_state.response_depth_value', 'Response depth: {name}', { name: currentMeta.label })}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid="tier-slider-trigger"

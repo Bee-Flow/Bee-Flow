@@ -113,6 +113,17 @@ test('direct search, encrypted title only: A2 scans every row of the user, C rea
     assert.deepStrictEqual(msgReads, []);
 });
 
+test('direct search, messages AND titles encrypted: a chat not yet migrated is still found by its title', async () => {
+    await reset();
+    cryptoCtx = { encryptMessages: true, encryptTitle: true };
+    // A chat whose turn failed has a sealed title and no stored messages.
+    await directConv({ id: 'd6', title: `ENC:${Buffer.from('Hello Bee').toString('base64')}`, messages_migrated: false, updated_at: '2026-01-01' });
+    await directConv({ id: 'd7', title: `ENC:${Buffer.from('Unrelated').toString('base64')}`, messages_migrated: false, updated_at: '2026-01-02' });
+    const out = await directSearch('u1', 'hello', {}, 'key');
+    assert.deepStrictEqual(out.map((r) => r.id), ['d6']);
+    assert.strictEqual(out[0].title, 'Hello Bee');
+});
+
 test('a hit inside a message carries an excerpt of that message; a title hit says it matched the title', async () => {
     await reset();
     await agentConv({ id: 's1', title: 'Quarterly figures', messages_migrated: true, updated_at: '2026-01-02' });

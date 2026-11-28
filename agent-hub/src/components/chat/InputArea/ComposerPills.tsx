@@ -77,6 +77,23 @@ interface ComposerPillsProps {
     plusOpenRequest?: number;
 }
 
+/** Web search is on by default: say so where the question is typed, and let one click turn it off for this chat. */
+function WebSearchPill({ tools, compact }: { tools: readonly ComposerTool[]; compact: boolean }) {
+    const { t } = useTranslation();
+    const row = tools.find(r => r.id === 'web-search' && r.on && !r.disabled);
+    if (!row) return null;
+    return (
+        <ComposerPill
+            kind="kb"
+            label={t('chat_state.web_search_chip', 'Web search on')}
+            onClick={row.onSelect ?? null}
+            testId="composer-pill-web-search"
+            compact={compact}
+            title={t('chat_state.web_search_chip_hint', 'Search terms from this chat go to the internet. Click to turn it off.')}
+        />
+    );
+}
+
 const ComposerPills = ({
     composerTools,
     canCreateMedia,
@@ -183,6 +200,8 @@ const ComposerPills = ({
                     )}
                 </ComposerToolsMenu>
             </div>
+
+            <WebSearchPill tools={tools} compact={compact} />
 
             {/* C2 — the tier, by name, and only where no model choice is on
                 screen. In agent chat there is no choice at all, so this is the

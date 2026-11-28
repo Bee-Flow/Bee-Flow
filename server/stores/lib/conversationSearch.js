@@ -156,6 +156,9 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
     const matchedIds = new Set(results.map(r => r.id));
 
     // ── Strategy A2: migrated conversations whose content or TITLE is ENCRYPTED ──
+    // A sealed title is opaque to ILIKE whether or not the messages were migrated
+    // (a chat whose turn failed has a title and no rows), so with titles sealed the
+    // scan takes every row; only the message read below needs a migrated one.
     const searchCtx = await resolveCrypto({ userId, encryptionKey });
     if (searchCtx.encryptMessages || searchCtx.encryptTitle) {
         scope.encrypted = true;
@@ -164,7 +167,7 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
             FROM ${table} c
             ${joins}
             WHERE c.user_id = $1
-              ${searchCtx.encryptMessages ? 'AND c.messages_migrated = TRUE' : ''}
+              ${searchCtx.encryptMessages && !searchCtx.encryptTitle ? 'AND c.messages_migrated = TRUE' : ''}
               ${filterClauses}
             ORDER BY c.updated_at DESC
             LIMIT ${ENCRYPTED_WINDOW} OFFSET ${scanOffset}

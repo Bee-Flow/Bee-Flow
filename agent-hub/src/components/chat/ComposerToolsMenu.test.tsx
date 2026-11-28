@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
-import ComposerToolsMenu from './ComposerToolsMenu';
+import ComposerToolsMenu, { placeMenu } from './ComposerToolsMenu';
 import type { ComponentProps } from 'react';
 import { partial } from '@/test/mocks';
 
@@ -160,5 +160,26 @@ describe('ComposerToolsMenu', () => {
         await user.keyboard('{Escape}');
         expect(screen.queryByTestId('composer-tools-panel')).not.toBeInTheDocument();
         expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+});
+
+describe('placeMenu', () => {
+    // The welcome screen centres the composer: at 1440x700 only ~250px sit above
+    // the "+" while the menu is 362px tall.
+    const button = { top: 260, bottom: 296 };
+
+    it('stays above when the menu fits there', () => {
+        expect(placeMenu({ top: 600, bottom: 636 }, 362, 900)).toEqual({ flip: false, maxHeight: null });
+    });
+
+    it('flips below when only the space below fits', () => {
+        expect(placeMenu(button, 362, 900)).toEqual({ flip: true, maxHeight: null });
+    });
+
+    it('caps the height on the larger side when neither fits', () => {
+        const placed = placeMenu(button, 500, 700);
+        expect(placed.flip).toBe(true);
+        expect(placed.maxHeight).toBe(700 - 296 - 16);
+        expect((placed.maxHeight ?? 0) + 296 + 16).toBeLessThanOrEqual(700);
     });
 });

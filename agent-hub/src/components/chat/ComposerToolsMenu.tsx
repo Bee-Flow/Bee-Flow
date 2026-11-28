@@ -64,6 +64,27 @@ const FLYOUT_GAP = 8;
 // pickers' worth of fetches on the way past.
 const HOVER_DELAY_MS = 140;
 
+export interface MenuPlacement {
+    flip: boolean;
+    maxHeight: number | null;
+}
+
+const VIEWPORT_MARGIN = 8;
+
+/**
+ * Pick the side of the button with room for the menu; when neither side fits
+ * it, use the larger one and cap the height so the menu scrolls inside it.
+ */
+export function placeMenu(button: { top: number; bottom: number }, menuHeight: number, viewportHeight: number): MenuPlacement {
+    const room = FLYOUT_GAP + VIEWPORT_MARGIN;
+    const above = button.top - room;
+    const below = viewportHeight - button.bottom - room;
+    if (menuHeight <= above) return { flip: false, maxHeight: null };
+    if (menuHeight <= below) return { flip: true, maxHeight: null };
+    const flip = below > above;
+    return { flip, maxHeight: Math.max(120, Math.floor(flip ? below : above)) };
+}
+
 /** Small sliding switch — the only affordance that says "this stays on". */
 interface SwitchProps {
     on: boolean;
@@ -175,11 +196,30 @@ interface ComposerToolsMenuProps {
     openRequest?: number;
 }
 
+/**
+ * Where the menu sits against its button: above by default, below when the
+ * composer is high in the window (the welcome screen centres it), with a
+ * height cap so it scrolls instead of running off the viewport.
+ */
+function useMenuPlacement(open: boolean, rowCount: number) {
+    const rootRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const [placement, setPlacement] = useState<MenuPlacement>({ flip: false, maxHeight: null });
+    useLayoutEffect(() => {
+        if (!open) return;
+        const root = rootRef.current;
+        const panel = panelRef.current;
+        if (!root || !panel) return;
+        setPlacement(placeMenu(root.getBoundingClientRect(), panel.scrollHeight, window.innerHeight));
+    }, [open, rowCount]);
+    return { rootRef, panelRef, placement };
+}
+
 export default function ComposerToolsMenu({ items = [], className = '', children = null, trigger, headings, testId = 'composer-tools', menuLabel, openRequest }: ComposerToolsMenuProps) {
     const { t } = useTranslation();
     const rows = items.filter(Boolean) as ToolRow[];
     const [open, setOpen] = useState(false);
-    const rootRef = useRef<HTMLDivElement>(null);
+    const { rootRef, panelRef, placement } = useMenuPlacement(open, rows.length);
     const flyoutRef = useRef<HTMLDivElement>(null);
     const hoverTimer = useRef<NodeJS.Timeout | undefined>(undefined);
     // Correction applied when the flyout would run off an edge of the viewport.
@@ -317,17 +357,24 @@ export default function ComposerToolsMenu({ items = [], className = '', children
                 <div
                     role="menu"
                     aria-label={name}
+                    ref={panelRef}
                     data-testid={`${testId}-panel`}
+                    data-flip={placement.flip ? 'down' : 'up'}
                     data-solid-popover
                     onMouseLeave={() => clearTimeout(hoverTimer.current)}
                     style={{
-                        position: 'absolute', bottom: '100%', left: 0, marginBottom: `${FLYOUT_GAP}px`,
+                        position: 'absolute', left: 0,
+                        ...(placement.flip
+                            ? { top: '100%', marginTop: `${FLYOUT_GAP}px` }
+                            : { bottom: '100%', marginBottom: `${FLYOUT_GAP}px` }),
+                        maxHeight: placement.maxHeight ? `${placement.maxHeight}px` : undefined,
+                        overflowY: placement.maxHeight ? 'auto' : undefined,
                         width: `${MENU_WIDTH}px`, padding: '6px', borderRadius: '16px', zIndex: 50,
                         background: 'var(--bg-card)',
                         border: '1px solid var(--border-subtle)',
                         boxShadow: 'var(--shadow-popover, 0 12px 36px rgba(15,23,42,0.18))',
                         animation: 'modelTierPanelIn 140ms cubic-bezier(0.22, 1, 0.36, 1) both',
-                        transformOrigin: 'bottom left',
+                        transformOrigin: placement.flip ? 'top left' : 'bottom left',
                     }}
                 >
                     <MenuGroups groups={groups} headings={headings} renderRow={item => <Row item={item} onPick={pick} onHover={hover} t={t} />} />

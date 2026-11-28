@@ -16,6 +16,7 @@
     "chat_state.chip_meeting": "Een vergadering samenvatten",
     "chat_state.chip_template": "Een sjabloon invullen",
     "chat_state.chip_image": "Een afbeelding maken",
+    "chat_state.opened_without_messages": "Deze chat heeft geen opgeslagen berichten. Het antwoord is misschien mislukt voordat er iets is opgeslagen. Stel je vraag hieronder opnieuw.",
     "chat_state.chip_off_incognito": "Niet in een incognitochat: bestanden en sjablonen moeten worden opgeslagen.",
     "chat_state.chips_label": "Begin met",
     "chat_state.create_image": "Afbeelding",
@@ -63,7 +64,18 @@
     "chat_state.tools_menu": "Hulpmiddelen voor deze chat",
     "chat_state.tools_knowledge": "Kennis",
     "chat_state.tools_web_search": "Op internet zoeken",
-    "chat_state.untitled_chat": "Naamloze chat"
+    "chat_state.untitled_chat": "Naamloze chat",
+    "chat_state.model_single": "Bee kiest per vraag het beste model. Je beheerder heeft geen andere niveaus ingesteld.",
+    "chat_state.web_search_chip": "Zoeken op internet aan",
+    "chat_state.web_search_chip_hint": "Zoektermen uit deze chat gaan het internet op. Klik om het uit te zetten.",
+    "chat_state.response_depth_value": "Antwoorddiepte: {name}",
+    "chat_state.tier_desc_auto": "Beste keuze",
+    "chat_state.tier_desc_fast": "Snelle antwoorden",
+    "chat_state.tier_desc_standard": "Orkestratie in meerdere stappen",
+    "chat_state.tier_desc_swarm": "Parallelle agents, samengevat antwoord",
+    "chat_state.tier_desc_thinking": "Complexe vraagstukken",
+    "chat_state.tier_desc_writer": "Lange teksten",
+    "chat_state.tier_desc_deep_thinking": "Geavanceerd redeneren"
   },
   "sameAsEnglish": [
     "chat_state.continue_kind",
