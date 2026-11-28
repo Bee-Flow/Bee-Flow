@@ -11,7 +11,7 @@ const LIST_KEY = ['webpages', 'list'];
 const NO_ROWS: WebpageRow[] = [];
 
 /** What a build hands the editor: the new row and the brief to send to Bee. */
-export interface BuiltPage {
+interface BuiltPage {
     webpage: WebpageRow;
     prompt: string;
 }

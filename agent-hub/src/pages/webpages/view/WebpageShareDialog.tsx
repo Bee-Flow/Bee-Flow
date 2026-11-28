@@ -10,7 +10,7 @@ import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { visibilityOf } from '../webpageVisibility';
 import { webpageHome } from './webpageHome';
 
-export interface WebpageAudience {
+interface WebpageAudience {
     onSetPersonal: () => void;
     onSetEntireOrg: () => void;
     onToggleGroup: (groupId: string) => void;

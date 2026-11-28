@@ -12,7 +12,7 @@ import { isSharedWebpage, webpageHome } from './webpageHome';
 /** How an open page is shown: read it, change it with Bee, or edit its code (builders). */
 export type WebpageViewMode = 'view' | 'change' | 'code';
 
-export interface WebpageViewActions {
+interface WebpageViewActions {
     onToolbox?: () => void;
     onBack?: () => void;
     onAskBee?: () => void;

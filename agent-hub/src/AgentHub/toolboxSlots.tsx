@@ -12,7 +12,7 @@ import { AppsHomePage, FormsHomePage, WebpagesPage } from './hubLazySlots';
 type Translate = (key: string, fallback?: string) => string;
 type User = Parameters<typeof useToolboxTabs>[0] & { id?: string; organizationId?: string | null; [key: string]: unknown } | null;
 
-export interface ToolboxSlotProps {
+interface ToolboxSlotProps {
     user: User;
     t: Translate;
     hasPermission: (permission: string) => boolean;

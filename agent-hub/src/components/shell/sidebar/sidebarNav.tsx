@@ -277,7 +277,7 @@ const TOOLBOX_PAGES: ReadonlySet<string> = new Set(['toolbox', 'apps', 'appRun',
 
 export interface SidebarWebpage { id: string; name?: string; tagline?: unknown; updatedAt?: unknown }
 
-export interface ToolboxNavOptions {
+interface ToolboxNavOptions {
     t: Translate;
     onNavigate: Navigate;
     currentPage?: string;
