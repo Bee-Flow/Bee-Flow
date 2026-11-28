@@ -2,6 +2,7 @@ import { Menu, X } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import DocumentPickerPopover from './DocumentPickerPopover';
 import EmptyChatState from './EmptyChatState';
+import DocumentAskHome from '@/pages/documents/DocumentAskHome';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHome';
 import ContinueSection from '../components/chat/home/ContinueSection';
@@ -116,7 +117,7 @@ interface DirectChatViewProps {
 const DirectChatView = ({
     isMobile, setSidebarOpen, user,
     conversationStarted, coworkMode, setCoworkMode, coworkComposer = null,
-    openDocumentInSidePanel, canUseWebpagesSide, sidePanelWebpageId,
+    openDocumentInSidePanel, sidePanelDocumentId, canUseWebpagesSide, sidePanelWebpageId,
     webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
     messagesContainerRef, messagesEndRef, shouldForceScrollRef,
     messages, chatInput, setChatInput, sendMessage, stopGenerating, isLoading,
@@ -216,6 +217,7 @@ const DirectChatView = ({
         handleRef: composerRef,
     };
     // The pickers of "From Documents" and "Webpage", anchored just above the composer.
+    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); };
     const composerPickers = !incognito && (
         <div ref={pickerAnchorRef} className="relative mx-auto w-full max-w-[760px]">
             {documentPickerOpen && (
@@ -291,6 +293,13 @@ const DirectChatView = ({
                                     )}
                                     {messages.length === 0 ? (
                                         <EmptyChatState>
+                                            {sidePanelDocumentId && !isMobile ? (
+                                                // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
+                                                <DocumentAskHome documentId={sidePanelDocumentId} onAsk={(text) => sendFromHome(text, [])}>
+                                                    {composerPickers}
+                                                    <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
+                                                </DocumentAskHome>
+                                            ) : (
                                             <ChatHome
                                                 userName={user?.name ?? null}
                                                 onChip={onChip}
@@ -299,12 +308,9 @@ const DirectChatView = ({
                                                 continueSection={!incognito && onOpenConversation ? <ContinueSection onOpenConversation={onOpenConversation} /> : null}
                                             >
                                                 {composerPickers}
-                                                <InputArea
-                                                    {...composerProps}
-                                                    onSendMessage={(text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); }}
-                                                    shieldApplies
-                                                />
+                                                <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
                                             </ChatHome>
+                                            )}
                                         </EmptyChatState>
                                     ) : (
                                         <div className="max-w-full px-6 mx-auto space-y-6 pb-4">

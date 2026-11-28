@@ -25,6 +25,7 @@ import { projectErrorText } from '../../components/projects/workspace/projectErr
 import DocumentEditor from './DocumentEditor';
 import HouseStylePanel from './HouseStylePanel';
 import { docKeys, useFolders, useLibrary, useSessionUser, type LibraryRow, type Starter } from './documentQueries';
+import FileRowDialog from './library/FileRowDialog';
 import FolderSidebar from './library/FolderSidebar';
 import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
@@ -166,8 +167,8 @@ function busyRow(actions: ReturnType<typeof useLibraryActions>): string | null {
 }
 
 /** What every list of the library gets: its rows, the people, and what a row can do. */
-function useListProps(p: ReturnType<typeof useLibraryPage>, { onOpen, onCreate, onExport, onShare }: {
-    onOpen: (row: LibraryRow) => void; onCreate: () => void; onExport: (row: LibraryRow) => void; onShare: (row: LibraryRow) => void;
+function useListProps(p: ReturnType<typeof useLibraryPage>, { onOpen, onCreate, onExport, onShare, onFile }: {
+    onOpen: (row: LibraryRow) => void; onCreate: () => void; onExport: (row: LibraryRow) => void; onShare: (row: LibraryRow) => void; onFile: (row: LibraryRow) => void;
 }): LibraryListProps {
     const { f, list, actions } = p;
     const filtered = !!(f.query || f.category || f.visibility || f.format || f.folderId !== undefined);
@@ -176,7 +177,7 @@ function useListProps(p: ReturnType<typeof useLibraryPage>, { onOpen, onCreate, 
         rows: list.data?.documents || [], people: list.data?.people || {}, currentUserId: p.me.data?.id || null, spreadsheets: p.spreadsheets, orgAdmin: p.orgAdmin,
         status, refreshing: list.isFetching && !list.isPending, view: f.kind,
         archivedView: f.archived, filtered, selection: p.selection, onSelect: p.setSelection, busyId: busyRow(actions),
-        onShare, onOpen, onRetry: () => list.refetch(), onCreate, onExport,
+        onShare, onFile, onOpen, onRetry: () => list.refetch(), onCreate, onExport,
         onDuplicate: (row) => actions.duplicate.mutate(row.id, { onSuccess: (doc) => onOpen({ ...row, id: doc.id }), onError: p.fail }),
         onArchive: (row) => (isNotebookRow(row) ? actions.archiveNotebook : actions.archive).mutateAsync(row.id).catch(p.fail),
         onUnarchive: (row) => (isNotebookRow(row) ? actions.unarchiveNotebook : actions.unarchive).mutate(row.id, { onError: p.fail }),
@@ -335,12 +336,17 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
     const typesText = useLibraryTypesText();
     const [sharingRow, setSharingRow] = useState<LibraryRow | null>(null);
     const [newFolder, setNewFolder] = useState(false);
+    const [fileRow, setFileRow] = useState<LibraryRow | null>(null);
     const tab: LibraryTab = f.kind === 'document' ? 'documents' : 'templates';
-    const listProps = useListProps(p, { onOpen, onCreate: onNew, onExport, onShare: setSharingRow });
+    const listProps = useListProps(p, { onOpen, onCreate: onNew, onExport, onShare: setSharingRow, onFile: setFileRow });
     const folders = p.folders.data || [];
     const onTab = (next: LibraryTab) => { f.setArchived(false); f.setFolderId(undefined); f.setKind(next === 'documents' ? 'document' : 'template'); };
     // The intro says what can be made here, while there is nothing yet.
     const empty = listProps.status === 'ok' && !listProps.rows.length && !listProps.filtered && !f.archived && tab === 'documents';
+    // The category filter offers the categories on the rows shown (and the one chosen).
+    const categories = [...new Set(listProps.rows.flatMap((r) => r.categories || []))].sort((a, b) => a.localeCompare(b));
+    // The folder column is always there beside the documents, so folders are found before the first one is made.
+    const folderColumn = folders.length > 0 || (!empty && !f.archived);
     const createFolder = (name: string) => actions.createFolder.mutateAsync({ name, parentId: f.folderId || null }).catch((e) => { p.fail(e); throw e; });
     return (
         <LibraryPage className="text-[var(--ui-text)]"
@@ -351,7 +357,7 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                     items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
                     {/* The Templates tab has no folder column: its folders are a choice of the toolbar. */}
-                    <LibraryToolbar f={f} notebooks={p.notebooks} spreadsheets={p.spreadsheets} folders={tab === 'templates' && !f.archived ? folders : undefined} />
+                    <LibraryToolbar f={f} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={tab === 'templates' && !f.archived ? folders : undefined} />
                     {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
                     {/* The archive is one list of every kind, whichever tab it was chosen from. */}
                     {tab === 'templates' && !f.archived ? (
@@ -361,7 +367,7 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                                 locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} />
                             <Pager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total ?? null} onOffset={f.setOffset} testId="documents-pager" />
                         </>
-                    ) : folders.length > 0 ? (
+                    ) : folderColumn ? (
                         <div className="grid gap-6 md:grid-cols-[200px_1fr]">
                             <FolderSidebar folders={folders} folderId={f.folderId} onFolder={f.setFolderId} busy={actions.createFolder.isPending} onCreate={createFolder}
                                 onDelete={(folder) => actions.deleteFolder.mutateAsync(folder.id).catch((e) => { p.fail(e); throw e; })} />
@@ -371,6 +377,13 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                 </div>
             </div>
             {sharingRow && <DocumentSharingDialog key={`${sharingRow.docType}:${sharingRow.id}`} row={sharingRow} onClose={() => setSharingRow(null)} />}
+            {fileRow && (
+                <FileRowDialog key={fileRow.id} row={fileRow} folders={folders} suggestions={categories} busy={actions.bulk.isPending} onClose={() => setFileRow(null)}
+                    onSave={(patch) => actions.bulk.mutate({ rows: [fileRow], patch }, {
+                        onSuccess: (result) => { p.setError(filingNotice(result, 'move', t)); setFileRow(null); },
+                        onError: p.fail,
+                    })} />
+            )}
             <NewFolderDialog open={newFolder} onClose={() => setNewFolder(false)} onCreate={createFolder} busy={actions.createFolder.isPending} />
             {children}
         </LibraryPage>

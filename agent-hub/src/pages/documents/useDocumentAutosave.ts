@@ -258,6 +258,9 @@ export default function useDocumentAutosave(options: AutosaveOptions) {
     const { ctxRef, saveState, lastSavedAt, error, conflict, setSaveState, setError } = useCtx(options);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const stopTimer = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+    // Set while the page is gone: the editor hands over its last typing from its own teardown, which
+    // can run after this hook's, so a change reported now is saved at once instead of by a timer.
+    const gone = useRef(false);
     const flush = useCallback(async () => { stopTimer(); await flushNow(ctxRef.current); }, [ctxRef]);
 
     const markDirty = useCallback((html: string) => {
@@ -273,11 +276,16 @@ export default function useDocumentAutosave(options: AutosaveOptions) {
         // "Unsaved changes" until the save starts: never "Saving…" per keystroke.
         setSaveState((s) => (s === 'conflict' ? s : 'unsaved'));
         stopTimer();
+        if (gone.current) { flushNow(ctx).catch(() => undefined); return; }
         timer.current = setTimeout(() => { flush().catch(() => undefined); }, AUTOSAVE_MS);
     }, [ctxRef, flush, setSaveState]);
 
     // Leaving the editor saves what is pending (the common way out is Back,
     // well inside the autosave window); a failure keeps the draft.
+    useEffect(() => {
+        gone.current = false;
+        return () => { gone.current = true; };
+    }, []);
     useEffect(() => () => {
         stopTimer();
         const ctx = ctxRef.current;
