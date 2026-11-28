@@ -2,8 +2,8 @@
 // each with a small picture of its first page, its name and what it holds,
 // in three sections: from the organisation, the reader's own, and the
 // built-in ones (Quote, Invoice, Letter, …; choosing one starts a document to
-// fill in). "Text blocks" (the reusable sections) are the second part of the
-// tab, as a list. Opening an own or shared template opens it for editing.
+// fill in). "Text blocks" (the reusable sections) are a tab of their own,
+// shown here as a list (TemplatesView part="section"). Opening an own or shared template opens it for editing.
 // The templates the reader owns carry a box for filing several at once (the
 // page's bulk bar, as on the documents list). While the filter field narrows
 // the list, the built-ins are matched on their name too; under any other
@@ -14,10 +14,10 @@ import type React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { Card } from '@/ui/Card';
 import { Menu } from '@/ui/Menu';
-import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Button } from '@/ui/Button';
 import { Skeleton } from '@/ui/Skeleton';
 import { useStarters, type LibraryRow, type Starter } from '../documentQueries';
-import LibraryList, { useConfirmedActions, useRowActions, useRowMeta, type LibraryListProps } from './LibraryList';
+import LibraryList, { CategoryChips, useConfirmedActions, useRowActions, useRowMeta, type LibraryListProps } from './LibraryList';
 
 export type TemplatesPart = 'template' | 'section';
 
@@ -59,7 +59,8 @@ function TemplateCard({ row, props, onAsk }: { row: LibraryRow; props: LibraryLi
     const selectable = !props.archivedView && !row.managed && row.userId === props.currentUserId;
     return (
         <li className="group/card relative" data-testid={`library-row-${row.id}`}>
-            <Card title={row.name} description={meta} selected={selected} media={<PagePreview name={row.name} deck={row.docType === 'presentation'} />} onSelect={() => props.onOpen(row)} />
+            <Card title={row.name} description={meta} selected={selected} media={<PagePreview name={row.name} deck={row.docType === 'presentation'} />} onSelect={() => props.onOpen(row)}
+                footer={row.categories?.length ? <CategoryChips categories={row.categories} /> : undefined} />
             {selectable && (
                 // The box shows on hover, and stays while anything is selected.
                 <input type="checkbox" checked={selected} aria-label={t('documents.library.select', 'Select {name}', { name: row.name })}
@@ -108,7 +109,6 @@ function BuiltIn({ starters, busy, onUse }: { starters: { isPending: boolean; li
 
 export interface TemplatesViewProps {
     part: TemplatesPart;
-    onPart: (part: TemplatesPart) => void;
     list: LibraryListProps;
     locale: string;
     busy: boolean;
@@ -139,30 +139,26 @@ function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; on
                 <p className="m-0 flex items-center gap-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]" data-testid="templates-own-hint">
                     <LayoutTemplate size={16} aria-hidden="true" />
                     {t('doc_redesign.templates.empty', 'A template of your own keeps your layout and fields for the next time.')}
+                    <Button size="sm" onClick={list.onCreate} data-testid="templates-own-new">{t('doc_redesign.templates.new', 'New template')}</Button>
                 </p>
             )}
         </>
     );
 }
 
-export default function TemplatesView({ part, onPart, list, locale, busy, onUseStarter, builtInQuery = '' }: TemplatesViewProps) {
+export default function TemplatesView({ part, list, locale, busy, onUseStarter, builtInQuery = '' }: TemplatesViewProps) {
     const { t } = useTranslation();
     const { ask: onAsk, dialog } = useConfirmedActions(list);
     const showBuiltIn = part === 'template' && builtInQuery !== null;
     const starters = useStarters(locale, showBuiltIn);
     const builtIns = { isPending: starters.isPending, list: matchStarters(starters.data || [], builtInQuery || '') };
-    const switcher = (
-        <SegmentedControl label={t('doc_redesign.templates.part', 'Templates or text blocks')} value={part} onChange={onPart}
-            options={[{ id: 'template', label: t('documents.library.templates', 'Templates') }, { id: 'section', label: t('doc_redesign.text_blocks', 'Text blocks') }]} />
-    );
     if (part === 'section') {
-        return <div className="flex flex-col gap-4" data-testid="documents-text-blocks">{switcher}<LibraryList {...list} /></div>;
+        return <div className="flex flex-col gap-4" data-testid="documents-text-blocks"><LibraryList {...list} view="section" /></div>;
     }
     const loaded = list.status === 'ok';
     const nothing = loaded && list.filtered && list.rows.length === 0 && !(showBuiltIn && builtIns.list.length);
     return (
         <div className="flex flex-col gap-6" data-testid="documents-templates">
-            {switcher}
             {loaded
                 ? <TemplateSections list={list} onAsk={onAsk} builtIn={showBuiltIn ? <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} /> : null} />
                 : <><LibraryList {...list} />{showBuiltIn && <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} />}</>}

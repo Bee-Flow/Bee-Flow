@@ -16,6 +16,11 @@ export type LibraryKind = LibraryFilters['kind'];
 /** '' every type; 'page' pages; 'designed' designed documents; 'presentation' decks; 'notebook' notebooks; 'spreadsheet' sheets. */
 export type LibraryFormat = '' | 'page' | 'designed' | 'presentation' | 'notebook' | 'spreadsheet';
 
+/** The library's three tabs: documents, templates and text blocks (the reusable sections). */
+export type LibraryTab = 'documents' | 'templates' | 'blocks';
+export const tabOfKind = (kind: LibraryKind): LibraryTab => (kind === 'document' ? 'documents' : kind === 'template' ? 'templates' : 'blocks');
+export const kindOfTab = (tab: LibraryTab): LibraryKind => (tab === 'documents' ? 'document' : tab === 'templates' ? 'template' : 'section');
+
 /** A library row that is a notebook (its content lives behind /api/notebooks). */
 export const isNotebookRow = (row: Pick<LibraryRow, 'docType'>) => row.docType === 'notebook';
 

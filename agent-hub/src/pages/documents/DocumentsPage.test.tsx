@@ -81,8 +81,8 @@ describe('DocumentsPage: states', () => {
         renderPage();
         expect(screen.getByRole('status', { name: 'Loading documents…' })).toBeInTheDocument();
         await act(async () => { first.resolve({ documents: [row('a'), row('b', { userId: 'anna', updatedBy: 'ben', docType: 'page' })], total: 2, people: { anna: { name: 'Anna' } } }); });
-        expect(await screen.findByTestId('library-row-a')).toHaveTextContent('Letter · You');
-        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Page · Anna');
+        expect(await screen.findByTestId('library-row-a')).toHaveTextContent('Letter · Private · You');
+        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Page · Private · Anna');
         expect(screen.getByTestId('library-row-b')).toHaveTextContent('edited by Former member');
     });
 
@@ -100,10 +100,16 @@ describe('DocumentsPage: states', () => {
         expect(await screen.findByText('No documents here yet')).toBeInTheDocument();
     });
 
+    it('shows no pager while everything fits on one page', async () => {
+        renderPage();
+        await screen.findByTestId('library-row-a');
+        expect(screen.queryByTestId('documents-pager')).not.toBeInTheDocument();
+    });
+
     it('keeps the list on screen while a search loads, and pages with a total', async () => {
         api.listDocumentsPage.mockResolvedValue({ documents: [row('a')], total: 41, people: {} });
         renderPage();
-        expect(await screen.findByTestId('documents-pager-range')).toHaveTextContent('Rows 1–30 of 41');
+        expect(await screen.findByTestId('documents-pager-range')).toHaveTextContent('1–30 of 41');
         const next = deferred<unknown>();
         api.listDocumentsPage.mockReturnValueOnce(next.promise);
         const u = userEvent.setup();
@@ -196,6 +202,9 @@ describe('DocumentsPage: the archive is one view', () => {
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template' })));
+        // The archive is a choice of the Home filter, which the Documents tab has.
+        expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
+        await u.click(screen.getByRole('tab', { name: 'Documents' }));
         api.listDocumentsPage.mockResolvedValue({ documents: [row('t', { kind: 'template' }), row('s', { kind: 'section' }), row('d', { kind: 'document' })], total: 3, people: {} });
         await showArchive(u);
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1' })));
@@ -413,10 +422,10 @@ beforeEach(() => {
 });
 
 
-    it('has two tabs and one toolbar row: the filter field, Kind, Home and sort; on a phone one Filter button', async () => {
+    it('has one tab level and one toolbar row: the filter field, Kind, Home and sort; on a phone one Filter button', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates']);
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates', 'Text blocks']);
         const toolbar = screen.getByTestId('documents-toolbar');
         expect(within(toolbar).getByRole('textbox', { name: 'Filter documents' })).toBeInTheDocument();
         const row = within(toolbar).getByTestId('documents-filters-row');
@@ -479,12 +488,26 @@ beforeEach(() => {
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor filled');
     });
 
-    it('keeps the text blocks in the Templates tab', async () => {
+    it('says what a text block is when there are none, with one action', async () => {
+        api.listDocumentsPage.mockImplementation(async ({ kind }: { kind?: string }) => ({ documents: kind === 'section' ? [] : [row('a')], total: kind === 'section' ? 0 : 1, people: {} }));
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.click(screen.getByRole('tab', { name: 'Templates' }));
-        await u.click(await screen.findByRole('radio', { name: 'Text blocks' }));
+        await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
+        expect(await screen.findByText('No text blocks yet')).toBeInTheDocument();
+        await u.click(screen.getByTestId('documents-new'));
+        expect(await screen.findByTestId('document-gallery')).toBeInTheDocument();
+    });
+
+    it('shows the text blocks in a tab of their own, with the header action and filters that fit', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
+        expect(screen.getByTestId('documents-new')).toHaveTextContent('New text block');
+        expect(screen.queryByRole('combobox', { name: 'Kind' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('radio')).not.toBeInTheDocument();
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'section' })));
         expect(await screen.findByTestId('documents-text-blocks')).toBeInTheDocument();
     });
@@ -508,8 +531,7 @@ beforeEach(() => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await templatesTab(u);
-        await u.click(await screen.findByRole('radio', { name: 'Text blocks' }));
+        await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
         await u.click(await screen.findByRole('checkbox', { name: 'Select Doc a' }));
         expect(screen.getByTestId('library-bulk')).toHaveTextContent('1 selected');
     });

@@ -12,7 +12,7 @@ import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
 import type { Folder } from '../documentQueries';
 import { parseCategories } from './categoryFiling';
-import { formatApplies, type LibraryFormat, type useLibraryFilters } from './useLibrary';
+import { formatApplies, type LibraryFormat, type LibraryTab, type useLibraryFilters } from './useLibrary';
 
 const CONTROL = 'h-8 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 text-xs min-w-0 text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)]';
 const BUTTON = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[var(--border-default)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] disabled:opacity-50';
@@ -81,7 +81,7 @@ function CategoryField({ f, categories, idPrefix }: { f: ReturnType<typeof useLi
 }
 
 /** Kind, Home, sort, category and (on the Templates tab) folder: in the row on a wide screen, in the Filter drawer on a phone. */
-function FilterFields({ f, notebooks, spreadsheets, folders, categories, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; categories?: string[]; idPrefix: string }) {
+function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; tab: LibraryTab; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; categories?: string[]; idPrefix: string }) {
     const { t } = useTranslation();
     const kinds = useKinds(f, notebooks, spreadsheets);
     const home = f.archived ? ARCHIVED_HOME : f.visibility;
@@ -89,25 +89,30 @@ function FilterFields({ f, notebooks, spreadsheets, folders, categories, idPrefi
         f.setArchived(value === ARCHIVED_HOME);
         f.setVisibility(value === ARCHIVED_HOME ? '' : value);
     };
+    const documents = tab === 'documents';
     return (
         <>
-            <select id={`${idPrefix}-kind`} className={CONTROL} value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
-                aria-label={t('doc_redesign.filter.kind', 'Kind')} data-testid={`${idPrefix}-kind`}>
-                {kinds.map((k) => <option key={k.value || 'all'} value={k.value}>{k.label}</option>)}
-            </select>
-            <select className={CONTROL} value={home} onChange={(e) => onHome(e.target.value)} aria-label={t('doc_redesign.filter.home', 'Home')} data-testid={`${idPrefix}-home`}>
-                <option value="">{t('doc_gallery.visibility_all', 'Private and shared')}</option>
-                <option value="private">{t('documents.library.visibility_private', 'Private')}</option>
-                {/* The server's "team" is every shared document: with some people or with everyone. */}
-                <option value="team">{t('doc_gallery.visibility_shared', 'Shared')}</option>
-                <option value="restricted">{t('doc_followups.visibility_restricted', 'Shared with people')}</option>
-                <option value="organisation">{t('doc_followups.visibility_organisation', 'Whole organisation')}</option>
-                <option value={ARCHIVED_HOME}>{t('documents.library.archived', 'Archived')}</option>
-            </select>
-            <select className={CONTROL} value={f.sort} onChange={(e) => f.setSort(e.target.value as 'updated' | 'name')} aria-label={t('documents.library.sort', 'Sort')}>
-                <option value="updated">{t('documents.library.sort_updated', 'Recently updated')}</option>
-                <option value="name">{t('documents.library.sort_name', 'Name')}</option>
-            </select>
+            {documents && (
+                <>
+                    <select id={`${idPrefix}-kind`} className={CONTROL} value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
+                        aria-label={t('doc_redesign.filter.kind', 'Kind')} data-testid={`${idPrefix}-kind`}>
+                        {kinds.map((k) => <option key={k.value || 'all'} value={k.value}>{k.label}</option>)}
+                    </select>
+                    <select className={CONTROL} value={home} onChange={(e) => onHome(e.target.value)} aria-label={t('doc_redesign.filter.home', 'Home')} data-testid={`${idPrefix}-home`}>
+                        <option value="">{t('doc_gallery.visibility_all', 'Private and shared')}</option>
+                        <option value="private">{t('documents.library.visibility_private', 'Private')}</option>
+                        {/* The server's "team" is every shared document: with some people or with everyone. */}
+                        <option value="team">{t('doc_gallery.visibility_shared', 'Shared')}</option>
+                        <option value="restricted">{t('doc_followups.visibility_restricted', 'Shared with people')}</option>
+                        <option value="organisation">{t('doc_followups.visibility_organisation', 'Whole organisation')}</option>
+                        <option value={ARCHIVED_HOME}>{t('documents.library.archived', 'Archived')}</option>
+                    </select>
+                    <select className={CONTROL} value={f.sort} onChange={(e) => f.setSort(e.target.value as 'updated' | 'name')} aria-label={t('documents.library.sort', 'Sort')}>
+                        <option value="updated">{t('documents.library.sort_updated', 'Recently updated')}</option>
+                        <option value="name">{t('documents.library.sort_name', 'Name')}</option>
+                    </select>
+                </>
+            )}
             <CategoryField f={f} categories={categories || []} idPrefix={idPrefix} />
             {!!folders?.length && <FolderField f={f} folders={folders} />}
         </>
@@ -119,8 +124,8 @@ function FilterFields({ f, notebooks, spreadsheets, folders, categories, idPrefi
  * shared, the archive), sort and category. On a phone the row is the filter field and one Filter
  * button, which opens the same choices in a drawer.
  */
-export function LibraryToolbar({ f, notebooks, spreadsheets, folders, categories }: {
-    f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean;
+export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categories }: {
+    f: ReturnType<typeof useLibraryFilters>; tab: LibraryTab; notebooks: boolean; spreadsheets: boolean;
     /** The categories in use on the documents shown: the category filter's choices. */
     categories?: string[];
     /** The folders, where the folder is a choice of the toolbar (the Templates tab); left out beside the folder column. */
@@ -128,7 +133,7 @@ export function LibraryToolbar({ f, notebooks, spreadsheets, folders, categories
 }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
-    const active = [f.format, f.visibility, f.category].filter(Boolean).length + (f.archived ? 1 : 0) + (folders?.length && f.folderId !== undefined ? 1 : 0);
+    const active = [tab === 'documents' && f.format, tab === 'documents' && f.visibility, f.category].filter(Boolean).length + (tab === 'documents' && f.archived ? 1 : 0) + (folders?.length && f.folderId !== undefined ? 1 : 0);
     return (
         <div className="flex w-full min-w-0 items-center gap-2" data-testid="documents-toolbar">
             <label className="relative block min-w-0 flex-1 sm:max-w-[240px]">
@@ -138,7 +143,7 @@ export function LibraryToolbar({ f, notebooks, spreadsheets, folders, categories
                     aria-label={t('find.filter.documents', 'Filter documents')} className={`${CONTROL} w-full pl-8 pr-2`} />
             </label>
             <div className="hidden min-w-0 items-center gap-2 sm:flex" data-testid="documents-filters-row">
-                <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-filter" />
+                <FilterFields f={f} tab={tab} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-filter" />
             </div>
             <Button size="sm" icon={SlidersHorizontal} className="sm:hidden" onClick={() => setOpen(true)} data-testid="documents-filter-button">
                 {active ? t('doc_redesign.filter.button_count', 'Filter ({count})', { count: active }) : t('doc_redesign.filter.button', 'Filter')}
@@ -146,7 +151,7 @@ export function LibraryToolbar({ f, notebooks, spreadsheets, folders, categories
             <Drawer open={open} onClose={() => setOpen(false)} title={t('doc_redesign.filter.title', 'Filter documents')}
                 footer={<Button variant="primary" onClick={() => setOpen(false)}>{t('doc_redesign.filter.done', 'Show documents')}</Button>}>
                 <div className="flex flex-col gap-3 [&>*]:w-full">
-                    {open && <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-drawer" />}
+                    {open && <FilterFields f={f} tab={tab} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-drawer" />}
                 </div>
             </Drawer>
         </div>

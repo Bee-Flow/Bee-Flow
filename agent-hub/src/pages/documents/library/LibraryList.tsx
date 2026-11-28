@@ -9,23 +9,26 @@
 // Loading, empty and failed are three different screens; while the next page
 // or search loads, the current list stays.
 
-import { Archive, ArchiveRestore, BookOpen, Copy, FileDown, FilePenLine, FileText, FolderInput, LayoutTemplate, Presentation, Sheet, Share2, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, BookOpen, Copy, FileDown, FilePenLine, FileText, FolderInput, LayoutTemplate, Presentation, Sheet, Share2, TextCursorInput, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import EmptyState from '@/components/shared/EmptyState';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
-import type { LibraryRow, People } from '../documentQueries';
+import type { Folder, LibraryRow, People } from '../documentQueries';
 import { useDocTypeLabel, usePersonLabel, useVisibilityLabel } from './labels';
 import { isNotebookRow } from './useLibrary';
 import { IconButton } from '@/ui/IconButton';
 import { ListRow } from '@/ui/ListRow';
 import { Menu } from '@/ui/Menu';
+import { Tag } from '@/ui/Tag';
 import type { EditorMenuItem } from '../editor/EditorBar';
 
 export interface LibraryListProps {
     rows: LibraryRow[];
     people: People;
+    /** The folders, so a row can say where it is filed. */
+    folders?: Folder[];
     currentUserId: string | null;
     status: 'loading' | 'error' | 'ok';
     refreshing: boolean;
@@ -120,8 +123,8 @@ export function useRowActions(row: LibraryRow, props: LibraryListProps, onAsk: A
     return items.filter((x): x is EditorMenuItem => !!x);
 }
 
-/** The line under a row's name: kind · sources · owner · when · edited by · shared. */
-export function useRowMeta(row: LibraryRow, props: Pick<LibraryListProps, 'people' | 'currentUserId'>): string {
+/** The line under a row's name: kind · sources · home · owner · when · edited by · folder. Categories are chips (CategoryChips). */
+export function useRowMeta(row: LibraryRow, props: Pick<LibraryListProps, 'people' | 'currentUserId'> & { folders?: Folder[] }): string {
     const { t } = useTranslation();
     const rel = useRelativeTime();
     const typeLabel = useDocTypeLabel();
@@ -131,7 +134,23 @@ export function useRowMeta(row: LibraryRow, props: Pick<LibraryListProps, 'peopl
         ? t('documents.notebook.source_one', '1 source')
         : t('documents.notebook.sources', '{count} sources', { count: row.sourceCount || 0 });
     const edited = row.updatedBy && row.updatedBy !== row.userId ? t('documents.library.edited_by', 'edited by {name}', { name: person(row.updatedBy) }) : null;
-    return [typeLabel(row.docType), sources, person(row.userId), rel(row.updatedAt), edited, sharedLabel(row), ...(row.categories || [])].filter(Boolean).join(' · ');
+    const home = row.projectId ? t('doc_library.in_project', 'In a project') : sharedLabel(row) || t('documents.library.visibility_private', 'Private');
+    const folder = row.folderId ? props.folders?.find((x) => x.id === row.folderId)?.name : null;
+    return [typeLabel(row.docType), sources, home, person(row.userId), rel(row.updatedAt), edited, folder].filter(Boolean).join(' · ');
+}
+
+/** The categories of a row as small chips (the first three, then "+n"). */
+export function CategoryChips({ categories }: { categories?: string[] }) {
+    const { t } = useTranslation();
+    if (!categories?.length) return null;
+    const shown = categories.slice(0, 3);
+    const more = categories.length - shown.length;
+    return (
+        <span className="hidden max-w-[260px] items-center gap-1 sm:inline-flex" data-testid="library-categories">
+            {shown.map((c) => <Tag key={c} label={c} />)}
+            {more > 0 && <Tag label={t('doc_library.more_chips', '+{count}', { count: more })} />}
+        </span>
+    );
 }
 
 function Row({ row, props, onAsk }: { row: LibraryRow; props: LibraryListProps; onAsk: Ask }) {
@@ -150,11 +169,12 @@ function Row({ row, props, onAsk }: { row: LibraryRow; props: LibraryListProps; 
                     onChange={(e) => props.onSelect(e.target.checked ? [...props.selection, row.id] : props.selection.filter((x) => x !== row.id))} />
             ) : <span className="w-[13px] shrink-0" aria-hidden="true" />}
             <div className="min-w-0 flex-1">
-                <ListRow icon={rowIcon(row.docType)} title={row.name} meta={meta} selected={selected}
+                <ListRow icon={row.kind === 'section' ? TextCursorInput : rowIcon(row.docType)} title={row.name} meta={meta} selected={selected}
                     onOpen={props.archivedView ? undefined : () => props.onOpen(row)}
                     trailing={(
                         <>
                             {props.archivedView && <KindLabel row={row} />}
+                            <CategoryChips categories={row.categories} />
                             {owner && (
                                 <span className="opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:hidden">
                                     <IconButton icon={Share2} size="sm" label={t('documents.sharing.title', 'Share {name}', { name: row.name })} onClick={() => props.onShare?.(row)} />
@@ -188,11 +208,12 @@ function Body({ props, onAsk }: { props: LibraryListProps; onAsk: Ask }) {
     if (!props.rows.length) {
         if (props.archivedView) return <EmptyState icon={<ArchiveRestore className="w-10 h-10" />} title={t('documents.library.archive_empty', 'Nothing archived')} description={t('documents.library.archive_empty_desc', 'Documents you archive wait here until you restore them.')} />;
         if (props.filtered) return <p className="py-10 text-center text-sm text-[var(--text-tertiary)]">{t('documents.library.no_matches', 'Nothing matches these filters.')}</p>;
+        if (props.view === 'section') return <EmptyState icon={<TextCursorInput className="w-10 h-10" />} title={t('doc_library.blocks_empty_title', 'No text blocks yet')} description={t('doc_library.blocks_empty_desc', 'A text block is a piece of text you use again and again, such as a clause or a signature. Place it in any document.')} action={{ label: t('doc_redesign.gallery.new_text_block', 'New text block'), onClick: props.onCreate }} />;
         if (props.view === 'template') return <EmptyState icon={<LayoutTemplate className="w-10 h-10" />} title={t('doc_members.own_templates_empty', 'No templates of your own yet')} description={t('doc_members.own_templates_empty_desc', 'Use a built-in template above, or make your own: it keeps your layout and fields for the next time.')} action={{ label: t('doc_members.make_template', 'Make a template'), onClick: props.onCreate }} />;
         return <EmptyState icon={<FileText className="w-10 h-10" />} title={t('documents.library.empty_title', 'No documents here yet')} description={t('documents.library.empty_desc', 'Start from a template, write a page, or ask Bee in a chat to draft one.')} action={{ label: t('documents.new_button', 'New document'), onClick: props.onCreate }} />;
     }
     return (
-        <ul className={`m-0 flex list-none flex-col gap-0.5 p-0 transition-opacity ${props.refreshing ? 'opacity-60' : ''}`} aria-busy={props.refreshing || undefined} data-testid="library-list">
+        <ul className={`m-0 flex list-none flex-col gap-1 p-0 transition-opacity ${props.refreshing ? 'opacity-60' : ''}`} aria-busy={props.refreshing || undefined} data-testid="library-list">
             {props.rows.map((row) => <Row key={row.id} row={row} props={props} onAsk={onAsk} />)}
         </ul>
     );

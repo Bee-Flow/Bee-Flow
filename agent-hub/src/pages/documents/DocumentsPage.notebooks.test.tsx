@@ -56,7 +56,7 @@ describe('DocumentsPage: notebooks in the library', () => {
     it('lists a notebook as a document of type Notebook, with its sources, and no copy', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-nb1');
-        expect(row).toHaveTextContent('Notebook · 3 sources · You');
+        expect(row).toHaveTextContent('Notebook · 3 sources · Private · You');
         const u = userEvent.setup();
         expect(await rowActions(u, 'Market research')).not.toContain('Make a copy');
         expect(await rowActions(u, 'Offer')).toContain('Make a copy');
@@ -144,7 +144,7 @@ describe('DocumentsPage: notebooks in the library', () => {
         // Templates hold no notebooks: the kind is no filter there.
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', docType: undefined })));
-        expect(kinds()).not.toContain('notebook');
+        expect(screen.queryByRole('combobox', { name: 'Kind' })).not.toBeInTheDocument();
     });
 });
 
