@@ -17,14 +17,15 @@ import type { PlayerSegment } from './player/player.types';
 import type { UsageRow } from '@/hooks/useUsage';
 
 /**
- * The body of the Notes and Transcript tabs (redesign 5.6).
+ * The body of the Notes, Transcript and Insights tabs (redesign 5.6).
  *
  *   notes       a reading column with the summary, and beside it the action
  *               items (with "Add to tasks") and the decisions. Nothing comes
  *               before the summary: no statistics, no audio warning.
  *   transcript  the transcript with the "pulled from this transcript" panel
- *               beside it, and the meeting statistics folded away at the
- *               bottom ("Meeting statistics").
+ *               beside it.
+ *   insights    the meeting statistics (balance, people, flow, topics,
+ *               follow-up), unfolded.
  */
 interface SummaryActionsLayoutProps {
     meeting: MeetingNote;
@@ -131,22 +132,23 @@ export default function SummaryActionsLayout({
                 onEditSpeakers={onEditSpeakers}
             />
         );
-        const statistics = (
-            <MeetingStatistics t={t}>
-                <InsightsPanel meeting={meeting} onSeek={onSeek} viewerName={viewerName} perPersonEnabled={perPersonInsights} mode="full" />
-            </MeetingStatistics>
-        );
         // The panel is a RAIL beside the transcript, and under it on a phone —
         // the transcript is what the tab is for, so it keeps the width.
         return stacked ? (
-            <div ref={paneRef} data-layout="stacked" className="flex flex-col gap-4">{transcript}{extracted}{statistics}</div>
+            <div ref={paneRef} data-layout="stacked" className="flex flex-col gap-4">{transcript}{extracted}</div>
         ) : (
-            <div ref={paneRef} className="flex flex-col gap-4">
-                <div data-layout="split" className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
-                    {transcript}
-                    {extracted}
-                </div>
-                {statistics}
+            <div ref={paneRef} data-layout="split" className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
+                {transcript}
+                {extracted}
+            </div>
+        );
+    }
+
+    // Insights is its own tab again (as before the redesign), never folded away under the transcript.
+    if (tab === TABS.INSIGHTS) {
+        return (
+            <div ref={paneRef} data-testid="meeting-statistics">
+                <InsightsPanel meeting={meeting} onSeek={onSeek} viewerName={viewerName} perPersonEnabled={perPersonInsights} mode="full" />
             </div>
         );
     }
@@ -197,20 +199,5 @@ export default function SummaryActionsLayout({
                 </div>
             )}
         </div>
-    );
-}
-
-/**
- * "Meeting statistics" (speaking time, balance, interactivity): useful to
- * some, so kept, but folded away at the bottom of the transcript.
- */
-function MeetingStatistics({ t, children }: { t: ReturnType<typeof useTranslation>['t']; children: React.ReactNode }) {
-    return (
-        <details className="group rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)]" data-testid="meeting-statistics">
-            <summary className="cursor-pointer select-none px-4 py-3 font-medium text-[var(--ui-text)] focus-visible:outline-[length:var(--ui-focus-width)] focus-visible:outline-solid focus-visible:outline-[color:var(--ui-focus)]">
-                {t('meetings_page.statistics', 'Meeting statistics')}
-            </summary>
-            <div className="border-t border-[var(--ui-border)] p-4">{children}</div>
-        </details>
     );
 }

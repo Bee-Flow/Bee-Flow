@@ -11,4 +11,11 @@ module.exports = {
     "meetings_v2.select_for_report": "Select for report",
     "meetings_v2.more_tags": "+{count} more",
     "meetings_v2.fewer_tags": "Fewer",
+    "meetings_v2.tab_insights": "Insights",
+    "meetings_v2.close_player": "Close the player",
+    "meetings_v2.newer": "Newer meeting",
+    "meetings_v2.older": "Older meeting",
+    "meetings_v2.source_auto": "Imported automatically",
+    "meetings_v2.source_recording": "Recording",
+    "meetings_v2.source_upload": "Upload",
 };

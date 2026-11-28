@@ -9,6 +9,7 @@ import useMeetingTags from './hooks/useMeetingTags';
 import { useRecorder, type ProviderFallback } from './hooks/RecorderContext';
 import type { MeetingRowPatch } from './detail/meetingDetailTypes';
 import useMeetingRouteSelection, { type MeetingNavigate } from './useMeetingRouteSelection';
+import { neighboursOf } from './lib/meetingNeighbours';
 
 /**
  * Meetings (redesign 5.6, increment 6). Two pages under /app/meetings:
@@ -98,6 +99,9 @@ function MeetingNotesInner({ user, initialMeetingId = null, onNavigate = null, b
         />
     ) : null;
 
+    // Newer / older in the meeting's header: the list's own order (newest first), as the old rail beside it was.
+    const neighbours = neighboursOf(items, selectedId, select);
+
     if (selectedId) {
         return (
             <div className="flex h-full flex-col bg-[var(--ui-bg-app)]">
@@ -112,6 +116,7 @@ function MeetingNotesInner({ user, initialMeetingId = null, onNavigate = null, b
                         onDeleted={onDeleted}
                         onOpenNote={(id) => select(id)}
                         onNavigate={onNavigate}
+                        neighbours={neighbours}
                     />
                 </div>
             </div>

@@ -2,8 +2,8 @@ import type React from 'react';
 import { cx, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
 import { formatMeetingLength } from '../lib/format';
-import { getSourceMeta } from '../lib/sourceMeta';
 import { meetingDate } from '../lib/meetingDates';
+import SourceBadge from './SourceBadge';
 import type { MeetingNote } from './meetingDetailTypes';
 
 /**
@@ -13,7 +13,6 @@ import type { MeetingNote } from './meetingDetailTypes';
  */
 export default function MeetingMetaLine({ meeting, durationSeconds, tags }: { meeting: MeetingNote; durationSeconds?: number; tags?: React.ReactNode }) {
     const { t, resolvedLocale } = useTranslation();
-    const source = getSourceMeta(meeting.source as string | undefined);
     const speakers = Number(meeting.speakerCount) || 0;
     const parts = [
         meetingDate(meeting.createdAt, resolvedLocale, 'always'),
@@ -25,7 +24,7 @@ export default function MeetingMetaLine({ meeting, durationSeconds, tags }: { me
     return (
         <div className={cx('flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-bg-app)] px-4 py-2 text-[var(--ui-text-muted)] sm:px-8', TEXT_SM)} data-testid="meeting-meta">
             <span>{parts.join(' · ')}</span>
-            {source && <span title={source.title}>{source.label}</span>}
+            <SourceBadge source={meeting.source as string | undefined} />
             {tags ? <div className="min-w-0">{tags}</div> : null}
         </div>
     );

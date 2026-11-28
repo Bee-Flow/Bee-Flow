@@ -1,4 +1,6 @@
 import React from 'react';
+import { X } from 'lucide-react';
+import { IconButton } from '@/ui/IconButton';
 import { ItemPage } from '@/ui/PageTemplates';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import AssistantSidebar from './AssistantSidebar';
@@ -104,6 +106,8 @@ interface MeetingDetailProps {
     onNavigate?: ((href: string) => void) | null;
     /** Where "Add to tasks" goes when the host decides (a project's own dialog); else the owner gets MakeTasksFlow. */
     onMakeTasks?: (() => void) | null;
+    /** The neighbouring meetings of the list the page came from: newer / older in the header. */
+    neighbours?: { newer: (() => void) | null; older: (() => void) | null } | null;
 }
 
 /** The dialogs and panels a meeting page can open, one state each. */
@@ -116,7 +120,7 @@ function useOverlays() {
     return { tasksOpen, setTasksOpen, deleting, setDeleting, stylesOpen, setStylesOpen, home, setHome };
 }
 
-export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null, onMakeTasks = null }: MeetingDetailProps) {
+export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null, onMakeTasks = null, neighbours = null }: MeetingDetailProps) {
     const m = useMeetingDetail({ id, currentUserName, onChanged, onDeleted });
     const { t, confirmDialog, data, loading, error, refresh, setLocal, usage, commands, panes, edits, audioGone } = m;
     const narrow = useMediaQuery('(max-width: 1023px)');
@@ -174,6 +178,8 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 onDelete={isOwner ? () => overlays.setDeleting(true) : undefined}
                 busy={commands.busy}
                 audioGone={audioGone}
+                onNewer={neighbours?.newer}
+                onOlder={neighbours?.older}
             />
             <MeetingMetaLine
                 meeting={data}
@@ -199,6 +205,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                         items={[
                             { id: TABS.NOTES, label: t('meetings_page.tab_notes', 'Notes') },
                             { id: TABS.TRANSCRIPT, label: t('meetings_page.tab_transcript', 'Transcript') },
+                            { id: TABS.INSIGHTS, label: t('meetings_v2.tab_insights', 'Insights') },
                             { id: TABS.RECORDING, label: t('meetings_page.tab_recording', 'Recording') },
                         ]}
                     />
@@ -221,7 +228,10 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                                 onDismiss={() => panes.setRegenerateOffer(false)}
                             />
                         )}
-                        {(tab !== TABS.NOTES || notesPlayer) && <RecordingSlot data={data} showHints={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes} />}
+                        {(tab !== TABS.NOTES || notesPlayer) && (
+                            <RecordingSlot data={data} full={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes}
+                                onClose={tab === TABS.NOTES ? moments.closeNotesPlayer : undefined} />
+                        )}
                         {tab === TABS.NOTES && panes.seriesPrevious && <SeriesPreviousCard previous={panes.seriesPrevious} onOpenNote={onOpenNote} />}
                         {tab !== TABS.RECORDING && (
                             <SummaryActionsLayout
@@ -272,33 +282,49 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
     );
 }
 
-/** The player (Transcript and Recording tabs, one instance so a jump keeps playing), or why there is no audio. */
-function RecordingSlot({ data, showHints, refresh, onReady, onDuration, panes }: {
-    data: MeetingNote; showHints: boolean; refresh: () => Promise<void>;
+/**
+ * The player, one instance on every tab so a jump keeps playing: the full timeline (speaker rows, chapters) and
+ * the audio notices on Recording, a compact one that stays in view while you read on the other tabs (on Notes
+ * with a close button: it opened for one moment). Without audio only Recording says why.
+ */
+function RecordingSlot({ data, full, refresh, onReady, onDuration, panes, onClose }: {
+    data: MeetingNote; full: boolean; refresh: () => Promise<void>;
     onReady: (handle: { seek: (sec: number) => void }) => void; onDuration: (seconds: number) => void;
     panes: MeetingDetailState['panes'];
+    onClose?: () => void;
 }) {
+    const { t } = useTranslation();
     if (data.audio && data.audio.available === false) {
-        return showHints ? <AudioUnavailable audio={data.audio} onRetry={refresh} /> : null;
+        return full ? <AudioUnavailable audio={data.audio} onRetry={refresh} /> : null;
     }
     return (
-        <div className="flex flex-col gap-3">
-            <WaveformPlayer
-                audioSrc={api.audioUrl(data.id)}
-                onReady={onReady}
-                onDuration={onDuration}
-                markers={panes.player.timelineMarkers}
-                mentionMarkers={panes.player.mentionMarkers}
-                segments={data.segments || []}
-                speakers={data.speakers || []}
-                chapters={data.chapters || []}
-                durationSeconds={data.durationSeconds || 0}
-            />
-            {showHints && data.audio?.localOnly && data.audio?.storageConfigured && (
-                <AudioNotBackedUp downloadUrl={api.audioDownloadUrl(data.id)} />
-            )}
+        <div className={full ? 'flex flex-col gap-3' : 'sticky top-0 z-10 -mt-2 flex items-start gap-2 bg-[var(--ui-bg-surface)] pb-2 pt-2'} data-testid="meeting-player-slot" data-compact={full ? undefined : 'true'}>
+            <div className="min-w-0 flex-1">
+                <WaveformPlayer
+                    audioSrc={api.audioUrl(data.id)}
+                    onReady={onReady}
+                    onDuration={onDuration}
+                    markers={panes.player.timelineMarkers}
+                    mentionMarkers={panes.player.mentionMarkers}
+                    {...timelineOf(data, full)}
+                    durationSeconds={data.durationSeconds || 0}
+                />
+            </div>
+            {onClose && <IconButton icon={X} label={t('meetings_v2.close_player', 'Close the player')} onClick={onClose} size="sm" />}
+            {full && notBackedUp(data) && <AudioNotBackedUp downloadUrl={api.audioDownloadUrl(data.id)} />}
         </div>
     );
+}
+
+/** The audio lives on this server only, while storage for a copy is configured: say so, with a download. */
+const notBackedUp = (data: MeetingNote) => !!(data.audio?.localOnly && data.audio?.storageConfigured);
+
+const NO_TIMELINE = { segments: [], speakers: [], chapters: [] };
+
+/** The speaker rows and chapters of the full player; the compact one shows the waveform and the markers only. */
+function timelineOf(data: MeetingNote, full: boolean) {
+    if (!full) return NO_TIMELINE;
+    return { segments: data.segments || [], speakers: data.speakers || [], chapters: data.chapters || [] };
 }
 
 /** The speaker and template editors, notes styles, Add to tasks, and the delete dialog. */

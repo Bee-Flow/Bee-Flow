@@ -177,11 +177,11 @@ describe('the meeting page', () => {
         expect(onBack).toHaveBeenCalledTimes(1);
     });
 
-    it('has three tabs, opens on Notes, and the transcript is one click away', async () => {
+    it('has four tabs (Insights back as its own), opens on Notes, and the transcript is one click away', async () => {
         const user = userEvent.setup();
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
         const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
-        expect(tabs).toEqual(['Notes', 'Transcript', 'Recording']);
+        expect(tabs).toEqual(['Notes', 'Transcript', 'Insights', 'Recording']);
         expect(screen.getByTestId('body').dataset.tab).toBe('notes');
         await user.click(screen.getByRole('tab', { name: 'Transcript' }));
         expect(screen.getByTestId('body').dataset.tab).toBe('transcript');
@@ -271,5 +271,37 @@ describe('the meeting page', () => {
         const share = await screen.findByRole('dialog', { name: 'Share Weekly sync' });
         expect(share.textContent).toContain('Ilse Verbeek');
         expect(screen.queryByRole('button', { name: 'Move to project…' })).toBeNull();
+    });
+
+    // Parity with the page before the redesign (2026-11-28).
+    it('the owner renames from the pencil next to the title', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'Rename' }));
+        expect(await screen.findByRole('dialog', { name: 'Rename meeting' })).toBeTruthy();
+    });
+
+    it('a reader gets no pencil', () => {
+        Object.assign(meeting, { isOwner: false });
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        expect(screen.queryByTestId('meeting-rename')).toBeNull();
+    });
+
+    it('goes to the newer or older meeting of the list from the header', async () => {
+        const user = userEvent.setup();
+        const older = vi.fn();
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" neighbours={{ newer: null, older }} />);
+        expect(screen.getByRole('button', { name: 'Newer meeting' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Older meeting' }));
+        expect(older).toHaveBeenCalledTimes(1);
+    });
+
+    it('the player that opened on Notes for one moment closes again', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'at 00:42' }));
+        expect(screen.getByTestId('meeting-player-slot').dataset.compact).toBe('true');
+        await user.click(screen.getByRole('button', { name: 'Close the player' }));
+        expect(screen.queryByTestId('player')).toBeNull();
     });
 });

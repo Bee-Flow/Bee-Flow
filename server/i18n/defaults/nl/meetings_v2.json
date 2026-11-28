@@ -5,7 +5,15 @@
     "meetings_v2.sort_named": "Sorteren: {name}",
     "meetings_v2.select_for_report": "Selecteren voor rapport",
     "meetings_v2.more_tags": "+{count} meer",
-    "meetings_v2.fewer_tags": "Minder"
+    "meetings_v2.fewer_tags": "Minder",
+    "meetings_v2.tab_insights": "Inzichten",
+    "meetings_v2.close_player": "Speler sluiten",
+    "meetings_v2.newer": "Nieuwere vergadering",
+    "meetings_v2.older": "Oudere vergadering",
+    "meetings_v2.source_auto": "Automatisch geïmporteerd",
+    "meetings_v2.source_recording": "Opname"
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "meetings_v2.source_upload"
+  ]
 }
