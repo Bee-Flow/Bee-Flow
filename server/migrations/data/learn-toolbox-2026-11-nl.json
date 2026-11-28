@@ -1,0 +1,256 @@
+{
+  "reworded": {
+    "learn.check.webpage-created.bound.hint": {
+      "nl": "Open de pagina, druk op \"Vraag Bee om hem te wijzigen\" en vraag Bee de rijen van een van je datatabellen te tonen.",
+      "was": [
+        "Vraag in het tabblad Code van de pagina aan de chat om de rijen van een van je datatabellen te tonen."
+      ]
+    },
+    "learn.check.webpage-created.page.hint": {
+      "nl": "Toolbox → Webpagina's → beschrijf de pagina → \"Bouwen\".",
+      "was": [
+        "Studio → Webpagina's → \"Alle opties\" → typ een naam → \"Aanmaken\"."
+      ]
+    },
+    "learn.check.webpage-external-link.owned.hint": {
+      "nl": "Maak er eerst een in de Toolbox (het tabblad Webpagina's) als de lijst leeg is. De link die je aanmaakt wordt naast de pagina opgeslagen, waar deze controle niet kan kijken — de banner met de URL is je bewijs.",
+      "was": [
+        "Maak eerst een in Studio → Webpagina's als de lijst leeg is. De link die je aanmaakt wordt naast de pagina opgeslagen, waar deze controle niet kan kijken — de banner met de URL is je bewijs."
+      ]
+    },
+    "learn.check.webpage-published.owned.hint": {
+      "nl": "Maak er een in de Toolbox (het tabblad Webpagina's) als de lijst leeg is.",
+      "was": [
+        "Maak er een in Studio → Webpagina's als de lijst leeg is."
+      ]
+    },
+    "learn.check.webpage-published.pinned.hint": {
+      "nl": "Als dit rood blijft, druk dan op Wijzigingen publiceren — bij het publiceren kon geen momentopname worden vastgelegd.",
+      "was": [
+        "Als dit rood blijft, druk dan op Opnieuw publiceren — bij het publiceren kon geen momentopname worden vastgelegd."
+      ]
+    },
+    "learn.check.webpage-published.published.hint": {
+      "nl": "Druk op Delen in de kop van de pagina en kies Hele organisatie of een groep.",
+      "was": [
+        "Druk op Publiceren in de kop van de editor en kies een doelgroep bij 'Publiceren naar…'."
+      ]
+    },
+    "learn.webpages-build-and-bind.build-it.instruction": {
+      "nl": "Open de Toolbox en kies Webpagina's. Schrijf in \"Beschrijf de pagina…\" een eigen pagina, bijvoorbeeld: \"Een opzoekpagina waar een leverancier een offertereferentie typt en de status ziet.\" Kies onder \"Kies een bron\" een van je datatabellen en druk op \"Bouwen\". Kijk hoe de beurtkaart onder het antwoord van Bee verschijnt, druk op \"Klaar\" en open dan Data & koppelingen → Overzicht om te lezen waaraan de pagina tot nu toe is gekoppeld.",
+      "was": [
+        "Open in Studio → Webpagina's \"Alle opties\", typ een eigen naam en druk op \"Aanmaken\". Geef in het tabblad Code de pagina een briefing in de chat, bijvoorbeeld: \"Een opzoekpagina waar een leverancier een offertereferentie typt en de status ziet.\" Kijk hoe de beurtkaart onder het antwoord verschijnt en open dan Data & koppelingen → Overzicht om te lezen waaraan de pagina tot nu toe is gekoppeld."
+      ]
+    },
+    "learn.webpages-build-and-bind.chat.body": {
+      "nl": "Druk op de pagina op **\"Vraag Bee om hem te wijzigen\"**. De chat naast de pagina is **\"AI-chat\"**, en boven het invoervak staat **\"Hoe de assistent bewerkt\"** met twee modi:\n\n- **\"Automatisch bewerken\"**: de AI wijzigt de bestanden zelf. Dit is de standaard.\n- **\"Eerst voorstellen\"**: de AI stopt en laat zien wat hij wil wijzigen.\n\nElke beurt laat onder het antwoord een kaart achter met **\"Hoe ik dit deed\"**, **\"Behouden\"**, **\"Ongedaan maken\"** en **\"Wijzigen in code\"**. De pagina slaat zichzelf op terwijl je werkt: het label in de kop zegt **\"Opslaan…\"**, daarna **\"2 min geleden opgeslagen\"**, en **\"Opslaan mislukt — opnieuw proberen\"** als er iets misging, waarop je kunt klikken.",
+      "was": [
+        "Open het tabblad **Code**. Het rechterpaneel is **\"AI-chat\"**, en boven het invoervak staat **\"Hoe de assistent bewerkt\"** met twee modi:\n\n- **\"Automatisch bewerken\"**: de AI wijzigt de bestanden zelf. Dit is de standaard.\n- **\"Eerst voorstellen\"**: de AI stopt en laat zien wat hij wil wijzigen.\n\nElke beurt laat onder het antwoord een kaart achter met **\"Hoe ik dit deed\"**, **\"Behouden\"**, **\"Ongedaan maken\"** en **\"Wijzigen in code\"**. De pagina slaat zichzelf op terwijl je werkt: het label in de kop zegt **\"Opslaan…\"**, daarna **\"2 min geleden opgeslagen\"**, en **\"Opslaan mislukt — opnieuw proberen\"** als er iets misging, waarop je kunt klikken."
+      ]
+    },
+    "learn.webpages-build-and-bind.create.body": {
+      "nl": "Je begint niet met een lege pagina: je beschrijft de pagina en Bee bouwt hem.\n\n1. Schrijf op het tabblad Webpagina's in **\"Beschrijf de pagina…\"** waar de pagina voor is. Miriam schrijft *Een pagina waar een leverancier een offertereferentie typt en de status van die offerte ziet, uit de tabel Offertes.*\n2. Druk eventueel op **\"Kies een bron\"** en kies de datatabel of automatisering die hij moet gebruiken.\n3. Druk op **\"Bouwen\"**.\n\nBee geeft de pagina een naam, en hij opent naast de chat met Bee, met jouw beschrijving als eerste bericht. De pagina is **privé**: alleen jij kunt hem openen tot je hem deelt.\n\nWil je hem later veranderen, open dan de pagina en druk op **\"Vraag Bee om hem te wijzigen\"**. Schrijf je zelf code, dan staat de code-editor onder **⋯ → Geavanceerd → Code bewerken**.",
+      "was": [
+        "Maak eerst de pagina aan en beschrijf hem daarna.\n\n1. Klik in het overzicht Webpagina's op **\"Alle opties\"** (**\"Nieuwe webpagina\"** opent hetzelfde paneel).\n2. Typ een naam in **\"Naam van nieuwe webpagina…\"**. Miriam typt *Offertestatus*.\n3. Druk op **\"Aanmaken\"**. De hint zegt wat je krijgt: *\"Maakt een lege pagina aan die je later in de chat kunt beschrijven.\"*\n\nDe editor opent op de nieuwe pagina met het statuslabel op **Concept**, en er is nog niets naar de AI gegaan.\n\nOver de kaart boven dat paneel: het briefingveld **\"Beschrijf de pagina die je wilt\"**, de keuzelijst **\"Kies een bron\"** en een knop **\"Bouwen\"**. In deze versie is het scherm daar niet op aangesloten, dus **\"Bouwen\"** blijft uitgeschakeld. De serverkant van beschrijven-en-bouwen bestaat al, dus de balk kan in een latere release tot leven komen. Aanmaken met een naam blijft hoe dan ook werken."
+      ]
+    },
+    "learn.webpages-build-and-bind.create.title": {
+      "nl": "Beschrijf hem, Bee bouwt hem",
+      "was": [
+        "Maak aan met een naam, briefen in de chat"
+      ]
+    },
+    "learn.webpages-build-and-bind.done.body": {
+      "nl": "- **Een pagina beschrijven en met Bee veranderen.** Schrijf waar hij voor is en druk op **\"Bouwen\"**, daarna op **\"Vraag Bee om hem te wijzigen\"**, met **\"Automatisch bewerken\"** voor snelheid of **\"Eerst voorstellen\"** als je wilt kijken voordat er wordt geschreven.\n- **Aansluiten op echt werk.** Een gekoppelde tabel achter `bf-table` of `bf-stat`, een toegestane automatisering achter `bf-button` of `bf-form`, en vastgepinde argumenten op een app-recht voor alles wat een lezer niet mag kiezen.\n- **Ongedaan maken op de juiste schaal.** Eén slechte beurt: **\"Ongedaan maken\"** op de kaart. Iets ouds: **Geschiedenis → Terugzetten**.\n\nDe volgende les brengt de pagina buiten de deur: het openbare adres, en de kolompoort die bepaalt wat er mee naar buiten mag.",
+      "was": [
+        "- **Een pagina aanmaken en briefen.** Geef hem een naam onder **\"Alle opties\"** en beschrijf hem dan in de eigen chat, met **\"Automatisch bewerken\"** voor snelheid of **\"Eerst voorstellen\"** als je wilt kijken voordat er wordt geschreven.\n- **Aansluiten op echt werk.** Een gekoppelde tabel achter `bf-table` of `bf-stat`, een toegestane automatisering achter `bf-button` of `bf-form`, en vastgepinde argumenten op een app-recht voor alles wat een lezer niet mag kiezen.\n- **Ongedaan maken op de juiste schaal.** Eén slechte beurt: **\"Ongedaan maken\"** op de kaart. Iets ouds: **Geschiedenis → Terugzetten**.\n\nDe volgende les brengt de pagina buiten de deur: het openbare adres, en de kolompoort die bepaalt wat er mee naar buiten mag."
+      ]
+    },
+    "learn.webpages-build-and-bind.elements.body": {
+      "nl": "In welk project je ook zit, vijf speciale elementen verbinden de pagina met de rest van je werkruimte:\n\n- **`bf-table`**: rijen uit een datatabel waaraan deze pagina is gekoppeld, als gewone tabel. Toont hooguit 100 rijen.\n- **`bf-stat`**: één getal uit zo'n tabel: een aantal, som, gemiddelde, minimum of maximum, over hooguit 500 rijen.\n- **`bf-button`**: voert een van de automatiseringen uit die deze pagina mag uitvoeren.\n- **`bf-form`**: geeft de ingevulde velden door aan een van die automatiseringen.\n- **`bf-agent`**: een ingebouwd chatblok, alleen voor ingelogde lezers.\n\nJe typt ze zelden zelf: je vraagt de chat om wat je wilt hebben en de AI schrijft het element. In de code-editor (**⋯ → Geavanceerd → Code bewerken**) markeert de strook naast de editor die regels, met de legenda *\"Gemarkeerd = Studio-koppeling\"*.",
+      "was": [
+        "In welk project je ook zit, vijf speciale elementen verbinden de pagina met de rest van je werkruimte:\n\n- **`bf-table`**: rijen uit een datatabel waaraan deze pagina is gekoppeld, als gewone tabel. Toont hooguit 100 rijen.\n- **`bf-stat`**: één getal uit zo'n tabel: een aantal, som, gemiddelde, minimum of maximum, over hooguit 500 rijen.\n- **`bf-button`**: voert een van de automatiseringen uit die deze pagina mag uitvoeren.\n- **`bf-form`**: geeft de ingevulde velden door aan een van die automatiseringen.\n- **`bf-agent`**: een ingebouwd chatblok, alleen voor ingelogde lezers.\n\nJe typt ze zelden zelf: je vraagt de chat om wat je wilt hebben en de AI schrijft het element. In het tabblad Code markeert de strook naast de editor die regels, met de legenda *\"Gemarkeerd = Studio-koppeling\"*."
+      ]
+    },
+    "learn.webpages-build-and-bind.elements.title": {
+      "nl": "Vijf elementen reiken naar je werkruimte",
+      "was": [
+        "Vijf elementen reiken naar Studio"
+      ]
+    },
+    "learn.webpages-build-and-bind.what.body": {
+      "nl": "Miriam koopt in voor **Van Dijk Groep**, een Nederlands mkb-bedrijf. Tien keer per week mailt een leverancier om te vragen hoe het met hun offerte staat, en elk antwoord betekent de datatabel `Offertes` openen en twee cellen overnemen.\n\nEen **webpagina** is een kleine web-app die Bee voor je bouwt en die in je **Toolbox** staat, naast de apps en formulieren. Hij kan rijen uit je datatabellen tonen, je automatiseringen uitvoeren, apps aanroepen die je hebt gekoppeld en een ingebouwde chat met een van je agents bevatten.\n\nEén persoon is eigenaar: de eigenaar bewerkt de code, de chat en de instellingen, en alle anderen lezen alleen. Het is niet de marketingwebsite van de organisatie; die heeft een aparte editor, alleen voor beheerders.\n\nMiriams pagina wordt **Offertestatus**: een leverancier typt een offertereferentie en ziet hoe het met die offerte staat.",
+      "was": [
+        "Miriam koopt in voor **Van Dijk Groep**, een Nederlands mkb-bedrijf. Tien keer per week mailt een leverancier om te vragen hoe het met hun offerte staat, en elk antwoord betekent de datatabel `Offertes` openen en twee cellen overnemen.\n\nEen **Webpagina** in Studio is een kleine web-app die de AI voor je schrijft en die binnen Bee Flow leeft. Hij kan rijen uit je datatabellen tonen, je automatiseringen uitvoeren, apps aanroepen die je hebt gekoppeld en een ingebouwde chat met een van je agents bevatten.\n\nEén persoon is eigenaar: de eigenaar bewerkt de code, de chat en de instellingen, en alle anderen lezen alleen. Het is niet de marketingwebsite van de organisatie; die heeft een aparte editor, alleen voor beheerders.\n\nMiriams pagina wordt **Offertestatus**: een leverancier typt een offertereferentie en ziet hoe het met die offerte staat."
+      ]
+    },
+    "learn.webpages-build-and-bind.where.body": {
+      "nl": "Open de Toolbox in het linkermenu en kies het tabblad Webpagina's. De galerij toont de pagina's die je kunt openen, de laatst gewijzigde eerst, met een zoekveld erboven.",
+      "was": [
+        "Open Studio in het linkermenu en kies Webpagina's onder Bouwen. Het overzicht toont de 50 pagina's die je kunt openen, de laatst bijgewerkte eerst, met een zoekvak voor de pagina's die van de lijst zijn gevallen."
+      ]
+    },
+    "learn.webpages-build-and-bind.where.title": {
+      "nl": "Webpagina's vind je in de Toolbox",
+      "was": [
+        "Webpagina's vind je in Studio"
+      ]
+    },
+    "learn.webpages-publish-and-public.history.body": {
+      "nl": "**Geschiedenis** toont elke momentopname met een bronlabel (**Handmatig**, **AI**, **Publiceren** of **Herstelpunt**), een regelverschil en op de vastgepinde rij een label **Gepubliceerd: v{seq}**. **Bekijken** opent er een alleen-lezen; **Herstellen** vraagt **v{seq} herstellen?** en vervangt de inhoud van je editor. Een gepubliceerde pagina blijft zijn vastgepinde versie serveren tot je op **Wijzigingen publiceren** drukt.\n\nTwee eerlijke grenzen die het product zelf noemt:\n\n- Geschiedenis dekt **index.html**, **style.css**, **script.js** en de paginadatabase. Andere bestanden in een project maken geen deel uit van een versie en worden niet hersteld. **ZIP downloaden** haalt alles eruit.\n- **Gebruikt door** en de verwijderbeveiliging zeggen dat ze onvolledig zijn, dus een lege lijst is geen bewijs dat niets naar de pagina wijst. Controleer het zelf voordat je verwijdert.",
+      "was": [
+        "**Geschiedenis** toont elke momentopname met een bronlabel (**Handmatig**, **AI**, **Publiceren** of **Herstelpunt**), een regelverschil en op de vastgepinde rij een label **Gepubliceerd: v{seq}**. **Bekijken** opent er een alleen-lezen; **Herstellen** vraagt **v{seq} herstellen?** en vervangt de inhoud van je editor. Een gepubliceerde pagina blijft zijn vastgepinde versie serveren tot je op **Opnieuw publiceren** drukt.\n\nTwee eerlijke grenzen die het product zelf noemt:\n\n- Geschiedenis dekt **index.html**, **style.css**, **script.js** en de paginadatabase. Andere bestanden in een project maken geen deel uit van een versie en worden niet hersteld. **ZIP downloaden** haalt alles eruit.\n- **Gebruikt door** en de verwijderbeveiliging zeggen dat ze onvolledig zijn, dus een lege lijst is geen bewijs dat niets naar de pagina wijst. Controleer het zelf voordat je verwijdert."
+      ]
+    },
+    "learn.webpages-publish-and-public.now.body": {
+      "nl": "- **Deel met opzet.** Het venster Delen benoemt de doelgroep; alleen **Wijzigingen publiceren** brengt een latere wijziging naar de collega's die de pagina al zien.\n- **Beantwoord de poort voor elke gekoppelde tabel.** Stilte betekent nul kolommen, dus een tabel die je vergeet, toont niets. En een tabel die je later toevoegt, vraagt een terugkeer naar **Wijzig wat naar buiten gaat**.\n- **Behandel het openbare adres als een sleutel.** Kies de toegangsmodus en vervaldatum bewust, en onthoud dat aanscherpen de link achter het adres vervangt.\n\nNog één gewoonte: open de pagina na elke publicatie zoals je lezer dat zal doen. De momentopname is niet je editor.",
+      "was": [
+        "- **Deel met opzet.** Publiceren opent de capsule en benoemt de doelgroep; alleen **Opnieuw publiceren** brengt een latere wijziging naar de collega's die de pagina al zien.\n- **Beantwoord de poort voor elke gekoppelde tabel.** Stilte betekent nul kolommen, dus een tabel die je vergeet, toont niets. En een tabel die je later toevoegt, vraagt een terugkeer naar **Wijzig wat naar buiten gaat**.\n- **Behandel het openbare adres als een sleutel.** Kies de toegangsmodus en vervaldatum bewust, en onthoud dat aanscherpen de link achter het adres vervangt.\n\nNog één gewoonte: open de pagina na elke publicatie zoals je lezer dat zal doen. De momentopname is niet je editor."
+      ]
+    },
+    "learn.webpages-publish-and-public.order-ship.feedback": {
+      "nl": "Eerst concept en koppeling, want de eerste publicatie bevriest wat er op dat moment is. De doelgroep kiezen is het publiceren. Latere wijzigingen hebben hun eigen Wijzigingen publiceren nodig, en de enige eerlijke test is kijken naar wat een lezer te zien krijgt, niet naar je eigen editor.",
+      "was": [
+        "Eerst concept en koppeling, want de eerste publicatie bevriest wat er op dat moment is. De doelgroep kiezen is het publiceren. Latere wijzigingen hebben hun eigen Opnieuw publiceren nodig, en de enige eerlijke test is kijken naar wat een lezer te zien krijgt, niet naar je eigen editor."
+      ]
+    },
+    "learn.webpages-publish-and-public.order-ship.item.audience.label": {
+      "nl": "Op Delen drukken, Hele organisatie kiezen, Met iedereen delen bevestigen",
+      "was": [
+        "Op Publiceren drukken, Hele organisatie kiezen, Breder delen? bevestigen"
+      ]
+    },
+    "learn.webpages-publish-and-public.order-ship.item.draft.label": {
+      "nl": "Bee de pagina laten wijzigen tot het concept klopt en het label in de kop Opgeslagen zegt",
+      "was": [
+        "De pagina in de AI-chat briefen tot het concept klopt en het label in de kop Opgeslagen zegt"
+      ]
+    },
+    "learn.webpages-publish-and-public.order-ship.item.edit.label": {
+      "nl": "De formulering aanpassen waar haar manager om vroeg en dan op Wijzigingen publiceren drukken",
+      "was": [
+        "De formulering aanpassen waar haar manager om vroeg en dan op Opnieuw publiceren drukken"
+      ]
+    },
+    "learn.webpages-publish-and-public.pinned.body": {
+      "nl": "Iedereen die niet de eigenaar is, leest de **vastgepinde versie**, nooit het bestand dat jij in de editor open hebt. Het paneel **Wie het kan zien** zegt het hardop: *Binnen Bee Flow zien lezers de versie die je hebt gepubliceerd, niet wat je nu bewerkt.*\n\nDaardoor kun je de pagina veilig blijven bewerken. Je kunt om 11:00 uur de opmaak slopen en niemand merkt het, omdat de organisatie nog de momentopname van dinsdag leest.\n\nTwee gevolgen om te onthouden:\n\n- **Wijzigingen publiceren schrijft eerst weg.** Openstaande toetsaanslagen gaan naar de server voordat de momentopname wordt bevroren, dus je pint nooit per ongeluk de pagina van gisteren vast.\n- **Lezers krijgen de pagina, niet het gereedschap.** **Vraag Bee om hem te wijzigen**, **Code bewerken** en het tabblad **Geschiedenis** zijn er niet voor een niet-eigenaar, omdat elke opslag die ze probeerden zou worden geweigerd.",
+      "was": [
+        "Iedereen die niet de eigenaar is, leest de **vastgepinde versie**, nooit het bestand dat jij in de editor open hebt. Het paneel **Wie het kan zien** zegt het hardop: *Binnen Bee Flow zien lezers de versie die je hebt gepubliceerd, niet wat je nu bewerkt.*\n\nDaardoor kun je de pagina veilig blijven bewerken. Je kunt om 11:00 uur de opmaak slopen en niemand merkt het, omdat de organisatie nog de momentopname van dinsdag leest.\n\nTwee gevolgen om te onthouden:\n\n- **Opnieuw publiceren schrijft eerst weg.** Openstaande toetsaanslagen gaan naar de server voordat de momentopname wordt bevroren, dus je pint nooit per ongeluk de pagina van gisteren vast.\n- **Kijkers krijgen een kleinere editor.** De tabbladen **Code** en **Geschiedenis** worden voor een niet-eigenaar helemaal niet getoond, omdat elke opslag die ze probeerden zou worden geweigerd."
+      ]
+    },
+    "learn.webpages-publish-and-public.publish-it.instruction": {
+      "nl": "Open een van je eigen webpagina's vanuit de Toolbox, druk op Delen en kies Hele organisatie (of voeg een groep toe waar je lid van bent), en bevestig. Het label naast de titel hoort nu te zeggen wie hem kan openen. Kom terug en voer de controle uit.",
+      "was": [
+        "Open een van je eigen webpagina's, druk in de kop op Publiceren en kies Hele organisatie (of een groep waar je lid van bent), en bevestig dan Breder delen?. De kop hoort om te slaan naar Gepubliceerd. Kom terug en voer de controle uit."
+      ]
+    },
+    "learn.webpages-publish-and-public.publish-opens.body": {
+      "nl": "Je pagina kan twee heel verschillende doelgroepen bereiken: collega's binnen Bee Flow, en leveranciers zonder enig account. Verschillende knoppen regelen die twee.\n\nDe inkoper van Van Dijk Groep is klaar met haar pagina **Offertestatus**. Een nieuwe pagina is privé, dus ze drukt op **Delen** in de kop van de pagina. Het venster **Delen** zegt wie hem kan openen (*Alleen jij kunt dit openen.*) en biedt:\n\n- **Alleen jij**\n- **Hele organisatie**: iedereen in de organisatie\n- **Mensen of groepen toevoegen…**: de groepen die hem mogen lezen\n\nPas die keuze deelt de pagina. Delen met iedereen vraagt eerst om bevestiging: **Delen met de hele organisatie?** → **Met iedereen delen**.\n\nZodra de pagina gedeeld is, staat in de kop **Wijzigingen publiceren**: *Laat je nieuwste versie zien aan wie deze pagina kan openen*.",
+      "was": [
+        "Je pagina kan twee heel verschillende doelgroepen bereiken: collega's binnen Bee Flow, en leveranciers zonder enig account. Verschillende knoppen regelen die twee, en de eerste doet niet wat de naam zegt.\n\nDe inkoper van Van Dijk Groep is klaar met haar pagina **Offertestatus**. Het label in de kop zegt **Publiceren**, en erop drukken deelt niets.\n\nHet opent alleen een klein paneel (de doelgroepcapsule) met de kop **Publiceren naar…**, waarin ze er een kiest:\n\n- **Persoonlijk**: *Alleen jij hebt toegang*\n- **Hele organisatie**: *Alle leden hebben toegang*\n- **Of bepaalde groepen**: vink de groepen aan\n\nPas die keuze deelt de pagina. Breder delen vraagt eerst om bevestiging: **Breder delen?** → **Delen**.\n\nZodra de pagina live is, zegt dat label **Opnieuw publiceren**: *Bevries de huidige versie voor de mensen die deze pagina al kunnen zien*."
+      ]
+    },
+    "learn.webpages-publish-and-public.publish-opens.title": {
+      "nl": "Delen is een keuze die je benoemt",
+      "was": [
+        "Publiceren publiceert niet"
+      ]
+    },
+    "learn.webpages-publish-and-public.q-link.choice.c.feedback": {
+      "nl": "Wijzigingen publiceren gaat over de versie die je collega's binnen Bee Flow lezen. Het openbare adres wordt geregeld door de kaart Openbaar en Toepassen, niet door de kop van de pagina.",
+      "was": [
+        "Opnieuw publiceren gaat over de versie die je collega's binnen Bee Flow lezen. Het openbare adres wordt geregeld door de kaart Openbaar en Toepassen, niet door het label in de kop."
+      ]
+    },
+    "learn.webpages-publish-and-public.q-link.choice.c.label": {
+      "nl": "Er verandert niets tot de inkoper ook in de kop op Wijzigingen publiceren drukt",
+      "was": [
+        "Er verandert niets tot de inkoper ook in de kop op Opnieuw publiceren drukt"
+      ]
+    },
+    "learn.webpages-publish-and-public.q-stale.choice.a.label": {
+      "nl": "In de kop van de pagina op Wijzigingen publiceren drukken",
+      "was": [
+        "In de kop op Opnieuw publiceren drukken"
+      ]
+    },
+    "learn.webpages-publish-and-public.q-stale.choice.b.feedback": {
+      "nl": "Het opslaglabel zegt zelf al Zojuist opgeslagen, en Wijzigingen publiceren schrijft eerst alle openstaande wijzigingen weg voordat het iets bevriest. Opslaan is niet publiceren.",
+      "was": [
+        "Het opslaglabel zegt zelf al Zojuist opgeslagen, en Opnieuw publiceren schrijft eerst alle openstaande wijzigingen weg voordat het iets bevriest. Opslaan is niet publiceren."
+      ]
+    },
+    "learn.webpages-publish-and-public.q-stale.choice.c.feedback": {
+      "nl": "Wijzigen wie hem kan openen is geen publicatie. Het venster Delen pint de momentopname bewust nooit opnieuw vast, dus een groep toevoegen geeft je nieuwste, onaffe werk aan niemand.",
+      "was": [
+        "De doelgroep wijzigen is geen publicatie. De capsule pint de momentopname bewust nooit opnieuw vast, dus een groep aanvinken geeft je nieuwste, onaffe werk aan niemand."
+      ]
+    },
+    "learn.webpages-publish-and-public.q-stale.choice.c.label": {
+      "nl": "Nog één groep toevoegen in het venster Delen zodat de pagina ververst",
+      "was": [
+        "Nog één groep aanvinken in de capsule zodat de pagina ververst"
+      ]
+    },
+    "learn.webpages-publish-and-public.q-stale.explanation": {
+      "nl": "Publiceren bevriest een momentopname en pint die vast. Lezers blijven die vastgepinde versie krijgen tot de eigenaar op Wijzigingen publiceren drukt, wat een nieuwe bevriest voor de doelgroep die de pagina al heeft.",
+      "was": [
+        "Publiceren bevriest een momentopname en pint die vast. Lezers blijven die vastgepinde versie krijgen tot de eigenaar op Opnieuw publiceren drukt, wat een nieuwe bevriest voor de doelgroep die de pagina al heeft."
+      ]
+    },
+    "learn.webpages-publish-and-public.snapshot.body": {
+      "nl": "Een bezoeker krijgt niet jouw pagina draaiend: die krijgt een bevroren kopie die de server wegschrijft. En die kopie loopt op een andere klok: ze wordt **bij elke opslag** herschreven, dus het openbare adres wacht nooit op **Wijzigingen publiceren**.\n\n- Een **vanilla**-pagina, gewone HTML en CSS, wordt geschreven **zonder scriptbestand, dus er draait geen JavaScript**. Alles wat dat nodig had, wordt zichtbaar inactief getoond, met een melding.\n- Een **bf-table**, het blok dat een datatabel op de pagina zet, wordt gelezen terwijl de kopie wordt geschreven en weergegeven als gewone rijen: alleen aangevinkte kolommen en hooguit 100 rijen.\n- **React + Material UI**, waarmee elke nieuwe pagina begint, weigert een bf-table meteen: *Deze tabel kan niet worden getoond op een gedeelde link.*\n\nTest de pagina dus op zijn eigen adres, niet alleen in **Voorbeeld**.",
+      "was": [
+        "Een bezoeker krijgt niet jouw pagina draaiend: die krijgt een bevroren kopie die de server wegschrijft. En die kopie loopt op een andere klok: ze wordt **bij elke opslag** herschreven, dus het openbare adres wacht nooit op **Opnieuw publiceren**.\n\n- Een **vanilla**-pagina, gewone HTML en CSS, wordt geschreven **zonder scriptbestand, dus er draait geen JavaScript**. Alles wat dat nodig had, wordt zichtbaar inactief getoond, met een melding.\n- Een **bf-table**, het blok dat een datatabel op de pagina zet, wordt gelezen terwijl de kopie wordt geschreven en weergegeven als gewone rijen: alleen aangevinkte kolommen en hooguit 100 rijen.\n- **React + Material UI**, waarmee elke nieuwe pagina begint, weigert een bf-table meteen: *Deze tabel kan niet worden getoond op een gedeelde link.*\n\nTest de pagina dus op zijn eigen adres, niet alleen in **Voorbeeld**."
+      ]
+    },
+    "learn.webpages-share-links.created.body": {
+      "nl": "**Link aanmaken** doet twee dingen tegelijk: het maakt het token en schrijft de kopie die zal worden geserveerd, dus de URL werkt voordat je hem in je mail hebt geplakt.\n\nDaarna krijg je de groene banner **Deellink aangemaakt.** met de URL en een knop **Kopiëren**. Kopieer hem daar en dan. Elke actieve rij houdt daarna een knop **Kopiëren** voor links waarvan Bee Flow de URL nog kan terughalen, maar de banner is het ene moment waarop deze link zeker voor je ligt.\n\nMerk op wat er **niet** gebeurde: er veranderde niets aan de doelgroep van de pagina binnen Bee Flow. De pagina kan nog steeds privé zijn, zonder dat een collega hem kan openen, terwijl je leverancier hem via de link leest. De kop bekent het wel: het label naast de titel zegt **Iedereen met de link**.",
+      "was": [
+        "**Link aanmaken** doet twee dingen tegelijk: het maakt het token en schrijft de kopie die zal worden geserveerd, dus de URL werkt voordat je hem in je mail hebt geplakt.\n\nDaarna krijg je de groene banner **Deellink aangemaakt.** met de URL en een knop **Kopiëren**. Kopieer hem daar en dan. Elke actieve rij houdt daarna een knop **Kopiëren** voor links waarvan Bee Flow de URL nog kan terughalen, maar de banner is het ene moment waarop deze link zeker voor je ligt.\n\nMerk op wat er **niet** gebeurde: er veranderde niets aan de doelgroep van de pagina binnen Bee Flow. De pagina kan nog steeds **Concept** zeggen, zonder dat een collega hem kan openen, terwijl je leverancier hem via de link leest. De kop bekent het wel: naast de capsule verschijnt een markering **Openbaar**, tooltip *Iedereen met de link kan deze pagina openen*."
+      ]
+    },
+    "learn.webpages-share-links.do.instruction": {
+      "nl": "Open een van je eigen webpagina's vanuit de Toolbox en druk op Delen. Druk onder Externe link op + Nieuwe link, kies een willekeurige modus, laat Verloopt op 30 dagen staan en druk op Link aanmaken. Kopieer de URL uit de banner, kom terug en voer de controle uit.",
+      "was": [
+        "Open een van je eigen webpagina's en klik op de doelgroepcapsule in de editorkop (op een concept opent het label Publiceren hetzelfde paneel). Druk onder Externe link op + Nieuwe link, kies een willekeurige modus, laat Verloopt op 30 dagen staan en druk op Link aanmaken. Kopieer de URL uit de banner, kom terug en voer de controle uit."
+      ]
+    },
+    "learn.webpages-share-links.frozen.body": {
+      "nl": "Wat de ontvanger opent, is niet jouw pagina die draait. Het is een momentopname: zonder scripts, opgeschoond, met tabelrijen die zijn ingebakken vanuit de kolompoort zoals die stond toen ze werd geschreven.\n\nTwee dingen schrijven haar opnieuw:\n\n- **De pagina opslaan.** Je wijzigingen bereiken elke live link vanzelf: een link wacht nooit op **Wijzigingen publiceren** zoals collega's binnen Bee Flow dat doen.\n- **Momentopname vernieuwen**, op één rij. Dat ververst de bytes en behoudt bewust hetzelfde token, zodat de URL die je al verstuurde geldig blijft.\n\nWanneer de data verandert en niet de pagina, zoals een verwijderde rij of een bewaartermijnopruiming, herschrijft Bee Flow live kopieën zelf, maar naar beste vermogen: niet direct, en niet over een herstart heen. Als er nú iets van een externe link af moet, is **Intrekken** het ene besturingselement dat direct werkt.",
+      "was": [
+        "Wat de ontvanger opent, is niet jouw pagina die draait. Het is een momentopname: zonder scripts, opgeschoond, met tabelrijen die zijn ingebakken vanuit de kolompoort zoals die stond toen ze werd geschreven.\n\nTwee dingen schrijven haar opnieuw:\n\n- **De pagina opslaan.** Je wijzigingen bereiken elke live link vanzelf: een link wacht nooit op **Opnieuw publiceren** zoals collega's binnen Bee Flow dat doen.\n- **Momentopname vernieuwen**, op één rij. Dat ververst de bytes en behoudt bewust hetzelfde token, zodat de URL die je al verstuurde geldig blijft.\n\nWanneer de data verandert en niet de pagina, zoals een verwijderde rij of een bewaartermijnopruiming, herschrijft Bee Flow live kopieën zelf, maar naar beste vermogen: niet direct, en niet over een herstart heen. Als er nú iets van een externe link af moet, is **Intrekken** het ene besturingselement dat direct werkt."
+      ]
+    },
+    "learn.webpages-share-links.now.body": {
+      "nl": "- **Maak een link per ontvanger.** **Delen** → **Externe link** → **Nieuwe link** → een modus → **Verloopt** → **Link aanmaken**, en kopieer de URL uit de banner voordat je het paneel sluit.\n- **Stem de modus af op het bewijs dat je nodig hebt.** De URL is de sleutel; een wachtwoord is een geheim dat je via een ander kanaal moet sturen; e-mailbeperking is de enige modus die controleert wie er aanklopt, met een eenmalige link die 24 uur geldig is.\n- **Sluit hem met opzet.** Opslaan houdt een link actueel en **Momentopname vernieuwen** dwingt het af, maar alleen **Intrekken** beëindigt hem: direct, en voor iedereen met die URL.",
+      "was": [
+        "- **Maak een link per ontvanger.** Doelgroepcapsule → **Externe link** → **Nieuwe link** → een modus → **Verloopt** → **Link aanmaken**, en kopieer de URL uit de banner voordat je het paneel sluit.\n- **Stem de modus af op het bewijs dat je nodig hebt.** De URL is de sleutel; een wachtwoord is een geheim dat je via een ander kanaal moet sturen; e-mailbeperking is de enige modus die controleert wie er aanklopt, met een eenmalige link die 24 uur geldig is.\n- **Sluit hem met opzet.** Opslaan houdt een link actueel en **Momentopname vernieuwen** dwingt het af, maar alleen **Intrekken** beëindigt hem: direct, en voor iedereen met die URL."
+      ]
+    },
+    "learn.webpages-share-links.q-fresh.choice.b.feedback": {
+      "nl": "Wijzigingen publiceren pint de versie vast die collega's binnen Bee Flow lezen. Een externe link leest die vastgepinde versie niet; hij heeft zijn eigen kopie.",
+      "was": [
+        "Opnieuw publiceren pint de versie vast die collega's binnen Bee Flow lezen. Een externe link leest die vastgepinde versie niet; hij heeft zijn eigen kopie."
+      ]
+    },
+    "learn.webpages-share-links.q-fresh.choice.b.label": {
+      "nl": "Niet tot ze in de kop op Wijzigingen publiceren drukt",
+      "was": [
+        "Niet tot ze in de kop op Opnieuw publiceren drukt"
+      ]
+    },
+    "learn.webpages-share-links.send-one.item.a.label": {
+      "nl": "Open de pagina en druk op Delen in de kop",
+      "was": [
+        "Open de pagina en klik op de doelgroepcapsule in de editorkop"
+      ]
+    },
+    "learn.webpages-share-links.two-doors.body": {
+      "nl": "De inkoper van Van Dijk Groep wil dat één leverancier, haar contact bij Rensen BV, de offertepagina **Offertestatus** kan volgen. Ze wil niet dat die open op internet staat.\n\nBee Flow geeft haar twee verschillende routes naar buiten:\n\n- **Het adres**: één openbare voordeur, ingesteld in **Gegevens en links → Wie het kan zien**. Iedereen die wordt binnengelaten, gebruikt dezelfde.\n- **Een externe link**: een aparte link die ze per ontvanger maakt, zelfstandig beveiligt en zelfstandig intrekt, zonder het adres of de doelgroep van de pagina binnen Bee Flow aan te raken.\n\nDeze les gaat over de tweede. Je vindt hem in het venster **Delen** van de pagina: de knop **Delen** in de kop, of het label naast de titel zodra de pagina gedeeld is. De onderste sectie is **Externe link**.",
+      "was": [
+        "De inkoper van Van Dijk Groep wil dat één leverancier, haar contact bij Rensen BV, de offertepagina **Offertestatus** kan volgen. Ze wil niet dat die open op internet staat.\n\nBee Flow geeft haar twee verschillende routes naar buiten:\n\n- **Het adres**: één openbare voordeur, ingesteld in **Gegevens en links → Wie het kan zien**. Iedereen die wordt binnengelaten, gebruikt dezelfde.\n- **Een externe link**: een aparte link die ze per ontvanger maakt, zelfstandig beveiligt en zelfstandig intrekt, zonder het adres of de doelgroep van de pagina binnen Bee Flow aan te raken.\n\nDeze les gaat over de tweede. Je vindt hem in de editorkop: open de doelgroepcapsule, de badge die de huidige doelgroep noemt, **Persoonlijk**, **Hele organisatie** of de groep waarmee je deelde; op een concept opent het label **Publiceren** hetzelfde paneel. Het heeft de kop **Publiceren naar…**, en de onderste sectie is **Externe link**."
+      ]
+    }
+  }
+}

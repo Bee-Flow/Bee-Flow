@@ -4,49 +4,66 @@ title: Webpages
 
 # Webpages
 
-A webpage in Bee Flow is a small page you **describe in chat** and the AI builds — a
-status page on top of one of your tables, an intake form that starts an automation, a
-dashboard on a run's result. You then refine it, decide who may see it, and publish.
+A webpage in Bee Flow is a small page **Bee builds from your description** — a status
+page on top of one of your tables, an intake form that starts an automation, a
+dashboard on a run's result. You change it by asking Bee, decide who may open it, and
+publish your changes to them.
 
-URL: `/app/studio/webpages` · one page opens at `/app/studio/webpages/:id`.
-The legacy `/app/webpages[/<id>]` paths resolve into the same Studio section.
+Webpages live in the **Toolbox**, the member place that also holds the published apps
+and the forms (the sidebar's **Toolbox** row, tabs *Apps · Forms · Webpages*), not in
+Studio.
 
-**Tier:** Enterprise. The section is gated on `webpages` — the same entitlement the
-server puts in front of `/api/webpages`. A Community organisation sees the row in the
-Studio rail **disabled with an upgrade hint** rather than not at all; opening it anyway
-lands on a panel that says Webpages is not enabled for this account and to ask an
-admin, rather than a screen that 403s on every request.
+URL: `/app/toolbox/webpages` · one page opens at `/app/toolbox/webpages/:id`.
+The older `/app/studio/webpages[/<id>]` and `/app/webpages[/<id>]` addresses forward
+there (an open page to its own view), so links in mail and in chat answers keep working.
 
-## The list
+**Who:** the tab needs the `webpages` licence feature — the same entitlement the server
+puts in front of `/api/webpages`. With it, everyone sees the pages shared with them;
+making pages also needs the role permission **Webpages** (`use_webpages`). The sidebar's
+Toolbox row shows for someone who has an app, a form or a webpage to open, or who may
+make webpages.
 
-- **New webpage** takes a name and creates an empty page you describe later in its
-  chat. (Studio's global **New → Webpage** navigates to `/app/studio/webpages/new`,
-  which is the list opened ready to create — `new` is a reserved id, never a page.)
-- **Search** filters the list.
-- **Start from an example** offers four briefs — *Status page on a table*, *Intake form
-  → automation*, *Dashboard on an automation run*, *Chat with an agent*. These are
-  **prompt presets, not templates**: clicking one fills the build bar with a brief you
-  can still edit. There is no template entity behind them.
-- Each card can be opened, edited, renamed, cloned or deleted.
+## The Webpages tab
+
+- **Describe the page…** (with an optional **Pick a source** for the datatable or
+  automation it should use) and **Build** is the only way to make a page: Bee names it,
+  it opens beside Bee's chat and your description is the first message. There is no
+  blank "New webpage". `…/webpages/new` opens the tab with the caret in that box.
+- **Or start from an example** offers briefs — *Status page on a table*, *Intake form
+  → automation*, … These are **prompt presets, not templates**: one click fills the box
+  with a brief you can still edit, and nothing is built until you press **Build**.
+- **Search webpages…** in the toolbar filters on name and description.
+- Each card shows the page's own thumbnail (or a plain tile), its name, one line of
+  description, **where it lives only when it is shared** (*Whole organisation*, *Shared
+  with 2*, *Anyone with the link*) and when it last changed. Its **⋯** holds Rename,
+  Duplicate, **Advanced → Edit code** and Delete (the owner's).
+
+A webpage made in a chat ("make me a page that…") is a page like any other: it shows up
+here, and the answer links to it.
 
 ## One page
 
-The editor header carries the tabs:
+The header reads **Toolbox / Webpages / *name***, with the save state, the page's home
+when it is shared, and:
+
+- **Ask Bee to change it** (owner) — the page beside Bee's chat. **Done** goes back.
+- **Share** — the one Share dialog: *Only you*, *Whole organisation* (asked first),
+  groups added under *Add people or groups…*, and the **External link** section for
+  per-recipient links. Taking the last group off makes the page private again.
+- **Publish changes** on a shared page — "show your latest version to the people who
+  can open this page" (it used to be *Republish*).
+- **⋯** — Rename, Duplicate, Download as ZIP, Add an image, **Advanced → Edit code**
+  (the code editor, owner only), Delete.
 
 | Tab | What it holds |
 |---|---|
-| **Preview** | The page as it renders |
+| **Page** | The page as it renders |
 | **Data & links** | Five panes — *Overview*, *Actions*, *Who can see it*, *Sources*, *Database* |
-| **Code** | The file slots, owner only |
 | **History** | Every saved version, owner only |
 | **Used by** | Where this page is referenced |
 
-Code and History are owner-only on purpose: a viewer's every keystroke would fail to
-save, so the editor is not offered rather than offered and refused.
-
-The primary action is **Publish** (**Republish** once the page has been published —
-"freeze the current version for the people who can already see this page"). Beside it,
-**Add image** and **Download ZIP**.
+Changing a page, its code and its history are owner-only on purpose: a reader's every
+keystroke would fail to save, so those are not offered rather than offered and refused.
 
 ### Data & links
 
@@ -81,8 +98,9 @@ any separate `/share/<token>` link of the same page keeps serving its frozen sna
 The screen says so out loud, because "Off" over a page that is still reachable
 anonymously is the dangerous direction.
 
-A page whose audience is *Personal* but which has a live public share reads as
-**Public** in the visibility capsule. Public is checked first because it is the widest.
+A page whose audience is *Only you* but which has a live public share shows
+**Anyone with the link** as its home, on its card and in its header. The public link is
+checked first because it is the widest.
 
 ### History
 
@@ -93,8 +111,8 @@ labelled **Unknown**, never "You" and never a blank.
 
 A page in a **UAT or Production stage** of a [Solution](solutions.md#stages-and-deployments)
 is **managed**: its files arrive by deployment, the editor is read-only with a *Managed by a
-Solution stage* banner, and the AI builder chat is hidden. Readers always see the version
-that was deployed, never a half-finished one. **Publish** only changes the audience and
+Solution stage* banner, and **Ask Bee to change it** and **Edit code** are not offered. Readers always see the version
+that was deployed, never a half-finished one. **Share** only changes the audience and
 never freezes the page. A page that was never deployed has nothing to publish
 (`managed_part_not_deployed`).
 

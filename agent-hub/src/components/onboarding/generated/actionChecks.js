@@ -1006,7 +1006,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-created.page.label",
                 "labelFallback": "A webpage you own exists",
                 "hintKey": "learn.check.webpage-created.page.hint",
-                "hintFallback": "Studio → Webpages → \"All options\" → type a name → \"Create\".",
+                "hintFallback": "Toolbox → Webpages → describe the page → \"Build\".",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1018,7 +1018,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-created.bound.label",
                 "labelFallback": "That page is bound to a datatable",
                 "hintKey": "learn.check.webpage-created.bound.hint",
-                "hintFallback": "In the page's Code tab, ask the chat to show the rows of one of your datatables.",
+                "hintFallback": "Open the page, press \"Ask Bee to change it\" and ask Bee to show the rows of one of your datatables.",
                 "endpoint": "/api/webpages"
             }
         ]
@@ -1030,7 +1030,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-published.owned.hint",
-                "hintFallback": "Create one in Studio → Webpages if the list is empty.",
+                "hintFallback": "Make one in the Toolbox (the Webpages tab) if the list is empty.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1042,7 +1042,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.published.label",
                 "labelFallback": "One of your pages is published",
                 "hintKey": "learn.check.webpage-published.published.hint",
-                "hintFallback": "Press Publish in the editor header and pick an audience in 'Publish to…'.",
+                "hintFallback": "Press Share in the page's header and choose Whole organisation or a group.",
                 "endpoint": "/api/webpages"
             },
             {
@@ -1050,7 +1050,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.pinned.label",
                 "labelFallback": "A version is really pinned for readers",
                 "hintKey": "learn.check.webpage-published.pinned.hint",
-                "hintFallback": "If this stays red, press Republish — the publish could not freeze a snapshot.",
+                "hintFallback": "If this stays red, press Publish changes — the publish could not freeze a snapshot.",
                 "endpoint": "/api/webpages"
             }
         ]
@@ -1078,7 +1078,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-external-link.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-external-link.owned.hint",
-                "hintFallback": "Create one in Studio → Webpages first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
+                "hintFallback": "Make one in the Toolbox (the Webpages tab) first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",

@@ -2,14 +2,14 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { AppUserLike } from '../components/projects/workspace/types';
 import { renderHubChat, type HubChatContentProps } from './HubChatContent';
 import {
-    AdvancedSettings, AgentMarketplace, AgentStudio, AppsHomePage, CoworkPage, DocumentsPage,
-    FormsHomePage, MeetingsPage, PublicFormPage, SkillsPanel, SkillStore, Studio,
+    AdvancedSettings, AgentMarketplace, AgentStudio, CoworkPage, DocumentsPage,
+    MeetingsPage, PublicFormPage, SkillsPanel, SkillStore, Studio,
 } from './hubLazySlots';
 import type { MarketCategory } from '../components/agents/AgentMarketplace.types';
 import type { Project } from '../api/queries/projects';
 import ProjectsView, { type ProjectsRoute } from './ProjectsView';
 import AgentsPage from '../pages/agents/AgentsPage';
-import AppsPlace, { type AppsTab } from '../pages/apps/AppsPlace';
+import { toolboxSlot } from './toolboxSlots';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
@@ -132,31 +132,6 @@ function searchSlot({ t, agents, handleSelectAgent, openProjectThread, handleSea
         <PhoneTopBar title={t('find.page.title', 'Search results')}>
             <SearchResultsPage onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate} />
-        </PhoneTopBar>
-    );
-}
-
-function appsSlot({ user, hasPermission, t }: HubMainContentProps) {
-    if (!hasPermission('use_apps')) {
-        return <NotAvailable feature={t('sidebar.apps', 'Apps')} />;
-    }
-    return <AppsHomePage scope={user} key={JSON.stringify([user?.id, user?.organizationId])} mayManageApps={hasPermission('manage_apps')} />;
-}
-
-/**
- * The Apps place: the published-apps directory (/app/apps) and the
- * published-forms directory (/app/forms) as two tabs of one page (AppsPlace).
- * Same inline slot as Cowork, for the same reason: the sidebar stays. An app
- * tile links on to the standalone run view at /app/apps/:id, which IS
- * full-viewport; a form tile opens the form in this tab, at /app/forms/:token.
- */
-function appsPlaceSlot(props: HubMainContentProps, tab: AppsTab) {
-    const { t, user, hasPermission, onNavigate } = props;
-    return (
-        <PhoneTopBar title={t('sidebar.apps', 'Apps')}>
-            <AppsPlace tab={tab} user={user} hasPermission={hasPermission} onNavigate={onNavigate}>
-                {tab === 'apps' ? appsSlot(props) : <FormsHomePage />}
-            </AppsPlace>
         </PhoneTopBar>
     );
 }
@@ -291,10 +266,10 @@ function projectsSlot(props: HubMainContentProps) {
 export default function HubMainContent(props: HubMainContentProps) {
     const {
         showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
-        showSkillsPanel, showMarketplace, showProjectsStore,
+        showSkillsPanel,
         user, t, isMobile, onNavigate, onLogout, onUpdateUser, onCloseSettings,
         initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
-        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents, chat,
+        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents,
     } = props;
     return showSettings ? (
         /* Settings rendered inline in conversation area — Open WebUI style */
@@ -329,10 +304,15 @@ export default function HubMainContent(props: HubMainContentProps) {
         </PhoneTopBar>
     ) : currentPage === 'meetings' ? (
         meetingsSlot(props)
+    ) : currentPage === 'toolbox' ? (
+        /* The Toolbox (/app/toolbox): its first tab for this person. */
+        toolboxSlot(props, 'landing')
     ) : currentPage === 'apps' ? (
-        appsPlaceSlot(props, 'apps')
+        toolboxSlot(props, 'apps')
     ) : currentPage === 'forms' ? (
-        appsPlaceSlot(props, 'forms')
+        toolboxSlot(props, 'forms')
+    ) : currentPage === 'webpages' ? (
+        toolboxSlot(props, 'webpages')
     ) : currentPage === 'formView' ? (
         <PhoneTopBar title={t('sidebar.forms', 'Forms')}>
         <div className="h-full overflow-y-auto custom-scrollbar px-4 py-8">
@@ -358,11 +338,14 @@ export default function HubMainContent(props: HubMainContentProps) {
                 agents={agents}
             />
         </PhoneTopBar>
-    ) : showMarketplace ? (
-        marketplaceSlot(props)
-    ) : showProjectsStore ? (
-        projectsSlot(props)
     ) : (
-        renderHubChat(chat)
+        storesOrChatSlot(props)
     );
+}
+
+/** Under the skills panel: the Agents page, the projects, or else the chat. */
+function storesOrChatSlot(props: HubMainContentProps) {
+    if (props.showMarketplace) return marketplaceSlot(props);
+    if (props.showProjectsStore) return projectsSlot(props);
+    return renderHubChat(props.chat);
 }

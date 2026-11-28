@@ -22,6 +22,18 @@ describe('ui/Menu', () => {
         expect(screen.queryByRole('menu')).toBeNull();
     });
 
+    it('heads a run of items with their group once ("Advanced")', async () => {
+        const user = userEvent.setup();
+        render(<Menu items={[
+            { id: 'rename', label: 'Rename', onSelect: () => {} },
+            { id: 'code', label: 'Edit code', group: 'Advanced', onSelect: () => {} },
+            { id: 'history', label: 'History', group: 'Advanced', onSelect: () => {} },
+        ]} />);
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        expect(screen.getAllByText('Advanced')).toHaveLength(1);
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Rename', 'Edit code', 'History']);
+    });
+
     it('closes on Escape and gives the focus back to its trigger', async () => {
         const user = userEvent.setup();
         render(<Menu label="Meeting actions" items={[{ id: 'share', label: 'Share', onSelect: () => {} }]} />);

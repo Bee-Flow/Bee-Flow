@@ -51,6 +51,9 @@ export const NAV_SURFACE_GATES: Record<string, SurfaceGate> = {
     'documents':                               { feat: [], permView: [], permWrite: [] },
     'cowork':                                  { feat: [], permView: [], permWrite: [] },
     'forms':                                   { feat: [], permView: [], permWrite: [] },
+    // The Toolbox (apps, forms, webpages) and its Webpages tab: reading needs the licence, making use_webpages.
+    'toolbox':                                 { feat: [], permView: [], permWrite: [] },
+    'webpages':                                { feat: ['webpages'], permView: [], permWrite: ['use_webpages'] },
     'settings/appearance':                     { feat: [], permView: [], permWrite: [] },
     'settings/integrations':                   { feat: [], permView: [], permWrite: [] },
     'settings/memory':                         { feat: [], permView: [], permWrite: [] },
@@ -92,6 +95,7 @@ export const NAV_SURFACE_GATES: Record<string, SurfaceGate> = {
     'studio/runs':                             { feat: ['automations'], permView: [], permWrite: [] },
     'studio/skills':                           { feat: ['skills'], permView: [], permWrite: ['manage_skills'] },
     'studio/solutions':                        { feat: ['projects'], permView: [], permWrite: [] },
+    // Webpages left Studio for the Toolbox ('webpages' above); the old target still lands there.
     'studio/webpages':                         { feat: ['webpages'], permView: [], permWrite: [] },
 };
 

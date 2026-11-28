@@ -9585,9 +9585,6 @@
   "src/pages/WebpagesPage.tsx": {
     "max-lines-per-function": {
       "count": 1
-    },
-    "max-statements": {
-      "count": 1
     }
   },
   "src/pages/apps/AppRunPage.tsx": {
@@ -10696,14 +10693,6 @@
       "count": 1
     }
   },
-  "src/pages/webpages/WebpageCard.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/pages/webpages/WebpageChat.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -10725,9 +10714,6 @@
     }
   },
   "src/pages/webpages/WebpageEditorPage.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-statements": {
       "count": 1
     },
@@ -10760,11 +10746,6 @@
   },
   "src/pages/webpages/WebpageTurnCard.tsx": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/pages/webpages/WebpagesList.tsx": {
-    "max-lines-per-function": {
       "count": 1
     }
   },

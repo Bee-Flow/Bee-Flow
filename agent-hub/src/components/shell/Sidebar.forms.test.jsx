@@ -93,12 +93,13 @@ const renderSidebar = (props = {}) => render(
 
 // The row waits for the published-forms answer before it joins the menu, so
 // the click has to wait for it too.
-const openForms = async () => fireEvent.click(await screen.findByTestId('nav-apps'));
+const openForms = async () => fireEvent.click(await screen.findByTestId('nav-toolbox'));
 
 describe('Sidebar — forms in the Apps row', () => {
     beforeEach(() => {
         cleanup();
-        licenseMock.hasFeature = () => true;
+        // Webpages have a tab of their own in the Toolbox (Sidebar.helpers); this file is about forms.
+        licenseMock.hasFeature = (f) => f !== 'webpages';
         fetchMock.impl = async () => ({ ok: false });
         storeMock.data = {};
     });
@@ -114,7 +115,7 @@ describe('Sidebar — forms in the Apps row', () => {
         // desktop the only way to the directory is the first child of the
         // flyout; the row's own onClick is reached on phones alone (NavRow
         // falls back to it when there is no flyout).
-        expect(screen.getByTestId('flyout-apps')).toBeTruthy();
+        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
         expect(onNavigate).not.toHaveBeenCalled();
 
         await user.click(screen.getByTestId('nav-forms-all'));
@@ -192,8 +193,8 @@ describe('Sidebar — forms in the Apps row', () => {
 
     it('is absent altogether on an install without the automations licence', async () => {
         serveForms([form('f1', 'Offerte-controle')]);
-        licenseMock.hasFeature = (f) => f !== 'automations';
+        licenseMock.hasFeature = (f) => f !== 'automations' && f !== 'webpages';
         renderSidebar();
-        expect(screen.queryByTestId('nav-apps')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
     });
 });

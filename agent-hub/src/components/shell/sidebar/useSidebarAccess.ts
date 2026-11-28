@@ -2,6 +2,7 @@ import { useApprovalsNav } from './useApprovalsNav';
 import { canSeeApps as canSeeAppsFor } from '@/authedApp/appsAccess';
 import { canOpenMeetings } from '@/authedApp/meetingsAccess';
 import { useStudioSectionData } from './useStudioSectionData';
+import { useToolboxWebpages } from './useToolboxWebpages';
 import { isOrgAdminLike as isOrgAdminUser } from '@/utils/orgAdmin';
 import { STUDIO_APPS } from '../../admin/Studio/studioApps';
 import { canSeeStudio as canSeeStudioFor, studioGateContext, studioNavSections } from '../../admin/Studio/studioNav';
@@ -20,7 +21,7 @@ interface SidebarUser extends StudioNavUser {
 
 /**
  * What this person may see in the sidebar: the licence, the entitlements and
- * permissions behind the Studio entry, the published apps and forms, and the
+ * permissions behind the Studio entry, the published apps, forms and webpages, and the
  * approvals they handle (for the Studio rail; this sidebar has no Approvals
  * row).
  */
@@ -70,6 +71,9 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
     const canSeeApps = canSeeAppsFor({ can: canUseCapability, hasPermission });
     const data = useStudioSectionData({ currentPage, canSeeApps, hasPermission, hasLicenseFeature, user, countsEnabled: studioCountsEnabled });
 
+    // Webpages, in the Toolbox row: seen with the licence, made with use_webpages too. Not on a phone.
+    const toolboxWebpages = useToolboxWebpages({ can: canUseCapability, hasLicenseFeature, hasPermission, isMobile });
+
     const studioSections = studioNavSections([...STUDIO_APPS, ...data.runtimeStudioApps], gateCtx);
     const canSeeStudio = studioSurface && canSeeStudioFor({ user, sections: studioSections });
 
@@ -93,6 +97,7 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
     return {
         hasLicenseFeature, deploymentMode, hasPermission, canUseCapability, canSeeMeetings,
         studioSections, canSeeStudio, data,
+        toolboxWebpages,
         canBrowseApprovals, pendingApprovalCount, hasApprovals,
     };
 }

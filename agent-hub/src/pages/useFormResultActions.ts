@@ -51,7 +51,7 @@ export default function useFormResultActions({ api, token, sessionRef, ending, a
         [saveTo],
     );
     const saveAsWebpage = useCallback(
-        () => saveTo('webpage', 'webpageId', '/app/studio/webpages', 'Could not save this as a webpage.'),
+        () => saveTo('webpage', 'webpageId', '/app/toolbox/webpages', 'Could not save this as a webpage.'),
         [saveTo],
     );
 

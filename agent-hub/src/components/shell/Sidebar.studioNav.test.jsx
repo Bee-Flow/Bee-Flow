@@ -116,7 +116,10 @@ const renderSidebar = (props = {}) => render(
    nothing to approve. Each describe opts in to what it needs on top. */
 const resetSidebarMocks = () => {
     cleanup();
-    licenseMock.hasFeature = () => true;
+    // Every licence but webpages: someone who may make webpages gets the
+    // Toolbox row for that alone (sidebarNav.toolbox.test.ts), which would
+    // blur the apps and forms cases below.
+    licenseMock.hasFeature = (f) => f !== 'webpages';
     entitlementsMock.can = () => true;
     entitlementsMock.lockReason = () => null;
     entitlementsMock.loading = false;
@@ -136,7 +139,7 @@ const resetSidebarMocks = () => {
 const openStudioFlyout = () => fireEvent.click(screen.getByTestId('nav-studio'));
 // The Apps row itself waits for the published-apps load — it is not in the
 // menu until there is something published for this person to open.
-const openAppsFlyout = async () => fireEvent.click(await screen.findByTestId('nav-apps'));
+const openAppsFlyout = async () => fireEvent.click(await screen.findByTestId('nav-toolbox'));
 
 describe('Sidebar — member documents', () => {
     beforeEach(resetSidebarMocks);
@@ -183,11 +186,12 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         renderSidebar();
         expect(screen.queryByTestId('flyout-studio')).toBeNull();
         openStudioFlyout();
-        for (const id of ['agents', 'skills', 'knowledge', 'aiTasks', 'datatables', 'webpages', 'apps', 'playbooks', 'solutions']) {
+        for (const id of ['agents', 'skills', 'knowledge', 'aiTasks', 'datatables', 'apps', 'playbooks', 'solutions']) {
             expect(screen.getByTestId(`nav-studio-${id}`)).toBeTruthy();
         }
-        // Meetings and Documents have rows of their own: not listed again here.
+        // Meetings and Documents have rows of their own, Webpages a tab in the Toolbox: not listed here.
         expect(screen.queryByTestId('nav-studio-meetingNotes')).toBeNull();
+        expect(screen.queryByTestId('nav-studio-webpages')).toBeNull();
         expect(screen.queryByTestId('nav-studio-documents')).toBeNull();
         // Descriptions come from the registry's descKey/descFallback.
         expect(screen.getByText('Create and manage your agents')).toBeTruthy();
@@ -205,7 +209,7 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         expect(bundle.textContent).toContain('Bundle');
         // Each section sits under its own heading, not merely somewhere in the
         // panel — the whole point of the grouping.
-        for (const id of ['aiTasks', 'datatables', 'webpages', 'apps']) {
+        for (const id of ['aiTasks', 'datatables', 'apps']) {
             expect(build.querySelector(`[data-testid="nav-studio-${id}"]`)).toBeTruthy();
         }
         for (const id of ['agents', 'skills', 'knowledge']) {
@@ -259,7 +263,7 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         // `disabled` attribute (Firefox shows no title on one, and the
         // keyboard cannot reach it): aria-disabled, and the hint as a
         // visible line under the label as well as the tooltip.
-        for (const id of ['webpages', 'apps', 'solutions', 'aiTasks', 'datatables']) {
+        for (const id of ['apps', 'solutions', 'aiTasks', 'datatables']) {
             const row = screen.getByTestId(`nav-studio-${id}`);
             expect(row.disabled, `${id} disabled`).toBe(false);
             expect(row.getAttribute('aria-disabled')).toBe('true');
@@ -274,8 +278,8 @@ describe('Sidebar — Studio flyout (registry-driven)', () => {
         expect(skills.getAttribute('aria-disabled')).toBe('true');
         expect(skills.getAttribute('title')).toBe('Not switched on for your organisation — ask an admin');
         expect(screen.getByTestId('nav-studio-skills-lock-hint').textContent).toBe('Not switched on for your organisation — ask an admin');
-        // The locked rows keep their headings alive — Build holds Webpages
-        // and Apps, Bundle holds Solutions.
+        // The locked rows keep their headings alive — Build holds Apps,
+        // Bundle holds Solutions.
         expect(screen.getByTestId('flyout-group-build')).toBeTruthy();
         expect(screen.getByTestId('flyout-group-bundle')).toBeTruthy();
     });
@@ -548,13 +552,13 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
 
     it('on a Studio page they get the rail with their sections — and no Start, which is a builder\'s dashboard', () => {
         renderSidebar({
-            ...member(['use_webpages']),
+            ...member(['manage_apps']),
             currentPage: 'studio',
-            studioRoute: { section: 'webpages', id: null },
+            studioRoute: { section: 'apps', id: null },
         });
         expect(screen.getByTestId('studio-rail')).toBeTruthy();
         expect(screen.queryByTestId('rail-start')).toBeNull();
-        expect(screen.getByTestId('rail-webpages').getAttribute('aria-current')).toBe('page');
+        expect(screen.getByTestId('rail-apps').getAttribute('aria-current')).toBe('page');
         expect(screen.queryByTestId('rail-agents')).toBeNull();
     });
 
@@ -568,7 +572,7 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         openStudioFlyout();
         expect(flyoutRows().sort()).toEqual([
             'agents', 'aiTasks', 'apps', 'datatables', 'forms', 'knowledge',
-            'playbooks', 'runs', 'skills', 'solutions', 'webpages',
+            'playbooks', 'runs', 'skills', 'solutions',
         ]);
     });
 });
@@ -714,7 +718,7 @@ describe('Sidebar — Apps flyout (published apps)', () => {
     it('goes away when the org role does not grant use_apps', async () => {
         renderSidebar({ hasPermission: (p) => p !== 'use_apps' });
         expect(studioAppsApi.listAccessible).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('nav-apps')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
     });
 
     it('is not listed at all when nothing is published for this person', async () => {
@@ -724,7 +728,7 @@ describe('Sidebar — Apps flyout (published apps)', () => {
         studioAppsApi.listMine.mockResolvedValue({ apps: [] });
         renderSidebar();
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('0'));
-        expect(screen.queryByTestId('nav-apps')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
     });
 
     it('keeps the row through a failed load rather than emptying the menu', async () => {
@@ -732,9 +736,9 @@ describe('Sidebar — Apps flyout (published apps)', () => {
         studioAppsApi.listAccessible.mockRejectedValue(new Error('offline'));
         studioAppsApi.listMine.mockRejectedValue(new Error('offline'));
         renderSidebar();
-        expect(screen.getByTestId('nav-apps')).toBeTruthy();
+        expect(screen.getByTestId('nav-toolbox')).toBeTruthy();
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        expect(screen.getByTestId('nav-apps')).toBeTruthy();
+        expect(screen.getByTestId('nav-toolbox')).toBeTruthy();
     });
 });
 
@@ -747,7 +751,7 @@ describe('Sidebar — forms under the one Apps row', () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', description: 'Ask for time off', live: true }] });
         renderSidebar();
         // A bare click event: user.click would hover first, and hover opens the flyout, so the click would close it.
-        fireEvent.click(await screen.findByTestId('nav-apps'));
+        fireEvent.click(await screen.findByTestId('nav-toolbox'));
         expect(screen.getByTestId('nav-forms-all')).toBeTruthy();
         expect(screen.getByTestId('nav-form-f1')).toBeTruthy();
         expect(screen.queryByTestId('nav-forms')).toBeNull();
@@ -759,7 +763,7 @@ describe('Sidebar — forms under the one Apps row', () => {
         renderSidebar();
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        fireEvent.click(screen.getByTestId('nav-apps'));
+        fireEvent.click(screen.getByTestId('nav-toolbox'));
         expect(within(screen.getByTestId('flyout-group-apps')).getByTestId('nav-app-a1')).toBeTruthy();
         expect(within(screen.getByTestId('flyout-group-forms')).getByTestId('nav-form-f1')).toBeTruthy();
     });
@@ -767,20 +771,20 @@ describe('Sidebar — forms under the one Apps row', () => {
     it('is lit on the forms pages too', async () => {
         storeMock.data['sidebar_has_forms'] = '1';
         renderSidebar({ currentPage: 'forms' });
-        expect(screen.getByTestId('nav-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-toolbox')).toHaveAttribute('aria-current', 'page');
     });
 
     it('goes away when the org role does not grant use_forms', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         renderSidebar({ hasPermission: (p) => p !== 'use_forms' });
-        expect(screen.queryByTestId('nav-apps')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
     });
 
     it('stays out of the menu when the organisation has published none', async () => {
         serve({ forms: [] });
         renderSidebar();
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('0'));
-        expect(screen.queryByTestId('nav-apps')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
     });
 });
 

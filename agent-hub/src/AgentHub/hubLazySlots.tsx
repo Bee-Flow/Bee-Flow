@@ -18,6 +18,8 @@ export const CoworkPage = lazy(() => import('../components/cowork/CoworkPage'));
 // to leave the user with no navigation but the Back button.
 export const AppsHomePage = lazy(() => import('../pages/apps/AppsHomePage'));
 export const FormsHomePage = lazy(() => import('../pages/forms/FormsHomePage'));
+// The Toolbox's Webpages tab and the page it opens (it left Studio).
+export const WebpagesPage = lazy(() => import('../pages/WebpagesPage'));
 export const DocumentsPage = lazy(() => import('../pages/documents/DocumentsPage'));
 // Meetings: the meeting library and one meeting, in this inline slot so the
 // sidebar stays (it used to swap the whole sidebar for the Studio rail).

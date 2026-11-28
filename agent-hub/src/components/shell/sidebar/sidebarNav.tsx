@@ -1,9 +1,9 @@
 /**
  * The sidebar's nav rows as data, each a descriptor NavRow / FlyoutRow render:
- * the six places, the one "Apps" row (apps and forms) for people who have
- * either, and the Studio entry of the footer.
+ * the six places, the one "Toolbox" row (apps, forms and webpages) for people
+ * who have any of them, and the Studio entry of the footer.
  */
-import { AppWindow, Bot, ClipboardList, FileText, FolderOpen, Handshake, LayoutGrid, Mic } from 'lucide-react';
+import { AppWindow, Bot, ClipboardList, FileText, FolderOpen, Globe, Handshake, LayoutGrid, Mic, Toolbox } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
 import { appAccent } from './sidebarTokens';
@@ -245,10 +245,39 @@ function formRows(publishedForms: PublishedForm[], t: Translate, onNavigate: Nav
     ];
 }
 
-/** The pages behind the Apps row: the two directories, an app that runs, a form being filled in. */
-const APPS_PAGES: ReadonlySet<string> = new Set(['apps', 'appRun', 'forms', 'formView']);
+/** "All webpages", then the five this person changed or opened most recently. */
+function webpageRows(webpages: SidebarWebpage[], canCreate: boolean, t: Translate, onNavigate: Navigate, currentPage?: string): NavItem[] {
+    const recent = [...webpages]
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+        .slice(0, 5);
+    return [
+        {
+            key: 'webpages-all',
+            label: t('toolbox.nav.all_webpages', 'All webpages'),
+            desc: canCreate
+                ? t('toolbox.nav.all_webpages_desc', 'Describe a page and Bee builds it')
+                : t('toolbox.nav.shared_webpages_desc', 'The webpages shared with you'),
+            icon: Globe,
+            onClick: go(onNavigate, 'webpages'),
+            active: currentPage === 'webpages' && pathIs(p => p === '/app/toolbox/webpages'),
+        },
+        ...recent.map(page => ({
+            key: `webpage-${page.id}`,
+            label: page.name || t('toolbox.webpages.view.untitled', 'Untitled page'),
+            desc: (typeof page.tagline === 'string' && page.tagline) || null,
+            icon: Globe,
+            onClick: go(onNavigate, `webpages/${page.id}`),
+            active: currentPage === 'webpages' && pathIs(p => p === `/app/toolbox/webpages/${page.id}`),
+        })),
+    ];
+}
 
-export interface AppsNavOptions {
+/** The pages behind the Toolbox row: its tabs, an app that runs, a form being filled in, an open webpage. */
+const TOOLBOX_PAGES: ReadonlySet<string> = new Set(['toolbox', 'apps', 'appRun', 'forms', 'formView', 'webpages']);
+
+export interface SidebarWebpage { id: string; name?: string; tagline?: unknown; updatedAt?: unknown }
+
+interface ToolboxNavOptions {
     t: Translate;
     onNavigate: Navigate;
     currentPage?: string;
@@ -256,34 +285,34 @@ export interface AppsNavOptions {
     publishedApps: PublishedApp[] | null;
     /** Forms visible, use_forms, a published form, and not a phone. */
     publishedForms: PublishedForm[] | null;
+    /** The webpages licence, and either a page to open or the right to make one; not on a phone. */
+    webpages: { rows: SidebarWebpage[]; canCreate: boolean } | null;
 }
 
 /**
- * Apps — ONE row for the published apps and the published forms (Forms is a
- * tab inside the Apps page), only for someone who has either; null otherwise.
- * Its panel lists what the two rows listed: the apps this person can open and
- * the forms they use, under a heading each when there are both. The row's own
- * onClick (the collapsed rail, a phone) opens the directory they have.
+ * Toolbox — ONE row for what was made to be used: the published apps, the
+ * forms and the webpages (each a tab of the Toolbox page), only for someone
+ * who has one of them; null otherwise. Its panel lists them under a heading
+ * each when there is more than one kind. The row's own onClick (the collapsed
+ * rail, a phone) opens the first tab they have.
  */
-export function buildAppsNav(o: AppsNavOptions): NavRowItem | null {
+export function buildToolboxNav(o: ToolboxNavOptions): NavRowItem | null {
     const { t, onNavigate, currentPage } = o;
-    if (!o.publishedApps && !o.publishedForms) return null;
-    const apps = o.publishedApps ? appRows(o.publishedApps, t, onNavigate, currentPage) : null;
-    const forms = o.publishedForms ? formRows(o.publishedForms, t, onNavigate, currentPage) : null;
-    const flyout: NavRowItem['flyout'] = apps && forms
-        ? {
-            groups: [
-                { key: 'apps', label: t('shell.apps.tab_apps', 'Apps'), children: apps },
-                { key: 'forms', label: t('shell.apps.tab_forms', 'Forms'), children: forms },
-            ],
-        }
-        : { children: apps ?? forms ?? [] };
+    const kinds = [
+        o.publishedApps && { key: 'apps', page: 'apps', label: t('toolbox.tab.apps', 'Apps'), children: appRows(o.publishedApps, t, onNavigate, currentPage) },
+        o.publishedForms && { key: 'forms', page: 'forms', label: t('toolbox.tab.forms', 'Forms'), children: formRows(o.publishedForms, t, onNavigate, currentPage) },
+        o.webpages && { key: 'webpages', page: 'webpages', label: t('toolbox.tab.webpages', 'Webpages'), children: webpageRows(o.webpages.rows, o.webpages.canCreate, t, onNavigate, currentPage) },
+    ].filter((k): k is { key: string; page: string; label: string; children: NavItem[] } => !!k);
+    if (kinds.length === 0) return null;
+    const flyout: NavRowItem['flyout'] = kinds.length > 1
+        ? { groups: kinds.map(({ key, label, children }) => ({ key, label, children })) }
+        : { children: kinds[0].children };
     return {
-        key: 'apps',
-        label: t('sidebar.apps', 'Apps'),
-        icon: AppWindow,
-        onClick: go(onNavigate, apps ? 'apps' : 'forms'),
-        active: !!currentPage && APPS_PAGES.has(currentPage),
+        key: 'toolbox',
+        label: t('toolbox.title', 'Toolbox'),
+        icon: Toolbox,
+        onClick: go(onNavigate, kinds[0].page),
+        active: !!currentPage && TOOLBOX_PAGES.has(currentPage),
         flyout,
     };
 }

@@ -550,17 +550,20 @@ const LESSON_GATES = {
         "feature": "app_studio"
     },
     "webpages-build-and-bind": {
-        "feature": "webpages"
+        "feature": "webpages",
+        "permission": "use_webpages"
     },
     "webpages-publish-and-public": {
-        "feature": "webpages"
+        "feature": "webpages",
+        "permission": "use_webpages"
     },
     "apps-edit-the-canvas": {
         "permission": "manage_apps",
         "feature": "app_studio"
     },
     "webpages-share-links": {
-        "feature": "webpages"
+        "feature": "webpages",
+        "permission": "use_webpages"
     },
     "playbooks-run-a-recipe": {
         "permission": "manage_apps",
@@ -3099,12 +3102,12 @@ const PRACTICE_TOPICS = {
     },
     "webpages-build-and-bind": {
         "title": "Building and binding a webpage",
-        "summary": "Creating a webpage in Studio, briefing it in its chat, binding datatables and automations to it, and undoing edits at the right size.",
+        "summary": "Making a webpage in the Toolbox by describing it, changing it with Bee, binding datatables and automations to it, and undoing edits at the right size.",
         "facts": [
-            "A webpage is created by name under \"All options\" on the Webpages overview; the describe-to-build bar's \"Build\" button is disabled in this build.",
+            "A webpage is made only by describing it on the Toolbox's Webpages tab (\"Describe the page…\", optionally \"Pick a source\") and pressing \"Build\"; it opens beside Bee's chat with the description as its first message. \"Ask Bee to change it\" reopens that chat; ⋯ → Advanced → Edit code is the code editor.",
             "The chat mode selector is \"How the assistant edits\", with \"Edit automatically\" (the default) and \"Propose first\"; each AI turn gets a card with \"How I did this\", \"Keep\", \"Undo\" and \"Change in code\".",
             "Every new page is a React + Material UI project with its code under src/; asking the chat for plain HTML, CSS and JavaScript switches it to vanilla, where index.html, style.css and script.js are the page.",
-            "The five Studio elements are bf-table, bf-stat, bf-button, bf-form and bf-agent; bf-table shows at most 100 rows, bf-stat aggregates at most 500, and bf-agent is for signed-in readers only.",
+            "The five special elements are bf-table, bf-stat, bf-button, bf-form and bf-agent; bf-table shows at most 100 rows, bf-stat aggregates at most 500, and bf-agent is for signed-in readers only.",
             "Granted automations and apps run as the page's owner (\"What this page may call, running as you. Visitors never need their own accounts.\"), while table reads run as the signed-in reader with that reader's own access.",
             "Only an app grant has \"Pinned arguments (optional JSON)\"; pinned values always win over what the page sends, which is how a recipient, channel or sheet id is kept out of a visitor's hands.",
             "Data & links → Overview shows each bound table with \"Read only\" or \"Read and write\", an approximate row count, a dashed \"Not used on this page\" chip when no code names the table, and a warning when an automation writes straight into a bound table.",
@@ -3115,9 +3118,9 @@ const PRACTICE_TOPICS = {
         "title": "Publishing a webpage safely",
         "summary": "How a webpage reaches colleagues and the outside world, and what the column gate and the address options control.",
         "facts": [
-            "On a draft page the header pill Publish only opens the audience capsule headed 'Publish to…'; the audience choice is what shares the page.",
-            "Non-owners read the pinned published version, not the owner's live edits; the header action Republish freezes and re-pins the current content.",
-            "Changing the audience — for example ticking an extra group — does not re-pin the snapshot, so it never pushes new work out.",
+            "A new webpage is private. Share in the page's header opens the Share dialog (Only you, Whole organisation, or groups added under 'Add people or groups…'); the audience choice is what shares the page, and widening to the whole organisation asks first.",
+            "Non-owners read the pinned published version, not the owner's live edits; the header action Publish changes freezes and re-pins the current content.",
+            "Changing the audience — for example adding a group — does not re-pin the snapshot, so it never pushes new work out.",
             "The column gate dialog 'What may leave this page?' has no 'everything' option: an empty choice means nothing leaves, and a bound table missing from the answer is set to zero columns.",
             "Access modes for the public address are 'Anyone with the address', 'Anyone with the address and the password' (minimum 6 characters) and 'Only these email addresses'; there is also an expiry field 'Stops working on'.",
             "Changing the password or the email list replaces the underlying link so links people already have stop working, while the address itself stays the same.",
@@ -3143,7 +3146,7 @@ const PRACTICE_TOPICS = {
         "title": "External links on a webpage",
         "summary": "How an owner mints, gates, refreshes and revokes a per-recipient link to a webpage, and how that differs from the page's public address.",
         "facts": [
-            "The External link section sits at the bottom of the audience capsule headed 'Publish to…'; '+ New link' opens the form 'Who can access this link?'.",
+            "The External link section sits at the bottom of the page's Share dialog; '+ New link' opens the form 'Who can access this link?'.",
             "The three access modes are 'Anyone with the link', 'Password-protected' (minimum six characters) and 'Email-gated (one-time link)', which mails a one-time link that expires in 24 hours.",
             "The Expires choices are 1 day, 7 days, 30 days, 90 days and No expiry; the form opens on 30 days.",
             "'Create link' mints the token and writes the served copy at once, then shows the banner 'Share link created.' with a Copy button.",

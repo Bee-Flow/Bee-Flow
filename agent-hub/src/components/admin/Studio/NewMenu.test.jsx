@@ -47,7 +47,8 @@ describe('buildNewMenuModel — derived from the registry', () => {
             // 'forms' — the section id, not the old hard-coded 'form' item.
             // Forms became a Studio section in Track H2, so the special case
             // that used to append it here is gone and the registry answers.
-            'divider', 'aiTasks', 'datatables', 'webpages', 'documents', 'apps', 'forms',
+            // No webpage item either: webpages are made in the Toolbox, by describing them.
+            'divider', 'aiTasks', 'datatables', 'documents', 'apps', 'forms',
             // No meeting item: Meetings is a place of its own now (/app/meetings).
             'divider', 'agents', 'skills', 'knowledge',
             'divider', 'playbooks', 'solutions',
@@ -71,7 +72,6 @@ describe('buildNewMenuModel — derived from the registry', () => {
         expect(byId.aiTasks.color).toBe('var(--type-trigger)');
         expect(byId.datatables.color).toBe('var(--type-data)');
         expect(byId.apps.color).toBe('var(--kind-app)');
-        expect(byId.webpages.color).toBe('var(--kind-web)');
         expect(byId.forms.color).toBe('var(--type-pause)');
         expect(byId.agents.color).toBe('var(--type-ai)');
         expect(byId.skills.color).toBe('var(--kind-skill)');

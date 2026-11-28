@@ -258,7 +258,7 @@ function _evaluateOrgSubject(subject, evidenceBase, now) {
         grace_days: GRACE_DAYS,
     };
     const noun = kind === 'webpage' ? 'webpage' : 'solution';
-    const where = kind === 'webpage' ? 'Studio → Webpages' : 'Studio → Solutions';
+    const where = kind === 'webpage' ? 'Toolbox → Webpages' : 'Studio → Solutions';
 
     if (releaseCount === 0 || lastRelease === null) {
         return {

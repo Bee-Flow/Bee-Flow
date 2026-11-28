@@ -78,7 +78,8 @@ const openStudioPanel = async (user: ReturnType<typeof userEvent.setup>) => {
 
 beforeEach(() => {
     cleanup();
-    licenseMock.hasFeature = () => true;
+    // Without the webpages licence: someone who may make webpages gets the Toolbox row for that alone.
+    licenseMock.hasFeature = (f) => f !== 'webpages';
     storeMock.data = {};
     fetchMock.answers = {};
 });
@@ -138,11 +139,11 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(lists.contains(screen.getByTestId('sidebar-recent-chats'))).toBe(true);
     });
 
-    it('adds one Apps row, after the places, for someone who has an app or a form to open', () => {
+    it('adds one Toolbox row, after the places, for someone who has an app or a form to open', () => {
         storeMock.data.sidebar_has_apps = '1';
         storeMock.data.sidebar_has_forms = '1';
         renderSidebar();
-        expect(navRows()).toEqual([...PLACES, 'apps'].map(k => `nav-${k}`));
+        expect(navRows()).toEqual([...PLACES, 'toolbox'].map(k => `nav-${k}`));
     });
 
     it('keeps Studio out of the places: one compact entry in the footer, beside the account', async () => {

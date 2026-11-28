@@ -32,8 +32,11 @@ const PAGES: Readonly<Record<string, Label>> = {
     meetingNotes: (t) => t('page_shell.title.meetings', 'Meetings'),
     documents: (t) => t('page_shell.title.documents', 'Documents'),
     cowork: (t) => t('page_shell.title.cowork', 'Cowork'),
-    apps: (t) => t('page_shell.title.apps', 'Apps'),
-    forms: (t) => t('page_shell.title.forms', 'Forms'),
+    // The Toolbox and its tabs: the place, whichever tab is open.
+    apps: (t) => t('toolbox.title', 'Toolbox'),
+    forms: (t) => t('toolbox.title', 'Toolbox'),
+    toolbox: (t) => t('toolbox.title', 'Toolbox'),
+    webpages: (t) => t('toolbox.title', 'Toolbox'),
     studio: (t) => t('page_shell.title.studio', 'Studio'),
     settings: (t) => t('page_shell.title.settings', 'Settings'),
     admin: (t) => t('page_shell.title.admin', 'Admin dashboard'),
