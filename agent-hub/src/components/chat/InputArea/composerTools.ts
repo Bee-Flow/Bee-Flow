@@ -102,6 +102,8 @@ export interface ComposerTool {
     icon: ComponentType<{ size?: number }> | string;
     label: string;
     hint?: string;
+    /** One muted line under the label (what the row sends where). */
+    note?: string;
     beta?: boolean;
     on?: boolean;
     dot?: boolean;
@@ -264,6 +266,9 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             on: webOn,
             dot: webOn,
             changed: !webSearchEnabled,
+            note: webOn
+                ? t('chat.composer.tools_web_search_note_org', 'Search terms go to the internet. Your organisation turned this on.')
+                : t('chat.composer.tools_web_search_note', 'Search terms go to the internet.'),
             disabled: webSearchBlocked || !!webSearchUnavailable,
             // The server's reason wins: it is the one that actually refused.
             hint: webSearchUnavailable || t(

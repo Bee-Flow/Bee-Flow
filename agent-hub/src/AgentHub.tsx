@@ -113,6 +113,11 @@ const AgentHub = ({
     const notebookWrapperClass = isCompact
         ? "w-[min(420px,50%)] min-w-0 flex-shrink flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300"
         : "w-1/2 min-w-[min(400px,50%)] flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
+    // A document beside the chat is an editor with a toolbar: on a laptop it gets the wider share (the chat keeps
+    // 40%), so the toolbar fits one line and the title chips are not clipped.
+    const documentWrapperClass = isCompact
+        ? "w-[min(640px,60%)] min-w-0 flex-shrink-0 flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300"
+        : notebookWrapperClass;
     // Feature flags
     // Simple Mode also forces notebooks off — the toggle in /settings/simple-mode
     // hides the panel + buttons until the user turns Simple Mode back off.
@@ -527,7 +532,7 @@ const AgentHub = ({
     // render identically in both modes apart from which conversation id the
     // notebook binds to (and the onAskAI debug log's mode tag).
     const sidePanelProps = {
-        isMobile, notebooksEnabled, notebookWrapperClass, showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
+        isMobile, notebooksEnabled, notebookWrapperClass, documentWrapperClass, showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
         notebookContent, setNotebookContent, setNotebookSelection, saveNotebook, handleOpenInNotebook, isLoading, selectedAgent,
         sendMessage, user, currentConversation, currentDirectConversation, notebookLinkedId, setNotebookLinkedId, gammaPreview,
         setGammaPreview, sidePanelWebpageId, closeWebpagePanel, setSidePanelWebpage, setSidePanelWebpageFiles,

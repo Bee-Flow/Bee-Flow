@@ -97,7 +97,9 @@ function BuiltIn({ starters, busy, onUse }: { starters: { isPending: boolean; li
         <Section id="doc-templates-builtin" title={t('doc_redesign.templates.builtin', 'Built in')}>
             {list.map((s) => (
                 <li key={s.id} data-testid={`documents-builtin-${s.id}`} className={busy ? 'pointer-events-none opacity-60' : undefined}>
-                    <Card title={s.name} description={fieldsText(s, t)} media={<PagePreview name={s.name} deck={s.docType === 'presentation'} />} onSelect={() => onUse(s)} />
+                    <Card title={s.name} description={fieldsText(s, t)} media={<PagePreview name={s.name} deck={s.docType === 'presentation'} />} onSelect={() => onUse(s)}
+                        // Part of the card's own button (a button in a button is invalid): it shows what a click does.
+                        footer={<span className="inline-flex h-[var(--ui-height-control-sm)] items-center rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] px-3 text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text)]" data-testid={`documents-builtin-use-${s.id}`}>{t('doc_redesign.templates.use', 'Use')}</span>} />
                 </li>
             ))}
         </Section>

@@ -163,7 +163,7 @@ export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onA
         { id: 'preferences', label: pageName('settings', t), onSelect: () => onOpenPanel({ kind: 'settings' }) },
         { id: 'view', label: t('cowork_home.intro.view', 'Default view'), onSelect: onChooseView },
         // The approvals this person is part of, decided ones too: what waits is a line under "Waiting for you".
-        ...(hasApprovals ? [{ id: 'approvals', label: t('sidebar.approvals', 'Approvals'), onSelect: () => navigate(APPROVALS_PATH) }] : []),
+        ...(hasApprovals ? [{ id: 'approvals', label: waiting.otherApprovals > 0 ? t('assignments.approvals.more_count', 'Approvals ({count})', { count: waiting.otherApprovals }) : t('sidebar.approvals', 'Approvals'), onSelect: () => navigate(APPROVALS_PATH) }] : []),
         ...(admin ? [{ id: 'org', label: pageName('org', t), onSelect: () => onOpenPanel({ kind: 'org' }) }] : []),
     ];
     const header = <PageHeader title={t('sidebar.cowork', 'Cowork')}
@@ -174,7 +174,7 @@ export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onA
         <LibraryPage header={header} description={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')}>
             <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">
                 {bee}
-                <Button variant="secondary" size="sm" onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</Button>
+                <Button variant="secondary" className="mt-2" onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</Button>
             </section>
             <div className="mb-4 flex flex-wrap items-center gap-2">{toolbar}</div>
             {flash && <p role="status" className={`mb-4 ${MUTED}`} data-testid="cowork-flash">{flash}</p>}

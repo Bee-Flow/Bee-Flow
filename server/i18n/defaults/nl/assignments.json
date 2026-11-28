@@ -2,6 +2,7 @@
   "translations": {
     "assignments.approvals.many": "Er wachten {count} goedkeuringen op jou",
     "assignments.approvals.meta": "Goedkeuringen",
+    "assignments.approvals.more_count": "Goedkeuringen ({count})",
     "assignments.approvals.one": "Er wacht één goedkeuring op jou",
     "assignments.ask.answer": "Antwoorden",
     "assignments.ask.folder": "In welke map moeten de bestanden komen?",
@@ -18,9 +19,15 @@
     "assignments.describe.next": "Volgende: controleren",
     "assignments.describe.placeholder": "Bijvoorbeeld: elke maandag om 09:00 de vergaderingen van vorige week samenvatten en naar mij sturen.",
     "assignments.description": "Bee doet werk voor je: op een vast moment, of zodra er iets gebeurt.",
+    "assignments.description_plain": "Een opdracht is een klus die je Bee één keer geeft en die Bee daarna voor je doet: op een vast moment, of zodra er iets gebeurt.",
+    "assignments.drawer.age_older": "Ouder",
+    "assignments.drawer.age_this_week": "Eerder deze week",
+    "assignments.drawer.age_today": "Vandaag",
+    "assignments.drawer.no_unread": "Geen ongelezen updates.",
     "assignments.drawer.no_updates": "Nog geen updates.",
     "assignments.drawer.running": "Bezig ({count})",
     "assignments.drawer.running_meta": "Bee is ermee bezig",
+    "assignments.drawer.unread_only": "Alleen ongelezen",
     "assignments.drawer.waiting": "Wacht op jou ({count})",
     "assignments.empty.example": "Bijvoorbeeld: elke maandag de vergaderingen van vorige week samenvatten en naar mij sturen.",
     "assignments.empty.message": "Bee kan terugkerend werk voor je doen: op een vast moment, of zodra er iets gebeurt.",
@@ -65,6 +72,7 @@
     "assignments.review.approval_hint": "Bee laat je elk bericht zien voordat het naar iemand anders gaat, onder Wacht op jou.",
     "assignments.review.ask_recipient": "Wie moet het resultaat krijgen?",
     "assignments.review.change": "Wijzigen",
+    "assignments.review.change_apps": "De apps wijzigen",
     "assignments.review.done": "Klaar",
     "assignments.review.edit_description": "Beschrijving wijzigen",
     "assignments.review.heading": "Dit gaat Bee doen",
@@ -128,14 +136,7 @@
     "assignments.when.every_day_of_week": "Elke {day}",
     "assignments.when.label": "Wanneer",
     "assignments.when.once": "Eén keer",
-    "assignments.when.weekdays": "Elke werkdag",
-    "assignments.drawer.unread_only": "Alleen ongelezen",
-    "assignments.drawer.age_today": "Vandaag",
-    "assignments.drawer.age_this_week": "Eerder deze week",
-    "assignments.drawer.age_older": "Ouder",
-    "assignments.drawer.no_unread": "Geen ongelezen updates.",
-    "assignments.review.change_apps": "De apps wijzigen",
-    "assignments.description_plain": "Een opdracht is een klus die je Bee één keer geeft en die Bee daarna voor je doet: op een vast moment, of zodra er iets gebeurt."
+    "assignments.when.weekdays": "Elke werkdag"
   },
   "sameAsEnglish": [
     "assignments.drawer.updates"

@@ -154,8 +154,9 @@ function Row({ item, onPick, onHover, t }: RowProps) {
                 {typeof Icon === 'string' ? Icon : Icon ? <Icon className="w-4 h-4" /> : null}
             </span>
 
-            <span className="[flex:1] min-w-[0] [white-space:nowrap] [overflow:hidden] [text-overflow:ellipsis]">
-                {item.label}
+            <span className="[flex:1] min-w-[0]">
+                <span className="block [white-space:nowrap] [overflow:hidden] [text-overflow:ellipsis]">{item.label}</span>
+                {item.note && <span className="block text-[length:var(--ui-text-xs)] leading-snug text-[var(--text-secondary)]" data-testid={`composer-tool-${item.id}-note`}>{item.note}</span>}
             </span>
 
             {item.beta && (

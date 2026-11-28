@@ -182,4 +182,13 @@ describe('placeMenu', () => {
         expect(placed.maxHeight).toBe(700 - 296 - 16);
         expect((placed.maxHeight ?? 0) + 296 + 16).toBeLessThanOrEqual(700);
     });
+
+    it('shows a row\'s note as one muted line under its label', async () => {
+        const user = userEvent.setup();
+        render(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
+            { id: 'web-search', label: 'Search the internet', note: 'Search terms go to the internet.', group: 'mode', kind: 'toggle', onSelect: vi.fn() },
+        ])} />);
+        await openMenu(user);
+        expect(screen.getByTestId('composer-tool-web-search-note')).toHaveTextContent('Search terms go to the internet.');
+    });
 });
