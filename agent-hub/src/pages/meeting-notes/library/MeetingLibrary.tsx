@@ -4,7 +4,7 @@ import { Button } from '@/ui/Button';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
 import MeetingRow from './MeetingRow';
-import PastToolbar, { type OwnerFilter, type SortKey, type TagCount } from './PastToolbar';
+import PastToolbar, { TagChips, type OwnerFilter, type SortKey, type TagCount } from './PastToolbar';
 import LibraryEmptyState from './LibraryEmptyState';
 import ReportModal from './ReportModal';
 import { messageOf } from '@/utils/caughtError';
@@ -14,7 +14,8 @@ const REPORT_MAX_NOTES = 10;
 
 /**
  * The Past tab of Meetings (redesign 5.6): one toolbar row (filter, whose,
- * tag, sort), then one row per meeting. "Report across meetings" (the header's
+ * sort, "Select for report"), the tags as chips with counts, then one row per
+ * meeting. "Select for report" (or "Report across meetings" in the header's
  * menu) turns the rows into a selection of up to ten, with one button that
  * writes the report.
  */
@@ -30,10 +31,12 @@ interface MeetingLibraryProps {
     /** Report mode: rows are picked instead of opened. */
     selectMode?: boolean;
     onExitSelectMode?: () => void;
+    /** Starts report mode from the toolbar ("Select for report"). */
+    onStartReport?: () => void;
 }
 
 export default function MeetingLibrary({
-    meetings, loading, error, onRetry, currentUserId, onOpen, onCapture, tags = [], selectMode = false, onExitSelectMode,
+    meetings, loading, error, onRetry, currentUserId, onOpen, onCapture, tags = [], selectMode = false, onExitSelectMode, onStartReport,
 }: MeetingLibraryProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
@@ -59,16 +62,15 @@ export default function MeetingLibrary({
     return (
         <div className="flex flex-col gap-4">
             {meetings.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={t('meetings_page.toolbar', 'Find a meeting')}>
-                    <PastToolbar
-                        query={query} onQueryChange={setQuery}
-                        owner={owner} onOwnerChange={setOwner}
-                        tag={tag} onTagChange={setTag} tags={tags}
-                        sort={sort} onSortChange={setSort}
-                        showOwner={!!currentUserId}
-                    />
-                </div>
+                <PastToolbar
+                    query={query} onQueryChange={setQuery}
+                    owner={owner} onOwnerChange={setOwner}
+                    sort={sort} onSortChange={setSort}
+                    showOwner={!!currentUserId}
+                    onStartReport={meetings.length > 1 && !selectMode ? onStartReport : undefined}
+                />
             )}
+            {meetings.length > 0 && <TagChips tags={tags} tag={tag} onTagChange={setTag} />}
             {meetings.length > 0 && <TotalLine total={meetings.length} shown={filtered.length} />}
             {selectMode && (
                 <div className={cx('flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]', TEXT_SM)} role="status">
@@ -99,7 +101,8 @@ function TotalLine({ total, shown }: { total: number; shown: number }) {
     const { t } = useTranslation();
     let text = total === 1 ? t('meetings_reach.total_one', '1 meeting') : t('meetings_reach.total_other', '{count} meetings', { count: total });
     if (shown !== total) text = t('meetings_reach.total_filtered', '{shown} of {total} meetings', { shown, total });
-    return <p className={cx('m-0 -mt-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="meetings-total">{text}</p>;
+    // `meetings-count` is the ready marker the lesson runner waits for (it named the old rail's count).
+    return <p className={cx('m-0 -mt-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="meetings-total"><span data-testid="meetings-count">{text}</span></p>;
 }
 
 function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture, isActive, onClickRow, selectMode }: {

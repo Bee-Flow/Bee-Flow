@@ -1,0 +1,11 @@
+{
+  "translations": {
+    "meetings_v2.whose_all": "Alle",
+    "meetings_v2.whose_mine": "Van mij",
+    "meetings_v2.sort_named": "Sorteren: {name}",
+    "meetings_v2.select_for_report": "Selecteren voor rapport",
+    "meetings_v2.more_tags": "+{count} meer",
+    "meetings_v2.fewer_tags": "Minder"
+  },
+  "sameAsEnglish": []
+}

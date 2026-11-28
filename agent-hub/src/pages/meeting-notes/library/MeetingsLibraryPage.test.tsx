@@ -75,4 +75,42 @@ describe('the Meetings list page', () => {
         await user.click(screen.getByRole('menuitem', { name: 'Notes styles' }));
         expect(await screen.findByRole('dialog', { name: 'Notes styles' })).toBeTruthy();
     });
+
+    // Parity with the pre-redesign rail (2026-11-28): one click for whose, one for a tag, and the report in sight.
+    it('filters on whose meetings with one click', async () => {
+        const user = userEvent.setup();
+        renderPage({ meetings: [
+            { id: 'a', title: 'Mine', ownerId: 'me', isOwner: true, createdAt: '2026-11-20T09:00:00.000Z' },
+            { id: 'b', title: 'Theirs', ownerId: 'other', isOwner: false, createdAt: '2026-11-21T09:00:00.000Z' },
+        ] });
+        await user.click(screen.getByRole('radio', { name: 'Shared with me' }));
+        expect(screen.queryByRole('button', { name: 'Mine' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Theirs' })).toBeTruthy();
+    });
+
+    it('shows the tags as chips with their counts, one click filters', async () => {
+        const user = userEvent.setup();
+        renderPage({
+            meetings: [
+                { id: 'a', title: 'Move', tags: ['verhuizing'], createdAt: '2026-11-20T09:00:00.000Z' },
+                { id: 'b', title: 'Client', tags: ['klant'], createdAt: '2026-11-21T09:00:00.000Z' },
+            ],
+            tags: [{ tag: 'verhuizing', count: 1 }, { tag: 'klant', count: 1 }],
+        });
+        const chip = screen.getByRole('button', { name: /verhuizing/ });
+        expect(chip.textContent).toContain('1');
+        await user.click(chip);
+        expect(chip.getAttribute('aria-pressed')).toBe('true');
+        expect(screen.queryByRole('button', { name: 'Client' })).toBeNull();
+    });
+
+    it('offers "Select for report" in sight, which turns the rows into a selection', async () => {
+        const user = userEvent.setup();
+        const props = renderPage();
+        await user.click(screen.getByRole('button', { name: 'Select for report' }));
+        expect(screen.getByText(/Pick up to 10 meetings/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Overleg kantoorverhuizing' }));
+        expect(props.onOpen).not.toHaveBeenCalled();
+        expect(screen.getByText(/1 picked/)).toBeTruthy();
+    });
 });
