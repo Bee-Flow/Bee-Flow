@@ -50,13 +50,11 @@ function rowOf(chat: ChatHomeSource & { id: string }, title: string): ChatRow {
 
 type Open = null | 'rename' | 'move';
 
-export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSource & { id: string }; me: { id?: string; name?: string } | null; actions?: ChatHomeActions }) {
+/** Who owns the chat, the row the dialogs read, and the ⋯ menu: Share, Rename, Move to project. */
+function useTitleMenu(chat: ChatHomeSource & { id: string }, title: string, { me, actions, setOpen, setShareOverlay }: {
+    me: { id?: string } | null; actions: ChatHomeActions | undefined; setOpen: (o: Open) => void; setShareOverlay: (o: HomeOverlay) => void;
+}) {
     const { t } = useTranslation();
-    const [open, setOpen] = useState<Open>(null);
-    const [shareOverlay, setShareOverlay] = useState<HomeOverlay>(null);
-    const projectId = sharedProjectOf(chat);
-    const project = useProjectQuery(projectId);
-    const title = displayChatTitle(chat.title, t);
     const isOwner = typeof chat.user_id !== 'string' || chat.user_id === me?.id;
     const row = rowOf(chat, title);
     const canMove = !!actions?.onMove && (actions.projects.length > 0 || !!row.project_id);
@@ -66,6 +64,17 @@ export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSou
         ...(actions?.onRename ? [{ id: 'rename', label: t('shell.chats.rename', 'Rename'), icon: Pencil, onSelect: () => setOpen('rename') }] : []),
         ...(canMove ? [{ id: 'move', label: t('shell.chats.move', 'Move to project'), icon: FolderInput, onSelect: () => setOpen('move') }] : []),
     ];
+    return { isOwner, row, canMove, items };
+}
+
+export default function ChatTitleHome({ chat, me, actions }: { chat: ChatHomeSource & { id: string }; me: { id?: string; name?: string } | null; actions?: ChatHomeActions }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState<Open>(null);
+    const [shareOverlay, setShareOverlay] = useState<HomeOverlay>(null);
+    const projectId = sharedProjectOf(chat);
+    const project = useProjectQuery(projectId);
+    const title = displayChatTitle(chat.title, t);
+    const { isOwner, row, canMove, items } = useTitleMenu(chat, title, { me, actions, setOpen, setShareOverlay });
     return (
         <div className="flex min-w-0 items-center gap-2" data-testid="chat-title-home">
             <h1 className="m-0 min-w-0 truncate text-[length:var(--ui-text-md)] font-semibold text-[var(--ui-text)]" title={title}>{title}</h1>
