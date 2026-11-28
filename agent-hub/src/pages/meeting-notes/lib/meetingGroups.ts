@@ -42,10 +42,10 @@ function labelOf(group: string, t: TranslateFn, locale: string | undefined, now:
 }
 
 /** The list in date groups, keeping its order (newest or oldest first): a group starts where its first item is. */
-export function groupByDate<T extends { createdAt?: unknown }>(items: readonly T[], t: TranslateFn, locale: string | undefined, now: Date = new Date()): DateGroup<T>[] {
+export function groupByDate<T extends object>(items: readonly T[], t: TranslateFn, locale: string | undefined, now: Date = new Date()): DateGroup<T>[] {
     const groups: DateGroup<T>[] = [];
     for (const item of items) {
-        const group = groupKeyOf(item.createdAt, now);
+        const group = groupKeyOf((item as { createdAt?: unknown }).createdAt, now);
         const current = groups.at(-1);
         if (current && current.key === group) current.items.push(item);
         else groups.push({ key: group, label: labelOf(group, t, locale, now), items: [item] });

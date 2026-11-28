@@ -49,6 +49,7 @@ interface ActionItemRowProps {
     onSetDestination?: (id: string | undefined, destination: DestinationRecord | null) => void;
     onMakeTasks?: () => void;
     task: TaskLink | null;
+    people: readonly MeetingPerson[];
     t: TranslateFn;
 }
 
