@@ -13,11 +13,10 @@ import { useProjectPinItem } from '@/components/shell/sidebar/useProjectPinItem'
 import { useMemo, useState } from 'react';
 import type React from 'react';
 import { useSetProjectMute } from '@/api/queries/notificationPrefs';
-import { useArchiveProject, useProjectMembersQuery, type Project, type ProjectRole } from '@/api/queries/projects';
+import { useArchiveProject, type Project, type ProjectRole } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
 import { useViewport } from '@/hooks/useViewport';
 import { Button } from '@/ui/Button';
-import { HomeChip, type ItemHome } from '@/ui/HomeChip';
 import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { ItemPage } from '@/ui/PageTemplates';
@@ -30,7 +29,6 @@ import { useProjectUnread } from '../workspace/useProjectUnread';
 import { FRAME_TABS, useFrameCounts, type FrameOverlay, type FrameTabId } from './frameTabs';
 import ProjectAvatars from './ProjectAvatars';
 import ProjectSwitcher from './ProjectSwitcher';
-import { projectHome } from './useProjectShare';
 
 const ID_PREFIX = 'project-frame';
 
@@ -92,13 +90,6 @@ function useChangedTabs(projectId: string): Partial<Record<FrameTabId, boolean>>
     }), [tabs]);
 }
 
-/** The chip next to the project's own name: only how many people it holds. */
-function membersOnlyLabel(t: ReturnType<typeof useTranslation>['t'], home: ItemHome): string | undefined {
-    const count = home.kind === 'project' ? home.memberCount : undefined;
-    if (count == null) return undefined;
-    return count === 1 ? t('project_frame.home.members_one', '1 member') : t('project_frame.home.members_other', '{count} members', { count });
-}
-
 export interface ProjectFrameProps {
     project: Project;
     role: ProjectRole;
@@ -134,7 +125,6 @@ export default function ProjectFrame({
     const { isMobile } = useViewport();
     const labels = useTabLabels();
     const counts = useFrameCounts(project.id);
-    const members = useProjectMembersQuery(project.id);
     const more = useMoreItems(project, role, onOverlay, isMobile);
     const share = () => onOverlay('share');
     const changed = useChangedTabs(project.id);
@@ -145,10 +135,6 @@ export default function ProjectFrame({
         dot: !counts[id] && changed[id] ? newChanges : undefined,
     }));
 
-    // The title already is the project's name: the chip says only how many people it holds.
-    const home = projectHome(project, members.data);
-    const chipLabel = membersOnlyLabel(t, home);
-
     // On a phone the page header brings the menu button and the one search, which starts on this project.
     const header = isMobile ? (
         <PageHeader title={project.name} primary={addMenu} more={<Menu items={more.items} />} />
@@ -157,7 +143,6 @@ export default function ProjectFrame({
             title={project.name}
             crumbs={[{ label: t('project_home.list.title', 'Projects'), onClick: onBack }]}
             titleAction={onSwitchProject ? <ProjectSwitcher projectId={project.id} onSwitch={onSwitchProject} onAll={onBack} /> : undefined}
-            home={<HomeChip home={home} label={chipLabel} onClick={share} />}
             secondary={(
                 <>
                     {project.muted && <BellOff className="size-4 text-[var(--ui-text-muted)]" role="img" aria-label={t('project_frame.muted', 'Notifications muted')} />}

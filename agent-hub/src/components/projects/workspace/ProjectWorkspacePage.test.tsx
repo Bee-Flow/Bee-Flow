@@ -113,14 +113,14 @@ describe('ProjectWorkspacePage — create mode', () => {
 describe('ProjectWorkspacePage — navigation', () => {
     const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 
-    it('opens on the overview in one frame: breadcrumb, home chip, six tabs, Share and the presence beat', async () => {
+    it('opens on the overview in one frame: breadcrumb, six tabs, Share and the presence beat; no member-count chip (the faces and Share say it)', async () => {
         const api = serve();
         renderPage();
         expect(await screen.findByTestId('project-overview-tab')).toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 1, name: 'Launch plan' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Projects' })).toBeInTheDocument();
         expect(tabNames()).toEqual(['Overview', 'Chats', 'Tasks', 'Meetings', 'Documents', 'Knowledge']);
-        await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('3 members'));
+        expect(screen.queryByTestId('home-chip')).toBeNull();
         expect(screen.getByTestId('project-share')).toBeInTheDocument();
         // No second sidebar, no second bell, no project search field.
         expect(screen.queryByTestId('project-rail')).toBeNull();
