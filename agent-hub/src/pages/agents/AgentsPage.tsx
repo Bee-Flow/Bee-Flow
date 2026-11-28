@@ -34,7 +34,7 @@ export default function AgentsPage({ agents, skills, onNewAgent }: { agents: Rea
         setShelf(next);
     };
     return (
-        <div className="flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)] [--ui-page-width:960px]" data-testid="agents-page">
+        <div className="flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)] [--ui-page-width:1280px]" data-testid="agents-page">
             <PageHeader
                 title={t('shell.places.agents', 'Agents')}
                 primary={onNewAgent ? <Button variant="primary" icon={Plus} onClick={onNewAgent} data-testid="agents-new-agent">{t('shell.agents.new_agent', 'New agent')}</Button> : null}

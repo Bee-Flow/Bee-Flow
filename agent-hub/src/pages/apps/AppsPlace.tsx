@@ -50,7 +50,7 @@ export default function AppsPlace({ tab, user, hasPermission, onNavigate, childr
         { id: 'forms', label: t('shell.apps.tab_forms', 'Forms') },
     ];
     return (
-        <div className="flex h-full min-h-0 flex-col bg-[var(--ui-bg-surface)] [--ui-page-width:960px]" data-testid="apps-place">
+        <div className="flex h-full min-h-0 flex-col bg-[var(--ui-bg-surface)] [--ui-page-width:1280px]" data-testid="apps-place">
             <PageHeader title={title} />
             {both ? (
                 <>
