@@ -89,7 +89,7 @@ test('a stored action item\'s clock string is where in the meeting it was said',
 });
 
 test('an action item stored before ids existed is still offered, under the id the screen gives it', () => {
-    const note = { actionItems: [{ text: 'Netwerkkabels bestellen' }, { id: 'ai-1', text: 'Offerte sturen' }, 'stray'] };
+    const note = { id: 'n1', actionItems: [{ text: 'Netwerkkabels bestellen' }, { id: 'ai-1', text: 'Offerte sturen' }, 'stray'] };
     const out = suggestionsFromNote(note, [], new Map());
     assert.deepStrictEqual(out.map((s) => [s.itemId, s.text]), [['legacy-index:0', 'Netwerkkabels bestellen'], ['ai-1', 'Offerte sturen']]);
 });

@@ -44,8 +44,9 @@
     "meeting_notes.notice_multi_part": "Deze vergadering is in {parts} delen opgenomen; deze notitie bevat er één.",
     "meeting_notes.notice_voiceprint_failed": "Automatische stemherkenning werkte niet voor deze opname; sprekers zijn uit het gesprek zelf herkend.",
     "meeting_notes.notice_voiceprint_truncated": "Je organisatie heeft meer dan 50 stemprofielen; voor deze opname zijn de 50 meest waarschijnlijke gebruikt.",
-    "meeting_notes.notice_provider_fallback": "Lokale transcriptie kon deze opname niet aan, dus is een andere transcriptiedienst gebruikt.",
-    "meeting_notes.insights_details": "Details"
+    "meeting_notes.notice_provider_fallback": "Lokale transcriptie kon deze opname niet aan, dus is een andere transcriptiedienst gebruikt."
   },
-  "sameAsEnglish": ["meeting_notes.insights_details"]
+  "sameAsEnglish": [
+    "meeting_notes.insights_details"
+  ]
 }

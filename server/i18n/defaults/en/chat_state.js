@@ -69,7 +69,6 @@ module.exports = {
     "chat_state.sources_count": "Sources ({count})",
     "chat_state.sources_show_all": "Show all sources",
     "chat_state.sources_add": "Add a file",
-    "chat_state.sources_add": "Add a file",
     "chat_state.sources_empty": "No files in this chat yet. Add one with the plus in the message box.",
     "chat_state.tools": "Tools",
     "chat_state.tools_menu": "Tools for this chat",

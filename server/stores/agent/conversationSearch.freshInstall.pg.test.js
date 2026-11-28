@@ -30,5 +30,5 @@ test('searching direct chats before any conversation exists finds nothing, witho
 
 test('searching agent chats before any conversation exists finds nothing, without an error', async () => {
     const { searchConversations } = require('./agentConversations');
-    assert.deepStrictEqual(await searchConversations('user-fresh', 'offerte'), []);
+    assert.deepStrictEqual(await searchConversations('user-fresh', 'offerte', {}, undefined), []);
 });
