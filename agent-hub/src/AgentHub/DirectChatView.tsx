@@ -3,6 +3,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import DocumentPickerPopover from './DocumentPickerPopover';
 import EmptyChatState from './EmptyChatState';
 import DocumentAskHome from '@/pages/documents/DocumentAskHome';
+import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHome';
 import ContinueSection from '../components/chat/home/ContinueSection';
@@ -286,11 +287,7 @@ const DirectChatView = ({
                             <div className={`flex-1 flex flex-col min-w-0 border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
                                     {incognito && <IncognitoBanner />}
-                                    {messages.length === 0 && openChatId && !isLoading && (
-                                        <p role="status" className="mx-auto mb-2 max-w-xl rounded-lg bg-[var(--bg-tertiary)] px-4 py-3 text-sm text-[var(--text-secondary)]" data-testid="direct-chat-no-messages">
-                                            {t('chat_state.opened_without_messages', 'This chat has no saved messages. The answer may have failed before anything was stored. Send your question again below.')}
-                                        </p>
-                                    )}
+                                    {messages.length === 0 && openChatId && !isLoading && <NoSavedMessagesNotice />}
                                     {messages.length === 0 ? (
                                         <EmptyChatState>
                                             {sidePanelDocumentId && !isMobile ? (
