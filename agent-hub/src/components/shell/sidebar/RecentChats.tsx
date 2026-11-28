@@ -96,7 +96,7 @@ function AgentFilterChip({ t, chats, agents }: { t: Translate; chats: readonly S
     return (
         <div className="px-2 pb-1" data-testid="sidebar-chat-filter">
             <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--ui-bg-subtle)] py-0.5 pl-2.5 pr-1 text-[length:var(--ui-text-xs)] text-[var(--ui-text-muted)]">
-                <span className="truncate">{t('shell.chats.with_agent_named', 'Chats with {name}', { name })}</span>
+                <span className="truncate">{t('shell.chats.with_agent_named', 'Chats with {name}').replace('{name}', name)}</span>
                 <button type="button" onClick={() => setChatListAgent(ALL_AGENTS)} aria-label={t('shell.chats.show_all', 'Show all chats')}
                     className="grid size-5 shrink-0 place-items-center rounded-full hover:bg-[var(--ui-border)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]" data-testid="sidebar-chat-filter-clear">
                     <X className="size-3" aria-hidden="true" />
