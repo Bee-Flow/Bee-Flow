@@ -9,7 +9,7 @@
 /**
  * Does this turn read earlier files on demand? Only when the model can call
  * tools; one that cannot keeps the full replay (../historyHydrator.js).
- * @param {{ providerType?: string } | null | undefined} config
+ * @param {{ providerType?: string | null } | null | undefined} config
  * @param {string} modelToUse
  * @param {unknown} tools
  */

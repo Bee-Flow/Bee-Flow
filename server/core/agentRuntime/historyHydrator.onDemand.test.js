@@ -64,7 +64,7 @@ test('an earlier image is a stub too (view_image brings it back)', async () => {
     const messages = [{ role: 'user', content: 'look', attachments: [{ name: 'photo.png', type: 'image/png', storageKey: 'users/u1/images/p.png' }] }, { role: 'user', content: 'again?' }];
     markPersistedSidecars(messages);
     await hydrateHistoryAttachments(messages, { userId: 'u1', filesOnDemand: true });
-    const parts = /** @type {Array<{ type: string }>} */ (messages[0].content);
+    const parts = /** @type {Array<{ type: string }>} */ (/** @type {unknown} */ (messages[0].content));
     assert.ok(!parts.some(p => p.type === 'image_url'));
     assert.match(textOf(messages[0]), /\[Image attached here: photo\.png/);
 });

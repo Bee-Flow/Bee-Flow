@@ -211,9 +211,15 @@ export function latestFiles(files: ChatFile[]): ChatFile[] {
 
 const isImage = (f: ChatFile) => f.kind === 'image';
 
-/** The read_file definition, with the names the model may ask for. */
-export function readFileTool(files: ChatFile[]) {
-    const names = latestFiles(files).filter(f => !isImage(f)).map(f => f.name);
+/*
+ * The two definitions name no files: the list of files rides the volatile
+ * prompt (chatFilesPrompt.mts), so the tool definitions, which sit in front of
+ * the cached prefix, stay byte-identical when a file is added. The executors
+ * check the name against the conversation's own files.
+ */
+
+/** The read_file definition. */
+export function readFileTool() {
     return {
         type: 'function',
         function: {
@@ -222,7 +228,7 @@ export function readFileTool(files: ChatFile[]) {
             parameters: {
                 type: 'object',
                 properties: {
-                    name: { type: 'string', enum: names, description: 'The file name, exactly as listed.' },
+                    name: { type: 'string', description: 'The file name, exactly as listed under "Files in this conversation".' },
                     pages: { type: 'string', description: 'Optional: the pages to read, e.g. "15" or "3-5".' },
                     query: { type: 'string', description: 'Optional: what to look for. Returns the best-matching pages.' },
                 },
@@ -232,9 +238,8 @@ export function readFileTool(files: ChatFile[]) {
     };
 }
 
-/** The view_image definition, with the image names the model may ask for. */
-export function viewImageTool(files: ChatFile[]) {
-    const names = latestFiles(files).filter(f => isImage(f) && f.state === 'readable').map(f => f.name);
+/** The view_image definition. */
+export function viewImageTool() {
     return {
         type: 'function',
         function: {
@@ -242,7 +247,7 @@ export function viewImageTool(files: ChatFile[]) {
             description: 'Look again at an image that was attached earlier in THIS conversation (see "Files in this conversation"). Earlier images are not resent with every message; this adds the image to the current turn only.',
             parameters: {
                 type: 'object',
-                properties: { name: { type: 'string', enum: names, description: 'The image name, exactly as listed.' } },
+                properties: { name: { type: 'string', description: 'The image name, exactly as listed under "Files in this conversation".' } },
                 required: ['name'],
             },
         },
@@ -256,8 +261,8 @@ export function viewImageTool(files: ChatFile[]) {
 export function chatFileTools(files: ChatFile[], { vision = false }: { vision?: boolean } = {}) {
     const latest = latestFiles(files);
     const tools = [];
-    if (latest.some(f => !isImage(f))) tools.push(readFileTool(latest));
-    if (vision && latest.some(f => isImage(f) && f.state === 'readable')) tools.push(viewImageTool(latest));
+    if (latest.some(f => !isImage(f))) tools.push(readFileTool());
+    if (vision && latest.some(f => isImage(f) && f.state === 'readable')) tools.push(viewImageTool());
     return tools;
 }
 

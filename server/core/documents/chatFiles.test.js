@@ -29,7 +29,12 @@ function longPdfText() {
 }
 const FULL = longPdfText();
 const load = async () => FULL;
-const contract = () => [{ name: 'Contract.pdf', kind: 'pdf', state: 'readable', extractionKey: 'users/me/extractions/c.txt' }];
+/**
+ * @param {Partial<import('./chatFiles.mts').ChatFile> & { name: string }} f
+ * @returns {import('./chatFiles.mts').ChatFile}
+ */
+const file = (f) => ({ kind: 'pdf', state: 'readable', ...f });
+const contract = () => [file({ name: 'Contract.pdf', extractionKey: 'users/me/extractions/c.txt' })];
 
 test('collects the conversation\'s files with kind, state, size and gist; keys only when readable', () => {
     const stored = [{ role: 'user', attachments: [
@@ -102,44 +107,44 @@ test('another conversation\'s file is refused, and a foreign key is never fetche
 });
 
 test('a text without page marks is read in parts, and says so', async () => {
-    const files = [{ name: 'notes.docx', kind: 'document', state: 'readable', text: 'word '.repeat(2000) }];
+    const files = [file({ name: 'notes.docx', kind: 'document', state: 'readable', text: 'word '.repeat(2000) })];
     const out = await executeReadFile({ name: 'notes.docx' }, files);
     assert.equal(out.unit, 'part');
     assert.match(out.note || '', /no page numbers of its own/);
 });
 
 test('an unavailable file and an image say what to do instead', async () => {
-    assert.match((await executeReadFile({ name: 'scan.pdf' }, [{ name: 'scan.pdf', kind: 'pdf', state: 'unavailable' }])).error || '', /could not be kept/);
-    assert.match((await executeReadFile({ name: 'p.png' }, [{ name: 'p.png', kind: 'image', state: 'readable', storageKey: 'k' }])).error || '', /view_image/);
+    assert.match((await executeReadFile({ name: 'scan.pdf' }, [file({ name: 'scan.pdf', kind: 'pdf', state: 'unavailable' })])).error || '', /could not be kept/);
+    assert.match((await executeReadFile({ name: 'p.png' }, [file({ name: 'p.png', kind: 'image', state: 'readable', storageKey: 'k' })])).error || '', /view_image/);
     assert.ok((await executeReadFile({ name: 'x' }, [])).error);
 });
 
 test('view_image adds exactly one image block to this turn\'s message, never to the stored row', () => {
     const storedRow = { role: 'user', content: 'What is on the earlier photo?' };
     const messages = [{ role: 'system', content: 's' }, storedRow];
-    const files = [{ name: 'photo.png', kind: 'image', state: 'readable', storageKey: 'users/me/images/p.png' }];
+    const files = [file({ name: 'photo.png', kind: 'image', state: 'readable', storageKey: 'users/me/images/p.png' })];
     const out = executeViewImage({ name: 'photo.png' }, files, {
         sign: (key) => `/api/storage/tmp/x?key=${key}`,
         onViewImage: (part, name) => addImageToLatestUserMessage(messages, part, name),
     });
     assert.equal(out.shown, true);
-    const parts = /** @type {Array<{ type: string, image_url?: { url: string } }>} */ (messages[1].content);
+    const parts = /** @type {Array<{ type: string, image_url?: { url: string } }>} */ (/** @type {unknown} */ (messages[1].content));
     assert.equal(parts.filter(p => p.type === 'image_url').length, 1);
     assert.equal(parts.find(p => p.type === 'image_url')?.image_url?.url, '/api/storage/tmp/x?key=users/me/images/p.png');
     assert.equal(storedRow.content, 'What is on the earlier photo?', 'the shared stored object is not mutated');
     assert.match(executeViewImage({ name: 'photo.png' }, files, {}).error || '', /cannot be shown/);
 });
 
-test('the tools offer exactly the conversation\'s names; view_image only for a model that sees images', () => {
+test('the tools name no files (stable definitions); view_image only for a model that sees images', () => {
     const files = [
-        { name: 'a.pdf', kind: 'pdf', state: 'readable', text: 't' },
-        { name: 'a.pdf', kind: 'pdf', state: 'readable', text: 't2' },
-        { name: 'b.docx', kind: 'document', state: 'readable', text: 't' },
-        { name: 'p.png', kind: 'image', state: 'readable', storageKey: 'k' },
+        file({ name: 'a.pdf', kind: 'pdf', state: 'readable', text: 't' }),
+        file({ name: 'a.pdf', kind: 'pdf', state: 'readable', text: 't2' }),
+        file({ name: 'b.docx', kind: 'document', state: 'readable', text: 't' }),
+        file({ name: 'p.png', kind: 'image', state: 'readable', storageKey: 'k' }),
     ];
-    const def = readFileTool(files);
+    const def = readFileTool();
     assert.equal(def.function.name, READ_FILE_TOOL_NAME);
-    assert.deepEqual(def.function.parameters.properties.name.enum, ['a.pdf', 'b.docx']);
+    assert.equal(JSON.stringify(chatFileTools(files)), JSON.stringify(chatFileTools(files.slice(0, 1))), 'adding a file does not change the definition');
     assert.deepEqual(chatFileTools(files).map(t => t.function.name), [READ_FILE_TOOL_NAME]);
     assert.deepEqual(chatFileTools(files, { vision: true }).map(t => t.function.name), [READ_FILE_TOOL_NAME, VIEW_IMAGE_TOOL_NAME]);
 });
