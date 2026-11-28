@@ -14,7 +14,7 @@ import SummaryActionsLayout from './SummaryActionsLayout';
 import TagRow from './TagRow';
 import TemplateEditor from './TemplateEditor';
 import { TABS, type MeetingTab } from './meetingTabs';
-import { tabOf, useMomentPlayer } from './useMomentPlayer';
+import { isOnDemandTab, tabOf, useMomentPlayer } from './useMomentPlayer';
 import { regenerateArgForNote } from './regenerateArg';
 import useActionItemTasks, { useActionItemsFollowTasks } from './useActionItemTasks';
 import useMeetingCommands from './useMeetingCommands';
@@ -226,9 +226,9 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                                 onDismiss={() => panes.setRegenerateOffer(false)}
                             />
                         )}
-                        {(tab !== TABS.NOTES || notesPlayer) && (
+                        {(!isOnDemandTab(tab) || notesPlayer) && (
                             <RecordingSlot data={data} full={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes}
-                                onClose={tab === TABS.NOTES ? moments.closeNotesPlayer : undefined} />
+                                onClose={isOnDemandTab(tab) ? moments.closeNotesPlayer : undefined} />
                         )}
                         {tab !== TABS.RECORDING && (
                             <SummaryActionsLayout

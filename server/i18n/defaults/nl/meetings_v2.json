@@ -32,7 +32,9 @@
     "meetings_v2.group_week": "Eerder deze week",
     "meetings_v2.group_undated": "Zonder datum",
     "meetings_v2.people_one": "1 persoon",
-    "meetings_v2.people_other": "{count} personen"
+    "meetings_v2.people_other": "{count} personen",
+    "meetings_v2.tags_show_all": "Alle {count} tags tonen",
+    "meetings_v2.tags_show_fewer": "Minder tags tonen"
   },
   "sameAsEnglish": [
     "meetings_v2.source_upload",

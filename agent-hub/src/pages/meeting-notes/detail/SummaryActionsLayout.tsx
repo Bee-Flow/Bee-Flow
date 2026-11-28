@@ -154,7 +154,7 @@ export default function SummaryActionsLayout({
     if (tab === TABS.INSIGHTS) {
         return (
             <div ref={paneRef} data-testid="meeting-statistics">
-                <InsightsPanel meeting={meeting} onSeek={onSeek} viewerName={viewerName} perPersonEnabled={perPersonInsights} mode="full" />
+                <InsightsPanel meeting={meeting} onSeek={onSeek} viewerName={viewerName} perPersonEnabled={perPersonInsights} />
             </div>
         );
     }

@@ -1,6 +1,8 @@
 import React from 'react';
 import { formatDuration, formatSpeakerLabel } from '../../lib/format';
 import useTranslation from '@/hooks/useTranslation';
+import { Tooltip } from '@/ui/Tooltip';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import type { AirtimeWindow } from './insights.types';
 
 interface StatChipProps { label: React.ReactNode; value: React.ReactNode; hint?: string }
@@ -50,17 +52,18 @@ interface StackedAirtimeProps {
 
 export const FLAG_AMBER = '#f59e0b';
 
-/** Big-number tile — the three meeting-level headline stats. */
+/**
+ * One of the three meeting-level headline numbers, as a quiet label and value with no box around it. The tooltip
+ * explains the number (on hover and on keyboard focus).
+ */
 export function StatChip({ label, value, hint }: StatChipProps) {
-    return (
-        <div
-            className="rounded-lg border px-3 py-2 bg-[var(--bg-secondary)] border-[var(--border-default)]"
-            title={hint}
-        >
-            <div className="text-[11px] text-[var(--text-muted)]">{label}</div>
-            <div className="text-base font-semibold tabular-nums text-[var(--text-primary)]">{value}</div>
-        </div>
+    const body = (
+        <button type="button" className={cx('inline-flex cursor-default items-baseline gap-2 rounded-[var(--ui-radius-sm)]', FOCUS_RING)}>
+            <span className={cx('text-[var(--ui-text-muted)]', TEXT_SM)}>{label}</span>
+            <span className={cx('font-semibold tabular-nums text-[var(--ui-text)]', TEXT_MD)}>{value}</span>
+        </button>
     );
+    return hint ? <Tooltip content={hint} side="bottom">{body}</Tooltip> : body;
 }
 
 /** Section title inside a tab. */

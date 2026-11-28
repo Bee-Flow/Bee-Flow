@@ -259,4 +259,5 @@ module.exports = {
     'meeting_notes.notice_voiceprint_failed': 'Automatic voice recognition did not work for this recording; speakers were recognised from the conversation instead.',
     'meeting_notes.notice_voiceprint_truncated': 'Your organisation has more than 50 voice profiles; the 50 most likely were used for this recording.',
     'meeting_notes.notice_provider_fallback': 'Local transcription could not handle this recording, so another transcription service was used.',
+    'meeting_notes.insights_details': 'Details',
 };

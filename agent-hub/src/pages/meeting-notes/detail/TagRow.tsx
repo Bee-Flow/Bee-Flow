@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
-import { Loader2, Tag, X } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
+import { IconButton } from '@/ui/IconButton';
+import { cx, FOCUS_RING } from '@/ui/cx';
 
 interface TagRowProps {
     tags?: string[];
@@ -8,6 +10,8 @@ interface TagRowProps {
     onAddTag?: (tag: string) => void;
     onRemoveTag?: (tag: string) => void;
     busy?: boolean;
+    /** How many tags show before "+N" (a click shows them all). */
+    maxVisible?: number;
 }
 
 /**
@@ -16,8 +20,11 @@ interface TagRowProps {
  * until the header became the shared 48px StudioSectionHeader, which has no
  * second row; the artboard draws the tags at the top of the content column.
  */
-export default function TagRow({ tags = [], canEdit = false, onAddTag, onRemoveTag, busy = false }: TagRowProps) {
+export default function TagRow({ tags = [], canEdit = false, onAddTag, onRemoveTag, busy = false, maxVisible = 3 }: TagRowProps) {
     const { t } = useTranslation();
+    const [showAll, setShowAll] = useState<boolean>(false);
+    const hidden = Math.max(0, tags.length - maxVisible);
+    const visible = showAll ? tags : tags.slice(0, maxVisible);
     const [draft, setDraft] = useState<string>('');
     const [showInput, setShowInput] = useState<boolean>(false);
     // Set once Enter, Escape or a blur has dealt with this draft. Closing the
@@ -36,10 +43,10 @@ export default function TagRow({ tags = [], canEdit = false, onAddTag, onRemoveT
 
     return (
         <div className="flex flex-wrap items-center gap-1.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)]" data-testid="meeting-tags">
-            {tags.map((tag: string) => (
+            {visible.map((tag: string) => (
                 <span
                     key={tag}
-                    className="inline-flex h-6 items-center gap-1 px-2 rounded-full border bg-[var(--ui-bg-surface)] border-[var(--ui-border)] text-[var(--ui-text-muted)]"
+                    className="group inline-flex h-6 items-center gap-1 px-2 rounded-full border bg-[var(--ui-bg-surface)] border-[var(--ui-border)] text-[var(--ui-text-muted)]"
                 >
                     {tag}
                     {canEdit && (
@@ -47,13 +54,27 @@ export default function TagRow({ tags = [], canEdit = false, onAddTag, onRemoveT
                             type="button"
                             onClick={() => onRemoveTag?.(tag)}
                             aria-label={t('meetings.remove_tag', 'Remove tag {tag}', { tag })}
-                            className="opacity-60 hover:opacity-100"
+                            // Quiet until the tag is hovered or focused (a touch screen has no hover: it stays faintly visible).
+                            className={cx('rounded-full opacity-0 pointer-coarse:opacity-60 group-hover:opacity-100 group-focus-within:opacity-100', FOCUS_RING)}
                         >
                             <X className="w-3 h-3" aria-hidden="true" />
                         </button>
                     )}
                 </span>
             ))}
+            {hidden > 0 && (
+                <button
+                    type="button"
+                    onClick={() => setShowAll((v) => !v)}
+                    aria-expanded={showAll}
+                    aria-label={showAll
+                        ? t('meetings_v2.tags_show_fewer', 'Show fewer tags')
+                        : t('meetings_v2.tags_show_all', 'Show all {count} tags', { count: tags.length })}
+                    className={cx('h-6 rounded-full px-2 text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]', FOCUS_RING)}
+                >
+                    {showAll ? '−' : `+${hidden}`}
+                </button>
+            )}
             {showInput ? (
                 <input
                     value={draft}
@@ -72,14 +93,7 @@ export default function TagRow({ tags = [], canEdit = false, onAddTag, onRemoveT
                 />
             ) : (
                 canEdit && (
-                    <button
-                        type="button"
-                        onClick={open}
-                        className="h-6 px-2 rounded-full border border-dashed inline-flex items-center gap-1 hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)] transition-colors border-[var(--ui-border-strong)] text-[var(--ui-text-subtle)]"
-                    >
-                        <Tag className="w-3 h-3" aria-hidden="true" />
-                        {t('meetings.add_tag', 'Add tag')}
-                    </button>
+                    <IconButton icon={Plus} size="sm" label={t('meetings.add_tag', 'Add tag')} onClick={open} />
                 )
             )}
             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin ml-1 text-[var(--ui-text-subtle)]" aria-hidden="true" />}

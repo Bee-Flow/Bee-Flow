@@ -41,4 +41,6 @@ export default {
     "meetings_v2.group_undated": "No date",
     "meetings_v2.people_one": "1 person",
     "meetings_v2.people_other": "{count} people",
+    "meetings_v2.tags_show_all": "Show all {count} tags",
+    "meetings_v2.tags_show_fewer": "Show fewer tags",
 };

@@ -315,6 +315,18 @@ describe('the meeting page', () => {
         expect(screen.getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true');
     });
 
+    it('the Insights tab shows no player of its own: "Play recording" opens the compact one, which closes again', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('tab', { name: 'Insights' }));
+        expect(screen.queryByTestId('player')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Play recording' }));
+        expect(screen.getByTestId('meeting-player-slot').dataset.compact).toBe('true');
+        expect(screen.getByRole('tab', { name: 'Insights' }).getAttribute('aria-selected')).toBe('true');
+        await user.click(screen.getByRole('button', { name: 'Close the player' }));
+        expect(screen.queryByTestId('player')).toBeNull();
+    });
+
     it('without audio the header says "No recording", which opens the Recording tab', async () => {
         const user = userEvent.setup();
         Object.assign(meeting, { audio: { available: false, recoverable: false } });
