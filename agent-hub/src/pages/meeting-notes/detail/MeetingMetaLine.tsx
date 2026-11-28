@@ -11,10 +11,9 @@ import SourceBadge from './SourceBadge';
 import type { MeetingNote } from './meetingDetailTypes';
 
 /**
- * The meeting's own header block, under the page header (meetings round 2, 2026-11-28):
+ * The meeting's own header block, under the page header (meetings round 2, 2026-11-28), one row that wraps:
  *
- *   [Teams]  Thursday 27 November 2026, 09:00 · 39 min · Dutch            [▶ Play recording]
- *   (AV)(PS)(LT)  Anna de Vries, Pieter Smit and Lid Testkantoor            #verhuizing #facilitair  + Add tag
+ *   [Teams] Thursday 27 November 2026, 09:00 · 39 min · Dutch   (AV)(PS)(LT) Anna, Pieter and Lid   #verhuizing + Add tag   [▶ Play recording]
  *
  * Where it came from, when and how long, who was in it as faces with names, the tags (owners add and remove them
  * here), and the one way to hear it: "Play recording", or a quiet "No recording" that opens the Recording tab,
@@ -43,27 +42,24 @@ export default function MeetingMetaLine({ meeting, durationSeconds, tags, onPlay
 
     return (
         <div className="shrink-0 border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)]" data-testid="meeting-meta">
-            <div className={cx('flex flex-col gap-3 py-4', PAGE_COLUMN)}>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {/* One row on a laptop or larger (the header stays in view, so it stays low); it wraps when narrow. */}
+            <div className={cx('flex flex-wrap items-center gap-x-5 gap-y-2 py-3', PAGE_COLUMN)}>
+                <span className="flex min-w-0 items-center gap-2.5">
                     <SourceBadge source={meeting.source as string | undefined} />
                     <span className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{parts.join(' · ')}</span>
-                    <span className="ml-auto flex items-center gap-2">
-                        <HearIt meeting={meeting} onPlay={onPlay} onShowRecording={onShowRecording} />
+                </span>
+                {people.length > 0 && (
+                    <span className="flex min-w-0 max-w-full items-center gap-2.5">
+                        <MeetingFaces people={people} />
+                        <span className={cx('min-w-0 truncate text-[var(--ui-text)]', TEXT_SM)} data-testid="meeting-people">
+                            {namesOf(people.map((p) => p.name), t)}
+                        </span>
                     </span>
-                </div>
-                {(people.length > 0 || tags) && (
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                        {people.length > 0 && (
-                            <div className="flex min-w-0 items-center gap-2.5">
-                                <MeetingFaces people={people} />
-                                <span className={cx('min-w-0 truncate text-[var(--ui-text)]', TEXT_SM)} data-testid="meeting-people">
-                                    {namesOf(people.map((p) => p.name), t)}
-                                </span>
-                            </div>
-                        )}
-                        {tags ? <div className="min-w-0">{tags}</div> : null}
-                    </div>
                 )}
+                {tags ? <div className="min-w-0">{tags}</div> : null}
+                <span className="ml-auto flex items-center gap-2">
+                    <HearIt meeting={meeting} onPlay={onPlay} onShowRecording={onShowRecording} />
+                </span>
             </div>
         </div>
     );
