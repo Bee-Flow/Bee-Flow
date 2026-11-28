@@ -10,9 +10,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-    collectChatFiles, executeReadFile, executeViewImage, readFileTool, chatFileTools,
+    collectChatFiles, executeViewImage, readFileTool, chatFileTools,
     READ_FILE_TOOL_NAME, VIEW_IMAGE_TOOL_NAME,
 } = require('./chatFiles.mts');
+const { executeReadFile } = require('./chatFileRead.mts');
 const { addImageToLatestUserMessage } = require('./chatFilesPrompt.mts');
 const { markPersistedSidecars } = require('../conversation/historyMerge');
 

@@ -22,8 +22,8 @@
  */
 const log = require('../../telemetry/log');
 const { isPersistedSidecar } = require('../conversation/historyMerge');
-const { envInt } = require('../../utils/envNumber.mts');
-const { loadExtractedTextCached, MIDDLE_MARKER_OPEN } = require('../documents/extractedTextStore');
+const { MIDDLE_MARKER_OPEN } = require('../documents/extractedTextStore');
+const { planFullTexts } = require('./historyFullTexts.mts');
 const { mayReadKey, READ_FILE_TOOL_NAME } = require('../documents/chatFiles.mts');
 const { historyStub, collapseEarlierFileReads } = require('../documents/chatFilesPrompt.mts');
 
@@ -114,15 +114,6 @@ function refreshExistingContentArray(content, userId) {
 // Per-attachment cap on an inline sidecar text (older rows could carry more
 // than the 8k the store keeps inline today).
 const REINJECT_MAX_CHARS = 30_000;
-
-// How many characters of full file text a turn's history may carry, newest
-// file first. Files beyond it replay their start and end, and the model reads
-// the rest with read_file (core/documents/chatFiles.mts). 0 = no limit. Only
-// for a model without tools: one that has them reads earlier files on demand.
-const HISTORY_FILE_CHARS = envInt('CHAT_FILE_HISTORY_CHARS', 160_000, { min: 0 });
-
-/** @param {{ type?: unknown }} att */
-const isImageAttachment = (att) => typeof att.type === 'string' && att.type.startsWith('image/');
 
 /**
  * Whether an attachment carries anything at all beyond its name and type. A
@@ -261,65 +252,6 @@ function attachmentStubs(attachments) {
     return blocks;
 }
 
-/**
- * The history's attachments, newest first.
- * @param {Array<Record<string, any>>} messages
- * @param {number} end
- */
-function newestAttachmentsFirst(messages, end) {
-    /** @type {Array<Record<string, any>>} */
-    const out = [];
-    for (let i = end - 1; i >= 0; i--) {
-        const atts = Array.isArray(messages[i]?.attachments) ? messages[i].attachments : [];
-        for (let j = atts.length - 1; j >= 0; j--) {
-            if (atts[j] && typeof atts[j] === 'object') out.push(atts[j]);
-        }
-    }
-    return out;
-}
-
-/**
- * The stored full text of a file, or null (never an image, never a key this
- * person may not read, never a throw).
- * @param {Record<string, any>} att
- * @param {string | null} userId
- * @param {(key: string) => Promise<string | null>} load
- */
-async function loadReadableText(att, userId, load) {
-    if (isImageAttachment(att) || !mayReadKey(att.extractionKey, userId, isPersistedSidecar(att))) return null;
-    try {
-        return await load(att.extractionKey);
-    } catch (e) {
-        log.warn(`[HistoryHydrator] Full text of ${log.nameForLog(att.name)} not loaded: ${/** @type {Error} */ (e).message}`);
-        return null;
-    }
-}
-
-/**
- * The full texts this turn replays: newest file first, while they fit the
- * history budget. Only keys this person may read (maySignKey's rule).
- * @param {Array<Record<string, any>>} messages
- * @param {number} end  messages[0..end) are history
- * @param {string | null} userId
- * @param {{ budget?: number, load?: (key: string) => Promise<string | null> }} [opts]
- * @returns {Promise<Map<unknown, string>>}
- */
-async function planFullTexts(messages, end, userId, opts = {}) {
-    /** @type {Map<unknown, string>} */
-    const plan = new Map();
-    const budget = opts.budget ?? HISTORY_FILE_CHARS;
-    let remaining = budget === 0 ? Infinity : budget;
-    const load = opts.load || loadExtractedTextCached;
-    for (const att of newestAttachmentsFirst(messages, end)) {
-        if (remaining <= 0) break;
-        const text = await loadReadableText(att, userId, load);
-        if (typeof text === 'string' && text && text.length <= remaining) {
-            plan.set(att, text);
-            remaining -= text.length;
-        }
-    }
-    return plan;
-}
 
 /**
  * Hydrate persisted attachments into message content arrays and refresh any

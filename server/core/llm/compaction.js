@@ -361,10 +361,7 @@ ${effectiveSummary}`
 
         // Build the summary content: narrative + extracted text per hoisted
         // file (so the model can still answer detail questions about earlier
-        // attachments) + the actual image_url blocks for hoisted images. Not
-        // when the turn reads earlier files on demand (`filesOnDemand`, core/
-        // documents/chatFiles.mts): the turn lists them and the model reads
-        // them with read_file, so their text stays out of the prompt here too.
+        // attachments) + the image_url blocks of hoisted images; no file text when files are read on demand (read_file).
         const fileBlocks = (options.filesOnDemand ? [] : hoistedAttachments)
             .map(att => {
                 const raw = typeof att.extractedText === 'string' ? att.extractedText : '';
@@ -558,8 +555,7 @@ module.exports = {
  * non-system messages are already folded into existingSummary. `summaryModelId`: Model to use for
  * summary generation (tier:fast). `userOrgId`: Org ID for EU-mode tier overrides.
  * @typedef {{ enabled?: boolean, threshold?: number, recentWindow?: number, overflowTokens?: number,
- *   existingSummary?: string, summaryUpTo?: number, summaryModelId?: string, userOrgId?: string | null,
- *   filesOnDemand?: boolean }} CompactionOptions
+ *   existingSummary?: string, summaryUpTo?: number, summaryModelId?: string, userOrgId?: string | null, filesOnDemand?: boolean }} CompactionOptions
  */
 
 /** @typedef {ReturnType<typeof _resolveSettings>} CompactionSettings */

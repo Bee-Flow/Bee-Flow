@@ -228,10 +228,11 @@ async function executeDatatable(toolName, toolArgs, context) {
 // nothing to read. view_image puts the picture on the turn's own messages
 // through `context.onViewImage`. read_attachment is read_file's earlier name.
 async function executeChatFileTool(toolName, toolArgs, context) {
-    const { executeReadFile, executeViewImage, VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
+    const { executeViewImage, VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
     if (toolName === VIEW_IMAGE_TOOL_NAME) {
         return executeViewImage(toolArgs, context?.chatFiles || [], { onViewImage: context?.onViewImage || null });
     }
+    const { executeReadFile } = require('../documents/chatFileRead.mts');
     return await executeReadFile(toolArgs, context?.chatFiles || []);
 }
 
