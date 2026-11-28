@@ -26,7 +26,7 @@ export default function SourcesMenu({ sources, onOpen, onAdd = null }: SourcesMe
     ];
     return (
         <span data-testid="chat-sources-menu">
-            <Menu button label={t('chat_state.sources_count', 'Sources ({count})', { count: sources.length })} items={items} />
+            <Menu button={{ variant: 'secondary', size: 'sm' }} label={t('chat_state.sources_count', 'Sources ({count})', { count: sources.length })} items={items} />
         </span>
     );
 }
