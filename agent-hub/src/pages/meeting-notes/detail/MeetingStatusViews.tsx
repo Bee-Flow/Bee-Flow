@@ -45,7 +45,7 @@ export function DetailSkeleton({ t }: { t: TranslateFn }) {
 export function MeetingLoadError({ t, error, onRetry }: { t: TranslateFn; error: ApiError; onRetry: () => void }) {
     return (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center" role="alert">
-            <AlertTriangle className="w-8 h-8 [color:var(--error)]" aria-hidden="true" />
+            <AlertTriangle className="w-8 h-8 text-[var(--ui-danger)]" aria-hidden="true" />
             <p className="text-sm font-semibold text-[var(--text-primary)]">
                 {t('meetings.load_failed', 'Couldn’t load this meeting')}
             </p>
@@ -87,9 +87,9 @@ export function MeetingProcessingBody({ t, failed, reason, audioGone, canRetry, 
     if (!failed) {
         return (
             <>
-                <Loader2 className="w-10 h-10 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
-                <p className="text-lg font-semibold text-[var(--text-primary)]">{t('meetings.transcribing_title', 'Transcribing…')}</p>
-                <p className="text-sm max-w-md text-[var(--text-tertiary)]">
+                <Loader2 className="w-10 h-10 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
+                <p className="m-0 text-lg font-semibold text-[var(--ui-text)]">{t('meetings.transcribing_title', 'Transcribing…')}</p>
+                <p className="m-0 text-sm max-w-md text-[var(--ui-text-muted)]">
                     {t('meetings.transcribing_desc', 'This runs in the background — you can close this and come back. Long recordings with speaker labels can take a while on the local diarizer; the note updates automatically when it’s ready.')}
                 </p>
             </>
@@ -97,9 +97,9 @@ export function MeetingProcessingBody({ t, failed, reason, audioGone, canRetry, 
     }
     return (
         <>
-            <AlertTriangle className="w-10 h-10 [color:var(--error)]" aria-hidden="true" />
-            <p className="text-lg font-semibold text-[var(--text-primary)]">{t('meetings.failed_title', 'Transcription failed')}</p>
-            <p className="text-sm max-w-md text-[var(--text-primary)]" data-testid="meeting-failure-text">{failureText(t, reason)}</p>
+            <AlertTriangle className="w-10 h-10 text-[var(--ui-danger)]" aria-hidden="true" />
+            <p className="m-0 text-lg font-semibold text-[var(--ui-text)]">{t('meetings.failed_title', 'Transcription failed')}</p>
+            <p className="m-0 text-sm max-w-md text-[var(--ui-text)]" data-testid="meeting-failure-text">{failureText(t, reason)}</p>
             {reason ? (
                 // The engine's own words, for whoever helps: folded away, never the headline.
                 <details className="text-[11px] max-w-md text-[var(--text-tertiary)]">
@@ -107,7 +107,7 @@ export function MeetingProcessingBody({ t, failed, reason, audioGone, canRetry, 
                     <p className="mt-1 break-words">{reason}</p>
                 </details>
             ) : null}
-            <p className="text-sm max-w-md text-[var(--text-tertiary)]">
+            <p className="m-0 text-sm max-w-md text-[var(--ui-text-muted)]">
                 {audioGone
                     ? t('meetings.failed_audio_gone', 'The audio is no longer available, so this note cannot be retried.')
                     : t('meetings.failed_retry_hint', 'The recording is saved, so you can retry it.')}

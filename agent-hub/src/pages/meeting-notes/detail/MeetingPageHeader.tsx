@@ -1,8 +1,9 @@
 import type React from 'react';
 import { useState } from 'react';
-import { Copy, Download, FolderInput, FolderOutput, Palette, Pencil, RefreshCw, RotateCcw, Sparkles, Trash2, UsersRound } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Download, FolderInput, FolderOutput, Palette, Pencil, RefreshCw, RotateCcw, Sparkles, Trash2, UsersRound } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
+import { IconButton } from '@/ui/IconButton';
 import { Menu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { cx, FOCUS_RING, TEXT_MD } from '@/ui/cx';
@@ -15,6 +16,11 @@ import type { MeetingNote } from './meetingDetailTypes';
  * and one menu for the rest: Rename, Regenerate notes, Notes style, Export,
  * Move to project, Copy transcript, Edit speakers, Re-transcribe, Delete. Only
  * what this viewer may do is in the menu; with nothing left the menu is not drawn.
+ *
+ * Parity with the page before the redesign (2026-11-28): the owner renames from
+ * a pencil right after the title (the old title was editable in place), and
+ * newer / older go to the neighbouring meeting of the list, which the old rail
+ * beside the meeting made one click.
  */
 export interface MeetingPageHeaderProps {
     meeting: MeetingNote;
@@ -39,6 +45,9 @@ export interface MeetingPageHeaderProps {
     busy?: boolean;
     /** No audio and nothing to recover it from: Re-transcribe cannot work. */
     audioGone?: boolean;
+    /** The neighbouring meetings of the list (newest first); absent where there is no list. */
+    onNewer?: (() => void) | null;
+    onOlder?: (() => void) | null;
 }
 
 export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
@@ -55,8 +64,12 @@ export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
                 title={title}
                 crumbs={onBack ? [{ label: t('meetings_page.title', 'Meetings'), onClick: onBack }] : []}
                 home={home}
+                titleAction={canEdit && onRename ? (
+                    <IconButton icon={Pencil} size="sm" label={t('meetings_page.rename', 'Rename')} onClick={() => setRenaming(true)} data-testid="meeting-rename" />
+                ) : undefined}
                 secondary={(
                     <>
+                        <Neighbours onNewer={props.onNewer} onOlder={props.onOlder} />
                         {onToggleChat && (
                             <Button variant={chatVisible ? 'secondary' : 'ghost'} size="sm" icon={Sparkles} onClick={onToggleChat}
                                 aria-pressed={chatVisible} aria-label={t('meetings_page.ask_bee', 'Ask Bee')} data-testid="meeting-ask-bee">
@@ -73,6 +86,18 @@ export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
                 <RenameDialog initial={meeting.title || ''} onClose={() => setRenaming(false)} onSave={onRename} />
             )}
         </>
+    );
+}
+
+/** Newer / older meeting of the list: the one click the old rail beside the meeting gave. */
+function Neighbours({ onNewer, onOlder }: { onNewer?: (() => void) | null; onOlder?: (() => void) | null }) {
+    const { t } = useTranslation();
+    if (!onNewer && !onOlder) return null;
+    return (
+        <span className="hidden items-center md:inline-flex" data-testid="meeting-neighbours">
+            <IconButton icon={ChevronUp} size="sm" label={t('meetings_v2.newer', 'Newer meeting')} onClick={onNewer ?? undefined} disabled={!onNewer} />
+            <IconButton icon={ChevronDown} size="sm" label={t('meetings_v2.older', 'Older meeting')} onClick={onOlder ?? undefined} disabled={!onOlder} />
+        </span>
     );
 }
 

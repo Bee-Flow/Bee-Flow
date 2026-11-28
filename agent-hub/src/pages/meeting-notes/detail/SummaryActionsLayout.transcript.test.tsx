@@ -65,21 +65,24 @@ describe('the transcript tab', () => {
     });
 });
 
-// The Notes tab opens with the summary: the meeting statistics live folded at
-// the bottom of the transcript, never above the notes.
+// The Notes tab opens with the summary; the meeting statistics have their own
+// Insights tab again (parity with the page before the redesign).
 describe('meeting statistics', () => {
-    it('are not on the Notes tab at all', () => {
+    it('are not on the Notes tab', () => {
         render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={{ ...meeting, summary: 'Short summary.' }} tab={TABS.NOTES} />);
         expect(screen.queryByTestId('meeting-statistics')).toBeNull();
-        expect(screen.queryByText(/Balance|Interactivity/)).toBeNull();
     });
 
-    it('sit folded at the bottom of the Transcript tab', () => {
+    it('are not folded under the transcript any more', () => {
         render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.TRANSCRIPT} usage={[]} />);
+        expect(screen.queryByTestId('meeting-statistics')).toBeNull();
+    });
+
+    it('fill the Insights tab, unfolded', () => {
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.INSIGHTS} usage={[]} />);
         const block = screen.getByTestId('meeting-statistics');
-        expect(block.tagName).toBe('DETAILS');
-        expect(block.hasAttribute('open')).toBe(false);
-        expect(block.textContent).toContain('Meeting statistics');
+        expect(block.textContent).toMatch(/Balance/);
+        expect(screen.queryByTestId('transcript-row')).toBeNull();
     });
 });
 

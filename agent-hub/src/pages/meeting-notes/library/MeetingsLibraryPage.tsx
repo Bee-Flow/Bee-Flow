@@ -87,6 +87,7 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
                             tags={tags}
                             selectMode={reportMode}
                             onExitSelectMode={() => setReportMode(false)}
+                            onStartReport={() => setReportMode(true)}
                         />
                     </div>
                 )}

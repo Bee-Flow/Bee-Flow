@@ -31,5 +31,7 @@ export function useMomentPlayer(data: MeetingNote | null | undefined, panes: Pan
         panes.player.onPlayerReady(handle);
         if (pendingSeek.current !== null) { handle.seek(pendingSeek.current); pendingSeek.current = null; }
     };
-    return { notesPlayer, seek, onPlayerReady };
+    // The player on Notes closes again (it opened for one moment; the notes are what the tab is for).
+    const closeNotesPlayer = () => setNotesPlayerFor(null);
+    return { notesPlayer, seek, onPlayerReady, closeNotesPlayer };
 }

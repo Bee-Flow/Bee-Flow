@@ -1,34 +1,121 @@
 import type React from 'react';
-import { cx, TEXT_SM } from '@/ui/cx';
+import { AlertTriangle, Loader2, Play, VolumeX } from 'lucide-react';
+import { Button } from '@/ui/Button';
+import { cx, PAGE_COLUMN, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
+import { intlLocale } from '@/hooks/useLocaleFormat';
 import { formatMeetingLength } from '../lib/format';
-import { getSourceMeta } from '../lib/sourceMeta';
-import { meetingDate } from '../lib/meetingDates';
+import { meetingPeople } from '../lib/meetingPeople';
+import MeetingFaces from './MeetingFaces';
+import SourceBadge from './SourceBadge';
 import type { MeetingNote } from './meetingDetailTypes';
 
 /**
- * The line under the meeting's header (redesign 5.6): "27 Nov 2026 · 39 min ·
- * 3 speakers · Dutch", where it came from (Teams, Meet, Talk), and the tags,
- * which the caller hands in (owners can add and remove them there).
+ * The meeting's own header block, under the page header (meetings round 2, 2026-11-28), one row that wraps:
+ *
+ *   [Teams] Thursday 27 November 2026, 09:00 · 39 min · Dutch   (AV)(PS)(LT) Anna, Pieter and Lid   #verhuizing + Add tag   [▶ Play recording]
+ *
+ * Where it came from, when and how long, who was in it as faces with names, the tags (owners add and remove them
+ * here), and the one way to hear it: "Play recording", or a quiet "No recording" that opens the Recording tab,
+ * which says why. A meeting still being transcribed, or failed, says so here instead of the play button.
  */
-export default function MeetingMetaLine({ meeting, durationSeconds, tags }: { meeting: MeetingNote; durationSeconds?: number; tags?: React.ReactNode }) {
+interface MeetingMetaLineProps {
+    meeting: MeetingNote;
+    /** The length the player measured, once it knows: it wins over the stored estimate. */
+    durationSeconds?: number;
+    /** The tag row (TagRow): owners edit there. */
+    tags?: React.ReactNode;
+    /** Plays the recording (opens the compact player); absent while there is nothing to play. */
+    onPlay?: () => void;
+    /** Opens the Recording tab, which says why there is no audio. */
+    onShowRecording?: () => void;
+}
+
+export default function MeetingMetaLine({ meeting, durationSeconds, tags, onPlay, onShowRecording }: MeetingMetaLineProps) {
     const { t, resolvedLocale } = useTranslation();
-    const source = getSourceMeta(meeting.source as string | undefined);
-    const speakers = Number(meeting.speakerCount) || 0;
+    const people = meetingPeople(meeting as Parameters<typeof meetingPeople>[0], t);
     const parts = [
-        meetingDate(meeting.createdAt, resolvedLocale, 'always'),
+        whenOf(meeting.createdAt, resolvedLocale),
         formatMeetingLength(durationSeconds ?? meeting.durationSeconds, t),
-        speakers > 0 ? (speakers === 1 ? t('meetings.one_speaker', '1 speaker') : t('meetings.n_speakers', '{count} speakers', { count: speakers })) : null,
         languageOf(meeting.language, resolvedLocale),
     ].filter(Boolean);
 
     return (
-        <div className={cx('flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-bg-app)] px-4 py-2 text-[var(--ui-text-muted)] sm:px-8', TEXT_SM)} data-testid="meeting-meta">
-            <span>{parts.join(' · ')}</span>
-            {source && <span title={source.title}>{source.label}</span>}
-            {tags ? <div className="min-w-0">{tags}</div> : null}
+        <div className="shrink-0 border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)]" data-testid="meeting-meta">
+            {/* One row on a laptop or larger (the header stays in view, so it stays low); it wraps when narrow. */}
+            <div className={cx('flex flex-wrap items-center gap-x-5 gap-y-2 py-3', PAGE_COLUMN)}>
+                <span className="flex min-w-0 items-center gap-2.5">
+                    <SourceBadge source={meeting.source as string | undefined} />
+                    <span className={cx('text-[var(--ui-text-muted)]', TEXT_MD)}>{parts.join(' · ')}</span>
+                </span>
+                {people.length > 0 && (
+                    <span className="flex min-w-0 max-w-full items-center gap-2.5">
+                        <MeetingFaces people={people} />
+                        <span className={cx('min-w-0 truncate text-[var(--ui-text)]', TEXT_SM)} data-testid="meeting-people">
+                            {namesOf(people.map((p) => p.name), t)}
+                        </span>
+                    </span>
+                )}
+                {tags ? <div className="min-w-0">{tags}</div> : null}
+                <span className="ml-auto flex items-center gap-2">
+                    <HearIt meeting={meeting} onPlay={onPlay} onShowRecording={onShowRecording} />
+                </span>
+            </div>
         </div>
     );
+}
+
+/** "Play recording", the state of a meeting still being made, or the quiet way to why there is no audio. */
+function HearIt({ meeting, onPlay, onShowRecording }: Pick<MeetingMetaLineProps, 'meeting' | 'onPlay' | 'onShowRecording'>) {
+    const { t } = useTranslation();
+    if (meeting.status === 'processing') {
+        return (
+            <span className={cx('inline-flex items-center gap-1.5 text-[var(--ui-text-muted)]', TEXT_SM)} role="status">
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                {t('meetings_page.status_transcribing', 'Transcribing')}
+            </span>
+        );
+    }
+    if (meeting.status === 'failed') {
+        return (
+            <span className={cx('inline-flex items-center gap-1.5 text-[var(--ui-danger)]', TEXT_SM)}>
+                <AlertTriangle className="size-4" aria-hidden="true" />
+                {t('meetings_page.status_failed', 'Failed')}
+            </span>
+        );
+    }
+    if (meeting.audio && meeting.audio.available === false) {
+        return onShowRecording ? (
+            <Button size="sm" variant="ghost" icon={VolumeX} onClick={onShowRecording} data-testid="meeting-no-recording">
+                {t('meetings_v2.no_recording', 'No recording')}
+            </Button>
+        ) : null;
+    }
+    return onPlay ? (
+        <Button size="sm" icon={Play} onClick={onPlay} data-testid="meeting-play">{t('meetings_v2.play', 'Play recording')}</Button>
+    ) : null;
+}
+
+/** "Anna", "Anna and Pieter", "Anna, Pieter and 3 others". */
+function namesOf(names: string[], t: ReturnType<typeof useTranslation>['t']): string {
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return t('meetings_v2.names_two', '{a} and {b}', { a: names[0], b: names[1] });
+    if (names.length === 3) return t('meetings_v2.names_three', '{a}, {b} and {c}', { a: names[0], b: names[1], c: names[2] });
+    return t('meetings_v2.names_more', '{a}, {b} and {count} others', { a: names[0], b: names[1], count: names.length - 2 });
+}
+
+/** "Thursday 27 November 2026, 09:00" in the interface's language. */
+function whenOf(value: unknown, locale: string | undefined): string {
+    if (typeof value !== 'string' && typeof value !== 'number') return '';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    try {
+        return new Intl.DateTimeFormat(intlLocale(locale || 'en'), {
+            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+        }).format(d);
+    } catch {
+        return d.toLocaleString();
+    }
 }
 
 /** "Dutch" / "Nederlands" for a stored "nl"; the code itself when the browser cannot name it. */

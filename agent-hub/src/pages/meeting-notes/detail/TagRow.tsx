@@ -35,11 +35,11 @@ export default function TagRow({ tags = [], canEdit = false, onAddTag, onRemoveT
     };
 
     return (
-        <div className="flex flex-wrap items-center gap-1 text-[11px]" data-testid="meeting-tags">
+        <div className="flex flex-wrap items-center gap-1.5 text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-xs)]" data-testid="meeting-tags">
             {tags.map((tag: string) => (
                 <span
                     key={tag}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border bg-[var(--bg-secondary)] border-[var(--border-default)] text-[var(--text-secondary)]"
+                    className="inline-flex h-6 items-center gap-1 px-2 rounded-full border bg-[var(--ui-bg-surface)] border-[var(--ui-border)] text-[var(--ui-text-muted)]"
                 >
                     {tag}
                     {canEdit && (
@@ -68,21 +68,21 @@ export default function TagRow({ tags = [], canEdit = false, onAddTag, onRemoveT
                     autoFocus
                     placeholder={t('meetings.add_tag_placeholder', 'Add tag…')}
                     aria-label={t('meetings.add_tag', 'Add tag')}
-                    className="px-2 py-0.5 rounded-full border outline-none [background:var(--bg-card)] [border-color:var(--border-default)] [color:var(--text-primary)]"
+                    className="h-6 px-2 rounded-full border outline-none bg-[var(--ui-bg-surface)] border-[var(--ui-border-strong)] text-[var(--ui-text)]"
                 />
             ) : (
                 canEdit && (
                     <button
                         type="button"
                         onClick={open}
-                        className="px-2 py-0.5 rounded-full border border-dashed inline-flex items-center gap-1 hover:bg-[var(--bg-tertiary)] transition-colors border-[var(--border-default)] text-[var(--text-tertiary)]"
+                        className="h-6 px-2 rounded-full border border-dashed inline-flex items-center gap-1 hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)] transition-colors border-[var(--ui-border-strong)] text-[var(--ui-text-subtle)]"
                     >
                         <Tag className="w-3 h-3" aria-hidden="true" />
                         {t('meetings.add_tag', 'Add tag')}
                     </button>
                 )
             )}
-            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin ml-1 text-[var(--text-tertiary)]" aria-hidden="true" />}
+            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin ml-1 text-[var(--ui-text-subtle)]" aria-hidden="true" />}
         </div>
     );
 }

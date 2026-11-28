@@ -4,8 +4,9 @@ import { Button } from '@/ui/Button';
 import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
 import MeetingRow from './MeetingRow';
-import PastToolbar, { type OwnerFilter, type SortKey, type TagCount } from './PastToolbar';
+import PastToolbar, { TagChips, type OwnerFilter, type SortKey, type TagCount } from './PastToolbar';
 import LibraryEmptyState from './LibraryEmptyState';
+import { groupByDate } from '../lib/meetingGroups';
 import ReportModal from './ReportModal';
 import { messageOf } from '@/utils/caughtError';
 import type { MeetingNote } from '../detail/meetingDetailTypes';
@@ -14,7 +15,8 @@ const REPORT_MAX_NOTES = 10;
 
 /**
  * The Past tab of Meetings (redesign 5.6): one toolbar row (filter, whose,
- * tag, sort), then one row per meeting. "Report across meetings" (the header's
+ * sort, "Select for report"), the tags as chips with counts, then one row per
+ * meeting. "Select for report" (or "Report across meetings" in the header's
  * menu) turns the rows into a selection of up to ten, with one button that
  * writes the report.
  */
@@ -30,10 +32,12 @@ interface MeetingLibraryProps {
     /** Report mode: rows are picked instead of opened. */
     selectMode?: boolean;
     onExitSelectMode?: () => void;
+    /** Starts report mode from the toolbar ("Select for report"). */
+    onStartReport?: () => void;
 }
 
 export default function MeetingLibrary({
-    meetings, loading, error, onRetry, currentUserId, onOpen, onCapture, tags = [], selectMode = false, onExitSelectMode,
+    meetings, loading, error, onRetry, currentUserId, onOpen, onCapture, tags = [], selectMode = false, onExitSelectMode, onStartReport,
 }: MeetingLibraryProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
@@ -59,19 +63,19 @@ export default function MeetingLibrary({
     return (
         <div className="flex flex-col gap-4">
             {meetings.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={t('meetings_page.toolbar', 'Find a meeting')}>
-                    <PastToolbar
-                        query={query} onQueryChange={setQuery}
-                        owner={owner} onOwnerChange={setOwner}
-                        tag={tag} onTagChange={setTag} tags={tags}
-                        sort={sort} onSortChange={setSort}
-                        showOwner={!!currentUserId}
-                    />
-                </div>
+                <PastToolbar
+                    query={query} onQueryChange={setQuery}
+                    owner={owner} onOwnerChange={setOwner}
+                    sort={sort} onSortChange={setSort}
+                    showOwner={!!currentUserId}
+                    onStartReport={meetings.length > 1 && !selectMode ? onStartReport : undefined}
+                />
             )}
+            {meetings.length > 0 && <TagChips tags={tags} tag={tag} onTagChange={setTag} />}
             {meetings.length > 0 && <TotalLine total={meetings.length} shown={filtered.length} />}
             {selectMode && (
-                <div className={cx('flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]', TEXT_SM)} role="status">
+                // Stays in view while picking down a long list.
+                <div className={cx('sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-2 text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]', TEXT_SM)} role="status" data-testid="meetings-report-bar">
                     <span className="min-w-0 flex-1">
                         {t('meetings_page.report_pick', 'Pick up to {max} meetings for the report ({selected} picked).', { selected: selectedIds.size, max: REPORT_MAX_NOTES })}
                     </span>
@@ -86,6 +90,7 @@ export default function MeetingLibrary({
                 isActive={(m) => selectMode && selectedIds.has(m.id)}
                 onClickRow={(m) => (selectMode ? toggleSelected(m) : onOpen(m.id))}
                 selectMode={selectMode}
+                grouped={sort === 'recent' || sort === 'oldest'}
             />
             <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} meetings={selectedMeetings} />
         </div>
@@ -99,14 +104,18 @@ function TotalLine({ total, shown }: { total: number; shown: number }) {
     const { t } = useTranslation();
     let text = total === 1 ? t('meetings_reach.total_one', '1 meeting') : t('meetings_reach.total_other', '{count} meetings', { count: total });
     if (shown !== total) text = t('meetings_reach.total_filtered', '{shown} of {total} meetings', { shown, total });
-    return <p className={cx('m-0 -mt-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="meetings-total">{text}</p>;
+    // `meetings-count` is the ready marker the lesson runner waits for (it named the old rail's count).
+    return <p className={cx('m-0 -mt-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="meetings-total"><span data-testid="meetings-count">{text}</span></p>;
 }
 
-function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture, isActive, onClickRow, selectMode }: {
+function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture, isActive, onClickRow, selectMode, grouped }: {
     t: T; meetings: MeetingNote[]; filtered: MeetingNote[]; loading: boolean; error: Error | null;
     onRetry: () => Promise<void> | void; onCapture: () => void;
     isActive: (m: MeetingNote) => boolean; onClickRow: (m: MeetingNote) => void; selectMode: boolean;
+    /** Newest or oldest first: the rows in date groups. */
+    grouped: boolean;
 }) {
+    const { resolvedLocale } = useTranslation();
     if (loading && meetings.length === 0) {
         return (
             <div className="flex items-center justify-center py-12" role="status" aria-label={t('meetings_page.loading', 'Loading meetings…')}>
@@ -129,17 +138,31 @@ function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture
     if (filtered.length === 0) {
         return <p className={cx('m-0 py-10 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>{t('meetings.no_match', 'No meetings match your filters.')}</p>;
     }
+    const row = (m: MeetingNote) => {
+        const unusable = selectMode && (m.status === 'processing' || m.status === 'failed');
+        return (
+            <li key={m.id} className={unusable ? 'opacity-40' : undefined} title={unusable ? t('meetings.not_ready', 'This meeting is not ready yet') : undefined}>
+                <MeetingRow meeting={m} active={isActive(m)} onClick={() => onClickRow(m)} selectMode={selectMode && !unusable} />
+            </li>
+        );
+    };
+    // Newest or oldest first: in date groups (Today, Yesterday, Earlier this week, then per month). Sorted by
+    // length or title the dates would interleave, so the list is one run.
+    if (!grouped) {
+        return <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t('meetings_page.past', 'Past')}>{filtered.map(row)}</ul>;
+    }
     return (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t('meetings_page.past', 'Past')}>
-            {filtered.map((m) => {
-                const unusable = selectMode && (m.status === 'processing' || m.status === 'failed');
-                return (
-                    <li key={m.id} className={unusable ? 'opacity-40' : undefined} title={unusable ? t('meetings.not_ready', 'This meeting is not ready yet') : undefined}>
-                        <MeetingRow meeting={m} active={isActive(m)} onClick={() => onClickRow(m)} />
-                    </li>
-                );
-            })}
-        </ul>
+        <div className="flex flex-col gap-6" data-testid="meetings-groups">
+            {groupByDate(filtered, t, resolvedLocale).map((group) => (
+                <section key={group.key} aria-labelledby={`meetings-group-${group.key}`}>
+                    <h2 id={`meetings-group-${group.key}`} className={cx('m-0 mb-1 flex items-center gap-2 px-3 font-semibold text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {group.label}
+                        <span className="font-normal tabular-nums text-[var(--ui-text-subtle)]">{group.items.length}</span>
+                    </h2>
+                    <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={group.label}>{group.items.map(row)}</ul>
+                </section>
+            ))}
+        </div>
     );
 }
 

@@ -92,11 +92,13 @@ beforeEach(() => {
 });
 
 describe('TranscriptView — the three columns', () => {
-    it('lays the line out as 110px | 1fr | 150px', () => {
+    it('lays the line out as time | speaker and words | what it became', () => {
         open();
-        // The artboard's contract. A row that loses its third column loses the
-        // classification chips and the popover with them.
-        expect(rowFor('Goedemorgen allemaal.').className).toContain('grid-cols-[110px_1fr_150px]');
+        // Meetings round 2: a narrow time column that plays, the words at reading width, and the third column that
+        // carries the classification chips and the popover (a row that loses it loses both).
+        const row = rowFor('Goedemorgen allemaal.');
+        expect(row.className).toContain('grid-cols-[64px_minmax(0,1fr)_auto]');
+        expect(within(row).getByTestId('transcript-line-menu-trigger')).toBeTruthy();
     });
 
     it('chips a line with what was pulled out of it', () => {
@@ -136,7 +138,7 @@ describe('TranscriptView — the three columns', () => {
         open();
         await user.click(rowFor('We gaan met leverancier B verder.'));
         const picked = rowFor('We gaan met leverancier B verder.');
-        expect(picked.style.outline).toContain('var(--accent-primary)');
+        expect(picked.style.outline).toContain('var(--ui-focus)');
         // The keyframe animates outline-color ONLY, so selecting a line cannot
         // shift the lines under the cursor.
         expect(picked.style.animation).toContain('bf-node-pulse');
@@ -371,5 +373,27 @@ describe('TranscriptView — a line into a knowledge base or a table', () => {
         await user.click(screen.getByText('Action'));
         await waitFor(() => expect(onAddLineAction).toHaveBeenCalled());
         expect((await screen.findByRole('alert')).textContent).toContain('could not be updated');
+    });
+});
+
+describe('TranscriptView — reading it', () => {
+    it('names a speaker once at the start of their turn, not on every line', () => {
+        open();
+        // Tom, Sandra (two lines in a row), Tom.
+        expect(screen.getAllByTestId('transcript-speaker').map((el) => el.textContent)).toEqual(['Tom', 'Sandra', 'Tom']);
+    });
+
+    it('says how many lines a search leaves', async () => {
+        const user = userEvent.setup();
+        open();
+        await user.type(screen.getByPlaceholderText('Search transcript…'), 'leverancier');
+        expect(screen.getByTestId('transcript-match-count').textContent).toBe('2 of 4 lines');
+    });
+
+    it('plays a line from its time', async () => {
+        const user = userEvent.setup();
+        const { onSeek } = open({ onSeek: vi.fn() });
+        await user.click(within(rowFor('We gaan met leverancier B verder.')).getByRole('button', { name: '12:34' }));
+        expect(onSeek).toHaveBeenCalledWith(754.2);
     });
 });

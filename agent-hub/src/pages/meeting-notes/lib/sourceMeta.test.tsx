@@ -52,11 +52,13 @@ const meeting = (source: string) => ({
 });
 
 describe('source badges', () => {
-    it('MeetingRow names Meet for gmeet and no source for uploads', () => {
+    it('MeetingRow shows where a meeting came from as a badge: Meet, Teams, Upload', () => {
         const { rerender } = render(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('gmeet')} onClick={() => {}} />);
-        expect(screen.getByTestId('meeting-row').textContent).toMatch(/· Meet/);
+        expect(screen.getByTestId('meeting-source').textContent).toBe('Meet');
+        rerender(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('teams')} onClick={() => {}} />);
+        expect(screen.getByTestId('meeting-source').textContent).toBe('Teams');
         rerender(<MeetingRow {...omitted<ComponentProps<typeof MeetingRow>>()} meeting={meeting('upload')} onClick={() => {}} />);
-        expect(screen.getByTestId('meeting-row').textContent).not.toMatch(/Meet/);
+        expect(screen.getByTestId('meeting-source').textContent).toBe('Upload');
     });
 
     it('MeetingCard shows a Talk chip with the auto-import tooltip for talk-auto', () => {

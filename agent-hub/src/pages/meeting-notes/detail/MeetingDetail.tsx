@@ -2,15 +2,13 @@ import React from 'react';
 import { ItemPage } from '@/ui/PageTemplates';
 import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
 import AssistantSidebar from './AssistantSidebar';
-import AudioUnavailable, { AudioNotBackedUp } from './AudioUnavailable';
 import MeetingHomeControl from './MeetingHomeControl';
 import MeetingMetaLine from './MeetingMetaLine';
-import MeetingOutputsBar from './MeetingOutputsBar';
 import MeetingPageHeader from './MeetingPageHeader';
 import { DetailSkeleton, MeetingLoadError, MeetingProcessingBody, RegenerateOfferBanner } from './MeetingStatusViews';
 import MeetingVisibility from './MeetingVisibility';
 import NotesStylesDrawer from './NotesStylesDrawer';
-import SeriesPreviousCard from './SeriesPreviousCard';
+import MeetingSideColumn from './MeetingSideColumn';
 import SpeakerEditor from './SpeakerEditor';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import TagRow from './TagRow';
@@ -23,7 +21,7 @@ import useMeetingCommands from './useMeetingCommands';
 import useMeetingEdits from './useMeetingEdits';
 import useMeetingPaneState from './useMeetingPaneState';
 import useMeetingUsage, { useProcessingSettled } from './useMeetingUsage';
-import WaveformPlayer from './WaveformPlayer';
+import RecordingSlot from './RecordingSlot';
 import MakeTasksFlow from './MakeTasksFlow';
 import type { HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import DangerZone from '@/components/shared/DangerZone';
@@ -36,7 +34,6 @@ import useTranslation from '@/hooks/useTranslation';
 import { projectRoutePath } from '@/utils/projectRoutes';
 import useMediaQuery from '../hooks/useMediaQuery';
 import useTranscription from '../hooks/useTranscription';
-import * as api from '@/api/transcriptionsApi';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ApiError, MeetingNote, MeetingRowPatch } from './meetingDetailTypes';
 
@@ -104,6 +101,8 @@ interface MeetingDetailProps {
     onNavigate?: ((href: string) => void) | null;
     /** Where "Add to tasks" goes when the host decides (a project's own dialog); else the owner gets MakeTasksFlow. */
     onMakeTasks?: (() => void) | null;
+    /** The neighbouring meetings of the list the page came from: newer / older in the header. */
+    neighbours?: { newer: (() => void) | null; older: (() => void) | null } | null;
 }
 
 /** The dialogs and panels a meeting page can open, one state each. */
@@ -116,7 +115,7 @@ function useOverlays() {
     return { tasksOpen, setTasksOpen, deleting, setDeleting, stylesOpen, setStylesOpen, home, setHome };
 }
 
-export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null, onMakeTasks = null }: MeetingDetailProps) {
+export default function MeetingDetail({ id, currentUserId, currentUserName, onBack, onChanged, onDeleted, onOpenNote, onNavigate = null, onMakeTasks = null, neighbours = null }: MeetingDetailProps) {
     const m = useMeetingDetail({ id, currentUserName, onChanged, onDeleted });
     const { t, confirmDialog, data, loading, error, refresh, setLocal, usage, commands, panes, edits, audioGone } = m;
     const narrow = useMediaQuery('(max-width: 1023px)');
@@ -174,11 +173,16 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 onDelete={isOwner ? () => overlays.setDeleting(true) : undefined}
                 busy={commands.busy}
                 audioGone={audioGone}
+                onNewer={neighbours?.newer}
+                onOlder={neighbours?.older}
             />
             <MeetingMetaLine
                 meeting={data}
                 durationSeconds={played && played.id === data.id ? played.seconds : undefined}
                 tags={<TagRow tags={data.tags || []} canEdit={isOwner} onAddTag={edits.handleAddTag} onRemoveTag={edits.handleRemoveTag} busy={commands.busy} />}
+                // From the start, wherever you are: on Notes the compact player opens above the notes.
+                onPlay={() => seek(0)}
+                onShowRecording={() => panes.setTab(TABS.RECORDING)}
             />
         </>
     );
@@ -199,6 +203,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                         items={[
                             { id: TABS.NOTES, label: t('meetings_page.tab_notes', 'Notes') },
                             { id: TABS.TRANSCRIPT, label: t('meetings_page.tab_transcript', 'Transcript') },
+                            { id: TABS.INSIGHTS, label: t('meetings_v2.tab_insights', 'Insights') },
                             { id: TABS.RECORDING, label: t('meetings_page.tab_recording', 'Recording') },
                         ]}
                     />
@@ -208,7 +213,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 {processing ? (
                     <MeetingProcessingView m={m} isOwner={isOwner} />
                 ) : (
-                    <div role="tabpanel" id={tabPanelId(`meeting-${data.id}`, tab)} aria-labelledby={tabId(`meeting-${data.id}`, tab)} className="flex flex-col gap-4">
+                    <div role="tabpanel" id={tabPanelId(`meeting-${data.id}`, tab)} aria-labelledby={tabId(`meeting-${data.id}`, tab)} className="flex flex-col gap-6">
                         {panes.regenerateOffer && (
                             <RegenerateOfferBanner
                                 t={t}
@@ -221,8 +226,10 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                                 onDismiss={() => panes.setRegenerateOffer(false)}
                             />
                         )}
-                        {(tab !== TABS.NOTES || notesPlayer) && <RecordingSlot data={data} showHints={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes} />}
-                        {tab === TABS.NOTES && panes.seriesPrevious && <SeriesPreviousCard previous={panes.seriesPrevious} onOpenNote={onOpenNote} />}
+                        {(tab !== TABS.NOTES || notesPlayer) && (
+                            <RecordingSlot data={data} full={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes}
+                                onClose={tab === TABS.NOTES ? moments.closeNotesPlayer : undefined} />
+                        )}
                         {tab !== TABS.RECORDING && (
                             <SummaryActionsLayout
                                 meeting={followTasks.meeting || data}
@@ -252,11 +259,18 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                                 taskLinks={taskLinks}
                                 taskHref={projectId ? (taskId) => projectRoutePath(projectId, 'tasks', taskId) : undefined}
                                 onOpenTask={projectId && onNavigate ? (taskId) => onNavigate(`projects/${projectId}/tasks/${taskId}`) : undefined}
+                                side={tab === TABS.NOTES ? (
+                                    // People, at a glance, what uses this meeting (the rows the delete dialog warns with), the series.
+                                    <MeetingSideColumn
+                                        meeting={data} perPersonInsights={data.perPersonInsights !== false}
+                                        onShowInsights={() => panes.setTab(TABS.INSIGHTS)}
+                                        onEditSpeakers={isOwner ? () => panes.setSpeakerEditorOpen(true) : undefined}
+                                        usage={usage.usage} usageUnchecked={usage.uncheckedKinds} usageError={usage.usageError}
+                                        currentUserId={currentUserId} onNavigate={onNavigate}
+                                        seriesPrevious={panes.seriesPrevious} onOpenNote={onOpenNote}
+                                    />
+                                ) : null}
                             />
-                        )}
-                        {tab === TABS.NOTES && (
-                            // What this meeting feeds (knowledge bases, automations): the same rows the delete dialog warns with.
-                            <MeetingOutputsBar rows={usage.usage} unchecked={usage.uncheckedKinds} error={usage.usageError} currentUserId={currentUserId} onNavigate={onNavigate} />
                         )}
                     </div>
                 )}
@@ -269,35 +283,6 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
             <MeetingOverlays m={m} overlays={overlays} currentUserId={currentUserId} currentUserName={currentUserName} onNavigate={onNavigate} onChanged={onChanged} />
             {confirmDialog}
         </>
-    );
-}
-
-/** The player (Transcript and Recording tabs, one instance so a jump keeps playing), or why there is no audio. */
-function RecordingSlot({ data, showHints, refresh, onReady, onDuration, panes }: {
-    data: MeetingNote; showHints: boolean; refresh: () => Promise<void>;
-    onReady: (handle: { seek: (sec: number) => void }) => void; onDuration: (seconds: number) => void;
-    panes: MeetingDetailState['panes'];
-}) {
-    if (data.audio && data.audio.available === false) {
-        return showHints ? <AudioUnavailable audio={data.audio} onRetry={refresh} /> : null;
-    }
-    return (
-        <div className="flex flex-col gap-3">
-            <WaveformPlayer
-                audioSrc={api.audioUrl(data.id)}
-                onReady={onReady}
-                onDuration={onDuration}
-                markers={panes.player.timelineMarkers}
-                mentionMarkers={panes.player.mentionMarkers}
-                segments={data.segments || []}
-                speakers={data.speakers || []}
-                chapters={data.chapters || []}
-                durationSeconds={data.durationSeconds || 0}
-            />
-            {showHints && data.audio?.localOnly && data.audio?.storageConfigured && (
-                <AudioNotBackedUp downloadUrl={api.audioDownloadUrl(data.id)} />
-            )}
-        </div>
     );
 }
 
@@ -380,7 +365,7 @@ function MeetingProcessingView({ m, isOwner }: { m: MeetingDetailState; isOwner:
     if (!data) return null;
     const failed = data.status === 'failed';
     return (
-        <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <div className="mx-auto mt-4 flex max-w-xl flex-col items-center gap-3 rounded-[var(--ui-radius-xl)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-8 py-12 text-center" data-testid="meeting-status-card">
             <MeetingProcessingBody
                 t={t} failed={failed} audioGone={audioGone} canRetry={isOwner} busy={commands.busy}
                 reason={failed ? String(data.failureReason || data.summary || '').trim() : ''}
