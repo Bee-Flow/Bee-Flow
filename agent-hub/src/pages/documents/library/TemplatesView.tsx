@@ -12,9 +12,7 @@
 import { LayoutTemplate } from 'lucide-react';
 import type React from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { EmptyState } from '@/ui/EmptyState';
 import { Menu } from '@/ui/Menu';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Skeleton } from '@/ui/Skeleton';
@@ -118,7 +116,7 @@ export interface TemplatesViewProps {
 }
 
 /** The organisation's templates and the reader's own, as card sections (or the invitation to make one). */
-function TemplateSections({ list, onAsk }: { list: LibraryListProps; onAsk: (row: LibraryRow, what: 'archive' | 'delete') => void }) {
+function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; onAsk: (row: LibraryRow, what: 'archive' | 'delete') => void; builtIn: React.ReactNode }) {
     const { t } = useTranslation();
     const mine = list.rows.filter((r) => r.userId === list.currentUserId);
     const organisation = list.rows.filter((r) => r.userId !== list.currentUserId);
@@ -129,13 +127,17 @@ function TemplateSections({ list, onAsk }: { list: LibraryListProps; onAsk: (row
                     {organisation.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
                 </Section>
             )}
+            {builtIn}
             {mine.length > 0 ? (
                 <Section id="doc-templates-mine" title={t('doc_redesign.templates.mine', 'Mine')}>
                     {mine.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
                 </Section>
             ) : !list.filtered && (
-                <EmptyState icon={LayoutTemplate} message={t('doc_redesign.templates.empty', 'A template of your own keeps your layout and fields for the next time.')}
-                    action={<Button variant="primary" onClick={list.onCreate}>{t('doc_redesign.templates.new', 'New template')}</Button>} />
+                // One quiet line under the gallery: "New template" is in the page header, the built-ins stay in view.
+                <p className="m-0 flex items-center gap-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]" data-testid="templates-own-hint">
+                    <LayoutTemplate size={16} aria-hidden="true" />
+                    {t('doc_redesign.templates.empty', 'A template of your own keeps your layout and fields for the next time.')}
+                </p>
             )}
         </>
     );
@@ -159,9 +161,10 @@ export default function TemplatesView({ part, onPart, list, locale, busy, onUseS
     return (
         <div className="flex flex-col gap-6" data-testid="documents-templates">
             {switcher}
-            {loaded ? <TemplateSections list={list} onAsk={onAsk} /> : <LibraryList {...list} />}
+            {loaded
+                ? <TemplateSections list={list} onAsk={onAsk} builtIn={showBuiltIn ? <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} /> : null} />
+                : <><LibraryList {...list} />{showBuiltIn && <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} />}</>}
             {nothing && <p className="m-0 text-center text-[var(--ui-text-muted)]">{t('documents.library.no_matches', 'Nothing matches these filters.')}</p>}
-            {showBuiltIn && <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} />}
             {dialog}
         </div>
     );

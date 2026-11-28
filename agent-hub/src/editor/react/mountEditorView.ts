@@ -110,7 +110,15 @@ export function mountEditorView(deps: MountEditorViewDeps): () => void {
     host.removeEventListener('paste', onPaste, true);
     host.removeEventListener('drop', onDrop, true);
     host.removeEventListener('keydown', onKeyDown);
-    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    // Leaving within the debounce window (a click in the sidebar, not only Back) must not drop the
+    // typing: the pending save goes out now, from the live view, before it is destroyed.
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      if (!collabRef.current.active) {
+        try { const html = view.getHTML(); lastHtmlRef.current = html; onSaveRef.current?.(html); } catch (e) { logger.debug('noop', e); }
+      }
+    }
     view.destroy();
     try { host.textContent = ''; } catch (err) { logger.debug('noop', err); }
     setAtoms([]);

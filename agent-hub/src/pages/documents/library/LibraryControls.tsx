@@ -65,8 +65,23 @@ function FolderField({ f, folders }: { f: ReturnType<typeof useLibraryFilters>; 
     );
 }
 
+/** The category filter: a choice of the categories in use (a category typed that is not listed still filters). */
+function CategoryField({ f, categories, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; categories: string[]; idPrefix: string }) {
+    const { t } = useTranslation();
+    const listed = f.category && !categories.includes(f.category) ? [f.category, ...categories] : categories;
+    if (!listed.length) {
+        return <input className={`${CONTROL} w-36`} value={f.category} onChange={(e) => f.setCategory(e.target.value)} placeholder={t('documents.library.category_placeholder', 'Filter by category')} aria-label={t('documents.library.category', 'Category')} />;
+    }
+    return (
+        <select className={CONTROL} value={f.category} onChange={(e) => f.setCategory(e.target.value)} aria-label={t('documents.library.category', 'Category')} data-testid={`${idPrefix}-category`}>
+            <option value="">{t('doc_library.category_all', 'All categories')}</option>
+            {listed.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+    );
+}
+
 /** Kind, Home, sort, category and (on the Templates tab) folder: in the row on a wide screen, in the Filter drawer on a phone. */
-function FilterFields({ f, notebooks, spreadsheets, folders, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; idPrefix: string }) {
+function FilterFields({ f, notebooks, spreadsheets, folders, categories, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; categories?: string[]; idPrefix: string }) {
     const { t } = useTranslation();
     const kinds = useKinds(f, notebooks, spreadsheets);
     const home = f.archived ? ARCHIVED_HOME : f.visibility;
@@ -93,7 +108,7 @@ function FilterFields({ f, notebooks, spreadsheets, folders, idPrefix }: { f: Re
                 <option value="updated">{t('documents.library.sort_updated', 'Recently updated')}</option>
                 <option value="name">{t('documents.library.sort_name', 'Name')}</option>
             </select>
-            <input className={`${CONTROL} w-36`} value={f.category} onChange={(e) => f.setCategory(e.target.value)} placeholder={t('documents.library.category_placeholder', 'Filter by category')} aria-label={t('documents.library.category', 'Category')} />
+            <CategoryField f={f} categories={categories || []} idPrefix={idPrefix} />
             {!!folders?.length && <FolderField f={f} folders={folders} />}
         </>
     );
@@ -104,8 +119,10 @@ function FilterFields({ f, notebooks, spreadsheets, folders, idPrefix }: { f: Re
  * shared, the archive), sort and category. On a phone the row is the filter field and one Filter
  * button, which opens the same choices in a drawer.
  */
-export function LibraryToolbar({ f, notebooks, spreadsheets, folders }: {
+export function LibraryToolbar({ f, notebooks, spreadsheets, folders, categories }: {
     f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean;
+    /** The categories in use on the documents shown: the category filter's choices. */
+    categories?: string[];
     /** The folders, where the folder is a choice of the toolbar (the Templates tab); left out beside the folder column. */
     folders?: Folder[];
 }) {
@@ -121,7 +138,7 @@ export function LibraryToolbar({ f, notebooks, spreadsheets, folders }: {
                     aria-label={t('find.filter.documents', 'Filter documents')} className={`${CONTROL} w-full pl-8 pr-2`} />
             </label>
             <div className="hidden min-w-0 items-center gap-2 sm:flex" data-testid="documents-filters-row">
-                <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} idPrefix="documents-filter" />
+                <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-filter" />
             </div>
             <Button size="sm" icon={SlidersHorizontal} className="sm:hidden" onClick={() => setOpen(true)} data-testid="documents-filter-button">
                 {active ? t('doc_redesign.filter.button_count', 'Filter ({count})', { count: active }) : t('doc_redesign.filter.button', 'Filter')}
@@ -129,7 +146,7 @@ export function LibraryToolbar({ f, notebooks, spreadsheets, folders }: {
             <Drawer open={open} onClose={() => setOpen(false)} title={t('doc_redesign.filter.title', 'Filter documents')}
                 footer={<Button variant="primary" onClick={() => setOpen(false)}>{t('doc_redesign.filter.done', 'Show documents')}</Button>}>
                 <div className="flex flex-col gap-3 [&>*]:w-full">
-                    {open && <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} idPrefix="documents-drawer" />}
+                    {open && <FilterFields f={f} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-drawer" />}
                 </div>
             </Drawer>
         </div>

@@ -9,7 +9,7 @@
 // Loading, empty and failed are three different screens; while the next page
 // or search loads, the current list stays.
 
-import { Archive, ArchiveRestore, BookOpen, Copy, FileDown, FilePenLine, FileText, LayoutTemplate, Presentation, Sheet, Share2, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, BookOpen, Copy, FileDown, FilePenLine, FileText, FolderInput, LayoutTemplate, Presentation, Sheet, Share2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import EmptyState from '@/components/shared/EmptyState';
@@ -36,6 +36,8 @@ export interface LibraryListProps {
     onOpen: (row: LibraryRow) => void;
     onShare?: (row: LibraryRow) => void;
     onDuplicate: (row: LibraryRow) => void;
+    /** Opens the folder-and-categories choice for one row (the row menu's "Folder and categories…"). */
+    onFile?: (row: LibraryRow) => void;
     /** Downloads a template or reusable section as a .bftemplate file. */
     onExport?: (row: LibraryRow) => void;
     /** Archives a document or a notebook (the row says which it is). */
@@ -85,6 +87,12 @@ function KindLabel({ row }: { row: LibraryRow }) {
     );
 }
 
+/** The "Folder and categories…" entry: for the owner's own, unmanaged rows. */
+function fileItem(row: LibraryRow, props: LibraryListProps, busy: boolean, label: string): EditorMenuItem | false {
+    if (!props.onFile || row.managed || row.userId !== props.currentUserId) return false;
+    return { id: 'file', label, icon: FolderInput, disabled: busy, onSelect: () => props.onFile?.(row) };
+}
+
 /**
  * A row's actions, in its menu (FRONTEND-REDESIGN 5.5): outside the archive Share, Make a copy, the
  * template file and Archive; in the archive Restore and, for a notebook, Delete for good.
@@ -106,6 +114,7 @@ export function useRowActions(row: LibraryRow, props: LibraryListProps, onAsk: A
             && { id: 'copy', label: t('doc_redesign.row.copy', 'Make a copy'), icon: Copy, disabled: busy, onSelect: () => props.onDuplicate(row) },
         !!props.onExport && !notebook && row.docType !== 'page' && row.docType !== 'spreadsheet'
             && { id: 'export', label: t('doc_template_file.export_button', 'Template file'), icon: FileDown, disabled: busy, onSelect: () => props.onExport?.(row) },
+        fileItem(row, props, busy, t('doc_library.row.file', 'Folder and categories…')),
         mayArchive(row, props) && { id: 'archive', label: t('documents.library.archive_confirm', 'Archive'), icon: Archive, danger: true, disabled: busy, onSelect: () => onAsk(row, 'archive') },
     ];
     return items.filter((x): x is EditorMenuItem => !!x);

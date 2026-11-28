@@ -431,18 +431,31 @@ beforeEach(() => {
         expect(screen.getByTestId('documents-filter-button')).toHaveTextContent('Filter (1)');
     });
 
-    it('shows no folder column until a folder exists; "New folder" is in the header\'s menu', async () => {
+    it('shows the folder column beside the documents even before a folder exists; "New folder" is also in the header\'s menu', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        expect(screen.queryByRole('complementary', { name: 'Folders' })).not.toBeInTheDocument();
-        expect(screen.queryByText('All documents')).not.toBeInTheDocument();
+        expect(screen.getByRole('complementary', { name: 'Folders' })).toHaveTextContent('All documents');
         const u = userEvent.setup();
         await u.click(screen.getByRole('button', { name: 'More' }));
         await u.click(await screen.findByRole('menuitem', { name: 'New folder' }));
         await u.type(screen.getByTestId('documents-new-folder-name'), 'Klanten');
-        await u.click(screen.getByRole('button', { name: 'Create folder' }));
+        await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create folder' }));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/folders', { name: 'Klanten', parentId: null }));
         expect(await screen.findByRole('complementary', { name: 'Folders' })).toHaveTextContent('Klanten');
+    });
+
+    it('files one document from its row menu: a folder and categories in one dialog', async () => {
+        folders.list = [{ id: 'f1', name: 'Klanten', parentId: null }];
+        api.updateDocument.mockResolvedValue({});
+        renderPage();
+        const u = userEvent.setup();
+        await screen.findByTestId('library-row-a');
+        await rowAction(u, 'Doc a', 'Folder and categories…');
+        const dialog = await screen.findByRole('dialog');
+        await u.selectOptions(within(dialog).getByTestId('file-row-folder'), 'f1');
+        await u.type(within(dialog).getByTestId('file-row-categories'), 'Sales, Q3');
+        await u.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('a', { folderId: 'f1', categories: ['Sales', 'Q3'] }));
     });
 
     it('shows the templates as cards with a preview: from the organisation, mine, and built in', async () => {
@@ -458,6 +471,9 @@ beforeEach(() => {
         const builtIn = await screen.findByRole('region', { name: 'Built in' });
         expect(within(builtIn).getByRole('button', { name: /Offerte/ })).toHaveTextContent('4 fields');
         expect(within(builtIn).getAllByTestId('template-preview')).toHaveLength(1);
+        // The built-ins sit above the reader's own templates, never below an empty block.
+        expect(org.compareDocumentPosition(builtIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(builtIn.compareDocumentPosition(screen.getByRole('region', { name: 'Mine' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         await u.click(within(builtIn).getByRole('button', { name: /Offerte/ }));
         await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ starterId: 'proposal', kind: 'document' })));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor filled');
