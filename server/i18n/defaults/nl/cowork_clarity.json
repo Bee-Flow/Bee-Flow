@@ -12,7 +12,8 @@
     "cowork_clarity.uses_agent_named": "Gebruikt agent {name}: je noemde die in je zin",
     "cowork_clarity.uses_agent": "Gebruikt agent {name}",
     "cowork_clarity.strip_more": "En nog {count} onder Geavanceerd.",
-    "cowork_clarity.more_options": "Meer opties"
+    "cowork_clarity.more_options": "Meer opties",
+    "cowork_clarity.options": "Opties"
   },
   "sameAsEnglish": [
     "cowork_clarity.agent_label"

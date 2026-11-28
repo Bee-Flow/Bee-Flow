@@ -18,13 +18,15 @@ interface DrawerProps {
     children?: React.ReactNode;
     /** Pinned under the content: the actions of the drawer. */
     footer?: React.ReactNode;
+    /** `wide`: 480 px at most, for a panel with lists. */
+    size?: 'default' | 'wide';
 }
 
-export function Drawer({ open, onClose, title, children, footer }: DrawerProps) {
+export function Drawer({ open, onClose, title, children, footer, size = 'default' }: DrawerProps) {
     const { t } = useTranslation();
     const titleId = useId();
     return (
-        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement="right" labelledBy={titleId} className="max-w-[400px]">
+        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement="right" labelledBy={titleId} className={size === 'wide' ? 'max-w-[480px]' : 'max-w-[400px]'}>
             <div className="flex h-full flex-col border-l border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]">
                 <header className="flex h-[var(--ui-height-header)] shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] pl-4 pr-2">
                     <h2 id={titleId} className="truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)]">{title}</h2>

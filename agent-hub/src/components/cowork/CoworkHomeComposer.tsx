@@ -47,6 +47,9 @@ export interface CoworkHomeComposerProps {
     /** A sentence to put in the box (a template's), with a counter so the same one can be put twice. */
     seed?: import('./coworkSheetPanels').ComposerSeed | null;
     onTemplates: () => void;
+    /** On the page: the quiet status line under the orb and the quiet links (Set it up yourself, Examples) under the input. */
+    status?: ReactNode;
+    links?: ReactNode;
     /** A task was created: set up and test its steps. */
     onCreated: (item: CoworkItem) => void;
     /** The task whose steps are being set up now, if any. */
@@ -315,6 +318,15 @@ function useOpenAfterTyping({readyTask, openTask}: CoworkHomeComposerProps, inpu
     }, [readyTask, openTask, input, message]);
 }
 
+/** Under the input: Options (the model, an automation step), then the page's own links (Set it up yourself, Examples). */
+function QuietBelow({ props, brief, setMessage, input, t }: { props: CoworkHomeComposerProps; brief: ReturnType<typeof useTaskBrief>; setMessage: (update: (was: string) => string) => void; input: React.RefObject<HTMLTextAreaElement | null>; t: TranslateFn }) {
+    return <>
+        {!props.atLimit && <CoworkBriefOptions stepTypes={props.stepTypes} tiers={brief.modelTiers} tier={brief.selectedTier} onTier={brief.setSelectedTier} t={t}
+            onPickStep={(label) => { setMessage((was) => withStep(was, label, t)); input.current?.focus(); }} />}
+        {props.links}
+    </>;
+}
+
 export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     const { t } = useTranslation();
     const brief = useTaskBrief(props);
@@ -328,12 +340,12 @@ export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     const scene = activity ? 'working' : draft ? 'review' : 'write';
     return <CoworkBeeInput key={props.destinations?.embedded ? props.destinations.context : 'home'} advanced={!props.guided} seed={props.seed} text={message} edit={setMessage} go={brief.go}
         inputRef={input} orb={activityOrb(activity, draft)} preparing={!props.setup && submitting} taskId={props.setup?.id ?? props.readyTask?.id}
+        below={scene === 'write' && props.guided && <QuietBelow props={props} brief={brief} setMessage={setMessage} input={input} t={t} />}
         pendingDraft={draftContext(draft, brief.text)} onRefine={draft ? brief.clarify : undefined}
         destinations={props.destinations} tier={brief.selectedTier} items={props.items ?? []}
         ask={props.onAskTask} open={props.openTask} error={error} atLimit={props.atLimit} maxItems={props.maxItems}>
         {details && <div data-cowork-engaged={scene !== 'write'}><CoworkSurface scene={scene}>{details}</CoworkSurface></div>}
-        {scene === 'write' && props.guided && !props.atLimit && <CoworkBriefOptions stepTypes={props.stepTypes} tiers={brief.modelTiers} tier={brief.selectedTier} onTier={brief.setSelectedTier} t={editor.t}
-            onPickStep={(label) => { setMessage((was) => withStep(was, label, editor.t)); input.current?.focus(); }} />}
+        {scene === 'write' && props.status}
         {scene === 'write' && props.children}
     </CoworkBeeInput>;
 }

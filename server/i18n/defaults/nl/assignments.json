@@ -136,7 +136,13 @@
     "assignments.when.every_day_of_week": "Elke {day}",
     "assignments.when.label": "Wanneer",
     "assignments.when.once": "Eén keer",
-    "assignments.when.weekdays": "Elke werkdag"
+    "assignments.when.weekdays": "Elke werkdag",
+    "assignments.status.one": "1 opdracht",
+    "assignments.status.many": "{count} opdrachten",
+    "assignments.status.waiting": "Wacht op jou: {count}",
+    "assignments.examples.link": "Voorbeelden",
+    "assignments.panel.title": "Opdrachten",
+    "assignments.panel.waiting_dot": "Er wacht iets op jou"
   },
   "sameAsEnglish": [
     "assignments.drawer.updates"

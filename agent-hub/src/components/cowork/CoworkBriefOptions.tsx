@@ -3,8 +3,11 @@
  * the AI model. On the orb landing (./CoworkHomeComposer.tsx) and on "Set it up yourself"
  * (./assignments/NewAssignment.tsx); the advanced brief form has the same two controls inside its own details.
  */
+import { useRef, useState } from 'react';
+import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import CoworkModelPicker from './CoworkModelPicker';
 import CoworkStepPicker from './CoworkStepPicker';
+import QuietLink from './assignments/QuietLink';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
@@ -18,15 +21,22 @@ export interface CoworkBriefOptionsProps {
     t: TranslateFn;
 }
 
+/** "Options": a quiet link under Bee's input that opens a small popover with the AI model and the automation step. */
 export default function CoworkBriefOptions({ stepTypes, onPickStep, tiers, tier, onTier, t }: CoworkBriefOptionsProps) {
+    const [open, setOpen] = useState(false);
+    const anchor = useRef<HTMLButtonElement | null>(null);
+    if (!stepTypes?.length && Object.keys(tiers).length === 0) return null;
     return (
-        <details className="mx-auto w-fit max-w-full" data-testid="cowork-brief-options">
-            <summary className="cursor-pointer py-1 text-center text-[13px] text-[var(--text-secondary)]">{t('cowork_clarity.more_options', 'More options')}</summary>
-            <div className="mt-1 flex flex-wrap items-start justify-center gap-x-5 gap-y-1">
-                <CoworkStepPicker types={stepTypes} onPick={onPickStep} t={t} className="py-1" summary={t('cowork_home.use_automation_step', 'Use an automation step')} />
+        <>
+            <QuietLink ref={anchor} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((was) => !was)} data-testid="cowork-brief-options">
+                {t('cowork_clarity.options', 'Options')}
+            </QuietLink>
+            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchor} align="left" minWidth={260} role="dialog" aria-label={t('cowork_clarity.options', 'Options')}
+                className="flex flex-col gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 shadow-[var(--ui-shadow-float)]">
+                <CoworkStepPicker types={stepTypes} onPick={(label) => { setOpen(false); onPickStep(label); }} t={t} className="py-1" summary={t('cowork_home.use_automation_step', 'Use an automation step')} />
                 {Object.keys(tiers).length > 0 && <CoworkModelPicker tiers={tiers} value={tier} onChange={onTier} t={t} />}
-            </div>
-        </details>
+            </AnchoredMenu>
+        </>
     );
 }
 

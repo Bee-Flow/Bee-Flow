@@ -144,4 +144,10 @@ export default {
     "assignments.when.weekdays": "Every weekday",
     "assignments.description_plain": "An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.",
     "assignments.approvals.more_count": "Approvals ({count})",
+    "assignments.status.one": "1 assignment",
+    "assignments.status.many": "{count} assignments",
+    "assignments.status.waiting": "{count} waiting for you",
+    "assignments.examples.link": "Examples",
+    "assignments.panel.title": "Assignments",
+    "assignments.panel.waiting_dot": "Something is waiting for you",
 };

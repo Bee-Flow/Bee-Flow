@@ -1,17 +1,23 @@
 /**
- * Cowork (proposal 5.4): one Library page with one primary button, "New assignment", and Bee at the top of it.
+ * Cowork (proposal 5.4): Bee in the middle of an almost empty page, and the assignments one tap away.
  *
- *   Bee                   the orb with "Ask Bee" (`bee`, ../CoworkHome.tsx): describing new work is telling Bee, who
- *                         sets it up; "New assignment" puts the cursor there
+ *   Bee                   the orb with "Ask Bee" (`bee`, ../CoworkHome.tsx), centred; describing new work is telling Bee
+ *   under the orb         one quiet status line ("1 waiting for you · 3 assignments") that opens the panel
+ *   under the input       three quiet links: Options (model, automation step), Set it up yourself, Examples
+ *   header                "Assignments (n)" (a dot when something waits) opens the panel; the "More" menu holds
+ *                         Set it up yourself, Templates, Teamwork, Preferences, Default view, Approvals, admin rules
+ *
+ * The panel (a drawer on the right) holds what used to stand under Bee:
  *   Waiting for you (n)   what Bee needs from the member, most urgent first: approve, answer, check (../CoworkNeedCard.tsx)
  *   Your assignments      the filters All · On · Paused · Needs attention · Shared with me, one row per assignment
  *   Start from an example a few sentences, one tap from Bee's input filled in
  *
- * "Set it up yourself" (under Bee's input, and in the "More" menu) is the three-step form (./NewAssignment.tsx).
- * Preferences, templates, Teamwork, the default view and the admin rules are in the "More" menu too.
+ * "Set it up yourself" is the three-step form (./NewAssignment.tsx).
  */
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Plus, Repeat } from 'lucide-react';
+import AnchoredMenu from '@/components/shared/AnchoredMenu';
+import { Drawer } from '@/ui/Drawer';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChip } from '@/ui/FilterChip';
@@ -39,6 +45,7 @@ import ApprovalsLine from './ApprovalsLine';
 import { APPROVALS_PATH, useWork } from '../workCounts';
 import { navigate } from '@/router/history';
 import ExampleChips from './ExampleChips';
+import QuietLink from './QuietLink';
 import { MUTED, PANEL, SECTION_HEAD } from './assignmentUi';
 
 type LibraryFilter = AssignmentFilter | 'shared';
@@ -134,10 +141,13 @@ function Examples({ onPick }: { onPick: (sentence: string) => void }) {
     );
 }
 
+/** What the library hands Bee to show: the status line under the orb and the quiet links under the input. */
+export interface HeroSlots { status: ReactNode; links: ReactNode }
+
 export interface CoworkLibraryProps {
     admin: boolean;
-    /** Bee: the orb with "Ask Bee", at the top of the library. */
-    bee: ReactNode;
+    /** Bee: the orb with "Ask Bee", in the middle of the page; it places the status line and the quiet links in its slots. */
+    bee: (slots: HeroSlots) => ReactNode;
     onOpenTask: (id: string, focus?: TaskFocus) => void;
     onOpenPanel: (panel: CoworkSheetPanel) => void;
     /** "New assignment": Bee's input takes the focus, with a sentence to start from (an example). */
@@ -148,14 +158,61 @@ export interface CoworkLibraryProps {
     onChooseView: () => void;
 }
 
-export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onAskBee, onSetUp, onChooseView }: CoworkLibraryProps) {
+function StatusLine({ waiting, total, onOpen }: { waiting: number; total: number; onOpen: () => void }) {
+    const { t } = useTranslation();
+    if (waiting === 0 && total === 0) return null;
+    const count = total === 1 ? t('assignments.status.one', '1 assignment') : t('assignments.status.many', '{count} assignments', { count: total });
+    const parts = [waiting > 0 ? t('assignments.status.waiting', '{count} waiting for you', { count: waiting }) : '', total > 0 ? count : ''].filter(Boolean);
+    return <QuietLink className="self-center" onClick={onOpen} data-testid="cowork-status">{parts.join(' · ')}</QuietLink>;
+}
+
+/** "Examples": a small popover with the example sentences; one fills Bee's input. */
+function ExamplesLink({ onPick }: { onPick: (sentence: string) => void }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const anchor = useRef<HTMLButtonElement | null>(null);
+    return (
+        <>
+            <QuietLink ref={anchor} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((was) => !was)} data-testid="cowork-examples-link">{t('assignments.examples.link', 'Examples')}</QuietLink>
+            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchor} align="left" minWidth={260} role="dialog" aria-label={t('assignments.examples.heading', 'Start from an example')}
+                className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 shadow-[var(--ui-shadow-float)]">
+                <ExampleChips onPick={(sentence) => { setOpen(false); onPick(sentence); }} />
+            </AnchoredMenu>
+        </>
+    );
+}
+
+/** The assignments panel: the filters, what waits, the list and the examples. */
+function AssignmentsPanel({ onOpenTask, onOpenShared, onAskBee, onNew }: {
+    onOpenTask: (id: string, focus?: TaskFocus) => void; onOpenShared: (id: string) => void; onAskBee: (sentence?: string) => void; onNew: () => void;
+}) {
     const { t } = useTranslation();
     const [filter, setFilter] = useState<LibraryFilter>('all');
     const [flash, setFlash] = useState('');
-    const { cards, waiting, hasApprovals } = useWork();
+    const { cards, waiting } = useWork();
+    const toolbar = filterLabels(t).map(([id, label]) => <FilterChip key={id} label={label} selected={filter === id} onChange={() => setFilter(id)} />);
+    return (
+        <div className="flex flex-col" data-testid="cowork-assignments-panel">
+            <div className="mb-4 flex flex-wrap items-center gap-2">{toolbar}</div>
+            {flash && <p role="status" className={`mb-4 ${MUTED}`} data-testid="cowork-flash">{flash}</p>}
+            <WaitingForYou cards={cards} waiting={waiting} onOpenTask={onOpenTask} onDone={setFlash} />
+            <section aria-labelledby="cowork-assignments-heading" className="mb-8 flex flex-col gap-2">
+                <h3 id="cowork-assignments-heading" className={SECTION_HEAD}>{filter === 'shared' ? t('assignments.filter.shared', 'Shared with me') : t('assignments.mine.heading', 'Your assignments')}</h3>
+                {filter === 'shared' ? <SharedRows onOpen={onOpenShared} /> : <Assignments filter={filter} onOpenTask={onOpenTask} onNew={onNew} />}
+            </section>
+            <Examples onPick={(sentence) => onAskBee(sentence)} />
+        </div>
+    );
+}
+
+export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onAskBee, onSetUp, onChooseView }: CoworkLibraryProps) {
+    const { t } = useTranslation();
+    const [panelOpen, setPanelOpen] = useState(false);
+    const { items, waiting, hasApprovals } = useWork();
     const home = useCoworkHome().data;
-    const newOne = useCallback(() => onAskBee(), [onAskBee]);
     const setUp = t('assignments.new.yourself', 'Set it up yourself');
+    // Whatever the panel opens (an assignment, a shared one, Bee's input) leaves the panel behind.
+    const leave = <A extends unknown[]>(go: (...args: A) => void) => (...args: A) => { setPanelOpen(false); go(...args); };
     const more = [
         { id: 'set-up', label: setUp, onSelect: onSetUp },
         { id: 'templates', label: pageName('templates', t), onSelect: () => onOpenPanel({ kind: 'templates' }) },
@@ -166,25 +223,31 @@ export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onA
         ...(hasApprovals ? [{ id: 'approvals', label: waiting.otherApprovals > 0 ? t('assignments.approvals.more_count', 'Approvals ({count})', { count: waiting.otherApprovals }) : t('sidebar.approvals', 'Approvals'), onSelect: () => navigate(APPROVALS_PATH) }] : []),
         ...(admin ? [{ id: 'org', label: pageName('org', t), onSelect: () => onOpenPanel({ kind: 'org' }) }] : []),
     ];
-    const header = <PageHeader title={t('sidebar.cowork', 'Cowork')}
-        primary={<Button variant="primary" icon={Plus} onClick={newOne} data-testid="cowork-new-assignment">{t('assignments.new.title', 'New assignment')}</Button>}
-        more={<Menu items={more} />} />;
-    const toolbar = filterLabels(t).map(([id, label]) => <FilterChip key={id} label={label} selected={filter === id} onChange={() => setFilter(id)} />);
+    const assignments = t('assignments.panel.title', 'Assignments');
+    const opener = (
+        <Button variant="secondary" onClick={() => setPanelOpen(true)} aria-haspopup="dialog" data-testid="cowork-assignments-button">
+            {`${assignments} (${items.length})`}
+            {waiting.total > 0 && <span className="ml-1 inline-block size-2 rounded-full bg-[var(--ui-accent,var(--ui-text))]" role="img" aria-label={t('assignments.panel.waiting_dot', 'Something is waiting for you')} data-testid="cowork-waiting-dot" />}
+        </Button>
+    );
+    const header = <PageHeader title={t('sidebar.cowork', 'Cowork')} secondary={opener} more={<Menu items={more} />}
+        titleHint={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')} />;
+    const slots: HeroSlots = {
+        status: <StatusLine waiting={waiting.total} total={items.length} onOpen={() => setPanelOpen(true)} />,
+        links: <>
+            <QuietLink onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</QuietLink>
+            <ExamplesLink onPick={(sentence) => onAskBee(sentence)} />
+        </>,
+    };
     return (
-        <LibraryPage header={header} description={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')}>
+        <LibraryPage header={header}>
             <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">
-                {bee}
-                <Button variant="secondary" className="mt-2" onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</Button>
+                {bee(slots)}
             </section>
-            <div className="mb-4 flex flex-wrap items-center gap-2">{toolbar}</div>
-            {flash && <p role="status" className={`mb-4 ${MUTED}`} data-testid="cowork-flash">{flash}</p>}
             <div className="mb-6 flex flex-col gap-2 empty:hidden"><CoworkHomeNotices budgetPercent={home?.budget?.percent} /></div>
-            <WaitingForYou cards={cards} waiting={waiting} onOpenTask={onOpenTask} onDone={setFlash} />
-            <section aria-labelledby="cowork-assignments-heading" className="mb-8 flex flex-col gap-2">
-                <h2 id="cowork-assignments-heading" className={SECTION_HEAD}>{filter === 'shared' ? t('assignments.filter.shared', 'Shared with me') : t('assignments.mine.heading', 'Your assignments')}</h2>
-                {filter === 'shared' ? <SharedRows onOpen={(id) => onOpenPanel({ kind: 'shared', id })} /> : <Assignments filter={filter} onOpenTask={onOpenTask} onNew={newOne} />}
-            </section>
-            <Examples onPick={(sentence) => onAskBee(sentence)} />
+            <Drawer open={panelOpen} onClose={() => setPanelOpen(false)} title={assignments} size="wide">
+                <AssignmentsPanel onOpenTask={leave(onOpenTask)} onOpenShared={leave((id: string) => onOpenPanel({ kind: 'shared', id }))} onAskBee={leave(onAskBee)} onNew={() => { setPanelOpen(false); onAskBee(); }} />
+            </Drawer>
         </LibraryPage>
     );
 }

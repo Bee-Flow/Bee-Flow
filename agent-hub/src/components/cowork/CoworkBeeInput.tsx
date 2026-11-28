@@ -27,6 +27,8 @@ export interface HomeDestinations {
 interface Props {
     seed?: ComposerSeed | null;
     children?: ReactNode;
+    /** Quiet links under the input (Options, Set it up yourself, Examples). */
+    below?: ReactNode;
     orb?: ComponentProps<typeof CoworkOrb>;
     advanced?: boolean;
     taskId?: string;
@@ -265,6 +267,10 @@ function AfterFailure({ failed, retry, edit }: { failed: string; retry: () => vo
     </div>;
 }
 
+function QuietLinks({ children }: { children?: ReactNode }) {
+    return children ? <div className="cowork-quiet-links" data-testid="cowork-quiet-links">{children}</div> : null;
+}
+
 export default function CoworkBeeInput(props: Props) {
     const { t } = useTranslation();
     const {text, edit, inputRef, error, destinations} = props;
@@ -289,6 +295,7 @@ export default function CoworkBeeInput(props: Props) {
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void submit(); }} busy={busy || !!queued}
                 {...inputIds} maxLength={4000} />
         </div>
+        <QuietLinks>{props.below}</QuietLinks>
         {/* Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about. */}
         {props.atLimit && !props.advanced && !props.taskId && <p className={META} data-testid="cowork-at-limit">
             {t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: props.maxItems ?? props.items.length })}
