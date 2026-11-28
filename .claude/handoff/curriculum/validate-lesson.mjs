@@ -9,9 +9,9 @@ const KNOWN_TARGETS = new Set([
     '[data-tour="agent-tools"]', '[data-tour="agent-knowledge"]', '[data-tour="skill-create"]', '[data-tour="knowledge-create"]', '[data-tour="integration-card"]',
     '[data-tour="memory-manage"]', '[data-tour="automation-create"]', '[data-tour="usage-summary"]', '[data-tour="automation-start-tabs"]', '[data-tour="automation-building-blocks"]',
     '[data-tour="cowork-composer"]', '[data-tour="cowork-options"]',
-    '[data-tour="sidebar-chats"]', '[data-tour="nav-projects"]', '[data-tour="nav-meetings"]',
+    '[data-tour="sidebar-chats"]', '[data-tour="nav-projects"]', '[data-tour="nav-meetings"]', '[data-tour="nav-toolbox"]',
 ]);
-const NAV_RX = /^(agents|agentWizard|projects|meetings|documents|cowork|apps|forms|studio\/(agents|skills|knowledge|automations|approvals|datatables|webpages|apps|forms|playbooks|solutions|runs|meetingNotes)|settings\/(memory|integrations|preferences|security|appearance|notifications)|admin\/(people|access|security\/(users|guardrails)|monitoring|compliance|organisation\/(encryption|info|academy|integrations|nextcloud-sync|meeting-templates|meeting-notes|conversations|memory|models|projects|azure|auth|license)))$/;
+const NAV_RX = /^(agents|agentWizard|projects|meetings|documents|cowork|apps|forms|toolbox|webpages|studio\/(agents|skills|knowledge|automations|approvals|datatables|webpages|apps|forms|playbooks|solutions|runs|meetingNotes)|settings\/(memory|integrations|preferences|security|appearance|notifications)|admin\/(people|access|security\/(users|guardrails)|monitoring|compliance|organisation\/(encryption|info|academy|integrations|nextcloud-sync|meeting-templates|meeting-notes|conversations|memory|models|projects|azure|auth|license)))$/;
 const EXISTING_CHECKS = new Set(['automation-first', 'cowork-first', 'agent-created', 'kb-with-doc', 'hive-master']);
 const KINDS = new Set(['slide', 'quiz', 'exercise', 'sim', 'action', 'tour']);
 const INTERACTIVE = new Set(['quiz', 'exercise', 'sim', 'action']);

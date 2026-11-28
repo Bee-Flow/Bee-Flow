@@ -26,6 +26,8 @@ export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     'sidebar-chats': { selector: '[data-tour="sidebar-chats"]', owner: 'shell/sidebar/RecentChats.tsx', reveal: { sidebar: true } },
     'nav-projects': { selector: '[data-tour="nav-projects"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
     'nav-meetings': { selector: '[data-tour="nav-meetings"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
+    // The Toolbox row (apps, forms, webpages): only for someone who has one of them or may make webpages.
+    'nav-toolbox': { selector: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
     'account': { selector: '[data-tour="account"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'settings-nav-preferences': { selector: '[data-testid="settings-nav-preferences"]', owner: 'Settings nav', reveal: {} },
 

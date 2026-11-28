@@ -5,8 +5,9 @@ title: Studio
 # Studio
 
 Studio is where you **build** the things your organisation then uses: agents, skills,
-knowledge bases, automations, tables, apps, webpages, forms and the Solutions that
-bundle them — plus the log of everything they did.
+knowledge bases, automations, tables, apps, forms and the Solutions that bundle them —
+plus the log of everything they did. Webpages are not built here: they live in the
+[Toolbox](webpages.md), where anyone allowed to make one describes it and Bee builds it.
 
 URL inside Bee Flow: `/app/studio`, and every section has its own address underneath it
 (`/app/studio/<section>`). Studio is not one of the places in the app sidebar: someone who
@@ -24,7 +25,6 @@ Studio
 ├── Build            what you build, wire together and ship
 │   ├── Automations
 │   ├── Datatables
-│   ├── Webpages
 │   ├── Apps
 │   └── Forms
 ├── AI               what the assistant knows and can do
@@ -72,7 +72,7 @@ have none of their own yet; those link to the closest page.
 
 -    [Webpages](webpages.md)
 
-    Describe a page in chat, refine it, choose who may see it, publish.
+    In the Toolbox, not Studio: describe a page, Bee builds it; change it by asking, choose who may open it.
 
 -    [App Studio](apps.md)
 
