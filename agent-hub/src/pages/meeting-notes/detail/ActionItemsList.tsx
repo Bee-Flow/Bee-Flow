@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarDays, Check, CheckSquare, History, ListChecks, Clock, Pencil } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Check, CheckSquare, History, Clock, Pencil } from 'lucide-react';
 import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_XS } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
 // The strict parser (null for junk), NOT parseTimestampToSeconds (junk → 0):
 // an unreadable model timestamp must lose its chip, not seek to 0:00.
 import { toSeconds } from '../lib/timelineMarkers';
 import DestinationPicker from './DestinationPicker';
 import { actionItemKey } from './actionItemKey';
+import { Face } from './MeetingFaces';
+import { meetingPeople, type MeetingPerson } from '../lib/meetingPeople';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { DestinationRecord } from '../lib/actionDestinations';
 import type { MeetingActionItem, MeetingNote } from './meetingDetailTypes';
@@ -56,6 +59,7 @@ interface TaskLink {
 }
 
 interface ActionItemMetaProps {
+    people: readonly MeetingPerson[];
     item: MeetingActionItem;
     itemKey: string;
     onSeek?: (seconds: number) => void;
@@ -85,6 +89,8 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
     // `undefined`, and one edit would open, and rewrite, every one of them.
     const [editingKey, setEditingKey] = useState<string | null>(null);
     const [draft, setDraft] = useState('');
+    // The same faces (and tints) as the meeting's header: an assignee who spoke there is the same colour here.
+    const people = useMemo(() => meetingPeople(meeting as Parameters<typeof meetingPeople>[0], t), [meeting, t]);
 
     // When any item carries a spoken deadline, dated items float up in due
     // order; undated ones keep their original (discussion) order below.
@@ -117,20 +123,20 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
     };
 
     return (
-        <div className="flex flex-col gap-3 h-full">
+        <section className="flex flex-col gap-3" aria-labelledby="meeting-actions-heading">
             <ActionItemsHeader
                 t={t}
                 open={items.filter((i) => !i.done).length}
                 toTask={items.filter((i) => !i.done && !(i.id && taskLinks?.has(i.id))).length}
                 onMakeTasks={onMakeTasks}
             />
-            <div className="flex-1 overflow-auto rounded-xl border bg-[var(--bg-secondary)] border-[var(--border-default)]">
+            <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                 {items.length === 0 ? (
-                    <div className="text-sm text-center py-10 px-4 text-[var(--text-muted)]">
+                    <p className={cx('m-0 px-4 py-6 text-[var(--ui-text-muted)]', TEXT_MD)}>
                         {t('meetings.no_action_items', 'No action items detected.')}
-                    </div>
+                    </p>
                 ) : (
-                    <ul className="divide-y border-[var(--border-subtle)]">
+                    <ul className="m-0 list-none divide-y divide-[var(--ui-border)] p-0">
                         {sorted.map(({ item, key }) => (
                             <ActionItemRow
                                 key={key}
@@ -150,17 +156,18 @@ export default function ActionItemsList({ items = [], meeting = null, onToggle, 
                                 onSetDestination={onSetDestination}
                                 onMakeTasks={onMakeTasks}
                                 task={taskOf(item, taskLinks, taskHref, onOpenTask)}
+                                people={people}
                                 t={t}
                             />
                         ))}
                     </ul>
                 )}
             </div>
-        </div>
+        </section>
     );
 }
 
-function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle, canToggle, onStartEdit, onCommit, onCancel, onSeek, canEdit, meeting, onSetDestination, onMakeTasks, task, t }: ActionItemRowProps) {
+function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle, canToggle, onStartEdit, onCommit, onCancel, onSeek, canEdit, meeting, onSetDestination, onMakeTasks, task, people, t }: ActionItemRowProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
         if (editing && inputRef.current) {
@@ -170,19 +177,19 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
     }, [editing]);
 
     return (
-        <li className="px-3 py-2.5 flex items-start gap-3 group">
+        <li className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-[var(--ui-bg-subtle)]">
             <button
                 type="button"
                 onClick={onToggle}
                 disabled={!canToggle}
                 aria-label={item.done ? t('meetings.mark_not_done', 'Mark not done') : t('meetings.mark_done', 'Mark done')}
-                className="mt-0.5 w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-colors disabled:cursor-default"
-                style={{
-                    background: item.done ? 'var(--accent-primary)' : 'transparent',
-                    borderColor: item.done ? 'var(--accent-primary)' : 'var(--border-default)',
-                }}
+                className={cx(
+                    'mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-[5px] border transition-colors disabled:cursor-default',
+                    item.done ? 'border-[var(--ui-success)] bg-[var(--ui-success)]' : 'border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] enabled:hover:border-[var(--ui-text-muted)]',
+                    FOCUS_RING,
+                )}
             >
-                {item.done && <Check className="w-3 h-3 [color:var(--accent-primary-fg)]" aria-hidden="true" />}
+                {item.done && <Check className="size-3 text-[var(--ui-bg-surface)]" strokeWidth={3} aria-hidden="true" />}
             </button>
             <div className="flex-1 min-w-0">
                 {editing ? (
@@ -196,14 +203,14 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
                             if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
                         }}
                         aria-label={t('meetings.edit_action_item', 'Edit action item')}
-                        className="w-full px-2 py-1 rounded text-sm border outline-none [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
+                        className={cx('w-full rounded-[var(--ui-radius-sm)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2 py-1 text-[var(--ui-text)] outline-none', FOCUS_RING, TEXT_MD)}
                     />
                 ) : (
                     <button
                         type="button"
                         onClick={canEdit ? onStartEdit : undefined}
                         disabled={!canEdit}
-                        className={`text-left text-sm w-full ${item.done ? 'line-through opacity-60' : ''} ${canEdit ? 'cursor-text hover:bg-[var(--bg-tertiary)] rounded px-1 -mx-1 transition-colors' : ''} text-[var(--text-primary)]`}
+                        className={cx('w-full text-left text-[var(--ui-text)]', TEXT_MD, item.done && 'text-[var(--ui-text-muted)] line-through', canEdit && 'cursor-text')}
                         title={canEdit ? t('meetings.click_to_edit', 'Click to edit') : undefined}
                     >
                         {item.text}
@@ -218,6 +225,7 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
                     onSetDestination={onSetDestination}
                     onMakeTasks={onMakeTasks}
                     task={task}
+                    people={people}
                     t={t}
                 />
             </div>
@@ -226,14 +234,13 @@ function ActionItemRow({ item, itemKey, editing, draft, onDraftChange, onToggle,
 }
 
 /** The line under the sentence: who, when, by when — and where it went. */
-function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, onMakeTasks, task, t }: ActionItemMetaProps) {
+function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, onMakeTasks, task, people, t }: ActionItemMetaProps) {
+    const owner = ownerOf(item.assignee, people);
     return (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] text-[var(--text-muted)]">
-            {item.assignee && (
-                <span className="inline-flex items-center gap-1">
-                    <span className="w-4 h-4 rounded-full text-[9px] font-semibold flex items-center justify-center bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" aria-hidden="true">
-                        {(item.assignee[0] || '?').toUpperCase()}
-                    </span>
+        <div className={cx('mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--ui-text-muted)]', TEXT_XS)}>
+            {owner && (
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ui-text)]" data-testid="action-owner">
+                    <Face person={owner.person} index={owner.index} size="sm" className="ring-0" />
                     {item.assignee}
                 </span>
             )}
@@ -241,7 +248,7 @@ function ActionItemMeta({ item, itemKey, onSeek, meeting, onSetDestination, onMa
                 <button
                     type="button"
                     onClick={() => onSeek(toSeconds(item.timestamp) as number)}
-                    className="inline-flex items-center gap-1 hover:text-[var(--accent-primary)] transition-colors"
+                    className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] tabular-nums hover:text-[var(--ui-text)] hover:underline', FOCUS_RING)}
                 >
                     <Clock className="w-3 h-3" aria-hidden="true" />
                     {item.timestamp}
@@ -294,8 +301,7 @@ function DueChip({ due, done, t }: { due: string; done?: boolean; t: TranslateFn
     const overdue = !done && due < localToday();
     return (
         <span
-            className="inline-flex items-center gap-1 tabular-nums"
-            style={{ color: overdue ? 'var(--error)' : 'var(--text-muted)' }}
+            className={cx('inline-flex items-center gap-1 rounded-full px-1.5 py-px tabular-nums', overdue ? 'bg-[var(--ui-danger-soft)] text-[var(--ui-danger)]' : 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]')}
             title={overdue ? t('meetings.overdue_title', 'Overdue') : t('meetings.due_title', 'Due date')}
         >
             <CalendarDays className="w-3 h-3" aria-hidden="true" />
@@ -315,11 +321,12 @@ function localToday() {
 /** "Action items (n)" and, while an open item is not a task yet, "Add to tasks" beside it. */
 function ActionItemsHeader({ t, open, toTask, onMakeTasks }: { t: TranslateFn; open: number; toTask: number; onMakeTasks?: () => void }) {
     return (
-        <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold flex items-center gap-2 text-[var(--text-primary)]">
-                <ListChecks className="w-4 h-4" aria-hidden="true" />
+        <div className="flex items-center gap-3">
+            <h2 id="meeting-actions-heading" className="m-0 flex items-center gap-2 text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)] font-semibold text-[var(--ui-text)]">
                 {t('meetings.action_items', 'Action items')}
-                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]">{open}</span>
+                <span className={cx('rounded-full bg-[var(--ui-bg-subtle)] px-2 py-0.5 font-medium tabular-nums text-[var(--ui-text-muted)]', TEXT_XS)}>
+                    {t('meetings_v2.open_count', '{count} open', { count: open })}
+                </span>
             </h2>
             {onMakeTasks && toTask > 0 && (
                 <Button size="sm" icon={CheckSquare} onClick={onMakeTasks} data-testid="action-items-make-tasks" className="ml-auto">
@@ -337,10 +344,13 @@ function taskOf(item: MeetingActionItem, links: ReadonlyMap<string, string> | un
     return { href: href ? href(taskId) : null, open: open ? () => open(taskId) : null };
 }
 
+/** "In tasks": a state, in the success tint, linking to the task where the page knows where tasks live. */
+const IN_TASKS = 'inline-flex items-center gap-1 rounded-full bg-[var(--ui-success-soft)] px-1.5 py-px font-medium text-[var(--ui-success)]';
+
 function InTasks({ task, t }: { task: TaskLink; t: TranslateFn }) {
     const label = t('meetings_page.in_tasks', 'In tasks');
     if (!task.href) {
-        return <span className="inline-flex items-center gap-1 text-[var(--success-ink)]" data-testid="action-in-tasks"><CheckSquare className="w-3 h-3" aria-hidden="true" />{label}</span>;
+        return <span className={IN_TASKS} data-testid="action-in-tasks"><CheckSquare className="size-3" aria-hidden="true" />{label}</span>;
     }
     return (
         <a
@@ -351,7 +361,7 @@ function InTasks({ task, t }: { task: TaskLink; t: TranslateFn }) {
                 e.preventDefault();
                 task.open();
             }}
-            className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] underline-offset-2 hover:underline"
+            className={cx(IN_TASKS, 'underline-offset-2 hover:underline', FOCUS_RING)}
         >
             <CheckSquare className="w-3 h-3" aria-hidden="true" />
             {label}
@@ -371,4 +381,13 @@ function formatDue(due: string, locale: string | undefined): string {
     } catch {
         return due;
     }
+}
+
+/** The face of an item's assignee: their tint in the header when they were there, else one of their own. */
+function ownerOf(assignee: string | undefined, people: readonly MeetingPerson[]): { person: MeetingPerson; index: number } | null {
+    const name = String(assignee || '').trim();
+    if (!name || /^(unassigned|niet toegewezen)$/i.test(name)) return null;
+    const index = people.findIndex((p) => p.id.toLowerCase() === name.toLowerCase());
+    if (index >= 0) return { person: people[index], index };
+    return { person: { id: name, name, unnamed: false }, index: [...name].reduce((n, c) => n + c.charCodeAt(0), 0) };
 }

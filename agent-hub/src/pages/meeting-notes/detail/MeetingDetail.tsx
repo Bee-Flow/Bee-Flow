@@ -7,12 +7,11 @@ import AssistantSidebar from './AssistantSidebar';
 import AudioUnavailable, { AudioNotBackedUp } from './AudioUnavailable';
 import MeetingHomeControl from './MeetingHomeControl';
 import MeetingMetaLine from './MeetingMetaLine';
-import MeetingOutputsBar from './MeetingOutputsBar';
 import MeetingPageHeader from './MeetingPageHeader';
 import { DetailSkeleton, MeetingLoadError, MeetingProcessingBody, RegenerateOfferBanner } from './MeetingStatusViews';
 import MeetingVisibility from './MeetingVisibility';
 import NotesStylesDrawer from './NotesStylesDrawer';
-import SeriesPreviousCard from './SeriesPreviousCard';
+import MeetingSideColumn from './MeetingSideColumn';
 import SpeakerEditor from './SpeakerEditor';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import TagRow from './TagRow';
@@ -185,6 +184,9 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 meeting={data}
                 durationSeconds={played && played.id === data.id ? played.seconds : undefined}
                 tags={<TagRow tags={data.tags || []} canEdit={isOwner} onAddTag={edits.handleAddTag} onRemoveTag={edits.handleRemoveTag} busy={commands.busy} />}
+                // From the start, wherever you are: on Notes the compact player opens above the notes.
+                onPlay={() => seek(0)}
+                onShowRecording={() => panes.setTab(TABS.RECORDING)}
             />
         </>
     );
@@ -215,7 +217,7 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                 {processing ? (
                     <MeetingProcessingView m={m} isOwner={isOwner} />
                 ) : (
-                    <div role="tabpanel" id={tabPanelId(`meeting-${data.id}`, tab)} aria-labelledby={tabId(`meeting-${data.id}`, tab)} className="flex flex-col gap-4">
+                    <div role="tabpanel" id={tabPanelId(`meeting-${data.id}`, tab)} aria-labelledby={tabId(`meeting-${data.id}`, tab)} className="flex flex-col gap-6">
                         {panes.regenerateOffer && (
                             <RegenerateOfferBanner
                                 t={t}
@@ -232,7 +234,6 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                             <RecordingSlot data={data} full={tab === TABS.RECORDING} refresh={refresh} onReady={onPlayerReady} onDuration={onDuration} panes={panes}
                                 onClose={tab === TABS.NOTES ? moments.closeNotesPlayer : undefined} />
                         )}
-                        {tab === TABS.NOTES && panes.seriesPrevious && <SeriesPreviousCard previous={panes.seriesPrevious} onOpenNote={onOpenNote} />}
                         {tab !== TABS.RECORDING && (
                             <SummaryActionsLayout
                                 meeting={followTasks.meeting || data}
@@ -262,11 +263,18 @@ export default function MeetingDetail({ id, currentUserId, currentUserName, onBa
                                 taskLinks={taskLinks}
                                 taskHref={projectId ? (taskId) => projectRoutePath(projectId, 'tasks', taskId) : undefined}
                                 onOpenTask={projectId && onNavigate ? (taskId) => onNavigate(`projects/${projectId}/tasks/${taskId}`) : undefined}
+                                side={tab === TABS.NOTES ? (
+                                    // People, at a glance, what uses this meeting (the rows the delete dialog warns with), the series.
+                                    <MeetingSideColumn
+                                        meeting={data} perPersonInsights={data.perPersonInsights !== false}
+                                        onShowInsights={() => panes.setTab(TABS.INSIGHTS)}
+                                        onEditSpeakers={isOwner ? () => panes.setSpeakerEditorOpen(true) : undefined}
+                                        usage={usage.usage} usageUnchecked={usage.uncheckedKinds} usageError={usage.usageError}
+                                        currentUserId={currentUserId} onNavigate={onNavigate}
+                                        seriesPrevious={panes.seriesPrevious} onOpenNote={onOpenNote}
+                                    />
+                                ) : null}
                             />
-                        )}
-                        {tab === TABS.NOTES && (
-                            // What this meeting feeds (knowledge bases, automations): the same rows the delete dialog warns with.
-                            <MeetingOutputsBar rows={usage.usage} unchecked={usage.uncheckedKinds} error={usage.usageError} currentUserId={currentUserId} onNavigate={onNavigate} />
                         )}
                     </div>
                 )}
@@ -406,7 +414,7 @@ function MeetingProcessingView({ m, isOwner }: { m: MeetingDetailState; isOwner:
     if (!data) return null;
     const failed = data.status === 'failed';
     return (
-        <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <div className="mx-auto mt-4 flex max-w-xl flex-col items-center gap-3 rounded-[var(--ui-radius-xl)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] px-8 py-12 text-center" data-testid="meeting-status-card">
             <MeetingProcessingBody
                 t={t} failed={failed} audioGone={audioGone} canRetry={isOwner} busy={commands.busy}
                 reason={failed ? String(data.failureReason || data.summary || '').trim() : ''}

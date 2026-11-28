@@ -19,9 +19,10 @@ import type { UsageRow } from '@/hooks/useUsage';
 /**
  * The body of the Notes, Transcript and Insights tabs (redesign 5.6).
  *
- *   notes       a reading column with the summary, and beside it the action
- *               items (with "Add to tasks") and the decisions. Nothing comes
- *               before the summary: no statistics, no audio warning.
+ *   notes       one reading column, the summary first, then the action
+ *               items (with "Add to tasks"), the decisions and the
+ *               questions; beside it the caller's `side` column (people, at a
+ *               glance, used by). Nothing comes before the summary.
  *   transcript  the transcript with the "pulled from this transcript" panel
  *               beside it.
  *   insights    the meeting statistics (balance, people, flow, topics,
@@ -56,11 +57,15 @@ interface SummaryActionsLayoutProps {
     taskLinks?: ReadonlyMap<string, string>;
     taskHref?: (taskId: string) => string;
     onOpenTask?: (taskId: string) => void;
+    /** The column beside the notes (MeetingSideColumn); under them in a narrow pane. */
+    side?: React.ReactNode;
 }
 
-// Below this pane width the summary and the actions stack: the actions track
-// is 380px, and the summary needs at least as much to stay readable.
+// Below this pane width the transcript and its panel stack: the panel is
+// 300px, and the transcript needs at least as much to stay readable.
 const STACK_BELOW_PX = 720;
+// The notes keep a reading column of at least ~540px beside the 320px side column.
+const NOTES_STACK_BELOW_PX = 900;
 
 export default function SummaryActionsLayout({
     meeting,
@@ -92,6 +97,7 @@ export default function SummaryActionsLayout({
     taskLinks,
     taskHref,
     onOpenTask,
+    side = null,
 }: SummaryActionsLayoutProps) {
     const { t } = useTranslation();
     const isMobile = useMediaQuery('(max-width: 767px)');
@@ -167,8 +173,10 @@ export default function SummaryActionsLayout({
             meeting={meeting}
         />
     );
-    const actions = (
-        <div className="flex flex-col gap-4 min-w-0">
+    const notesStacked = isMobile || (paneWidth !== null && paneWidth < NOTES_STACK_BELOW_PX);
+    const reading = (
+        <div className="flex min-w-0 max-w-[780px] flex-col gap-10" data-testid="meeting-notes-column">
+            {summary}
             <ActionItemsList
                 items={meeting.actionItems || []}
                 meeting={meeting}
@@ -186,18 +194,13 @@ export default function SummaryActionsLayout({
     );
 
     return (
-        <div ref={paneRef} data-layout={stacked ? 'stacked' : 'split'} className="flex flex-col gap-4">
-            {stacked ? (
-                <>
-                    {summary}
-                    {actions}
-                </>
-            ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,380px)] gap-4 min-h-[320px]">
-                    {summary}
-                    {actions}
-                </div>
-            )}
+        <div
+            ref={paneRef}
+            data-layout={notesStacked ? 'stacked' : 'split'}
+            className={notesStacked ? 'flex flex-col gap-10' : 'grid grid-cols-[minmax(0,1fr)_320px] items-start gap-10'}
+        >
+            {reading}
+            {side}
         </div>
     );
 }

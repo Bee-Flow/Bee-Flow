@@ -60,7 +60,7 @@ vi.mock('./AssistantSidebar', () => ({ default: () => <div data-testid="ask-bee-
 vi.mock('./SpeakerEditor', () => ({ default: () => null }));
 vi.mock('./TemplateEditor', () => ({ default: () => null }));
 vi.mock('./SummaryActionsLayout', () => ({
-    default: ({ tab, onSeek }) => <div data-testid="body" data-tab={tab}><button type="button" onClick={() => onSeek('00:42')}>at 00:42</button></div>,
+    default: ({ tab, onSeek, side }) => <div data-testid="body" data-tab={tab}><button type="button" onClick={() => onSeek('00:42')}>at 00:42</button>{side}</div>,
 }));
 vi.mock('./MeetingVisibility', () => ({ default: () => null }));
 vi.mock('@/components/shared/Toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -138,12 +138,13 @@ describe('MeetingDetail — delete', () => {
         expect(deleteTranscription).toHaveBeenCalledTimes(1);
     });
 
-    it('the outputs bar renders the same list, and says when part of it could not be read', async () => {
+    it('"Used by" beside the notes renders the same list with its count, and says when part of it could not be read', async () => {
         usageState.usage = [{ kind: 'kb', id: 'kb-1', title: 'Sales', role: 'contains', ownerId: 'me' }];
         usageState.unchecked = ['notebook'];
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
         expect(await screen.findByTestId('meeting-outputs-unchecked')).toBeTruthy();
         expect(screen.getAllByTestId('meeting-output-chip')).toHaveLength(1);
+        expect(screen.getByTestId('meeting-used-by').textContent).toMatch(/Used by\s*1/);
     });
 
     it('a meeting nothing uses shows no outputs line at all', async () => {
@@ -152,6 +153,7 @@ describe('MeetingDetail — delete', () => {
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
         expect(await screen.findByTestId('body')).toBeTruthy();
         expect(screen.queryByTestId('meeting-outputs')).toBeNull();
+        expect(screen.queryByTestId('meeting-used-by')).toBeNull();
         expect(screen.queryByTestId('meeting-outputs-unchecked')).toBeNull();
     });
 });
@@ -303,5 +305,29 @@ describe('the meeting page', () => {
         expect(screen.getByTestId('meeting-player-slot').dataset.compact).toBe('true');
         await user.click(screen.getByRole('button', { name: 'Close the player' }));
         expect(screen.queryByTestId('player')).toBeNull();
+    });
+
+    it('plays the recording from the header, in the compact player above the notes', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'Play recording' }));
+        expect(screen.getByTestId('player')).toBeTruthy();
+        expect(screen.getByRole('tab', { name: 'Notes' }).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('without audio the header says "No recording", which opens the Recording tab', async () => {
+        const user = userEvent.setup();
+        Object.assign(meeting, { audio: { available: false, recoverable: false } });
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'No recording' }));
+        expect(screen.getByRole('tab', { name: 'Recording' }).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('shows who was there as faces with names in the header', () => {
+        Object.assign(meeting, { speakers: [{ id: 'Anna de Vries' }, { id: 'Pieter Smit' }], source: 'teams' });
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        expect(screen.getByTestId('meeting-people').textContent).toBe('Anna de Vries and Pieter Smit');
+        expect(screen.getByTestId('meeting-faces').textContent).toBe('AVPS');
+        expect(screen.getByTestId('meeting-source').textContent).toBe('Teams');
     });
 });
