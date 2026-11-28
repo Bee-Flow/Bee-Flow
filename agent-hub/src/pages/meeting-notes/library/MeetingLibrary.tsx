@@ -6,6 +6,7 @@ import useTranslation from '@/hooks/useTranslation';
 import MeetingRow from './MeetingRow';
 import PastToolbar, { TagChips, type OwnerFilter, type SortKey, type TagCount } from './PastToolbar';
 import LibraryEmptyState from './LibraryEmptyState';
+import { groupByDate } from '../lib/meetingGroups';
 import ReportModal from './ReportModal';
 import { messageOf } from '@/utils/caughtError';
 import type { MeetingNote } from '../detail/meetingDetailTypes';
@@ -73,7 +74,8 @@ export default function MeetingLibrary({
             {meetings.length > 0 && <TagChips tags={tags} tag={tag} onTagChange={setTag} />}
             {meetings.length > 0 && <TotalLine total={meetings.length} shown={filtered.length} />}
             {selectMode && (
-                <div className={cx('flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]', TEXT_SM)} role="status">
+                // Stays in view while picking down a long list.
+                <div className={cx('sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-2 text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]', TEXT_SM)} role="status" data-testid="meetings-report-bar">
                     <span className="min-w-0 flex-1">
                         {t('meetings_page.report_pick', 'Pick up to {max} meetings for the report ({selected} picked).', { selected: selectedIds.size, max: REPORT_MAX_NOTES })}
                     </span>
@@ -88,6 +90,7 @@ export default function MeetingLibrary({
                 isActive={(m) => selectMode && selectedIds.has(m.id)}
                 onClickRow={(m) => (selectMode ? toggleSelected(m) : onOpen(m.id))}
                 selectMode={selectMode}
+                grouped={sort === 'recent' || sort === 'oldest'}
             />
             <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} meetings={selectedMeetings} />
         </div>
@@ -105,11 +108,14 @@ function TotalLine({ total, shown }: { total: number; shown: number }) {
     return <p className={cx('m-0 -mt-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="meetings-total"><span data-testid="meetings-count">{text}</span></p>;
 }
 
-function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture, isActive, onClickRow, selectMode }: {
+function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture, isActive, onClickRow, selectMode, grouped }: {
     t: T; meetings: MeetingNote[]; filtered: MeetingNote[]; loading: boolean; error: Error | null;
     onRetry: () => Promise<void> | void; onCapture: () => void;
     isActive: (m: MeetingNote) => boolean; onClickRow: (m: MeetingNote) => void; selectMode: boolean;
+    /** Newest or oldest first: the rows in date groups. */
+    grouped: boolean;
 }) {
+    const { resolvedLocale } = useTranslation();
     if (loading && meetings.length === 0) {
         return (
             <div className="flex items-center justify-center py-12" role="status" aria-label={t('meetings_page.loading', 'Loading meetings…')}>
@@ -132,17 +138,31 @@ function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture
     if (filtered.length === 0) {
         return <p className={cx('m-0 py-10 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>{t('meetings.no_match', 'No meetings match your filters.')}</p>;
     }
+    const row = (m: MeetingNote) => {
+        const unusable = selectMode && (m.status === 'processing' || m.status === 'failed');
+        return (
+            <li key={m.id} className={unusable ? 'opacity-40' : undefined} title={unusable ? t('meetings.not_ready', 'This meeting is not ready yet') : undefined}>
+                <MeetingRow meeting={m} active={isActive(m)} onClick={() => onClickRow(m)} selectMode={selectMode && !unusable} />
+            </li>
+        );
+    };
+    // Newest or oldest first: in date groups (Today, Yesterday, Earlier this week, then per month). Sorted by
+    // length or title the dates would interleave, so the list is one run.
+    if (!grouped) {
+        return <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t('meetings_page.past', 'Past')}>{filtered.map(row)}</ul>;
+    }
     return (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t('meetings_page.past', 'Past')}>
-            {filtered.map((m) => {
-                const unusable = selectMode && (m.status === 'processing' || m.status === 'failed');
-                return (
-                    <li key={m.id} className={unusable ? 'opacity-40' : undefined} title={unusable ? t('meetings.not_ready', 'This meeting is not ready yet') : undefined}>
-                        <MeetingRow meeting={m} active={isActive(m)} onClick={() => onClickRow(m)} />
-                    </li>
-                );
-            })}
-        </ul>
+        <div className="flex flex-col gap-6" data-testid="meetings-groups">
+            {groupByDate(filtered, t, resolvedLocale).map((group) => (
+                <section key={group.key} aria-labelledby={`meetings-group-${group.key}`}>
+                    <h2 id={`meetings-group-${group.key}`} className={cx('m-0 mb-1 flex items-center gap-2 px-3 font-semibold text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {group.label}
+                        <span className="font-normal tabular-nums text-[var(--ui-text-subtle)]">{group.items.length}</span>
+                    </h2>
+                    <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={group.label}>{group.items.map(row)}</ul>
+                </section>
+            ))}
+        </div>
     );
 }
 

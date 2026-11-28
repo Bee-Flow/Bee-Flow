@@ -26,7 +26,13 @@
     "meetings_v2.play_from_here": "Vanaf hier afspelen",
     "meetings_v2.ask_bee_title": "Vraag Bee over deze vergadering",
     "meetings_v2.close_ask_bee": "Vraag Bee sluiten",
-    "meetings_v2.ask_bee_intro": "Bee heeft het hele transcript gelezen. Vraag wat je wilt, of begin met:"
+    "meetings_v2.ask_bee_intro": "Bee heeft het hele transcript gelezen. Vraag wat je wilt, of begin met:",
+    "meetings_v2.group_today": "Vandaag",
+    "meetings_v2.group_yesterday": "Gisteren",
+    "meetings_v2.group_week": "Eerder deze week",
+    "meetings_v2.group_undated": "Zonder datum",
+    "meetings_v2.people_one": "1 persoon",
+    "meetings_v2.people_other": "{count} personen"
   },
   "sameAsEnglish": [
     "meetings_v2.source_upload",

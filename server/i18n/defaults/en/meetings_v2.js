@@ -34,4 +34,10 @@ module.exports = {
     "meetings_v2.ask_bee_title": "Ask Bee about this meeting",
     "meetings_v2.close_ask_bee": "Close Ask Bee",
     "meetings_v2.ask_bee_intro": "Bee has read the whole transcript. Ask anything, or start with:",
+    "meetings_v2.group_today": "Today",
+    "meetings_v2.group_yesterday": "Yesterday",
+    "meetings_v2.group_week": "Earlier this week",
+    "meetings_v2.group_undated": "No date",
+    "meetings_v2.people_one": "1 person",
+    "meetings_v2.people_other": "{count} people",
 };

@@ -113,4 +113,28 @@ describe('the Meetings list page', () => {
         expect(props.onOpen).not.toHaveBeenCalled();
         expect(screen.getByText(/1 picked/)).toBeTruthy();
     });
+
+    it('groups the meetings by date, newest first', () => {
+        const today = new Date();
+        const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        renderPage({ meetings: [
+            { id: 'a', title: 'Old', createdAt: '2025-03-04T09:00:00.000Z' },
+            { id: 'b', title: 'Now', createdAt: today.toISOString() },
+            { id: 'c', title: 'Before', createdAt: yesterday.toISOString() },
+        ] });
+        const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+        expect(headings[0]).toMatch(/^Today/);
+        expect(headings[1]).toMatch(/^Yesterday/);
+        expect(headings[2]).toMatch(/2025/);
+    });
+
+    it('shows a tick box on every row while picking meetings for the report', async () => {
+        const user = userEvent.setup();
+        renderPage();
+        await user.click(screen.getByRole('button', { name: 'Select for report' }));
+        const row = screen.getByRole('button', { name: 'Overleg kantoorverhuizing' });
+        expect(row.getAttribute('aria-pressed')).toBe('false');
+        await user.click(row);
+        expect(row.getAttribute('aria-pressed')).toBe('true');
+    });
 });
