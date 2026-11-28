@@ -27,4 +27,10 @@ export default {
     "doc_library.ask.summarise": "Summarise this document",
     "doc_library.ask.shorten": "Make it shorter",
     "doc_library.ask.formal": "Make the tone more formal",
+    "doc_library.tabs": "Documents, templates or text blocks",
+    "doc_library.pager_range": "{from}–{to} of {total}",
+    "doc_library.more_chips": "+{count}",
+    "doc_library.in_project": "In a project",
+    "doc_library.blocks_empty_title": "No text blocks yet",
+    "doc_library.blocks_empty_desc": "A text block is a piece of text you use again and again, such as a clause or a signature. Place it in any document.",
 };

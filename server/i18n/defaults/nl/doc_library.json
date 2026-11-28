@@ -20,7 +20,15 @@
     "doc_library.kind_section": "Herbruikbare sectie",
     "doc_library.kind_template": "Sjabloon",
     "doc_library.open_document": "Document openen",
-    "doc_library.row.file": "Map en categorieën…"
+    "doc_library.row.file": "Map en categorieën…",
+    "doc_library.tabs": "Documenten, sjablonen of tekstblokken",
+    "doc_library.pager_range": "{from}–{to} van {total}",
+    "doc_library.more_chips": "+{count}",
+    "doc_library.in_project": "In een project",
+    "doc_library.blocks_empty_title": "Nog geen tekstblokken",
+    "doc_library.blocks_empty_desc": "Een tekstblok is een stuk tekst dat je steeds opnieuw gebruikt, zoals een clausule of een handtekening. Plaats het in elk document."
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "doc_library.more_chips"
+  ]
 }

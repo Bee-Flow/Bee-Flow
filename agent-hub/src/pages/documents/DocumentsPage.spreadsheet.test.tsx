@@ -44,7 +44,7 @@ describe('DocumentsPage: spreadsheets', () => {
     it('lists a spreadsheet as its own type and opens it in the editor', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-s1');
-        expect(row).toHaveTextContent('Spreadsheet · You');
+        expect(row).toHaveTextContent('Spreadsheet · Private · You');
         await userEvent.setup().click(within(row).getByText('Budget'));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s1');
     });
