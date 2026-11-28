@@ -46,7 +46,6 @@
     "member_settings.placeholders_hint": "Voor welk echt gegeven elke plaatshouder van Privacy Shield staat.",
     "member_settings.unavailable_microsoft": "Outlook, Teams en Microsoft 365",
     "member_settings.unavailable_google": "Gmail en Google Workspace",
-    "member_settings.unavailable_nextcloud": "Nextcloud",
     "member_settings.unavailable_microsoft_does": "Laat Bee je agenda en mail lezen en meedoen met je Teams-vergaderingen.",
     "member_settings.unavailable_google_does": "Laat Bee je Gmail, agenda en Drive-bestanden lezen.",
     "member_settings.unavailable_nextcloud_does": "Laat Bee de bestanden lezen die je kiest uit Nextcloud.",
@@ -62,6 +61,7 @@
   },
   "sameAsEnglish": [
     "member_settings.account",
-    "member_settings.help_title"
+    "member_settings.help_title",
+    "member_settings.unavailable_nextcloud"
   ]
 }

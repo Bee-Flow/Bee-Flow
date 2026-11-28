@@ -75,7 +75,7 @@ describe('WebpageAppsPanel', () => {
         render(withQueryClient(<WebpageAppsPanel webpageId="wp1" />));
         const link = await screen.findByRole('link', { name: 'Reconnect' });
         expect(link.getAttribute('href')).toBe(
-            '/app/settings/integrations?return=%2Fapp%2Fstudio%2Fwebpages%2Fwp1',
+            '/app/settings/integrations?return=%2Fapp%2Ftoolbox%2Fwebpages%2Fwp1',
         );
     });
 

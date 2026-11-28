@@ -329,7 +329,7 @@ function QuietBelow({ props, brief, setMessage, input, t }: { props: CoworkHomeC
 
 /** One input per surface: the home, or the embedded page Bee opened. */
 function inputKey(props: CoworkHomeComposerProps): string {
-    return props.destinations?.embedded ? props.destinations.context : 'home';
+    return (props.destinations?.embedded ? props.destinations.context : undefined) ?? 'home';
 }
 
 /** The assignment the input talks about: the one being set up, or the one just made. */
