@@ -50,6 +50,10 @@ const PAGE_PLACES: Readonly<Record<string, Place>> = {
 /** The one selected place, or null (the home of a new chat, Settings, Studio, an app). */
 export function selectedPlace(p: NavSelectionInput): Place | null {
     if (p.showSettings) return null;
+    // The page on screen wins: Documents opened after the Agents page leaves the marketplace flag set
+    // underneath (pages are drawn above the overlays), and Agents must not stay lit.
+    const onPage = PAGE_PLACES[p.currentPage];
+    if (onPage) return onPage;
     if (p.showMarketplace) return 'agents';
     // Approvals keeps its Studio address, but what waits there is Cowork's ("Waiting for you").
     if (p.currentPage === 'studio' && p.studioRoute?.section === 'approvals') return 'cowork';

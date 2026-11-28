@@ -56,4 +56,9 @@ describe('which sidebar place is selected', () => {
         }, chatSurfaceActive(onProjects));
         expect(actions.convIsActive({ id: 'c1' })).toBe(false);
     });
+    it('a page opened after the Agents page selects that page, not Agents', () => {
+        expect(selectedPlace({ currentPage: 'documents', showMarketplace: true })).toBe('documents');
+        expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBe('meetings');
+        expect(selectedPlace({ currentPage: 'agents', showMarketplace: true })).toBe('agents');
+    });
 });
