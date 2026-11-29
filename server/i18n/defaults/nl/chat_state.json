@@ -37,6 +37,8 @@
     "chat_state.menu_add": "Toevoegen",
     "chat_state.menu_create": "Maken",
     "chat_state.plus_menu": "Toevoegen of maken",
+    "chat_state.plus_menu_all": "Toevoegen, maken en hulpmiddelen",
+    "chat_state.knowledge_chip_hint": "Deze chat antwoordt vanuit deze kennis",
     "chat_state.placeholder_home": "Vraag Bee wat je wilt...",
     "chat_state.placeholder_follow_up": "Stel een vervolgvraag...",
     "chat_state.seed_image": "Maak een afbeelding van ",

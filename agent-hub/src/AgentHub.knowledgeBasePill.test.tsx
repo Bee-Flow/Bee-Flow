@@ -86,9 +86,9 @@ const mount = () => render(withQueryClient(
     <AgentHub user={USER} currentPage="agents" onNavigate={vi.fn()} initialDirectConvId="conv-1" />,
 ));
 
-/** Opens the composer's Tools menu, where the Knowledge row lives. */
+/** Opens the composer's one "+" menu, where the Knowledge row lives. */
 const openTools = async () => {
-    const button = await screen.findByTestId('composer-tools-menu-button', {}, { timeout: 4000 });
+    const button = await screen.findByTestId('composer-tools-button', {}, { timeout: 4000 });
     if (button.getAttribute('aria-expanded') !== 'true') await userEvent.click(button);
 };
 
@@ -126,7 +126,7 @@ describe('AgentHub — the knowledge bases a direct chat is grounded on', () => 
             asMock(authFetch).mock.calls.some(([u]) => String(u).includes('/ai/direct/conversations/conv-1')),
         ).toBe(true), { timeout: 4000 });
         await screen.findByTestId('composer-tools-button', {}, { timeout: 4000 });
-        if (screen.queryByTestId('composer-tools-menu-button')) await openTools();
+        await openTools();
         expect(screen.queryByTestId('composer-tool-knowledge')).not.toBeInTheDocument();
     });
 });

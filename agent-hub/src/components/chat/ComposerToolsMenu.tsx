@@ -341,9 +341,10 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     // positioning root, so they are never dropped along with it.
     if (rows.length === 0) return <div className={`relative ${className}`}>{flyout}</div>;
 
-    // Collapsed, the button still has to admit that something is switched on —
-    // otherwise hiding the row hides the state with it. A labelled trigger says
-    // it with its count instead.
+    // Collapsed, the button still has to admit that something is switched on or
+    // differs from the default (a skill, memory off, a project) — otherwise
+    // hiding the row hides the state with it. A labelled trigger says it with
+    // its count instead.
     const name = menuNameOf(t, menuLabel);
 
     const groups = GROUP_ORDER
@@ -352,7 +353,7 @@ export default function ComposerToolsMenu({ items = [], className = '', children
 
     return (
         <div className={`relative ${className}`} ref={rootRef}>
-            <MenuTrigger trigger={trigger} open={open} onToggle={() => setOpen(v => !v)} name={name} testId={testId} showDot={rows.some(r => r.dot)} />
+            <MenuTrigger trigger={trigger} open={open} onToggle={() => setOpen(v => !v)} name={name} testId={testId} showDot={rows.some(r => r.dot || r.changed)} />
 
             {open && (
                 <div

@@ -107,7 +107,7 @@ describe('InputArea — Cowork mode', () => {
         const cowork = makeCowork();
         render(<Harness cowork={cowork} onSendMessage={onSendMessage} />);
 
-        await user.click(screen.getByTestId('composer-tools-menu-button'));
+        await user.click(screen.getByTestId('composer-tools-button'));
         await user.click(await screen.findByTestId('composer-tool-cowork'));
         await user.clear(screen.getByTestId('cowork-brief-input'));
         await user.type(screen.getByTestId('cowork-brief-input'), 'Do the thing');
@@ -145,23 +145,23 @@ describe('InputArea — Cowork mode', () => {
         const user = userEvent.setup();
         render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} />);
         expect(screen.queryByTestId('cowork-mode-switch')).not.toBeInTheDocument();
-        await user.click(screen.getByTestId('composer-tools-menu-button'));
+        await user.click(screen.getByTestId('composer-tools-button'));
         expect(await screen.findByTestId('composer-tool-cowork')).toHaveTextContent('Hand it to Cowork');
     });
 
     it('offers no Cowork when the call site did not wire it up', async () => {
         const user = userEvent.setup();
         render(<Harness cowork={null} onSendMessage={vi.fn()} />);
-        await user.click(screen.getByTestId('composer-tools-menu-button'));
-        await screen.findByTestId('composer-tools-menu-panel');
+        await user.click(screen.getByTestId('composer-tools-button'));
+        await screen.findByTestId('composer-tools-panel');
         expect(screen.queryByTestId('composer-tool-cowork')).not.toBeInTheDocument();
     });
 
     it('offers no Cowork once the conversation has started', async () => {
         const user = userEvent.setup();
         render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} messages={[{ id: 'm1', role: 'user', content: 'Hi' }]} />);
-        await user.click(screen.getByTestId('composer-tools-menu-button'));
-        await screen.findByTestId('composer-tools-menu-panel');
+        await user.click(screen.getByTestId('composer-tools-button'));
+        await screen.findByTestId('composer-tools-panel');
         expect(screen.queryByTestId('composer-tool-cowork')).not.toBeInTheDocument();
         // The composer itself keeps working — only the choice is gone.
         expect(screen.getByTestId('chat-message-input')).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe('InputArea — what survives the switch', () => {
         expect(plus).toBeInTheDocument();
 
         // The Tools menu rides in the same group, so it leaves and returns with it.
-        expect(screen.getByTestId('composer-tools-menu-button')).not.toBeVisible();
+        expect(screen.getByTestId('composer-tools-button')).not.toBeVisible();
     });
 
     it('brings them all back when the user switches to Chat', async () => {
@@ -249,7 +249,7 @@ describe('InputArea — what survives the switch', () => {
         await user.click(screen.getByTestId('cowork-back-to-chat'));
 
         expect(screen.getByTestId('composer-tools-button')).toBeVisible();
-        expect(screen.getByTestId('composer-tools-menu-button')).toBeVisible();
+        expect(screen.getByTestId('composer-tools-button')).toBeVisible();
     });
 
     it('keeps apps reachable in plain chat, from the tools menu', async () => {
@@ -258,11 +258,11 @@ describe('InputArea — what survives the switch', () => {
         // Tools menu. Either way "which apps may this touch" is one click away —
         // the switch must not strand it.
         render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} />);
-        const tools = await screen.findByTestId('composer-tools-menu-button');
+        const tools = await screen.findByTestId('composer-tools-button');
         expect(tools).toBeVisible();
 
         await user.click(tools);
-        const menu = await screen.findByTestId('composer-tools-menu-panel');
+        const menu = await screen.findByTestId('composer-tools-panel');
         expect(within(menu).getByTestId('composer-tool-apps')).toBeInTheDocument();
     });
 });

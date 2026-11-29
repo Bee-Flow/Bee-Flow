@@ -48,6 +48,8 @@ export default {
     "chat_state.menu_add": "Add",
     "chat_state.menu_create": "Create",
     "chat_state.plus_menu": "Add or create",
+    "chat_state.plus_menu_all": "Add, create and tools",
+    "chat_state.knowledge_chip_hint": "This chat answers from this knowledge",
     "chat_state.model_choice": "Model: {name}",
     "chat_state.placeholder_home": "Ask Bee anything...",
     "chat_state.placeholder_follow_up": "Ask a follow-up...",

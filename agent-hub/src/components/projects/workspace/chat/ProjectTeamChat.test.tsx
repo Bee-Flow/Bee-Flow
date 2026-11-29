@@ -211,20 +211,19 @@ it('puts "Based on" under an answer of Bee, with the project items it was given'
     expect(await screen.findByTestId('answer-based-on')).toHaveTextContent('Based on: Office move meeting');
 });
 
-it('has the standard composer: the plus menu, Tools and Send, and no separate Ask button', async () => {
+it('has the standard composer: the one "+" menu and Send, and no separate Ask button', async () => {
     const user = userEvent.setup();
     renderChat();
     await screen.findByText('Message 1');
     const composer = within(screen.getByTestId('team-chat-composer'));
     expect(composer.getByRole('form', { name: 'Message the team' })).toBeInTheDocument();
-    // The same four controls as on the home screen: "+", Tools, (the microphone where the browser has one,) Send.
+    // The same controls as on the home screen: "+", (the microphone where the browser has one,) Send.
     expect(composer.getByTestId('composer-tools-button')).toBeInTheDocument();
     expect(composer.getByTestId('send-message-button')).toBeInTheDocument();
     expect(composer.queryByRole('button', { name: /Ask Bee/ })).not.toBeInTheDocument();
     expect(composer.queryByRole('button', { name: 'Template' })).not.toBeInTheDocument();
-    await user.click(composer.getByTestId('composer-tools-menu-button'));
-    expect(await screen.findByTestId('composer-tool-bee-answers')).toHaveTextContent('Bee answers: when mentioned');
     await user.click(composer.getByTestId('composer-tools-button'));
+    expect(await screen.findByTestId('composer-tool-bee-answers')).toHaveTextContent('Bee answers: when mentioned');
     expect(await screen.findByTestId('composer-tool-mention-item')).toHaveTextContent('From this project');
     expect(screen.queryByTestId('composer-tool-attach')).not.toBeInTheDocument();
     expect(screen.queryByTestId('composer-tool-web-search')).not.toBeInTheDocument();

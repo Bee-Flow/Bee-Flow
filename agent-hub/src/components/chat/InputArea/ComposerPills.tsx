@@ -1,8 +1,9 @@
 /**
- * The left-hand side of the composer's toolbar row: the "+" menu (Add,
- * Create), the Tools menu (knowledge, skills, apps, web search, memory,
- * voice), and the two statements that need no menu (the tier an agent runs
- * at, a notebook's source count). The same controls in the same order on the
+ * The left-hand side of the composer's toolbar row: the one "+" menu (Add,
+ * Create, and the tools: knowledge, skills, apps, web search, memory, voice;
+ * Tom, 2026-11-29: one simple menu), and the statements that need no menu
+ * (the knowledge base by name, web search while it is on, the tier an agent
+ * runs at, a notebook's source count). The same controls in the same order on the
  * home screen, in a conversation and on a phone.
  *
  * They travel together for two reasons. In Cowork mode this whole value is
@@ -18,7 +19,7 @@
  *
  * The pickers render no trigger of their own: each is mounted in its menu's
  * flyout slot, so choosing its row reveals it beside the menu. The knowledge
- * picker's outside-click boundary is the whole Tools menu, so a click on its
+ * picker's outside-click boundary is the whole menu, so a click on its
  * own row is inside the picker and cannot close it in the gesture that opens it.
  */
 import React from 'react';
@@ -31,7 +32,7 @@ import ComposerToolsMenu from '../ComposerToolsMenu';
 
 import MediaCreationPanel from './MediaCreationPanel';
 import TemplateFillPicker from './TemplateFillPicker';
-import { splitComposerTools, toolsTriggerOf, type ComposerTool } from './composerTools';
+import { toolsTriggerOf, type ComposerTool } from './composerTools';
 import type { AppDef } from '../../apps/AppsPicker';
 import type { MyTemplate } from '@/api/queries/projectContent';
 import type { TierClaim } from '../composerClaims';
@@ -75,6 +76,14 @@ interface ComposerPillsProps {
     sourceCount: number | null;
     /** Opens the "+" menu from outside (a starter chip). */
     plusOpenRequest?: number;
+}
+
+/** The knowledge base the chat is grounded on, by name: what grounds the answers stays legible with the menu shut. */
+function KnowledgePill({ tools, compact }: { tools: readonly ComposerTool[]; compact: boolean }) {
+    const { t } = useTranslation();
+    const { detail } = toolsTriggerOf(tools, t);
+    if (!detail) return null;
+    return <ComposerPill kind="kb" label={detail} testId="composer-pill-knowledge" compact={compact} title={t('chat_state.knowledge_chip_hint', 'This chat answers from this knowledge')} />;
 }
 
 /** Web search is on by default: say so where the question is typed, and let one click turn it off for this chat. */
@@ -134,39 +143,32 @@ const ComposerPills = ({
     plusOpenRequest = 0,
 }: ComposerPillsProps) => {
     const { t } = useTranslation();
-    const { plus, tools } = splitComposerTools(composerTools);
+    // One menu (Tom, 2026-11-29): Add, Create and the tools for this chat, behind the one "+".
+    const tools = composerTools.filter((r): r is ComposerTool => !!r);
 
     return (
         <div
             hidden={inCoworkMode}
             className={inCoworkMode ? 'hidden' : 'flex items-center gap-1.5 flex-wrap min-w-0'}
         >
-            <ComposerToolsMenu
-                items={plus}
-                headings={{ add: t('chat_state.menu_add', 'Add'), create: t('chat_state.menu_create', 'Create') }}
-                menuLabel={t('chat_state.plus_menu', 'Add or create')}
-                openRequest={plusOpenRequest}
-            >
-                {/* Music and video — panel only; the row that opens it is in the menu */}
-                <MediaCreationPanel
-                    enabled={canCreateMedia}
-                    open={mediaMenuOpen}
-                    onOpenChange={setMediaMenuOpen}
-                    showMusicGen={showMusicGen}
-                    showElevenLabs={showElevenLabs}
-                    showVideoGen={showVideoGen}
-                />
-                {/* Fill in a template — the picker; useTemplateFill sends the message */}
-                <TemplateFillPicker enabled={canFillTemplate && !!onPickTemplate} open={templatesOpen} onPick={(tpl) => onPickTemplate?.(tpl)} />
-            </ComposerToolsMenu>
-
             <div ref={kbPickerRef} className="contents">
                 <ComposerToolsMenu
                     items={tools}
-                    trigger={toolsTriggerOf(tools, t)}
-                    testId="composer-tools-menu"
-                    menuLabel={t('chat_state.tools_menu', 'Tools for this chat')}
+                    headings={{ add: t('chat_state.menu_add', 'Add'), create: t('chat_state.menu_create', 'Create'), reach: t('chat_state.tools', 'Tools') }}
+                    menuLabel={t('chat_state.plus_menu_all', 'Add, create and tools')}
+                    openRequest={plusOpenRequest}
                 >
+                    {/* Music and video — panel only; the row that opens it is in the menu */}
+                    <MediaCreationPanel
+                        enabled={canCreateMedia}
+                        open={mediaMenuOpen}
+                        onOpenChange={setMediaMenuOpen}
+                        showMusicGen={showMusicGen}
+                        showElevenLabs={showElevenLabs}
+                        showVideoGen={showVideoGen}
+                    />
+                    {/* Fill in a template — the picker; useTemplateFill sends the message */}
+                    <TemplateFillPicker enabled={canFillTemplate && !!onPickTemplate} open={templatesOpen} onPick={(tpl) => onPickTemplate?.(tpl)} />
                     {canPickKBs && kbPickerPanel && <div className="relative">{kbPickerPanel}</div>}
                     {canPickSkills && (
                         <SkillsPopover
@@ -201,6 +203,7 @@ const ComposerPills = ({
                 </ComposerToolsMenu>
             </div>
 
+            <KnowledgePill tools={tools} compact={compact} />
             <WebSearchPill tools={tools} compact={compact} />
 
             {/* C2 — the tier, by name, and only where no model choice is on

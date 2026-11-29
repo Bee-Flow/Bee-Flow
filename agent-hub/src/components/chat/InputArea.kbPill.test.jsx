@@ -100,10 +100,10 @@ function Harness({ onIdsChange, ...props } = {}) {
 /** The Tools menu, opened; null when it has no rows at all (and so no button). */
 const openTools = async () => {
     await screen.findByTestId('composer-tools-button');
-    const button = screen.queryByTestId('composer-tools-menu-button');
+    const button = screen.queryByTestId('composer-tools-button');
     if (!button) return null;
     if (button.getAttribute('aria-expanded') !== 'true') await userEvent.setup().click(button);
-    return screen.getByTestId('composer-tools-menu-panel');
+    return screen.getByTestId('composer-tools-panel');
 };
 
 /** The Knowledge row (opening the Tools menu for it), or null. */
@@ -227,9 +227,8 @@ describe('the Knowledge row — what it counts', () => {
     it('names the one base it is grounded on', async () => {
         render(<Harness availableKBs={[KB('kb1', 'Handbook'), KB('kb2', 'Policies')]} selectedKBIds={['kb1']} />);
         expect(await knowledgeRow()).toHaveTextContent(/^Handbook$/);
-        // The Tools button names it, so what grounds the answers is legible without opening the menu.
-        expect(screen.getByTestId('composer-tools-menu-detail')).toHaveTextContent('Handbook');
-        expect(screen.queryByTestId('composer-tools-menu-count')).toBeNull();
+        // A chip beside the menu names it, so what grounds the answers is legible without opening the menu.
+        expect(screen.getByTestId('composer-pill-knowledge')).toHaveTextContent('Handbook');
     });
 
     it('counts them once there is no room to name them', async () => {
@@ -269,18 +268,18 @@ describe('the Knowledge row — one owner for the picker', () => {
         expect(row).toHaveAttribute('aria-expanded', 'true');
         // In the Tools menu's own flyout: the row is the one control that owns
         // `showKBPicker`, so the panel opens beside the thing clicked.
-        expect(screen.getByTestId('composer-tools-menu-panel').parentElement.contains(panel)).toBe(true);
+        expect(screen.getByTestId('composer-tools-panel').parentElement.contains(panel)).toBe(true);
         expect(screen.getByText('Handbook')).toBeInTheDocument();
         expect(screen.queryByText('Agent only')).not.toBeInTheDocument();
     });
 
-    it('has no row in the "+" menu that could fight it for the open state', async () => {
+    it('has one Knowledge row in the one menu, so nothing fights it for the open state', async () => {
         const user = userEvent.setup();
         render(<Harness availableKBs={[KB('kb1', 'Handbook')]} />);
         await user.click(await screen.findByTestId('composer-tools-button'));
-        const plus = screen.getByTestId('composer-tools-panel');
-        expect(plus).toContainElement(screen.getByTestId('composer-tool-attach'));
-        expect(plus.querySelector('[data-testid="composer-tool-knowledge"]')).toBeNull();
+        const menu = screen.getByTestId('composer-tools-panel');
+        expect(menu).toContainElement(screen.getByTestId('composer-tool-attach'));
+        expect(menu.querySelectorAll('[data-testid="composer-tool-knowledge"]')).toHaveLength(1);
     });
 });
 
