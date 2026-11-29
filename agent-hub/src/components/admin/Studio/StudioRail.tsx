@@ -15,7 +15,7 @@ import SidebarFooter from '../../shell/sidebar/SidebarFooter';
 import WorkspaceSwitch from '../../shell/sidebar/WorkspaceSwitch';
 
 /**
- * StudioRail — the 240px rail that REPLACES the workspace sidebar on
+ * StudioRail — the 264px rail (as wide as the sidebar, so switching does not resize) that REPLACES the workspace sidebar on
  * /app/studio* (Bee Flow Builder redesign, Track H1).
  *
  * Rendered by Sidebar.jsx, not by AuthedApp: AuthedApp does not mount the
@@ -30,7 +30,7 @@ import WorkspaceSwitch from '../../shell/sidebar/WorkspaceSwitch';
  *   ACTIVE IS A RAISED CARD (--bg-card + --shadow-sm) and carries NO accent
  *   bar. Every other nav surface in the app draws that 3px bar (NavRow.jsx's
  *   inline div, FlyoutRow.jsx's ACCENT_BAR token). Inside the rail the bar
- *   would sit against the rail's own right border on a 240px column with
+ *   would sit against the rail's own right border on a 264px column with
  *   nothing else competing for the eye, so the artboard lifts the row instead.
  *   It is a deviation, it is only here, and it is written down.
  *
@@ -218,7 +218,7 @@ export default function StudioRail({
 
     return (
         <div
-            className="h-full w-60 flex flex-col flex-shrink-0 bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)]"
+            className="h-full w-[264px] flex flex-col flex-shrink-0 bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)]"
             data-testid="studio-rail"
             data-surface="subtle"
             data-static
@@ -261,7 +261,7 @@ export default function StudioRail({
             {/* ── Sections ──
                 A row is its NAME and nothing else. No descriptions here,
                 unlike the sidebar's flyout: that panel is a 288px menu you
-                visit, this is a 240px column you live in, and ten two-line
+                visit, this is a 264px column you live in, and ten two-line
                 rows would push the last group below the fold on a laptop. A
                 locked row's hint is the one exception — a lock nobody can
                 read is just a closed door.

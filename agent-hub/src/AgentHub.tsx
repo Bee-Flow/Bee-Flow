@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import ChatSidePanels from './AgentHub/ChatSidePanels';
-import { AgentDesignerPanel, LazyFallback, MemoryPanel } from './AgentHub/hubLazySlots';
+import { AgentDesignerPanel, LazyFallback, MemoryPanel, preloadPlacePages } from './AgentHub/hubLazySlots';
+import { ProjectsHome } from './AgentHub/ProjectsView';
 import HubMainContent from './AgentHub/HubMainContent';
 import { createHubNavigation } from './AgentHub/hubNavigation';
 import { createCloseAllOverlays } from './AgentHub/hubOverlays';
@@ -136,6 +137,8 @@ const AgentHub = ({
     const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
     // What of the Toolbox the search may find for this person: the Toolbox's own gates.
     const toolboxSearch = useToolboxSearchAccess(user, hasPermission);
+    // The pages behind the sidebar, loaded once the app is idle: a first click opens them at once.
+    useEffect(() => preloadPlacePages([ProjectsHome]), []);
     // Core State
     const [selectedAgent, setSelectedAgent] = useState<AgentLike | null>(null);
     const [currentConversation, setCurrentConversation] = useState<IdRef | null>(null);
@@ -584,6 +587,8 @@ const AgentHub = ({
             <main id={MAIN_ID} tabIndex={-1} className="flex-1 flex flex-col min-w-0 relative outline-none">
                 <PhoneMenuContext.Provider value={openPhoneMenu}>
                 <ShellSearchContext.Provider value={openSearch}>
+                {/* The page's own boundary: a page still loading never takes the sidebar with it. */}
+                <Suspense fallback={<LazyFallback />}>
                 <HubMainContent
                     {...{
                         showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
@@ -619,6 +624,7 @@ const AgentHub = ({
                         chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
                     }}
                 />
+                </Suspense>
                 </ShellSearchContext.Provider>
                 </PhoneMenuContext.Provider>
             </main>

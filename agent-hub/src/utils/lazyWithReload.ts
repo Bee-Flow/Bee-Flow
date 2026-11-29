@@ -1,4 +1,4 @@
-import { lazy as reactLazy, type ComponentType, type ExoticComponent } from 'react';
+import { createElement, lazy as reactLazy, useState, type ComponentType, type ExoticComponent } from 'react';
 import { ensureI18nDefaults } from '../hooks/useTranslation';
 import { logger } from './logger';
 
@@ -45,6 +45,28 @@ export function lazyWithI18n(importer: () => Promise<{ default: ComponentType }>
 export function lazy<T>(importer: () => Promise<{ default: T }>): ExoticComponent<PropsOf<T>>;
 export function lazy(importer: () => Promise<{ default: ComponentType }>): ExoticComponent {
     return reactLazy(() => importWithReload(importer));
+}
+
+/** A lazy page that can be loaded ahead (`preload`), so its first opening does not wait or flash a fallback. */
+export type PreloadableComponent<P> = ComponentType<P> & { preload: () => Promise<unknown> };
+
+/**
+ * `lazy`, plus `preload()`: once the chunk is in, the page renders straight away instead of suspending, so a first
+ * click on a menu item shows the page at once (Tom, 2026-11-29: the first click flickered, a second one did not).
+ * React.lazy suspends on every first render, even of a chunk that is already loaded, because its promise settles a
+ * tick later. Each mount decides once which of the two it renders, so a page never remounts halfway.
+ */
+export function preloadableLazy<P extends object>(importer: () => Promise<{ default: ComponentType<P> }>): PreloadableComponent<P> {
+    let loaded: ComponentType<P> | null = null;
+    const keep = (mod: { default: ComponentType<P> }) => { loaded ??= mod.default; return mod; };
+    // Ahead of time: quietly. A chunk that fails here is simply loaded (with the retry and reload) when it is opened.
+    const preload = () => importer().then(keep, (err: unknown) => { logger.debug('preload failed', err); });
+    const Lazy = reactLazy(() => importWithReload(importer).then(keep));
+    function Preloadable(props: P) {
+        const [Direct] = useState(() => loaded);
+        return Direct ? createElement(Direct, props) : createElement(Lazy, props);
+    }
+    return Object.assign(Preloadable, { preload });
 }
 
 /**

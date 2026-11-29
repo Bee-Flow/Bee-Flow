@@ -48,10 +48,10 @@ const renderRail = (props = {}) => render(
 describe('StudioRail', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
 
-    it('is a 240px rail with a brand row, a Start row and the account footer', () => {
+    it('is as wide as the sidebar (264px), so switching does not resize, with a brand row, a Start row and the account footer', () => {
         renderRail();
         const rail = screen.getByTestId('studio-rail');
-        expect(rail.className).toContain('w-60');
+        expect(rail.className).toContain('w-[264px]');
         expect(rail.className).toContain('bg-[var(--bg-secondary)]');
         expect(rail.className).toContain('border-r');
         expect(screen.getByText('Studio')).toBeTruthy();

@@ -1,14 +1,15 @@
-import { type LazyExoticComponent, Suspense } from 'react';
+import { type ComponentProps, type LazyExoticComponent, Suspense } from 'react';
 import { useProjectsQuery, type Project } from '../api/queries/projects';
 import type ProjectsHomePage from '../components/projects/ProjectsHome';
 import type { AppUserLike, OpenThreadTarget, StartChat } from '../components/projects/workspace/types';
 import type WorkspacePage from '../components/projects/workspace/ProjectWorkspacePage';
-import { lazy } from '../utils/lazyWithReload';
+import { lazy, preloadableLazy, type PreloadableComponent } from '../utils/lazyWithReload';
 
 // Both pages are lazy: most sessions never open a project, and the workspace
 // pulls in the team chat, the document editor and the meeting views. The casts
 // only restore the prop types the untyped reload-safe `lazy` drops.
-const ProjectsHome = lazy(() => import('../components/projects/ProjectsHome')) as LazyExoticComponent<typeof ProjectsHomePage>;
+/** The projects list; preloaded with the other places (hubLazySlots.preloadPlacePages). */
+export const ProjectsHome = preloadableLazy(() => import('../components/projects/ProjectsHome')) as PreloadableComponent<ComponentProps<typeof ProjectsHomePage>>;
 const ProjectWorkspacePage = lazy(
     () => import('../components/projects/workspace/ProjectWorkspacePage'),
 ) as LazyExoticComponent<typeof WorkspacePage>;
