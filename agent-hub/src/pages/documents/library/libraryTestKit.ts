@@ -1,6 +1,6 @@
 // What the library's tests do with a row and the toolbar: a row's actions sit
 // in its menu, the archive is a choice of the Home filter, and the Kind filter
-// lists what this reader can filter on.
+// (a row of type chips) lists what this reader can filter on.
 
 import { screen, within } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
@@ -26,7 +26,12 @@ export async function showArchive(u: User): Promise<void> {
     await u.selectOptions(await screen.findByRole('combobox', { name: 'Home' }), 'archived');
 }
 
-/** The values the Kind filter offers. */
+/** The values the Kind filter offers: its type chips ('' for all of them). */
 export function kinds(): Array<string | null> {
-    return within(screen.getByRole('combobox', { name: 'Kind' })).getAllByRole('option').map((o) => o.getAttribute('value'));
+    return within(screen.getByRole('group', { name: 'Kind' })).getAllByRole('button').map((b) => (b.getAttribute('data-testid') || '').replace('documents-type-', '').replace(/^all$/, ''));
+}
+
+/** Choose a kind from the type chips. */
+export async function chooseKind(u: User, value: string): Promise<void> {
+    await u.click(within(screen.getByRole('group', { name: 'Kind' })).getByTestId(`documents-type-${value}`));
 }

@@ -4,14 +4,18 @@
 // bar that acts on the selected documents (move to a folder, add categories,
 // or clear them after a confirmation).
 
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { LayoutGrid, List, Search, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
+import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import scopedStorage from '@/utils/scopedStorage';
 import type { Folder } from '../documentQueries';
 import { parseCategories } from './categoryFiling';
+import { formatLook } from './docTypeLook';
 import { formatApplies, type LibraryFormat, type LibraryTab, type useLibraryFilters } from './useLibrary';
 
 const CONTROL = 'h-8 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 text-xs min-w-0 text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)]';
@@ -81,7 +85,7 @@ function CategoryField({ f, categories, idPrefix }: { f: ReturnType<typeof useLi
 }
 
 /** Kind, Home, sort, category and (on the Templates tab) folder: in the row on a wide screen, in the Filter drawer on a phone. */
-function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, idPrefix }: { f: ReturnType<typeof useLibraryFilters>; tab: LibraryTab; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; categories?: string[]; idPrefix: string }) {
+function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, idPrefix, kindSelect = true }: { f: ReturnType<typeof useLibraryFilters>; tab: LibraryTab; notebooks: boolean; spreadsheets: boolean; folders?: Folder[]; categories?: string[]; idPrefix: string; /** The kind as a select (the phone's drawer); on a wide screen it is the row of type chips. */ kindSelect?: boolean }) {
     const { t } = useTranslation();
     const kinds = useKinds(f, notebooks, spreadsheets);
     const home = f.archived ? ARCHIVED_HOME : f.visibility;
@@ -94,10 +98,10 @@ function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, id
         <>
             {documents && (
                 <>
-                    <select id={`${idPrefix}-kind`} className={CONTROL} value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
+                    {kindSelect && <select id={`${idPrefix}-kind`} className={CONTROL} value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
                         aria-label={t('doc_redesign.filter.kind', 'Kind')} data-testid={`${idPrefix}-kind`}>
                         {kinds.map((k) => <option key={k.value || 'all'} value={k.value}>{k.label}</option>)}
-                    </select>
+                    </select>}
                     <select className={CONTROL} value={home} onChange={(e) => onHome(e.target.value)} aria-label={t('doc_redesign.filter.home', 'Home')} data-testid={`${idPrefix}-home`}>
                         <option value="">{t('doc_gallery.visibility_all', 'Private and shared')}</option>
                         <option value="private">{t('documents.library.visibility_private', 'Private')}</option>
@@ -119,22 +123,63 @@ function FilterFields({ f, tab, notebooks, spreadsheets, folders, categories, id
     );
 }
 
+/** Cards or rows: the reader's own choice, kept on this device (cards until they choose). */
+export type LibraryLayout = 'grid' | 'list';
+const LAYOUT_KEY = 'documents.libraryLayout';
+
+export function useLibraryLayout(): [LibraryLayout, (next: LibraryLayout) => void] {
+    const [layout, setLayout] = useState<LibraryLayout>(() => (scopedStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'grid'));
+    return [layout, (next) => { setLayout(next); scopedStorage.setItem(LAYOUT_KEY, next); }];
+}
+
 /**
- * The library's one toolbar row (FRONTEND-REDESIGN 5.5): the filter field, then Kind, Home (private,
- * shared, the archive), sort and category. On a phone the row is the filter field and one Filter
- * button, which opens the same choices in a drawer.
+ * The kinds as a row of chips, each with its type's icon and colour (the same as on the cards), so the
+ * filter doubles as the key to what the colours mean. One is chosen at a time; "All" clears it.
  */
-export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categories }: {
+function TypeChips({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLibraryFilters>; notebooks: boolean; spreadsheets: boolean }) {
+    const { t } = useTranslation();
+    const kinds = useKinds(f, notebooks, spreadsheets);
+    const current = formatApplies(f.format, f.kind, f.archived) ? f.format : '';
+    return (
+        <div role="group" aria-label={t('doc_redesign.filter.kind', 'Kind')} className="hidden min-w-0 flex-wrap items-center gap-1.5 sm:flex" data-testid="documents-type-chips">
+            {kinds.map((k) => {
+                const look = formatLook(k.value);
+                const Icon = look?.icon;
+                const on = current === k.value;
+                return (
+                    <button key={k.value || 'all'} type="button" aria-pressed={on} onClick={() => f.setFormat(k.value)} data-testid={`documents-type-${k.value || 'all'}`}
+                        className={cx('inline-flex h-[var(--ui-height-control-sm)] shrink-0 items-center gap-1.5 rounded-full border px-3 font-medium transition-colors', TEXT_SM, FOCUS_RING,
+                            on ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)] text-[var(--ui-text)]' : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)]')}>
+                        {Icon && <Icon aria-hidden="true" className={cx('size-3.5', look.ink)} strokeWidth={2} />}
+                        {k.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/**
+ * The library's toolbar (FRONTEND-REDESIGN 5.5, redrawn 2026-11-29): the filter field, Home (private,
+ * shared, the archive), sort and category, with cards-or-rows at the end; on the Documents tab a second
+ * row of type chips. On a phone the row is the filter field and one Filter button, which opens the
+ * same choices (the kind as a select) in a drawer.
+ */
+export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categories, layout, onLayout }: {
     f: ReturnType<typeof useLibraryFilters>; tab: LibraryTab; notebooks: boolean; spreadsheets: boolean;
     /** The categories in use on the documents shown: the category filter's choices. */
     categories?: string[];
     /** The folders, where the folder is a choice of the toolbar (the Templates tab); left out beside the folder column. */
     folders?: Folder[];
+    /** Cards or rows, where the tab offers the choice (Documents). */
+    layout?: LibraryLayout;
+    onLayout?: (next: LibraryLayout) => void;
 }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const active = [tab === 'documents' && f.format, tab === 'documents' && f.visibility, f.category].filter(Boolean).length + (tab === 'documents' && f.archived ? 1 : 0) + (folders?.length && f.folderId !== undefined ? 1 : 0);
     return (
+        <div className="flex w-full min-w-0 flex-col gap-3">
         <div className="flex w-full min-w-0 items-center gap-2" data-testid="documents-toolbar">
             <label className="relative block min-w-0 flex-1 sm:max-w-[240px]">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[var(--text-tertiary)]" aria-hidden="true" />
@@ -143,8 +188,12 @@ export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categ
                     aria-label={t('find.filter.documents', 'Filter documents')} className={`${CONTROL} w-full pl-8 pr-2`} />
             </label>
             <div className="hidden min-w-0 items-center gap-2 sm:flex" data-testid="documents-filters-row">
-                <FilterFields f={f} tab={tab} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-filter" />
+                <FilterFields f={f} tab={tab} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-filter" kindSelect={false} />
             </div>
+            {layout && onLayout && (
+                <SegmentedControl className="ml-auto hidden shrink-0 sm:inline-flex" label={t('doc_library.layout', 'Show as')} value={layout} onChange={onLayout}
+                    options={[{ id: 'grid', label: t('doc_library.layout_grid', 'Cards'), icon: LayoutGrid }, { id: 'list', label: t('doc_library.layout_list', 'List'), icon: List }]} />
+            )}
             <Button size="sm" icon={SlidersHorizontal} className="sm:hidden" onClick={() => setOpen(true)} data-testid="documents-filter-button">
                 {active ? t('doc_redesign.filter.button_count', 'Filter ({count})', { count: active }) : t('doc_redesign.filter.button', 'Filter')}
             </Button>
@@ -154,6 +203,8 @@ export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categ
                     {open && <FilterFields f={f} tab={tab} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} idPrefix="documents-drawer" />}
                 </div>
             </Drawer>
+        </div>
+        {tab === 'documents' && <TypeChips f={f} notebooks={notebooks} spreadsheets={spreadsheets} />}
         </div>
     );
 }

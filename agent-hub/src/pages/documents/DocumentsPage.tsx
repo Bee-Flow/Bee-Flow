@@ -31,7 +31,7 @@ import FileRowDialog from './library/FileRowDialog';
 import FolderSidebar from './library/FolderSidebar';
 import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
-import { BulkBar, LibraryToolbar } from './library/LibraryControls';
+import { BulkBar, LibraryToolbar, useLibraryLayout, type LibraryLayout } from './library/LibraryControls';
 import LibraryList, { type LibraryListProps } from './library/LibraryList';
 import TemplatesView from './library/TemplatesView';
 import DocumentSharingDialog from './library/DocumentSharingDialog';
@@ -202,13 +202,13 @@ function FilingBar({ p, rows }: { p: ReturnType<typeof useLibraryPage>; rows: Li
     );
 }
 
-/** The documents list: bulk actions, the rows, the pager. */
-function LibraryMain({ p, listProps }: { p: ReturnType<typeof useLibraryPage>; listProps: LibraryListProps }) {
+/** The documents: bulk actions, the cards or rows, the pager. */
+function LibraryMain({ p, listProps, layout }: { p: ReturnType<typeof useLibraryPage>; listProps: LibraryListProps; layout: LibraryLayout }) {
     const { f } = p;
     return (
         <div className="min-w-0 space-y-3">
             <FilingBar p={p} rows={listProps.rows} />
-            <LibraryList {...listProps} />
+            <LibraryList {...listProps} layout={layout} />
             <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
         </div>
     );
@@ -337,6 +337,7 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
     const [sharingRow, setSharingRow] = useState<LibraryRow | null>(null);
     const [newFolder, setNewFolder] = useState(false);
     const [fileRow, setFileRow] = useState<LibraryRow | null>(null);
+    const [layout, setLayout] = useLibraryLayout();
     const tab: LibraryTab = tabOfKind(f.kind);
     const listProps = useListProps(p, { onOpen, onCreate: onNew, onExport, onShare: setSharingRow, onFile: setFileRow });
     const folders = p.folders.data || [];
@@ -357,7 +358,8 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                     items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }, { id: 'blocks', label: t('doc_redesign.text_blocks', 'Text blocks') }]} />
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
                     {/* Only the Documents tab has a folder column: the folders of the Templates tab are a choice of the toolbar. */}
-                    <LibraryToolbar f={f} tab={tab} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={tab === 'templates' ? folders : undefined} />
+                    <LibraryToolbar f={f} tab={tab} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={tab === 'templates' ? folders : undefined}
+                        layout={tab === 'documents' ? layout : undefined} onLayout={setLayout} />
                     {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
                     {/* The archive is one list of every kind, chosen from the Documents tab. */}
                     {tab !== 'documents' && !f.archived ? (
@@ -371,9 +373,9 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                         <div className="grid gap-6 md:grid-cols-[200px_1fr]">
                             <FolderSidebar folders={folders} folderId={f.folderId} onFolder={f.setFolderId} busy={actions.createFolder.isPending} onCreate={createFolder}
                                 onDelete={(folder) => actions.deleteFolder.mutateAsync(folder.id).catch((e) => { p.fail(e); throw e; })} />
-                            <LibraryMain p={p} listProps={listProps} />
+                            <LibraryMain p={p} listProps={listProps} layout={layout} />
                         </div>
-                    ) : <LibraryMain p={p} listProps={listProps} />}
+                    ) : <LibraryMain p={p} listProps={listProps} layout={layout} />}
                 </div>
             </div>
             {sharingRow && <DocumentSharingDialog key={`${sharingRow.docType}:${sharingRow.id}`} row={sharingRow} onClose={() => setSharingRow(null)} />}

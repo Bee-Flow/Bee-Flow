@@ -1,5 +1,5 @@
 // The Templates tab of Documents (FRONTEND-REDESIGN 5.5): a grid of cards,
-// each with a small picture of its first page, its name and what it holds,
+// each with a small picture of its first page (the real one for an own or shared template, DocThumbnail), its name and what it holds,
 // in three sections: from the organisation, the reader's own, and the
 // built-in ones (Quote, Invoice, Letter, …; choosing one starts a document to
 // fill in). "Text blocks" (the reusable sections) are a tab of their own,
@@ -17,6 +17,7 @@ import { Menu } from '@/ui/Menu';
 import { Button } from '@/ui/Button';
 import { Skeleton } from '@/ui/Skeleton';
 import { useStarters, type LibraryRow, type Starter } from '../documentQueries';
+import DocThumbnail from './DocThumbnail';
 import LibraryList, { CategoryChips, useConfirmedActions, useRowActions, useRowMeta, type LibraryListProps } from './LibraryList';
 
 export type TemplatesPart = 'template' | 'section';
@@ -59,7 +60,7 @@ function TemplateCard({ row, props, onAsk }: { row: LibraryRow; props: LibraryLi
     const selectable = !props.archivedView && !row.managed && row.userId === props.currentUserId;
     return (
         <li className="group/card relative" data-testid={`library-row-${row.id}`}>
-            <Card title={row.name} description={meta} selected={selected} media={<PagePreview name={row.name} deck={row.docType === 'presentation'} />} onSelect={() => props.onOpen(row)}
+            <Card title={row.name} description={meta} selected={selected} media={<span className="block overflow-hidden rounded-[var(--ui-radius-md)]"><DocThumbnail row={row} /></span>} onSelect={() => props.onOpen(row)}
                 footer={row.categories?.length ? <CategoryChips categories={row.categories} /> : undefined} />
             {selectable && (
                 // The box shows on hover, and stays while anything is selected.

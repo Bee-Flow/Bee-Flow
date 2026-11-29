@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setCurrentUser } from '@/utils/scopedStorage';
 import { withQueryClient } from '../../test/queryWrapper';
 import { rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
@@ -81,8 +82,10 @@ describe('DocumentsPage: states', () => {
         renderPage();
         expect(screen.getByRole('status', { name: 'Loading documents…' })).toBeInTheDocument();
         await act(async () => { first.resolve({ documents: [row('a'), row('b', { userId: 'anna', updatedBy: 'ben', docType: 'page' })], total: 2, people: { anna: { name: 'Anna' } } }); });
-        expect(await screen.findByTestId('library-row-a')).toHaveTextContent('Letter · Private · You');
-        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Page · Private · Anna');
+        expect(await screen.findByTestId('library-row-a')).toHaveTextContent('Letter');
+        expect(screen.getByTestId('library-row-a')).toHaveTextContent('Private · You');
+        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Page');
+        expect(screen.getByTestId('library-row-b')).toHaveTextContent('Private · Anna');
         expect(screen.getByTestId('library-row-b')).toHaveTextContent('edited by Former member');
     });
 
@@ -116,7 +119,7 @@ describe('DocumentsPage: states', () => {
         await u.type(screen.getByRole('textbox', { name: 'Filter documents' }), 'plan');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'plan', offset: 0 })));
         expect(screen.getByTestId('library-row-a')).toBeInTheDocument();
-        expect(screen.getByTestId('library-list')).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByTestId('library-grid')).toHaveAttribute('aria-busy', 'true');
         await act(async () => { next.resolve({ documents: [row('p')], total: 1, people: {} }); });
         expect(await screen.findByTestId('library-row-p')).toBeInTheDocument();
     });
@@ -312,8 +315,8 @@ describe('DocumentsPage: the intro names what this reader can make', () => {
     it('calls the designed type "Customer documents" in the Kind filter, and Text for a page', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        const kind = screen.getByRole('combobox', { name: 'Kind' });
-        expect(within(kind).getAllByRole('option').map((o) => o.textContent)).toEqual(['All kinds', 'Text', 'Customer documents', 'Presentations']);
+        const kind = screen.getByRole('group', { name: 'Kind' });
+        expect(within(kind).getAllByRole('button').map((o) => o.textContent)).toEqual(['All kinds', 'Text', 'Customer documents', 'Presentations']);
     });
 });
 
@@ -351,7 +354,7 @@ describe('DocumentsPage: sharing as the row says it', () => {
     it('says Shared, not Team, and the filter offers Private, Shared, and who it is shared with', async () => {
         api.listDocumentsPage.mockResolvedValue({ documents: [row('s', { visibility: 'team' }), row('p', { visibility: 'private' })], total: 2, people: {} });
         renderPage();
-        expect(await screen.findByTestId('library-row-s')).toHaveTextContent('· Shared');
+        expect(await screen.findByTestId('library-row-s')).toHaveTextContent('Shared · You');
         expect(screen.getByTestId('library-row-s')).not.toHaveTextContent('Team');
         expect(screen.getByTestId('library-row-p')).not.toHaveTextContent('Shared');
         const filter = screen.getByRole('combobox', { name: 'Home' });
@@ -422,14 +425,16 @@ beforeEach(() => {
 });
 
 
-    it('has one tab level and one toolbar row: the filter field, Kind, Home and sort; on a phone one Filter button', async () => {
+    it('has one tab level, the toolbar (filter field, Home, sort, cards or list) and the type chips; on a phone one Filter button', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates', 'Text blocks']);
         const toolbar = screen.getByTestId('documents-toolbar');
         expect(within(toolbar).getByRole('textbox', { name: 'Filter documents' })).toBeInTheDocument();
         const row = within(toolbar).getByTestId('documents-filters-row');
-        for (const name of ['Kind', 'Home', 'Sort']) expect(within(row).getByRole('combobox', { name })).toBeInTheDocument();
+        for (const name of ['Home', 'Sort']) expect(within(row).getByRole('combobox', { name })).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Kind' })).toBeInTheDocument();
+        expect(within(toolbar).getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
         // The phone's one button opens the same choices in a drawer.
         const u = userEvent.setup();
         await u.click(within(toolbar).getByTestId('documents-filter-button'));
@@ -438,6 +443,24 @@ beforeEach(() => {
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ visibility: 'private' })));
         await u.click(within(drawer).getByRole('button', { name: 'Show documents' }));
         expect(screen.getByTestId('documents-filter-button')).toHaveTextContent('Filter (1)');
+    });
+
+    it('shows the documents as cards with a picture, and as rows once the reader chooses List (kept for next time)', async () => {
+        localStorage.clear();
+        setCurrentUser('u-layout');
+        const first = renderPage();
+        await screen.findByTestId('library-row-a');
+        expect(screen.getByTestId('library-grid')).toBeInTheDocument();
+        expect(screen.getByTestId('library-thumb-a')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('radio', { name: 'List' }));
+        expect(screen.getByTestId('library-list')).toBeInTheDocument();
+        expect(screen.queryByTestId('library-thumb-a')).not.toBeInTheDocument();
+        first.unmount();
+        renderPage();
+        await screen.findByTestId('library-row-a');
+        expect(screen.getByTestId('library-list')).toBeInTheDocument();
+        setCurrentUser(null);
+        localStorage.clear();
     });
 
     it('shows the folder column beside the documents even before a folder exists; "New folder" is also in the header\'s menu', async () => {
@@ -505,7 +528,7 @@ beforeEach(() => {
         await screen.findByTestId('library-row-a');
         await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New text block');
-        expect(screen.queryByRole('combobox', { name: 'Kind' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
         expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
         expect(screen.queryByRole('radio')).not.toBeInTheDocument();
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'section' })));

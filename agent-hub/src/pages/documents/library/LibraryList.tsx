@@ -9,20 +9,22 @@
 // Loading, empty and failed are three different screens; while the next page
 // or search loads, the current list stays.
 
-import { Archive, ArchiveRestore, BookOpen, Copy, FileDown, FilePenLine, FileText, FolderInput, LayoutTemplate, Presentation, Sheet, Share2, TextCursorInput, Trash2 } from 'lucide-react';
+import { ArchiveRestore, FileText, LayoutTemplate, Share2, TextCursorInput } from 'lucide-react';
 import { useState } from 'react';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import EmptyState from '@/components/shared/EmptyState';
-import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import type { Folder, LibraryRow, People } from '../documentQueries';
-import { useDocTypeLabel, usePersonLabel, useVisibilityLabel } from './labels';
 import { isNotebookRow } from './useLibrary';
 import { IconButton } from '@/ui/IconButton';
 import { ListRow } from '@/ui/ListRow';
 import { Menu } from '@/ui/Menu';
-import { Tag } from '@/ui/Tag';
-import type { EditorMenuItem } from '../editor/EditorBar';
+import { docTypeLook } from './docTypeLook';
+import LibraryGrid, { GridSkeleton } from './LibraryGrid';
+import { CategoryChips, KindLabel, useRowActions, useRowMeta, type Ask } from './libraryRowParts';
+
+// Shared with the template cards (TemplatesView), which import them from here.
+export { CategoryChips, useRowActions, useRowMeta } from './libraryRowParts';
 
 export interface LibraryListProps {
     rows: LibraryRow[];
@@ -57,100 +59,8 @@ export interface LibraryListProps {
     spreadsheets?: boolean;
     /** An organisation admin, who may also archive the organisation's team templates and sections. */
     orgAdmin?: boolean;
-}
-
-function rowIcon(docType: string) {
-    if (docType === 'presentation') return Presentation;
-    if (docType === 'page') return FileText;
-    if (docType === 'notebook') return BookOpen;
-    if (docType === 'spreadsheet') return Sheet;
-    // A customer document, as the gallery shows it.
-    return FilePenLine;
-}
-
-/** What a confirmation is about: archiving a row, or deleting an archived notebook for good. */
-type Ask = (row: LibraryRow, what: 'archive' | 'delete') => void;
-
-/** Archive: the owner; an organisation admin also a team template or section. Never a template a Solution stage manages. */
-function mayArchive(row: LibraryRow, props: LibraryListProps): boolean {
-    if (row.managed) return false;
-    if (row.userId === props.currentUserId) return true;
-    if (isNotebookRow(row) || !props.orgAdmin) return false;
-    return row.visibility === 'team' && (row.kind === 'template' || row.kind === 'section');
-}
-
-/** In the archive, which rows are templates or text blocks (documents need no label). */
-function KindLabel({ row }: { row: LibraryRow }) {
-    const { t } = useTranslation();
-    if (row.kind !== 'template' && row.kind !== 'section') return null;
-    return (
-        <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-medium border border-[var(--border-default)] text-[var(--text-secondary)]" data-testid={`library-kind-${row.id}`}>
-            {row.kind === 'template' ? t('doc_library.kind_template', 'Template') : t('doc_redesign.text_block', 'Text block')}
-        </span>
-    );
-}
-
-/** The "Folder and categories…" entry: for the owner's own, unmanaged rows. */
-function fileItem(row: LibraryRow, props: LibraryListProps, busy: boolean, label: string): EditorMenuItem | false {
-    if (!props.onFile || row.managed || row.userId !== props.currentUserId) return false;
-    return { id: 'file', label, icon: FolderInput, disabled: busy, onSelect: () => props.onFile?.(row) };
-}
-
-/**
- * A row's actions, in its menu (FRONTEND-REDESIGN 5.5): outside the archive Share, Make a copy, the
- * template file and Archive; in the archive Restore and, for a notebook, Delete for good.
- */
-export function useRowActions(row: LibraryRow, props: LibraryListProps, onAsk: Ask): EditorMenuItem[] {
-    const { t } = useTranslation();
-    const notebook = isNotebookRow(row);
-    const busy = props.busyId === row.id;
-    if (props.archivedView) {
-        return [
-            { id: 'restore', label: t('doc_redesign.row.restore', 'Restore'), icon: ArchiveRestore, disabled: busy, onSelect: () => props.onUnarchive(row) },
-            ...(notebook && props.onDeleteForGood && row.userId === props.currentUserId
-                ? [{ id: 'delete', label: t('doc_redesign.row.delete_for_good', 'Delete for good'), icon: Trash2, danger: true, disabled: busy, onSelect: () => onAsk(row, 'delete') }] : []),
-        ];
-    }
-    const items: Array<EditorMenuItem | false> = [
-        row.userId === props.currentUserId && !!props.onShare && { id: 'share', label: t('doc_redesign.bar.share', 'Share'), icon: Share2, onSelect: () => props.onShare?.(row) },
-        !notebook && (row.docType !== 'spreadsheet' || props.spreadsheets === true)
-            && { id: 'copy', label: t('doc_redesign.row.copy', 'Make a copy'), icon: Copy, disabled: busy, onSelect: () => props.onDuplicate(row) },
-        !!props.onExport && !notebook && row.docType !== 'page' && row.docType !== 'spreadsheet'
-            && { id: 'export', label: t('doc_template_file.export_button', 'Template file'), icon: FileDown, disabled: busy, onSelect: () => props.onExport?.(row) },
-        fileItem(row, props, busy, t('doc_library.row.file', 'Folder and categories…')),
-        mayArchive(row, props) && { id: 'archive', label: t('documents.library.archive_confirm', 'Archive'), icon: Archive, danger: true, disabled: busy, onSelect: () => onAsk(row, 'archive') },
-    ];
-    return items.filter((x): x is EditorMenuItem => !!x);
-}
-
-/** The line under a row's name: kind · sources · home · owner · when · edited by · folder. Categories are chips (CategoryChips). */
-export function useRowMeta(row: LibraryRow, props: Pick<LibraryListProps, 'people' | 'currentUserId'> & { folders?: Folder[] }): string {
-    const { t } = useTranslation();
-    const rel = useRelativeTime();
-    const typeLabel = useDocTypeLabel();
-    const sharedLabel = useVisibilityLabel();
-    const person = usePersonLabel(props.people, props.currentUserId);
-    const sources = !isNotebookRow(row) ? null : row.sourceCount === 1
-        ? t('documents.notebook.source_one', '1 source')
-        : t('documents.notebook.sources', '{count} sources', { count: row.sourceCount || 0 });
-    const edited = row.updatedBy && row.updatedBy !== row.userId ? t('documents.library.edited_by', 'edited by {name}', { name: person(row.updatedBy) }) : null;
-    const home = row.projectId ? t('doc_library.in_project', 'In a project') : sharedLabel(row) || t('documents.library.visibility_private', 'Private');
-    const folder = row.folderId ? props.folders?.find((x) => x.id === row.folderId)?.name : null;
-    return [typeLabel(row.docType), sources, home, person(row.userId), rel(row.updatedAt), edited, folder].filter(Boolean).join(' · ');
-}
-
-/** The categories of a row as small chips (the first three, then "+n"). */
-export function CategoryChips({ categories }: { categories?: string[] }) {
-    const { t } = useTranslation();
-    if (!categories?.length) return null;
-    const shown = categories.slice(0, 3);
-    const more = categories.length - shown.length;
-    return (
-        <span className="hidden max-w-[260px] items-center gap-1 sm:inline-flex" data-testid="library-categories">
-            {shown.map((c) => <Tag key={c} label={c} />)}
-            {more > 0 && <Tag label={t('doc_library.more_chips', '+{count}', { count: more })} />}
-        </span>
-    );
+    /** Cards with a picture of each document (the Documents tab's default), or rows. */
+    layout?: 'grid' | 'list';
 }
 
 function Row({ row, props, onAsk }: { row: LibraryRow; props: LibraryListProps; onAsk: Ask }) {
@@ -169,7 +79,7 @@ function Row({ row, props, onAsk }: { row: LibraryRow; props: LibraryListProps; 
                     onChange={(e) => props.onSelect(e.target.checked ? [...props.selection, row.id] : props.selection.filter((x) => x !== row.id))} />
             ) : <span className="w-[13px] shrink-0" aria-hidden="true" />}
             <div className="min-w-0 flex-1">
-                <ListRow icon={row.kind === 'section' ? TextCursorInput : rowIcon(row.docType)} title={row.name} meta={meta} selected={selected}
+                <ListRow icon={docTypeLook(row).icon} title={row.name} meta={meta} selected={selected}
                     onOpen={props.archivedView ? undefined : () => props.onOpen(row)}
                     trailing={(
                         <>
@@ -199,6 +109,7 @@ function Body({ props, onAsk }: { props: LibraryListProps; onAsk: Ask }) {
         );
     }
     if (props.status === 'loading') {
+        if (props.layout === 'grid') return <GridSkeleton label={t('documents.library.loading', 'Loading documents…')} />;
         return (
             <ul className="space-y-2" role="status" aria-label={t('documents.library.loading', 'Loading documents…')}>
                 {[0, 1, 2].map((i) => <li key={i} className="h-[62px] rounded-xl bg-[var(--bg-tertiary)] animate-pulse" />)}
@@ -212,6 +123,7 @@ function Body({ props, onAsk }: { props: LibraryListProps; onAsk: Ask }) {
         if (props.view === 'template') return <EmptyState icon={<LayoutTemplate className="w-10 h-10" />} title={t('doc_members.own_templates_empty', 'No templates of your own yet')} description={t('doc_members.own_templates_empty_desc', 'Use a built-in template above, or make your own: it keeps your layout and fields for the next time.')} action={{ label: t('doc_members.make_template', 'Make a template'), onClick: props.onCreate }} />;
         return <EmptyState icon={<FileText className="w-10 h-10" />} title={t('documents.library.empty_title', 'No documents here yet')} description={t('documents.library.empty_desc', 'Start from a template, write a page, or ask Bee in a chat to draft one.')} action={{ label: t('documents.new_button', 'New document'), onClick: props.onCreate }} />;
     }
+    if (props.layout === 'grid') return <LibraryGrid props={props} onAsk={onAsk} />;
     return (
         <ul className={`m-0 flex list-none flex-col gap-1 p-0 transition-opacity ${props.refreshing ? 'opacity-60' : ''}`} aria-busy={props.refreshing || undefined} data-testid="library-list">
             {props.rows.map((row) => <Row key={row.id} row={row} props={props} onAsk={onAsk} />)}

@@ -30,4 +30,7 @@ module.exports = {
     "doc_library.in_project": "In a project",
     "doc_library.blocks_empty_title": "No text blocks yet",
     "doc_library.blocks_empty_desc": "A text block is a piece of text you use again and again, such as a clause or a signature. Place it in any document.",
+    "doc_library.layout": "Show as",
+    "doc_library.layout_grid": "Cards",
+    "doc_library.layout_list": "List",
 };

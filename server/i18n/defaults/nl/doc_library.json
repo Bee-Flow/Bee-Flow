@@ -25,7 +25,10 @@
     "doc_library.pager_range": "{from}–{to} van {total}",
     "doc_library.in_project": "In een project",
     "doc_library.blocks_empty_title": "Nog geen tekstblokken",
-    "doc_library.blocks_empty_desc": "Een tekstblok is een stuk tekst dat je steeds opnieuw gebruikt, zoals een clausule of een handtekening. Plaats het in elk document."
+    "doc_library.blocks_empty_desc": "Een tekstblok is een stuk tekst dat je steeds opnieuw gebruikt, zoals een clausule of een handtekening. Plaats het in elk document.",
+    "doc_library.layout": "Weergeven als",
+    "doc_library.layout_grid": "Kaarten",
+    "doc_library.layout_list": "Lijst"
   },
   "sameAsEnglish": [
     "doc_library.more_chips"

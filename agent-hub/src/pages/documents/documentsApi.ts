@@ -168,11 +168,14 @@ export async function postPresence(id: string, beat: { clientId: string; state: 
     return asJson(res, 'Presence failed');
 }
 
-/** The composed preview (sanitised by the server) as text, for the canvas. */
-export async function fetchPreviewHtml(id: string, { signal }: { signal?: AbortSignal } = {}) {
+/**
+ * The composed preview (sanitised by the server) as text: for the canvas with the editing bridge,
+ * for a library card's miniature without it (`edit: false`).
+ */
+export async function fetchPreviewHtml(id: string, { signal, edit = true }: { signal?: AbortSignal; edit?: boolean } = {}) {
     let res: Response;
     try {
-        res = await request(previewUrl(id, { edit: true }), { signal });
+        res = await request(previewUrl(id, { edit }), { signal });
     } catch (apiErr) {
         if (!(apiErr instanceof RefusedError)) throw apiErr;
         const err: ApiError = new Error(`HTTP ${apiErr.status}`);

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
-import { kinds, rowAction, rowActions } from './library/libraryTestKit';
+import { chooseKind, kinds, rowAction, rowActions } from './library/libraryTestKit';
 
 /**
  * A notebook is a document type: it is a row in the library (with its source
@@ -56,7 +56,8 @@ describe('DocumentsPage: notebooks in the library', () => {
     it('lists a notebook as a document of type Notebook, with its sources, and no copy', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-nb1');
-        expect(row).toHaveTextContent('Notebook · 3 sources · Private · You');
+        expect(row).toHaveTextContent('Notebook · 3 sources');
+        expect(row).toHaveTextContent('Private · You');
         const u = userEvent.setup();
         expect(await rowActions(u, 'Market research')).not.toContain('Make a copy');
         expect(await rowActions(u, 'Offer')).toContain('Make a copy');
@@ -120,7 +121,7 @@ describe('DocumentsPage: notebooks in the library', () => {
         renderPage();
         const u = userEvent.setup();
         await u.selectOptions(await screen.findByRole('combobox', { name: 'Home' }), 'archived');
-        await u.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'notebook');
+        await chooseKind(u, 'notebook');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1', docType: 'notebook' })));
     });
 
@@ -139,12 +140,12 @@ describe('DocumentsPage: notebooks in the library', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-nb1');
-        await u.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'notebook');
+        await chooseKind(u, 'notebook');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ docType: 'notebook' })));
         // Templates hold no notebooks: the kind is no filter there.
         await u.click(screen.getByRole('tab', { name: 'Templates' }));
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', docType: undefined })));
-        expect(screen.queryByRole('combobox', { name: 'Kind' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
     });
 });
 

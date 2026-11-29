@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
-import { kinds } from './library/libraryTestKit';
+import { chooseKind, kinds } from './library/libraryTestKit';
 
 /**
  * A spreadsheet is a document type for a reader who may use datatables: a row
@@ -44,7 +44,8 @@ describe('DocumentsPage: spreadsheets', () => {
     it('lists a spreadsheet as its own type and opens it in the editor', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-s1');
-        expect(row).toHaveTextContent('Spreadsheet · Private · You');
+        expect(row).toHaveTextContent('Spreadsheet');
+        expect(row).toHaveTextContent('Private · You');
         await userEvent.setup().click(within(row).getByText('Budget'));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s1');
     });
@@ -62,8 +63,8 @@ describe('DocumentsPage: spreadsheets', () => {
 
     it('filters on the Spreadsheet type', async () => {
         renderPage();
-        await screen.findByRole('option', { name: 'Spreadsheets' });
-        await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'spreadsheet');
+        await screen.findByTestId('documents-type-spreadsheet');
+        await chooseKind(userEvent.setup(), 'spreadsheet');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ docType: 'spreadsheet' })));
     });
 
