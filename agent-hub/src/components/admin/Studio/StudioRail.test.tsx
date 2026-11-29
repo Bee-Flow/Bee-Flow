@@ -35,12 +35,7 @@ const renderRail = (props = {}) => render(
     <StudioRail
         sections={partial<ComponentProps<typeof StudioRail>['sections']>(SECTIONS)}
         onNavigate={vi.fn()}
-        user={{ id: 'u1', displayName: 'Ada' }}
-        onLogout={() => {}}
         currentPage="studio"
-        profileRef={{ current: null }}
-        showProfileMenu={false}
-        setShowProfileMenu={() => {}}
         {...props}
     />
 );
@@ -48,15 +43,15 @@ const renderRail = (props = {}) => render(
 describe('StudioRail', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
 
-    it('is as wide as the sidebar (264px), so switching does not resize, with a brand row, a Start row and the account footer', () => {
+    it('is a panel as wide as the sidebar panel (240px), with a brand row and a Start row; the account is on the icon rail', () => {
         renderRail();
         const rail = screen.getByTestId('studio-rail');
-        expect(rail.className).toContain('w-[264px]');
+        expect(rail.className).toContain('w-60');
         expect(rail.className).toContain('bg-[var(--bg-secondary)]');
         expect(rail.className).toContain('border-r');
         expect(screen.getByText('Studio')).toBeTruthy();
         expect(screen.getByTestId('rail-start')).toBeTruthy();
-        expect(screen.getByTestId('sidebar-profile')).toBeTruthy();
+        expect(screen.queryByTestId('sidebar-profile')).toBeNull();
     });
 
     it('keeps the tour anchor the sidebar row used to carry', () => {
@@ -67,10 +62,12 @@ describe('StudioRail', () => {
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeTruthy();
     });
 
-    it('shows the switch it is handed under the brand row, and Start goes to its own segment', async () => {
+    it('collapses from its brand row, and Start goes to its own segment', async () => {
         const onNavigate = vi.fn();
-        renderRail({ onNavigate, workspace: <div data-testid="handed-switch" /> });
-        expect(screen.getByTestId('handed-switch')).toBeTruthy();
+        const onCollapse = vi.fn();
+        renderRail({ onNavigate, onCollapse });
+        await userEvent.click(screen.getByTestId('toggle-sidebar'));
+        expect(onCollapse).toHaveBeenCalledTimes(1);
         await userEvent.click(screen.getByTestId('rail-start'));
         expect(onNavigate).toHaveBeenCalledWith('studio/start');
     });

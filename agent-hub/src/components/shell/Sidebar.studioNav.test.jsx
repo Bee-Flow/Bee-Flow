@@ -145,15 +145,15 @@ const studioLine = () => document.querySelector('[data-tour="nav-studio"]');
 // The sections someone gets, as the Studio rail lists them (Start and Approvals are not sections).
 const railSections = () => [...document.querySelectorAll('[data-testid^="rail-"]')]
     .map((el) => el.getAttribute('data-testid').slice('rail-'.length))
-    .filter((id) => /^[A-Za-z]+$/.test(id) && id !== 'start' && id !== 'approvals');
+    .filter((id) => /^[A-Za-z]+$/.test(id) && !['start', 'approvals', 'tooltip'].includes(id));
 
 describe('Sidebar — member documents', () => {
     beforeEach(resetSidebarMocks);
 
-    it.each([true, false])('opens documents without Studio rights, with sidebar open=%s', async (isOpen) => {
+    it('opens documents without Studio rights', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
-        renderSidebar({ isOpen, onNavigate, user: { id: 'member', permissions: ['page_chat'] }, hasPermission: () => false, currentPage: 'documents', directChatMode: true });
+        renderSidebar({ onNavigate, user: { id: 'member', permissions: ['page_chat'] }, hasPermission: () => false, currentPage: 'documents', directChatMode: true });
         expect(studioLine()).toBeNull();
         expect(screen.getByTestId('nav-documents')).toHaveAttribute('aria-current', 'page');
         expect(screen.getByTestId('sidebar-new-chat')).not.toHaveAttribute('aria-current');
@@ -185,8 +185,8 @@ describe('Sidebar — Studio in the profile menu', () => {
         const user = userEvent.setup();
         renderSidebar();
         expect(screen.queryByTestId('nav-studio')).toBeNull();
-        expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('workspace-switch-studio')).not.toHaveAttribute('aria-current');
         await user.click(screen.getByTestId('sidebar-profile'));
         expect(screen.queryByTestId('profile-menu-studio')).toBeNull();
     });
@@ -213,7 +213,7 @@ describe('Sidebar — Studio in the profile menu', () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate, currentPage: 'studio', studioRoute: { section: 'agents', id: null } });
-        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-current', 'page');
         expect(screen.getByTestId('workspace-switch-studio')).toHaveTextContent('Studio');
         await user.click(screen.getByTestId('workspace-switch-chats'));
         expect(onNavigate).toHaveBeenCalledWith('agents');
@@ -274,7 +274,7 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         renderSidebar({ ...member(['page_chat', 'use_meeting_notes']), currentPage: 'meetings' });
         expect(studioLine()).toBeNull();
         expect(screen.getByTestId('nav-meetings')).toBeTruthy();
-        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-current', 'page');
     });
 
     it('Meeting Notes on for them but the PERMISSION missing: no Studio row', () => {

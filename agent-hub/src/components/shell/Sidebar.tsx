@@ -1,26 +1,23 @@
 import { useEffect, type ReactNode } from 'react';
-import PinnedPlaces, { PinnedRail, type PinnedPlacesProps } from './sidebar/PinnedPlaces';
+import PinnedPlaces, { type PinnedPlacesProps } from './sidebar/PinnedPlaces';
 import RecentChats from './sidebar/RecentChats';
 import RunningLine from './sidebar/RunningLine';
-import { SidebarActions, SidebarTopBar } from './sidebar/SidebarChrome';
+import { PanelHeader, SidebarActions } from './sidebar/SidebarChrome';
+import ShellRail, { workspaceLabel } from './sidebar/ShellRail';
+import NotificationCenter from './NotificationCenter';
 import { chatSurfaceActive } from './sidebar/navSelection';
 import { conversationActions, sidebarConversations } from './sidebar/sidebarConversations';
 import { withDefaults } from './sidebar/sidebarDefaults';
 import type { SidebarProps } from './Sidebar.types';
 import { useSidebarState, type SidebarPanelProps, type SidebarListsProps } from './Sidebar.types2';
-import { accountFooter, sidebarRail, sidebarNav, navRowRenderer, orgBrandOf, workspaceSwitch } from './Sidebar.helpers';
+import { accountFooter, currentWorkspace, navRowRenderer, orgBrandOf, sidebarNav, studioPanel, workspaceSides } from './Sidebar.helpers';
 
 /**
- * The one sidebar (proposal 4.1), the same on every screen: the logo bar with
- * the bell, the Chat · Apps · Studio switch (for someone with more than Chat),
- * "New chat", the Search field, the places, Pinned while something is pinned
- * (projects, favourite agents, chats), Recent chats in all the height that is
- * left, the running line and the account. On the Apps side (an Apps page or the
- * meetings) the places and chats make way for the sections of Apps. Approvals is not
- * a row: what waits there is in the Cowork count, in Cowork's "Waiting for
- * you" and in the bell. 264 px open; collapsed a 56 px rail with the same
- * controls as icons, each with a tooltip. On a phone it is the drawer the top
- * bar's menu button opens, with exactly the same content.
+ * The one sidebar (proposal 4.1): the icon rail at the far left (Tom, 2026-11-29: the logo, Chat · Apps · Studio,
+ * the bell and the account, as in Teams and Slack) and beside it the panel of the side that is open. Chat: "New
+ * chat", Search, the places, Pinned while something is pinned, Recent chats in all the height that is left and the
+ * running line. Apps (an Apps page or the meetings): Search and the sections of Apps. Studio: Studio's own panel.
+ * Collapsing shuts the panel and leaves the rail. On a phone it is the drawer the top bar's menu button opens.
  */
 const Sidebar = (props: SidebarProps) => {
     const p = withDefaults(props);
@@ -28,10 +25,34 @@ const Sidebar = (props: SidebarProps) => {
     // On a phone the sidebar is a drawer: hidden until the menu button opens it.
     if (!p.isOpen && p.isMobile) return null;
 
-    const rail = sidebarRail(p, s, profileRef);
-    if (rail !== undefined) return rail;
-
-    const content = <SidebarPanel p={p} s={s} profileRef={profileRef} scrollRef={scrollRef} />;
+    const studio = studioPanel(p, s);
+    // An open automation takes the whole screen: no menu at all.
+    if (studio === null) return null;
+    const side = currentWorkspace(p, s);
+    const collapse = p.isMobile ? p.onClose : p.toggleSidebar;
+    const panel = !p.isOpen ? null : (studio ?? <SidebarPanel p={p} s={s} profileRef={profileRef} scrollRef={scrollRef} />);
+    const content = (
+        <div className="flex h-full flex-shrink-0" data-testid="sidebar-shell">
+            <ShellRail
+                t={s.t}
+                value={side}
+                sides={workspaceSides(p, s)}
+                brand={orgBrandOf(p.user, s.access.deploymentMode)}
+                panelOpen={p.isOpen}
+                onExpand={collapse}
+                bell={<NotificationCenter variant="icon" />}
+                account={accountFooter(p, s, profileRef)}
+            />
+            {panel}
+            {/* The menus' entrance (the account menu on the rail, the panel's menus). */}
+            <style>{`
+                @keyframes sidebarMenuIn {
+                    from { opacity: 0; transform: translateY(4px); }
+                    to   { opacity: 1; transform: translateY(0); }
+                }
+            `}</style>
+        </div>
+    );
     if (p.isMobile && p.isOpen) {
         return <SidebarDrawer label={s.t('shell.menu', 'Menu')} onClose={() => p.onClose?.()}>{content}</SidebarDrawer>;
     }
@@ -53,11 +74,9 @@ function SidebarDrawer({ label, onClose, children }: { label: string; onClose: (
     );
 }
 
-function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
+function SidebarPanel({ p, s, scrollRef }: SidebarPanelProps) {
     const { t } = s;
-    const { isOpen } = p;
     const { workspace, places } = sidebarNav(p, s);
-    const sideSwitch = workspaceSwitch(p, s, workspace);
     const inApps = workspace === 'apps';
     const renderNavRow = navRowRenderer(p, s);
     // On a phone the drawer closes itself before it opens something.
@@ -65,43 +84,32 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     return (
         <aside
             aria-label={t('page_shell.sidebar', 'Sidebar')}
-            className={`h-full flex flex-col bg-[var(--ui-bg-app)] border-r border-[var(--ui-border)] flex-shrink-0 transition-[width] duration-200 ${isOpen ? 'w-[264px] max-w-[85vw]' : 'w-14'}`}
+            className="h-full w-60 max-w-[75vw] flex flex-col bg-[var(--ui-bg-app)] border-r border-[var(--ui-border)] flex-shrink-0"
             data-testid="sidebar"
             data-surface="subtle"
             data-static
         >
-            <SidebarTopBar t={t} isOpen={isOpen} isMobile={p.isMobile} brand={orgBrandOf(p.user, s.access.deploymentMode)} toggleSidebar={p.isMobile ? p.onClose : p.toggleSidebar} />
-            {/* Chat · Apps · Studio: its own row, so the logo row stays calm. */}
-            {sideSwitch && <div className={`flex-shrink-0 pb-2 ${isOpen ? 'px-2' : 'flex justify-center'}`}>{sideSwitch(!isOpen)}</div>}
+            <PanelHeader t={t} title={workspaceLabel(t, workspace)} isMobile={p.isMobile} brand={orgBrandOf(p.user, s.access.deploymentMode)} onCollapse={p.isMobile ? p.onClose : p.toggleSidebar} />
             <SidebarActions
                 t={t}
-                isOpen={isOpen}
+                isOpen
                 // New chat belongs to the Chat side; Apps keeps the one search.
                 onNewChat={p.onDirectChat && !inApps ? () => { closeDrawer(); p.onDirectChat?.(); } : null}
                 onOpenSearch={p.onOpenSearch ? () => { closeDrawer(); p.onOpenSearch?.(); } : null}
             />
 
             {/* The places (on Apps its sections) never scroll away; only the list below them does. */}
-            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" data-workspace={workspace} className={`px-2 pt-1 pb-2 flex-shrink-0 flex flex-col gap-0.5 ${isOpen ? '' : 'items-center pt-2'}`}>
+            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" data-workspace={workspace} className="px-2 pt-1 pb-2 flex-shrink-0 flex flex-col gap-0.5">
                 {places.map(renderNavRow)}
             </nav>
 
-            <div data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col ${isOpen ? 'border-t border-[var(--ui-border)]' : ''}`}>
+            <div data-testid="sidebar-lists" className="flex-1 min-h-0 flex flex-col border-t border-[var(--ui-border)]">
                 {/* The Apps side lists its sections only: the page shows what is in them (no list twice). */}
-                {isOpen && !inApps && <SidebarLists p={p} s={s} scrollRef={scrollRef} />}
-                {/* Collapsed: the pinned projects and favourite agents as icons, one click away. */}
-                {!isOpen && !inApps && <PinnedRail {...pinnedPlacesProps(p, s)} />}
+                {!inApps && <SidebarLists p={p} s={s} scrollRef={scrollRef} />}
             </div>
 
-            <RunningLine t={t} count={s.workCounts.running} isOpen={isOpen} onFallback={() => p.onNavigate('cowork')} />
-            {accountFooter(p, s, isOpen, profileRef)}
+            {!inApps && <RunningLine t={t} count={s.workCounts.running} isOpen onFallback={() => p.onNavigate('cowork')} />}
 
-            <style>{`
-                @keyframes sidebarMenuIn {
-                    from { opacity: 0; transform: translateY(4px); }
-                    to   { opacity: 1; transform: translateY(0); }
-                }
-            `}</style>
         </aside>
     );
 }

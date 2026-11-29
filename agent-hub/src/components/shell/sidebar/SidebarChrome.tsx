@@ -1,16 +1,10 @@
-// The fixed pieces of the sidebar around its places (proposal 4.1): the logo
-// bar with the bell and the collapse control, the "New chat" button and the
-// Search field. Open and collapsed (the 56 px rail) render the same controls;
-// the rail shows them as icons with a tooltip.
-import { PanelLeftClose, PanelLeftOpen, PenLine, Search } from 'lucide-react';
-import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
-import beeFlowLogo from '@/assets/bee-flow-logo.svg';
-import NotificationCenterJs from '../NotificationCenter';
+// The fixed pieces of the sidebar's panel around its places (proposal 4.1): the panel header with the collapse
+// control, the "New chat" button and the Search field.
+import { PanelLeftClose, PenLine, Search } from 'lucide-react';
 import RailTooltip from './RailTooltip';
 
 type Translate = (key: string, fallback?: string) => string;
 
-const NotificationCenter = NotificationCenterJs;
 
 const RAIL_BUTTON = 'group relative grid place-items-center w-10 h-10 rounded-[var(--ui-radius-md)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
 const ICON_BUTTON = 'grid place-items-center w-9 h-9 rounded-[var(--ui-radius-md)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
@@ -22,66 +16,36 @@ const ICON_BUTTON = 'grid place-items-center w-9 h-9 rounded-[var(--ui-radius-md
 export interface OrgBrand { logoUrl: string; altText: string }
 
 /**
- * The logo bar: the logo, the bell (with its count) and the collapse control.
- * Collapsed, the expand control sits where the collapse control was, and the
- * bell stays reachable: mentions and approvals arrive there.
+ * The header of the panel beside the icon rail: the side's name and the collapse control (the logo, the bell and the
+ * account are on the rail, sidebar/ShellRail). In self-hosted white-label mode the org's logo is on the rail and the
+ * "Powered by Bee Flow" line sits here.
  */
-export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar }: {
+export function PanelHeader({ t, title, isMobile, brand, onCollapse }: {
     t: Translate;
-    isOpen: boolean;
+    title: string;
     isMobile?: boolean;
     brand: OrgBrand | null;
-    toggleSidebar?: (() => void) | null;
+    onCollapse?: (() => void) | null;
 }) {
-    if (!isOpen) {
-        return (
-            <div className="flex flex-col items-center gap-1 px-2 pt-3 pb-1 flex-shrink-0">
-                {brand
-                    ? <img src={brand.logoUrl} alt={brand.altText} className="w-8 h-8 rounded-[var(--ui-radius-sm)] object-contain" />
-                    : <img src={beeFlowIcon} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-8 h-8 rounded-[var(--ui-radius-sm)] object-contain" />}
-                <button
-                    type="button"
-                    onClick={toggleSidebar || undefined}
-                    className={RAIL_BUTTON}
-                    aria-label={t('trust_ui.sidebar.expand', 'Expand the sidebar')}
-                    aria-expanded={false}
-                    data-testid="expand-sidebar-control"
-                >
-                    <PanelLeftOpen className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-                    <RailTooltip label={t('trust_ui.sidebar.expand', 'Expand the sidebar')} />
-                </button>
-                <NotificationCenter variant="icon" />
-            </div>
-        );
-    }
+    const label = isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar');
     return (
         <>
-            {/* The collapse button left of the logo, the bell on the right; the Chat · Apps · Studio switch has a row of its own. */}
-            <div className="flex items-center gap-1 px-2 pt-3 pb-2 flex-shrink-0">
+            <div className="flex items-center gap-2 pl-4 pr-2 h-14 flex-shrink-0">
+                <h2 className="m-0 flex-1 min-w-0 truncate text-[length:var(--ui-text-md)] font-semibold text-[var(--ui-text)]" data-testid="sidebar-panel-title">{title}</h2>
                 <button
                     type="button"
-                    onClick={toggleSidebar || undefined}
+                    onClick={onCollapse || undefined}
                     className={ICON_BUTTON}
-                    aria-label={isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar')}
-                    title={isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar')}
+                    aria-label={label}
+                    title={label}
                     aria-expanded={!isMobile ? true : undefined}
                     data-testid="toggle-sidebar"
                 >
                     <PanelLeftClose className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
                 </button>
-                {brand
-                    ? <div className="w-11 h-11 rounded-[var(--ui-radius-md)] overflow-hidden flex items-center justify-center bg-[var(--ui-bg-surface)]">
-                        <img src={brand.logoUrl} alt={brand.altText} className="w-full h-full object-contain" />
-                    </div>
-                    : <img src={beeFlowLogo} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-11 h-11 object-contain" />}
-                <div className="ml-auto flex items-center gap-1">
-                    <NotificationCenter variant="icon" />
-                </div>
             </div>
-            {/* "Powered by Bee Flow" — directly under the org logo in
-                self-hosted (white-label) mode. */}
             {brand && (
-                <div className="flex-shrink-0 px-3 -mt-1 mb-1 text-[length:var(--ui-text-xs)] text-left text-[var(--ui-text-subtle)]">
+                <div className="flex-shrink-0 px-4 -mt-2 mb-1 text-[length:var(--ui-text-xs)] text-left text-[var(--ui-text-subtle)]">
                     <a href="https://beeflow.nl" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ui-text-muted)] transition-colors">
                         {t('sidebar.powered_by', 'Powered by Bee Flow')}
                     </a>

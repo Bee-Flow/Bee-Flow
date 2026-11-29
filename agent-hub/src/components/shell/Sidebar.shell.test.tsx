@@ -113,7 +113,7 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         storeMock.data.sidebar_has_forms = '1';
         renderSidebar();
         expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
-        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByTestId('workspace-switch-apps')).not.toHaveAttribute('aria-current');
     });
 
     it('shows the sections of Apps on an Apps page (not its items: the page shows them), and no chats', async () => {
@@ -124,18 +124,16 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(screen.queryByTestId('nav-app-a1')).toBeNull();
         expect(screen.queryByTestId('sidebar-recent-chats')).toBeNull();
         expect(screen.queryByTestId('sidebar-new-chat')).toBeNull();
-        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-current', 'page');
     });
 
-    it('keeps Studio out of the places and the footer: the switch at the top goes there', () => {
+    it('keeps Studio out of the places: it is a side on the icon rail, and the panel is headed by the side it shows', () => {
         renderSidebar();
         expect(screen.queryByTestId('nav-studio')).toBeNull();
-        const top = screen.getByTestId('workspace-switch');
-        expect(within(top).getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-pressed', 'false');
-        expect(within(top).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
-        // The side you are on shows its icon and its name, the others their icon only.
-        expect(within(top).getByRole('button', { name: 'Chat' })).toHaveTextContent('Chat');
-        expect(within(top).getByRole('button', { name: 'Studio' }).textContent).toBe('');
+        const rail = screen.getByTestId('shell-rail');
+        expect(within(rail).getByRole('button', { name: 'Studio' })).not.toHaveAttribute('aria-current');
+        expect(within(rail).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('sidebar-panel-title')).toHaveTextContent('Chat');
     });
 
     it('collapsed, the switch stands upright in the rail and opens Studio', async () => {
@@ -172,26 +170,23 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(onOpenSearch).toHaveBeenCalled();
     });
 
-    it('collapsed, is a 56 px rail with New chat, Search, the places, the bell and the account, each named', () => {
+    it('collapsed, is the icon rail alone: the sides, the bell and the account, each named', () => {
         renderSidebar({ isOpen: false });
-        expect(screen.getByTestId('sidebar')).toHaveClass('w-14');
-        for (const key of PLACES) expect(screen.getByTestId(`nav-${key}`).getAttribute('aria-label'), key).toBeTruthy();
-        expect(screen.getByTestId('sidebar-new-chat').getAttribute('aria-label')).toBe('New chat');
-        expect(screen.getByTestId('sidebar-search').getAttribute('aria-label')).toMatch(/^Search/);
-        expect(screen.getByTestId('bell')).toBeTruthy();
-        expect(screen.getByTestId('sidebar-profile')).toBeTruthy();
+        expect(screen.queryByTestId('sidebar')).toBeNull();
+        const rail = screen.getByTestId('shell-rail');
+        expect(rail).toHaveClass('w-14');
+        expect(within(rail).getByRole('button', { name: 'Chat' })).toBeTruthy();
+        expect(within(rail).getByTestId('bell')).toBeTruthy();
+        expect(within(rail).getByTestId('sidebar-profile')).toBeTruthy();
     });
 
-    it('collapsed, offers an expand control in the collapse control\'s place and names every icon in a tooltip', async () => {
+    it('collapsed, offers an expand control on the rail and names every side in a tooltip', async () => {
         const toggleSidebar = vi.fn();
         renderSidebar({ isOpen: false, toggleSidebar });
         await userEvent.click(screen.getByTestId('expand-sidebar-control'));
         expect(toggleSidebar).toHaveBeenCalledTimes(1);
-        for (const key of PLACES) {
-            const row = screen.getByTestId(`nav-${key}`);
-            expect(within(row).getByTestId('rail-tooltip').textContent, key).toBe(row.getAttribute('aria-label'));
-        }
-        expect(within(screen.getByTestId('sidebar-new-chat')).getByTestId('rail-tooltip').textContent).toBe('New chat');
+        const chat = screen.getByTestId('workspace-switch-chats');
+        expect(within(chat).getByTestId('rail-tooltip').textContent).toBe(chat.getAttribute('aria-label'));
     });
 
     it('collapses from the keyboard too', async () => {
@@ -216,10 +211,12 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
 });
 
 describe('Sidebar — the bell on every rail', () => {
-    it('the Studio rail carries the bell', () => {
+    it('in Studio the icon rail keeps the bell and the account beside the Studio panel', () => {
         renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents' } });
-        const rail = screen.getByTestId('studio-rail');
+        expect(screen.getByTestId('studio-rail')).toBeTruthy();
+        const rail = screen.getByTestId('shell-rail');
         expect(within(rail).getByTestId('bell')).toBeTruthy();
+        expect(within(rail).getByTestId('sidebar-profile')).toBeTruthy();
     });
 });
 
@@ -237,7 +234,7 @@ describe('Sidebar — Meetings is on the Apps side', () => {
     it('is lit on the Meetings page, with the Apps side on', () => {
         renderSidebar({ currentPage: 'meetings' });
         expect(screen.getByTestId('nav-meetings').getAttribute('aria-current')).toBe('page');
-        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-current', 'page');
     });
 
     it('is not offered without the meeting notes licence', () => {
@@ -385,12 +382,5 @@ describe('Sidebar — pinned projects and favourite agents (LOSS-AUDIT 2.3, 2.5)
         fetchMock.answers['/api/projects/sidebar-pins'] = { projectIds: ['p1'] };
         renderSidebar({ projects: PROJECTS, agents: AGENTS, favorites: [] });
         expect(screen.queryByTestId('sidebar-pinned')).toBeNull();
-    });
-
-    it('shows them as icons with a name on the collapsed rail', async () => {
-        fetchMock.answers['/api/projects/sidebar-pins'] = { projectIds: ['p1'] };
-        renderSidebar({ isOpen: false, projects: PROJECTS, agents: AGENTS, favorites: ['a1'] });
-        expect(await screen.findByRole('button', { name: 'Kantoorverhuizing' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Legal reviewer' })).toBeTruthy();
     });
 });

@@ -42690,6 +42690,7 @@ const EN_DEFAULTS = {
     "shell.chats.share": "Share…",
     "shell.workspace.chat": "Chat",
     "shell.workspace.switch": "Switch between Chat, Apps and Studio",
+    "shell.workspace.sides": "Chat, Apps and Studio",
     "shell.chats.with_agent_named": "Chats with {name}",
     "shell.chats.show_all": "Show all chats",
     "shell.chats.move_hint": "Filing a chat in a project keeps it private. Share it with the project's members from the same menu.",

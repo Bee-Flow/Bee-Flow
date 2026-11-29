@@ -1,7 +1,7 @@
-import { Lock, Search, ShieldCheck } from 'lucide-react';
+import { Lock, PanelLeftClose, Search, ShieldCheck } from 'lucide-react';
 import { isMac, modKeyLabel } from '@/utils/platform';
 import type { LucideIcon } from 'lucide-react';
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
 import { studioSectionLabel } from './studioNav';
 import { STUDIO_START } from './studioStart';
@@ -11,10 +11,9 @@ import { countFor } from '@/hooks/useStudioCounts';
 import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
-import SidebarFooter from '../../shell/sidebar/SidebarFooter';
 
 /**
- * StudioRail — the 264px rail (as wide as the sidebar, so switching does not resize) that REPLACES the workspace sidebar on
+ * StudioRail — the 240px panel (as wide as the sidebar's, so switching does not resize) that REPLACES the workspace sidebar's panel on
  * /app/studio* (Bee Flow Builder redesign, Track H1).
  *
  * Rendered by Sidebar.jsx, not by AuthedApp: AuthedApp does not mount the
@@ -94,29 +93,18 @@ type RailSection = (StudioAppDescriptor | RuntimeDescriptor) & {
 };
 
 /** The account footer is the sidebar's: its props arrive here unchanged. */
-type FooterProps = React.ComponentProps<typeof SidebarFooter>;
 
 interface StudioRailProps {
     sections?: readonly RailSection[];
     studioCounts?: StudioCounts | null;
     activeSection?: string | null;
     onNavigate: (page: string) => void;
-    user?: FooterProps['user'];
-    onLogout: FooterProps['onLogout'];
     currentPage?: string;
-    showSettings?: boolean;
-    isMobile?: boolean;
-    simpleMode?: boolean;
-    profileRef: FooterProps['profileRef'];
-    showProfileMenu: boolean;
-    setShowProfileMenu: FooterProps['setShowProfileMenu'];
     canBrowseApprovals?: boolean;
     pendingApprovalCount?: number;
     showStart?: boolean;
-    /** The Chat · Apps · Studio switch under the brand row (shell/sidebar/WorkspaceSwitch), with Studio on. */
-    workspace?: React.ReactNode;
-    /** At the end of the brand row: the notification bell, so the rail never hides it. */
-    headerExtra?: React.ReactNode;
+    /** Shuts this panel, leaving the icon rail (shell/sidebar/ShellRail) beside it. */
+    onCollapse?: (() => void) | null;
     /** Opens the one search (the hub's overlay, shell/SearchOverlay.tsx), the same as Ctrl+K everywhere else. */
     onOpenSearch?: (() => void) | null;
 }
@@ -159,20 +147,12 @@ function RailRow({ label, Icon, iconColor, count, locked, lockHint, active, onCl
     );
 }
 
-/** The switch's row under the brand row; nothing when there is no switch. */
-function SwitchRow({ children }: { children?: React.ReactNode }) {
-    return children ? <div className="px-2 pb-2 flex-shrink-0">{children}</div> : null;
-}
-
 export default function StudioRail({
     sections = [],
     studioCounts = null,
     activeSection = null,
     onNavigate,
-    // The account footer is the sidebar's, unchanged — its menu state and the
-    // outside-click ref stay on Sidebar's fiber and arrive here as props.
-    user, onLogout, currentPage, showSettings, isMobile = false, simpleMode = false,
-    profileRef, showProfileMenu, setShowProfileMenu,
+    // The account, the bell and the Chat · Apps · Studio switch are on the icon rail beside this panel.
     // Approvals is not a Studio SECTION (it is `hiddenFromNav`, and deciding is
     // a member act) — so it never arrives in `sections`. It travels as its own
     // pair of props from the same sidebar state the top-level row reads.
@@ -180,8 +160,7 @@ export default function StudioRail({
     // The Start row: a builder's dashboard. Someone who has Studio for the
     // sections their role opens (not a builder) gets just those sections.
     showStart = true,
-    headerExtra,
-    workspace,
+    onCollapse = null,
     onOpenSearch = null,
 }: StudioRailProps) {
     const { t, locale } = useTranslation();
@@ -225,7 +204,7 @@ export default function StudioRail({
 
     return (
         <div
-            className="h-full w-[264px] flex flex-col flex-shrink-0 bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)]"
+            className="h-full w-60 flex flex-col flex-shrink-0 bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)]"
             data-testid="studio-rail"
             data-surface="subtle"
             data-static
@@ -244,11 +223,14 @@ export default function StudioRail({
                 >
                     {t('studio.sidebar_link', 'Studio')}
                 </span>
-                {headerExtra}
+                {onCollapse && (
+                    <button type="button" onClick={onCollapse} aria-label={t('shell.collapse', 'Collapse the sidebar')} title={t('shell.collapse', 'Collapse the sidebar')} aria-expanded
+                        className="grid size-8 place-items-center rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] transition-colors"
+                        data-testid="toggle-sidebar">
+                        <PanelLeftClose className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                )}
             </div>
-
-            {/* ── The Chat · Apps · Studio switch, in the same place as on the sidebar ── */}
-            <SwitchRow>{workspace}</SwitchRow>
 
             {/* ── Search pill ── */}
             <div className="px-2 pb-2 flex-shrink-0">
@@ -352,20 +334,6 @@ export default function StudioRail({
                 )}
             </nav>
 
-            <SidebarFooter
-                isOpen
-                isMobile={isMobile}
-                user={user}
-                t={t}
-                profileRef={profileRef}
-                showProfileMenu={showProfileMenu}
-                setShowProfileMenu={setShowProfileMenu}
-                _simpleMode={simpleMode}
-                currentPage={currentPage}
-                showSettings={showSettings}
-                onNavigate={onNavigate}
-                onLogout={onLogout}
-            />
         </div>
     );
 }

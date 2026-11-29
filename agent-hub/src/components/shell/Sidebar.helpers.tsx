@@ -1,9 +1,8 @@
 import type React from 'react';
-import NotificationCenter from './NotificationCenter';
 import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
-import WorkspaceSwitch, { type Workspace, type WorkspaceSide } from './sidebar/WorkspaceSwitch';
+import type { Workspace, WorkspaceSide } from './sidebar/ShellRail';
 import { buildAppsSections, isAppsPage } from './sidebar/appsWorkspace';
 import { selectedPlace } from './sidebar/navSelection';
 import { buildPlaces, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
@@ -15,20 +14,27 @@ import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
 /**
- * The Chat · Apps · Studio switch under the logo row (Tom, 2026-11-29): the sides this person has, and the one on
- * screen. Chat always; Apps for someone with an application, a form, a webpage or the meetings; Studio for someone
- * who builds. Null while there is only Chat.
+ * The sides of the icon rail (Tom, 2026-11-29): Chat always; Apps for someone with an application, a form, a webpage
+ * or the meetings; Studio for someone who builds.
  */
-export function workspaceSwitch(p: ResolvedSidebarProps, s: SidebarState, value: Workspace) {
+export function workspaceSides(p: ResolvedSidebarProps, s: SidebarState): WorkspaceSide[] {
     const studio = studioEntry(p, s);
     const appsLanding = buildAppsSections(appsSectionsOptions(p, s))[0] ?? null;
-    const sides: WorkspaceSide[] = [
+    return [
         { key: 'chats', onSelect: () => p.onNavigate('agents') },
         ...(appsLanding?.onClick ? [{ key: 'apps' as const, onSelect: appsLanding.onClick }] : []),
         ...(studio ? [{ key: 'studio' as const, onSelect: studio.onOpen }] : []),
     ];
-    if (sides.length < 2) return null;
-    return (vertical: boolean) => <WorkspaceSwitch t={s.t} value={value} sides={sides} vertical={vertical} />;
+}
+
+/** The side on screen: Studio on a Studio page (for someone who has it), Apps on an Apps page, else Chat. */
+export function currentWorkspace(p: ResolvedSidebarProps, s: SidebarState): Workspace {
+    if (showsStudioPanel(p, s)) return 'studio';
+    return isAppsPage(p.currentPage) ? 'apps' : 'chats';
+}
+
+function showsStudioPanel(p: ResolvedSidebarProps, s: SidebarState): boolean {
+    return usesStudioRail(p.currentPage, p.studioRoute?.section) && !p.isMobile && s.access.canSeeStudio;
 }
 
 /** What the Apps side holds for this person (the same gates as the Apps page). */
@@ -44,11 +50,11 @@ function appsSectionsOptions(p: ResolvedSidebarProps, s: SidebarState) {
     };
 }
 
-/** The footer: the account and its menu. */
-export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: boolean, profileRef: React.RefObject<HTMLDivElement | null>) {
+/** The account and its menu, at the bottom of the icon rail (the menu opens beside it). */
+export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileRef: React.RefObject<HTMLDivElement | null>) {
     return (
         <SidebarFooter
-            isOpen={isOpen}
+            isOpen={false}
             isMobile={p.isMobile}
             user={p.user}
             t={s.t}
@@ -65,66 +71,36 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: 
 }
 
 /**
- * The rail that replaces this sidebar, or undefined when none does (null: the
- * Studio rail is hidden by an open automation).
+ * The Studio panel beside the icon rail, or undefined when the side on screen is not Studio (null: an open
+ * automation hides the menu altogether).
  *
- * The Studio rail (H1): on /app/studio* the workspace swaps THIS sidebar for
- * Studio's own 240px rail. The swap happens here rather than in AuthedApp
- * because AuthedApp does not render a Sidebar at all (AgentHub does), and
- * because whether we are below the mobile breakpoint is a fact only this
- * component holds. Three conditions, each load-bearing:
- *   usesStudioRail(page, section) — the page IS Studio (the Approvals slice
- *     included: the rail lists it).
- *   !isMobile — a phone keeps the ordinary sidebar (canSeeStudio is false
- *     there anyway).
- *   canSeeStudio — someone who never had a Studio entry does not get a Studio
- *     rail either; a deep link to a section they may open still renders it,
- *     with the sidebar they know beside it.
- *
- * A project is NOT a rail any more (proposal 4.1): it opens inside the
- * normal shell, the sidebar keeps its structure and Projects is the selected
- * place; the project's own tabs are in its page.
+ * On /app/studio* the panel is Studio's own (H1). Three conditions, each load-bearing:
+ *   usesStudioRail(page, section) — the page IS Studio (the Approvals slice included: the panel lists it).
+ *   !isMobile — a phone keeps the ordinary panel (canSeeStudio is false there anyway).
+ *   canSeeStudio — someone who never had Studio does not get its panel either; a deep link to a section they may
+ *     open still renders it, with the panel they know beside it.
  */
-export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef: React.RefObject<HTMLDivElement | null>) {
+export function studioPanel(p: ResolvedSidebarProps, s: SidebarState) {
     const { access } = s;
-    if (usesStudioRail(p.currentPage, p.studioRoute?.section) && !p.isMobile && access.canSeeStudio) {
-        if (s.studioMenuHidden) return null;
-        return (
-            <StudioRail
-                sections={access.studioSections}
-                studioCounts={access.data.studioCounts}
-                activeSection={p.studioRoute?.section || null}
-                onNavigate={p.onNavigate}
-                // The pill and Ctrl+K open the one search the hub shows everywhere.
-                onOpenSearch={p.onOpenSearch}
-                user={p.user}
-                onLogout={p.onLogout}
-                currentPage={p.currentPage}
-                showSettings={p.showSettings}
-                isMobile={p.isMobile}
-                simpleMode={s.simpleMode}
-                profileRef={profileRef}
-                showProfileMenu={s.showProfileMenu}
-                setShowProfileMenu={s.setShowProfileMenu}
-                // Approvals is not a Studio section (hiddenFromNav), so it
-                // goes over as its own pair: the rail lists it for someone
-                // who is part of an approval, not for everyone who may browse
-                // the queue. (This sidebar has no Approvals row: approvals
-                // are in Cowork's "Waiting for you" and in the bell.)
-                canBrowseApprovals={access.canBrowseApprovals && access.hasApprovals}
-                pendingApprovalCount={access.pendingApprovalCount}
-                // The bell travels with every rail: mentions and approvals
-                // arrive there, whichever sidebar is on screen.
-                headerExtra={<NotificationCenter variant="icon" />}
-                // Start is a builder's dashboard; someone who has Studio for a
-                // section or two gets just those.
-                showStart={isStudioBuilder(p.user)}
-                // The Chat · Apps · Studio switch, with Studio on.
-                workspace={workspaceSwitch(p, s, 'studio')?.(false) ?? null}
-            />
-        );
-    }
-    return undefined;
+    if (!showsStudioPanel(p, s)) return undefined;
+    if (s.studioMenuHidden) return null;
+    return (
+        <StudioRail
+            sections={access.studioSections}
+            studioCounts={access.data.studioCounts}
+            activeSection={p.studioRoute?.section || null}
+            onNavigate={p.onNavigate}
+            // The pill and Ctrl+K open the one search the hub shows everywhere.
+            onOpenSearch={p.onOpenSearch}
+            // Approvals is not a Studio section (hiddenFromNav), so it goes over as its own pair: the panel lists it
+            // for someone who is part of an approval, not for everyone who may browse the queue.
+            canBrowseApprovals={access.canBrowseApprovals && access.hasApprovals}
+            pendingApprovalCount={access.pendingApprovalCount}
+            // Start is a builder's dashboard; someone who has Studio for a section or two gets just those.
+            showStart={isStudioBuilder(p.user)}
+            onCollapse={p.isMobile ? p.onClose : p.toggleSidebar}
+        />
+    );
 }
 
 /**

@@ -9,12 +9,9 @@ import type { Project } from '@/api/queries/projects';
 import { projectIcon } from '@/components/projects/workspace/projectVisuals';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { DEFAULT_AGENT_EMOJI, isImageAvatar, pickAgentAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
-import RailTooltip from './RailTooltip';
 import type { SidebarAgent } from './sidebarConversations';
 import { ACCENT_BAR, ROW, ROW_ACTIVE, ROW_IDLE } from './sidebarTokens';
 
-/** At most this many favourite agents and pinned projects each on the collapsed rail. */
-const RAIL_MAX = 4;
 
 export interface PinnedPlacesData {
     projects: Project[];
@@ -115,32 +112,5 @@ export default function PinnedPlaces({ t, projects, agents, activeProjectId, act
                 />
             ))}
         </>
-    );
-}
-
-/** The same places on the collapsed rail: icons with a tooltip, a few of each. */
-export function PinnedRail({ t, projects, agents, activeProjectId, activeAgentId, onOpenProject, onOpenAgent }: Omit<PinnedPlacesProps, 'onUnpinProject' | 'onUnfavoriteAgent'>) {
-    const shownProjects = projects.slice(0, RAIL_MAX);
-    const shownAgents = agents.slice(0, RAIL_MAX);
-    if (shownProjects.length === 0 && shownAgents.length === 0) return null;
-    const button = (key: string, label: string, active: boolean, glyph: React.ReactNode, onClick: () => void) => (
-        <button
-            key={key}
-            type="button"
-            onClick={onClick}
-            aria-label={label}
-            aria-current={active ? 'page' : undefined}
-            data-testid={`rail-${key}`}
-            className={`group relative flex h-[var(--ui-height-nav)] w-10 items-center justify-center rounded-[var(--ui-radius-md)] ${active ? ROW_ACTIVE : ROW_IDLE} focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]`}
-        >
-            {glyph}
-            <RailTooltip label={label} />
-        </button>
-    );
-    return (
-        <section aria-label={t('shell.pinned', 'Pinned')} data-testid="sidebar-pinned-rail" className="flex flex-col items-center gap-0.5 px-2 pt-2">
-            {shownProjects.map(p => button(`project-${p.id}`, p.name, activeProjectId === p.id, <span aria-hidden="true" className="text-[14px] leading-none">{projectIcon(p.icon)}</span>, () => onOpenProject(p)))}
-            {shownAgents.map(a => button(`agent-${a.id}`, a.name || t('shell.chats.agent_unknown', 'Agent'), activeAgentId === a.id, <AgentGlyph agent={a} size="h-6 w-6" />, () => onOpenAgent(a)))}
-        </section>
     );
 }
