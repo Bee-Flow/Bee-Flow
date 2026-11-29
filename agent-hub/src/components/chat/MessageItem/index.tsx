@@ -23,18 +23,18 @@ import useTranslation from '@/hooks/useTranslation';
 import CitationOverlay from '@/pages/documents/notebook/CitationOverlay';
 import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
 import { useReportFromMessage } from './ReportFromMessage';
+import { CHAT_COLUMN } from '../chatColumn';
 
 // C9 — the reading column. Messages and composer belong in ONE column; they
 // stood at two widths one above the other (messages 900px, composer 768px),
 // which reads on screen as a conversation that does not quite sit above its
-// own input. 760px is the measure from the artboard.
+// own input. 760px is the measure from the artboard; a large screen gets more (../chatColumn.ts).
 //
 // The composer half of this agreement lives in InputArea.jsx and carries the
-// same measure (`max-w-[760px]`, was `max-w-3xl`/768px). Change one and the
-// other goes with it: it is one column, written in two files. Both halves are
+// same measure (CHAT_COLUMN in ../chatColumn.ts). It is one column, written once. Both halves are
 // pinned — here in MessageItem.layout.test.jsx, there in
 // InputArea.footer.test.jsx.
-const COLUMN_MAX_W = 'max-w-[760px]';
+const COLUMN_MAX_W = CHAT_COLUMN;
 
 interface MessageItemProps {
     idx: number;

@@ -6,6 +6,7 @@ import { Upload } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
+import { CHAT_COLUMN } from '../chatColumn';
 
 export interface SourceLostNoticeProps {
     names: readonly string[];
@@ -20,7 +21,7 @@ export default function SourceLostNotice({ names, onAddAgain = null }: SourceLos
         ? t('chat_state.lost_one', '{name} can no longer be used in this chat.', { name: names[0] })
         : t('chat_state.lost_many', '{names} can no longer be used in this chat.', { names: names.join(', ') });
     return (
-        <div className="mx-auto w-full max-w-[760px] overflow-hidden rounded-[var(--ui-radius-md)]" data-testid="source-lost-notice">
+        <div className={`mx-auto w-full ${CHAT_COLUMN} overflow-hidden rounded-[var(--ui-radius-md)]`} data-testid="source-lost-notice">
             <Banner
                 tone="warning"
                 message={message}

@@ -35,6 +35,7 @@ import VoiceInlinePanel from '../Voice/VoiceInlinePanel';
 import type { ComposerAttachment } from './useFileIntake';
 import type { VoiceTurn } from '../Voice/useVoiceSession.types';
 import type { InputAreaProps } from './index.types';
+import { CHAT_COLUMN } from '../chatColumn';
 
 const InputArea = ({
     onSendMessage,
@@ -450,10 +451,8 @@ const InputArea = ({
                 onDrop={handleDrop}
             >
                 {isDragOver && !incognito && !teamChat && <DropOverlay />}
-                {/* C9: the same reading column as the message list (760px, the measure from the artboard). It was on
-                    `max-w-3xl` (768px), so the conversation ran 8px wider than its own input field. The other half
-                    is COLUMN_MAX_W in MessageItem/index.tsx. */}
-                <div className={compact ? 'w-full' : 'max-w-[760px] mx-auto'} data-testid="composer-column">
+                {/* C9: the same reading column as the message list (CHAT_COLUMN, ../chatColumn.ts). */}
+                <div className={compact ? 'w-full' : `${CHAT_COLUMN} mx-auto`} data-testid="composer-column">
                     {activeThreadParent && <ThreadBanner title={threadTitle} onExit={onExitThread} />}
                     {/* The chat's sources: every file of this conversation and its state */}
                     {sources && sources.length > 0 && onOpenSources && (

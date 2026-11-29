@@ -7,6 +7,7 @@
  */
 import { Ghost } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { CHAT_COLUMN } from '../chatColumn';
 
 export default function IncognitoBanner() {
     const { t } = useTranslation();
@@ -14,7 +15,7 @@ export default function IncognitoBanner() {
         <div
             role="note"
             data-testid="incognito-banner"
-            className="mx-auto mb-2 flex w-full max-w-[760px] items-start gap-2.5 rounded-xl border border-dashed border-[var(--border-default)] bg-[var(--bg-secondary)] px-3.5 py-2.5"
+            className={`mx-auto mb-2 flex w-full ${CHAT_COLUMN} items-start gap-2.5 rounded-xl border border-dashed border-[var(--border-default)] bg-[var(--bg-secondary)] px-3.5 py-2.5`}
         >
             <Ghost className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-primary)]" aria-hidden="true" />
             <div className="min-w-0 text-xs leading-relaxed text-[var(--text-secondary)]">

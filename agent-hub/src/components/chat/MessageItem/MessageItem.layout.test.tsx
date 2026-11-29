@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { CHAT_COLUMN } from '../chatColumn';
 import { describe, it, expect } from 'vitest';
 
 import MessageItem from './index';
@@ -43,21 +44,21 @@ describe('C9 — de leeskolom', () => {
     it('zet het bericht in de kolom uit het artboard', () => {
         const msg = assistant();
         render(<MessageItem idx={0} msg={msg} />);
-        expect(wrapperOf(msg).className).toContain('max-w-[760px]');
+        expect(wrapperOf(msg).className).toContain(CHAT_COLUMN);
     });
 
-    it('BIJT — en niet in de bredere kolom die naast de composer stond', () => {
-        // 900px messages above a 768px composer: two columns under each other, which you see on screen as a
-        // conversation that does not stand above its own input field.
+    it('BIJT — op elke schermbreedte even breed als de composer', () => {
+        // Once 900px messages stood above a 768px composer: two columns under each other, which you see on screen as a
+        // conversation that does not stand above its own input field. Now both take CHAT_COLUMN, breakpoints included.
         const msg = assistant();
         render(<MessageItem idx={0} msg={msg} />);
-        expect(wrapperOf(msg).className).not.toContain('max-w-[900px]');
+        for (const cls of CHAT_COLUMN.split(' ')) expect(wrapperOf(msg).className.split(/\s+/)).toContain(cls);
     });
 
     it('geldt net zo goed voor het bericht van de gebruiker', () => {
         const msg = user();
         render(<MessageItem idx={0} msg={msg} />);
-        expect(wrapperOf(msg).className).toContain('max-w-[760px]');
+        expect(wrapperOf(msg).className).toContain(CHAT_COLUMN);
     });
 });
 

@@ -37,6 +37,7 @@ import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import { directChatAddRows } from './directChatAddRows';
+import { CHAT_COLUMN } from '@/components/chat/chatColumn';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -217,7 +218,7 @@ const DirectChatView = ({
     // The pickers of "From Documents" and "Webpage", anchored just above the composer.
     const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); };
     const composerPickers = !incognito && (
-        <div ref={pickerAnchorRef} className="relative mx-auto w-full max-w-[760px]">
+        <div ref={pickerAnchorRef} className={`relative mx-auto w-full ${CHAT_COLUMN}`}>
             {documentPickerOpen && (
                 <DocumentPickerPopover
                     anchorRef={pickerAnchorRef}

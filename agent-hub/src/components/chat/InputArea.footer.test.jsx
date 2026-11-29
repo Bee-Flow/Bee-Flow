@@ -1,6 +1,7 @@
 import { render as rtlRender, screen, cleanup } from '@testing-library/react';
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { CHAT_COLUMN } from './chatColumn';
 
 import { FOOTER_LINES, footerNotice } from './composerClaims';
 import InputArea from './InputArea';
@@ -160,7 +161,7 @@ describe('InputArea — de voetregel op het scherm', () => {
         // That is the kind of difference that nobody names and everyone sees.
         render(<Harness />);
         const column = await screen.findByTestId('composer-column');
-        expect(column.className).toContain('max-w-[760px]');
+        expect(column.className).toContain(CHAT_COLUMN);
         expect(column.className).not.toContain('max-w-3xl');
     });
 
