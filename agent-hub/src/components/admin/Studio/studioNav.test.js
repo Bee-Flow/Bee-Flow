@@ -227,12 +227,12 @@ describe('Studio by section access', () => {
         expect(studioLanding({ user, sections })).toBeNull();
     });
 
-    it('a member with use_webpages gets no Studio: webpages are made in the Toolbox', () => {
+    it('a member with use_webpages gets Studio holding Webpages: pages are made and changed there, Apps only opens them', () => {
         const user = member(['use_webpages']);
         const sections = sectionsFor(user);
-        expect(ids(sections)).not.toContain('webpages');
-        expect(canSeeStudio({ user, sections })).toBe(false);
-        expect(studioLanding({ user, sections })).toBeNull();
+        expect(ids(sections)).toContain('webpages');
+        expect(canSeeStudio({ user, sections })).toBe(true);
+        expect(studioLanding({ user, sections })?.id).toBe('webpages');
     });
 
     it('a member with manage_apps gets Studio holding Apps', () => {

@@ -189,9 +189,9 @@ const FROZEN_LEGACY = [
     ['/app/admin/compliance/dpia', 'admin', 'complianceDeadlineNotifier'],
     ['/app/admin/compliance/iso_controls', 'admin', 'compliance/events'],
     ['/app/admin/compliance/iso_training', 'admin', 'complianceDeadlineNotifier'],
-    // Both forward to the page's view in the Toolbox (/app/toolbox/webpages/wp1).
+    // The page's view in Apps (/app/toolbox/webpages/wp1), and the page in Studio's Webpages section, where it is changed.
     ['/app/webpages/wp1', 'webpages', 'webpage builder/automation tool results'],
-    ['/app/studio/webpages/wp1', 'webpages', 'side-panel AI context editor URL'],
+    ['/app/studio/webpages/wp1', 'studio', 'side-panel AI context editor URL'],
 ];
 
 describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets', () => {
@@ -222,7 +222,7 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/meeting-notes/m1', 'meetings'], // forwards to Meetings (/app/meetings/m1)
             ['/app/studio/meeting-notes/m1', 'meetings'], // Meetings' life as a Studio section
             ['/app/webpages/w1', 'webpages'], // forwards to the Toolbox (/app/toolbox/webpages/w1)
-            ['/app/studio/webpages', 'webpages'], // Webpages' life as a Studio section
+            ['/app/studio/webpages', 'studio'], // Studio's Webpages section (making and changing a page)
             ['/app/toolbox', 'toolbox'],
             ['/app/toolbox/webpages/w1', 'webpages'],
             ['/admin', 'admin'], // bare pre-/app forms
@@ -393,10 +393,9 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/agent-designer/ag1').redirect).toBeNull();
         expect(matchAppRoute('/app/webpages').redirect).toBe('/app/toolbox/webpages');
         expect(matchAppRoute('/app/webpages/w1').redirect).toBe('/app/toolbox/webpages/w1');
-        // Webpages left Studio for the Toolbox: the list and an open page forward there.
-        expect(matchAppRoute('/app/studio/webpages').redirect).toBe('/app/toolbox/webpages');
-        expect(matchAppRoute('/app/studio/webpages/w1/code')).toMatchObject({ page: 'webpages', redirect: '/app/toolbox/webpages/w1' });
-        expect(matchAppRoute('/app/studio/webpages/new').redirect).toBe('/app/toolbox/webpages/new');
+        // Studio's Webpages section is Studio's again (making and changing); Apps opens a page at /app/toolbox/webpages.
+        expect(matchAppRoute('/app/studio/webpages')).toMatchObject({ page: 'studio', redirect: null });
+        expect(matchAppRoute('/app/studio/webpages/w1/code')).toMatchObject({ page: 'studio', redirect: null });
         expect(matchAppRoute('/app/toolbox/webpages/w1')).toMatchObject({ page: 'webpages', params: { webpageId: 'w1' }, redirect: null });
         expect(matchAppRoute('/app/toolbox/apps').redirect).toBe('/app/apps');
         expect(matchAppRoute('/app/toolbox/forms').redirect).toBe('/app/forms');

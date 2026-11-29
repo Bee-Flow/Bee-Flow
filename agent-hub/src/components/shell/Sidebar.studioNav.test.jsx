@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, cleanup, waitFor, within } from '@testing-library/react';
+import { render as rtlRender, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -455,25 +455,19 @@ describe('Sidebar — published apps on the Apps side', () => {
         });
     });
 
-    it('lists published apps (accessible ∪ own, drafts excluded) by name only, with Show all beside the heading', async () => {
-        renderSidebar({ currentPage: 'apps' });
-        expect(await screen.findByTestId('nav-app-a1')).toBeTruthy();
-        expect(screen.getByTestId('nav-app-a2')).toBeTruthy();
-        expect(screen.queryByTestId('nav-app-a3')).toBeNull();
-        expect(screen.getByTestId('sidebar-apps-all-apps')).toBeTruthy();
-        // Names only: the panel had grown cluttered with descriptions.
-        expect(screen.queryByText('Turn a PO into a quote')).toBeNull();
+    it('gives the Apps side an Applications section, lit on a running app; the apps themselves are on the page', async () => {
+        renderSidebar({ currentPage: 'appRun' });
+        await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
+        expect(screen.getByTestId('nav-toolbox-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('nav-app-a1')).toBeNull();
     });
 
-    it('navigates to the directory and to a single app', async () => {
+    it('opens the directory from its section', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate, currentPage: 'apps' });
-        await screen.findByTestId('nav-app-a1');
-        await user.click(screen.getByTestId('sidebar-apps-all-apps'));
+        renderSidebar({ onNavigate, currentPage: 'forms' });
+        await user.click(await screen.findByTestId('nav-toolbox-apps'));
         expect(onNavigate).toHaveBeenLastCalledWith('apps');
-        await user.click(await screen.findByTestId('nav-app-a1'));
-        expect(onNavigate).toHaveBeenLastCalledWith('apps/a1');
     });
 
     it('goes away when the org role does not grant use_apps', async () => {
@@ -507,22 +501,22 @@ describe('Sidebar — published apps on the Apps side', () => {
 describe('Sidebar — forms on the Apps side', () => {
     beforeEach(resetSidebarMocks);
 
-    it('gives someone with only forms the Apps side, with a Forms section that lists them', async () => {
+    it('gives someone with only forms the Apps side, with a Forms section', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', description: 'Ask for time off', live: true }] });
         renderSidebar({ currentPage: 'forms' });
-        expect(await screen.findByTestId('nav-form-f1')).toBeTruthy();
+        await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
         expect(screen.getByTestId('nav-toolbox-forms')).toBeTruthy();
-        expect(screen.getByTestId('sidebar-apps-all-forms')).toBeTruthy();
+        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
     });
 
-    it('lists apps and forms in one panel, under a heading each', async () => {
+    it('puts Applications before Forms on the Apps side', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
         renderSidebar({ currentPage: 'apps' });
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        expect(within(await screen.findByTestId('sidebar-apps-group-apps')).getByTestId('nav-app-a1')).toBeTruthy();
-        expect(within(screen.getByTestId('sidebar-apps-group-forms')).getByTestId('nav-form-f1')).toBeTruthy();
+        const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-toolbox-"]')].map((el) => el.getAttribute('data-testid'));
+        expect(rows.slice(0, 2)).toEqual(['nav-toolbox-apps', 'nav-toolbox-forms']);
     });
 
     it('is lit on the forms pages too', async () => {

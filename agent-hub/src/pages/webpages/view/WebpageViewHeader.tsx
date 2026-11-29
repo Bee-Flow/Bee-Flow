@@ -107,7 +107,8 @@ export default function WebpageViewHeader(props: WebpageViewHeaderProps) {
         <PageHeader
             title={props.page.name || t('toolbox.webpages.view.untitled', 'Untitled page')}
             crumbs={[
-                { label: t('toolbox.title', 'Apps'), onClick: props.onToolbox },
+                // Apps / Webpages / name in Apps; in Studio (no onToolbox) Webpages / name.
+                ...(props.onToolbox ? [{ label: t('toolbox.title', 'Apps'), onClick: props.onToolbox }] : []),
                 { label: t('toolbox.tab.webpages', 'Webpages'), onClick: props.onBack },
             ]}
             home={homeOf(t, props.page, props.isOwner ? props.onShare : undefined)}

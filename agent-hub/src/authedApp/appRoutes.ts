@@ -214,11 +214,8 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // notifications still carry these addresses): forwarded to Meetings.
     { pattern: '/app/studio/meeting-notes', page: 'meetings', redirect: '/app/meetings' },
     { pattern: '/app/studio/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
-    // Webpages' previous life as a Studio section (chat answers, mails and
-    // older bookmarks carry these addresses): forwarded to the Toolbox, an
-    // open page to its own view there.
-    { pattern: '/app/studio/webpages', page: 'webpages', redirect: '/app/toolbox/webpages' },
-    { pattern: '/app/studio/webpages/:webpageId/*', page: 'webpages', redirect: '/app/toolbox/webpages/:webpageId' },
+    // /app/studio/webpages[/<id>] is Studio's Webpages section again (making and changing a page); the page to open
+    // is /app/toolbox/webpages[/<id>] (and /app/webpages/<id>, below).
     // Studio's sections are not routes: /app/studio/<segment> is read by
     // components/admin/Studio/studioRoutes.ts from the Studio app registry.
     { pattern: '/app/studio/*', page: 'studio' },

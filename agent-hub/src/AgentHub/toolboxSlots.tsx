@@ -46,6 +46,8 @@ function ToolboxWebpages(props: ToolboxSlotProps) {
             initialWebpageId={route.params.webpageId ?? null}
             onWebpageChange={(id) => onNavigate(id ? `webpages/${id}` : 'webpages')}
             onToolbox={() => onNavigate('toolbox')}
+            // Apps is for opening a page; making and changing one is Studio's (Studio → Webpages).
+            viewOnly
             canCreate={canCreateWebpages({ can, hasLicenseFeature: hasFeature, hasPermission })}
             frame={(content, toolbar) => <Place tab="webpages" props={props} library={{ toolbar }}>{content}</Place>}
         />

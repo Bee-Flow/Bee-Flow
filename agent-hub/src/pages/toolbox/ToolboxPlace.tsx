@@ -5,24 +5,16 @@ import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
-import { Tabs, tabId, tabPanelId } from '@/ui/Tabs';
-import { cx, PAGE_COLUMN } from '@/ui/cx';
 
 /**
- * The Toolbox: the member place for what other people made to be used, as
- * tabs of one page: the published apps, the forms and the webpages. The
- * sidebar has one "Toolbox" row for all three; each tab keeps its own address
- * (/app/apps, /app/forms, /app/toolbox/webpages), so a link to any of them
- * opens on that tab and Back steps between them.
- *
- * The page has the header every place has ("Toolbox"); the directories below
- * it carry no title of their own. The tabs are there for someone who has two
- * or more; with one the page is that directory alone, and a directory opened
- * by address without the right to it shows its own refusal, without tabs.
+ * Apps (the Toolbox until 2026-11-29): what other people made to be used, one
+ * section per page: the published applications, the forms and the webpages
+ * (only to open; making and changing is Studio's). The sidebar's Apps side
+ * lists the sections; each keeps its own address (/app/apps, /app/forms,
+ * /app/toolbox/webpages). The page is headed by its section; the directory
+ * below carries no title of its own.
  */
 export type { ToolboxTab };
-
-const TABS_ID = 'toolbox-place';
 
 /**
  * The directory in the list column of every place (ui/PageTemplates, 1280),
@@ -58,45 +50,26 @@ interface ToolboxPlaceProps {
     library?: { toolbar?: ReactNode };
 }
 
-export default function ToolboxPlace({ tab, user, hasPermission, onNavigate, children, library }: ToolboxPlaceProps) {
+export default function ToolboxPlace({ tab, children, library }: ToolboxPlaceProps) {
     const { t } = useTranslation();
-    const tabs = useToolboxTabs(user, hasPermission);
     const label: Record<ToolboxTab, string> = {
         apps: t('toolbox.tab.apps', 'Applications'),
         forms: t('toolbox.tab.forms', 'Forms'),
         webpages: t('toolbox.tab.webpages', 'Webpages'),
     };
-    const withTabs = tabs.length > 1 && tabs.includes(tab);
-    const header = <PageHeader title={t('toolbox.title', 'Apps')} />;
-    const tabRow = withTabs ? (
-        <Tabs
-            items={tabs.map((id) => ({ id, label: label[id] }))}
-            value={tab}
-            onChange={(next) => { if (next !== tab) onNavigate(next); }}
-            label={t('toolbox.tabs_label', 'What is in Apps')}
-            idPrefix={TABS_ID}
-        />
-    ) : null;
+    // No tabs (Tom, 2026-11-29: things were shown twice): the sidebar's Apps side lists the sections, the page is one.
+    const header = <PageHeader title={label[tab]} />;
     if (library) {
         return (
-            <LibraryPage header={header} tabs={tabRow} toolbar={library.toolbar}>
-                <div data-testid="toolbox-place" {...(withTabs ? { role: 'tabpanel', id: tabPanelId(TABS_ID, tab), 'aria-labelledby': tabId(TABS_ID, tab) } : {})}>
-                    {children}
-                </div>
+            <LibraryPage header={header} toolbar={library.toolbar}>
+                <div data-testid="toolbox-place">{children}</div>
             </LibraryPage>
         );
     }
     return (
         <div className="flex h-full min-h-0 flex-col bg-[var(--ui-bg-surface)] [--ui-page-width:1280px]" data-testid="toolbox-place">
             {header}
-            {withTabs ? (
-                <>
-                    <div className={cx('shrink-0', PAGE_COLUMN)}>{tabRow}</div>
-                    <div role="tabpanel" id={tabPanelId(TABS_ID, tab)} aria-labelledby={tabId(TABS_ID, tab)} className={DIRECTORY}>
-                        {children}
-                    </div>
-                </>
-            ) : <div className={DIRECTORY}>{children}</div>}
+            <div className={DIRECTORY}>{children}</div>
         </div>
     );
 }

@@ -116,12 +116,12 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('shows the sections of Apps and its items on an Apps page, and no chats', async () => {
+    it('shows the sections of Apps on an Apps page (not its items: the page shows them), and no chats', async () => {
         appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
         renderSidebar({ currentPage: 'apps' });
         expect(screen.getByTestId('main-navigation')).toHaveAttribute('data-workspace', 'apps');
-        expect(await screen.findByTestId('nav-app-a1')).toBeTruthy();
-        expect(screen.getByTestId('nav-toolbox-apps')).toHaveAttribute('aria-current', 'page');
+        expect(await screen.findByTestId('nav-toolbox-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('nav-app-a1')).toBeNull();
         expect(screen.queryByTestId('sidebar-recent-chats')).toBeNull();
         expect(screen.queryByTestId('sidebar-new-chat')).toBeNull();
         expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'true');

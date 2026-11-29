@@ -2,7 +2,6 @@ import { useEffect, type ReactNode } from 'react';
 import PinnedPlaces, { PinnedRail, type PinnedPlacesProps } from './sidebar/PinnedPlaces';
 import RecentChats from './sidebar/RecentChats';
 import RunningLine from './sidebar/RunningLine';
-import { AppsItemList } from './sidebar/appsWorkspace';
 import { SidebarActions, SidebarTopBar } from './sidebar/SidebarChrome';
 import { chatSurfaceActive } from './sidebar/navSelection';
 import { conversationActions, sidebarConversations } from './sidebar/sidebarConversations';
@@ -17,7 +16,7 @@ import { accountFooter, sidebarRail, sidebarNav, navRowRenderer, orgBrandOf, wor
  * "New chat", the Search field, the places, Pinned while something is pinned
  * (projects, favourite agents, chats), Recent chats in all the height that is
  * left, the running line and the account. On the Apps side (an Apps page or the
- * meetings) the places and chats make way for the sections of Apps and its items. Approvals is not
+ * meetings) the places and chats make way for the sections of Apps. Approvals is not
  * a row: what waits there is in the Cowork count, in Cowork's "Waiting for
  * you" and in the bell. 264 px open; collapsed a 56 px rail with the same
  * controls as icons, each with a tooltip. On a phone it is the drawer the top
@@ -57,7 +56,7 @@ function SidebarDrawer({ label, onClose, children }: { label: string; onClose: (
 function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     const { t } = s;
     const { isOpen } = p;
-    const { workspace, places, items } = sidebarNav(p, s);
+    const { workspace, places } = sidebarNav(p, s);
     const sideSwitch = workspaceSwitch(p, s, workspace);
     const inApps = workspace === 'apps';
     const renderNavRow = navRowRenderer(p, s);
@@ -88,7 +87,8 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
             </nav>
 
             <div data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col ${isOpen ? 'border-t border-[var(--ui-border)]' : ''}`}>
-                {isOpen && (inApps ? <AppsItemList groups={items} /> : <SidebarLists p={p} s={s} scrollRef={scrollRef} />)}
+                {/* The Apps side lists its sections only: the page shows what is in them (no list twice). */}
+                {isOpen && !inApps && <SidebarLists p={p} s={s} scrollRef={scrollRef} />}
                 {/* Collapsed: the pinned projects and favourite agents as icons, one click away. */}
                 {!isOpen && !inApps && <PinnedRail {...pinnedPlacesProps(p, s)} />}
             </div>

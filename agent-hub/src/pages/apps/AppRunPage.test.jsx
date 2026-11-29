@@ -209,6 +209,8 @@ describe('AppRunPage recording an open', () => {
             apps: [
                 { id: 'app-1', name: 'Kitchen sink', isPublished: true },
                 { id: 'app-2', name: 'Never Opened', isPublished: true },
+                // "Recently used" shows only above eight apps.
+                ...Array.from({ length: 7 }, (_, i) => ({ id: `z${i}`, name: `Zz filler ${i}`, isPublished: true })),
             ],
         });
         renderWithClient(<AppsHomePage />);

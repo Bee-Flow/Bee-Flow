@@ -116,34 +116,14 @@ describe('AppsHomePage header', () => {
     });
 });
 
-describe('AppsHomePage — the way to the build side', () => {
-    const renderWith = async (licence: boolean, capability: boolean, mayManageApps = true) => {
-        gate.licence = licence;
-        gate.capability = capability;
+describe('AppsHomePage — open only', () => {
+    it('offers no way to the build side, also to a reader who may build: that is Studio, from the sidebar switch', async () => {
+        gate.licence = true;
+        gate.capability = true;
         asMock(studioAppsApi.listAccessible).mockResolvedValue({ apps: [app('a1')] });
-        render(<AppsHomePage mayManageApps={mayManageApps} />);
+        render(<AppsHomePage mayManageApps />);
         await screen.findByText('App a1');
-    };
-    const button = () => screen.queryByRole('link', { name: 'Build in Studio' });
-
-    it('offers the button to a reader who may build', async () => {
-        await renderWith(true, true);
-        expect(button()).toHaveAttribute('href', '/app/studio/apps');
-    });
-
-    it('needs the licence AND the capability, exactly like the sidebar row', async () => {
-        await renderWith(true, false);
-        expect(button()).not.toBeInTheDocument();
-    });
-
-    it('does not appear on the capability alone', async () => {
-        await renderWith(false, true);
-        expect(button()).not.toBeInTheDocument();
-    });
-
-    it('stays away for a reader who only uses apps', async () => {
-        await renderWith(true, true, false);
-        expect(button()).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Build in Studio' })).not.toBeInTheDocument();
     });
 });
 

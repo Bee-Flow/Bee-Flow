@@ -85,12 +85,11 @@ function meetingsTarget(page: string, replace: boolean): NavigationTarget | null
 }
 
 /**
- * Webpages, in the Toolbox: 'webpages[/<id>]' and the Studio form older
- * callers still write ('studio/webpages/<id>', 'studio:webpages:<id>').
+ * Webpages to open, in Apps: 'webpages[/<id>]'. The Studio form ('studio/webpages/<id>') is Studio's own Webpages
+ * section, where pages are made and changed (Tom, 2026-11-29): studioTarget takes it.
  */
 function webpagesTarget(page: string, replace: boolean): NavigationTarget | null {
-    const studioForm = /^studio[/:]webpages(?=$|[/:?])/.exec(page);
-    const head = studioForm ? studioForm[0] : (isPage(page, 'webpages') ? 'webpages' : null);
+    const head = isPage(page, 'webpages') ? 'webpages' : null;
     if (!head) return null;
     const id = page.slice(head.length).split(/[/:?]/).filter(Boolean)[0] || null;
     return target(id ? `/app/toolbox/webpages/${id}` : '/app/toolbox/webpages', { page: 'webpages' }, replace);

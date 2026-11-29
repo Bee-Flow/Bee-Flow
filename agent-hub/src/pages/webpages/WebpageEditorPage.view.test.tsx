@@ -213,6 +213,13 @@ describe('reading and changing a page', () => {
         expect(sent.messages).toEqual(['A page where customers see their quote']);
     });
 
+    it('in Apps (viewOnly) its maker reads it like anyone else: changing it is done in Studio', async () => {
+        renderEditor({}, { viewOnly: true, initialMode: 'code' });
+        expect(screen.queryByTestId('ide')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Ask Bee to change it' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab', { name: 'History' })).not.toBeInTheDocument();
+    });
+
     it('a reader gets the page, not the ways to change it', async () => {
         const user = userEvent.setup();
         renderEditor({}, { user: { id: 'bob', organizationId: 'org1' }, initialMode: 'code', seedPrompt: 'not theirs to send' });

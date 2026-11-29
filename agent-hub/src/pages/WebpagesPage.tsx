@@ -39,6 +39,11 @@ interface WebpagesPageProps {
     frame?: WebpagesFrame;
     /** @deprecated kept for the Studio registry's props; the page has one look everywhere. */
     embedded?: boolean;
+    /**
+     * Apps (Tom, 2026-11-29): open only. No describe box, no rename, code, duplicate or delete, and an open page is
+     * read like anyone else's; making and changing webpages is Studio's.
+     */
+    viewOnly?: boolean;
 }
 
 const EMPTY_MODEL_TIERS: {} = {};
@@ -55,7 +60,13 @@ function Disabled() {
     );
 }
 
-function WebpagesPageInner({ user, initialWebpageId, onWebpageChange, onToolbox, canCreate = true, frame }: WebpagesPageProps) {
+/** The ways to change a page, or none in Apps (viewOnly): making and changing webpages is Studio's. */
+function changeActions<A extends object>(viewOnly: boolean, actions: A): Partial<A> {
+    return viewOnly ? {} : actions;
+}
+
+function WebpagesPageInner({ user, initialWebpageId, onWebpageChange, onToolbox, canCreate: mayCreate = true, frame, viewOnly = false }: WebpagesPageProps) {
+    const canCreate = mayCreate && !viewOnly;
     // The SAME entitlements snapshot the server's requireCapability('webpages') enforces.
     const canUseWebpages = useCan('webpages');
     const { t } = useTranslation();
@@ -116,10 +127,12 @@ function WebpagesPageInner({ user, initialWebpageId, onWebpageChange, onToolbox,
                     onBuild={build}
                     building={rows.building}
                     onOpen={(id) => void loadWebpage(id)}
-                    onEditCode={(id) => void loadWebpage(id, { mode: 'code' })}
-                    onDuplicate={(id) => void rows.clone(id)}
-                    onRename={setRenaming}
-                    onDelete={requestDelete}
+                    {...changeActions(viewOnly, {
+                        onEditCode: (id: string) => void loadWebpage(id, { mode: 'code' }),
+                        onDuplicate: (id: string) => void rows.clone(id),
+                        onRename: setRenaming,
+                        onDelete: requestDelete,
+                    })}
                     focusDescribe={initialWebpageId === NEW_WEBPAGE_ID}
                     frame={frame}
                 />
@@ -143,10 +156,11 @@ function WebpagesPageInner({ user, initialWebpageId, onWebpageChange, onToolbox,
                 onClose={open.close}
                 onToolbox={onToolbox}
                 onDuplicate={canCreate ? (id) => void rows.clone(id) : undefined}
-                onDelete={(page) => setPendingDelete(page)}
+                {...changeActions(viewOnly, { onDelete: (page: WebpageRow) => setPendingDelete(page) })}
                 onSaved={(id) => rows.patchRow(id, { updatedAt: new Date().toISOString() })}
                 onMetaChange={rows.patchRow}
                 flushRef={open.flushRef}
+                viewOnly={viewOnly}
             />
         </>
     );

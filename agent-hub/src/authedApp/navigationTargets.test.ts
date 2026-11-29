@@ -21,8 +21,9 @@ describe('resolveNavigationTarget: one address per page name', () => {
         ['notebooks/n1', '/app/studio/documents/notebook/n1'],
         ['webpages/w1', '/app/toolbox/webpages/w1'],
         ['webpages', '/app/toolbox/webpages'],
-        ['studio/webpages/w1', '/app/toolbox/webpages/w1'],
-        ['studio:webpages:w1', '/app/toolbox/webpages/w1'],
+        // Studio's Webpages section: where a page is made and changed (Apps only opens it).
+        ['studio/webpages/w1', '/app/studio/webpages/w1'],
+        ['studio:webpages:w1', '/app/studio/webpages/w1'],
         ['toolbox', '/app/toolbox'],
         ['agentDesigner', '/app/studio/agents'],
         ['agentDesigner:ag1', '/app/agent-designer/ag1'],

@@ -60,6 +60,8 @@ export interface WebpageEditorPageProps {
     onSaved?: (id: string) => void;
     onMetaChange?: (id: string, patch: WebpagePatch) => void;
     flushRef?: RefObject<(() => Promise<unknown>) | null>;
+    /** Apps: the page to look at, nothing to change, also for its maker (that is Studio's). */
+    viewOnly?: boolean;
 }
 
 /**
@@ -106,10 +108,11 @@ function useSeedPrompt(seedPrompt: string | null | undefined, enabled: boolean, 
 }
 
 /** All state and handlers of one open webpage. */
-function useWebpageEditor({ loaded, user, orgGroups = [], selectedTier = 'fast', initialMode = 'view', seedPrompt = null, onSaved, onMetaChange, flushRef }: WebpageEditorPageProps) {
+function useWebpageEditor({ loaded, user, orgGroups = [], selectedTier = 'fast', initialMode = 'view', seedPrompt = null, onSaved, onMetaChange, flushRef, viewOnly = false }: WebpageEditorPageProps) {
     const pageId = loaded.webpage.id;
     const [page, setPage] = useState<WebpageRow>(loaded.webpage);
-    const isOwner = page.userId === user?.id;
+    // Viewed from Apps, the maker reads the page like anyone else: changing it is done in Studio.
+    const isOwner = !viewOnly && page.userId === user?.id;
     // A page a Solution stage manages is read-only for everyone: no AI builder, no
     // code editor, no history (the header does not offer those tabs either).
     const managed = managedOf(page);

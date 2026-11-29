@@ -1,9 +1,9 @@
-// The sidebar's Toolbox row (sidebarNav.buildToolboxNav) and who gets its
-// Webpages part (useToolboxWebpages): the row shows for someone with an app,
-// a form or a webpage to open, or who may make webpages.
+// The sections of the sidebar's Apps side (appsWorkspace.buildAppsSections) and who gets its Webpages part
+// (useToolboxWebpages): someone with a page to open, or who may make webpages.
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildToolboxNav, TOOLBOX_GROUP_LIMIT, type NavItem, type SidebarWebpage } from './sidebarNav';
+import { buildAppsSections, isAppsPage } from './appsWorkspace';
+import type { NavRowItem, SidebarWebpage } from './sidebarNav';
 import { useToolboxWebpages } from './useToolboxWebpages';
 
 const listMock = vi.hoisted(() => ({ data: undefined as SidebarWebpage[] | undefined, enabled: [] as boolean[] }));
@@ -20,66 +20,36 @@ const PAGES: SidebarWebpage[] = [
     { id: 'w1', name: 'Quote status', updatedAt: '2026-11-01T10:00:00Z' },
     { id: 'w2', name: 'Intake form', updatedAt: '2026-11-20T10:00:00Z', tagline: 'Start an order' },
 ];
-const keys = (items: NavItem[] | undefined) => (items || []).map((i) => i.key);
+const ALL = { apps: true, forms: true, webpages: true, meetings: true };
+const idsOf = (rows: NavRowItem[]) => rows.map((row) => row.key);
+const litOf = (rows: NavRowItem[]) => idsOf(rows.filter((row) => row.active));
 
-describe('the Toolbox row', () => {
-    it('is absent for someone with nothing in it', () => {
-        expect(buildToolboxNav({ t, onNavigate: vi.fn(), publishedApps: null, publishedForms: null, webpages: null })).toBeNull();
+describe('the sections of the Apps side', () => {
+    it('are Applications, Forms, Webpages and Meetings, each only for someone who has it', () => {
+        expect(buildAppsSections({ t, onNavigate: vi.fn(), ...ALL }).map((row) => row.label)).toEqual(['Applications', 'Forms', 'Webpages', 'Meetings']);
+        expect(idsOf(buildAppsSections({ t, onNavigate: vi.fn(), ...ALL, apps: false, forms: false }))).toEqual(['toolbox-webpages', 'meetings']);
+        expect(buildAppsSections({ t, onNavigate: vi.fn(), apps: false, forms: false, webpages: false, meetings: false })).toEqual([]);
     });
 
-    it('is there for someone who may make webpages, before they made one: the row opens the Webpages tab', () => {
+    it('open their page, and the one on screen is lit (a running app under Applications, a form under Forms)', () => {
         const onNavigate = vi.fn();
-        const row = buildToolboxNav({ t, onNavigate, publishedApps: null, publishedForms: null, webpages: { rows: [], canCreate: true } });
-        expect(row?.label).toBe('Apps');
-        const [group] = row?.flyout?.groups || [];
-        expect(keys(group.children)).toEqual(['webpages-new']);
-        expect(group.children[0].label).toBe('Describe a page and Bee builds it');
-        row?.onClick?.();
-        expect(onNavigate).toHaveBeenCalledWith('webpages');
+        const rows = buildAppsSections({ t, onNavigate, currentPage: 'appRun', ...ALL });
+        expect(litOf(rows)).toEqual(['toolbox-apps']);
+        rows[rows.length - 1].onClick?.();
+        expect(onNavigate).toHaveBeenCalledWith('meetings');
+        expect(litOf(buildAppsSections({ t, onNavigate, currentPage: 'formView', ...ALL }))).toEqual(['toolbox-forms']);
     });
 
-    it('lists the webpages most recently changed first, by name only, each opening its own view', () => {
-        const onNavigate = vi.fn();
-        const row = buildToolboxNav({ t, onNavigate, publishedApps: null, publishedForms: null, webpages: { rows: PAGES, canCreate: false } });
-        const children = row?.flyout?.groups?.[0].children || [];
-        expect(keys(children)).toEqual(['webpage-w2', 'webpage-w1']);
-        expect(children.every((c) => !c.desc)).toBe(true);
-        children[0].onClick?.();
-        expect(onNavigate).toHaveBeenCalledWith('webpages/w2');
+    it.each(['toolbox', 'apps', 'appRun', 'forms', 'formView', 'webpages', 'meetings'])('makes %s a page of the Apps side', (page) => {
+        expect(isAppsPage(page)).toBe(true);
     });
 
-    it('keeps each kind short and puts "Show all" beside its heading', () => {
-        const onNavigate = vi.fn();
-        const apps = Array.from({ length: 7 }, (_, i) => ({ id: `a${i}`, name: `App ${i}` }));
-        const row = buildToolboxNav({ t, onNavigate, publishedApps: apps, publishedForms: null, webpages: null });
-        const [group] = row?.flyout?.groups || [];
-        expect(group.children).toHaveLength(TOOLBOX_GROUP_LIMIT);
-        expect(group.all?.label).toBe('Show all');
-        expect(group.all?.ariaLabel).toBe('Show all: Applications');
-        group.all?.onClick();
-        expect(onNavigate).toHaveBeenCalledWith('apps');
-    });
-
-    it('puts apps, forms and webpages under a heading each, and opens the first kind they have', () => {
-        const onNavigate = vi.fn();
-        const row = buildToolboxNav({
-            t, onNavigate,
-            publishedApps: [{ id: 'a1', name: 'Quote intake' }],
-            publishedForms: null,
-            webpages: { rows: PAGES, canCreate: true },
-        });
-        expect(row?.flyout?.groups?.map((g) => g.label)).toEqual(['Applications', 'Webpages']);
-        row?.onClick?.();
-        expect(onNavigate).toHaveBeenCalledWith('apps');
-    });
-
-    it.each(['toolbox', 'apps', 'forms', 'webpages', 'appRun', 'formView'])('is the current row on %s', (page) => {
-        const row = buildToolboxNav({ t, onNavigate: vi.fn(), currentPage: page, publishedApps: null, publishedForms: null, webpages: { rows: [], canCreate: true } });
-        expect(row?.active).toBe(true);
+    it('leaves the chat, Documents and Studio on their own sides', () => {
+        for (const page of ['agents', 'documents', 'studio', 'cowork', 'projects']) expect(isAppsPage(page), page).toBe(false);
     });
 });
 
-describe('the webpages behind the Toolbox row', () => {
+describe('the webpages behind the Apps side', () => {
     beforeEach(() => { listMock.data = undefined; listMock.enabled = []; });
     const yes = () => true;
     const no = () => false;

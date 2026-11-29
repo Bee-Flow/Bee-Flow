@@ -178,7 +178,7 @@ describe('AppsHomePage i18n — failure and loading states', () => {
 describe('AppsHomePage i18n — the chrome around the grid', () => {
     const app = (id: string, extra = {}) => ({ id, name: `App ${id}`, isPublished: true, ...extra });
 
-    it('translates the header: the counted pill and the Studio button', async () => {
+    it('translates the header: the counted pill (and offers no Studio button: Apps is for opening)', async () => {
         gate.open = true;
         asMock(studioAppsApi.listAccessible).mockResolvedValue({ apps: [app('a1'), app('a2')] });
         render(<AppsHomePage mayManageApps />);
@@ -186,7 +186,7 @@ describe('AppsHomePage i18n — the chrome around the grid', () => {
 
         const bar = within(screen.getByTestId('apps-toolbar'));
         expect(bar.getByText('«apps.published_count_plural»')).toBeInTheDocument();
-        expect(bar.getByText('«apps.build_in_studio»')).toBeInTheDocument();
+        expect(bar.queryByText('«apps.build_in_studio»')).not.toBeInTheDocument();
         expect(screen.queryByText(/\d+ published/)).not.toBeInTheDocument();
         expect(screen.queryByText('Build in Studio')).not.toBeInTheDocument();
     });

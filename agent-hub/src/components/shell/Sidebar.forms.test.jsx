@@ -103,7 +103,8 @@ describe('Sidebar — forms on the Apps side', () => {
         storeMock.data = {};
     });
 
-    it('opens the Apps side from the switch; its Forms section and "Show all" open the directory', async () => {
+
+    it('opens the Apps side from the switch; its Forms section opens the forms', async () => {
         const user = userEvent.setup();
         serveForms([form('f1', 'Offerte-controle')]);
         const onNavigate = vi.fn();
@@ -112,70 +113,24 @@ describe('Sidebar — forms on the Apps side', () => {
         expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^(apps|forms|webpages|meetings)$/));
         onNavigate.mockClear();
         onForms({ onNavigate });
-        await user.click(await screen.findByTestId('sidebar-apps-all-forms'));
+        await user.click(await screen.findByTestId('nav-toolbox-forms'));
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
-    it('lists the organisation\'s published forms by name, under a Forms heading with Show all', async () => {
-        serveForms([form('f1', 'Offerte-controle'), form('f2', 'Aanmelden')]);
-        onForms();
-
-        expect(await screen.findByTestId('nav-form-f1')).toBeTruthy();
-        expect(screen.getByTestId('nav-form-f2')).toBeTruthy();
-        expect(screen.getByTestId('sidebar-apps-all-forms')).toBeTruthy();
-        expect(screen.queryByText('About Offerte-controle')).toBeNull();
-    });
-
-    it('offers at most twelve, newest first, and leaves the rest to Show all', async () => {
-        const ids = Array.from({ length: 14 }, (_, i) => `x${String(i).padStart(2, '0')}`);
-        serveForms(ids.map((id, i) => form(id, `Form ${id}`, { createdAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00Z` })));
-        onForms();
-
-        await screen.findByTestId('nav-form-x13');
-        expect(screen.queryByTestId('nav-form-x00')).toBeNull();
-        expect(screen.queryByTestId('nav-form-x01')).toBeNull();
-        expect(ids.slice(2).every(id => screen.getByTestId(`nav-form-${id}`))).toBe(true);
-    });
-
-    it('says so under the name when the automation behind a form is not live', async () => {
-        serveForms([form('f1', 'Offerte-controle', { live: false })]);
-        onForms();
-
-        await screen.findByTestId('nav-form-f1');
-        expect(screen.getByText('Not live')).toBeTruthy();
-        expect(screen.queryByText('About Offerte-controle')).toBeNull();
-    });
-
-    it('opens a form in this tab and remembers the visit for next time', async () => {
-        const user = userEvent.setup();
+    it('lists the sections only, not the forms themselves: the page shows them (nothing twice)', async () => {
         serveForms([form('f1', 'Offerte-controle')]);
-        const onNavigate = vi.fn();
-        onForms({ onNavigate });
-
-        await user.click(await screen.findByTestId('nav-form-f1'));
-        expect(onNavigate).toHaveBeenCalledWith('forms/f1');
-        expect(JSON.parse(storeMock.data.formRecents)).toHaveProperty('f1');
-    });
-
-    it('names an untitled form rather than rendering a blank row', async () => {
-        serveForms([form('f1', '')]);
         onForms();
-        expect(await screen.findByText('Untitled form')).toBeTruthy();
+        expect(await screen.findByTestId('nav-toolbox-forms')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('nav-form-f1')).toBeNull();
     });
 
-    it('keeps the row usable when the forms list cannot be fetched', async () => {
-        const user = userEvent.setup();
-        // A failed load must not take the row away: it is drawn from the last
-        // remembered answer ("there were forms") and only corrected by a load
-        // that actually answered.
+    it('keeps the Forms section when the forms list cannot be fetched', async () => {
+        // A failed load must not take the section away: it is drawn from the last remembered answer
+        // ("there were forms") and only corrected by a load that actually answered.
         storeMock.data.sidebar_has_forms = '1';
         fetchMock.impl = async () => ({ ok: false });
-        const onNavigate = vi.fn();
-        onForms({ onNavigate });
-
-        expect(await screen.findByTestId('sidebar-apps-all-forms')).toBeTruthy();
-        await user.click(screen.getByTestId('sidebar-apps-all-forms'));
-        expect(onNavigate).toHaveBeenCalledWith('forms');
+        onForms();
+        expect(await screen.findByTestId('nav-toolbox-forms')).toBeTruthy();
     });
 
     it('is absent altogether on an install without the automations licence', async () => {
@@ -183,6 +138,5 @@ describe('Sidebar — forms on the Apps side', () => {
         licenseMock.hasFeature = (f) => f !== 'automations' && f !== 'webpages';
         onForms();
         expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
-        expect(screen.queryByTestId('sidebar-apps-group-forms')).toBeNull();
     });
 });

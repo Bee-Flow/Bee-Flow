@@ -29,6 +29,8 @@ export const REMEMBERED = 12;
 // The design's row of three wide cards. More than that and "recent" stops
 // being a shortcut and becomes a second copy of the directory.
 export const RECENTS_SHOWN = 3;
+/** "Recently used" only above this many apps: below it the whole list is on screen and the section repeats it. */
+export const RECENTS_MIN_LIST = 8;
 
 // ── Category filter (closed vocabulary) ─────────────────────────────
 // A CLOSED vocabulary, on purpose. Free-text categories give you twelve

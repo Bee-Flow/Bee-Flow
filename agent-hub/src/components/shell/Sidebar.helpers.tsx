@@ -4,9 +4,9 @@ import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
 import WorkspaceSwitch, { type Workspace, type WorkspaceSide } from './sidebar/WorkspaceSwitch';
-import { APPS_LIST_LIMIT, buildAppsSections, isAppsPage } from './sidebar/appsWorkspace';
+import { buildAppsSections, isAppsPage } from './sidebar/appsWorkspace';
 import { selectedPlace } from './sidebar/navSelection';
-import { buildPlaces, buildToolboxNav, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
+import { buildPlaces, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
@@ -129,13 +129,12 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
 
 /**
  * The nav rows, as data (sidebar/sidebarNav.tsx), for the side on screen. Chat: the places (Agents, Cowork,
- * Documents, Projects). Apps (on an Apps page or the meetings): its sections and, below them, the items under a
- * heading per kind. Apps and forms count only once something is published: a directory of nothing is a dead end.
+ * Documents, Projects). Apps (on an Apps page or the meetings): its sections; the page shows what is in them.
+ * Apps and forms count only once something is published: a directory of nothing is a dead end.
  * Approvals is not a row (Cowork's count includes what waits there).
  */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
-    const { access, t } = s;
-    const { data } = access;
+    const { t } = s;
     const workspace: Workspace = isAppsPage(p.currentPage) ? 'apps' : 'chats';
     const options = appsSectionsOptions(p, s);
     const places = workspace === 'apps'
@@ -146,13 +145,7 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
             coworkWaiting: s.workCounts.waiting,
             showProjects: s.showProjects,
         });
-    const items = workspace === 'apps' ? buildToolboxNav({
-        t, onNavigate: p.onNavigate, currentPage: p.currentPage, limit: APPS_LIST_LIMIT,
-        publishedApps: options.apps ? data.publishedApps : null,
-        publishedForms: options.forms ? data.publishedForms : null,
-        webpages: access.toolboxWebpages,
-    })?.flyout?.groups ?? [] : [];
-    return { workspace, places, items };
+    return { workspace, places };
 }
 
 /**
