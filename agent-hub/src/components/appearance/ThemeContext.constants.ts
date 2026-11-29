@@ -5,6 +5,7 @@ export const BOOTSTRAP_KEY = 'beeflow:theme:bootstrap';
 
 export const DEFAULTS: ThemeSettings = Object.freeze({
     preset: 'light',
+    palette: 'standard',
     accent: '#9ca3af',
     radiusScale: 1,
     font: 'system',

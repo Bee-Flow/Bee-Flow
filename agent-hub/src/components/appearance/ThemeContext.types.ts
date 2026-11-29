@@ -8,6 +8,8 @@ export interface GlassTier {
 /** The knobs a theme is made of, as the branding endpoints send and take them. */
 export interface ThemeSettings {
     preset: string;
+    /** The colour theme drawn over Light or Dark (src/ui/palettes.css); 'standard' is the plain look. */
+    palette: string;
     accent: string;
     radiusScale: number;
     font: string;

@@ -103,3 +103,18 @@ test("the organisation's own theme stays what the administrator chose", async ()
     assert.strictEqual(effective.themeMovedFrom, null);
     assert.deepStrictEqual(rows.get('branding.default'), { preset: 'paper', accent: '#c2410c' });
 });
+
+test('a member picks a colour theme over Light or Dark; it keeps their mode, and an unknown one is not saved', async () => {
+    await store.setUserOverride('u1', { preset: 'dark' });
+    await store.setUserOverride('u1', { palette: 'fjord' });
+    let effective = await store.getEffective('u1');
+    assert.strictEqual(effective.preset, 'dark', 'choosing a colour theme leaves the mode');
+    assert.strictEqual(effective.palette, 'fjord');
+
+    await store.setUserOverride('u1', { palette: 'neon' });
+    effective = await store.getEffective('u1');
+    assert.strictEqual(effective.palette, 'fjord', 'an unknown colour theme changes nothing');
+
+    rows.delete('branding.user.u1');
+    assert.strictEqual((await store.getEffective('u1')).palette, 'standard', 'without a choice: the plain look');
+});

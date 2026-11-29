@@ -9,10 +9,13 @@ import { themeMovedMessage } from '../../components/appearance/themeMovedMessage
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { Banner } from '@/ui/Banner';
 import IconPackChoice from './IconPackChoice';
+import PaletteChoice from './PaletteChoice';
+import { prefersDarkScheme } from '@/components/theme/applyTheme';
 
 /**
- * AppearanceSection: a member's own look. Exactly Light, Dark and System,
- * plus a High contrast switch (FRONTEND-REDESIGN 4.4, REDESIGN-DECISIONS).
+ * AppearanceSection: a member's own look. Light, Dark and System, a colour
+ * theme over them (PaletteChoice, src/ui/palettes.css; 2026-11-29), and a High
+ * contrast switch (FRONTEND-REDESIGN 4.4, REDESIGN-DECISIONS).
  * The organisation's branding (accent, font, roundness, its own theme for
  * whoever picks nothing) is applied on top and stays an administrator's.
  *
@@ -88,6 +91,10 @@ export default function AppearanceSection() {
                 </p>
             </section>
 
+            <PaletteChoice value={theme.palette} mode={previewMode(theme.preset)} disabled={busy}
+                unavailable={paletteUnavailable(t, mode, theme.highContrast === true)}
+                onChange={(palette) => { void apply({ palette }); }} />
+
             <section>
                 <Toggle
                     checked={theme.highContrast === true}
@@ -122,6 +129,19 @@ function LockedAppearance({ preset }: { preset: string }) {
             <IconPackChoice />
         </div>
     );
+}
+
+/** The mode the colour previews are drawn in: the one on screen. */
+function previewMode(preset: string): 'light' | 'dark' {
+    if (preset === 'dark') return 'dark';
+    return preset === 'system' && prefersDarkScheme() ? 'dark' : 'light';
+}
+
+/** Why a colour theme does not show right now, or null when it does. */
+function paletteUnavailable(t: ReturnType<typeof useTranslation>['t'], mode: Mode | null, highContrast: boolean): string | null {
+    if (highContrast) return t('ui_kit.palette.off_contrast', 'High contrast has colours of its own: the colour theme shows again once it is off.');
+    if (mode === null) return t('ui_kit.palette.off_organisation', 'A colour theme shows over Light or Dark: pick one of them above.');
+    return null;
 }
 
 function labelForPreset(id: string) {

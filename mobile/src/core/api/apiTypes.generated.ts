@@ -1819,6 +1819,7 @@ export interface ApiOperations {
             saturate?: number;
         } | null;
         glassTint?: 'warm' | 'neutral' | 'cool';
+        palette?: 'standard' | 'honey' | 'fjord' | 'sage' | 'plum';
         preset?: 'light' | 'dark' | 'system' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
         radiusScale?: number;
         wallpaperOverlay?: number;
@@ -1830,6 +1831,7 @@ export interface ApiOperations {
     'PUT /api/branding/user': Op<NoParams, UndeclaredQuery, {
         accent?: string;
         highContrast?: boolean;
+        palette?: 'standard' | 'honey' | 'fjord' | 'sage' | 'plum';
         preset?: 'light' | 'dark' | 'system' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
         themeNoticeSeen?: true;
         wallpaperPreset?: 'mono' | 'slate' | 'sand' | 'frost' | 'sage' | 'ash';

@@ -109,7 +109,7 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
         if (!inPreview && !overrideRef.current) writeBootstrap(state);
     });
     useLayoutEffect(() => { applyStateToDocument(); }, [
-        state.preset, state.accent, state.radiusScale, state.font,
+        state.preset, state.palette, state.accent, state.radiusScale, state.font,
         state.wallpaperUrl, state.wallpaperOverlay, state.glassIntensity,
         state.wallpaperPreset, state.glassTint, state.glassLens,
         state.glassAnimation, state.glassGrain, state.glassBorder,
@@ -146,6 +146,7 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
                 const next: ThemeState = {
                     ...s,
                     preset: data.preset || s.preset,
+                    palette: typeof data.palette === 'string' ? data.palette : 'standard',
                     accent: data.accent || s.accent,
                     radiusScale: data.radiusScale ?? s.radiusScale,
                     font: data.font || s.font,

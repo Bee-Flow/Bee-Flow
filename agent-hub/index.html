@@ -71,6 +71,8 @@
           root.setAttribute('data-contrast', 'high');
         }
         if (preset) root.setAttribute('data-theme', preset);
+        // The colour theme over Light or Dark (resolvePalette in applyTheme.ts).
+        if (t.palette && t.palette !== 'standard' && !t.highContrast && (preset === 'light' || preset === 'dark')) root.setAttribute('data-palette', t.palette);
         if (t.accent) root.style.setProperty('--accent-primary', t.accent);
         if (t.radiusScale) root.style.setProperty('--radius-scale', String(t.radiusScale));
         if (t.glassIntensity != null) root.style.setProperty('--glass-intensity', String(t.glassIntensity));

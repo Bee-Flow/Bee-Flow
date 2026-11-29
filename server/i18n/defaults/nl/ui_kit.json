@@ -94,7 +94,22 @@
     "ui_kit.role.owner": "Eigenaar",
     "ui_kit.role.editor": "Bewerker",
     "ui_kit.role.viewer": "Lezer",
-    "ui_kit.save": "Opslaan"
+    "ui_kit.save": "Opslaan",
+    "ui_kit.palette.title": "Kleurthema",
+    "ui_kit.palette.standard": "Standaard",
+    "ui_kit.palette.standard_hint": "Rustig grijs en wit, zoals Bee Flow standaard is.",
+    "ui_kit.palette.honey": "Honing",
+    "ui_kit.palette.honey_hint": "Warm crème, donkere espressotekst, honinggeel.",
+    "ui_kit.palette.fjord": "Fjord",
+    "ui_kit.palette.fjord_hint": "Helder wit en een duidelijk blauw.",
+    "ui_kit.palette.sage": "Salie",
+    "ui_kit.palette.sage_hint": "Zacht groen, rustig voor de ogen.",
+    "ui_kit.palette.plum": "Pruim",
+    "ui_kit.palette.plum_hint": "Diep paars met een felroze accent.",
+    "ui_kit.palette.off_contrast": "Hoog contrast heeft eigen kleuren: het kleurthema komt terug zodra het uit staat.",
+    "ui_kit.palette.off_organisation": "Een kleurthema werkt over Licht of Donker: kies een van beide hierboven."
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "ui_kit.palette.fjord"
+  ]
 }

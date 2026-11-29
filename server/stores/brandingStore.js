@@ -35,6 +35,11 @@ const REMOVED_PERSONAL = Object.freeze({
     obsidian: { preset: 'dark' },
     'high-contrast': { preset: 'dark', highContrast: true },
 });
+/**
+ * The colour themes drawn over Light and Dark (agent-hub src/ui/palettes.css). Each one works in both,
+ * so it is its own choice next to the preset; 'standard' is the plain Light or Dark.
+ */
+const PALETTES = new Set(['standard', 'honey', 'fjord', 'sage', 'plum']);
 const FONTS = new Set(['system', 'inter', 'plex', 'geist']);
 const WALLPAPER_PRESETS = new Set(['mono', 'slate', 'sand', 'frost', 'sage', 'ash']);
 const TINTS = new Set(['warm', 'neutral', 'cool']);
@@ -92,6 +97,9 @@ function sanitize(input, { allowAllKnobs = true } = {}) {
 
     if (typeof input.preset === 'string' && PRESETS.has(input.preset)) {
         out.preset = input.preset;
+    }
+    if (typeof input.palette === 'string' && PALETTES.has(input.palette)) {
+        out.palette = input.palette;
     }
     if (typeof input.accent === 'string' && HEX.test(input.accent)) {
         out.accent = input.accent.toLowerCase();
@@ -270,6 +278,7 @@ async function getEffective(userId) {
     const wallpaperFilename = await getWallpaperFilename();
     return {
         preset: theme.preset,
+        palette: typeof theme.palette === 'string' ? theme.palette : 'standard',
         accent: theme.accent,
         radiusScale: theme.radiusScale,
         font: theme.font,
@@ -304,6 +313,7 @@ async function getPublic() {
     const wallpaperFilename = await getWallpaperFilename();
     return {
         preset: orgDefault.preset,
+        palette: typeof orgDefault.palette === 'string' ? orgDefault.palette : 'standard',
         accent: orgDefault.accent,
         font: orgDefault.font,
         radiusScale: orgDefault.radiusScale,

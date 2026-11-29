@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyThemeToDocument, resolveThemeMode } from './applyTheme';
+import { applyThemeToDocument, resolvePalette, resolveThemeMode } from './applyTheme';
 
 /**
  * A member's theme is Light, Dark or System, with a High contrast switch.
@@ -35,5 +35,25 @@ describe('applyThemeToDocument mode', () => {
         applyThemeToDocument({ preset: 'light', highContrast: false }, root);
         expect(root.getAttribute('data-theme')).toBe('light');
         expect(root.hasAttribute('data-contrast')).toBe(false);
+    });
+});
+
+describe('the colour theme over Light or Dark', () => {
+    it('is drawn over plain Light or Dark, not over an organisation theme or with High contrast', () => {
+        expect(resolvePalette('honey', { theme: 'light', highContrast: false })).toBe('honey');
+        expect(resolvePalette('fjord', { theme: 'dark', highContrast: false })).toBe('fjord');
+        expect(resolvePalette('fjord', { theme: 'paper', highContrast: false })).toBeNull();
+        expect(resolvePalette('fjord', { theme: 'dark', highContrast: true })).toBeNull();
+        expect(resolvePalette('standard', { theme: 'light', highContrast: false })).toBeNull();
+        expect(resolvePalette('neon', { theme: 'light', highContrast: false })).toBeNull();
+    });
+
+    it('sets data-palette on <html>, and takes it off again', () => {
+        const root = document.createElement('html');
+        applyThemeToDocument({ preset: 'dark', palette: 'sage', highContrast: false }, root);
+        expect(root.getAttribute('data-theme')).toBe('dark');
+        expect(root.getAttribute('data-palette')).toBe('sage');
+        applyThemeToDocument({ preset: 'dark', palette: 'standard', highContrast: false }, root);
+        expect(root.hasAttribute('data-palette')).toBe(false);
     });
 });

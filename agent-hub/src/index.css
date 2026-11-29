@@ -17,6 +17,7 @@
 /* The design tokens (--ui-*): Light, Dark, High contrast. The neutral colours
    below are aliases of them. */
 @import "./ui/tokens.css";
+@import "./ui/palettes.css";
 
 
 :root {

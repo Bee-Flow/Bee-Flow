@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
@@ -53,6 +53,25 @@ describe('AppearanceSection', () => {
         expect(setUserOverride).toHaveBeenCalledWith({ highContrast: true });
     });
 
+    it('offers the colour themes over Light or Dark, each drawn in its own colours, and saves the choice', async () => {
+        const setUserOverride = vi.fn().mockResolvedValue(undefined);
+        renderWith({ allowUserOverride: true, preset: 'dark', palette: 'standard', highContrast: false, setUserOverride });
+        const group = screen.getByRole('radiogroup', { name: 'Colour theme' });
+        expect(within(group).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Standard', 'Honey', 'Fjord', 'Sage', 'Plum']);
+        expect(within(group).getByRole('radio', { name: 'Standard' })).toHaveAttribute('aria-checked', 'true');
+        // The preview carries the theme's attributes, in the mode on screen, so the real tokens paint it.
+        const preview = within(group).getByRole('radio', { name: 'Fjord' }).querySelector('[data-palette]');
+        expect(preview).toHaveAttribute('data-palette', 'fjord');
+        expect(preview).toHaveAttribute('data-theme', 'dark');
+        await userEvent.setup().click(within(group).getByRole('radio', { name: 'Fjord' }));
+        expect(setUserOverride).toHaveBeenCalledWith({ palette: 'fjord' });
+    });
+
+    it('says the colour theme waits while High contrast is on', () => {
+        renderWith({ allowUserOverride: true, preset: 'light', palette: 'honey', highContrast: true, setUserOverride: vi.fn() });
+        expect(screen.getByTestId('palette-unavailable')).toHaveTextContent('High contrast has colours of its own');
+    });
+
     it('says why the theme changed for a member moved off a removed theme, until dismissed', async () => {
         const setUserOverride = vi.fn().mockResolvedValue(undefined);
         renderWith({ allowUserOverride: true, preset: 'light', themeMovedFrom: 'paper', setUserOverride });
@@ -63,8 +82,11 @@ describe('AppearanceSection', () => {
 
     it('shows the organisation theme as no choice of their own yet', () => {
         renderWith({ allowUserOverride: true, preset: 'paper', setUserOverride: vi.fn() });
-        expect(screen.getAllByRole('radio').every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true);
+        const modes = within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio');
+        expect(modes.every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true);
         expect(screen.getByText("You use your organisation's theme. Pick one to use your own.")).toBeInTheDocument();
+        // A colour theme shows over Light or Dark only.
+        expect(screen.getByTestId('palette-unavailable')).toHaveTextContent('pick one of them above');
     });
 
     it('keeps the same title when the organisation locked the appearance', () => {

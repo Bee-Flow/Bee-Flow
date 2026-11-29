@@ -70,11 +70,27 @@ export function prefersDarkScheme(view: (Window & typeof globalThis) | null = ty
     }
 }
 
+/** The colour themes drawn over Light and Dark (src/ui/palettes.css); 'standard' is the plain look. */
+export const PALETTES = ['standard', 'honey', 'fjord', 'sage', 'plum'] as const;
+
+/**
+ * The colour theme <html> gets, or null: only over plain Light or Dark (an organisation's own theme has its
+ * own colours), and never with High contrast, which has colours of its own.
+ */
+export function resolvePalette(palette: string | undefined, mode: { theme: string; highContrast: boolean }): string | null {
+    if (!palette || palette === 'standard' || mode.highContrast) return null;
+    if (mode.theme !== 'light' && mode.theme !== 'dark') return null;
+    return (PALETTES as readonly string[]).includes(palette) ? palette : null;
+}
+
 function applyCoreVars(root: HTMLElement, state: ThemeInput): void {
     const mode = resolveThemeMode(state.preset, state.highContrast, prefersDarkScheme(root.ownerDocument?.defaultView ?? null));
     root.setAttribute('data-theme', mode.theme);
     if (mode.highContrast) root.setAttribute('data-contrast', 'high');
     else root.removeAttribute('data-contrast');
+    const palette = resolvePalette(state.palette, mode);
+    if (palette) root.setAttribute('data-palette', palette);
+    else root.removeAttribute('data-palette');
     if (state.accent && state.accent.toLowerCase() !== THEME_DEFAULT_ACCENT) {
         root.style.setProperty('--accent-primary', state.accent);
         root.style.setProperty('--accent-primary-fg', readableForeground(state.accent));
