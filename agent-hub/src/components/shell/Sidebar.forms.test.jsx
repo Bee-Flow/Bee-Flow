@@ -104,7 +104,7 @@ describe('Sidebar — forms in the Apps row', () => {
         storeMock.data = {};
     });
 
-    it('opens the menu on a click rather than navigating — All forms is the way in', async () => {
+    it('opens the menu on a click rather than navigating — Show all is the way in', async () => {
         const user = userEvent.setup();
         serveForms([form('f1', 'Offerte-controle')]);
         const onNavigate = vi.fn();
@@ -113,27 +113,27 @@ describe('Sidebar — forms in the Apps row', () => {
 
         // wart: the row reads as a nav item and behaves as a menu. On a
         // desktop the only way to the directory is the first child of the
-        // flyout; the row's own onClick is reached on phones alone (NavRow
+        // flyout (Show all beside the Forms heading); the row's own onClick is reached on phones alone (NavRow
         // falls back to it when there is no flyout).
         expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
         expect(onNavigate).not.toHaveBeenCalled();
 
-        await user.click(screen.getByTestId('nav-forms-all'));
+        await user.click(screen.getByTestId('flyout-all-forms'));
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
-    it('lists the organisation\'s published forms under an All forms row', async () => {
+    it('lists the organisation\'s published forms by name, under a Forms heading with Show all', async () => {
         serveForms([form('f1', 'Offerte-controle'), form('f2', 'Aanmelden')]);
         renderSidebar();
         await openForms();
 
         expect(await screen.findByTestId('nav-form-f1')).toBeTruthy();
         expect(screen.getByTestId('nav-form-f2')).toBeTruthy();
-        expect(screen.getByTestId('nav-forms-all')).toBeTruthy();
-        expect(screen.getByText('Every form published in your organisation')).toBeTruthy();
+        expect(screen.getByTestId('flyout-all-forms')).toBeTruthy();
+        expect(screen.queryByText('About Offerte-controle')).toBeNull();
     });
 
-    it('offers at most five, newest first, and leaves the rest to All forms', async () => {
+    it('offers at most four, newest first, and leaves the rest to Show all', async () => {
         serveForms(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => form(id, `Form ${id}`, {
             createdAt: `2026-0${i + 1}-01T00:00:00Z`,
         })));
@@ -143,16 +143,17 @@ describe('Sidebar — forms in the Apps row', () => {
         await screen.findByTestId('nav-form-g');
         expect(screen.queryByTestId('nav-form-a')).toBeNull();
         expect(screen.queryByTestId('nav-form-b')).toBeNull();
-        expect(['c', 'd', 'e', 'f', 'g'].every(id => screen.getByTestId(`nav-form-${id}`))).toBe(true);
+        expect(screen.queryByTestId('nav-form-c')).toBeNull();
+        expect(['d', 'e', 'f', 'g'].every(id => screen.getByTestId(`nav-form-${id}`))).toBe(true);
     });
 
-    it('replaces the description with a warning when the automation behind a form is not live', async () => {
+    it('says so under the name when the automation behind a form is not live', async () => {
         serveForms([form('f1', 'Offerte-controle', { live: false })]);
         renderSidebar();
         await openForms();
 
         await screen.findByTestId('nav-form-f1');
-        expect(screen.getByText('Not live — the automation is paused or still a draft')).toBeTruthy();
+        expect(screen.getByText('Not live')).toBeTruthy();
         expect(screen.queryByText('About Offerte-controle')).toBeNull();
     });
 
@@ -186,8 +187,8 @@ describe('Sidebar — forms in the Apps row', () => {
         renderSidebar({ onNavigate });
         await openForms();
 
-        expect(await screen.findByTestId('nav-forms-all')).toBeTruthy();
-        await user.click(screen.getByTestId('nav-forms-all'));
+        expect(await screen.findByTestId('flyout-all-forms')).toBeTruthy();
+        await user.click(screen.getByTestId('flyout-all-forms'));
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 

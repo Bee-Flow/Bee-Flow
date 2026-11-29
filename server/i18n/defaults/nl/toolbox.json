@@ -1,8 +1,8 @@
 {
   "translations": {
-    "toolbox.nav.all_webpages": "Alle webpagina’s",
     "toolbox.nav.all_webpages_desc": "Beschrijf een pagina en Bee bouwt hem",
-    "toolbox.nav.shared_webpages_desc": "De webpagina’s die met je gedeeld zijn",
+    "toolbox.nav.form_not_live": "Niet live",
+    "toolbox.nav.show_all": "Alles tonen",
     "toolbox.tab.forms": "Formulieren",
     "toolbox.tab.webpages": "Webpagina’s",
     "toolbox.tabs_label": "Wat er in de Toolbox zit",

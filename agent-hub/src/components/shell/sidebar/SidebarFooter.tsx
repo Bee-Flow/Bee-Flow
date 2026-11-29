@@ -1,4 +1,4 @@
-import { ChevronDown, Flag, LifeBuoy, LogOut, Settings, Shield, User } from 'lucide-react';
+import { ChevronDown, Flag, LayoutGrid, LifeBuoy, LogOut, Settings, Shield, User } from 'lucide-react';
 import React, { useState } from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
@@ -7,6 +7,7 @@ import ReportProblemDialog from '@/components/feedback/ReportProblemDialog';
 import { useReturnFocus } from '@/ui/useReturnFocus';
 import NavLink from '../NavLink';
 import { ACCENT_BAR, ICON_ACTIVE, ICON_IDLE, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
+import type { StudioEntry } from './sidebarNav';
 
 /* ── Account footer: avatar row plus the profile menu (admin dashboard,
    settings, sign out). Moved verbatim out of Sidebar's JSX; the menu state and
@@ -14,9 +15,8 @@ import { ACCENT_BAR, ICON_ACTIVE, ICON_IDLE, TEXT_ACTIVE, TEXT_IDLE } from './si
    The trigger is a disclosure (aria-expanded + aria-controls), not a menu
    button: the popup holds two links and a button, with no arrow-key menu
    behind it, and aria-haspopup="menu" promised one.
-   `studio` is the builder's Studio entry (Sidebar.helpers): beside the
-   account while the sidebar is open, above it on the collapsed rail. It sits
-   outside the profile ref, so a press on it closes an open profile menu. ── */
+   `studio` is the builder's Studio line (sidebarNav.buildStudioEntry), under
+   the Admin Dashboard: Studio has no button of its own (Tom, 2026-11-29). ── */
 const PROFILE_MENU_ID = 'sidebar-profile-menu';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -48,8 +48,8 @@ interface SidebarFooterProps {
     showSettings?: boolean;
     onNavigate: (page: string) => void;
     onLogout?: React.MouseEventHandler<HTMLButtonElement>;
-    /** The Studio entry, for someone who builds; nothing for everyone else. */
-    studio?: React.ReactNode;
+    /** The Studio line, for someone who builds; nothing for everyone else. */
+    studio?: StudioEntry | null;
 }
 
 const SidebarFooter = ({
@@ -68,9 +68,9 @@ const SidebarFooter = ({
     useReturnFocus(showProfileMenu);
     return (
             <div className={`flex-shrink-0 mt-auto relative flex border-t border-[var(--border-subtle)] ${isOpen ? 'items-center' : 'flex-col items-center'}`} data-testid="sidebar-footer">
-                {!isOpen && studio && <div className="pt-2 -mb-1">{studio}</div>}
-                {/* Not positioned itself: the menu below hangs from the whole footer, at its full width. */}
-                <div ref={profileRef} className={isOpen ? 'flex-1 min-w-0' : undefined}>
+                {/* Not positioned itself: the menu below hangs from the whole footer, at its full width. Studio lives in
+                    this menu, so the tour's Studio step points here. */}
+                <div ref={profileRef} className={isOpen ? 'flex-1 min-w-0' : undefined} data-tour={studio ? 'nav-studio' : undefined}>
                     <div
                         onClick={() => setShowProfileMenu((v: boolean) => !v)}
                         onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -135,6 +135,20 @@ const SidebarFooter = ({
                                     </NavLink>
                                 )}
 
+                                {studio && (
+                                    <NavLink
+                                        href={PAGE_ROUTES.studio}
+                                        onClick={() => setShowProfileMenu(false)}
+                                        onNavigate={() => { setShowProfileMenu(false); studio.onOpen(); }}
+                                        className={`w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left relative ${studio.active ? 'bg-[var(--item-active-bg)]' : 'hover:bg-[var(--item-hover-bg)]'} [text-decoration:none]! [color:inherit]!`}
+                                        data-testid="profile-menu-studio"
+                                    >
+                                        {studio.active && <div className={ACCENT_BAR} />}
+                                        <LayoutGrid className={`w-4 h-4 ${studio.active ? ICON_ACTIVE : ICON_IDLE}`} strokeWidth={1.75} />
+                                        <span className={`text-[13px] ${studio.active ? TEXT_ACTIVE : TEXT_IDLE}`}>{t('studio.sidebar_link', 'Studio')}</span>
+                                    </NavLink>
+                                )}
+
                                 {/* Settings is an allowed mobile page (user settings only —
                                     trimmed inside AdvancedSettings), so show it on phones too.
                                     Admin Dashboard above stays desktop-only. */}
@@ -192,7 +206,6 @@ const SidebarFooter = ({
                         </div>
                     )}
                 </div>
-                {isOpen && studio && <div className="flex-shrink-0 pr-3">{studio}</div>}
                 {reporting && <ReportProblemDialog open onClose={() => setReporting(false)} />}
             </div>
     );

@@ -63,8 +63,10 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
     // phones run the simplified surface. Decided here on the built-in
     // sections, before the hook below, so the counts poll stays off for
     // everyone without Studio; the final answer adds the runtime modules.
+    // The counts only show in the Studio rail (Studio is a line in the
+    // profile menu, without a panel), so they are fetched on Studio pages only.
     const studioSurface = !user?.simpleMode && !isMobile;
-    const studioCountsEnabled = studioSurface
+    const studioCountsEnabled = studioSurface && currentPage === 'studio'
         && canSeeStudioFor({ user, sections: studioNavSections(STUDIO_APPS, gateCtx) });
 
     // Published apps/forms + per-Studio-section recent items + counts for the flyouts.

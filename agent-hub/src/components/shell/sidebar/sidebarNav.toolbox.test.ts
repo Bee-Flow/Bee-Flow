@@ -3,7 +3,7 @@
 // a form or a webpage to open, or who may make webpages.
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildToolboxNav, type NavItem, type SidebarWebpage } from './sidebarNav';
+import { buildToolboxNav, TOOLBOX_GROUP_LIMIT, type NavItem, type SidebarWebpage } from './sidebarNav';
 import { useToolboxWebpages } from './useToolboxWebpages';
 
 const listMock = vi.hoisted(() => ({ data: undefined as SidebarWebpage[] | undefined, enabled: [] as boolean[] }));
@@ -31,21 +31,33 @@ describe('the Toolbox row', () => {
         const onNavigate = vi.fn();
         const row = buildToolboxNav({ t, onNavigate, publishedApps: null, publishedForms: null, webpages: { rows: [], canCreate: true } });
         expect(row?.label).toBe('Toolbox');
-        expect(keys(row?.flyout?.children)).toEqual(['webpages-all']);
-        expect(row?.flyout?.children?.[0].desc).toBe('Describe a page and Bee builds it');
+        const [group] = row?.flyout?.groups || [];
+        expect(keys(group.children)).toEqual(['webpages-new']);
+        expect(group.children[0].label).toBe('Describe a page and Bee builds it');
         row?.onClick?.();
         expect(onNavigate).toHaveBeenCalledWith('webpages');
     });
 
-    it('lists the webpages most recently changed first, each opening its own view', () => {
+    it('lists the webpages most recently changed first, by name only, each opening its own view', () => {
         const onNavigate = vi.fn();
         const row = buildToolboxNav({ t, onNavigate, publishedApps: null, publishedForms: null, webpages: { rows: PAGES, canCreate: false } });
-        const children = row?.flyout?.children || [];
-        expect(keys(children)).toEqual(['webpages-all', 'webpage-w2', 'webpage-w1']);
-        expect(children[0].desc).toBe('The webpages shared with you');
-        expect(children[1].desc).toBe('Start an order');
-        children[1].onClick?.();
+        const children = row?.flyout?.groups?.[0].children || [];
+        expect(keys(children)).toEqual(['webpage-w2', 'webpage-w1']);
+        expect(children.every((c) => !c.desc)).toBe(true);
+        children[0].onClick?.();
         expect(onNavigate).toHaveBeenCalledWith('webpages/w2');
+    });
+
+    it('keeps each kind short and puts "Show all" beside its heading', () => {
+        const onNavigate = vi.fn();
+        const apps = Array.from({ length: 7 }, (_, i) => ({ id: `a${i}`, name: `App ${i}` }));
+        const row = buildToolboxNav({ t, onNavigate, publishedApps: apps, publishedForms: null, webpages: null });
+        const [group] = row?.flyout?.groups || [];
+        expect(group.children).toHaveLength(TOOLBOX_GROUP_LIMIT);
+        expect(group.all?.label).toBe('Show all');
+        expect(group.all?.ariaLabel).toBe('Show all: Apps');
+        group.all?.onClick();
+        expect(onNavigate).toHaveBeenCalledWith('apps');
     });
 
     it('puts apps, forms and webpages under a heading each, and opens the first kind they have', () => {

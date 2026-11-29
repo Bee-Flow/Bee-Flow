@@ -10,8 +10,10 @@ afterEach(() => { resetChatListFilter(); });
 // approvals went when the menu became compact. Licence, entitlements and
 // polls are stubbed the way Sidebar.studioNav.test.jsx stubs them.
 
-const { licenseMock, storeMock, fetchMock } = vi.hoisted(() => ({
+const { licenseMock, storeMock, fetchMock, appsMock } = vi.hoisted(() => ({
     licenseMock: { hasFeature: (_f: string): boolean => true },
+    // The published apps; the menu-closing cases publish one so the Toolbox row has a panel to open.
+    appsMock: { apps: [] as Array<{ id: string; name: string; isPublished: boolean }> },
     storeMock: { data: {} as Record<string, string> },
     // What the server answers per path; nothing by default (every read misses).
     fetchMock: { answers: {} as Record<string, unknown> },
@@ -43,7 +45,7 @@ vi.mock('./NotificationCenter', () => ({ default: () => <span data-testid="bell"
 vi.mock('../icons/AppIcon', () => ({ default: () => <span /> }));
 vi.mock('../../moduleRuntime/registry', () => ({ useRuntimeStudioApps: () => [] }));
 vi.mock('../admin/Studio/AppStudio/studioAppsApi', () => ({
-    studioAppsApi: { listAccessible: async () => ({ apps: [] }), listMine: async () => ({ apps: [] }) },
+    studioAppsApi: { listAccessible: async () => ({ apps: appsMock.apps }), listMine: async () => ({ apps: [] }) },
 }));
 
 import Sidebar from './Sidebar';
@@ -70,9 +72,9 @@ const renderSidebar = (props: Props = {}) => {
     return { ...view, rerenderWith: (next: Props) => view.rerender(<Sidebar {...baseProps(next)} />) };
 };
 
-/** Opens the Studio panel from the keyboard (a hover-then-click would open and close it again). */
-const openStudioPanel = async (user: ReturnType<typeof userEvent.setup>) => {
-    screen.getByTestId('nav-studio').focus();
+/** Opens the Toolbox panel from the keyboard (a hover-then-click would open and close it again). */
+const openToolboxPanel = async (user: ReturnType<typeof userEvent.setup>) => {
+    screen.getByTestId('nav-toolbox').focus();
     await user.keyboard('{Enter}');
 };
 
@@ -82,6 +84,7 @@ beforeEach(() => {
     licenseMock.hasFeature = (f) => f !== 'webpages';
     storeMock.data = {};
     fetchMock.answers = {};
+    appsMock.apps = [];
 });
 
 describe('Sidebar — menus close like menus', () => {
@@ -96,36 +99,43 @@ describe('Sidebar — menus close like menus', () => {
 
     it('collapsing and expanding the sidebar leaves no panel open', async () => {
         const user = userEvent.setup();
+        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
         const { rerenderWith } = renderSidebar();
-        await openStudioPanel(user);
-        expect(screen.getByTestId('flyout-studio')).toBeTruthy();
+        await screen.findByTestId('nav-toolbox');
+        await openToolboxPanel(user);
+        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
         rerenderWith({ isOpen: false });
         rerenderWith({ isOpen: true });
-        expect(screen.queryByTestId('flyout-studio')).toBeNull();
+        expect(screen.queryByTestId('flyout-toolbox')).toBeNull();
     });
 
     it('going to another page closes an open panel', async () => {
         const user = userEvent.setup();
+        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
         const { rerenderWith } = renderSidebar();
-        await openStudioPanel(user);
-        expect(screen.getByTestId('flyout-studio')).toBeTruthy();
+        await screen.findByTestId('nav-toolbox');
+        await openToolboxPanel(user);
+        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
         rerenderWith({ currentPage: 'documents' });
-        expect(screen.queryByTestId('flyout-studio')).toBeNull();
+        expect(screen.queryByTestId('flyout-toolbox')).toBeNull();
     });
 
     it('a press in the page closes a panel opened from the keyboard', async () => {
         const user = userEvent.setup();
+        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
         renderSidebar();
-        await openStudioPanel(user);
-        const panel = screen.getByTestId('flyout-studio');
+        await screen.findByTestId('nav-toolbox');
+        await openToolboxPanel(user);
+        const panel = screen.getByTestId('flyout-toolbox');
         fireEvent.pointerDown(within(panel).getAllByRole('button')[0]);
-        expect(screen.getByTestId('flyout-studio')).toBeTruthy();
+        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
         fireEvent.pointerDown(document.body);
-        expect(screen.queryByTestId('flyout-studio')).toBeNull();
+        expect(screen.queryByTestId('flyout-toolbox')).toBeNull();
     });
 });
 
-const PLACES = ['projects', 'meetings', 'documents', 'cowork', 'agents'];
+// Tom, 2026-11-29: Agents, Cowork, Documents, Meetings, Projects.
+const PLACES = ['agents', 'cowork', 'documents', 'meetings', 'projects'];
 
 describe('Sidebar — one shell: New chat, Search, the places', () => {
     const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
@@ -135,7 +145,7 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         const lists = screen.getByTestId('sidebar-lists');
         expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
         for (const gone of ['approvals', 'forms']) expect(screen.queryByTestId(`nav-${gone}`), gone).toBeNull();
-        for (const key of [...PLACES, 'studio']) expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
+        for (const key of PLACES) expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
         expect(lists.contains(screen.getByTestId('sidebar-recent-chats'))).toBe(true);
     });
 
@@ -146,23 +156,21 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(navRows()).toEqual([...PLACES, 'toolbox'].map(k => `nav-${k}`));
     });
 
-    it('keeps Studio out of the places: one compact entry in the footer, beside the account', async () => {
+    it('keeps Studio out of the places and out of the footer: it is a line in the profile menu', async () => {
+        const user = userEvent.setup();
         renderSidebar();
-        const footer = screen.getByTestId('sidebar-footer');
-        expect(within(footer).getByTestId('nav-studio')).toHaveTextContent('Studio');
-        expect(within(footer).getByTestId('sidebar-profile')).toBeTruthy();
-        // It opens the same panel of sections the row did.
-        await openStudioPanel(userEvent.setup());
-        expect(within(screen.getByTestId('flyout-studio')).getByTestId('nav-studio-agents')).toBeTruthy();
+        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        await user.click(screen.getByTestId('sidebar-profile'));
+        expect(within(screen.getByTestId('profile-menu')).getByTestId('profile-menu-studio')).toHaveTextContent('Studio');
     });
 
-    it('collapsed, Studio is an icon in the footer with its name in a tooltip, and opens Studio', async () => {
+    it('collapsed, Studio is in the profile menu too, and opens Studio', async () => {
+        const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ isOpen: false, onNavigate });
-        const studio = within(screen.getByTestId('sidebar-footer')).getByTestId('nav-studio');
-        expect(studio.getAttribute('aria-label')).toBe('Studio');
-        expect(within(studio).getByTestId('rail-tooltip').textContent).toBe('Studio');
-        await userEvent.click(studio);
+        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        await user.click(screen.getByTestId('sidebar-profile'));
+        await user.click(screen.getByTestId('profile-menu-studio'));
         expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^studio\//));
     });
 
@@ -244,12 +252,13 @@ describe('Sidebar — the bell on every rail', () => {
 });
 
 describe('Sidebar — Meetings is a row of its own', () => {
-    it('sits between Projects and Documents and opens /app/meetings', async () => {
+    it('sits between Documents and Projects and opens /app/meetings', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
         const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
-        expect(rows.indexOf('nav-meetings')).toBe(rows.indexOf('nav-documents') - 1);
+        expect(rows.indexOf('nav-meetings')).toBe(rows.indexOf('nav-documents') + 1);
+        expect(rows.indexOf('nav-projects')).toBe(rows.indexOf('nav-meetings') + 1);
         await user.click(screen.getByTestId('nav-meetings'));
         expect(onNavigate).toHaveBeenCalledWith('meetings');
     });
@@ -266,14 +275,6 @@ describe('Sidebar — Meetings is a row of its own', () => {
         expect(screen.queryByTestId('nav-meetings')).toBeNull();
     });
 
-    it('the Studio panel no longer lists Meetings or Documents', async () => {
-        const user = userEvent.setup();
-        renderSidebar();
-        await openStudioPanel(user);
-        expect(screen.queryByTestId('nav-studio-meetingNotes')).toBeNull();
-        expect(screen.queryByTestId('nav-studio-documents')).toBeNull();
-    });
-
     it('a member who only takes meeting notes gets Meetings and no Studio', () => {
         const perms = ['use_meeting_notes', 'use_datatables'];
         renderSidebar({
@@ -281,7 +282,8 @@ describe('Sidebar — Meetings is a row of its own', () => {
             hasPermission: (p: string) => perms.includes(p),
         });
         expect(screen.getByTestId('nav-meetings')).toBeTruthy();
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(screen.queryByTestId('profile-menu-studio')).toBeNull();
+        expect(document.querySelector('[data-tour="nav-studio"]')).toBeNull();
     });
 });
 

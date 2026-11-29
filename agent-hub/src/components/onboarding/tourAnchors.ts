@@ -18,7 +18,8 @@ import type { TourAnchor } from '../../api/lessons.types';
 export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     'nav-new-chat': { selector: '[data-tour="nav-new-chat"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'nav-cowork': { selector: '[data-tour="nav-cowork"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
-    'nav-studio': { selector: '[data-tour="nav-studio"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
+    // Studio is a line in the profile menu: the anchor is the account area that opens it (shell/sidebar/SidebarFooter.tsx).
+    'nav-studio': { selector: '[data-tour="nav-studio"]', owner: 'shell/sidebar/SidebarFooter.tsx', reveal: { sidebar: true } },
     'nav-agents': { selector: '[data-tour="nav-agents"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     // The places of the sidebar (shell/sidebar/sidebarNav.tsx buildPlaces, drawn by NavRow as data-tour="nav-<key>").
     // Projects and Meetings only render for someone who has them; the lessons that point at them carry that gate.

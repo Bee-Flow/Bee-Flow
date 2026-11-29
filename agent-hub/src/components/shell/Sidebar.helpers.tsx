@@ -4,7 +4,7 @@ import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
 import { selectedPlace } from './sidebar/navSelection';
-import { buildPlaces, buildToolboxNav, buildStudioEntry, type NavItem, type NavRowItem } from './sidebar/sidebarNav';
+import { buildPlaces, buildToolboxNav, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
@@ -12,10 +12,7 @@ import StudioRail from '../admin/Studio/StudioRail';
 import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
-/**
- * The footer: the account, and beside it the Studio entry for someone who
- * builds (above it on the collapsed rail, as an icon with a tooltip).
- */
+/** The footer: the account, whose menu holds the Studio line for someone who builds. */
 export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: boolean, profileRef: React.RefObject<HTMLDivElement | null>) {
     const studio = studioEntry(p, s);
     return (
@@ -32,7 +29,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: 
             showSettings={p.showSettings}
             onNavigate={p.onNavigate}
             onLogout={p.onLogout}
-            studio={studio ? navRowRenderer(p, s, true)(studio) : null}
+            studio={studio}
         />
     );
 }
@@ -103,7 +100,7 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
  * one Toolbox row for someone who has an app, a form or a webpage to open, or
  * who may make webpages. Apps and forms count only once something is
  * published: a directory of nothing is a dead end. Approvals is not a row (Cowork's count includes what waits there) and
- * Studio is not one either (accountFooter).
+ * Studio is not one either (a line in the profile menu, accountFooter).
  */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
     const { access, t } = s;
@@ -125,15 +122,14 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
 }
 
 /**
- * The footer's Studio entry, or null. `studioSections.length` is part of the
+ * The profile menu's Studio line, or null. `studioSections.length` is part of the
  * gate: a builder permission says this person may BUILD, the sections say
  * there is something to build with.
  */
-function studioEntry(p: ResolvedSidebarProps, s: SidebarState): NavRowItem | null {
+function studioEntry(p: ResolvedSidebarProps, s: SidebarState): StudioEntry | null {
     const { access } = s;
     return buildStudioEntry({
-        t: s.t, locale: s.locale, studioCounts: access.data.studioCounts, onNavigate: p.onNavigate, currentPage: p.currentPage,
-        studioSection: p.studioRoute?.section,
+        onNavigate: p.onNavigate, currentPage: p.currentPage,
         user: p.user,
         studioSections: access.canSeeStudio && access.studioSections.length > 0 ? access.studioSections : null,
     });
@@ -142,9 +138,9 @@ function studioEntry(p: ResolvedSidebarProps, s: SidebarState): NavRowItem | nul
 /**
  * Flyout-panel and nav rows render in sidebar/FlyoutRow and sidebar/NavRow;
  * this adapter threads Sidebar's state through as props (renderFlyoutRow is
- * also handed to NavRow for its panel). `compact` draws the footer's entry.
+ * also handed to NavRow for its panel).
  */
-export function navRowRenderer(p: ResolvedSidebarProps, s: SidebarState, compact = false) {
+export function navRowRenderer(p: ResolvedSidebarProps, s: SidebarState) {
     const { flyouts, access, t, locale } = s;
     const renderFlyoutRow = (item: NavItem) => (
         <FlyoutRow
@@ -173,7 +169,6 @@ export function navRowRenderer(p: ResolvedSidebarProps, s: SidebarState, compact
             closeFlyout={flyouts.closeFlyout}
             scheduleFlyoutClose={flyouts.scheduleFlyoutClose}
             renderFlyoutRow={renderFlyoutRow}
-            compact={compact}
         />
     );
     return renderNavRow;

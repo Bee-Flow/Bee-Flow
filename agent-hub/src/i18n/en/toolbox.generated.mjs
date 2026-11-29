@@ -6,9 +6,9 @@
  */
 
 export default {
-    "toolbox.nav.all_webpages": "All webpages",
     "toolbox.nav.all_webpages_desc": "Describe a page and Bee builds it",
-    "toolbox.nav.shared_webpages_desc": "The webpages shared with you",
+    "toolbox.nav.form_not_live": "Not live",
+    "toolbox.nav.show_all": "Show all",
     "toolbox.tab.apps": "Apps",
     "toolbox.tab.forms": "Forms",
     "toolbox.tab.webpages": "Webpages",
