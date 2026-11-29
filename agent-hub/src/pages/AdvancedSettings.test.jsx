@@ -846,7 +846,7 @@ describe('AdvancedSettings — chrome', () => {
         const widthOf = () => document.querySelector('[data-testid^="section-"]').parentElement;
 
         await mount({ path: '/app/settings/preferences' });
-        expect(widthOf().className).toContain('max-w-[680px]');
+        expect(widthOf().className).toContain('max-w-[960px]');
         cleanup();
 
         // A phone's organisation page: the no-plan licence page.

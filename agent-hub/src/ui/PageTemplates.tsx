@@ -3,8 +3,8 @@ import { cx, PAGE_COLUMN, TEXT_MD } from './cx';
 
 /**
  * The page templates of the redesign (proposal 4.2). Each fixes one content
- * width so the sections of one area never differ: reading/forms 720, lists
- * 960, boards/tables/editors full width.
+ * width so the sections of one area never differ: lists and settings 1280
+ * (a settings section reads up to 960), boards/tables/editors full width.
  *
  * One column per page (GUI review R20): the template sets --ui-page-width on
  * its root, and the PageHeader's row, the tabs, the toolbar and the content
@@ -29,7 +29,8 @@ const PAGE = 'flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)]';
 /** The widths a page column takes: a list, a reading column, a list beside its side panel. */
 // Lists and boards fill a laptop or large screen (Tom 2026-11-28: "more container-filling"); forms stay narrower to read well.
 const LIST_WIDTH = '[--ui-page-width:1280px]';
-const SETTINGS_WIDTH = '[--ui-page-width:960px]';
+// Settings as wide as the lists (Tom, 2026-11-29: too much space either side); a section reads up to 960.
+const SETTINGS_WIDTH = '[--ui-page-width:1280px]';
 
 /** Tabs under the header, in the page's column. */
 function TabsRow({ tabs }: { tabs: React.ReactNode }) {
@@ -112,7 +113,7 @@ export function SettingsPage({ header, nav, children, className }: PageProps & {
             <div className={SCROLL}>
                 <div className={cx('flex min-h-full', PAGE_COLUMN, 'px-0 md:px-8')}>
                     <nav className="hidden w-[200px] shrink-0 border-r border-[var(--ui-border)] py-6 pr-3 md:block md:py-8">{nav}</nav>
-                    <div className={cx('min-w-0 flex-1 max-w-[680px] px-4 md:pl-8 md:pr-0', PAD_Y)}>{children}</div>
+                    <div className={cx('min-w-0 flex-1 max-w-[960px] px-4 md:pl-8 md:pr-0', PAD_Y)}>{children}</div>
                 </div>
             </div>
         </div>
