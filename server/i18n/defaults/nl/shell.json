@@ -71,6 +71,6 @@
     "shell.chats.agent_unknown",
     "shell.chats.labels",
     "shell.chats.labels_title",
-    "shell.workspace.chats"
+    "shell.workspace.chat"
   ]
 }

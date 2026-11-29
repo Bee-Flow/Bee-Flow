@@ -16,13 +16,14 @@ export interface WorkspaceSwitchProps {
 }
 
 const SIDE: Record<Workspace, { Icon: ComponentType<{ className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }>; key: string; fallback: string }> = {
-    chats: { Icon: MessageSquare, key: 'shell.workspace.chats', fallback: 'Chats' },
+    chats: { Icon: MessageSquare, key: 'shell.workspace.chat', fallback: 'Chat' },
     studio: { Icon: CodeXml, key: 'studio.sidebar_link', fallback: 'Studio' },
 };
 
 /**
  * The switch at the top of the left menu between the everyday side (chats and the places) and Studio, where things
  * are built (Tom, 2026-11-29). Only for someone who has Studio; the Studio rail shows the same switch with Studio on.
+ * The side you are on shows its icon, the other side its name: in chats [💬 | Studio], in Studio [Chat | </>].
  */
 export default function WorkspaceSwitch({ t, value, onChats, onStudio, vertical = false }: WorkspaceSwitchProps) {
     const sides: Array<[Workspace, () => void]> = [['chats', onChats], ['studio', onStudio]];
@@ -45,11 +46,12 @@ export default function WorkspaceSwitch({ t, value, onChats, onStudio, vertical 
                         aria-pressed={on}
                         aria-label={label}
                         title={label}
-                        className={`grid size-8 place-items-center rounded-[var(--ui-radius-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${on ? 'bg-[var(--ui-bg-surface)] text-[var(--ui-text)] ring-1 ring-[var(--ui-border)]' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'}`}
+                        className={`grid h-8 place-items-center rounded-[var(--ui-radius-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${on ? 'w-8 bg-[var(--ui-bg-surface)] text-[var(--ui-text)] ring-1 ring-[var(--ui-border)]' : `${vertical ? 'w-8' : 'px-2.5'} text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]`}`}
                         data-testid={`workspace-switch-${side}`}
                         data-tour={side === 'studio' && !on ? 'nav-studio' : undefined}
                     >
-                        <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+                        {/* Upright on the collapsed rail there is no room for a word: icons only. */}
+                        {on || vertical ? <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden /> : <span>{label}</span>}
                     </button>
                 );
             })}

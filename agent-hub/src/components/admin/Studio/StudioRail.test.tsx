@@ -71,6 +71,8 @@ describe('StudioRail', () => {
         const onNavigate = vi.fn();
         renderRail({ onNavigate });
         expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('workspace-switch-studio').querySelector('svg')).toBeTruthy();
+        expect(screen.getByTestId('workspace-switch-chats')).toHaveTextContent('Chat');
         await userEvent.click(screen.getByTestId('workspace-switch-chats'));
         expect(onNavigate).toHaveBeenCalledWith('agents');
         await userEvent.click(screen.getByTestId('rail-start'));

@@ -42688,7 +42688,7 @@ const EN_DEFAULTS = {
     "shell.chats.more": "More for {title}",
     "shell.chats.move": "Move to project",
     "shell.chats.share": "Share…",
-    "shell.workspace.chats": "Chats",
+    "shell.workspace.chat": "Chat",
     "shell.workspace.switch": "Switch between chats and Studio",
     "shell.chats.with_agent_named": "Chats with {name}",
     "shell.chats.show_all": "Show all chats",

@@ -161,7 +161,10 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(screen.queryByTestId('nav-studio')).toBeNull();
         const top = screen.getByTestId('workspace-switch');
         expect(within(top).getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-pressed', 'false');
-        expect(within(top).getByRole('button', { name: 'Chats' })).toHaveAttribute('aria-pressed', 'true');
+        expect(within(top).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
+        // The side you are on shows its icon, the other side its name.
+        expect(within(top).getByRole('button', { name: 'Chat' }).querySelector('svg')).toBeTruthy();
+        expect(within(top).getByRole('button', { name: 'Studio' })).toHaveTextContent('Studio');
     });
 
     it('collapsed, the switch stands upright in the rail and opens Studio', async () => {
