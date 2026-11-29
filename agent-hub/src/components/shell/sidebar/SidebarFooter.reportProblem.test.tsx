@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import SidebarFooter from './SidebarFooter';
 
-/** Every member finds "Report a problem" in the profile menu; it opens the report to their own administrator. */
+/** Help and "Report a problem" are not in the profile menu: both are in Settings → Help (Tom, 2026-11-29). */
 
 const t = (key: string, fallback?: string) => fallback ?? key;
 
@@ -20,14 +20,12 @@ function Harness() {
     );
 }
 
-describe('SidebarFooter: Report a problem', () => {
-    it('is in the profile menu of a plain member and opens the report, closing the menu', async () => {
+describe('SidebarFooter: Help and Report a problem', () => {
+    it('leave the profile menu of a plain member to Settings, where Help is a section', async () => {
         render(<Harness />);
         await userEvent.click(screen.getByTestId('sidebar-profile'));
-        await userEvent.click(screen.getByTestId('profile-menu-report-problem'));
-        expect(screen.queryByTestId('profile-menu')).not.toBeInTheDocument();
-        expect(screen.getByTestId('report-problem-text')).toBeInTheDocument();
-        // No conversation to add from the menu.
-        expect(screen.queryByTestId('report-problem-attach')).not.toBeInTheDocument();
+        expect(screen.getByTestId('profile-menu-settings')).toBeInTheDocument();
+        expect(screen.queryByTestId('profile-menu-help')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('profile-menu-report-problem')).not.toBeInTheDocument();
     });
 });

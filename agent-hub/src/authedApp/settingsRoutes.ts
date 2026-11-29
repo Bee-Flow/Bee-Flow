@@ -41,9 +41,10 @@
 //
 // The five settings sections come first (Account at 'preferences', Appearance,
 // Bee and privacy at 'memory', Notifications, Connections at 'integrations':
-// the labels changed, the segments did not). 'learning' and 'help_support' are
-// the Learn and Help pages: no longer settings sections, still addressed here
-// because notification and welcome-mail links name them (SETTINGS_PAGE_TABS).
+// the labels changed, the segments did not). 'help_support' is Help, the last
+// section of Settings (Tom, 2026-11-29; it was a page of its own beside it).
+// 'learning' is the Learn page: not a section, still addressed here because
+// notification and welcome-mail links name it (SETTINGS_PAGE_TABS).
 export const SETTINGS_TOP_LEVEL_TAB_IDS: string[] = [
     'preferences',
     'appearance',
@@ -54,8 +55,8 @@ export const SETTINGS_TOP_LEVEL_TAB_IDS: string[] = [
     'help_support',
 ];
 
-/** The top-level ids that are pages of their own (Help, Learn), not sections of Settings. */
-export const SETTINGS_PAGE_TABS: readonly string[] = ['learning', 'help_support'];
+/** The top-level ids that are pages of their own (Learn), not sections of Settings. */
+export const SETTINGS_PAGE_TABS: readonly string[] = ['learning'];
 
 /* ── Group parents: the two segments a tab may never claim (G3) ──────────── */
 // 'account' is the parent of the consumer sub-tabs and 'organisation' of the

@@ -73,7 +73,7 @@ describe('the top-level tab segments are frozen', () => {
             'learning',
             'help_support',
         ]);
-        expect(SETTINGS_PAGE_TABS).toEqual(['learning', 'help_support']);
+        expect(SETTINGS_PAGE_TABS).toEqual(['learning']);
     });
 
     it('is the list the settings nav is built from — same ids, same order (G1)', () => {

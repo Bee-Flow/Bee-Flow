@@ -10,11 +10,11 @@
  *
  * So the rows are built FROM SETTINGS_TOP_LEVEL_TAB_IDS (authedApp/
  * settingsRoutes.ts), in that order, minus the ids that are pages of their own
- * (SETTINGS_PAGE_TABS: Help and Learn). Settings has five sections: Account,
- * Appearance, Bee and privacy, Notifications, Connections. settingsRoutes.test.ts
+ * (SETTINGS_PAGE_TABS: Learn). Settings has six sections: Account,
+ * Appearance, Bee and privacy, Notifications, Connections, Help. settingsRoutes.test.ts
  * pins both directions.
  */
-import { Bell, Lightbulb, Link2, Palette, UserRound } from 'lucide-react';
+import { Bell, LifeBuoy, Lightbulb, Link2, Palette, UserRound } from 'lucide-react';
 import React from 'react';
 import { SETTINGS_PAGE_TABS, SETTINGS_TOP_LEVEL_TAB_IDS } from '../../authedApp/settingsRoutes';
 
@@ -27,6 +27,7 @@ const NAV_ROW_BY_ID: Record<string, { labelKey: string; icon: React.ReactElement
     memory: { labelKey: 'member_settings.bee_privacy', icon: <Lightbulb {...ICON} /> },
     notifications: { labelKey: 'settings.notifications', icon: <Bell {...ICON} /> },
     integrations: { labelKey: 'settings.connections', icon: <Link2 {...ICON} /> },
+    help_support: { labelKey: 'member_settings.help_title', icon: <LifeBuoy {...ICON} /> },
 };
 
 // The other direction of the same coupling: a presentation row whose id is not
@@ -44,7 +45,7 @@ export const SETTINGS_SECTION_IDS: string[] = SETTINGS_TOP_LEVEL_TAB_IDS.filter(
 // phone trim is decided.
 export const SETTINGS_DESKTOP_ONLY_TABS = ['learning'];
 
-/** The top-level ids a phone may open: the five sections and Help. */
+/** The top-level ids a phone may open: the six sections. */
 export const MOBILE_VISIBLE_TOP_TABS = SETTINGS_TOP_LEVEL_TAB_IDS
     .filter(id => !SETTINGS_DESKTOP_ONLY_TABS.includes(id));
 

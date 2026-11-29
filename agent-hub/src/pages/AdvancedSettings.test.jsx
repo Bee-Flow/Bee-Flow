@@ -233,7 +233,7 @@ beforeEach(() => {
 describe('AdvancedSettings — the five sections', () => {
     it('shows the five sections, in URL order, for an ordinary member', async () => {
         const { container } = await mount();
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
     });
 
     it('shows the same five for an admin, on self-hosted, and without Learn or Projects in the plan', async () => {
@@ -241,25 +241,25 @@ describe('AdvancedSettings — the five sections', () => {
             cleanup();
             if (caps) capabilities = caps;
             const { container } = await mount({ user });
-            expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
+            expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
         }
     });
 
-    it('ignores a stored Simple Mode: every member gets all five', async () => {
+    it('ignores a stored Simple Mode: every member gets all six', async () => {
         const { container } = await mount({ user: { ...ORG_ADMIN, simpleMode: true } });
-        expect(topRows(container)).toHaveLength(5);
+        expect(topRows(container)).toHaveLength(6);
     });
 
     it('shows the five on a phone too, Connections included, as a list without the profile', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: ORG_ADMIN });
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
         expect(screen.queryByText('Tom Smit')).toBeNull();
     });
 
-    it('leaves Help and Learn out of the list: they are pages of their own', async () => {
+    it('has Help as the last section and leaves Learn out: Learn is a page of its own', async () => {
         const { container } = await mount();
-        expect(topRows(container)).not.toContain('Help');
+        expect(topRows(container).at(-1)).toBe('Help');
         expect(topRows(container)).not.toContain('Learn');
     });
 });
@@ -304,7 +304,7 @@ describe('AdvancedSettings — organisation addresses on a desktop', () => {
     it('draws no Workspace group: not for an org admin, a platform admin or a DPO', async () => {
         for (const user of [ORG_ADMIN, { ...MEMBER, permissions: ['org_admin'] }, SUPER_ADMIN, DPO]) {
             const { container } = await mount({ user });
-            expect(topRows(container)).toHaveLength(5);
+            expect(topRows(container)).toHaveLength(6);
             expect(topRows(container)).not.toContain('Organisation');
             expect(topRows(container)).not.toContain('Compliance');
             cleanup();
@@ -354,7 +354,7 @@ describe('AdvancedSettings — organisation addresses on a desktop', () => {
 describe('AdvancedSettings — consumer account group', () => {
     it('shows the five account rows for an org-less cloud user', async () => {
         const { container } = await mount({ user: CONSUMER });
-        expect(topRows(container)).toHaveLength(10);
+        expect(topRows(container)).toHaveLength(11);
         expect(topRows(container).slice(-5)).toEqual([
             expect.stringMatching(/^Licen[cs]e & [Uu]sage$/), 'Privacy Shield', 'Usage & Monitoring', 'Integrations', 'Beta Features',
         ]);
@@ -362,14 +362,14 @@ describe('AdvancedSettings — consumer account group', () => {
 
     it('drops them again as soon as the same account can see an org', async () => {
         const { container } = await mount({ user: { ...CONSUMER, permissions: ['org_admin'] } });
-        expect(topRows(container)).toHaveLength(5);
+        expect(topRows(container)).toHaveLength(6);
         expect(topRows(container)).not.toContain('Beta Features');
     });
 
     it('hides them on a phone', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: CONSUMER });
-        expect(topRows(container)).toHaveLength(5);
+        expect(topRows(container)).toHaveLength(6);
     });
 });
 
@@ -512,8 +512,8 @@ describe('AdvancedSettings — Compliance is the one org section a phone keeps',
     it('promotes it to a top-level row, among the settings, while the Organisation group stays hidden', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: { ...ORG_ADMIN, permissions: ['org_admin', 'admin_compliance'] } });
-        // After the five sections; the organisation group around it stays gone.
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Compliance']);
+        // After the six sections; the organisation group around it stays gone.
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help', 'Compliance']);
         expect(topRows(container)).not.toContain('Organisation');
     });
 
@@ -641,12 +641,12 @@ describe('AdvancedSettings — bounces', () => {
         expect(window.location.pathname).toBe('/app/settings/appearance');
     });
 
-    it('opens Help as a page of its own, also on self-hosted', async () => {
+    it('opens Help as a section of Settings, also on self-hosted', async () => {
         const { container } = await mount({ user: { ...MEMBER, ...SELF_HOSTED }, path: '/app/settings/help_support' });
         expect(window.location.pathname).toBe('/app/settings/help_support');
         expect(screen.getByTestId('section-help').dataset.selfhosted).toBe('true');
-        expect(navEl(container)).toBeNull();
-        expect(titleBar(container).textContent).toBe('Help');
+        expect(navEl(container)).not.toBeNull();
+        expect(titleBar(container).textContent).toBe('Settings');
     });
 
     it('opens Learn under Help: a crumb back to Help, no settings column', async () => {
@@ -836,7 +836,7 @@ describe('AdvancedSettings — navigation mechanics', () => {
 describe('AdvancedSettings — chrome', () => {
     it('survives a missing user: the five sections, Account open', async () => {
         const { container } = await mount({ user: null });
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
         expect(panel()).toBe('section-preferences');
         // No org means no org-list probe either.
         expect(authFetch.mock.calls.map(c => String(c[0]))).not.toContain('/auth/organizations');

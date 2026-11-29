@@ -273,8 +273,6 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
                 </SettingsAreaPage>
             );
         }
-    } else if (isHelp) {
-        page = <SettingsAreaPage header={<PageHeader title={helpTitle} />}>{content}</SettingsAreaPage>;
     } else if (isLearn) {
         // Learn sits under Help: the global sidebar and Learn's own course
         // list are the only two navigation columns.

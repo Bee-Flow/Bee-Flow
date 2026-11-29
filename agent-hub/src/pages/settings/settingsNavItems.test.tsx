@@ -39,7 +39,7 @@ function useT() {
 afterEach(() => { vi.resetModules(); vi.doUnmock('../../authedApp/settingsRoutes'); });
 
 describe('settingsNavItems — the label a row shows', () => {
-    it('has five sections, each with its English label', () => {
+    it('has six sections, each with its English label', () => {
         const t = useT();
         const labels = Object.fromEntries(NAV_ITEMS.map(i => [i.id, t(i.labelKey)]));
         expect(labels).toEqual({
@@ -50,13 +50,13 @@ describe('settingsNavItems — the label a row shows', () => {
             memory: 'Bee and privacy',
             notifications: 'Notifications',
             integrations: 'Connections',
+            help_support: 'Help',
         });
     });
 
-    it('leaves Help and Learn out: they are pages of their own', () => {
-        expect(SETTINGS_SECTION_IDS).toEqual(['preferences', 'appearance', 'memory', 'notifications', 'integrations']);
+    it('has Help as its last section and leaves Learn out: Learn is a page of its own', () => {
+        expect(SETTINGS_SECTION_IDS).toEqual(['preferences', 'appearance', 'memory', 'notifications', 'integrations', 'help_support']);
         expect(SETTINGS_NAV_ROW_IDS).not.toContain('learning');
-        expect(SETTINGS_NAV_ROW_IDS).not.toContain('help_support');
     });
 
     it('renders each row icon as a 15px svg', () => {
@@ -101,7 +101,7 @@ describe('settingsNavItems — an addressable segment with no presentation row',
         vi.resetModules();
         vi.doMock('../../authedApp/settingsRoutes', () => ({
             SETTINGS_TOP_LEVEL_TAB_IDS: tabIds,
-            SETTINGS_PAGE_TABS: ['learning', 'help_support'],
+            SETTINGS_PAGE_TABS: ['learning'],
         }));
         const errors: string[] = [];
         const spy = vi.spyOn(console, 'error').mockImplementation((...args) => { errors.push(args.join(' ')); });

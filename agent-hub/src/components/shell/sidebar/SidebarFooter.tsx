@@ -1,16 +1,15 @@
-import { ChevronDown, Flag, LayoutGrid, LifeBuoy, LogOut, Settings, Shield, User } from 'lucide-react';
-import React, { useState } from 'react';
+import { ChevronDown, LayoutGrid, LogOut, Settings, Shield, User } from 'lucide-react';
+import React from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
 import { API_BASE } from '@/utils/helpers';
-import ReportProblemDialog from '@/components/feedback/ReportProblemDialog';
 import { useReturnFocus } from '@/ui/useReturnFocus';
 import NavLink from '../NavLink';
 import { ACCENT_BAR, ICON_ACTIVE, ICON_IDLE, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
 import type { StudioEntry } from './sidebarNav';
 
 /* ── Account footer: avatar row plus the profile menu (admin dashboard,
-   settings, sign out). Moved verbatim out of Sidebar's JSX; the menu state and
+   Studio, settings with Help in it, sign out). Moved verbatim out of Sidebar's JSX; the menu state and
    the outside-click ref stay in Sidebar and arrive here as props.
    The trigger is a disclosure (aria-expanded + aria-controls), not a menu
    button: the popup holds two links and a button, with no arrow-key menu
@@ -62,8 +61,6 @@ const SidebarFooter = ({
     // organisation admin, a DPO, an ISMS auditor, a user manager), by the gates
     // the dashboard itself applies.
     const { canOpenDashboard } = useAdminTabAccess(user);
-    // "Report a problem" to the organisation's own administrators (components/feedback).
-    const [reporting, setReporting] = useState(false);
     // Escape inside the menu gives the focus back to the account button, not to <body>.
     useReturnFocus(showProfileMenu);
     return (
@@ -163,30 +160,6 @@ const SidebarFooter = ({
                                     <Settings className={`w-4 h-4 ${showSettings ? ICON_ACTIVE : ICON_IDLE}`} strokeWidth={1.75} />
                                     <span className={`text-[13px] ${showSettings ? TEXT_ACTIVE : TEXT_IDLE}`}>{t('sidebar.settings')}</span>
                                 </NavLink>
-
-                                {/* Help: the Learning Center and who to ask — the
-                                    Bee Flow support inbox on cloud, the organisation's
-                                    own contact on a self-hosted install. */}
-                                <NavLink
-                                    href={`${PAGE_ROUTES.settings}/help_support`}
-                                    onClick={() => setShowProfileMenu(false)}
-                                    onNavigate={() => { setShowProfileMenu(false); onNavigate('settings/help_support'); }}
-                                    className="w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left relative hover:bg-[var(--item-hover-bg)] [text-decoration:none]! [color:inherit]!"
-                                    data-testid="profile-menu-help"
-                                >
-                                    <LifeBuoy className={`w-4 h-4 ${ICON_IDLE}`} strokeWidth={1.75} />
-                                    <span className={`text-[13px] ${TEXT_IDLE}`}>{t('shell_nav.help', 'Help')}</span>
-                                </NavLink>
-                                <button
-                                    type="button"
-                                    onClick={() => { setShowProfileMenu(false); setReporting(true); }}
-                                    className="w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left hover:bg-[var(--item-hover-bg)]"
-                                    data-testid="profile-menu-report-problem"
-                                >
-                                    <Flag className={`w-4 h-4 ${ICON_IDLE}`} strokeWidth={1.75} />
-                                    <span className={`text-[13px] ${TEXT_IDLE}`}>{t('trust.report_title', 'Report a problem')}</span>
-                                </button>
-
                             </div>
 
                             {/* Danger section — visually distinct so Sign Out is never
@@ -206,7 +179,6 @@ const SidebarFooter = ({
                         </div>
                     )}
                 </div>
-                {reporting && <ReportProblemDialog open onClose={() => setReporting(false)} />}
             </div>
     );
 };
