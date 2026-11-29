@@ -184,29 +184,27 @@ const holds = (perms) => (p) => perms.includes(p);
 describe('Sidebar — Studio in the profile menu', () => {
     beforeEach(resetSidebarMocks);
 
-    it('is a line in the profile menu, under the Admin Dashboard, and has no button of its own', async () => {
+    it('is the Studio side of the switch at the top, with Chats on; not a row, not a line in the profile menu', async () => {
         const user = userEvent.setup();
         renderSidebar();
         expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-pressed', 'false');
         await user.click(screen.getByTestId('sidebar-profile'));
-        const lines = [...screen.getByTestId('profile-menu').querySelectorAll('[data-testid^="profile-menu-"]')]
-            .map((el) => el.getAttribute('data-testid'));
-        expect(lines.slice(0, 3)).toEqual(['profile-menu-admin', 'profile-menu-studio', 'profile-menu-settings']);
+        expect(screen.queryByTestId('profile-menu-studio')).toBeNull();
     });
 
-    it('opens the first section that passed its gate and closes the menu', async () => {
+    it('opens the first section that passed its gate', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
-        await user.click(screen.getByTestId('sidebar-profile'));
-        await user.click(screen.getByTestId('profile-menu-studio'));
+        await user.click(screen.getByTestId('workspace-switch-studio'));
         expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^studio\//));
-        expect(screen.queryByTestId('profile-menu')).toBeNull();
     });
 
-    it('keeps the tour anchor on the account area that opens the menu', () => {
+    it('carries the tour anchor on the Studio side of the switch', () => {
         const { container } = renderSidebar();
-        expect(container.querySelector('[data-tour="nav-studio"]')?.querySelector('[data-testid="sidebar-profile"]')).toBeTruthy();
+        expect(container.querySelector('[data-tour="nav-studio"]')).toBe(screen.getByTestId('workspace-switch-studio'));
     });
 
     it('does not poll the Studio counts outside Studio: only the rail shows them', () => {
@@ -558,8 +556,7 @@ describe('Sidebar — the Studio entry', () => {
             user: { isAdmin: true, permissions: [] },
             hasPermission: (p) => p === 'manage_agents',
         });
-        await user.click(screen.getByTestId('sidebar-profile'));
-        await user.click(screen.getByTestId('profile-menu-studio'));
+        await user.click(screen.getByTestId('workspace-switch-studio'));
         expect(onNavigate).toHaveBeenLastCalledWith('studio/agents');
     });
 

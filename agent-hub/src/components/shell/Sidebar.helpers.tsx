@@ -3,6 +3,7 @@ import NotificationCenter from './NotificationCenter';
 import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
+import WorkspaceSwitch from './sidebar/WorkspaceSwitch';
 import { selectedPlace } from './sidebar/navSelection';
 import { buildPlaces, buildToolboxNav, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
@@ -12,9 +13,18 @@ import StudioRail from '../admin/Studio/StudioRail';
 import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
-/** The footer: the account, whose menu holds the Studio line for someone who builds. */
-export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: boolean, profileRef: React.RefObject<HTMLDivElement | null>) {
+/**
+ * The Chats/Studio switch at the top of the sidebar (Tom, 2026-11-29), for someone who has Studio; null for
+ * everyone else. Here Chats is on; the Studio rail draws the same switch with Studio on.
+ */
+export function workspaceSwitch(p: ResolvedSidebarProps, s: SidebarState) {
     const studio = studioEntry(p, s);
+    if (!studio) return null;
+    return (vertical: boolean) => <WorkspaceSwitch t={s.t} value="chats" onChats={() => undefined} onStudio={studio.onOpen} vertical={vertical} />;
+}
+
+/** The footer: the account and its menu. */
+export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: boolean, profileRef: React.RefObject<HTMLDivElement | null>) {
     return (
         <SidebarFooter
             isOpen={isOpen}
@@ -29,7 +39,6 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, isOpen: 
             showSettings={p.showSettings}
             onNavigate={p.onNavigate}
             onLogout={p.onLogout}
-            studio={studio}
         />
     );
 }

@@ -156,21 +156,19 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(navRows()).toEqual([...PLACES, 'toolbox'].map(k => `nav-${k}`));
     });
 
-    it('keeps Studio out of the places and out of the footer: it is a line in the profile menu', async () => {
-        const user = userEvent.setup();
+    it('keeps Studio out of the places and the footer: the switch at the top goes there', () => {
         renderSidebar();
         expect(screen.queryByTestId('nav-studio')).toBeNull();
-        await user.click(screen.getByTestId('sidebar-profile'));
-        expect(within(screen.getByTestId('profile-menu')).getByTestId('profile-menu-studio')).toHaveTextContent('Studio');
+        const top = screen.getByTestId('workspace-switch');
+        expect(within(top).getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-pressed', 'false');
+        expect(within(top).getByRole('button', { name: 'Chats' })).toHaveAttribute('aria-pressed', 'true');
     });
 
-    it('collapsed, Studio is in the profile menu too, and opens Studio', async () => {
+    it('collapsed, the switch stands upright in the rail and opens Studio', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ isOpen: false, onNavigate });
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
-        await user.click(screen.getByTestId('sidebar-profile'));
-        await user.click(screen.getByTestId('profile-menu-studio'));
+        await user.click(screen.getByTestId('workspace-switch-studio'));
         expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^studio\//));
     });
 
@@ -282,7 +280,7 @@ describe('Sidebar — Meetings is a row of its own', () => {
             hasPermission: (p: string) => perms.includes(p),
         });
         expect(screen.getByTestId('nav-meetings')).toBeTruthy();
-        expect(screen.queryByTestId('profile-menu-studio')).toBeNull();
+        expect(screen.queryByTestId('workspace-switch')).toBeNull();
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeNull();
     });
 });

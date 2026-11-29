@@ -8,7 +8,7 @@ import { conversationActions, sidebarConversations } from './sidebar/sidebarConv
 import { withDefaults } from './sidebar/sidebarDefaults';
 import type { SidebarProps } from './Sidebar.types';
 import { useSidebarState, type SidebarPanelProps, type SidebarListsProps } from './Sidebar.types2';
-import { accountFooter, sidebarRail, sidebarNav, navRowRenderer, orgBrandOf } from './Sidebar.helpers';
+import { accountFooter, sidebarRail, sidebarNav, navRowRenderer, orgBrandOf, workspaceSwitch } from './Sidebar.helpers';
 
 /**
  * The one sidebar (proposal 4.1), the same on every screen: the logo bar with
@@ -67,7 +67,7 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
             data-surface="subtle"
             data-static
         >
-            <SidebarTopBar t={t} isOpen={isOpen} isMobile={p.isMobile} brand={orgBrandOf(p.user, s.access.deploymentMode)} toggleSidebar={p.isMobile ? p.onClose : p.toggleSidebar} />
+            <SidebarTopBar t={t} isOpen={isOpen} isMobile={p.isMobile} brand={orgBrandOf(p.user, s.access.deploymentMode)} toggleSidebar={p.isMobile ? p.onClose : p.toggleSidebar} workspace={workspaceSwitch(p, s)} />
             <SidebarActions
                 t={t}
                 isOpen={isOpen}

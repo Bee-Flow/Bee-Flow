@@ -67,10 +67,11 @@ describe('StudioRail', () => {
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeTruthy();
     });
 
-    it('sends "← Chat" back to the workspace, and Start to its own segment', async () => {
+    it('switches back to Chats with the switch (Studio on), and Start goes to its own segment', async () => {
         const onNavigate = vi.fn();
         renderRail({ onNavigate });
-        await userEvent.click(screen.getByTestId('studio-rail-back-to-chat'));
+        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-pressed', 'true');
+        await userEvent.click(screen.getByTestId('workspace-switch-chats'));
         expect(onNavigate).toHaveBeenCalledWith('agents');
         await userEvent.click(screen.getByTestId('rail-start'));
         expect(onNavigate).toHaveBeenCalledWith('studio/start');

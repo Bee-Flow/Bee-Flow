@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock, Search, ShieldCheck } from 'lucide-react';
+import { Lock, Search, ShieldCheck } from 'lucide-react';
 import { isMac, modKeyLabel } from '@/utils/platform';
 import type { LucideIcon } from 'lucide-react';
 import React, { useEffect, useRef } from 'react';
@@ -12,6 +12,7 @@ import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
 import SidebarFooter from '../../shell/sidebar/SidebarFooter';
+import WorkspaceSwitch from '../../shell/sidebar/WorkspaceSwitch';
 
 /**
  * StudioRail — the 240px rail that REPLACES the workspace sidebar on
@@ -237,15 +238,8 @@ export default function StudioRail({
                     {t('studio.sidebar_link', 'Studio')}
                 </span>
                 {headerExtra}
-                <button
-                    type="button"
-                    onClick={() => onNavigate?.('agents')}
-                    className="flex items-center gap-1 px-1.5 py-1 rounded-lg text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] transition-colors"
-                    data-testid="studio-rail-back-to-chat"
-                >
-                    <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    {t('studio.rail.back_to_chat', 'Chat')}
-                </button>
+                {/* The same Chats/Studio switch as at the top of the sidebar, with Studio on. */}
+                <WorkspaceSwitch t={t} value="studio" onChats={() => onNavigate?.('agents')} onStudio={() => undefined} />
             </div>
 
             {/* ── Search pill ── */}

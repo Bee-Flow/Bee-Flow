@@ -2,6 +2,7 @@
 // bar with the bell and the collapse control, the "New chat" button and the
 // Search field. Open and collapsed (the 56 px rail) render the same controls;
 // the rail shows them as icons with a tooltip.
+import type { ReactNode } from 'react';
 import { PanelLeftClose, PanelLeftOpen, PenLine, Search } from 'lucide-react';
 import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
 import beeFlowLogo from '@/assets/bee-flow-logo.svg';
@@ -26,12 +27,14 @@ export interface OrgBrand { logoUrl: string; altText: string }
  * Collapsed, the expand control sits where the collapse control was, and the
  * bell stays reachable: mentions and approvals arrive there.
  */
-export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar }: {
+export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar, workspace = null }: {
     t: Translate;
     isOpen: boolean;
     isMobile?: boolean;
     brand: OrgBrand | null;
     toggleSidebar?: (() => void) | null;
+    /** The Chats/Studio switch (sidebar/WorkspaceSwitch), for someone who has Studio. */
+    workspace?: ((vertical: boolean) => ReactNode) | null;
 }) {
     if (!isOpen) {
         return (
@@ -50,6 +53,7 @@ export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar }: {
                     <PanelLeftOpen className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
                     <RailTooltip label={t('trust_ui.sidebar.expand', 'Expand the sidebar')} />
                 </button>
+                {workspace?.(true)}
                 <NotificationCenter variant="icon" />
             </div>
         );
@@ -63,6 +67,7 @@ export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar }: {
                     </div>
                     : <img src={beeFlowLogo} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-12 h-12 object-contain" />}
                 <div className="flex items-center gap-1">
+                    {workspace?.(false)}
                     <NotificationCenter variant="icon" />
                     <button
                         type="button"
