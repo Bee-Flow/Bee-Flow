@@ -1006,7 +1006,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-created.page.label",
                 "labelFallback": "A webpage you own exists",
                 "hintKey": "learn.check.webpage-created.page.hint",
-                "hintFallback": "Toolbox → Webpages → describe the page → \"Build\".",
+                "hintFallback": "Apps → Webpages → describe the page → \"Build\".",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1030,7 +1030,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-published.owned.hint",
-                "hintFallback": "Make one in the Toolbox (the Webpages tab) if the list is empty.",
+                "hintFallback": "Make one in Apps (the Webpages tab) if the list is empty.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1078,7 +1078,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-external-link.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-external-link.owned.hint",
-                "hintFallback": "Make one in the Toolbox (the Webpages tab) first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
+                "hintFallback": "Make one in Apps (the Webpages tab) first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",

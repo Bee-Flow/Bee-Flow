@@ -7,19 +7,19 @@
       ]
     },
     "learn.check.webpage-created.page.hint": {
-      "nl": "Toolbox → Webpagina's → beschrijf de pagina → \"Bouwen\".",
+      "nl": "Apps → Webpagina's → beschrijf de pagina → \"Bouwen\".",
       "was": [
         "Studio → Webpagina's → \"Alle opties\" → typ een naam → \"Aanmaken\"."
       ]
     },
     "learn.check.webpage-external-link.owned.hint": {
-      "nl": "Maak er eerst een in de Toolbox (het tabblad Webpagina's) als de lijst leeg is. De link die je aanmaakt wordt naast de pagina opgeslagen, waar deze controle niet kan kijken — de banner met de URL is je bewijs.",
+      "nl": "Maak er eerst een in Apps (het tabblad Webpagina's) als de lijst leeg is. De link die je aanmaakt wordt naast de pagina opgeslagen, waar deze controle niet kan kijken — de banner met de URL is je bewijs.",
       "was": [
         "Maak eerst een in Studio → Webpagina's als de lijst leeg is. De link die je aanmaakt wordt naast de pagina opgeslagen, waar deze controle niet kan kijken — de banner met de URL is je bewijs."
       ]
     },
     "learn.check.webpage-published.owned.hint": {
-      "nl": "Maak er een in de Toolbox (het tabblad Webpagina's) als de lijst leeg is.",
+      "nl": "Maak er een in Apps (het tabblad Webpagina's) als de lijst leeg is.",
       "was": [
         "Maak er een in Studio → Webpagina's als de lijst leeg is."
       ]
@@ -37,7 +37,7 @@
       ]
     },
     "learn.webpages-build-and-bind.build-it.instruction": {
-      "nl": "Open de Toolbox en kies Webpagina's. Schrijf in \"Beschrijf de pagina…\" een eigen pagina, bijvoorbeeld: \"Een opzoekpagina waar een leverancier een offertereferentie typt en de status ziet.\" Kies onder \"Kies een bron\" een van je datatabellen en druk op \"Bouwen\". Kijk hoe de beurtkaart onder het antwoord van Bee verschijnt, druk op \"Klaar\" en open dan Data & koppelingen → Overzicht om te lezen waaraan de pagina tot nu toe is gekoppeld.",
+      "nl": "Open Apps en kies Webpagina's. Schrijf in \"Beschrijf de pagina…\" een eigen pagina, bijvoorbeeld: \"Een opzoekpagina waar een leverancier een offertereferentie typt en de status ziet.\" Kies onder \"Kies een bron\" een van je datatabellen en druk op \"Bouwen\". Kijk hoe de beurtkaart onder het antwoord van Bee verschijnt, druk op \"Klaar\" en open dan Data & koppelingen → Overzicht om te lezen waaraan de pagina tot nu toe is gekoppeld.",
       "was": [
         "Open in Studio → Webpagina's \"Alle opties\", typ een eigen naam en druk op \"Aanmaken\". Geef in het tabblad Code de pagina een briefing in de chat, bijvoorbeeld: \"Een opzoekpagina waar een leverancier een offertereferentie typt en de status ziet.\" Kijk hoe de beurtkaart onder het antwoord verschijnt en open dan Data & koppelingen → Overzicht om te lezen waaraan de pagina tot nu toe is gekoppeld."
       ]
@@ -79,19 +79,19 @@
       ]
     },
     "learn.webpages-build-and-bind.what.body": {
-      "nl": "Miriam koopt in voor **Van Dijk Groep**, een Nederlands mkb-bedrijf. Tien keer per week mailt een leverancier om te vragen hoe het met hun offerte staat, en elk antwoord betekent de datatabel `Offertes` openen en twee cellen overnemen.\n\nEen **webpagina** is een kleine web-app die Bee voor je bouwt en die in je **Toolbox** staat, naast de apps en formulieren. Hij kan rijen uit je datatabellen tonen, je automatiseringen uitvoeren, apps aanroepen die je hebt gekoppeld en een ingebouwde chat met een van je agents bevatten.\n\nEén persoon is eigenaar: de eigenaar bewerkt de code, de chat en de instellingen, en alle anderen lezen alleen. Het is niet de marketingwebsite van de organisatie; die heeft een aparte editor, alleen voor beheerders.\n\nMiriams pagina wordt **Offertestatus**: een leverancier typt een offertereferentie en ziet hoe het met die offerte staat.",
+      "nl": "Miriam koopt in voor **Van Dijk Groep**, een Nederlands mkb-bedrijf. Tien keer per week mailt een leverancier om te vragen hoe het met hun offerte staat, en elk antwoord betekent de datatabel `Offertes` openen en twee cellen overnemen.\n\nEen **webpagina** is een kleine web-app die Bee voor je bouwt en die in **Apps** staat, naast de toepassingen en formulieren. Hij kan rijen uit je datatabellen tonen, je automatiseringen uitvoeren, apps aanroepen die je hebt gekoppeld en een ingebouwde chat met een van je agents bevatten.\n\nEén persoon is eigenaar: de eigenaar bewerkt de code, de chat en de instellingen, en alle anderen lezen alleen. Het is niet de marketingwebsite van de organisatie; die heeft een aparte editor, alleen voor beheerders.\n\nMiriams pagina wordt **Offertestatus**: een leverancier typt een offertereferentie en ziet hoe het met die offerte staat.",
       "was": [
         "Miriam koopt in voor **Van Dijk Groep**, een Nederlands mkb-bedrijf. Tien keer per week mailt een leverancier om te vragen hoe het met hun offerte staat, en elk antwoord betekent de datatabel `Offertes` openen en twee cellen overnemen.\n\nEen **Webpagina** in Studio is een kleine web-app die de AI voor je schrijft en die binnen Bee Flow leeft. Hij kan rijen uit je datatabellen tonen, je automatiseringen uitvoeren, apps aanroepen die je hebt gekoppeld en een ingebouwde chat met een van je agents bevatten.\n\nEén persoon is eigenaar: de eigenaar bewerkt de code, de chat en de instellingen, en alle anderen lezen alleen. Het is niet de marketingwebsite van de organisatie; die heeft een aparte editor, alleen voor beheerders.\n\nMiriams pagina wordt **Offertestatus**: een leverancier typt een offertereferentie en ziet hoe het met die offerte staat."
       ]
     },
     "learn.webpages-build-and-bind.where.body": {
-      "nl": "Open de Toolbox in het linkermenu en kies het tabblad Webpagina's. De galerij toont de pagina's die je kunt openen, de laatst gewijzigde eerst, met een zoekveld erboven.",
+      "nl": "Open Apps in het linkermenu en kies het tabblad Webpagina's. De galerij toont de pagina's die je kunt openen, de laatst gewijzigde eerst, met een zoekveld erboven.",
       "was": [
         "Open Studio in het linkermenu en kies Webpagina's onder Bouwen. Het overzicht toont de 50 pagina's die je kunt openen, de laatst bijgewerkte eerst, met een zoekvak voor de pagina's die van de lijst zijn gevallen."
       ]
     },
     "learn.webpages-build-and-bind.where.title": {
-      "nl": "Webpagina's vind je in de Toolbox",
+      "nl": "Webpagina's vind je in Apps",
       "was": [
         "Webpagina's vind je in Studio"
       ]
@@ -139,7 +139,7 @@
       ]
     },
     "learn.webpages-publish-and-public.publish-it.instruction": {
-      "nl": "Open een van je eigen webpagina's vanuit de Toolbox, druk op Delen en kies Hele organisatie (of voeg een groep toe waar je lid van bent), en bevestig. Het label naast de titel hoort nu te zeggen wie hem kan openen. Kom terug en voer de controle uit.",
+      "nl": "Open een van je eigen webpagina's vanuit Apps, druk op Delen en kies Hele organisatie (of voeg een groep toe waar je lid van bent), en bevestig. Het label naast de titel hoort nu te zeggen wie hem kan openen. Kom terug en voer de controle uit.",
       "was": [
         "Open een van je eigen webpagina's, druk in de kop op Publiceren en kies Hele organisatie (of een groep waar je lid van bent), en bevestig dan Breder delen?. De kop hoort om te slaan naar Gepubliceerd. Kom terug en voer de controle uit."
       ]
@@ -211,7 +211,7 @@
       ]
     },
     "learn.webpages-share-links.do.instruction": {
-      "nl": "Open een van je eigen webpagina's vanuit de Toolbox en druk op Delen. Druk onder Externe link op + Nieuwe link, kies een willekeurige modus, laat Verloopt op 30 dagen staan en druk op Link aanmaken. Kopieer de URL uit de banner, kom terug en voer de controle uit.",
+      "nl": "Open een van je eigen webpagina's vanuit Apps en druk op Delen. Druk onder Externe link op + Nieuwe link, kies een willekeurige modus, laat Verloopt op 30 dagen staan en druk op Link aanmaken. Kopieer de URL uit de banner, kom terug en voer de controle uit.",
       "was": [
         "Open een van je eigen webpagina's en klik op de doelgroepcapsule in de editorkop (op een concept opent het label Publiceren hetzelfde paneel). Druk onder Externe link op + Nieuwe link, kies een willekeurige modus, laat Verloopt op 30 dagen staan en druk op Link aanmaken. Kopieer de URL uit de banner, kom terug en voer de controle uit."
       ]

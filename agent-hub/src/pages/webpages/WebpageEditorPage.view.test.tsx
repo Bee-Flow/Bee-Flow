@@ -5,7 +5,7 @@ import type React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * One open webpage in the Toolbox (WebpageEditorPage): its header (Toolbox /
+ * One open webpage in Apps (WebpageEditorPage): its header (Apps /
  * Webpages / name), the Share dialog, and the ways to change it.
  *
  * The rule the sharing cases defend: THIS SCREEN MAY NOT WIDEN AN AUDIENCE
@@ -176,13 +176,13 @@ describe('sharing and publishing', () => {
 });
 
 describe('reading and changing a page', () => {
-    it('heads it Toolbox / Webpages / its name, and the crumbs lead back', async () => {
+    it('heads it Apps / Webpages / its name, and the crumbs lead back', async () => {
         const user = userEvent.setup();
         const onToolbox = vi.fn();
         const onClose = vi.fn();
         renderEditor({}, { onToolbox, onClose });
         expect(screen.getByRole('heading', { name: 'Offerte-status' })).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Toolbox' }));
+        await user.click(screen.getByRole('button', { name: 'Apps' }));
         expect(onToolbox).toHaveBeenCalledTimes(1);
         await user.click(screen.getByRole('button', { name: 'Webpages' }));
         expect(onClose).toHaveBeenCalledTimes(1);

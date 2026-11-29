@@ -5,7 +5,8 @@
     "toolbox.nav.show_all": "Alles tonen",
     "toolbox.tab.forms": "Formulieren",
     "toolbox.tab.webpages": "Webpagina’s",
-    "toolbox.tabs_label": "Wat er in de Toolbox zit",
+    "toolbox.tab.apps": "Toepassingen",
+    "toolbox.tabs_label": "Wat er in Apps zit",
     "toolbox.webpages.build.describe_placeholder": "Beschrijf de pagina… Bijvoorbeeld: een statuspagina waar klanten hun offertenummer invullen en zien hoe ver het is",
     "toolbox.webpages.card.more": "Meer voor {name}",
     "toolbox.webpages.card.updated": "Gewijzigd {date}",
@@ -47,7 +48,6 @@
     "toolbox.webpages.view.untitled": "Naamloze pagina"
   },
   "sameAsEnglish": [
-    "toolbox.tab.apps",
     "toolbox.title"
   ]
 }

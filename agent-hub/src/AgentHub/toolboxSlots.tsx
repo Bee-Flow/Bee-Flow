@@ -20,7 +20,7 @@ interface ToolboxSlotProps {
 }
 
 function AppsDirectory({ user, hasPermission, t }: ToolboxSlotProps) {
-    if (!hasPermission('use_apps')) return <NotAvailable feature={t('toolbox.tab.apps', 'Apps')} />;
+    if (!hasPermission('use_apps')) return <NotAvailable feature={t('toolbox.tab.apps', 'Applications')} />;
     return <AppsHomePage scope={user} key={JSON.stringify([user?.id, user?.organizationId])} mayManageApps={hasPermission('manage_apps')} />;
 }
 
@@ -60,7 +60,7 @@ function TabContent({ tab, props }: { tab: ToolboxTab; props: ToolboxSlotProps }
 /** /app/toolbox: the first tab this person has, or the refusal when they have none. */
 function ToolboxLanding(props: ToolboxSlotProps) {
     const tabs = useToolboxTabs(props.user, props.hasPermission);
-    if (tabs.length === 0) return <NotAvailable feature={props.t('toolbox.title', 'Toolbox')} onBack={() => props.onNavigate('agents')} />;
+    if (tabs.length === 0) return <NotAvailable feature={props.t('toolbox.title', 'Apps')} onBack={() => props.onNavigate('agents')} />;
     return <TabContent tab={tabs[0]} props={props} />;
 }
 
@@ -73,7 +73,7 @@ function ToolboxLanding(props: ToolboxSlotProps) {
  */
 export function toolboxSlot(props: ToolboxSlotProps, tab: ToolboxTab | 'landing') {
     return (
-        <PhoneTopBar title={props.t('toolbox.title', 'Toolbox')}>
+        <PhoneTopBar title={props.t('toolbox.title', 'Apps')}>
             {tab === 'landing' ? <ToolboxLanding {...props} /> : <TabContent tab={tab} props={props} />}
         </PhoneTopBar>
     );

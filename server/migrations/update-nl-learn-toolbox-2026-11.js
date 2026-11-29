@@ -2,7 +2,7 @@
 // @typecheck strict
 /**
  * Dutch for the three Webpages lessons after webpages moved from Studio to the Toolbox (Nov 2026). The lessons now
- * teach the app as it is: webpages live in the Toolbox (the sidebar row that holds apps, forms and webpages), a page is
+ * teach the app as it is: webpages live in Apps (the sidebar row that holds applications, forms and webpages; once called the Toolbox), a page is
  * made only by describing it ("Beschrijf de pagina…" → "Bouwen") and changed with "Vraag Bee om hem te wijzigen", the
  * code editor is under ⋯ → Geavanceerd → Code bewerken, who can open a page is the Delen venster (Alleen jij, Hele
  * organisatie, groepen, Externe link) and "Wijzigingen publiceren" ships a later change. The old Dutch taught Studio →
@@ -27,7 +27,7 @@ const DATA_FILE = path.join(__dirname, 'data', 'learn-toolbox-2026-11-nl.json');
  * and knows nothing about the data file; pinning the data's hash here makes every data change a change to this file.
  * The test fails until it is updated.
  */
-const DATA_SHA256 = '3b6e582307178fcb5a817d0287e22636140b4b77a20de579a587ada3bdcb7bd7';
+const DATA_SHA256 = 'a595632e22d77645c08c1fce6254e53a634024a1667d8d864ab3ebd7cf1da4d9';
 
 /** @returns {string} hex sha256 of the data file */
 function dataHash() {

@@ -67,8 +67,8 @@ export const SEARCH_GROUPS: readonly SearchGroupDef[] = [
     group({ key: 'tasks', sources: [{ kind: 'projectItems', itemTypes: ['task'] }], scope: 'tasks', labelKey: 'find.scope.tasks', label: 'Tasks', Icon: ListChecks }),
     group({ key: 'agents', sources: [{ kind: 'agents' }], scope: 'agents', labelKey: 'search.group.agents', label: 'Agents', Icon: Bot, listPage: 'agents' }),
     group({ key: 'coworkTasks', sources: [{ kind: 'coworkTasks' }], scope: 'assignments', labelKey: 'find.group.assignments', label: 'Assignments', Icon: Repeat, listPage: 'cowork' }),
-    // The Toolbox: what was made to be used. An app opens to run (its Studio row, for a builder, opens to edit).
-    group({ key: 'toolboxApps', sources: [{ kind: 'toolboxApps' }], scope: 'toolbox', labelKey: 'search.group.apps', label: 'Apps', Icon: AppWindow, listPage: 'apps' }),
+    // Apps (the Toolbox until 2026-11-29): what was made to be used. An app opens to run (its Studio row, for a builder, opens to edit).
+    group({ key: 'toolboxApps', sources: [{ kind: 'toolboxApps' }], scope: 'toolbox', labelKey: 'toolbox.tab.apps', label: 'Applications', Icon: AppWindow, listPage: 'apps' }),
     group({ key: 'forms', sources: [{ kind: 'forms' }], scope: 'toolbox', labelKey: 'toolbox.tab.forms', label: 'Forms', Icon: ClipboardList, listPage: 'forms' }),
     group({ key: 'webpages', sources: [{ kind: 'webpages' }], scope: 'toolbox', labelKey: 'search.group.webpages', label: 'Web pages', Icon: Globe, listPage: 'webpages' }),
     studioGroup('automations', 'search.group.automations', 'Automations', Workflow),
@@ -93,7 +93,7 @@ export const SEARCH_SCOPES: ReadonlyArray<{ key: SearchScopeKey; labelKey: strin
 export const EXTRA_SCOPES: ReadonlyArray<{ key: Exclude<SearchFilterKey, SearchScopeKey>; labelKey: string; label: string }> = [
     { key: 'agents', labelKey: 'search.group.agents', label: 'Agents' },
     { key: 'assignments', labelKey: 'find.group.assignments', label: 'Assignments' },
-    { key: 'toolbox', labelKey: 'toolbox.title', label: 'Toolbox' },
+    { key: 'toolbox', labelKey: 'toolbox.title', label: 'Apps' },
     { key: 'studio', labelKey: 'find.scope.studio', label: 'Studio' },
 ];
 

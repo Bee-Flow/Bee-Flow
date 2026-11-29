@@ -9,8 +9,8 @@ page on top of one of your tables, an intake form that starts an automation, a
 dashboard on a run's result. You change it by asking Bee, decide who may open it, and
 publish your changes to them.
 
-Webpages live in the **Toolbox**, the member place that also holds the published apps
-and the forms (the sidebar's **Toolbox** row, tabs *Apps · Forms · Webpages*), not in
+Webpages live in **Apps**, the member place that also holds the published apps
+and the forms (the sidebar's **Apps** row, tabs *Applications · Forms · Webpages*), not in
 Studio.
 
 URL: `/app/toolbox/webpages` · one page opens at `/app/toolbox/webpages/:id`.
@@ -20,7 +20,7 @@ there (an open page to its own view), so links in mail and in chat answers keep 
 **Who:** the tab needs the `webpages` licence feature — the same entitlement the server
 puts in front of `/api/webpages`. With it, everyone sees the pages shared with them;
 making pages also needs the role permission **Webpages** (`use_webpages`). The sidebar's
-Toolbox row shows for someone who has an app, a form or a webpage to open, or who may
+Apps row shows for someone who has an app, a form or a webpage to open, or who may
 make webpages.
 
 ## The Webpages tab
@@ -43,7 +43,7 @@ here, and the answer links to it.
 
 ## One page
 
-The header reads **Toolbox / Webpages / *name***, with the save state, the page's home
+The header reads **Apps / Webpages / *name***, with the save state, the page's home
 when it is shared, and:
 
 - **Ask Bee to change it** (owner) — the page beside Bee's chat. **Done** goes back.

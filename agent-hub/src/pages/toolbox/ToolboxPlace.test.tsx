@@ -29,19 +29,19 @@ function renderPlace({ tab = 'apps' as ToolboxTab, permissions = ALL, licensed =
     return { onNavigate, user: userEvent.setup() };
 }
 
-describe('the Toolbox', () => {
-    it('shows Apps and Forms as tabs of one page, on the tab of its address', () => {
+describe('Apps (the Toolbox page)', () => {
+    it('shows Applications and Forms as tabs of one page, on the tab of its address', () => {
         renderPlace({ tab: 'forms' });
-        expect(screen.getByRole('tablist', { name: 'What is in the Toolbox' })).toBeVisible();
+        expect(screen.getByRole('tablist', { name: 'What is in Apps' })).toBeVisible();
         expect(screen.getByRole('tab', { name: 'Forms' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('tab', { name: 'Apps' })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('tab', { name: 'Applications' })).toHaveAttribute('aria-selected', 'false');
         expect(screen.getByRole('tabpanel', { name: 'Forms' })).toHaveTextContent('the forms directory');
         expect(screen.queryByRole('tab', { name: 'Webpages' })).toBeNull();
     });
 
     it('adds the Webpages tab for someone the webpages licence lets in, even without the right to make one', () => {
         renderPlace({ tab: 'webpages', webpages: true });
-        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Apps', 'Forms', 'Webpages']);
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Applications', 'Forms', 'Webpages']);
         expect(screen.getByRole('tabpanel', { name: 'Webpages' })).toHaveTextContent('the webpages directory');
     });
 
@@ -51,20 +51,20 @@ describe('the Toolbox', () => {
         expect(onNavigate).toHaveBeenCalledWith('forms');
         await user.click(screen.getByRole('tab', { name: 'Webpages' }));
         expect(onNavigate).toHaveBeenCalledWith('webpages');
-        await user.click(screen.getByRole('tab', { name: 'Apps' }));
+        await user.click(screen.getByRole('tab', { name: 'Applications' }));
         expect(onNavigate).toHaveBeenCalledTimes(2);
     });
 
     it('switches from the keyboard too', async () => {
         const { user, onNavigate } = renderPlace({ tab: 'apps' });
-        screen.getByRole('tab', { name: 'Apps' }).focus();
+        screen.getByRole('tab', { name: 'Applications' }).focus();
         await user.keyboard('{ArrowRight}');
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
-    it('heads the page "Toolbox", once: the directories below have no title of their own', () => {
+    it('heads the page "Apps", once: the directories below have no title of their own', () => {
         renderPlace({ tab: 'apps' });
-        expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Toolbox']);
+        expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Apps']);
     });
 
     it.each([

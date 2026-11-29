@@ -1,9 +1,9 @@
 /**
  * The sidebar's nav rows as data, each a descriptor NavRow / FlyoutRow render:
- * the places, the one "Toolbox" row (apps, forms and webpages) for people who
+ * the places, the one "Apps" row (applications, forms and webpages; the Toolbox until 2026-11-29) for people who
  * have any of them, and the Studio line of the profile menu.
  */
-import { Bot, ClipboardList, FileText, FolderOpen, Globe, Handshake, Mic, Toolbox } from 'lucide-react';
+import { Bot, ClipboardList, FileText, FolderOpen, Globe, Handshake, LayoutGrid, Mic } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
 import { ICON_IDLE } from './sidebarTokens';
@@ -187,7 +187,7 @@ interface ToolboxNavOptions {
 }
 
 /**
- * Toolbox — ONE row for what was made to be used: the published apps, the
+ * Apps (the Toolbox row) — ONE row for what was made to be used: the published apps, the
  * forms and the webpages (each a tab of the Toolbox page), only for someone
  * who has one of them; null otherwise. Its panel lists a few of each under a
  * heading, with "Show all" beside it for the tab. The row's own onClick (the
@@ -201,15 +201,15 @@ export function buildToolboxNav(o: ToolboxNavOptions): NavRowItem | null {
         all: { label: showAll, ariaLabel: `${showAll}: ${label}`, onClick: go(onNavigate, page), active: onPage },
     });
     const kinds = [
-        o.publishedApps && kind('apps', 'apps', t('toolbox.tab.apps', 'Apps'), appRows(o.publishedApps, onNavigate, currentPage), currentPage === 'apps'),
+        o.publishedApps && kind('apps', 'apps', t('toolbox.tab.apps', 'Applications'), appRows(o.publishedApps, onNavigate, currentPage), currentPage === 'apps'),
         o.publishedForms && kind('forms', 'forms', t('toolbox.tab.forms', 'Forms'), formRows(o.publishedForms, t, onNavigate, currentPage), currentPage === 'forms'),
         o.webpages && kind('webpages', 'webpages', t('toolbox.tab.webpages', 'Webpages'), webpageRows(o.webpages.rows, o.webpages.canCreate, t, onNavigate, currentPage), currentPage === 'webpages' && pathIs(p => p === '/app/toolbox/webpages')),
     ].filter((k): k is FlyoutGroup & { page: string } => !!k);
     if (kinds.length === 0) return null;
     return {
         key: 'toolbox',
-        label: t('toolbox.title', 'Toolbox'),
-        icon: Toolbox,
+        label: t('toolbox.title', 'Apps'),
+        icon: LayoutGrid,
         onClick: go(onNavigate, kinds[0].page),
         active: !!currentPage && TOOLBOX_PAGES.has(currentPage),
         // Always a heading per kind, even for one kind: the heading carries the way to everything else.

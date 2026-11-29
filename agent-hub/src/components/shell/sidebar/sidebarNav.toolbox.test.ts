@@ -30,7 +30,7 @@ describe('the Toolbox row', () => {
     it('is there for someone who may make webpages, before they made one: the row opens the Webpages tab', () => {
         const onNavigate = vi.fn();
         const row = buildToolboxNav({ t, onNavigate, publishedApps: null, publishedForms: null, webpages: { rows: [], canCreate: true } });
-        expect(row?.label).toBe('Toolbox');
+        expect(row?.label).toBe('Apps');
         const [group] = row?.flyout?.groups || [];
         expect(keys(group.children)).toEqual(['webpages-new']);
         expect(group.children[0].label).toBe('Describe a page and Bee builds it');
@@ -55,7 +55,7 @@ describe('the Toolbox row', () => {
         const [group] = row?.flyout?.groups || [];
         expect(group.children).toHaveLength(TOOLBOX_GROUP_LIMIT);
         expect(group.all?.label).toBe('Show all');
-        expect(group.all?.ariaLabel).toBe('Show all: Apps');
+        expect(group.all?.ariaLabel).toBe('Show all: Applications');
         group.all?.onClick();
         expect(onNavigate).toHaveBeenCalledWith('apps');
     });
@@ -68,7 +68,7 @@ describe('the Toolbox row', () => {
             publishedForms: null,
             webpages: { rows: PAGES, canCreate: true },
         });
-        expect(row?.flyout?.groups?.map((g) => g.label)).toEqual(['Apps', 'Webpages']);
+        expect(row?.flyout?.groups?.map((g) => g.label)).toEqual(['Applications', 'Webpages']);
         row?.onClick?.();
         expect(onNavigate).toHaveBeenCalledWith('apps');
     });

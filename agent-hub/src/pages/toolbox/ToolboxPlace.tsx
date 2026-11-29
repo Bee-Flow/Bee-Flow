@@ -62,18 +62,18 @@ export default function ToolboxPlace({ tab, user, hasPermission, onNavigate, chi
     const { t } = useTranslation();
     const tabs = useToolboxTabs(user, hasPermission);
     const label: Record<ToolboxTab, string> = {
-        apps: t('toolbox.tab.apps', 'Apps'),
+        apps: t('toolbox.tab.apps', 'Applications'),
         forms: t('toolbox.tab.forms', 'Forms'),
         webpages: t('toolbox.tab.webpages', 'Webpages'),
     };
     const withTabs = tabs.length > 1 && tabs.includes(tab);
-    const header = <PageHeader title={t('toolbox.title', 'Toolbox')} />;
+    const header = <PageHeader title={t('toolbox.title', 'Apps')} />;
     const tabRow = withTabs ? (
         <Tabs
             items={tabs.map((id) => ({ id, label: label[id] }))}
             value={tab}
             onChange={(next) => { if (next !== tab) onNavigate(next); }}
-            label={t('toolbox.tabs_label', 'What is in the Toolbox')}
+            label={t('toolbox.tabs_label', 'What is in Apps')}
             idPrefix={TABS_ID}
         />
     ) : null;

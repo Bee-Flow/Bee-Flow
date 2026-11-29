@@ -326,7 +326,7 @@ Publish from the editor's **Publish** button. Three audiences:
 - **Entire organisation** — everyone in your org.
 - **Specific groups** — pick one or more groups.
 
-Published apps appear for your audience in the **Toolbox**, on its Apps tab (**`/app/apps`**), and
+Published apps appear for your audience in **Apps**, on its Applications tab (**`/app/apps`**), and
 open at `/app/apps/:id`. Apps are responsive — the layout stacks on mobile.
 
 ### Publish to the Nextcloud app menu

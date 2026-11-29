@@ -51,13 +51,14 @@ test('the new Dutch differs from the old and from the English, and keeps the pla
     }
 });
 
-test('the new Dutch names the Toolbox screens, not the old Studio ones', () => {
+test('the new Dutch names the Apps screens, not the old Studio ones', () => {
     const gone = [/Studio → Webpagina/, /Alle opties/, /doelgroepcapsule/i, /Opnieuw publiceren/, /tabblad Code\b/];
     for (const [key, { now }] of Object.entries(NL_REWORDED)) {
         for (const rx of gone) assert.ok(!rx.test(now), `${key}: still says ${rx}`);
     }
     const where = NL_REWORDED['learn.webpages-build-and-bind.where.body'].now;
-    assert.match(where, /Toolbox/);
+    assert.match(where, /Apps/);
+    assert.doesNotMatch(where, /Toolbox/);
 });
 
 test('old shipped Dutch and a missing key get the new text; own wording stays; a second run changes nothing', () => {
