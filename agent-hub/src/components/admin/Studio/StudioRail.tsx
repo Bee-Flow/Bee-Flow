@@ -114,7 +114,7 @@ interface StudioRailProps {
     canBrowseApprovals?: boolean;
     pendingApprovalCount?: number;
     showStart?: boolean;
-    /** Beside the back button: the notification bell, so the rail never hides it. */
+    /** After the Chats/Studio switch: the notification bell, so the rail never hides it. */
     headerExtra?: React.ReactNode;
     /** Opens the one search (the hub's overlay, shell/SearchOverlay.tsx), the same as Ctrl+K everywhere else. */
     onOpenSearch?: (() => void) | null;
@@ -237,9 +237,9 @@ export default function StudioRail({
                 >
                     {t('studio.sidebar_link', 'Studio')}
                 </span>
-                {headerExtra}
-                {/* The same Chats/Studio switch as at the top of the sidebar, with Studio on. */}
+                {/* The same Chats/Studio switch as at the top of the sidebar, with Studio on, then the bell: the same order. */}
                 <WorkspaceSwitch t={t} value="studio" onChats={() => onNavigate?.('agents')} onStudio={() => undefined} />
+                {headerExtra}
             </div>
 
             {/* ── Search pill ── */}

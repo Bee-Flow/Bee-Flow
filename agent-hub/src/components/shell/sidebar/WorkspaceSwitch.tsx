@@ -45,11 +45,11 @@ export default function WorkspaceSwitch({ t, value, onChats, onStudio, vertical 
                         aria-pressed={on}
                         aria-label={label}
                         title={label}
-                        className={`grid size-7 place-items-center rounded-[var(--ui-radius-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${on ? 'bg-[var(--ui-bg-surface)] text-[var(--ui-text)] ring-1 ring-[var(--ui-border)]' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'}`}
+                        className={`grid size-8 place-items-center rounded-[var(--ui-radius-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${on ? 'bg-[var(--ui-bg-surface)] text-[var(--ui-text)] ring-1 ring-[var(--ui-border)]' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'}`}
                         data-testid={`workspace-switch-${side}`}
                         data-tour={side === 'studio' && !on ? 'nav-studio' : undefined}
                     >
-                        <Icon className="size-4" strokeWidth={1.75} aria-hidden />
+                        <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
                     </button>
                 );
             })}

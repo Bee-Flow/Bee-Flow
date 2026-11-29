@@ -60,26 +60,28 @@ export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar, works
     }
     return (
         <>
-            <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2 flex-shrink-0">
+            {/* The collapse button left of the logo; on the right the Chats/Studio switch, then the bell, in the same
+                order as on the Studio rail. */}
+            <div className="flex items-center gap-1 px-2 pt-3 pb-2 flex-shrink-0">
+                <button
+                    type="button"
+                    onClick={toggleSidebar || undefined}
+                    className={ICON_BUTTON}
+                    aria-label={isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar')}
+                    title={isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar')}
+                    aria-expanded={!isMobile ? true : undefined}
+                    data-testid="toggle-sidebar"
+                >
+                    <PanelLeftClose className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                </button>
                 {brand
-                    ? <div className="w-12 h-12 rounded-[var(--ui-radius-md)] overflow-hidden flex items-center justify-center bg-[var(--ui-bg-surface)]">
+                    ? <div className="w-11 h-11 rounded-[var(--ui-radius-md)] overflow-hidden flex items-center justify-center bg-[var(--ui-bg-surface)]">
                         <img src={brand.logoUrl} alt={brand.altText} className="w-full h-full object-contain" />
                     </div>
-                    : <img src={beeFlowLogo} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-12 h-12 object-contain" />}
-                <div className="flex items-center gap-1">
+                    : <img src={beeFlowLogo} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-11 h-11 object-contain" />}
+                <div className="ml-auto flex items-center gap-1">
                     {workspace?.(false)}
                     <NotificationCenter variant="icon" />
-                    <button
-                        type="button"
-                        onClick={toggleSidebar || undefined}
-                        className={ICON_BUTTON}
-                        aria-label={isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar')}
-                        title={isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar')}
-                        aria-expanded={!isMobile ? true : undefined}
-                        data-testid="toggle-sidebar"
-                    >
-                        <PanelLeftClose className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
                 </div>
             </div>
             {/* "Powered by Bee Flow" — directly under the org logo in
