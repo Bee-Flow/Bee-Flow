@@ -530,7 +530,8 @@ beforeEach(() => {
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New text block');
         expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
         expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+        // Cards or a list, as on the documents.
+        expect(screen.getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'section' })));
         expect(await screen.findByTestId('documents-text-blocks')).toBeInTheDocument();
     });

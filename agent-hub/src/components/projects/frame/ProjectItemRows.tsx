@@ -38,6 +38,16 @@ function iconOf(item: RowItem): LucideIcon {
     return (item.docType && DOC_ICONS[item.docType]) || FileText;
 }
 
+/** A row's menu: Open, pin for everyone (editors and owners), and Move out of project for who may. */
+export function useRowMenuItems() {
+    const { t } = useTranslation();
+    return (item: RowItem, onOpen: (item: RowItem) => void, onMoveOut: (item: RowItem) => void, pin?: ItemPin) => [
+        { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => onOpen(item) },
+        ...(pin ? pin.menuItems(item.kind, item.id, item.title) : []),
+        ...(item.movable ? [{ id: 'move-out', label: t('project_frame.move.out', 'Move out of project'), icon: FolderOutput, onSelect: () => onMoveOut(item) }] : []),
+    ];
+}
+
 export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, pin, testId }: {
     items: RowItem[];
     kindLabel: (item: RowItem) => string;
@@ -49,16 +59,13 @@ export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, p
 }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
+    const menuFor = useRowMenuItems();
     return (
         <div className="-mx-3 flex flex-col" data-testid={testId} role="list">
             {items.map((item) => {
                 const meta = [kindLabel(item), ...item.details, item.at ? rel(item.at) : ''].filter(Boolean).join(' · ');
                 const pinned = pin?.isPinned(item.kind, item.id) === true;
-                const menuItems = [
-                    { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => onOpen(item) },
-                    ...(pin ? pin.menuItems(item.kind, item.id, item.title) : []),
-                    ...(item.movable ? [{ id: 'move-out', label: t('project_frame.move.out', 'Move out of project'), icon: FolderOutput, onSelect: () => onMoveOut(item) }] : []),
-                ];
+                const menuItems = menuFor(item, onOpen, onMoveOut, pin);
                 return (
                     <div role="listitem" key={`${item.kind}-${item.id}`} data-testid={`project-${item.kind}-${item.id}`}>
                         <ListRow

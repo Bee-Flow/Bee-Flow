@@ -359,14 +359,14 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
                     {/* Only the Documents tab has a folder column: the folders of the Templates tab are a choice of the toolbar. */}
                     <LibraryToolbar f={f} tab={tab} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={tab === 'templates' ? folders : undefined}
-                        layout={tab === 'documents' ? layout : undefined} onLayout={setLayout} />
+                        layout={tab === 'templates' ? undefined : layout} onLayout={setLayout} />
                     {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
                     {/* The archive is one list of every kind, chosen from the Documents tab. */}
                     {tab !== 'documents' && !f.archived ? (
                         <>
                             <FilingBar p={p} rows={listProps.rows} />
                             <TemplatesView part={tab === 'blocks' ? 'section' : 'template'} list={listProps}
-                                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} />
+                                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
                             <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
                         </>
                     ) : folderColumn ? (

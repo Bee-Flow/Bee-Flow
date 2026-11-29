@@ -106,12 +106,23 @@ describe('DocumentsTab: states', () => {
 });
 
 describe('DocumentsTab: list', () => {
-    it('lists kind and owner in the standard row, and opens a document in place', async () => {
+    it('shows cards with a picture of each document, and rows once the reader chooses List', async () => {
+        renderTab('editor');
+        await screen.findByTestId('project-document-d-theirs');
+        expect(screen.getByTestId('library-thumb-d-theirs')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('radio', { name: 'List' }));
+        expect(screen.queryByTestId('library-thumb-d-theirs')).not.toBeInTheDocument();
+        expect(screen.getByTestId('project-document-d-theirs')).toHaveTextContent(/Presentation · Olivia Owner/);
+    });
+
+    it('lists kind and owner on the card, and opens a document in place', async () => {
         const user = userEvent.setup();
         const { onOpenSub } = renderTab('editor');
         const row = await screen.findByTestId('project-document-d-theirs');
-        expect(row).toHaveTextContent(/Presentation · Olivia Owner/);
-        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Document · You/);
+        expect(row).toHaveTextContent(/Presentation/);
+        expect(row).toHaveTextContent(/Olivia Owner/);
+        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Document/);
+        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/You/);
         await user.click(within(row).getByRole('button', { name: 'Kick-off deck' }));
         expect(onOpenSub).toHaveBeenCalledWith('d-theirs');
     });
@@ -123,8 +134,8 @@ describe('DocumentsTab: list', () => {
             { ...DOCS[0], id: 'd-own', name: 'Notes', updatedBy: EDITOR_ID },
         ]));
         renderTab('editor');
-        expect(await screen.findByTestId('project-document-d-theirs')).toHaveTextContent(/Presentation · Olivia Owner · edited by you/);
-        expect(screen.getByTestId('project-document-d-edited')).toHaveTextContent(/Document · You · edited by Olivia Owner/);
+        expect(await screen.findByTestId('project-document-d-theirs')).toHaveTextContent(/Olivia Owner · edited by you/);
+        expect(screen.getByTestId('project-document-d-edited')).toHaveTextContent(/You · edited by Olivia Owner/);
         expect(screen.getByTestId('project-document-d-own')).not.toHaveTextContent(/edited by/);
     });
 
@@ -174,7 +185,8 @@ describe('DocumentsTab: list', () => {
         const onOpenTab = vi.fn();
         renderTab('editor', { onOpenTab });
         const row = await screen.findByTestId('project-notebook-nb1');
-        expect(row).toHaveTextContent(/Notebook · You/);
+        expect(row).toHaveTextContent(/Notebook/);
+        expect(row).toHaveTextContent(/You/);
         await user.click(screen.getByRole('button', { name: 'Notebook' }));
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         await user.click(within(row).getByRole('button', { name: 'Interviews' }));

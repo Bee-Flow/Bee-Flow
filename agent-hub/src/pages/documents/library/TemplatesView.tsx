@@ -116,6 +116,8 @@ export interface TemplatesViewProps {
     onUseStarter: (starter: Starter) => void;
     /** The text the built-ins are matched on; null hides them (another filter is set). */
     builtInQuery?: string | null;
+    /** Text blocks as cards with a picture, or rows (the reader's choice, as on the documents). */
+    layout?: 'grid' | 'list';
 }
 
 /** The organisation's templates and the reader's own, as card sections (or the invitation to make one). */
@@ -147,14 +149,14 @@ function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; on
     );
 }
 
-export default function TemplatesView({ part, list, locale, busy, onUseStarter, builtInQuery = '' }: TemplatesViewProps) {
+export default function TemplatesView({ part, list, locale, busy, onUseStarter, builtInQuery = '', layout = 'grid' }: TemplatesViewProps) {
     const { t } = useTranslation();
     const { ask: onAsk, dialog } = useConfirmedActions(list);
     const showBuiltIn = part === 'template' && builtInQuery !== null;
     const starters = useStarters(locale, showBuiltIn);
     const builtIns = { isPending: starters.isPending, list: matchStarters(starters.data || [], builtInQuery || '') };
     if (part === 'section') {
-        return <div className="flex flex-col gap-4" data-testid="documents-text-blocks"><LibraryList {...list} view="section" /></div>;
+        return <div className="flex flex-col gap-4" data-testid="documents-text-blocks"><LibraryList {...list} view="section" layout={layout} /></div>;
     }
     const loaded = list.status === 'ok';
     const nothing = loaded && list.filtered && list.rows.length === 0 && !(showBuiltIn && builtIns.list.length);

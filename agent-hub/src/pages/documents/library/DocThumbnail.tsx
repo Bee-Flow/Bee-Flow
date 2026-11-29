@@ -2,7 +2,7 @@
 // the real composed HTML in a frame that runs nothing (a deck runs only its own fit script: it has no
 // same-origin access either), scaled down to the card; the frame is a picture, so it takes no focus and
 // no clicks. Until the card is on screen, while it loads, and when it cannot be drawn (a locked
-// document, an archived one) the card shows its type's icon instead.
+// document, an archived notebook) the card shows its type's icon instead.
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { LibraryRow } from '../documentQueries';
@@ -105,10 +105,13 @@ function Drawn({ thumb, title }: { thumb: Thumb; title: string }) {
     );
 }
 
-export default function DocThumbnail({ row, live = true }: { row: LibraryRow; /** Whether to draw the real content (an archived row: the icon only). */ live?: boolean }) {
+/** What a miniature is drawn from: a library row, or a project's document or notebook in that shape. */
+export type ThumbnailRow = Pick<LibraryRow, 'id' | 'docType' | 'kind' | 'versionId' | 'updatedAt'> & { name: string };
+
+export default function DocThumbnail({ row }: { row: ThumbnailRow }) {
     const ref = useRef<HTMLSpanElement | null>(null);
     const near = useNearScreen(ref);
-    const thumb = useThumbnail(row, live && near);
+    const thumb = useThumbnail(row, near);
     const look = docTypeLook(row);
     const Icon = look.icon;
     return (

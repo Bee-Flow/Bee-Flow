@@ -7,6 +7,9 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 export function docTypeLabel(t: TranslateFn, docType: string | null | undefined): string {
     switch (docType) {
         case 'presentation': return t('project_content.doc_type_presentation', 'Presentation');
+        // Both used to read "Document" in a project, though the library names them.
+        case 'spreadsheet': return t('documents.type.spreadsheet', 'Spreadsheet');
+        case 'page': return t('documents.type.page', 'Page');
         case 'invoice': return t('project_content.doc_type_invoice', 'Invoice');
         case 'quote': return t('project_content.doc_type_quote', 'Quote');
         case 'letter': return t('project_content.doc_type_letter', 'Letter');

@@ -6,7 +6,7 @@
 // document itself opened in place (sub = document id).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, FilePlus2, FileText, FolderInput } from 'lucide-react';
+import { AlertTriangle, FilePlus2, FileText, FolderInput, LayoutGrid, List, Pin } from 'lucide-react';
 import { Suspense, useMemo, useState } from 'react';
 import {
     useCreateProjectDocument, useCreateProjectNotebook, useMyTemplatesQuery, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook,
@@ -14,6 +14,11 @@ import {
 import { projectKeys } from '@/api/queries/projects';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
 import StarterGallery, { type NewChoice } from '@/pages/documents/library/StarterGallery';
+import DocumentCard, { CARD_GRID } from '@/pages/documents/library/DocumentCard';
+import { useLibraryLayout, type LibraryLayout } from '@/pages/documents/library/LibraryControls';
+import useRelativeTime from '@/hooks/useRelativeTime';
+import { Menu } from '@/ui/Menu';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import { projectErrorText } from '../projectErrorText';
 import { lazy } from '@/utils/lazyWithReload';
 import EmptyState from '@/components/shared/EmptyState';
@@ -21,7 +26,7 @@ import { GhostButton, LoadingRow, Notice, PrimaryButton, ViewerNote, SecondaryBu
 import SectionToolbar from '../SectionToolbar';
 import { FilterChip } from '@/ui/FilterChip';
 import { MoveOutDialog } from '../../frame/MoveHomeDialogs';
-import ProjectItemRows, { type RowItem } from '../../frame/ProjectItemRows';
+import ProjectItemRows, { useRowMenuItems, type RowItem } from '../../frame/ProjectItemRows';
 import { useItemPin, type ItemPin } from '../../frame/useItemPin';
 import ItemViewers from '../ItemViewers';
 import { docTypeLabel } from './labels';
@@ -199,21 +204,66 @@ function MoveHereButtons({ notebooks, onPick }: { notebooks: boolean; onPick: (k
     );
 }
 
-/** Could not load, loading, nothing yet, nothing matching, or the rows. */
-function DocumentsBody({ status, total, rows, filtered, onRetry, onCreate, onOpen, onMoveOut, pin }: {
+/**
+ * The documents and notebooks as cards with a picture of each (pages/documents/library/DocumentCard, as in
+ * the library): the kind and when on the first line, the people on the second; who is looking and the
+ * folder button on the picture, the pin and the unread dot under the lines.
+ */
+function DocumentCards({ rows, kindLabel, onOpen, onMoveOut, pin }: {
+    rows: RowItem[]; kindLabel: (r: RowItem) => string; onOpen: (r: RowItem) => void; onMoveOut: (r: RowItem) => void; pin: ItemPin;
+}) {
+    const { t } = useTranslation();
+    const rel = useRelativeTime();
+    const menuFor = useRowMenuItems();
+    return (
+        <ul className={CARD_GRID} data-testid="project-documents">
+            {rows.map((item) => {
+                const pinned = pin.isPinned(item.kind, item.id);
+                return (
+                    <DocumentCard key={`${item.kind}-${item.id}`} testId={`project-${item.kind}-${item.id}`} title={item.title}
+                        row={{ id: item.id, docType: item.kind === 'notebook' ? 'notebook' : item.docType || 'document', name: item.title, updatedAt: item.at || undefined }}
+                        lines={[[kindLabel(item), item.at ? rel(item.at) : ''].filter(Boolean).join(' · '), item.details.filter(Boolean).join(' · ')]}
+                        onOpen={() => onOpen(item)}
+                        overlay={item.trailing ? <span className="absolute left-2 top-2 flex items-center gap-1 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-surface)] px-1 shadow-[0_1px_2px_rgba(16,24,40,.12)]">{item.trailing}</span> : undefined}
+                        tags={(pinned || item.unread) ? (
+                            <>
+                                {pinned && <Pin className="size-3.5 text-[var(--ui-text-muted)]" role="img" aria-label={t('project_home.pinned', 'Pinned for everyone')} data-testid={`project-${item.kind}-pinned-${item.id}`} />}
+                                {item.unread && (
+                                    <span className="size-2 rounded-full bg-[var(--ui-accent)]" data-testid={`project-${item.kind}-unread-${item.id}`}>
+                                        <span className="sr-only">{t('documents.project.unread', 'Changed since you last looked')}</span>
+                                    </span>
+                                )}
+                            </>
+                        ) : undefined}
+                        menu={<Menu items={menuFor(item, onOpen, onMoveOut, pin)} label={t('project_frame.row.menu', 'Actions for {name}', { name: item.title })} />} />
+                );
+            })}
+        </ul>
+    );
+}
+
+/** Cards or rows: the same choice as in the library (and kept with it). */
+function LayoutChoice({ value, onChange }: { value: LibraryLayout; onChange: (next: LibraryLayout) => void }) {
+    const { t } = useTranslation();
+    return (
+        <SegmentedControl className="ml-auto shrink-0" label={t('doc_library.layout', 'Show as')} value={value} onChange={onChange}
+            options={[{ id: 'grid', label: t('doc_library.layout_grid', 'Cards'), icon: LayoutGrid }, { id: 'list', label: t('doc_library.layout_list', 'List'), icon: List }]} />
+    );
+}
+
+/** Could not load, loading, nothing yet, nothing matching, or the cards or rows. */
+function DocumentsBody({ status, total, rows, filtered, onRetry, onCreate, onOpen, onMoveOut, pin, layout }: {
     status: 'loading' | 'error' | 'ok'; total: number; rows: RowItem[]; filtered: boolean; onRetry: () => void;
-    onCreate: (() => void) | null; onOpen: (r: RowItem) => void; onMoveOut: (r: RowItem) => void; pin: ItemPin;
+    onCreate: (() => void) | null; onOpen: (r: RowItem) => void; onMoveOut: (r: RowItem) => void; pin: ItemPin; layout: LibraryLayout;
 }) {
     const { t } = useTranslation();
     if (status === 'error') return <Notice tone="error" role="alert" icon={AlertTriangle} action={<GhostButton onClick={onRetry}>{t('project_content.retry', 'Try again')}</GhostButton>}>{t('project_content.documents_error', 'The documents of this project could not be loaded.')}</Notice>;
     if (status === 'loading') return <LoadingRow label={t('project_home.loading', 'Loading…')} />;
     if (total === 0) return <DocumentsEmpty onCreate={onCreate} />;
     if (rows.length === 0) return <p className="text-sm text-[var(--text-tertiary)]">{filtered ? t('project_content.no_matches', 'Nothing matches your search.') : t('documents.folder_empty', 'This folder has no documents yet.')}</p>;
-    return (
-        <ProjectItemRows items={rows} testId="project-documents"
-            kindLabel={(r) => (r.kind === 'notebook' ? t('project_home.recent.notebook', 'Notebook') : docTypeLabel(t, r.docType))}
-            onOpen={onOpen} onMoveOut={onMoveOut} pin={pin} />
-    );
+    const kindLabel = (r: RowItem) => (r.kind === 'notebook' ? t('project_home.recent.notebook', 'Notebook') : docTypeLabel(t, r.docType));
+    if (layout === 'grid') return <DocumentCards rows={rows} kindLabel={kindLabel} onOpen={onOpen} onMoveOut={onMoveOut} pin={pin} />;
+    return <ProjectItemRows items={rows} testId="project-documents" kindLabel={kindLabel} onOpen={onOpen} onMoveOut={onMoveOut} pin={pin} />;
 }
 
 const pickerFromIntent = (canEdit: boolean, intent: ContentTabProps['intent']): 'document' | null => (canEdit && intent === 'add' ? 'document' : null);
@@ -249,6 +299,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const [createOpen, setCreateOpen] = useState(() => canEdit && intent === 'create');
     const [picker, setPicker] = useState<'document' | 'notebook' | null>(() => pickerFromIntent(canEdit, intent));
     const [movingOut, setMovingOut] = useState<RowItem | null>(null);
+    const [layout, setLayout] = useLibraryLayout();
     const section = useProjectSection<ProjectDocument>(projectId, 'documents');
     const notebookSection = useProjectSection<ProjectNotebook>(projectId, 'notebooks');
     const unread = useProjectUnread(projectId);
@@ -277,13 +328,18 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 primary={canEdit && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
                 extras={canEdit && <MoveHereButtons notebooks={notebooksOn} onPick={setPicker} />}
             />
-            {total > 0 && <KindFilter value={kind} onChange={setKind} notebooks={notebooksOn && notebooks.length > 0} />}
+            {total > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <KindFilter value={kind} onChange={setKind} notebooks={notebooksOn && notebooks.length > 0} />
+                    <LayoutChoice value={layout} onChange={setLayout} />
+                </div>
+            )}
             {items.length > 0 && <FolderSection folders={folders} total={items.length} canEdit={canEdit} />}
             {!canEdit && <ViewerNote archived={!!project.archivedAt}>{t('project_content.documents_viewer_note', 'You can read the documents in this project. Ask the owner for editor access to add or change them.')}</ViewerNote>}
             <DocumentsBody status={section.status} total={total} rows={rows} filtered={!!search.trim() || kind !== 'all'} onRetry={section.refetch}
                 onCreate={canEdit ? openCreate : null}
                 onOpen={(r) => openRow(r, notebooksOn, onOpenSub, onOpenTab)}
-                onMoveOut={setMovingOut} pin={pin} />
+                onMoveOut={setMovingOut} pin={pin} layout={layout} />
             <StarterGallery
                 open={createOpen} busy={create.busy} error={create.error}
                 notebooks={notebooksOn} spreadsheets={mine.data?.spreadsheets === true} templates={mine.data?.templates}
