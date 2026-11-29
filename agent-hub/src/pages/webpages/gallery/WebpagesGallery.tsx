@@ -25,6 +25,8 @@ export interface WebpagesGalleryProps extends Omit<WebpageCardActions, 'onRename
     currentUserId: string | null;
     /** May make webpages (use_webpages): the describe box. Without it, only what is shared with you. */
     canCreate: boolean;
+    /** This person makes webpages, only not here: Apps opens them, Studio makes and changes them. */
+    makesInStudio?: boolean;
     /** Rejects when the build failed, so the box keeps the brief. */
     onBuild: (arg: { prompt: string; sources: BuildSource[] }) => Promise<unknown>;
     building: boolean;
@@ -119,6 +121,13 @@ function Cards({ rows, p }: { rows: WebpageRow[]; p: WebpagesGalleryProps }) {
     );
 }
 
+/** Under the empty gallery: nothing for a maker here, where to make one for a maker in Studio, who switches it on for a reader. */
+function emptyNote(p: WebpagesGalleryProps, t: ReturnType<typeof useTranslation>['t']): string | undefined {
+    if (p.canCreate) return undefined;
+    if (p.makesInStudio) return t('toolbox.webpages.gallery.empty_studio_note', 'You make and change webpages in Studio.');
+    return t('toolbox.webpages.gallery.empty_reader_note', 'Making webpages is switched on per role by your administrator.');
+}
+
 function Listing({ rows, query, p }: { rows: WebpageRow[]; query: string; p: WebpagesGalleryProps }) {
     const { t } = useTranslation();
     if (p.loading && p.webpages.length === 0) {
@@ -132,7 +141,7 @@ function Listing({ rows, query, p }: { rows: WebpageRow[]; query: string; p: Web
                     message={p.canCreate
                         ? t('toolbox.webpages.gallery.empty_maker', 'A webpage is a page Bee builds for you: a form, a status page, an overview of a table. Describe it above.')
                         : t('toolbox.webpages.gallery.empty_reader', 'Webpages your colleagues share with you appear here.')}
-                    note={p.canCreate ? undefined : t('toolbox.webpages.gallery.empty_reader_note', 'Making webpages is switched on per role by your administrator.')}
+                    note={emptyNote(p, t)}
                 />
             </div>
         );

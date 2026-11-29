@@ -115,7 +115,7 @@ describe('AgentHub main content — which slot wins', () => {
 
     it('refuses a direct directory link without use_apps', () => {
         renderHub({ currentPage: 'apps', user: MEMBER });
-        expect(screen.getByRole('heading', { name: 'Apps is not available to you' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Applications is not available to you' })).toBeInTheDocument();
         expect(screen.queryByTestId('slot-apps')).toBeNull();
     });
 

@@ -19,6 +19,7 @@ module.exports = {
     "toolbox.webpages.gallery.empty_maker": "A webpage is a page Bee builds for you: a form, a status page, an overview of a table. Describe it above.",
     "toolbox.webpages.gallery.empty_reader": "Webpages your colleagues share with you appear here.",
     "toolbox.webpages.gallery.empty_reader_note": "Making webpages is switched on per role by your administrator.",
+    "toolbox.webpages.gallery.empty_studio_note": "You make and change webpages in Studio.",
     "toolbox.webpages.gallery.examples": "Or start from an example:",
     "toolbox.webpages.gallery.no_match": "No webpages match “{q}”.",
     "toolbox.webpages.gallery.search": "Search webpages…",

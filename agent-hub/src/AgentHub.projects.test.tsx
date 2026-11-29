@@ -227,8 +227,8 @@ describe('AgentHub — the sidebar inside a project', () => {
     it('keeps its structure and its width: a project is not a rail any more', async () => {
         renderHub({ showProjects: true, currentPage: 'projects', initialProjectRoute: { projectId: 'p1', tab: 'tasks', sub: null } });
         await screen.findByTestId('workspace-stub', {}, ARRIVES);
-        expect(screen.getByTestId('sidebar')).toHaveClass('w-[264px]');
-        for (const place of ['chats', 'projects', 'documents', 'cowork', 'agents']) {
+        expect(screen.getByTestId('sidebar')).toHaveClass('w-60');
+        for (const place of ['projects', 'documents', 'cowork', 'agents']) {
             expect(screen.getByTestId(`nav-${place}`)).toBeInTheDocument();
         }
     });

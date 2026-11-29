@@ -13,6 +13,7 @@
     "toolbox.webpages.gallery.empty_maker": "Een webpagina is een pagina die Bee voor je bouwt: een formulier, een statuspagina, een overzicht van een tabel. Beschrijf hem hierboven.",
     "toolbox.webpages.gallery.empty_reader": "Webpagina’s die collega’s met je delen, verschijnen hier.",
     "toolbox.webpages.gallery.empty_reader_note": "Je beheerder zet het maken van webpagina’s per rol aan.",
+    "toolbox.webpages.gallery.empty_studio_note": "Webpagina’s maak en wijzig je in Studio.",
     "toolbox.webpages.gallery.examples": "Of begin met een voorbeeld:",
     "toolbox.webpages.gallery.no_match": "Geen webpagina’s die passen bij “{q}”.",
     "toolbox.webpages.gallery.search": "Webpagina’s zoeken…",

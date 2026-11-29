@@ -124,6 +124,7 @@ function WebpagesPageInner({ user, initialWebpageId, onWebpageChange, onToolbox,
                     onDismissError={() => rows.setError(null)}
                     currentUserId={userId}
                     canCreate={canCreate}
+                    makesInStudio={viewOnly && mayCreate}
                     onBuild={build}
                     building={rows.building}
                     onOpen={(id) => void loadWebpage(id)}

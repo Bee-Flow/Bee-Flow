@@ -153,8 +153,10 @@ const AgentHub = ({
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-    // The icon rail while Studio is open (AgentHub/sidebarMemory); a project and Approvals keep the sidebar.
-    useCollapseForRail((showStudio && studioRoute?.section !== 'approvals') || studioFullscreen, sidebarOpen, setSidebarOpen);
+    // Only the icon rail while a child asks for the whole screen (AgentHub/sidebarMemory). Studio itself keeps
+    // its panel: the Studio menu IS the panel beside the rail now (Sidebar.helpers studioPanel), so collapsing
+    // on the way in left Studio without its menu.
+    useCollapseForRail(studioFullscreen, sidebarOpen, setSidebarOpen);
     const {
         notebookContent, setNotebookContent,
         notebookSelection, setNotebookSelection,
