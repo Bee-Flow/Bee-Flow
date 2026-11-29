@@ -55,7 +55,7 @@
     "shell.pinned_unpin_project": "{name} losmaken",
     "shell.pinned_unpinned": "Losgemaakt uit de zijbalk.",
     "shell.chats.share": "Delen…",
-    "shell.workspace.switch": "Wisselen tussen chats en Studio",
+    "shell.workspace.switch": "Wisselen tussen Chat, Apps en Studio",
     "shell.chats.show_all": "Alle chats tonen",
     "shell.chats.with_agent_named": "Chats met {name}"
   },

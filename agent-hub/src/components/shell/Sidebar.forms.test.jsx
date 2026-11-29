@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render as rtlRender, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -91,11 +91,10 @@ const renderSidebar = (props = {}) => render(
     />,
 );
 
-// The row waits for the published-forms answer before it joins the menu, so
-// the click has to wait for it too.
-const openForms = async () => fireEvent.click(await screen.findByTestId('nav-toolbox'));
+// The forms are listed on the Apps side of the sidebar, which an Apps page (here Forms) opens.
+const onForms = (props = {}) => renderSidebar({ currentPage: 'forms', ...props });
 
-describe('Sidebar — forms in the Apps row', () => {
+describe('Sidebar — forms on the Apps side', () => {
     beforeEach(() => {
         cleanup();
         // Webpages have a tab of their own in the Toolbox (Sidebar.helpers); this file is about forms.
@@ -104,53 +103,43 @@ describe('Sidebar — forms in the Apps row', () => {
         storeMock.data = {};
     });
 
-    it('opens the menu on a click rather than navigating — Show all is the way in', async () => {
+    it('opens the Apps side from the switch; its Forms section and "Show all" open the directory', async () => {
         const user = userEvent.setup();
         serveForms([form('f1', 'Offerte-controle')]);
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
-        await openForms();
-
-        // wart: the row reads as a nav item and behaves as a menu. On a
-        // desktop the only way to the directory is the first child of the
-        // flyout (Show all beside the Forms heading); the row's own onClick is reached on phones alone (NavRow
-        // falls back to it when there is no flyout).
-        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
-        expect(onNavigate).not.toHaveBeenCalled();
-
-        await user.click(screen.getByTestId('flyout-all-forms'));
+        await user.click(await screen.findByTestId('workspace-switch-apps'));
+        expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^(apps|forms|webpages|meetings)$/));
+        onNavigate.mockClear();
+        onForms({ onNavigate });
+        await user.click(await screen.findByTestId('sidebar-apps-all-forms'));
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
     it('lists the organisation\'s published forms by name, under a Forms heading with Show all', async () => {
         serveForms([form('f1', 'Offerte-controle'), form('f2', 'Aanmelden')]);
-        renderSidebar();
-        await openForms();
+        onForms();
 
         expect(await screen.findByTestId('nav-form-f1')).toBeTruthy();
         expect(screen.getByTestId('nav-form-f2')).toBeTruthy();
-        expect(screen.getByTestId('flyout-all-forms')).toBeTruthy();
+        expect(screen.getByTestId('sidebar-apps-all-forms')).toBeTruthy();
         expect(screen.queryByText('About Offerte-controle')).toBeNull();
     });
 
-    it('offers at most four, newest first, and leaves the rest to Show all', async () => {
-        serveForms(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => form(id, `Form ${id}`, {
-            createdAt: `2026-0${i + 1}-01T00:00:00Z`,
-        })));
-        renderSidebar();
-        await openForms();
+    it('offers at most twelve, newest first, and leaves the rest to Show all', async () => {
+        const ids = Array.from({ length: 14 }, (_, i) => `x${String(i).padStart(2, '0')}`);
+        serveForms(ids.map((id, i) => form(id, `Form ${id}`, { createdAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00Z` })));
+        onForms();
 
-        await screen.findByTestId('nav-form-g');
-        expect(screen.queryByTestId('nav-form-a')).toBeNull();
-        expect(screen.queryByTestId('nav-form-b')).toBeNull();
-        expect(screen.queryByTestId('nav-form-c')).toBeNull();
-        expect(['d', 'e', 'f', 'g'].every(id => screen.getByTestId(`nav-form-${id}`))).toBe(true);
+        await screen.findByTestId('nav-form-x13');
+        expect(screen.queryByTestId('nav-form-x00')).toBeNull();
+        expect(screen.queryByTestId('nav-form-x01')).toBeNull();
+        expect(ids.slice(2).every(id => screen.getByTestId(`nav-form-${id}`))).toBe(true);
     });
 
     it('says so under the name when the automation behind a form is not live', async () => {
         serveForms([form('f1', 'Offerte-controle', { live: false })]);
-        renderSidebar();
-        await openForms();
+        onForms();
 
         await screen.findByTestId('nav-form-f1');
         expect(screen.getByText('Not live')).toBeTruthy();
@@ -161,8 +150,7 @@ describe('Sidebar — forms in the Apps row', () => {
         const user = userEvent.setup();
         serveForms([form('f1', 'Offerte-controle')]);
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        await openForms();
+        onForms({ onNavigate });
 
         await user.click(await screen.findByTestId('nav-form-f1'));
         expect(onNavigate).toHaveBeenCalledWith('forms/f1');
@@ -171,8 +159,7 @@ describe('Sidebar — forms in the Apps row', () => {
 
     it('names an untitled form rather than rendering a blank row', async () => {
         serveForms([form('f1', '')]);
-        renderSidebar();
-        await openForms();
+        onForms();
         expect(await screen.findByText('Untitled form')).toBeTruthy();
     });
 
@@ -184,18 +171,18 @@ describe('Sidebar — forms in the Apps row', () => {
         storeMock.data.sidebar_has_forms = '1';
         fetchMock.impl = async () => ({ ok: false });
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        await openForms();
+        onForms({ onNavigate });
 
-        expect(await screen.findByTestId('flyout-all-forms')).toBeTruthy();
-        await user.click(screen.getByTestId('flyout-all-forms'));
+        expect(await screen.findByTestId('sidebar-apps-all-forms')).toBeTruthy();
+        await user.click(screen.getByTestId('sidebar-apps-all-forms'));
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
     it('is absent altogether on an install without the automations licence', async () => {
         serveForms([form('f1', 'Offerte-controle')]);
         licenseMock.hasFeature = (f) => f !== 'automations' && f !== 'webpages';
-        renderSidebar();
-        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
+        onForms();
+        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
+        expect(screen.queryByTestId('sidebar-apps-group-forms')).toBeNull();
     });
 });

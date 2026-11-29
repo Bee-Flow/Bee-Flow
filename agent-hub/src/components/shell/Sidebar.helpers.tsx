@@ -3,7 +3,8 @@ import NotificationCenter from './NotificationCenter';
 import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
-import WorkspaceSwitch from './sidebar/WorkspaceSwitch';
+import WorkspaceSwitch, { type Workspace, type WorkspaceSide } from './sidebar/WorkspaceSwitch';
+import { APPS_LIST_LIMIT, buildAppsSections, isAppsPage } from './sidebar/appsWorkspace';
 import { selectedPlace } from './sidebar/navSelection';
 import { buildPlaces, buildToolboxNav, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
@@ -14,13 +15,33 @@ import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
 /**
- * The Chats/Studio switch at the top of the sidebar (Tom, 2026-11-29), for someone who has Studio; null for
- * everyone else. Here Chats is on; the Studio rail draws the same switch with Studio on.
+ * The Chat · Apps · Studio switch under the logo row (Tom, 2026-11-29): the sides this person has, and the one on
+ * screen. Chat always; Apps for someone with an application, a form, a webpage or the meetings; Studio for someone
+ * who builds. Null while there is only Chat.
  */
-export function workspaceSwitch(p: ResolvedSidebarProps, s: SidebarState) {
+export function workspaceSwitch(p: ResolvedSidebarProps, s: SidebarState, value: Workspace) {
     const studio = studioEntry(p, s);
-    if (!studio) return null;
-    return (vertical: boolean) => <WorkspaceSwitch t={s.t} value="chats" onChats={() => undefined} onStudio={studio.onOpen} vertical={vertical} />;
+    const appsLanding = buildAppsSections(appsSectionsOptions(p, s))[0] ?? null;
+    const sides: WorkspaceSide[] = [
+        { key: 'chats', onSelect: () => p.onNavigate('agents') },
+        ...(appsLanding?.onClick ? [{ key: 'apps' as const, onSelect: appsLanding.onClick }] : []),
+        ...(studio ? [{ key: 'studio' as const, onSelect: studio.onOpen }] : []),
+    ];
+    if (sides.length < 2) return null;
+    return (vertical: boolean) => <WorkspaceSwitch t={s.t} value={value} sides={sides} vertical={vertical} />;
+}
+
+/** What the Apps side holds for this person (the same gates as the Apps page). */
+function appsSectionsOptions(p: ResolvedSidebarProps, s: SidebarState) {
+    const { access } = s;
+    const { data } = access;
+    return {
+        t: s.t, onNavigate: p.onNavigate, currentPage: p.currentPage,
+        apps: data.canSeeApps && data.hasApps,
+        forms: data.canSeeForms && data.hasForms && !p.isMobile,
+        webpages: !!access.toolboxWebpages,
+        meetings: access.canSeeMeetings && !s.simpleMode,
+    };
 }
 
 /** The footer: the account and its menu. */
@@ -98,6 +119,8 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
                 // Start is a builder's dashboard; someone who has Studio for a
                 // section or two gets just those.
                 showStart={isStudioBuilder(p.user)}
+                // The Chat · Apps · Studio switch, with Studio on.
+                workspace={workspaceSwitch(p, s, 'studio')?.(false) ?? null}
             />
         );
     }
@@ -105,29 +128,31 @@ export function sidebarRail(p: ResolvedSidebarProps, s: SidebarState, profileRef
 }
 
 /**
- * The nav rows, as data (sidebar/sidebarNav.tsx): the six places, then the
- * one Toolbox row for someone who has an app, a form or a webpage to open, or
- * who may make webpages. Apps and forms count only once something is
- * published: a directory of nothing is a dead end. Approvals is not a row (Cowork's count includes what waits there) and
- * Studio is not one either (a line in the profile menu, accountFooter).
+ * The nav rows, as data (sidebar/sidebarNav.tsx), for the side on screen. Chat: the places (Agents, Cowork,
+ * Documents, Projects). Apps (on an Apps page or the meetings): its sections and, below them, the items under a
+ * heading per kind. Apps and forms count only once something is published: a directory of nothing is a dead end.
+ * Approvals is not a row (Cowork's count includes what waits there).
  */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
     const { access, t } = s;
     const { data } = access;
-    const places = buildPlaces({
-        t, onNavigate: p.onNavigate, selected: selectedPlace(p),
-        onOpenAgents: p.onOpenMarketplace,
-        coworkWaiting: s.workCounts.waiting,
-        showProjects: s.showProjects,
-        showMeetings: access.canSeeMeetings && !s.simpleMode,
-    });
-    const apps = buildToolboxNav({
-        t, onNavigate: p.onNavigate, currentPage: p.currentPage,
-        publishedApps: data.canSeeApps && data.hasApps ? data.publishedApps : null,
-        publishedForms: data.canSeeForms && data.hasForms && !p.isMobile ? data.publishedForms : null,
+    const workspace: Workspace = isAppsPage(p.currentPage) ? 'apps' : 'chats';
+    const options = appsSectionsOptions(p, s);
+    const places = workspace === 'apps'
+        ? buildAppsSections(options)
+        : buildPlaces({
+            t, onNavigate: p.onNavigate, selected: selectedPlace(p),
+            onOpenAgents: p.onOpenMarketplace,
+            coworkWaiting: s.workCounts.waiting,
+            showProjects: s.showProjects,
+        });
+    const items = workspace === 'apps' ? buildToolboxNav({
+        t, onNavigate: p.onNavigate, currentPage: p.currentPage, limit: APPS_LIST_LIMIT,
+        publishedApps: options.apps ? data.publishedApps : null,
+        publishedForms: options.forms ? data.publishedForms : null,
         webpages: access.toolboxWebpages,
-    });
-    return { places, apps };
+    })?.flyout?.groups ?? [] : [];
+    return { workspace, places, items };
 }
 
 /**

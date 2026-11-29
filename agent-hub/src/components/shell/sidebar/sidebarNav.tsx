@@ -3,7 +3,7 @@
  * the places, the one "Apps" row (applications, forms and webpages; the Toolbox until 2026-11-29) for people who
  * have any of them, and the Studio line of the profile menu.
  */
-import { Bot, ClipboardList, FileText, FolderOpen, Globe, Handshake, LayoutGrid, Mic } from 'lucide-react';
+import { Bot, ClipboardList, FileText, FolderOpen, Globe, Handshake, LayoutGrid } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
 import { ICON_IDLE } from './sidebarTokens';
@@ -85,13 +85,11 @@ export interface PlacesOptions {
     coworkWaiting: number;
     /** Projects' gate (licence and the person's feature flag). */
     showProjects: boolean;
-    /** Meetings' gate (licence × programme × use_meeting_notes). */
-    showMeetings: boolean;
 }
 
 /**
- * The places, in this order (Tom, 2026-11-29): the catalogue (Agents), delegation (Cowork), then the content
- * members come back for (Documents, Meetings) and teamwork (Projects). New chat and Search are not places:
+ * The places of the Chat side, in this order (Tom, 2026-11-29): the catalogue (Agents), delegation (Cowork), the
+ * content members come back for (Documents) and teamwork (Projects). Meetings is on the Apps side (appsWorkspace.tsx). New chat and Search are not places:
  * they sit above, as a button and a field. Every place works on a phone (MOBILE_ALLOWED_PAGES).
  */
 export function buildPlaces(o: PlacesOptions): NavRowItem[] {
@@ -103,7 +101,6 @@ export function buildPlaces(o: PlacesOptions): NavRowItem[] {
         place('agents', t('shell.places.agents', 'Agents'), Bot, o.onOpenAgents),
         place('cowork', t('shell.places.cowork', 'Cowork'), Handshake, go(onNavigate, 'cowork'), o.coworkWaiting),
         place('documents', t('shell.places.documents', 'Documents'), FileText, go(onNavigate, 'documents')),
-        ...(o.showMeetings ? [place('meetings', t('shell.places.meetings', 'Meetings'), Mic, go(onNavigate, 'meetings'))] : []),
         ...(o.showProjects ? [place('projects', t('shell.places.projects', 'Projects'), FolderOpen, go(onNavigate, 'projects'))] : []),
     ];
 }
@@ -120,8 +117,8 @@ const pathIs = (test: (path: string) => boolean) => typeof window !== 'undefined
 export const TOOLBOX_GROUP_LIMIT = 4;
 
 /** The first published apps this person can open. */
-function appRows(publishedApps: PublishedApp[], onNavigate: Navigate, currentPage?: string): NavItem[] {
-    return publishedApps.slice(0, TOOLBOX_GROUP_LIMIT).map(app => ({
+function appRows(publishedApps: PublishedApp[], onNavigate: Navigate, currentPage: string | undefined, limit: number): NavItem[] {
+    return publishedApps.slice(0, limit).map(app => ({
         key: `app-${app.id}`,
         label: app.name || 'Untitled app',
         iconNode: <AppIcon name={app.icon || 'LayoutGrid'} className={`w-4 h-4 flex-shrink-0 mt-0.5 ${ICON_IDLE}`} />,
@@ -135,8 +132,8 @@ function appRows(publishedApps: PublishedApp[], onNavigate: Navigate, currentPag
  * far more than a menu can hold. Rows open the form in this tab: forms are signed-in only now, so
  * /f/<token> is just a redirect back here.
  */
-function formRows(publishedForms: PublishedForm[], t: Translate, onNavigate: Navigate, currentPage?: string): NavItem[] {
-    return (recentForms(publishedForms, TOOLBOX_GROUP_LIMIT) as PublishedForm[]).map(form => ({
+function formRows(publishedForms: PublishedForm[], t: Translate, onNavigate: Navigate, currentPage: string | undefined, limit: number): NavItem[] {
+    return (recentForms(publishedForms, limit) as PublishedForm[]).map(form => ({
         key: `form-${form.id}`,
         label: form.title || 'Untitled form',
         // A paused or draft automation answers 404 to its visitors, so say so rather than let someone hand out a dead link.
@@ -151,7 +148,7 @@ function formRows(publishedForms: PublishedForm[], t: Translate, onNavigate: Nav
 }
 
 /** The webpages this person changed or opened most recently; with none yet, one line that says how to make one. */
-function webpageRows(webpages: SidebarWebpage[], canCreate: boolean, t: Translate, onNavigate: Navigate, currentPage?: string): NavItem[] {
+function webpageRows({ rows: webpages, canCreate }: { rows: SidebarWebpage[]; canCreate: boolean }, t: Translate, onNavigate: Navigate, currentPage: string | undefined, limit: number): NavItem[] {
     if (webpages.length === 0) {
         return canCreate
             ? [{ key: 'webpages-new', label: t('toolbox.nav.all_webpages_desc', 'Describe a page and Bee builds it'), icon: Globe, onClick: go(onNavigate, 'webpages') }]
@@ -159,7 +156,7 @@ function webpageRows(webpages: SidebarWebpage[], canCreate: boolean, t: Translat
     }
     return [...webpages]
         .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
-        .slice(0, TOOLBOX_GROUP_LIMIT)
+        .slice(0, limit)
         .map(page => ({
             key: `webpage-${page.id}`,
             label: page.name || t('toolbox.webpages.view.untitled', 'Untitled page'),
@@ -170,7 +167,7 @@ function webpageRows(webpages: SidebarWebpage[], canCreate: boolean, t: Translat
 }
 
 /** The pages behind the Toolbox row: its tabs, an app that runs, a form being filled in, an open webpage. */
-const TOOLBOX_PAGES: ReadonlySet<string> = new Set(['toolbox', 'apps', 'appRun', 'forms', 'formView', 'webpages']);
+export const TOOLBOX_PAGES: ReadonlySet<string> = new Set(['toolbox', 'apps', 'appRun', 'forms', 'formView', 'webpages']);
 
 export interface SidebarWebpage { id: string; name?: string; tagline?: unknown; updatedAt?: unknown }
 
@@ -184,6 +181,8 @@ interface ToolboxNavOptions {
     publishedForms: PublishedForm[] | null;
     /** The webpages licence, and either a page to open or the right to make one; not on a phone. */
     webpages: { rows: SidebarWebpage[]; canCreate: boolean } | null;
+    /** How many of each kind are listed (the rest is behind "Show all"). */
+    limit?: number;
 }
 
 /**
@@ -195,15 +194,16 @@ interface ToolboxNavOptions {
  */
 export function buildToolboxNav(o: ToolboxNavOptions): NavRowItem | null {
     const { t, onNavigate, currentPage } = o;
+    const limit = o.limit ?? TOOLBOX_GROUP_LIMIT;
     const showAll = t('toolbox.nav.show_all', 'Show all');
     const kind = (key: string, page: string, label: string, children: NavItem[], onPage: boolean): FlyoutGroup & { page: string } => ({
         key, page, label, children,
         all: { label: showAll, ariaLabel: `${showAll}: ${label}`, onClick: go(onNavigate, page), active: onPage },
     });
     const kinds = [
-        o.publishedApps && kind('apps', 'apps', t('toolbox.tab.apps', 'Applications'), appRows(o.publishedApps, onNavigate, currentPage), currentPage === 'apps'),
-        o.publishedForms && kind('forms', 'forms', t('toolbox.tab.forms', 'Forms'), formRows(o.publishedForms, t, onNavigate, currentPage), currentPage === 'forms'),
-        o.webpages && kind('webpages', 'webpages', t('toolbox.tab.webpages', 'Webpages'), webpageRows(o.webpages.rows, o.webpages.canCreate, t, onNavigate, currentPage), currentPage === 'webpages' && pathIs(p => p === '/app/toolbox/webpages')),
+        o.publishedApps && kind('apps', 'apps', t('toolbox.tab.apps', 'Applications'), appRows(o.publishedApps, onNavigate, currentPage, limit), currentPage === 'apps'),
+        o.publishedForms && kind('forms', 'forms', t('toolbox.tab.forms', 'Forms'), formRows(o.publishedForms, t, onNavigate, currentPage, limit), currentPage === 'forms'),
+        o.webpages && kind('webpages', 'webpages', t('toolbox.tab.webpages', 'Webpages'), webpageRows(o.webpages, t, onNavigate, currentPage, limit), currentPage === 'webpages' && pathIs(p => p === '/app/toolbox/webpages')),
     ].filter((k): k is FlyoutGroup & { page: string } => !!k);
     if (kinds.length === 0) return null;
     return {

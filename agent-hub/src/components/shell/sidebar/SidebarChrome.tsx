@@ -2,7 +2,6 @@
 // bar with the bell and the collapse control, the "New chat" button and the
 // Search field. Open and collapsed (the 56 px rail) render the same controls;
 // the rail shows them as icons with a tooltip.
-import type { ReactNode } from 'react';
 import { PanelLeftClose, PanelLeftOpen, PenLine, Search } from 'lucide-react';
 import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
 import beeFlowLogo from '@/assets/bee-flow-logo.svg';
@@ -27,14 +26,12 @@ export interface OrgBrand { logoUrl: string; altText: string }
  * Collapsed, the expand control sits where the collapse control was, and the
  * bell stays reachable: mentions and approvals arrive there.
  */
-export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar, workspace = null }: {
+export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar }: {
     t: Translate;
     isOpen: boolean;
     isMobile?: boolean;
     brand: OrgBrand | null;
     toggleSidebar?: (() => void) | null;
-    /** The Chats/Studio switch (sidebar/WorkspaceSwitch), for someone who has Studio. */
-    workspace?: ((vertical: boolean) => ReactNode) | null;
 }) {
     if (!isOpen) {
         return (
@@ -53,15 +50,13 @@ export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar, works
                     <PanelLeftOpen className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
                     <RailTooltip label={t('trust_ui.sidebar.expand', 'Expand the sidebar')} />
                 </button>
-                {workspace?.(true)}
                 <NotificationCenter variant="icon" />
             </div>
         );
     }
     return (
         <>
-            {/* The collapse button left of the logo; on the right the Chats/Studio switch, then the bell, in the same
-                order as on the Studio rail. */}
+            {/* The collapse button left of the logo, the bell on the right; the Chat · Apps · Studio switch has a row of its own. */}
             <div className="flex items-center gap-1 px-2 pt-3 pb-2 flex-shrink-0">
                 <button
                     type="button"
@@ -80,7 +75,6 @@ export function SidebarTopBar({ t, isOpen, isMobile, brand, toggleSidebar, works
                     </div>
                     : <img src={beeFlowLogo} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-11 h-11 object-contain" />}
                 <div className="ml-auto flex items-center gap-1">
-                    {workspace?.(false)}
                     <NotificationCenter variant="icon" />
                 </div>
             </div>
@@ -120,10 +114,12 @@ export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
     if (!isOpen) {
         return (
             <div className="flex flex-col items-center gap-1 px-2 pb-2 flex-shrink-0 border-b border-[var(--ui-border)]">
-                <button type="button" onClick={onNewChat || undefined} className={RAIL_BUTTON} aria-label={newChat} data-testid="sidebar-new-chat" data-tour="nav-new-chat">
-                    <PenLine className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-                    <RailTooltip label={newChat} />
-                </button>
+                {onNewChat && (
+                    <button type="button" onClick={onNewChat} className={RAIL_BUTTON} aria-label={newChat} data-testid="sidebar-new-chat" data-tour="nav-new-chat">
+                        <PenLine className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                        <RailTooltip label={newChat} />
+                    </button>
+                )}
                 <button type="button" onClick={onOpenSearch || undefined} className={RAIL_BUTTON} aria-label={`${search} (${shortcut})`} aria-haspopup="dialog" data-testid="sidebar-search" data-tour="nav-search">
                     <Search className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
                     <RailTooltip label={`${search} (${shortcut})`} />
@@ -133,16 +129,18 @@ export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
     }
     return (
         <div className="flex flex-col gap-2 px-2 pb-2 flex-shrink-0">
-            <button
-                type="button"
-                onClick={onNewChat || undefined}
-                className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
-                data-testid="sidebar-new-chat"
-                data-tour="nav-new-chat"
-            >
-                <PenLine className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
-                {newChat}
-            </button>
+            {onNewChat && (
+                <button
+                    type="button"
+                    onClick={onNewChat}
+                    className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text)] hover:bg-[var(--ui-bg-subtle)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-focus)]"
+                    data-testid="sidebar-new-chat"
+                    data-tour="nav-new-chat"
+                >
+                    <PenLine className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
+                    {newChat}
+                </button>
+            )}
             {/* Looks like a field, is a button: it opens the one search
                 (chats, meetings, documents, projects, tasks, agents). */}
             <button

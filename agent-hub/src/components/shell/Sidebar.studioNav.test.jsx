@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import { render as rtlRender, screen, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -146,9 +146,6 @@ const studioLine = () => document.querySelector('[data-tour="nav-studio"]');
 const railSections = () => [...document.querySelectorAll('[data-testid^="rail-"]')]
     .map((el) => el.getAttribute('data-testid').slice('rail-'.length))
     .filter((id) => /^[A-Za-z]+$/.test(id) && id !== 'start' && id !== 'approvals');
-// The Apps row itself waits for the published-apps load — it is not in the
-// menu until there is something published for this person to open.
-const openAppsFlyout = async () => fireEvent.click(await screen.findByTestId('nav-toolbox'));
 
 describe('Sidebar — member documents', () => {
     beforeEach(resetSidebarMocks);
@@ -212,6 +209,16 @@ describe('Sidebar — Studio in the profile menu', () => {
         expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/studio/counts'))).toBe(false);
     });
 
+    it('on the Studio rail the switch has Studio on, and Chat goes back to the chats', async () => {
+        const user = userEvent.setup();
+        const onNavigate = vi.fn();
+        renderSidebar({ onNavigate, currentPage: 'studio', studioRoute: { section: 'agents', id: null } });
+        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('workspace-switch-studio')).toHaveTextContent('Studio');
+        await user.click(screen.getByTestId('workspace-switch-chats'));
+        expect(onNavigate).toHaveBeenCalledWith('agents');
+    });
+
     it('steps aside for the Studio rail on a Studio page, handing over the rows it resolved (H1)', () => {
         // The flyout's active-section marking was only ever reachable on
         // /app/studio — `active` is `currentPage === 'studio' && …` — and that
@@ -263,10 +270,11 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         user: { id: 'm', orgRole: 'member', permissions: perms, canUseFeature: ALL_ON },
         hasPermission: holds(perms),
     });
-    it('use_meeting_notes (Meeting Notes on for them): a Meetings row, and no Studio row', () => {
-        renderSidebar(member(['page_chat', 'use_meeting_notes']));
+    it('use_meeting_notes (Meeting Notes on for them): Meetings on the Apps side, and no Studio', () => {
+        renderSidebar({ ...member(['page_chat', 'use_meeting_notes']), currentPage: 'meetings' });
         expect(studioLine()).toBeNull();
         expect(screen.getByTestId('nav-meetings')).toBeTruthy();
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('Meeting Notes on for them but the PERMISSION missing: no Studio row', () => {
@@ -435,7 +443,7 @@ describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () =
     });
 });
 
-describe('Sidebar — Apps flyout (published apps)', () => {
+describe('Sidebar — published apps on the Apps side', () => {
     beforeEach(() => {
         resetSidebarMocks();
         studioAppsApi.listAccessible.mockResolvedValue({
@@ -448,12 +456,11 @@ describe('Sidebar — Apps flyout (published apps)', () => {
     });
 
     it('lists published apps (accessible ∪ own, drafts excluded) by name only, with Show all beside the heading', async () => {
-        renderSidebar();
-        await openAppsFlyout();
+        renderSidebar({ currentPage: 'apps' });
         expect(await screen.findByTestId('nav-app-a1')).toBeTruthy();
         expect(screen.getByTestId('nav-app-a2')).toBeTruthy();
         expect(screen.queryByTestId('nav-app-a3')).toBeNull();
-        expect(screen.getByTestId('flyout-all-apps')).toBeTruthy();
+        expect(screen.getByTestId('sidebar-apps-all-apps')).toBeTruthy();
         // Names only: the panel had grown cluttered with descriptions.
         expect(screen.queryByText('Turn a PO into a quote')).toBeNull();
     });
@@ -461,20 +468,18 @@ describe('Sidebar — Apps flyout (published apps)', () => {
     it('navigates to the directory and to a single app', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        await openAppsFlyout();
+        renderSidebar({ onNavigate, currentPage: 'apps' });
         await screen.findByTestId('nav-app-a1');
-        await user.click(screen.getByTestId('flyout-all-apps'));
+        await user.click(screen.getByTestId('sidebar-apps-all-apps'));
         expect(onNavigate).toHaveBeenLastCalledWith('apps');
-        await openAppsFlyout();
         await user.click(await screen.findByTestId('nav-app-a1'));
         expect(onNavigate).toHaveBeenLastCalledWith('apps/a1');
     });
 
     it('goes away when the org role does not grant use_apps', async () => {
-        renderSidebar({ hasPermission: (p) => p !== 'use_apps' });
+        renderSidebar({ hasPermission: (p) => p !== 'use_apps', currentPage: 'apps' });
         expect(studioAppsApi.listAccessible).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
     });
 
     it('is not listed at all when nothing is published for this person', async () => {
@@ -482,65 +487,61 @@ describe('Sidebar — Apps flyout (published apps)', () => {
         // builder still reaches App Studio through Studio → Apps.
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a3', name: 'Draft thing', isPublished: false }] });
         studioAppsApi.listMine.mockResolvedValue({ apps: [] });
-        renderSidebar();
+        renderSidebar({ currentPage: 'apps' });
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('0'));
-        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
     });
 
     it('keeps the row through a failed load rather than emptying the menu', async () => {
         storeMock.data['sidebar_has_apps'] = '1';
         studioAppsApi.listAccessible.mockRejectedValue(new Error('offline'));
         studioAppsApi.listMine.mockRejectedValue(new Error('offline'));
-        renderSidebar();
-        expect(screen.getByTestId('nav-toolbox')).toBeTruthy();
+        renderSidebar({ currentPage: 'apps' });
+        expect(screen.getByTestId('nav-toolbox-apps')).toBeTruthy();
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        expect(screen.getByTestId('nav-toolbox')).toBeTruthy();
+        expect(screen.getByTestId('nav-toolbox-apps')).toBeTruthy();
     });
 });
 
-// Forms has no row of its own: it is the second half of the Apps row (and a
-// tab of the Apps page). Sidebar.forms.test.jsx covers what the panel lists.
-describe('Sidebar — forms under the one Apps row', () => {
+// Forms is a section of the Apps side (and a tab of the Apps page). Sidebar.forms.test.jsx covers what it lists.
+describe('Sidebar — forms on the Apps side', () => {
     beforeEach(resetSidebarMocks);
 
-    it('gives someone with only forms the Apps row, which lists them', async () => {
+    it('gives someone with only forms the Apps side, with a Forms section that lists them', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', description: 'Ask for time off', live: true }] });
-        renderSidebar();
-        // A bare click event: user.click would hover first, and hover opens the flyout, so the click would close it.
-        fireEvent.click(await screen.findByTestId('nav-toolbox'));
-        expect(screen.getByTestId('flyout-all-forms')).toBeTruthy();
-        expect(screen.getByTestId('nav-form-f1')).toBeTruthy();
-        expect(screen.queryByTestId('nav-forms')).toBeNull();
+        renderSidebar({ currentPage: 'forms' });
+        expect(await screen.findByTestId('nav-form-f1')).toBeTruthy();
+        expect(screen.getByTestId('nav-toolbox-forms')).toBeTruthy();
+        expect(screen.getByTestId('sidebar-apps-all-forms')).toBeTruthy();
     });
 
     it('lists apps and forms in one panel, under a heading each', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
-        renderSidebar();
+        renderSidebar({ currentPage: 'apps' });
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        fireEvent.click(screen.getByTestId('nav-toolbox'));
-        expect(within(screen.getByTestId('flyout-group-apps')).getByTestId('nav-app-a1')).toBeTruthy();
-        expect(within(screen.getByTestId('flyout-group-forms')).getByTestId('nav-form-f1')).toBeTruthy();
+        expect(within(await screen.findByTestId('sidebar-apps-group-apps')).getByTestId('nav-app-a1')).toBeTruthy();
+        expect(within(screen.getByTestId('sidebar-apps-group-forms')).getByTestId('nav-form-f1')).toBeTruthy();
     });
 
     it('is lit on the forms pages too', async () => {
         storeMock.data['sidebar_has_forms'] = '1';
         renderSidebar({ currentPage: 'forms' });
-        expect(screen.getByTestId('nav-toolbox')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-toolbox-forms')).toHaveAttribute('aria-current', 'page');
     });
 
     it('goes away when the org role does not grant use_forms', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
-        renderSidebar({ hasPermission: (p) => p !== 'use_forms' });
-        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
+        renderSidebar({ hasPermission: (p) => p !== 'use_forms', currentPage: 'forms' });
+        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
     });
 
     it('stays out of the menu when the organisation has published none', async () => {
         serve({ forms: [] });
-        renderSidebar();
+        renderSidebar({ currentPage: 'forms' });
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('0'));
-        expect(screen.queryByTestId('nav-toolbox')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
     });
 });
 

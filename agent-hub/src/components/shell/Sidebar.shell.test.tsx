@@ -72,11 +72,6 @@ const renderSidebar = (props: Props = {}) => {
     return { ...view, rerenderWith: (next: Props) => view.rerender(<Sidebar {...baseProps(next)} />) };
 };
 
-/** Opens the Toolbox panel from the keyboard (a hover-then-click would open and close it again). */
-const openToolboxPanel = async (user: ReturnType<typeof userEvent.setup>) => {
-    screen.getByTestId('nav-toolbox').focus();
-    await user.keyboard('{Enter}');
-};
 
 beforeEach(() => {
     cleanup();
@@ -96,51 +91,15 @@ describe('Sidebar — menus close like menus', () => {
         await user.keyboard('{Escape}');
         expect(screen.queryByTestId('profile-menu')).toBeNull();
     });
-
-    it('collapsing and expanding the sidebar leaves no panel open', async () => {
-        const user = userEvent.setup();
-        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
-        const { rerenderWith } = renderSidebar();
-        await screen.findByTestId('nav-toolbox');
-        await openToolboxPanel(user);
-        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
-        rerenderWith({ isOpen: false });
-        rerenderWith({ isOpen: true });
-        expect(screen.queryByTestId('flyout-toolbox')).toBeNull();
-    });
-
-    it('going to another page closes an open panel', async () => {
-        const user = userEvent.setup();
-        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
-        const { rerenderWith } = renderSidebar();
-        await screen.findByTestId('nav-toolbox');
-        await openToolboxPanel(user);
-        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
-        rerenderWith({ currentPage: 'documents' });
-        expect(screen.queryByTestId('flyout-toolbox')).toBeNull();
-    });
-
-    it('a press in the page closes a panel opened from the keyboard', async () => {
-        const user = userEvent.setup();
-        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
-        renderSidebar();
-        await screen.findByTestId('nav-toolbox');
-        await openToolboxPanel(user);
-        const panel = screen.getByTestId('flyout-toolbox');
-        fireEvent.pointerDown(within(panel).getAllByRole('button')[0]);
-        expect(screen.getByTestId('flyout-toolbox')).toBeTruthy();
-        fireEvent.pointerDown(document.body);
-        expect(screen.queryByTestId('flyout-toolbox')).toBeNull();
-    });
 });
 
-// Tom, 2026-11-29: Agents, Cowork, Documents, Meetings, Projects.
-const PLACES = ['agents', 'cowork', 'documents', 'meetings', 'projects'];
+// Tom, 2026-11-29: Agents, Cowork, Documents, Projects; Meetings is on the Apps side.
+const PLACES = ['agents', 'cowork', 'documents', 'projects'];
 
 describe('Sidebar — one shell: New chat, Search, the places', () => {
     const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
 
-    it('has the five places as its only rows, even for someone with every right; nothing of it scrolls', () => {
+    it('has the four places as its only rows, even for someone with every right; nothing of it scrolls', () => {
         renderSidebar({ chatHistoryMode: 'all-chats', allAgentConversations: [] });
         const lists = screen.getByTestId('sidebar-lists');
         expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
@@ -149,11 +108,23 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(lists.contains(screen.getByTestId('sidebar-recent-chats'))).toBe(true);
     });
 
-    it('adds one Toolbox row, after the places, for someone who has an app or a form to open', () => {
+    it('has no Apps row: Apps is a side of the switch for someone with an app or a form to open', () => {
         storeMock.data.sidebar_has_apps = '1';
         storeMock.data.sidebar_has_forms = '1';
         renderSidebar();
-        expect(navRows()).toEqual([...PLACES, 'toolbox'].map(k => `nav-${k}`));
+        expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('shows the sections of Apps and its items on an Apps page, and no chats', async () => {
+        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
+        renderSidebar({ currentPage: 'apps' });
+        expect(screen.getByTestId('main-navigation')).toHaveAttribute('data-workspace', 'apps');
+        expect(await screen.findByTestId('nav-app-a1')).toBeTruthy();
+        expect(screen.getByTestId('nav-toolbox-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('sidebar-recent-chats')).toBeNull();
+        expect(screen.queryByTestId('sidebar-new-chat')).toBeNull();
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('keeps Studio out of the places and the footer: the switch at the top goes there', () => {
@@ -162,9 +133,9 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         const top = screen.getByTestId('workspace-switch');
         expect(within(top).getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-pressed', 'false');
         expect(within(top).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
-        // The side you are on shows its icon, the other side its name.
-        expect(within(top).getByRole('button', { name: 'Chat' }).querySelector('svg')).toBeTruthy();
-        expect(within(top).getByRole('button', { name: 'Studio' })).toHaveTextContent('Studio');
+        // The side you are on shows its icon and its name, the others their icon only.
+        expect(within(top).getByRole('button', { name: 'Chat' })).toHaveTextContent('Chat');
+        expect(within(top).getByRole('button', { name: 'Studio' }).textContent).toBe('');
     });
 
     it('collapsed, the switch stands upright in the rail and opens Studio', async () => {
@@ -252,38 +223,37 @@ describe('Sidebar — the bell on every rail', () => {
     });
 });
 
-describe('Sidebar — Meetings is a row of its own', () => {
-    it('sits between Documents and Projects and opens /app/meetings', async () => {
+describe('Sidebar — Meetings is on the Apps side', () => {
+    it('is not a place of the Chat side; on the Apps side it opens /app/meetings', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
-        expect(rows.indexOf('nav-meetings')).toBe(rows.indexOf('nav-documents') + 1);
-        expect(rows.indexOf('nav-projects')).toBe(rows.indexOf('nav-meetings') + 1);
+        const { rerenderWith } = renderSidebar({ onNavigate });
+        expect(screen.queryByTestId('nav-meetings')).toBeNull();
+        rerenderWith({ onNavigate, currentPage: 'meetings' });
         await user.click(screen.getByTestId('nav-meetings'));
         expect(onNavigate).toHaveBeenCalledWith('meetings');
     });
 
-    it('is lit on the Meetings page', () => {
+    it('is lit on the Meetings page, with the Apps side on', () => {
         renderSidebar({ currentPage: 'meetings' });
         expect(screen.getByTestId('nav-meetings').getAttribute('aria-current')).toBe('page');
-        expect(screen.getByTestId('nav-projects').getAttribute('aria-current')).toBeNull();
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('is not offered without the meeting notes licence', () => {
-        licenseMock.hasFeature = (f) => f !== 'meeting_notes';
-        renderSidebar();
+        licenseMock.hasFeature = (f) => f !== 'meeting_notes' && f !== 'webpages';
+        renderSidebar({ currentPage: 'meetings' });
         expect(screen.queryByTestId('nav-meetings')).toBeNull();
     });
 
-    it('a member who only takes meeting notes gets Meetings and no Studio', () => {
+    it('a member who only takes meeting notes gets Chat and Apps, and no Studio', () => {
         const perms = ['use_meeting_notes', 'use_datatables'];
         renderSidebar({
             user: { id: 'm1', orgRole: 'member', permissions: perms, canUseFeature: { meeting_notes: true, automations: true } },
             hasPermission: (p: string) => perms.includes(p),
         });
-        expect(screen.getByTestId('nav-meetings')).toBeTruthy();
-        expect(screen.queryByTestId('workspace-switch')).toBeNull();
+        expect(screen.getByTestId('workspace-switch-apps')).toBeTruthy();
+        expect(screen.queryByTestId('workspace-switch-studio')).toBeNull();
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeNull();
     });
 });

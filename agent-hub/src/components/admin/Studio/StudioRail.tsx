@@ -12,7 +12,6 @@ import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
 import SidebarFooter from '../../shell/sidebar/SidebarFooter';
-import WorkspaceSwitch from '../../shell/sidebar/WorkspaceSwitch';
 
 /**
  * StudioRail — the 264px rail (as wide as the sidebar, so switching does not resize) that REPLACES the workspace sidebar on
@@ -114,7 +113,9 @@ interface StudioRailProps {
     canBrowseApprovals?: boolean;
     pendingApprovalCount?: number;
     showStart?: boolean;
-    /** After the Chats/Studio switch: the notification bell, so the rail never hides it. */
+    /** The Chat · Apps · Studio switch under the brand row (shell/sidebar/WorkspaceSwitch), with Studio on. */
+    workspace?: React.ReactNode;
+    /** At the end of the brand row: the notification bell, so the rail never hides it. */
     headerExtra?: React.ReactNode;
     /** Opens the one search (the hub's overlay, shell/SearchOverlay.tsx), the same as Ctrl+K everywhere else. */
     onOpenSearch?: (() => void) | null;
@@ -158,6 +159,11 @@ function RailRow({ label, Icon, iconColor, count, locked, lockHint, active, onCl
     );
 }
 
+/** The switch's row under the brand row; nothing when there is no switch. */
+function SwitchRow({ children }: { children?: React.ReactNode }) {
+    return children ? <div className="px-2 pb-2 flex-shrink-0">{children}</div> : null;
+}
+
 export default function StudioRail({
     sections = [],
     studioCounts = null,
@@ -175,6 +181,7 @@ export default function StudioRail({
     // sections their role opens (not a builder) gets just those sections.
     showStart = true,
     headerExtra,
+    workspace,
     onOpenSearch = null,
 }: StudioRailProps) {
     const { t, locale } = useTranslation();
@@ -237,10 +244,11 @@ export default function StudioRail({
                 >
                     {t('studio.sidebar_link', 'Studio')}
                 </span>
-                {/* The same Chats/Studio switch as at the top of the sidebar, with Studio on, then the bell: the same order. */}
-                <WorkspaceSwitch t={t} value="studio" onChats={() => onNavigate?.('agents')} onStudio={() => undefined} />
                 {headerExtra}
             </div>
+
+            {/* ── The Chat · Apps · Studio switch, in the same place as on the sidebar ── */}
+            <SwitchRow>{workspace}</SwitchRow>
 
             {/* ── Search pill ── */}
             <div className="px-2 pb-2 flex-shrink-0">

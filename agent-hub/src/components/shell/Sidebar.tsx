@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import PinnedPlaces, { PinnedRail, type PinnedPlacesProps } from './sidebar/PinnedPlaces';
 import RecentChats from './sidebar/RecentChats';
 import RunningLine from './sidebar/RunningLine';
+import { AppsItemList } from './sidebar/appsWorkspace';
 import { SidebarActions, SidebarTopBar } from './sidebar/SidebarChrome';
 import { chatSurfaceActive } from './sidebar/navSelection';
 import { conversationActions, sidebarConversations } from './sidebar/sidebarConversations';
@@ -12,10 +13,11 @@ import { accountFooter, sidebarRail, sidebarNav, navRowRenderer, orgBrandOf, wor
 
 /**
  * The one sidebar (proposal 4.1), the same on every screen: the logo bar with
- * the bell, "New chat", the Search field, at most the six places and one Apps
- * row (apps and forms, for someone who has either), Pinned while something is
- * pinned (projects, favourite agents, chats), Recent chats in all the height that is left, the running line and
- * the account, with Studio beside it for someone who builds. Approvals is not
+ * the bell, the Chat · Apps · Studio switch (for someone with more than Chat),
+ * "New chat", the Search field, the places, Pinned while something is pinned
+ * (projects, favourite agents, chats), Recent chats in all the height that is
+ * left, the running line and the account. On the Apps side (an Apps page or the
+ * meetings) the places and chats make way for the sections of Apps and its items. Approvals is not
  * a row: what waits there is in the Cowork count, in Cowork's "Waiting for
  * you" and in the bell. 264 px open; collapsed a 56 px rail with the same
  * controls as icons, each with a tooltip. On a phone it is the drawer the top
@@ -55,7 +57,9 @@ function SidebarDrawer({ label, onClose, children }: { label: string; onClose: (
 function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
     const { t } = s;
     const { isOpen } = p;
-    const { places, apps } = sidebarNav(p, s);
+    const { workspace, places, items } = sidebarNav(p, s);
+    const sideSwitch = workspaceSwitch(p, s, workspace);
+    const inApps = workspace === 'apps';
     const renderNavRow = navRowRenderer(p, s);
     // On a phone the drawer closes itself before it opens something.
     const closeDrawer = () => { if (p.isMobile) p.onClose?.(); };
@@ -67,25 +71,26 @@ function SidebarPanel({ p, s, profileRef, scrollRef }: SidebarPanelProps) {
             data-surface="subtle"
             data-static
         >
-            <SidebarTopBar t={t} isOpen={isOpen} isMobile={p.isMobile} brand={orgBrandOf(p.user, s.access.deploymentMode)} toggleSidebar={p.isMobile ? p.onClose : p.toggleSidebar} workspace={workspaceSwitch(p, s)} />
+            <SidebarTopBar t={t} isOpen={isOpen} isMobile={p.isMobile} brand={orgBrandOf(p.user, s.access.deploymentMode)} toggleSidebar={p.isMobile ? p.onClose : p.toggleSidebar} />
+            {/* Chat · Apps · Studio: its own row, so the logo row stays calm. */}
+            {sideSwitch && <div className={`flex-shrink-0 pb-2 ${isOpen ? 'px-2' : 'flex justify-center'}`}>{sideSwitch(!isOpen)}</div>}
             <SidebarActions
                 t={t}
                 isOpen={isOpen}
-                onNewChat={p.onDirectChat ? () => { closeDrawer(); p.onDirectChat?.(); } : null}
+                // New chat belongs to the Chat side; Apps keeps the one search.
+                onNewChat={p.onDirectChat && !inApps ? () => { closeDrawer(); p.onDirectChat?.(); } : null}
                 onOpenSearch={p.onOpenSearch ? () => { closeDrawer(); p.onOpenSearch?.(); } : null}
             />
 
-            {/* The places never scroll away; only the recent chats below them do. */}
-            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" className={`px-2 pt-1 pb-2 flex-shrink-0 flex flex-col gap-0.5 ${isOpen ? '' : 'items-center pt-2'}`}>
+            {/* The places (on Apps its sections) never scroll away; only the list below them does. */}
+            <nav aria-label={t('sidebar.main_navigation', 'Main navigation')} data-testid="main-navigation" data-workspace={workspace} className={`px-2 pt-1 pb-2 flex-shrink-0 flex flex-col gap-0.5 ${isOpen ? '' : 'items-center pt-2'}`}>
                 {places.map(renderNavRow)}
-                {apps && <div aria-hidden="true" className={`my-1 border-t border-[var(--ui-border)] ${isOpen ? 'mx-1' : 'w-8'}`} />}
-                {apps && renderNavRow(apps)}
             </nav>
 
             <div data-testid="sidebar-lists" className={`flex-1 min-h-0 flex flex-col ${isOpen ? 'border-t border-[var(--ui-border)]' : ''}`}>
-                {isOpen && <SidebarLists p={p} s={s} scrollRef={scrollRef} />}
+                {isOpen && (inApps ? <AppsItemList groups={items} /> : <SidebarLists p={p} s={s} scrollRef={scrollRef} />)}
                 {/* Collapsed: the pinned projects and favourite agents as icons, one click away. */}
-                {!isOpen && <PinnedRail {...pinnedPlacesProps(p, s)} />}
+                {!isOpen && !inApps && <PinnedRail {...pinnedPlacesProps(p, s)} />}
             </div>
 
             <RunningLine t={t} count={s.workCounts.running} isOpen={isOpen} onFallback={() => p.onNavigate('cowork')} />

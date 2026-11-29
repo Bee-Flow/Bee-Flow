@@ -67,14 +67,10 @@ describe('StudioRail', () => {
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeTruthy();
     });
 
-    it('switches back to Chats with the switch (Studio on), and Start goes to its own segment', async () => {
+    it('shows the switch it is handed under the brand row, and Start goes to its own segment', async () => {
         const onNavigate = vi.fn();
-        renderRail({ onNavigate });
-        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByTestId('workspace-switch-studio').querySelector('svg')).toBeTruthy();
-        expect(screen.getByTestId('workspace-switch-chats')).toHaveTextContent('Chat');
-        await userEvent.click(screen.getByTestId('workspace-switch-chats'));
-        expect(onNavigate).toHaveBeenCalledWith('agents');
+        renderRail({ onNavigate, workspace: <div data-testid="handed-switch" /> });
+        expect(screen.getByTestId('handed-switch')).toBeTruthy();
         await userEvent.click(screen.getByTestId('rail-start'));
         expect(onNavigate).toHaveBeenCalledWith('studio/start');
     });
