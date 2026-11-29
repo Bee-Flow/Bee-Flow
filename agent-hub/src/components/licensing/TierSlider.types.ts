@@ -17,7 +17,7 @@ export interface TierSliderProps {
     tiers?: ModelTierMap;
     value?: string;
     onChange?: (key: string) => void;
-    /** 'label': the trigger is the tier's name with a caret ("Auto ▾"); otherwise the gauge icon. */
+    /** Where the control sits ('input'); the trigger is always the gauge icon (Tom, 2026-11-29). */
     variant?: string;
     memory?: TierSliderMemory | null;
 }

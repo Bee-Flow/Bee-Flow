@@ -1,4 +1,3 @@
-import { ChevronDown } from 'lucide-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MetaFor, TierSliderProps } from '../TierSlider.types';
 import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, tierDesc, DEPTH_TIER_KEYS, TierMeta } from '../tierMeta';
@@ -118,7 +117,7 @@ function MemoryToggle({ memory }: { memory: NonNullable<TierSliderProps['memory'
     );
 }
 
-export default function TierSlider({ tiers = {}, value = 'fast', onChange, variant = 'input', memory = null }: TierSliderProps) {
+export default function TierSlider({ tiers = {}, value = 'fast', onChange, memory = null }: TierSliderProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
@@ -241,9 +240,7 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, varia
                 and the composer's icon row is where this belongs; the tier name
                 is stated in full inside the panel. The name still reaches
                 hover and assistive tech via title/aria-label. */}
-            {variant === 'label'
-                ? <TierLabelTrigger setOpen={setOpen} open={open} label={t(`tier.${value}`, currentMeta.label)} />
-                : <TierSliderSection setOpen={setOpen} open={open} currentMeta={currentMeta} depthFraction={depthFraction} isAuto={isAuto} />}
+            <TierSliderSection setOpen={setOpen} open={open} currentMeta={currentMeta} depthFraction={depthFraction} isAuto={isAuto} />
 
             {open && (
                 <div
@@ -304,28 +301,6 @@ export default function TierSlider({ tiers = {}, value = 'fast', onChange, varia
                 </div>
             )}
         </div>
-    );
-}
-
-/**
- * The model choice as words ("Auto ▾"), the composer's labelled control
- * (redesign 5.1): the same panel opens behind it.
- */
-function TierLabelTrigger({ setOpen, open, label }: { setOpen: React.Dispatch<React.SetStateAction<boolean>>; open: boolean; label: string }) {
-    const { t } = useTranslation();
-    return (
-        <button
-            type="button"
-            onClick={() => setOpen(o => !o)}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            aria-label={t('chat_state.model_choice', 'Model: {name}', { name: label })}
-            data-testid="tier-slider-trigger"
-            className={`inline-flex h-[34px] items-center gap-0.5 rounded-full px-2.5 text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${open ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'}`}
-        >
-            <span className="max-w-[9rem] truncate">{label}</span>
-            <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
-        </button>
     );
 }
 

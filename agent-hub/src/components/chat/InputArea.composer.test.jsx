@@ -128,7 +128,9 @@ describe('InputArea — what is on the toolbar', () => {
         for (let i = 1; i < order.length; i++) {
             expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         }
-        expect(model).toHaveTextContent('Auto');
+        // The gauge, with the level in its name (Tom, 2026-11-29: the gauge is back instead of "Auto ▾").
+        expect(model).toHaveAccessibleName(/Auto/);
+        expect(model.querySelector('svg')).toBeTruthy();
         expect(tools).toHaveTextContent('Tools');
     });
 
@@ -139,9 +141,9 @@ describe('InputArea — what is on the toolbar', () => {
         expect(screen.getByTestId('tier-slider-trigger')).toBeInTheDocument();
     });
 
-    it('lets only two statements back onto the toolbar, beside the two menus', async () => {
+    it('lets only statements back onto the toolbar, beside the two menus', async () => {
         // Knowledge and Skills moved into Tools; what stays is what needs no
-        // menu: a notebook's source count (and, in agent chat, the tier).
+        // menu: a notebook's source count, web search while it is on (and, in agent chat, the tier).
         render(
             <Harness
                 modelTiers={TIERS}
@@ -157,7 +159,7 @@ describe('InputArea — what is on the toolbar', () => {
         await screen.findByTestId('composer-tools-button');
         const toolbar = screen.getByTestId('composer-tools-button').closest('.justify-between');
         const pills = toolbar.querySelectorAll('[data-testid^="composer-pill-"]:not([data-testid$="-count"])');
-        expect(Array.from(pills).map(p => p.dataset.testid).sort()).toEqual(['composer-pill-sources']);
+        expect(Array.from(pills).map(p => p.dataset.testid).sort()).toEqual(['composer-pill-sources', 'composer-pill-web-search']);
     });
 
     it('groups both menus on the left, not loose across the row', async () => {
