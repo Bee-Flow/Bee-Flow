@@ -627,7 +627,6 @@ const AgentHub = ({
                 isOpen={showSearch} onClose={() => setShowSearch(false)}
                 onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate}
-                onAskBee={(query: string) => { handleDirectChat(); setChatInput(query); }}
                 toolbox={toolboxSearch}
             />
             {/* Memory Panel */}

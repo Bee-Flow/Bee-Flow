@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Clock, Lock, Search, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Clock, Lock, Search, X } from 'lucide-react';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { loadRecent, saveRecent } from './searchRecents';
 import useTranslation from '../../hooks/useTranslation';
@@ -201,22 +201,19 @@ function useOverlayState(isOpen: boolean) {
 
 type OverlayState = ReturnType<typeof useOverlayState>;
 
-/** What a row, "Ask Bee", "See all results" and "Show all" do. */
+/** What a row, "See all results" and "Show all" do (no "Ask Bee" here: Tom, 2026-11-29). */
 function useOverlayActions<A extends { id: string }>(props: SearchOverlayProps<A>, state: OverlayState, rows: SearchRow[], project: string | null) {
-    const { onClose, onNavigate, onAskBee } = props;
+    const { onClose, onNavigate } = props;
     const { trimmed, scope, setRecent } = state;
-    const canAsk = !!onAskBee && trimmed.length >= MIN_QUERY_LENGTH;
     const openTarget = useOpenTarget(props);
     const remember = useCallback(() => { if (trimmed) setRecent(saveRecent(trimmed)); }, [trimmed, setRecent]);
     const open = useCallback((row: SearchRow) => { remember(); openTarget(targetOf(row.kind, row.hit)); }, [remember, openTarget]);
     const openList = useCallback((page: string) => { onClose(); onNavigate?.(page); }, [onClose, onNavigate]);
-    const askBee = useCallback(() => { if (!onAskBee) return; remember(); onClose(); onAskBee(trimmed); }, [onAskBee, remember, onClose, trimmed]);
     const seeAll = useCallback(() => { remember(); onClose(); onNavigate?.(searchPageAddress(trimmed, project, scope)); }, [remember, onClose, onNavigate, trimmed, project, scope]);
     const activate = useCallback((idx: number) => {
         if (idx < rows.length) open(rows[idx]);
-        else if (canAsk) askBee();
-    }, [rows, open, canAsk, askBee]);
-    return { canAsk, open, openList, askBee, seeAll, activate };
+    }, [rows, open]);
+    return { open, openList, seeAll, activate };
 }
 
 function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
@@ -239,14 +236,14 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
     const groups = useMemo(() => buildGroups(search.answer, search.olderHits, scope), [search.answer, search.olderHits, scope]);
     const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
     const actions = useOverlayActions(props, state, rows, place.project);
-    useOverlayKeys({ isOpen, count: rows.length + (actions.canAsk ? 1 : 0), selectedIdx, setSelectedIdx, activate: actions.activate, onClose });
+    useOverlayKeys({ isOpen, count: rows.length, selectedIdx, setSelectedIdx, activate: actions.activate, onClose });
     useEffect(() => {
         listRef.current?.querySelector(`[data-idx="${selectedIdx}"]`)?.scrollIntoView?.({ block: 'nearest' });
     }, [selectedIdx]);
 
     if (!isOpen) return null;
     const searched = !!search.answer && !search.answer.tooShort && !search.failed;
-    const showActions = trimmed.length >= MIN_QUERY_LENGTH && (actions.canAsk || !!onNavigate);
+    const showActions = trimmed.length >= MIN_QUERY_LENGTH && !!onNavigate && searched;
     return (
         <div
             className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[max(1rem,8vh)] pb-8 animate-fade-in bg-[var(--ui-scrim)] [backdrop-filter:blur(4px)]"
@@ -264,8 +261,7 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
                         inputRef={inputRef} open={actions.open} openList={onNavigate ? actions.openList : undefined} />
                 </div>
                 {showActions && (
-                    <SearchActions t={t} query={trimmed} askSelected={actions.canAsk && selectedIdx === rows.length} rowCount={rows.length}
-                        onAsk={actions.canAsk ? actions.askBee : undefined} onSeeAll={onNavigate && searched ? actions.seeAll : undefined} onHoverAsk={() => setSelectedIdx(rows.length)} />
+                    <SearchActions t={t} onSeeAll={actions.seeAll} />
                 )}
                 {searched && <SearchFooter t={t} answer={search.answer} />}
             </div>
@@ -335,29 +331,15 @@ function OverlayResults({ t, state, search, groups, rows, searched, inputRef, op
     );
 }
 
-/** "Ask Bee" (a chat that starts with the words) and "See all results" (the result page). */
-function SearchActions({ t, query, askSelected, rowCount, onAsk, onSeeAll, onHoverAsk }: {
-    t: TranslateFn; query: string; askSelected: boolean; rowCount: number;
-    onAsk?: () => void; onSeeAll?: () => void; onHoverAsk: () => void;
-}) {
+/** "See all results": the result page. */
+function SearchActions({ t, onSeeAll }: { t: TranslateFn; onSeeAll: () => void }) {
     return (
         <div className="flex-shrink-0 border-t border-[var(--ui-border)] p-2">
-            {onAsk && (
-                <button type="button" onClick={onAsk} onMouseEnter={onHoverAsk} data-testid="search-ask-bee" data-idx={rowCount}
-                    id={`search-result-${rowCount}`} role="option" aria-selected={askSelected}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[var(--ui-radius-md)] text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] ${askSelected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]'}`}>
-                    <Sparkles className="w-4 h-4 flex-shrink-0 text-[var(--ui-accent)]" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{t('find.ask_bee', 'Ask Bee: "{q}"', { q: query })}</span>
-                    {askSelected && <kbd className="text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]">{t('find.enter_key', 'Enter')}</kbd>}
-                </button>
-            )}
-            {onSeeAll && (
-                <button type="button" onClick={onSeeAll} data-testid="search-see-all"
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-[var(--ui-radius-md)] text-left text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]">
-                    <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                    {t('find.see_all', 'See all results')}
-                </button>
-            )}
+            <button type="button" onClick={onSeeAll} data-testid="search-see-all"
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-[var(--ui-radius-md)] text-left text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]">
+                <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                {t('find.see_all', 'See all results')}
+            </button>
         </div>
     );
 }

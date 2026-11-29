@@ -29,7 +29,7 @@ const ANSWER = {
 };
 
 const renderOverlay = (props = {}) => {
-    const all = { onClose: vi.fn(), onSelectResult: vi.fn(), onNavigate: vi.fn(), onAskBee: vi.fn(), ...props };
+    const all = { onClose: vi.fn(), onSelectResult: vi.fn(), onNavigate: vi.fn(), ...props };
     render(<SearchOverlay isOpen {...all} />);
     return all;
 };
@@ -69,17 +69,12 @@ describe('SearchOverlay: search everything', () => {
         expect(screen.getAllByTestId('search-result-m1')).toHaveLength(1);
     });
 
-    it('asks Bee with the words, by click and from the keyboard', async () => {
-        const user = userEvent.setup();
-        const props = renderOverlay();
+    it('offers no "Ask Bee": the results and "See all results" only (Tom, 2026-11-29)', async () => {
+        renderOverlay();
         await type('move');
         await waitFor(() => expect(screen.getByTestId('search-result-p1')).toBeTruthy());
-        expect(screen.getByTestId('search-ask-bee').textContent).toContain('Ask Bee: "move"');
-        // Three rows, then Ask Bee.
-        for (let i = 0; i < 3; i++) await user.keyboard('{ArrowDown}');
-        await user.keyboard('{Enter}');
-        expect(props.onAskBee).toHaveBeenCalledWith('move');
-        expect(props.onClose).toHaveBeenCalled();
+        expect(screen.queryByTestId('search-ask-bee')).toBeNull();
+        expect(screen.getByTestId('search-see-all')).toBeTruthy();
     });
 
     it('opens the result page for every result', async () => {

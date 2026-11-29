@@ -22,8 +22,6 @@ export interface SearchOverlayProps<A extends { id: string }> {
     onOpenThread?: (thread: { id: string; type: string; agentId: string | null }) => void;
     /** Goes to a page by its page name ('documents/<id>', 'projects/<id>', 'studio/…') or an address ('/app/search?q=…'). */
     onNavigate?: (page: string) => void;
-    /** "Ask Bee": starts a new chat with the words of the search. */
-    onAskBee?: (query: string) => void;
     /** Which Toolbox kinds this person may find (the Toolbox's own gates); none without it. */
     toolbox?: ToolboxSearchAccess | null;
 }
