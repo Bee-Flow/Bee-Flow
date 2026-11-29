@@ -13,7 +13,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import CoworkBeeInput, { type HomeDestinations } from './CoworkBeeInput';
 import CoworkStepPicker from './CoworkStepPicker';
-import CoworkBriefOptions, { withStep } from './CoworkBriefOptions';
 import CoworkExistingTasks, { ExistingSubmit, useExistingTaskAction } from './CoworkExistingTasks';
 import { type ExampleId, useExampleAccess } from './coworkExampleAccess';
 import CoworkExamples from './CoworkExamples';
@@ -47,9 +46,6 @@ export interface CoworkHomeComposerProps {
     /** A sentence to put in the box (a template's), with a counter so the same one can be put twice. */
     seed?: import('./coworkSheetPanels').ComposerSeed | null;
     onTemplates: () => void;
-    /** On the page: the quiet status line under the orb and the quiet links (Set it up yourself, Examples) under the input. */
-    status?: ReactNode;
-    links?: ReactNode;
     /** A task was created: set up and test its steps. */
     onCreated: (item: CoworkItem) => void;
     /** The task whose steps are being set up now, if any. */
@@ -318,15 +314,6 @@ function useOpenAfterTyping({readyTask, openTask}: CoworkHomeComposerProps, inpu
     }, [readyTask, openTask, input, message]);
 }
 
-/** Under the input: Options (the model, an automation step), then the page's own links (Set it up yourself, Examples). */
-function QuietBelow({ props, brief, setMessage, input, t }: { props: CoworkHomeComposerProps; brief: ReturnType<typeof useTaskBrief>; setMessage: (update: (was: string) => string) => void; input: React.RefObject<HTMLTextAreaElement | null>; t: TranslateFn }) {
-    return <>
-        {!props.atLimit && <CoworkBriefOptions stepTypes={props.stepTypes} tiers={brief.modelTiers} tier={brief.selectedTier} onTier={brief.setSelectedTier} t={t}
-            onPickStep={(label) => { setMessage((was) => withStep(was, label, t)); input.current?.focus(); }} />}
-        {props.links}
-    </>;
-}
-
 /** One input per surface: the home, or the embedded page Bee opened. */
 function inputKey(props: CoworkHomeComposerProps): string {
     return (props.destinations?.embedded ? props.destinations.context : undefined) ?? 'home';
@@ -337,12 +324,11 @@ function openTaskId(props: CoworkHomeComposerProps) {
     return props.setup?.id ?? props.readyTask?.id;
 }
 
-/** Under the orb: what Bee is working on or showing; while writing, the status line and the page's own content. */
-function ComposerScene({ scene, details, status, children }: { scene: string; details: ReactNode; status?: ReactNode; children?: ReactNode }) {
+/** Under the orb: what Bee is working on or showing; while writing, the page's own content. */
+function ComposerScene({ scene, details, children }: { scene: string; details: ReactNode; children?: ReactNode }) {
     const write = scene === 'write';
     return <>
         {details && <div data-cowork-engaged={!write}><CoworkSurface scene={scene}>{details}</CoworkSurface></div>}
-        {write && status}
         {write && children}
     </>;
 }
@@ -358,13 +344,11 @@ export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     const activity = homeActivity(editor);
     const details = homeDetails(editor, activity);
     const scene = activity ? 'working' : draft ? 'review' : 'write';
-    const write = scene === 'write';
     return <CoworkBeeInput key={inputKey(props)} advanced={!props.guided} seed={props.seed} text={message} edit={setMessage} go={brief.go}
         inputRef={input} orb={activityOrb(activity, draft)} preparing={!props.setup && submitting} taskId={openTaskId(props)}
-        below={write && props.guided && <QuietBelow props={props} brief={brief} setMessage={setMessage} input={input} t={t} />}
         pendingDraft={draftContext(draft, brief.text)} onRefine={draft ? brief.clarify : undefined}
         destinations={props.destinations} tier={brief.selectedTier} items={props.items ?? []}
         ask={props.onAskTask} open={props.openTask} error={error} atLimit={props.atLimit} maxItems={props.maxItems}>
-        <ComposerScene scene={scene} details={details} status={props.status}>{props.children}</ComposerScene>
+        <ComposerScene scene={scene} details={details}>{props.children}</ComposerScene>
     </CoworkBeeInput>;
 }

@@ -184,9 +184,6 @@ export interface CoworkHomeProps {
     onOpenPanel: (panel: CoworkSheetPanel) => void;
     /** A sentence to put in the composer (a template's). */
     seed?: import('./coworkSheetPanels').ComposerSeed | null;
-    /** The quiet status line under the orb, and the quiet links under the input (the library's, ./assignments/CoworkLibrary.tsx). */
-    status?: ReactNode;
-    links?: ReactNode;
 }
 
 function readSurface(query: {error: Error | null; isPending: boolean}, content: ReactNode, loading: string) {
@@ -199,7 +196,7 @@ function orEmpty(count: number, content: ReactNode, empty: string) {
     return count ? content : empty;
 }
 
-export default function CoworkHome({ guided, listBelow, admin = false, embedded = false, context, returnHome, onAskTask, onOpenTask, onOpenPanel, seed = null, status, links }: CoworkHomeProps) {
+export default function CoworkHome({ guided, listBelow, admin = false, embedded = false, context, returnHome, onAskTask, onOpenTask, onOpenPanel, seed = null }: CoworkHomeProps) {
     const { t } = useTranslation();
     const client = useQueryClient();
     const list = useCoworkList();
@@ -247,7 +244,7 @@ export default function CoworkHome({ guided, listBelow, admin = false, embedded 
     return (
         <div ref={homeElement} className="cowork-home flex flex-col gap-9" data-testid="cowork-home">
             <CoworkHomeComposer destinations={destinations} guided={guided} openTask={openFromBee} items={items} onAskTask={onAskTask && askFromBee} stepTypes={list.data?.stepTypes} atLimit={items.length >= maxItems} maxItems={maxItems} seed={seed}
-                status={status} links={links} onTemplates={() => onOpenPanel({ kind: 'templates' })} onCreated={created} setup={setup} readyTask={readyTask}>
+                onTemplates={() => onOpenPanel({ kind: 'templates' })} onCreated={created} setup={setup} readyTask={readyTask}>
                 <TasksStrip guided={guided} embedded={embedded} listBelow={listBelow} items={items} cards={cards} home={home} onOpen={(id) => onOpenTask(id)} />
                 {!guided && <div className="cowork-home-sections flex flex-col gap-9">
                     <FlashLine flash={flash} />

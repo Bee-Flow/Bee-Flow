@@ -45,24 +45,12 @@ function renderOrb(atLimit = false, steps = true) {
 }
 
 describe('the orb landing, before an assignment exists', () => {
-    it('picks an Automations step into the sentence', async () => {
+    it('has nothing under Bee’s input: a step and the model are picked on "Set it up yourself" and on the review', async () => {
         serve();
         renderOrb();
-        const user = userEvent.setup();
-        const ask = screen.getByRole('textbox', { name: 'Ask Bee…' });
-        await user.type(ask, 'Review my emails');
-        await user.click(screen.getByText('Options'));
-        await user.click(screen.getByText('Use an automation step'));
-        await user.click(screen.getByRole('button', { name: 'Condition' }));
-        expect(ask).toHaveValue('Review my emails\nUse the Condition step.');
-    });
-
-    it('offers the model tier next to Bee’s input', async () => {
-        const user = userEvent.setup();
-        serve();
-        renderOrb();
-        await user.click(await screen.findByText('Options'));
-        expect(await screen.findByRole('combobox', { name: 'AI model' })).toBeVisible();
+        await screen.findByRole('textbox', { name: 'Ask Bee…' });
+        expect(screen.queryByText('Options')).toBeNull();
+        expect(screen.queryByText('Use an automation step')).toBeNull();
     });
 
     it('says the limit before anything is typed', () => {

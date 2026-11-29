@@ -30,7 +30,6 @@
     .cowork-hero { justify-content: center; min-height: calc(100cqh - var(--ui-height-header) - 6rem); }
 }
 /* The quiet links under Bee's input: Options, Set it up yourself, Examples. */
-.cowork-quiet-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem 1rem; }
 .cowork-viewport .cowork-task-footer, .cowork-side-orb, .cowork-task-anchor, .cowork-hero .cowork-welcome-orb { flex: none; }
 .cowork-home-frame [hidden] { display: none; }
 .cowork-viewport .cowork-bee-dialog { align-items: center; }

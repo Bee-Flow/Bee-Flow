@@ -2,8 +2,7 @@
  * Cowork (proposal 5.4): Bee in the middle of an almost empty page, and the assignments one tap away.
  *
  *   Bee                   the orb with "Ask Bee" (`bee`, ../CoworkHome.tsx), centred; describing new work is telling Bee
- *   under the orb         one quiet status line ("1 waiting for you · 3 assignments") that opens the panel
- *   under the input       three quiet links: Options (model, automation step), Set it up yourself, Examples
+ *   (nothing under the orb or the input: Tom, 2026-11-29; the header already says what waits)
  *   header                "Assignments (n)" (a dot when something waits) opens the panel; the "More" menu holds
  *                         Set it up yourself, Templates, Teamwork, Preferences, Default view, Approvals, admin rules
  *
@@ -14,9 +13,8 @@
  *
  * "Set it up yourself" is the three-step form (./NewAssignment.tsx).
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Plus, Repeat } from 'lucide-react';
-import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { Drawer } from '@/ui/Drawer';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
@@ -45,7 +43,6 @@ import ApprovalsLine from './ApprovalsLine';
 import { APPROVALS_PATH, useWork } from '../workCounts';
 import { navigate } from '@/router/history';
 import ExampleChips from './ExampleChips';
-import QuietLink from './QuietLink';
 import { MUTED, PANEL, SECTION_HEAD } from './assignmentUi';
 
 type LibraryFilter = AssignmentFilter | 'shared';
@@ -141,13 +138,10 @@ function Examples({ onPick }: { onPick: (sentence: string) => void }) {
     );
 }
 
-/** What the library hands Bee to show: the status line under the orb and the quiet links under the input. */
-export interface HeroSlots { status: ReactNode; links: ReactNode }
-
 export interface CoworkLibraryProps {
     admin: boolean;
-    /** Bee: the orb with "Ask Bee", in the middle of the page; it places the status line and the quiet links in its slots. */
-    bee: (slots: HeroSlots) => ReactNode;
+    /** Bee: the orb with "Ask Bee", in the middle of the page. */
+    bee: ReactNode;
     onOpenTask: (id: string, focus?: TaskFocus) => void;
     onOpenPanel: (panel: CoworkSheetPanel) => void;
     /** "New assignment": Bee's input takes the focus, with a sentence to start from (an example). */
@@ -156,30 +150,6 @@ export interface CoworkLibraryProps {
     onSetUp: () => void;
     /** Choose again how Cowork opens: with the orb, chat only, or advanced. */
     onChooseView: () => void;
-}
-
-function StatusLine({ waiting, total, onOpen }: { waiting: number; total: number; onOpen: () => void }) {
-    const { t } = useTranslation();
-    if (waiting === 0 && total === 0) return null;
-    const count = total === 1 ? t('assignments.status.one', '1 assignment') : t('assignments.status.many', '{count} assignments', { count: total });
-    const parts = [waiting > 0 ? t('assignments.status.waiting', '{count} waiting for you', { count: waiting }) : '', total > 0 ? count : ''].filter(Boolean);
-    return <QuietLink className="self-center" onClick={onOpen} data-testid="cowork-status">{parts.join(' · ')}</QuietLink>;
-}
-
-/** "Examples": a small popover with the example sentences; one fills Bee's input. */
-function ExamplesLink({ onPick }: { onPick: (sentence: string) => void }) {
-    const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const anchor = useRef<HTMLButtonElement | null>(null);
-    return (
-        <>
-            <QuietLink ref={anchor} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((was) => !was)} data-testid="cowork-examples-link">{t('assignments.examples.link', 'Examples')}</QuietLink>
-            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchor} align="left" minWidth={260} role="dialog" aria-label={t('assignments.examples.heading', 'Start from an example')}
-                className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 shadow-[var(--ui-shadow-float)]">
-                <ExampleChips onPick={(sentence) => { setOpen(false); onPick(sentence); }} />
-            </AnchoredMenu>
-        </>
-    );
 }
 
 /** The assignments panel: the filters, what waits, the list and the examples. */
@@ -213,6 +183,8 @@ export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onA
     const setUp = t('assignments.new.yourself', 'Set it up yourself');
     // Whatever the panel opens (an assignment, a shared one, Bee's input) leaves the panel behind.
     const leave = <A extends unknown[]>(go: (...args: A) => void) => (...args: A) => { setPanelOpen(false); go(...args); };
+    // Bee's input takes the focus only once the panel has closed: closing gives the focus back to the panel's opener.
+    const leaveForBee = (sentence?: string) => { setPanelOpen(false); setTimeout(() => onAskBee(sentence), 0); };
     const more = [
         { id: 'set-up', label: setUp, onSelect: onSetUp },
         { id: 'templates', label: pageName('templates', t), onSelect: () => onOpenPanel({ kind: 'templates' }) },
@@ -232,21 +204,14 @@ export default function CoworkLibrary({ admin, bee, onOpenTask, onOpenPanel, onA
     );
     const header = <PageHeader title={t('sidebar.cowork', 'Cowork')} secondary={opener} more={<Menu items={more} />}
         titleHint={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')} />;
-    const slots: HeroSlots = {
-        status: <StatusLine waiting={waiting.total} total={items.length} onOpen={() => setPanelOpen(true)} />,
-        links: <>
-            <QuietLink onClick={onSetUp} data-testid="cowork-set-up-yourself">{setUp}</QuietLink>
-            <ExamplesLink onPick={(sentence) => onAskBee(sentence)} />
-        </>,
-    };
     return (
         <LibraryPage header={header}>
             <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">
-                {bee(slots)}
+                {bee}
             </section>
             <div className="mb-6 flex flex-col gap-2 empty:hidden"><CoworkHomeNotices budgetPercent={home?.budget?.percent} /></div>
             <Drawer open={panelOpen} onClose={() => setPanelOpen(false)} title={assignments} size="wide">
-                <AssignmentsPanel onOpenTask={leave(onOpenTask)} onOpenShared={leave((id: string) => onOpenPanel({ kind: 'shared', id }))} onAskBee={leave(onAskBee)} onNew={() => { setPanelOpen(false); onAskBee(); }} />
+                <AssignmentsPanel onOpenTask={leave(onOpenTask)} onOpenShared={leave((id: string) => onOpenPanel({ kind: 'shared', id }))} onAskBee={leaveForBee} onNew={() => leaveForBee()} />
             </Drawer>
         </LibraryPage>
     );

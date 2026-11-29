@@ -214,10 +214,12 @@ describe('Bee on the Cowork home', () => {
         expect(screen.queryByRole('heading', { name: 'Your assignments' })).toBeNull();
         expect(screen.queryByText(/An assignment is a job you give Bee once/)).toBeNull();
         expect(screen.getByRole('heading', { level: 1, name: 'Cowork' })).toHaveAttribute('title', expect.stringContaining('An assignment is a job you give Bee once'));
-        expect(await screen.findByTestId('cowork-status')).toHaveTextContent('1 assignment');
-        const links = within(screen.getByTestId('cowork-quiet-links'));
-        expect(links.getAllByRole('button').map((b) => b.textContent)).toEqual(['Set it up yourself', 'Examples'])  // Options joins them where there is a model or a step to choose;
-        expect(screen.getByRole('button', { name: 'Assignments (1)' })).toBeVisible();
+        // Nothing under the orb or the input (Tom, 2026-11-29): the header's button says what there is.
+        expect(await screen.findByRole('button', { name: 'Assignments (1)' })).toBeVisible();
+        expect(screen.queryByTestId('cowork-status')).toBeNull();
+        expect(screen.queryByTestId('cowork-quiet-links')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Options' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Examples' })).toBeNull();
         const panel = await openAssignments(user);
         expect(await panel.findByRole('button', { name: 'Weekly digest' })).toBeVisible();
         expect(panel.getByRole('heading', { name: 'Your assignments' })).toBeVisible();
@@ -426,11 +428,9 @@ describe('the Cowork library', () => {
     it('lists what waits under "Waiting for you", approvals included, with one count', async () => {
         serve({ needs: [{ kind: 'review', itemId: 'w1', title: 'Weekly digest', runId: 'run-1', since: null, reason: 'Which week?', plan: null }], approvals: 2 });
         const { user } = renderPage();
-        // One quiet status line and a dot on the header's button say something waits; the details are in the panel.
-        expect(await screen.findByTestId('cowork-status')).toHaveTextContent('3 waiting for you · 1 assignment');
-        expect(screen.getByTestId('cowork-waiting-dot')).toBeInTheDocument();
-        await user.click(screen.getByTestId('cowork-status'));
-        const panel = within(await screen.findByTestId('cowork-assignments-panel'));
+        // A dot on the header's button says something waits; the details are in the panel.
+        expect(await screen.findByTestId('cowork-waiting-dot')).toBeInTheDocument();
+        const panel = await openAssignments(user);
         expect(await panel.findByRole('heading', { name: 'Waiting for you (3)' })).toBeVisible();
         expect(panel.getByText('2 approvals wait for you')).toBeVisible();
     });
@@ -446,7 +446,7 @@ describe('the Cowork library', () => {
     it('shows the pending count on Approvals in the More menu', async () => {
         serve({ approvals: 2 });
         const { user } = renderPage();
-        await screen.findByTestId('cowork-status');
+        await screen.findByRole('button', { name: /^Assignments \(/ });
         await user.click(screen.getByRole('button', { name: 'More' }));
         expect(await screen.findByRole('menuitem', { name: 'Approvals (2)' })).toBeVisible();
     });
@@ -454,7 +454,7 @@ describe('the Cowork library', () => {
     it('with every approval decided, Approvals stays reachable from the More menu', async () => {
         serve({ decided: 3 });
         const { user } = renderPage();
-        await screen.findByTestId('cowork-status');
+        await screen.findByRole('button', { name: /^Assignments \(/ });
         await user.click(screen.getByRole('button', { name: 'More' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Approvals' }));
         expect(window.location.pathname).toBe('/app/studio/approvals');
@@ -501,35 +501,36 @@ describe('the Cowork library', () => {
 });
 
 describe('New assignment', () => {
-    it('puts the cursor in Bee’s input, and an example fills it in: nothing opens, nothing is created', async () => {
+    it('an example in the Assignments panel fills Bee’s input: nothing opens, nothing is created', async () => {
         serve();
         const { user, onNavigate } = renderPage();
-        await screen.findByTestId('cowork-status');
+        await screen.findByRole('button', { name: 'Assignments (1)' });
         const input = beeInput();
         input.blur();
-        await user.click(screen.getByRole('button', { name: 'Examples' }));
-        await user.click(await screen.findByRole('button', { name: 'Summarise last week’s meetings' }));
-        expect(input).toHaveValue('Every Monday at 09:00, summarise last week’s meetings with the decisions and action items, and send it to me.');
-        expect(input).toHaveFocus();
+        const panel = await openAssignments(user);
+        await user.click(panel.getByText('Start from an example'));
+        await user.click(await panel.findByRole('button', { name: 'Summarise last week’s meetings' }));
+        await waitFor(() => expect(input).toHaveValue('Every Monday at 09:00, summarise last week’s meetings with the decisions and action items, and send it to me.'));
+        await waitFor(() => expect(input).toHaveFocus());
         expect(onNavigate).not.toHaveBeenCalled();
         expect(calls.some((c) => c.method === 'POST')).toBe(false);
     });
 
-    it('"Set it up yourself" is under Bee’s input and in the More menu', async () => {
+    it('"Set it up yourself" is in the More menu, not under Bee’s input', async () => {
         serve();
         const { user, onNavigate } = renderPage();
         await user.click(await screen.findByRole('button', { name: 'More' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Set it up yourself' }));
         expect(onNavigate).toHaveBeenLastCalledWith('cowork/new');
         expect(await screen.findByLabelText('What should Bee do for you?')).toBeVisible();
-        expect(bee().getByRole('button', { name: 'Set it up yourself', hidden: true })).toBeInTheDocument();
-        expect(screen.getByTestId('cowork-set-up-yourself')).toBeInTheDocument();
+        expect(bee().queryByRole('button', { name: 'Set it up yourself', hidden: true })).toBeNull();
     });
 
     it('"Set it up yourself" takes three steps from the sentence, shows the test result, and only then turns it on', async () => {
         serve();
         const { user, onNavigate } = renderPage();
-        await user.click(await bee().findByRole('button', { name: 'Set it up yourself' }));
+        await user.click(await screen.findByRole('button', { name: 'More' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Set it up yourself' }));
         expect(onNavigate).toHaveBeenLastCalledWith('cowork/new');
         await user.type(await screen.findByLabelText('What should Bee do for you?'), SENTENCE);
         await user.click(screen.getByRole('button', { name: 'Next: review' }));
@@ -567,7 +568,7 @@ describe('the Cowork page is crisp', () => {
     it('nothing that holds text carries a transform, a filter or a backdrop filter at rest: the home, and a page', async () => {
         serve();
         const { user } = renderPage(ADMIN);
-        await screen.findByTestId('cowork-status');
+        await screen.findByRole('button', { name: /^Assignments \(/ });
         expect(softClasses(screen.getByTestId('cowork-page'))).toEqual([]);
         for (const [opener, shows] of [['Cowork preferences', 'cowork-settings-panel'], ['Admin rules', 'cowork-org-panel'], ['Start from a template', 'cowork-templates-panel'], ['Teamwork', 'cowork-teamwork-panel']] as const) {
             await user.click(screen.getByRole('button', { name: 'More' }));
