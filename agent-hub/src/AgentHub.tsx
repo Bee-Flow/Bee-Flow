@@ -41,6 +41,7 @@ import { sidebarConversations } from './components/shell/sidebar/sidebarConversa
 import { ShellSearchContext } from './ui/shellChrome';
 import { MAIN_ID, SkipLink } from './ui/SkipLink';
 import { useHubPageTitle } from './authedApp/pageTitle';
+import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
 
 declare global {
     interface Window {
@@ -133,6 +134,8 @@ const AgentHub = ({
     const notebooksEnabled = !simpleMode && user?.featureFlags?.notebooks !== false && hasLicenseFeature('notebooks') && canUseNotebooksPerm;
     const projectsEnabled = user?.featureFlags?.projects !== false;
     const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
+    // What of the Toolbox the search may find for this person: the Toolbox's own gates.
+    const toolboxSearch = useToolboxSearchAccess(user, hasPermission);
     // Core State
     const [selectedAgent, setSelectedAgent] = useState<AgentLike | null>(null);
     const [currentConversation, setCurrentConversation] = useState<IdRef | null>(null);
@@ -593,7 +596,7 @@ const AgentHub = ({
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
                         queryClient, activeProject, setActiveProject, openProjectThread, startProjectChat, notebooksEnabled,
-                        handleSearchResultSelect,
+                        handleSearchResultSelect, toolboxSearch,
                     }}
                     chat={{
                         selectedAgent, directChatMode, t, setActiveProject,
@@ -625,6 +628,7 @@ const AgentHub = ({
                 onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate}
                 onAskBee={(query: string) => { handleDirectChat(); setChatInput(query); }}
+                toolbox={toolboxSearch}
             />
             {/* Memory Panel */}
             {

@@ -15,6 +15,7 @@ import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
 import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
 import SearchResultsPage from '@/components/search/SearchResultsPage';
+import type { ToolboxSearchAccess } from '@/components/shell/useToolboxSearch';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -57,6 +58,8 @@ export interface HubMainContentProps {
     meetingsAllowed: boolean;
     formViewToken: string | null;
     canUseWebpagesSide: boolean;
+    /** Which Toolbox kinds the search may find for this person (components/shell/useToolboxSearch). */
+    toolboxSearch?: ToolboxSearchAccess | null;
     // Skills panel / marketplace.
     onCloseSkillsPanel?: Fn;
     activeSkillIds: string[];
@@ -127,11 +130,11 @@ function meetingsSlot({ user, t, initialMeetingId, meetingsAllowed, onNavigate }
 }
 
 /** "See all results" of the search (/app/search): opens each result with the hub's own openers. */
-function searchSlot({ t, agents, handleSelectAgent, openProjectThread, handleSearchResultSelect, onNavigate }: HubMainContentProps) {
+function searchSlot({ t, agents, handleSelectAgent, openProjectThread, handleSearchResultSelect, onNavigate, toolboxSearch }: HubMainContentProps) {
     return (
         <PhoneTopBar title={t('find.page.title', 'Search results')}>
             <SearchResultsPage onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
-                onOpenThread={openProjectThread} onNavigate={onNavigate} />
+                onOpenThread={openProjectThread} onNavigate={onNavigate} toolbox={toolboxSearch} />
         </PhoneTopBar>
     );
 }

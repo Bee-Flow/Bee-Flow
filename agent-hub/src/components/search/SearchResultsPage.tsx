@@ -111,7 +111,7 @@ export default function SearchResultsPage<A extends { id: string }>(openers: Sea
     const [home, setHome] = useState<HomeFilter>('any');
     const [date, setDate] = useState<DateFilter>('any');
     const trimmed = addr.query.trim();
-    const search = useSearch(true, trimmed, { project: addr.project, limit: PAGE_LIMIT });
+    const search = useSearch(true, trimmed, { project: addr.project, limit: PAGE_LIMIT, toolbox: openers.toolbox });
     const all = useMemo(() => buildGroups(search.answer, search.olderHits, addr.scope), [search.answer, search.olderHits, addr.scope]);
     const views = useMemo(() => filterViews(all, home, date), [all, home, date]);
     const rows = views.reduce((n, v) => n + v.rows.length, 0);

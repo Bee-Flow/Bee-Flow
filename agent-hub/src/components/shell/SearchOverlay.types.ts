@@ -1,6 +1,7 @@
 import type React from 'react';
 import type { SearchHit } from '../../api/queries/shellSearch';
 import type { SearchGroupDef } from './searchGroups';
+import type { ToolboxSearchAccess } from './useToolboxSearch';
 
 /** An own chat, in the shape the hub's chat opener takes. */
 export interface ChatSearchResult {
@@ -23,6 +24,8 @@ export interface SearchOverlayProps<A extends { id: string }> {
     onNavigate?: (page: string) => void;
     /** "Ask Bee": starts a new chat with the words of the search. */
     onAskBee?: (query: string) => void;
+    /** Which Toolbox kinds this person may find (the Toolbox's own gates); none without it. */
+    toolbox?: ToolboxSearchAccess | null;
 }
 
 export interface ResultRowProps {

@@ -227,7 +227,7 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
     const inputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const place = useWhere(isOpen);
-    const search = useSearch(isOpen, trimmed, { project: place.project });
+    const search = useSearch(isOpen, trimmed, { project: place.project, toolbox: props.toolbox });
     // Escape or a pick gives the focus back to what opened the overlay (the Search field, or wherever Ctrl+K was pressed).
     useReturnFocus(isOpen);
     useEffect(() => {

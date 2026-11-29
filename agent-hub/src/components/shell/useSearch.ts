@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchSearch, useSearchQuery } from '../../api/queries/shellSearch';
 import type { ChatScope, SearchAnswer, SearchHit } from '../../api/queries/shellSearch';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { useToolboxSearchHits, type ToolboxSearchAccess } from './useToolboxSearch';
 
 /**
  * The request half of the search overlay: debounce, the three answers, and
@@ -30,8 +31,18 @@ function useDebouncedTerm(active: boolean, trimmed: string): string {
     return debounced;
 }
 
-/** Where to search: one project (`project`), and how many hits per kind (`limit`, the result page). */
-export interface SearchWhereOptions { project?: string | null; limit?: number }
+/**
+ * Where to search: one project (`project`), how many hits per kind (`limit`, the result page), and which Toolbox kinds
+ * this person may find (`toolbox`; not within a project).
+ */
+export interface SearchWhereOptions { project?: string | null; limit?: number; toolbox?: ToolboxSearchAccess | null }
+
+/** The server's answer with the Toolbox kinds matched here added to it, as kinds that answered. */
+function withToolbox(answer: SearchAnswer | null, toolbox: Record<string, SearchHit[]>): SearchAnswer | null {
+    const kinds = Object.keys(toolbox);
+    if (!answer || kinds.length === 0) return answer;
+    return { ...answer, results: { ...answer.results, ...toolbox }, searched: [...(answer.searched || []), ...kinds] };
+}
 
 function useAnswer(isOpen: boolean, trimmed: string, where: SearchWhereOptions) {
     const active = isOpen && trimmed.length >= MIN_QUERY_LENGTH;
@@ -76,6 +87,8 @@ function useOlderChats(debounced: string, answer: SearchAnswer | null, project: 
 }
 
 export function useSearch(isOpen: boolean, trimmed: string, where: SearchWhereOptions = {}) {
-    const { debounced, answer, failed, loading } = useAnswer(isOpen, trimmed, where);
+    const { debounced, answer: served, failed, loading } = useAnswer(isOpen, trimmed, where);
+    const toolbox = useToolboxSearchHits(served ? debounced : '', where.project ? null : where.toolbox);
+    const answer = useMemo(() => withToolbox(served, toolbox), [served, toolbox]);
     return { answer, loading, failed, ...useOlderChats(debounced, answer, where.project || null) };
 }

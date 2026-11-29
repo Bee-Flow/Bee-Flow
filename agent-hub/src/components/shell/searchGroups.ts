@@ -1,5 +1,5 @@
 import {
-    AppWindow, BookOpen, Bot, FileText, FolderKanban, Globe, ListChecks, MessageSquare, Mic, Package, Repeat, Sparkles, Table2, Workflow,
+    AppWindow, BookOpen, Bot, ClipboardList, FileText, FolderKanban, Globe, ListChecks, MessageSquare, Mic, Package, Repeat, Sparkles, Table2, Workflow,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ScopeCounts, SearchAnswer, SearchHit, SearchScopeKey } from '../../api/queries/shellSearch';
@@ -12,16 +12,17 @@ import { segmentForSection } from '../admin/Studio/studioRoutes';
  *
  * The server names KINDS; the search shows SECTIONS, and above them always
  * the same six SCOPES (All, Chats, Meetings, Documents, Projects, Tasks) with
- * their counts, then Agents, Assignments and Studio (the Studio kinds) while
- * they have matches. A section lists one or more kinds: Meetings is the meeting
+ * their counts, then Agents, Assignments, Toolbox (the published apps and forms,
+ * matched in the browser by components/shell/useToolboxSearch.ts, and the
+ * webpages) and Studio (the Studio kinds) while they have matches. A section lists one or more kinds: Meetings is the meeting
  * notes and the meetings filed in projects, Documents the library and the
  * documents and files of projects, Tasks the project tasks. The server lists
  * each item once (server usecases/globalSearchMerge.mts) and counts the six;
  * the other three are counted here, from the rows.
  */
 
-/** A scope chip: the six the server counts, and the three counted from the rows. */
-export type SearchFilterKey = SearchScopeKey | 'agents' | 'assignments' | 'studio';
+/** A scope chip: the six the server counts, and the four counted from the rows. */
+export type SearchFilterKey = SearchScopeKey | 'agents' | 'assignments' | 'toolbox' | 'studio';
 export type FilterCounts = Record<SearchFilterKey, number>;
 
 /** One kind a section lists, narrowed to some project item types. */
@@ -66,10 +67,13 @@ export const SEARCH_GROUPS: readonly SearchGroupDef[] = [
     group({ key: 'tasks', sources: [{ kind: 'projectItems', itemTypes: ['task'] }], scope: 'tasks', labelKey: 'find.scope.tasks', label: 'Tasks', Icon: ListChecks }),
     group({ key: 'agents', sources: [{ kind: 'agents' }], scope: 'agents', labelKey: 'search.group.agents', label: 'Agents', Icon: Bot, listPage: 'agents' }),
     group({ key: 'coworkTasks', sources: [{ kind: 'coworkTasks' }], scope: 'assignments', labelKey: 'find.group.assignments', label: 'Assignments', Icon: Repeat, listPage: 'cowork' }),
+    // The Toolbox: what was made to be used. An app opens to run (its Studio row, for a builder, opens to edit).
+    group({ key: 'toolboxApps', sources: [{ kind: 'toolboxApps' }], scope: 'toolbox', labelKey: 'search.group.apps', label: 'Apps', Icon: AppWindow, listPage: 'apps' }),
+    group({ key: 'forms', sources: [{ kind: 'forms' }], scope: 'toolbox', labelKey: 'toolbox.tab.forms', label: 'Forms', Icon: ClipboardList, listPage: 'forms' }),
+    group({ key: 'webpages', sources: [{ kind: 'webpages' }], scope: 'toolbox', labelKey: 'search.group.webpages', label: 'Web pages', Icon: Globe, listPage: 'webpages' }),
     studioGroup('automations', 'search.group.automations', 'Automations', Workflow),
     studioGroup('datatables', 'search.group.datatables', 'Tables', Table2),
     studioGroup('apps', 'search.group.apps', 'Apps', AppWindow),
-    studioGroup('webpages', 'search.group.webpages', 'Web pages', Globe),
     studioGroup('skills', 'search.group.skills', 'Skills', Sparkles),
     studioGroup('knowledge', 'search.group.knowledge', 'Knowledge bases', BookOpen),
     studioGroup('solutions', 'search.group.solutions', 'Solutions', Package),
@@ -89,25 +93,26 @@ export const SEARCH_SCOPES: ReadonlyArray<{ key: SearchScopeKey; labelKey: strin
 export const EXTRA_SCOPES: ReadonlyArray<{ key: Exclude<SearchFilterKey, SearchScopeKey>; labelKey: string; label: string }> = [
     { key: 'agents', labelKey: 'search.group.agents', label: 'Agents' },
     { key: 'assignments', labelKey: 'find.group.assignments', label: 'Assignments' },
+    { key: 'toolbox', labelKey: 'toolbox.title', label: 'Toolbox' },
     { key: 'studio', labelKey: 'find.scope.studio', label: 'Studio' },
 ];
 
 export const NO_COUNTS: ScopeCounts = { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 };
 
-/** The chip counts of an answer: the server's six, and Agents, Assignments and Studio counted from the rows; zeros while there is none. */
+/** The chip counts of an answer: the server's six, and Agents, Assignments, Toolbox and Studio counted from the rows; zeros while there is none. */
 export const scopeCounts = (answer: SearchAnswer | null, extraChats: SearchHit[] = []): FilterCounts => {
     const base = answer?.scopes || NO_COUNTS;
     const six = extraChats.length ? { ...base, all: base.all + extraChats.length, chats: base.chats + extraChats.length } : base;
-    const counted = { agents: 0, assignments: 0, studio: 0 };
+    const counted = { agents: 0, assignments: 0, toolbox: 0, studio: 0 };
     for (const view of buildGroups(answer)) {
         const { scope } = view.def;
-        if (scope === 'agents' || scope === 'assignments' || scope === 'studio') counted[scope] += view.rows.length;
+        if (scope === 'agents' || scope === 'assignments' || scope === 'toolbox' || scope === 'studio') counted[scope] += view.rows.length;
     }
     return { ...six, ...counted };
 };
 
 /** A scope a result page address may name. */
-export const FILTER_KEYS: readonly SearchFilterKey[] = ['all', 'chats', 'meetings', 'documents', 'projects', 'tasks', 'agents', 'assignments', 'studio'];
+export const FILTER_KEYS: readonly SearchFilterKey[] = ['all', 'chats', 'meetings', 'documents', 'projects', 'tasks', 'agents', 'assignments', 'toolbox', 'studio'];
 
 /** A row with the section it is listed under and its place in the keyboard order. */
 export interface SearchRow { group: string; kind: string; hit: SearchHit; idx: number }
@@ -192,6 +197,9 @@ const TARGETS: Record<string, (hit: SearchHit) => SearchTarget | null> = {
     meetingNotes: (hit) => page(`meetings/${hit.id}`),
     agents: (hit) => ({ type: 'agent', agentId: hit.id }),
     coworkTasks: (hit) => page(`cowork/${hit.id}`),
+    toolboxApps: (hit) => page(`apps/${hit.id}`),
+    forms: (hit) => page(`forms/${hit.id}`),
+    webpages: (hit) => page(`webpages/${hit.id}`),
 };
 
 export function targetOf(kind: string, hit: SearchHit): SearchTarget | null {

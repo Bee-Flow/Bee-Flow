@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGroups, scopeCounts, type SearchGroupView } from './searchGroups';
+import { buildGroups, scopeCounts, targetOf, type SearchGroupView } from './searchGroups';
 import { readSearchPageAddress, searchPageAddress } from '../search/searchPageAddress';
 
 /**
@@ -40,5 +40,33 @@ describe('the Agents, Assignments and Studio scopes', () => {
         expect(searchPageAddress('lease', null, 'studio')).toBe('/app/search?q=lease&scope=studio');
         expect(readSearchPageAddress('?q=lease&scope=studio').scope).toBe('studio');
         expect(readSearchPageAddress('?q=lease&scope=nope').scope).toBe('all');
+    });
+});
+
+describe('the Toolbox scope (Tom, 2026-11-29: every item of the Toolbox is found)', () => {
+    const TOOLBOX = {
+        tooShort: false, errors: [], searched: [], scopes: { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 },
+        scope: { chats: null, projects: null, project: null },
+        results: {
+            toolboxApps: [{ id: 'a1', name: 'Invoice check' }],
+            forms: [{ id: 'f1', name: 'Invoice request' }],
+            webpages: [{ id: 'w1', name: 'Invoice status' }],
+            automations: [{ id: 'au1', name: 'Invoice flow' }],
+        },
+    } as never;
+
+    it('counts the published apps, the forms and the webpages, and Studio keeps only its own kinds', () => {
+        expect(scopeCounts(TOOLBOX)).toMatchObject({ toolbox: 3, studio: 1 });
+        expect(sections(buildGroups(TOOLBOX, [], 'toolbox'))).toEqual(['toolboxApps', 'forms', 'webpages']);
+    });
+
+    it('opens each where the Toolbox opens it: an app to run, a form to fill in, a webpage to view', () => {
+        expect(targetOf('toolboxApps', { id: 'a1', name: 'Invoice check' })).toEqual({ type: 'page', page: 'apps/a1' });
+        expect(targetOf('forms', { id: 'f1', name: 'Invoice request' })).toEqual({ type: 'page', page: 'forms/f1' });
+        expect(targetOf('webpages', { id: 'w1', name: 'Invoice status' })).toEqual({ type: 'page', page: 'webpages/w1' });
+    });
+
+    it('is an address the result page can name', () => {
+        expect(readSearchPageAddress('?q=invoice&scope=toolbox').scope).toBe('toolbox');
     });
 });
