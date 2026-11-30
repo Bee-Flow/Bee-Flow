@@ -20,8 +20,7 @@ import { ApiError, RefusedError } from '../../api/mutate';
 import { IntegrationRow, ApiKeyField, DisconnectButton } from './IntegrationPrimitives';
 import { GoogleWorkspaceIntegration, LinkedInIntegration, WithingsIntegration } from './OAuthIntegrations';
 import { apiRequest, apiUrl } from '@/api/typedRequest';
-import { GOOGLE_APP_IDS, MICROSOFT_APP_IDS } from '@/utils/integrationFamilies';
-import UnavailableConnections, { type UnavailableSystem } from './connections/UnavailableConnections';
+import { GOOGLE_APP_IDS } from '@/utils/integrationFamilies';
 import NextcloudIntegration from './connections/NextcloudIntegration';
 import MeetingsFromSystems from './connections/MeetingsFromSystems';
 import AdvancedDisclosure from './AdvancedDisclosure';
@@ -407,14 +406,6 @@ const IntegrationsSection = ({ statuses, onSaved, user }: IntegrationsSectionPro
     const showMcp = loading || error || (effective?.integration || []).some(id => id.startsWith('mcp:'));
     const { servers: mcpServers, reload: reloadMcp } = useMcpCredentialServers(!!showMcp);
 
-    // The main systems the organisation has not switched on for this member:
-    // named in one line with who can switch them on (only once the plan is known).
-    const unavailable: UnavailableSystem[] = loading || error ? [] : [
-        !MICROSOFT_APP_IDS.some(isEnabled) && 'microsoft',
-        !showNextcloud && 'nextcloud',
-        !showGoogle && 'google',
-    ].filter((id): id is UnavailableSystem => !!id);
-
     return (
         <div className="space-y-8" data-testid="settings-connections">
             <header>
@@ -429,7 +420,6 @@ const IntegrationsSection = ({ statuses, onSaved, user }: IntegrationsSectionPro
                 {showNextcloud && <NextcloudIntegration hasNextcloudAppPassword={statuses.hasNextcloudAppPassword as boolean | undefined} isNextcloudUser={statuses.isNextcloudUser as boolean | undefined} isConnectorUser={user?.provider === 'nextcloud_connector'} nextcloudUrl={statuses.nextcloudUrl as string | undefined} onSaved={() => onSaved('nextcloud')} last />}
                 {showGoogle && <GoogleWorkspaceIntegration onSaved={() => onSaved('google')} last />}
             </section>
-            <UnavailableConnections systems={unavailable} />
 
             {/* Developer, then the keys for the MCP servers the organisation
                 added (MCP library), so the two MCP key lists sit together. */}

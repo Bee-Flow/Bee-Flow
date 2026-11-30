@@ -40,6 +40,7 @@ const fx = {
     consentRows: [],
     createResult: { voiceprint: 'VEVNUExBVEU=', jobId: 'j1', durationSeconds: 25, model: 'precision-3' },
     createError: null,
+    orgHasMeetings: true,
 };
 
 stub('../stores/userStore', {
@@ -58,6 +59,7 @@ stub('../stores/voiceprintStore', {
     upsertVoiceprint: async (args) => { fx.enrolled.push(args); return { ...fx.stored, status: 'ready' }; },
     listOrgVoiceprintMeta: async () => [{ id: 'vp_1', userId: 'u1', displayName: 'Tom Smit', createdAt: 'x', lastMatchedAt: null }],
     countOrgCoverage: async () => ({ enrolled: 1, members: 4 }),
+    orgHasMeetings: async () => fx.orgHasMeetings,
     deleteVoiceprintForUser: async (userId) => { fx.deleted.push(userId); return true; },
 });
 
@@ -116,6 +118,7 @@ test.beforeEach(() => {
     fx.enrolled.length = 0;
     fx.consentRows.length = 0;
     fx.createError = null;
+    fx.orgHasMeetings = true;
 });
 
 // ═══ 1. Only the owner can ever create a voiceprint ══════════════════
@@ -211,6 +214,21 @@ test('availability hides everything when the feature is unusable', async () => {
     const res = await dispatch({ url: '/availability' });
     assert.strictEqual(res.body.available, false);
     assert.strictEqual(res.body.voiceprint, null, 'no status is leaked when the section will not render');
+});
+
+test('availability hides the section in an organisation that has no meetings, unless the person already has a profile', async () => {
+    fx.orgHasMeetings = false;
+    fx.stored = null;
+    const none = await dispatch({ url: '/availability' });
+    assert.strictEqual(none.body.available, false);
+    assert.strictEqual(none.body.reason, 'org_has_no_meetings');
+    assert.strictEqual(none.body.voiceprint, null);
+    fx.stored = { id: 'vp_1', status: 'ready' };
+    const mine = await dispatch({ url: '/availability' });
+    assert.strictEqual(mine.body.available, true, 'a profile that exists can still be seen and removed');
+    fx.orgHasMeetings = true;
+    fx.stored = null;
+    assert.strictEqual((await dispatch({ url: '/availability' })).body.available, true);
 });
 
 // ═══ 3. Org admins may revoke, never read or create ══════════════════
