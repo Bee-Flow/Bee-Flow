@@ -27,7 +27,7 @@ global.fetch = async (url, init = {}) => {
     if (refuseHeaders && /\/reply$/.test(path) && /internetMessageHeaders/.test(String(init.body))) return json({ error: { code: 'ErrorInvalidProperty', message: 'no' } }, 400);
     if (/\/createReply$/.test(path)) return json({ id: 'RD1' });
     if (/^\/me\?/.test(path)) return json({ mail: 'me@corp.nl' });
-    if (/^\/me\/messages\/[^/]+\?\$select=(subject|conversationId)/.test(path)) return json(original);
+    if (/^\/(me|users\/[^/]+)\/messages\/[^/]+\?\$select=(subject|conversationId)/.test(path)) return json(original);
     return json({});
 };
 after(() => { global.fetch = realFetch; });
@@ -56,7 +56,8 @@ test('outlook_create_draft as a reply: createReply on the original, nothing is s
     assert.strictEqual(res.webLink, 'https://outlook/draft/D1');
     assert.ok(graphCalls.some(c => /\/me\/messages\/AAMk1\/createReply$/.test(c.path) && c.method === 'POST'));
     assert.ok(!graphCalls.some(c => /\/(send|sendMail|reply|replyAll)$/.test(c.path)), 'a draft never calls a send endpoint');
-    assert.deepStrictEqual(mt.outcomes, [{ kind: 'draft_saved' }]);
+    assert.deepStrictEqual(mt.outcomes.map((/** @type {any} */ o) => o.kind), ['draft_saved']);
+    assert.strictEqual(mt.outcomes[0].inThread, true, 'the draft says it hangs in the thread');
 });
 
 test('outlook_create_draft as a new mail needs to and subject, and posts to /messages', async () => {
@@ -106,7 +107,8 @@ test('outlook_reply_in_thread after a read outside the thread: a reply draft, no
     const draft = calls.find(c => /\/createReply$/.test(c.path));
     assert.deepStrictEqual(addressesOf(draft.body.message.toRecipients), ['ann@ext.com']);
     assert.ok(!calls.some(c => /\/(reply|send)$/.test(c.path)));
-    assert.deepStrictEqual(mt.outcomes, [{ kind: 'draft_saved' }]);
+    assert.deepStrictEqual(mt.outcomes.map((/** @type {any} */ o) => o.kind), ['draft_saved']);
+    assert.strictEqual(mt.outcomes[0].inThread, true, 'the draft says it hangs in the thread');
 });
 
 test('outlook_reply_in_thread: a Graph that refuses the header still gets the reply', async () => {
@@ -132,4 +134,27 @@ test('outlook_reply_in_thread answers from the mailbox of the triggering mail, w
     const mt = { ...mailTrigger(), mailbox: null };
     await executeOutlookTool('outlook_reply_in_thread', { messageId: 'AAMk1', body: 'x', mailbox: 'someone-else@corp.nl' }, session(''), { mailTrigger: mt });
     assert.ok(calls.every(c => !/someone-else/.test(c.path)));
+});
+
+test('in a run a mail started, a draft without replyToMessageId answers that mail in its thread and mailbox', async () => {
+    const mt = { ...mailTrigger(), mailbox: 'team@contoso.com', participants: ['ann@ext.com', 'team@contoso.com'], knownFigures: ['250'] };
+    const res = await executeOutlookTool('outlook_create_draft', { body: 'Het bedrag is €250, de korting 40 euro.' }, session('Mail.ReadWrite Mail.Read.Shared Mail.ReadWrite.Shared Mail.Send.Shared'), { mailTrigger: mt });
+    assert.ok(graphCalls.some(c => /\/users\/team%40contoso\.com\/messages\/AAMk1\/createReply$/.test(c.path) || /\/users\/team@contoso\.com\/messages\/AAMk1\/createReply$/.test(c.path)), JSON.stringify(graphCalls.map(c => c.path)));
+    assert.match(res.message, /as the answer in the conversation of the email that started this run/);
+    assert.deepStrictEqual(res.unverified, ['40'], 'a figure the mail does not have is named; €250 is in the mail');
+    assert.match(res.message, /Check: 40 is not in the email/);
+    assert.deepStrictEqual({ inThread: mt.outcomes[0].inThread, unverified: mt.outcomes[0].unverified }, { inThread: true, unverified: ['40'] });
+    assert.strictEqual(typeof mt.outcomes[0].fingerprint.hash, 'string');
+});
+
+test('threadDraftArgs: only a draft to people on the mail becomes the reply; a new mail to someone else stays one', () => {
+    const { threadDraftArgs, mailboxOf } = require('./outlookDraftReply');
+    const mt = { provider: 'outlook', messageId: 'M1', threadId: 'C1', mailbox: 'team@contoso.com', participants: ['ann@ext.com'] };
+    assert.strictEqual(threadDraftArgs({ body: 'x' }, mt).replyToMessageId, 'M1');
+    assert.strictEqual(threadDraftArgs({ body: 'x', to: 'Ann@ext.com' }, mt).replyToMessageId, 'M1');
+    assert.strictEqual(threadDraftArgs({ body: 'x', to: 'boss@corp.nl' }, mt).replyToMessageId, undefined);
+    assert.strictEqual(threadDraftArgs({ body: 'x', replyToMessageId: 'M0' }, mt).replyToMessageId, 'M0');
+    assert.strictEqual(threadDraftArgs({ body: 'x' }, null).replyToMessageId, undefined, 'outside a mail run nothing changes');
+    assert.strictEqual(mailboxOf('outlook_create_draft', { body: 'x', mailbox: 'other@contoso.com' }, { mailTrigger: mt }), 'team@contoso.com');
+    assert.strictEqual(mailboxOf('outlook_create_draft', { body: 'x', to: 'boss@corp.nl', mailbox: 'other@contoso.com' }, { mailTrigger: mt }), 'other@contoso.com');
 });

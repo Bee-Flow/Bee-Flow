@@ -29,8 +29,13 @@ const AUTO_REPLY_HEADER = Object.freeze({ name: 'Auto-Submitted', value: 'auto-r
  * tools as `context.mailTrigger`. `replyAll` is the owner's setting for the agent (core/cowork/agentScheduleRun.js);
  * `readOutside` is set by the run itself (core/agentRuntime/toolPolicy/mailRun.mts).
  * @typedef {{ provider: 'gmail' | 'outlook', messageId: string, threadId: string, mailbox: string | null,
- *   participants?: string[], outcomes?: Array<{ kind: 'draft_saved' | 'reply_sent' }>,
- *   replyAll?: boolean, readOutside?: boolean }} MailTriggerContext
+ *   participants?: string[], outcomes?: Array<{ kind: 'draft_saved' | 'reply_sent' } & MailOutcomeDetail>,
+ *   replyAll?: boolean, readOutside?: boolean, knownFigures?: string[] }} MailTriggerContext
+ */
+
+/**
+ * @typedef {{ draftId?: string | null, webLink?: string | null, inThread?: boolean, unverified?: string[],
+ *   fingerprint?: { words: number, hash: string } }} MailOutcomeDetail
  */
 
 /**
@@ -117,14 +122,17 @@ function assertReplyAllowed(mailTrigger, provider, messageThreadId) {
 }
 
 /**
- * Say what the run did, for the notification (subject-free: the caller adds the subject).
+ * Say what the run did, for the notification (subject-free: the caller adds the subject). A draft also keeps where
+ * it is (its id and link, whether it hangs in the thread) and the figures nobody could find in the mail
+ * (`unverified`), for the run's history (core/cowork/agentRunRecord.mts). Never its text or an address.
  * @param {MailTriggerContext | null | undefined} mailTrigger
  * @param {'draft_saved' | 'reply_sent'} kind
+ * @param {MailOutcomeDetail} [detail]
  */
-function recordOutcome(mailTrigger, kind) {
+function recordOutcome(mailTrigger, kind, detail) {
     if (!mailTrigger) return;
     if (!Array.isArray(mailTrigger.outcomes)) mailTrigger.outcomes = [];
-    mailTrigger.outcomes.push({ kind });
+    mailTrigger.outcomes.push(detail ? { kind, ...detail } : { kind });
 }
 
 module.exports = {

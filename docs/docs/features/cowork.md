@@ -107,9 +107,36 @@ and having steps made count against the limit too.
 - **Give this task away**: a colleague becomes its owner and approves its steps again before it runs
   as them.
 
+### Mail drafts per label
+
+**Prepare answers to customer mail** on the Cowork home sets up one task per label (a brand, a department,
+a team mailbox). Each label has:
+
+- an **agent**: its knowledge bases, tone of voice, instructions and connections are the label's. The agent
+  needs Outlook at **Draft**;
+- a **mailbox**: your own or a shared one;
+- **which mails**: every new mail, the mails you give an Outlook category (for example "Bee"), or the mails
+  you move into a folder. A category or a folder lets colleagues choose mail by mail in Outlook itself;
+  Bee looks every few minutes and makes one draft per mail;
+- the **instructions** every draft gets.
+
+The draft is saved in Outlook as the answer in the mail's conversation, in the mailbox the mail arrived in.
+Bee never sends it. Bee reads the earlier messages of the conversation, and is told not to state amounts,
+dates or promises that are not in the mail, the conversation or a source it looked up. Figures in a draft
+that the mail does not contain are listed under **Check** in the notification and in the task's **Drafts**.
+
+When two labels would read the same knowledge base for different mailboxes, the form says so and asks you
+to confirm. **Copy for another label** in a task's Drafts starts the next label from the same settings.
+
+**Try with an example mail** writes the draft the task would save, as a run of the task, without touching
+Outlook. In a try the agent reads its knowledge bases only.
+
 ### History
 
 - **Runs**: every run, with what it did in plain words.
+- **Drafts** (a task that starts on a mail): each draft with its subject and what became of it: in Drafts,
+  sent as written, sent after changes, or no longer in Drafts. The status is checked in Outlook when you
+  open the list; nothing of the mail or the draft is kept in Bee Flow but the subject.
 - **Changes**: every change to the task, with **Restore** for an earlier version of its steps.
 - **Proof of each run**: every finished run leaves a receipt of which steps it ran, what it was allowed
   to do, who approved it and what it did, in names and counts, never what it read or wrote. Receipts are
