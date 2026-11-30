@@ -40,7 +40,6 @@ const render = (ui, options) => rtlRender(ui, { wrapper: queryWrapper(), ...opti
 // file is about, and the skills chips choke on a stubbed empty payload.
 vi.mock('../skills/ActiveSkillChips', () => ({ default: () => null }));
 vi.mock('../skills/SkillsPopover', () => ({ default: () => null }));
-vi.mock('./Voice/useVoiceChatReady', () => ({ default: () => false }));
 vi.mock('./Voice/VoiceInlinePanel', () => ({ default: () => null }));
 
 // InputArea reaches for the network on mount (skills, integrations, settings).

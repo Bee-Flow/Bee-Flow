@@ -8,7 +8,7 @@ function rowsWith(over: Record<string, unknown>) {
     return buildComposerTools({
         t, onAttachClick: () => {}, canCreateMedia: false, canPickApps: false,
         canWebSearch: true, webSearchEnabled: true, webSearchBlocked: false, setWebSearchEnabled: () => {},
-        showTierSlider: true, voiceReady: false, voiceMode: false, setVoiceMode: () => {},
+        showTierSlider: true,
         memoryMode: 'on', changeMemoryMode: () => {},
         ...over,
     } as Parameters<typeof buildComposerTools>[0]);

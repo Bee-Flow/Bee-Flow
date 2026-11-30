@@ -9,7 +9,7 @@ function rows(over: Record<string, unknown> = {}) {
     return buildComposerTools({
         t, onAttachClick: () => {}, canCreateMedia: false, canPickApps: false,
         canWebSearch: true, webSearchEnabled: true, webSearchBlocked: false, setWebSearchEnabled: () => {},
-        showTierSlider: true, voiceReady: false, voiceMode: false, setVoiceMode: () => {},
+        showTierSlider: true,
         memoryMode: 'on', changeMemoryMode: () => {},
         ...over,
     } as Parameters<typeof buildComposerTools>[0]);
@@ -65,20 +65,20 @@ describe('the "+" menu as it is shown: what is used most first, the rest in thre
         const menu = shown({
             onSeed: vi.fn(), canCreateImage: true, canCreateFiles: true, canFillTemplate: true, onAddMeeting: vi.fn(),
             addRows: [{ id: 'add-document', label: 'From Documents', icon: () => null, onSelect: vi.fn() }],
-            canPickKBs: true, onStartCowork: vi.fn(), showTierSlider: false, voiceReady: true,
+            canPickKBs: true, onStartCowork: vi.fn(), showTierSlider: false,
         });
-        expect(menu.map(r => `${r.group}:${r.id}`)).toEqual(['add:attach', 'add:add-from', 'add:create', 'reach:web-search', 'reach:knowledge', 'mode:cowork', 'mode:more']);
+        expect(menu.map(r => `${r.group}:${r.id}`)).toEqual(['add:attach', 'add:add-from', 'add:create', 'reach:web-search', 'reach:knowledge', 'mode:cowork', 'mode:memory']);
         const inside = (id: string) => menu.find(r => r.id === id)?.rows?.map(r => r.id);
         expect(inside('add-from')).toEqual(['add-document', 'add-meeting']);
         expect(inside('create')).toEqual(['create-image', 'create-document', 'create-spreadsheet', 'create-presentation', 'fill-template']);
-        expect(inside('more')).toEqual(['memory', 'voice']);
         // The line under "Search the internet" is its tooltip now: the menu is one line a row.
         expect(menu.find(r => r.id === 'web-search')?.note).toBeUndefined();
     });
 
-    it('a fold of one row is that row, and a small menu shows what is switched on inside it', () => {
-        const menu = shown({ onAddMeeting: vi.fn(), showTierSlider: false, voiceReady: true, voiceMode: true });
-        expect(menu.map(r => r.id)).toEqual(['attach', 'add-meeting', 'web-search', 'more']);
-        expect(menu.find(r => r.id === 'more')).toMatchObject({ kind: 'menu', dot: true, changed: true });
+    it('a fold of one row is that row; two rows make a small menu', () => {
+        const menu = shown({ onAddMeeting: vi.fn(), showTierSlider: false });
+        expect(menu.map(r => r.id)).toEqual(['attach', 'add-meeting', 'web-search', 'memory']);
+        const folded = shown({ onAddMeeting: vi.fn(), showTierSlider: false, addRows: [{ id: 'add-document', label: 'From Documents', icon: () => null, onSelect: vi.fn() }] });
+        expect(folded.find(r => r.id === 'add-from')).toMatchObject({ kind: 'menu' });
     });
 });

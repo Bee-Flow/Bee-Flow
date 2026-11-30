@@ -35,7 +35,6 @@ const render = (ui, options) => rtlRender(ui, { wrapper: queryWrapper(), ...opti
 vi.mock('../skills/ActiveSkillChips', () => ({ default: () => null }));
 vi.mock('../skills/SkillsPopover', () => ({ default: () => null }));
 vi.mock('./Voice/VoiceInlinePanel', () => ({ default: () => <div /> }));
-vi.mock('./Voice/useVoiceChatReady', () => ({ default: () => false }));
 
 /** What a PATCH of the attached list should answer, per test. */
 let patchReply = { ok: true, status: 200, body: { success: true, knowledgeBaseIds: [] } };

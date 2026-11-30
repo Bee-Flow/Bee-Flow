@@ -30,7 +30,6 @@ import useTranslation from '@/hooks/useTranslation';
 import { useComposerOrgSettings } from '@/api/queries/composerSettings';
 import { memoryLockOf, MemoryMode, readStoredMemoryMode, storeMemoryMode } from '@/utils/memoryMode';
 import scopedStorage from '@/utils/scopedStorage';
-import useVoiceChatReady from '../Voice/useVoiceChatReady';
 import VoiceInlinePanel from '../Voice/VoiceInlinePanel';
 import type { ComposerAttachment } from './useFileIntake';
 import type { VoiceTurn } from '../Voice/useVoiceSession.types';
@@ -123,6 +122,7 @@ const InputArea = ({
     sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null,
 }: InputAreaProps) => {
     const { t } = useTranslation();
+    // Voice chat has no way in any more (the composer's one mic dictates); its panel stays wired for when it returns.
     const [voiceMode, setVoiceMode] = useState(false);
     // Live-read accessor used by the voice hook — avoids stale closures
     // over the `messages` prop while a turn is streaming.
@@ -272,7 +272,6 @@ const InputArea = ({
     // The flags are derived HERE, once, because the rows and the pills both
     // read them: a row that opens a panel the panel's own condition would hide
     // is exactly the bug one shared derivation makes impossible.
-    const voiceReady = useVoiceChatReady(user) && !incognito && !teamChat; // voice runs a session of its own
     const externalToolsOk = !selectedAgent?.config?.disableExternalTools;
     const orgOn = (id: string) => !orgEnabledIntegrations || orgEnabledIntegrations.includes(id);
     const showMusicGen = externalToolsOk && orgOn('music-gen') && hasGoogleKey;
@@ -389,7 +388,7 @@ const InputArea = ({
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
-        voiceReady, voiceMode, setVoiceMode, team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null, onStartCowork: coworkEnabled && !messages?.length ? () => onCoworkModeChange?.('cowork') : null,
+        team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null, onStartCowork: coworkEnabled && !messages?.length ? () => onCoworkModeChange?.('cowork') : null,
     });
     // "@" in a private chat picks from the "+" menu: a row, a knowledge base, an app. A team chat keeps its own.
     const atMenu = useToolMentions(teamChat ? mention : null, toolKeysRef, { input, setInput, textareaRef }, { t, rows: composerTools, openPlus, apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp, knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); } });

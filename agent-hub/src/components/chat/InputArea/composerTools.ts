@@ -6,7 +6,7 @@
  *   "+"      Add      what goes INTO this chat     (files, a document, a meeting)
  *            Create   what Bee should make         (image, document, template, media)
  *   Tools    Reach    what Bee may draw ON          (knowledge, skills, apps)
- *            Mode     how the next turn behaves     (web search, memory, voice, Cowork)
+ *            Mode     how the next turn behaves     (web search, memory, Cowork)
  *
  * Each condition is applied here, next to the row it gates, rather than inside
  * the menu — so a row and the panel it hands off to can never disagree about
@@ -20,7 +20,7 @@
  * other closes it inside the same click.
  */
 import {
-    AtSign, BookOpen, Brain, Ellipsis, FilePen, FolderOpen, FolderInput, FileSpreadsheet, FileText, Globe, Handshake, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Sparkles, Zap,
+    AtSign, BookOpen, Brain, Ellipsis, FilePen, FolderOpen, FolderInput, FileSpreadsheet, FileText, Globe, Handshake, ImagePlus, LayoutGrid, Mic, Paperclip, Presentation, Sparkles, Zap,
 } from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
@@ -86,9 +86,6 @@ export interface ComposerToolsProps {
     memoryMode: MemoryMode;
     changeMemoryMode: (mode: MemoryMode) => void;
     memoryLock?: MemoryLock;
-    voiceReady: boolean;
-    voiceMode: boolean;
-    setVoiceMode: (on: boolean) => void;
     /** "Hand to Cowork": the box becomes the Cowork brief (direct and agent chat alike, before the first message). */
     onStartCowork?: (() => void) | null;
     /** A team chat: its own short menus instead (teamChatTools). */
@@ -134,7 +131,7 @@ export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: Tr
     const kept = new Set(['attach', 'mention-item']);
     const addFrom = ids((r) => r.group === 'add' && !kept.has(r.id));
     const create = ids((r) => r.group === 'create');
-    const rare = ids((r) => r.id === 'memory' || r.id === 'voice');
+    const rare = ids((r) => r.id === 'memory');
     const web = ids((r) => r.id === 'web-search').map((r) => ({ ...r, group: 'reach', note: undefined }));
     return [
         ...ids((r) => r.group === 'add' && kept.has(r.id)),
@@ -142,7 +139,7 @@ export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: Tr
         ...fold('create', 'add', Sparkles, t('chat_state.menu_create', 'Create'), create),
         ...web,
         ...ids((r) => r.group === 'reach'),
-        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory' && r.id !== 'voice'),
+        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory'),
         ...fold('more', 'mode', Ellipsis, t('chat_state.menu_more', 'More'), rare),
     ];
 }
@@ -281,7 +278,7 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
     ];
 }
 
-/** Web search, memory and voice: how the next turn behaves. */
+/** Web search and memory: how the next turn behaves. */
 function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
     const { t, webSearchEnabled, webSearchBlocked, webSearchUnavailable = null, memoryMode, memoryLock = null } = p;
     const webOn = webSearchEnabled && !webSearchBlocked && !webSearchUnavailable;
@@ -329,15 +326,6 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             label: t('chat.composer.tools_cowork', 'Hand it to Cowork'),
             hint: t('chat.composer.tools_cowork_hint', 'Bee does the work as an assignment, now or on a schedule, and reports back'),
             onSelect: p.onStartCowork,
-        },
-        !p.simpleMode && p.voiceReady && {
-            id: 'voice', group: 'mode', kind: 'toggle', icon: Phone,
-            label: t('chat.composer.tools_voice', 'Voice mode'),
-            on: p.voiceMode,
-            dot: p.voiceMode,
-            changed: p.voiceMode,
-            hint: t('chat.composer.tools_voice_hint', 'Talk with your assistant instead of typing'),
-            onSelect: () => p.setVoiceMode(!p.voiceMode),
         },
     ];
 }

@@ -34,7 +34,6 @@ const render = (ui, options) => rtlRender(ui, { wrapper: queryWrapper(), ...opti
 vi.mock('../skills/ActiveSkillChips', () => ({ default: () => null }));
 vi.mock('../skills/SkillsPopover', () => ({ default: () => null }));
 vi.mock('./Voice/VoiceInlinePanel', () => ({ default: () => null }));
-vi.mock('./Voice/useVoiceChatReady', () => ({ default: () => false }));
 
 /** Wat /auth/setup-status via LicenseContext zou hebben geantwoord. */
 let deployment = 'cloud';

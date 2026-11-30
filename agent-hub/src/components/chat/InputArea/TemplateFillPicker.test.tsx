@@ -28,7 +28,6 @@ function rows(canFillTemplate: boolean): ComposerTool[] {
         t, onAttachClick: vi.fn(), canCreateMedia: false, canPickApps: false,
         canWebSearch: false, webSearchEnabled: false, webSearchBlocked: false, setWebSearchEnabled: vi.fn(),
         showTierSlider: true, memoryMode: 'on', changeMemoryMode: vi.fn(),
-        voiceReady: false, voiceMode: false, setVoiceMode: vi.fn(),
         canFillTemplate, templatesOpen: false, setTemplatesOpen: vi.fn(),
     }).filter(Boolean) as ComposerTool[];
 }

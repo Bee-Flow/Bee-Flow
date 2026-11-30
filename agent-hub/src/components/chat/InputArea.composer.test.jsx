@@ -44,15 +44,12 @@ vi.mock('./Voice/VoiceInlinePanel', () => ({
     default: () => <div data-testid="voice-inline-panel" />,
 }));
 
-let voiceReady = false;
-vi.mock('./Voice/useVoiceChatReady', () => ({ default: () => voiceReady }));
 
 /** Whatever GET /api/privacy/shield-status should answer for this test. */
 let shieldBody = { enabled: false, source: 'off', action: null, failMode: 'fail_closed', guardReachable: false, euMode: false, coworkEnabled: false };
 let shieldOk = true;
 
 beforeEach(() => {
-    voiceReady = false;
     shieldOk = true;
     shieldBody = { enabled: false, source: 'off', action: null, failMode: 'fail_closed', guardReachable: false, euMode: false, coworkEnabled: false };
     // The hook memoises its answer module-wide for 25s and shares it between
@@ -501,8 +498,7 @@ describe('InputArea — the compact variant (NB-8)', () => {
 });
 
 describe('InputArea — send and stop', () => {
-    it('an empty box keeps a quiet, disabled Send, also with voice available: voice chat starts from the "+" menu, the one mic dictates', async () => {
-        voiceReady = true;
+    it('an empty box keeps a quiet, disabled Send: the one mic dictates', async () => {
         render(<Harness />);
         const send = await screen.findByTestId('send-message-button');
         expect(send).toBeDisabled();
