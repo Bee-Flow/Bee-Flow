@@ -364,6 +364,24 @@ router.get('/user-settings', requireAuth, async (req, res) => {
     });
 });
 
+const NMBRS_SOAP_FIELDS = ['nmbrsSubdomain', 'nmbrsEmail', 'nmbrsToken'];
+
+/**
+ * Nmbrs retires its SOAP API on 2027-03-01 and asks that nothing new is built on it,
+ * so a connection that does not use SOAP yet cannot start. One that already holds a
+ * SOAP subdomain and token keeps editing it until it moves to REST. Clearing is always
+ * allowed. Runs before anything is written.
+ * @param {string} userId
+ * @param {Record<string, unknown>} body
+ */
+async function refuseNewNmbrsSoap(userId, body) {
+    const asksSoap = body.nmbrsApiMode === 'soap' || NMBRS_SOAP_FIELDS.some((f) => !!body[f]);
+    if (!asksSoap) return;
+    const existing = !!(await configStore.getSecret(`nmbrs_subdomain_user_${userId}`)) && !!(await configStore.getSecret(`nmbrs_token_user_${userId}`));
+    if (existing) return;
+    throw new HttpError(400, 'nmbrs_soap_retired', 'Nmbrs retires its SOAP API on 1 March 2027, so a new NMBRS connection uses the REST API (subscription key, client ID and client secret).');
+}
+
 router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }), async (req, res) => {
     const userId = sessionUser(req).id;
     const { enabledApps, simpleMode, retiredSettingsNoticeSeen, memoryEnabled, memorySensitiveOptIn, hasSeenIntroTour, learningProgress, learningProgressReset, learningPath } = req.body;
@@ -388,6 +406,8 @@ router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }),
             return res.status(400).json({ error: 'Learning progress payload too large.' });
         }
     }
+
+    await refuseNewNmbrsSoap(userId, req.body);
 
     // Integration credentials, each already shape-checked by the schema.
     // Empty string (or null) clears a field — disconnect.
