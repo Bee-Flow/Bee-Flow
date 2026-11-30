@@ -1,6 +1,6 @@
 /**
  * The one plain sentence that says what a cowork does and when (./CoworkOverview.tsx, and the card that confirms a new
- * one, ./CoworkConfirmCard.tsx): "Every weekday 16:30, the AI works on: “Answer the new supplier mails.” Nothing is
+ * one, ./assignments/AssignmentReview.tsx): "Every weekday 16:30, the AI works on: “Answer the new supplier mails.” Nothing is
  * sent without you." Built from the item itself (how it starts, its brief or its plan) and, for a plan, from what the
  * approved plan may send and how independent it is. Pure.
  *
@@ -87,7 +87,7 @@ function whatPart({ item, plan, agentName }: OverviewFacts, t: TranslateFn): str
     const brief = (briefLine(item.prompt) || item.title).replace(/[.!?]+$/, '');
     return agentName
         ? t('cowork_overview.what.agent', '{agent} works on: “{brief}”', { agent: agentName, brief })
-        : t('cowork_overview.what.ai', 'the AI works on: “{brief}”', { brief });
+        : t('cowork_overview.what.ai', 'Bee works on: “{brief}”', { brief });
 }
 
 /** What holds about sending, as far as it can be said truthfully: a prompt the AI runs gets no promise about sending. */
@@ -122,7 +122,7 @@ export function overviewSentence(facts: OverviewFacts, t: TranslateFn): string {
 export function scriptSummary(step: { description?: string | null; inputNames?: string[] }, t: TranslateFn): string {
     if (step.description) return step.description;
     if (step.inputNames?.length) return t('cowork_task.steps.script_inputs', 'Processes {fields}.', { fields: step.inputNames.join(', ') });
-    return t('cowork_task.steps.script_fallback', 'Runs a script on task data.');
+    return t('cowork_task.steps.script_fallback', 'Runs a script on assignment data.');
 }
 
 const KIND_FALLBACK: Record<PlanStepKind, string> = { fixed: 'A fixed step', ai: 'An AI step', ask: 'A question for you', deliver: 'A result for you' };

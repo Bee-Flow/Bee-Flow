@@ -1,6 +1,6 @@
 import { ChevronRight, Lock } from 'lucide-react';
 import React from 'react';
-import { ACCENT_BAR, ICON_ACTIVE, ICON_IDLE, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
+import { ICON_ACTIVE, ICON_IDLE, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
 import type { NavItem } from './sidebarNav';
 import type { RecentItem } from './useStudioSectionData';
 import type { FlyoutPosition } from './useSidebarFlyouts';
@@ -17,7 +17,7 @@ interface FlyoutRowProps {
     subFlyout: FlyoutPosition | null;
     closeFlyout: () => void;
     loadSectionItems: (sectionId: string) => unknown;
-    hoverSubFlyout: (key: string, anchorEl: Element) => void;
+    hoverSubFlyout: (key: string, anchorEl: Element, point?: { x: number; y: number }) => void;
     scheduleSubFlyoutClose: (key: string) => void;
     onNavigate?: ((path: string) => void) | null;
     t: TranslateFn;
@@ -77,7 +77,6 @@ const FlyoutRow = ({
                 data-testid={`nav-${key}`}
                 data-locked={locked ? 'true' : undefined}
             >
-                {active && <div className={ACCENT_BAR} />}
                 {iconNode || (Icon
                     ? <Icon className={`w-4 h-4 flex-shrink-0 mt-0.5 ${iconClass}`} style={iconColor ? { color: iconColor } : undefined} strokeWidth={active ? 2.25 : 1.75} />
                     : null)}
@@ -120,7 +119,7 @@ const FlyoutRow = ({
                 onMouseEnter={(e: React.MouseEvent<HTMLDivElement>) => {
                     loadSectionItems(subKey);
                     const btn = e.currentTarget.querySelector('button');
-                    if (btn) hoverSubFlyout(subKey, btn);
+                    if (btn) hoverSubFlyout(subKey, btn, { x: e.clientX, y: e.clientY });
                 }}
                 onMouseLeave={() => scheduleSubFlyoutClose(subKey)}
             >

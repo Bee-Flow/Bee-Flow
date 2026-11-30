@@ -8,6 +8,7 @@ const log = require('../telemetry/log');
 const { loadConfig } = require('./permissions');
 const { requireRecentAuth } = require('./recentAuth');
 const sessionCache = require('./sessionCache');
+const { isSsoAccount } = require('./secondFactorDuty.mts');
 
 /**
  * A credential is set from an interactive sign-in of this account only: never
@@ -54,4 +55,31 @@ async function passwordLoginAllowed(username, user) {
     return !!adminName && (username === adminName || user?.id === adminName);
 }
 
-module.exports = { requireCredentialProof, endOtherSessions, passwordLoginAllowed };
+/**
+ * Whether this account signs in with an OPAQUE password: it has a record on
+ * the OPAQUE scheme, password sign-in is on, and an identity provider did not
+ * create it (such an account's record, when it has one, is its encryption PIN,
+ * /pin/register in ./opaqueRoutes.js).
+ * @param {string} username the submitted identifier
+ * @param {{ id?: string, opaqueRecord?: unknown, kdfMode?: unknown, provider?: string | null } | null | undefined} user
+ */
+async function opaquePasswordUsable(username, user) {
+    if (!user || !user.opaqueRecord || user.kdfMode !== 'opaque_v1' || isSsoAccount(user)) return false;
+    return passwordLoginAllowed(username, user);
+}
+
+/**
+ * An account an identity provider created keeps its encryption key where its
+ * sign-in put it, so it registers no OPAQUE password: its password, when
+ * allowed, is set on the Security page (login/altPasswordRoutes.mts) and never
+ * wraps that key. True when the refusal has been answered.
+ * @param {import('express').Response} res
+ * @param {{ provider?: string | null }} user
+ */
+function refusedForSsoAccount(res, user) {
+    if (!isSsoAccount(user)) return false;
+    res.status(409).json({ error: 'This account signs in with Microsoft or Google.', code: 'sso_account' });
+    return true;
+}
+
+module.exports = { requireCredentialProof, endOtherSessions, passwordLoginAllowed, opaquePasswordUsable, refusedForSsoAccount };

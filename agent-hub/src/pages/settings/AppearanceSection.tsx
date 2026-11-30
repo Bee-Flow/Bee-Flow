@@ -1,38 +1,34 @@
 import React, { useState } from 'react';
-import { Sun, Moon, Sparkles, Eye, Lock, FileText, Gem, BookOpen } from 'lucide-react';
+import { Sun, Moon, Monitor, Lock } from 'lucide-react';
 import { useTheme, THEME_PRESETS } from '../../components/appearance/ThemeContext';
-import PresetCard from '../../components/appearance/studio/shared/PresetCard';
-import WallpaperPresets from '../../components/appearance/WallpaperPresets';
+import Toggle from '../../components/shared/Toggle';
 import { toast } from '../../components/shared/Toast';
 import { useTranslation } from '../../hooks/useTranslation';
-import type { ThemeSettings } from '../../components/appearance/ThemeContext.types';
-import { messageOf } from '../../utils/caughtError';
+import type { UserThemePatch } from '../../components/appearance/ThemeContext.types';
+import { themeMovedMessage } from '../../components/appearance/themeMovedMessage';
+import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Banner } from '@/ui/Banner';
 import IconPackChoice from './IconPackChoice';
+import PaletteChoice from './PaletteChoice';
+import { prefersDarkScheme } from '@/components/theme/applyTheme';
 
 /**
- * AppearanceSection — user-facing theme overrides. End users pick a theme
- * preset (plus the wallpaper mood under glass themes); accent colour and
- * typography stay admin-controlled so the org's brand remains coherent.
+ * AppearanceSection: a member's own look. Light, Dark and System, a colour
+ * theme over them (PaletteChoice, src/ui/palettes.css; 2026-11-29), and a High
+ * contrast switch (FRONTEND-REDESIGN 4.4, REDESIGN-DECISIONS).
+ * The organisation's branding (accent, font, roundness, its own theme for
+ * whoever picks nothing) is applied on top and stays an administrator's.
  *
- *   - Hides everything when the admin disabled `allowUserOverride`.
- *   - "Reset to organisation default" sits at the top so it's the first thing
- *     a member spots when they want out of their personalisation.
- *   - Save is implicit per-control — no batch save — so end users don't have
- *     to think about a save bar like admins do.
- *   - The icon pack a person uses is chosen here too (IconPackChoice), in both
- *     states: the theme lock does not cover icons.
+ *   - Hidden when the administrator switched personal themes off.
+ *   - Saved per control, at once; only a failure says something.
+ *   - A member who was moved off a theme that is no longer offered sees why
+ *     here too, until they dismiss it (ThemeMovedNotice says it once, anywhere).
+ *   - The icon pack a person uses is chosen here as well (IconPackChoice):
+ *     the theme lock does not cover icons.
  */
 
-const USER_PRESETS = [
-    { id: 'light',          Icon: Sun,        hintKey: 'settings.appearance.hint_light', hint: 'Clean, bright surfaces.' },
-    { id: 'paper',          Icon: FileText,   hintKey: 'settings.appearance.hint_paper', hint: 'Warm editorial light.' },
-    { id: 'sepia',          Icon: BookOpen,   hintKey: 'settings.appearance.hint_sepia', hint: 'Warm tan paper, focus reading.' },
-    { id: 'glass',          Icon: Sparkles,   hintKey: 'settings.appearance.hint_glass', hint: 'Translucent Liquid Glass panels.' },
-    { id: 'glass-dark',     Icon: Sparkles,   hintKey: 'settings.appearance.hint_glass_dark', hint: 'Dark Liquid Glass.' },
-    { id: 'dark',           Icon: Moon,       hintKey: 'settings.appearance.hint_dark', hint: 'Low-glare dark surfaces.' },
-    { id: 'obsidian',       Icon: Gem,        hintKey: 'settings.appearance.hint_obsidian', hint: 'Monochrome carbon dark.' },
-    { id: 'high-contrast',  Icon: Eye,        hintKey: 'settings.appearance.hint_high_contrast', hint: 'WCAG AAA contrast — accessibility.' },
-];
+type Mode = 'light' | 'dark' | 'system';
+const MODES: readonly Mode[] = ['light', 'dark', 'system'];
 
 export default function AppearanceSection() {
     const { t } = useTranslation();
@@ -41,19 +37,23 @@ export default function AppearanceSection() {
 
     if (theme.allowUserOverride === false) return <LockedAppearance preset={theme.preset} />;
 
-    const isGlassPreset = theme.preset === 'glass' || theme.preset === 'glass-dark';
-
-    const apply = async (patch: Partial<ThemeSettings>, message?: string) => {
+    const apply = async (patch: UserThemePatch) => {
         setBusy(true);
         try {
             await theme.setUserOverride(patch);
-            if (message) toast.success(message);
-        } catch (e) {
-            toast.error(messageOf(e, 'Could not save'));
+        } catch {
+            toast.error(t('ui_kit.appearance.save_failed', 'Your choice could not be saved. Try again.'));
         } finally {
             setBusy(false);
         }
     };
+
+    const mode = (MODES as readonly string[]).includes(theme.preset) ? theme.preset as Mode : null;
+    const options = [
+        { id: 'light' as const, label: t('ui_kit.appearance.light', 'Light'), icon: Sun },
+        { id: 'dark' as const, label: t('ui_kit.appearance.dark', 'Dark'), icon: Moon },
+        { id: 'system' as const, label: t('ui_kit.appearance.system', 'System'), icon: Monitor },
+    ];
 
     return (
         <div className="space-y-8">
@@ -62,44 +62,48 @@ export default function AppearanceSection() {
                     {t('settings.appearance.title', 'Appearance')}
                 </h2>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
-                    {t('settings.appearance.subtitle', 'Customise how Bee Flow looks on this device. Only you see your choice.')}
+                    {t('ui_kit.appearance.subtitle', 'Choose how Bee Flow looks for you. Your organisation\'s colours and logo stay as they are.')}
                 </p>
             </header>
 
-            <section>
-                <SectionLabel>{t('settings.appearance.theme', 'Theme')}</SectionLabel>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {USER_PRESETS.map(({ id, Icon, hintKey, hint }) => {
-                        const meta = THEME_PRESETS.find((p) => p.id === id);
-                        return (
-                            <PresetCard
-                                key={id}
-                                id={id}
-                                label={meta?.label || id}
-                                Icon={Icon}
-                                hint={t(hintKey, hint)}
-                                selected={theme.preset === id}
-                                disabled={busy}
-                                onSelect={(next) => apply({ preset: next }, `Switched to ${meta?.label || next}`)}
-                            />
-                        );
-                    })}
-                </div>
+            {theme.themeMovedFrom && (
+                <Banner
+                    message={themeMovedMessage(t, theme.themeMovedFrom, theme.preset)}
+                    onDismiss={() => { void apply({ themeNoticeSeen: true }); }}
+                />
+            )}
+
+            <section className="space-y-3">
+                <SectionLabel>{t('ui_kit.appearance.theme', 'Theme')}</SectionLabel>
+                <SegmentedControl
+                    label={t('ui_kit.appearance.theme', 'Theme')}
+                    options={options}
+                    value={mode ?? ('' as Mode)}
+                    disabled={busy}
+                    onChange={(next) => { if (next !== mode) void apply({ preset: next }); }}
+                />
+                <p className="text-sm text-[var(--text-muted)]">
+                    {mode === 'system'
+                        ? t('ui_kit.appearance.system_hint', 'Follows the light or dark setting of your device.')
+                        : mode === null
+                            ? t('ui_kit.appearance.organisation_hint', 'You use your organisation\'s theme. Pick one to use your own.')
+                            : t('ui_kit.appearance.choice_hint', 'Saved to your account, on every device.')}
+                </p>
             </section>
 
-            {isGlassPreset && (
-                <section>
-                    <SectionLabel>{t('settings.appearance.mood', 'Mood')}</SectionLabel>
-                    <p className="text-xs mb-3 text-[var(--text-muted)]">
-                        {t('settings.appearance.mood_hint', 'The colour palette behind glass surfaces.')}
-                    </p>
-                    <WallpaperPresets
-                        value={theme.wallpaperPreset || 'mono'}
-                        onChange={(id) => apply({ wallpaperPreset: id }, id)}
-                        disabled={busy}
-                    />
-                </section>
-            )}
+            <PaletteChoice value={theme.palette} mode={previewMode(theme.preset)} disabled={busy}
+                unavailable={paletteUnavailable(t, mode, theme.highContrast === true)}
+                onChange={(palette) => { void apply({ palette }); }} />
+
+            <section>
+                <Toggle
+                    checked={theme.highContrast === true}
+                    disabled={busy}
+                    onChange={(on) => { void apply({ highContrast: on }); }}
+                    label={t('ui_kit.appearance.high_contrast', 'High contrast')}
+                    description={t('ui_kit.appearance.high_contrast_hint', 'Stronger text and borders. Easier to read in bright light or with low vision.')}
+                />
+            </section>
 
             <IconPackChoice />
         </div>
@@ -127,16 +131,23 @@ function LockedAppearance({ preset }: { preset: string }) {
     );
 }
 
+/** The mode the colour previews are drawn in: the one on screen. */
+function previewMode(preset: string): 'light' | 'dark' {
+    if (preset === 'dark') return 'dark';
+    return preset === 'system' && prefersDarkScheme() ? 'dark' : 'light';
+}
+
+/** Why a colour theme does not show right now, or null when it does. */
+function paletteUnavailable(t: ReturnType<typeof useTranslation>['t'], mode: Mode | null, highContrast: boolean): string | null {
+    if (highContrast) return t('ui_kit.palette.off_contrast', 'High contrast has colours of its own: the colour theme shows again once it is off.');
+    if (mode === null) return t('ui_kit.palette.off_organisation', 'A colour theme shows over Light or Dark: pick one of them above.');
+    return null;
+}
+
 function labelForPreset(id: string) {
     return THEME_PRESETS.find((p) => p.id === id)?.label || id;
 }
 
 function SectionLabel({ children }: { children?: React.ReactNode }) {
-    return (
-        <h3
-            className="text-xs font-semibold uppercase tracking-wider mb-3 text-[var(--text-muted)]"
-        >
-            {children}
-        </h3>
-    );
+    return <h3 className="text-sm font-semibold text-[var(--text-primary)]">{children}</h3>;
 }

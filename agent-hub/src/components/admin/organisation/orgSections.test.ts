@@ -14,7 +14,7 @@ describe('the Organisation tab: which sections a viewer gets', () => {
     // Changed on purpose (wave 2): the target tree's sections (AI context split, Meeting notes, Models, Knowledge bases).
     it('an organisation admin on cloud with every gate open gets the full set, in nav order', () => {
         expect(ids({ githubAvailable: true, ncSectionAvailable: true, microsoft365: true, canManageKnowledge: true })).toEqual([
-            'info', 'license', 'projects', 'academy', 'knowledge-bases', 'models', 'conversations', 'memory', 'meeting-notes', 'cowork',
+            'info', 'license', 'projects', 'academy', 'reports', 'knowledge-bases', 'models', 'conversations', 'memory', 'meeting-notes', 'cowork',
             'auth', 'encryption', 'mcp-access', 'integrations', 'mcp', 'nextcloud-sync', 'azure', 'github-sync', 'integration-cache',
         ]);
     });
@@ -85,7 +85,8 @@ describe('the Organisation tab: which sections a viewer gets', () => {
         expect(ORG_HUB_SECTIONS.every(s => groups.has(s.group))).toBe(true);
         const inGroup = (group: string) => ORG_HUB_SECTIONS.filter(s => s.group === group).map(s => s.id);
         // Changed on purpose (wave 2): Sign-in and MCP client access are Security & access, the answer cache Connections.
-        expect(inGroup('organisation')).toEqual(['info', 'license', 'projects', 'academy']);
+        // Changed on purpose: Reported problems ("Report a problem") is a Workspace row.
+        expect(inGroup('organisation')).toEqual(['info', 'license', 'projects', 'academy', 'reports']);
         expect(inGroup('ai')).toEqual(['knowledge-bases', 'models', 'conversations', 'memory', 'meeting-notes', 'cowork']);
         expect(inGroup('security')).toEqual(['auth', 'encryption', 'mcp-access']);
         expect(inGroup('connections')).toEqual(['integrations', 'mcp', 'nextcloud-sync', 'azure', 'github-sync', 'integration-cache']);
@@ -171,7 +172,8 @@ describe('the section rows\' icons', () => {
     });
 
     // Changed on purpose (wave 3): the sign-in row says what its page used to say under its own title.
+    // Changed on purpose: Reported problems carries its words in the trust namespace ("Report a problem").
     it('describes every section for the page header', () => {
-        for (const section of ORG_HUB_SECTIONS) expect(section.descriptionKey, section.id).toMatch(/^(admin_nav\.|org_signin\.subtitle$)/);
+        for (const section of ORG_HUB_SECTIONS) expect(section.descriptionKey, section.id).toMatch(/^(admin_nav\.|org_signin\.subtitle$|trust\.nav_reports_desc$)/);
     });
 });

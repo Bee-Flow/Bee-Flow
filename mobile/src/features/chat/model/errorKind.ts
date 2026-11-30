@@ -1,6 +1,6 @@
 /**
  * What kind of failure an answer's error is — the heading of the web's error
- * card (MessageContentBody.jsx) and the words beside its timestamp
+ * card (ChatErrorCard.tsx) and the words beside its timestamp
  * (MessageActionsRow.jsx), read off the server's sentence in the web's order.
  * Pinned by errorKind.lockstep.test.ts.
  *

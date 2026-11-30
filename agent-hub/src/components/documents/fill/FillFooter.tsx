@@ -4,7 +4,8 @@
  * until the assistant's check has run (or cannot), then "Finish"; and beside
  * it, all in one quiet style: download (PDF, or PowerPoint for a
  * presentation), in a chat a preview of the document as it stands
- * (PreviewButton) and opening it, and where it is kept (SaveToProject).
+ * (PreviewButton), opening it, and where it is kept (SaveToProject; in the
+ * editor that is the home chip and the editor bar's "Move to a project").
  */
 import { useState } from 'react';
 import { CheckCircle2, Download, ExternalLink, Sparkles } from 'lucide-react';
@@ -110,7 +111,7 @@ function FormAlerts({ form, downloadFailed }: { form: TemplateFillFormState; dow
             )}
             {checkFailed && (
                 <p role="alert" className="m-0 text-[var(--text-secondary)]" data-testid="template-fill-check-failed">
-                    {t('chat_templates.form_check_failed', 'The assistant could not check it now.')} {form.check.error}{' '}
+                    {t('chat_templates.form_check_failed', 'Bee could not check it now.')} {form.check.error}{' '}
                     {t('chat_templates.form_check_failed_next', 'You can finish without the check.')}
                     <button type="button" onClick={() => { void form.runCheck(); }} disabled={form.check.busy} className={`${FILL_LINK} ml-1`}>
                         {t('chat_templates.form_check_retry', 'Try again')}
@@ -122,6 +123,16 @@ function FormAlerts({ form, downloadFailed }: { form: TemplateFillFormState; dow
     );
 }
 
+/**
+ * Whether the form offers where the document is kept: its owner files a private document; in a project whoever
+ * may edit it moves it between the folders. Only under a chat answer: in the editor the home chip says where it
+ * lives and the editor bar's menu moves it.
+ */
+function keptHere(doc: FillDocument, place: FillPlace): boolean {
+    if (place !== 'chat') return false;
+    return doc.projectId ? doc.editable : !!doc.canFile;
+}
+
 export default function FillFooter({ doc, form, place, download, api, onFiled }: {
     doc: FillDocument; form: TemplateFillFormState; place: FillPlace; download: DownloadState;
     api: TemplateFillApi; onFiled?: (projectId: string) => void;
@@ -129,8 +140,7 @@ export default function FillFooter({ doc, form, place, download, api, onFiled }:
     const { t } = useTranslation();
     const editable = doc.editable;
     const inProject = !!doc.projectId;
-    // Its owner files a private document; in a project whoever may edit it moves it between the folders.
-    const keepable = inProject ? editable : !!doc.canFile;
+    const keepable = keptHere(doc, place);
     // In the editor's narrow column the buttons are one under the other, each the full width.
     const narrow = place === 'editor';
     return (

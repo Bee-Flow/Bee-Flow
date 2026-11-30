@@ -23,7 +23,7 @@ module.exports = {
     "doc_value_requests.you": "you",
     "doc_value_requests.ask_explained": "They get a notification that opens this document, and the fields are marked as asked of them until they have a value.",
     "doc_value_requests.show": "Go to field",
-    "doc_value_requests.filled_by_ai": "Filled in by {name}, with the assistant",
+    "doc_value_requests.filled_by_ai": "Filled in by {name}, with Bee",
     "doc_value_requests.asked_by": "{names} is waiting for this",
     "doc_value_requests.note_what": "What should they know? (optional)",
 };

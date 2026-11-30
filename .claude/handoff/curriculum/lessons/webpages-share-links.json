@@ -5,7 +5,8 @@
   "title": "One link, one recipient",
   "desc": "Mint an external link per recipient, gate it by password or email, keep its copy current — and revoke it when the job is done.",
   "gate": {
-    "feature": "webpages"
+    "feature": "webpages",
+    "permission": "use_webpages"
   },
   "learningGoal": "After this lesson the learner can mint an external link for one recipient, pick the access mode that matches the proof they need, and keep that link current or revoke it.",
   "steps": [
@@ -14,7 +15,7 @@
       "id": "two-doors",
       "icon": "🚪",
       "title": "An address is a front door, a link is an envelope",
-      "bodyMd": "The buyer at Van Dijk Groep wants one supplier — her contact at Rensen BV — to follow the quote page **Offertestatus**. She does not want it standing open on the internet.\n\nBee Flow gives her two different routes outside:\n\n- **The address** — one public front door, set in **Data & links → Who can see it**. Everyone who is let in uses the same one.\n- **An external link** — a separate link she mints per recipient, gates on its own, and revokes on its own, without touching the address or the page's audience inside Bee Flow.\n\nThis lesson is about the second one. You will find it in the editor header: open the audience capsule — the badge that names the current audience, **Personal**, **Entire organisation** or the group you shared with; on a draft the **Publish** pill opens the same panel. It is headed **Publish to…**, and its bottom section is **External link**."
+      "bodyMd": "The buyer at Van Dijk Groep wants one supplier — her contact at Rensen BV — to follow the quote page **Offertestatus**. She does not want it standing open on the internet.\n\nBee Flow gives her two different routes outside:\n\n- **The address** — one public front door, set in **Data & links → Who can see it**. Everyone who is let in uses the same one.\n- **An external link** — a separate link she mints per recipient, gates on its own, and revokes on its own, without touching the address or the page's audience inside Bee Flow.\n\nThis lesson is about the second one. You will find it in the page's **Share** dialog — the **Share** button in the header, or the chip next to the title once the page is shared. Its bottom section is **External link**."
     },
     {
       "type": "slide",
@@ -60,7 +61,7 @@
       "id": "created",
       "icon": "📋",
       "title": "The link exists the moment you press Create",
-      "bodyMd": "**Create link** does two things at once: it mints the token and writes the copy that will be served, so the URL works before you have pasted it into your mail.\n\nYou then get the green banner **Share link created.** with the URL and a **Copy** button. Copy it there and then. Each active row keeps a **Copy** button afterwards for links whose URL Bee Flow can still recover, but the banner is the one moment this link is certainly in front of you.\n\nNotice what did **not** happen: nothing about the page's audience inside Bee Flow changed. The page can still read **Draft**, with no colleague able to open it, while your supplier is reading it from the link. The header does own up to it: a **Public** marker appears beside the capsule, tooltip *Anyone with the link can open this page*."
+      "bodyMd": "**Create link** does two things at once: it mints the token and writes the copy that will be served, so the URL works before you have pasted it into your mail.\n\nYou then get the green banner **Share link created.** with the URL and a **Copy** button. Copy it there and then. Each active row keeps a **Copy** button afterwards for links whose URL Bee Flow can still recover, but the banner is the one moment this link is certainly in front of you.\n\nNotice what did **not** happen: nothing about the page's audience inside Bee Flow changed. The page can still be private, with no colleague able to open it, while your supplier is reading it from the link. The header does own up to it: the chip next to the title reads **Anyone with the link**."
     },
     {
       "type": "sim",
@@ -73,7 +74,7 @@
         "items": [
           {
             "id": "a",
-            "label": "Open the page and click the audience capsule in the editor header"
+            "label": "Open the page and press Share in its header"
           },
           {
             "id": "b",
@@ -119,7 +120,7 @@
       "id": "frozen",
       "icon": "🧊",
       "title": "A link serves a frozen copy",
-      "bodyMd": "What the recipient opens is not your page running. It is a snapshot: script-free, cleaned up, with table rows baked in from the column gate as they stood when it was written.\n\nTwo things rewrite it:\n\n- **Saving the page.** Your edits reach every live link on their own — a link never waits for **Republish** the way colleagues inside Bee Flow do.\n- **Re-snapshot**, on one row. It refreshes the bytes and deliberately keeps the same token, so the URL you already sent stays valid.\n\nWhen the data changes rather than the page — a row deleted, a retention sweep — Bee Flow rewrites live copies by itself, but best-effort: not instantly, and not across a restart. When something must be off an outside link right now, **Revoke** is the one control that acts immediately."
+      "bodyMd": "What the recipient opens is not your page running. It is a snapshot: script-free, cleaned up, with table rows baked in from the column gate as they stood when it was written.\n\nTwo things rewrite it:\n\n- **Saving the page.** Your edits reach every live link on their own — a link never waits for **Publish changes** the way colleagues inside Bee Flow do.\n- **Re-snapshot**, on one row. It refreshes the bytes and deliberately keeps the same token, so the URL you already sent stays valid.\n\nWhen the data changes rather than the page — a row deleted, a retention sweep — Bee Flow rewrites live copies by itself, but best-effort: not instantly, and not across a restart. When something must be off an outside link right now, **Revoke** is the one control that acts immediately."
     },
     {
       "type": "quiz",
@@ -134,9 +135,9 @@
         },
         {
           "id": "b",
-          "label": "Not until she presses Republish in the header",
+          "label": "Not until she presses Publish changes in the header",
           "correct": false,
-          "feedback": "Republish re-pins the version colleagues inside Bee Flow read. An external link does not read that pinned version; it has its own copy."
+          "feedback": "Publish changes re-pins the version colleagues inside Bee Flow read. An external link does not read that pinned version; it has its own copy."
         },
         {
           "id": "c",
@@ -170,9 +171,9 @@
       "icon": "🏗️",
       "checkId": "webpage-external-link",
       "title": "Mint a link of your own",
-      "instruction": "Open one of your own webpages and click the audience capsule in the editor header (on a draft, the Publish pill opens the same panel). Under External link press + New link, pick any mode, leave Expires on 30 days and press Create link. Copy the URL from the banner, then come back and run the check.",
+      "instruction": "Open one of your own webpages from the Toolbox and press Share. Under External link press + New link, pick any mode, leave Expires on 30 days and press Create link. Copy the URL from the banner, then come back and run the check.",
       "launch": {
-        "navigateTo": "studio/webpages",
+        "navigateTo": "webpages",
         "label": "Open Webpages"
       }
     },
@@ -220,7 +221,7 @@
       "id": "now",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Mint a link per recipient.** Audience capsule → **External link** → **+ New link** → a mode → **Expires** → **Create link**, and copy the URL from the banner before you close the panel.\n- **Match the mode to the proof you need.** The URL is the key; a password is a secret you must send by some other channel; email-gating is the only mode that checks who is knocking, with a one-time link good for 24 hours.\n- **Close it on purpose.** Saving keeps a link current and **Re-snapshot** forces it, but only **Revoke** ends it — immediately, and for everyone holding that URL."
+      "bodyMd": "- **Mint a link per recipient.** **Share** → **External link** → **+ New link** → a mode → **Expires** → **Create link**, and copy the URL from the banner before you close the panel.\n- **Match the mode to the proof you need.** The URL is the key; a password is a secret you must send by some other channel; email-gating is the only mode that checks who is knocking, with a one-time link good for 24 hours.\n- **Close it on purpose.** Saving keeps a link current and **Re-snapshot** forces it, but only **Revoke** ends it — immediately, and for everyone holding that URL."
     }
   ],
   "rubrics": {
@@ -241,7 +242,7 @@
     "title": "External links on a webpage",
     "summary": "How an owner mints, gates, refreshes and revokes a per-recipient link to a webpage, and how that differs from the page's public address.",
     "facts": [
-      "The External link section sits at the bottom of the audience capsule headed 'Publish to…'; '+ New link' opens the form 'Who can access this link?'.",
+      "The External link section sits at the bottom of the page's Share dialog; '+ New link' opens the form 'Who can access this link?'.",
       "The three access modes are 'Anyone with the link', 'Password-protected' (minimum six characters) and 'Email-gated (one-time link)', which mails a one-time link that expires in 24 hours.",
       "The Expires choices are 1 day, 7 days, 30 days, 90 days and No expiry; the form opens on 30 days.",
       "'Create link' mints the token and writes the served copy at once, then shows the banner 'Share link created.' with a Copy button.",
@@ -255,7 +256,7 @@
       "checkId": "webpage-external-link",
       "existing": false,
       "label": "Create an external link",
-      "hint": "In Studio → Webpages, open one of your pages, click the audience capsule in the header and use + New link under External link.",
+      "hint": "From the Toolbox, open one of your pages, press Share and use + New link under External link.",
       "endpoints": [
         {
           "method": "GET",
@@ -267,7 +268,7 @@
         {
           "id": "owned",
           "label": "You own at least one webpage",
-          "hint": "Create one in Studio → Webpages first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
+          "hint": "Make one in the Toolbox (the Webpages tab) first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
           "rule": "GET /api/webpages → webpages[] holds a row whose userId is the learner (publicShareCount is per row and not readable by the runtime)",
           "endpoint": "/api/webpages",
           "expect": {

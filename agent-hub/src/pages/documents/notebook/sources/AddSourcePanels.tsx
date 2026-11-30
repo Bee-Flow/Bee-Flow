@@ -131,7 +131,7 @@ export function MeetingSourcePanel({ mode, onChangeMode, onAddMeeting, onClose }
     ];
     return (
         <div className={`${CARD} space-y-3`}>
-            <PanelHeader title={t('notebooks.meeting_notes', 'Meeting Notes')} onClose={onClose} />
+            <PanelHeader title={t('notebooks.meeting_notes', 'Meetings')} onClose={onClose} />
             <div>
                 <p className="m-0 mb-1 text-[10px] uppercase font-bold tracking-wide text-[var(--text-tertiary)]" id="nb-meeting-mode">
                     {t('notebooks.include_as_source', 'Include as source')}
@@ -159,7 +159,7 @@ export function MeetingSourcePanel({ mode, onChangeMode, onAddMeeting, onClose }
             <MeetingPicker
                 mode="single"
                 onSelect={(m: { id: string }) => onAddMeeting(m.id)}
-                placeholder={t('notebooks.search_meeting_notes', 'Search meeting notes…')}
+                placeholder={t('notebooks.search_meeting_notes', 'Search meetings…')}
                 emptyAction={(
                     <button
                         type="button"

@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 
-import ComposerToolsMenu from './ComposerToolsMenu';
+import ComposerToolsMenu, { placeMenu } from './ComposerToolsMenu';
 import type { ComponentProps } from 'react';
 import { partial } from '@/test/mocks';
 
@@ -20,6 +20,31 @@ const openMenu = async (user: UserEvent) => {
 };
 
 describe('ComposerToolsMenu', () => {
+    it('a row of kind menu opens a small menu beside it; an action in it runs and closes both, a picker in it opens to its right and the small menu stays', async () => {
+        const user = userEvent.setup();
+        const onSeed = vi.fn();
+        const onOpenChange = vi.fn();
+        render(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
+            { id: 'attach', label: 'Upload files', group: 'add', kind: 'action', onSelect: vi.fn() },
+            { id: 'create', label: 'Create', group: 'add', kind: 'menu', rows: [
+                { id: 'create-document', label: 'Document', group: 'create', kind: 'action', onSelect: onSeed },
+                { id: 'fill-template', label: 'Fill in a template', group: 'create', kind: 'panel', open: false, onOpenChange },
+            ] },
+        ])} />);
+        await openMenu(user);
+        // Folded: its rows are not on the first level.
+        expect(screen.queryByTestId('composer-tool-create-document')).not.toBeInTheDocument();
+        await user.click(screen.getByTestId('composer-tool-create'));
+        expect(screen.getByTestId('composer-tool-create')).toHaveAttribute('aria-expanded', 'true');
+        await user.click(screen.getByTestId('composer-tool-fill-template'));
+        expect(onOpenChange).toHaveBeenCalledWith(true);
+        expect(screen.getByTestId('composer-tools-sub-create')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tools-panel')).toBeInTheDocument();
+        await user.click(screen.getByTestId('composer-tool-create-document'));
+        expect(onSeed).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('composer-tools-panel')).not.toBeInTheDocument();
+    });
+
     it('shows one trigger, and the rows only once opened', async () => {
         const user = userEvent.setup();
         render(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
@@ -160,5 +185,35 @@ describe('ComposerToolsMenu', () => {
         await user.keyboard('{Escape}');
         expect(screen.queryByTestId('composer-tools-panel')).not.toBeInTheDocument();
         expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+});
+
+describe('placeMenu', () => {
+    // The welcome screen centres the composer: at 1440x700 only ~250px sit above
+    // the "+" while the menu is 362px tall.
+    const button = { top: 260, bottom: 296 };
+
+    it('stays above when the menu fits there', () => {
+        expect(placeMenu({ top: 600, bottom: 636 }, 362, 900)).toEqual({ flip: false, maxHeight: null });
+    });
+
+    it('flips below when only the space below fits', () => {
+        expect(placeMenu(button, 362, 900)).toEqual({ flip: true, maxHeight: null });
+    });
+
+    it('caps the height on the larger side when neither fits', () => {
+        const placed = placeMenu(button, 500, 700);
+        expect(placed.flip).toBe(true);
+        expect(placed.maxHeight).toBe(700 - 296 - 16);
+        expect((placed.maxHeight ?? 0) + 296 + 16).toBeLessThanOrEqual(700);
+    });
+
+    it('shows a row\'s note as one muted line under its label', async () => {
+        const user = userEvent.setup();
+        render(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
+            { id: 'web-search', label: 'Search the internet', note: 'Search terms go to the internet.', group: 'mode', kind: 'toggle', onSelect: vi.fn() },
+        ])} />);
+        await openMenu(user);
+        expect(screen.getByTestId('composer-tool-web-search-note')).toHaveTextContent('Search terms go to the internet.');
     });
 });

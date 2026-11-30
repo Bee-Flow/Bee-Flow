@@ -72,7 +72,7 @@ describe('GoogleMeetNotesSection', () => {
         }));
         render(<GoogleMeetNotesSection />);
         await screen.findByText('Re-authorize Google');
-        expect(screen.getByText('Google Meet Meeting Notes')).toBeInTheDocument();
+        expect(screen.getByText('Google Meet in Meetings')).toBeInTheDocument();
         expect(screen.queryByText('Auto-import my recorded Meet meetings')).not.toBeInTheDocument();
     });
 

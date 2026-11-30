@@ -263,11 +263,18 @@ export function usePeopleDirectory(automationId: string | null | undefined, { en
     });
 }
 
-/** Case-insensitive match on name and detail, groups first. Pure. */
-export function filterPrincipals(all: Principal[], query: string, exclude: Set<string> = new Set()): Principal[] {
+/** How many people and groups the picker lists at once, typed or not. */
+const PRINCIPAL_LIST_LIMIT = 50;
+
+/**
+ * Case-insensitive match on name and detail, in directory order (groups first).
+ * Pure. `more` says there were matches beyond the list, so the picker can ask
+ * for a few more letters instead of leaving them unreachable.
+ */
+export function filterPrincipals(all: Principal[], query: string, exclude: Set<string> = new Set(), limit = PRINCIPAL_LIST_LIMIT): { hits: Principal[]; more: boolean } {
     const q = query.trim().toLowerCase();
-    return all
+    const matches = all
         .filter(p => !exclude.has(`${p.type}:${p.id}`))
-        .filter(p => !q || p.name.toLowerCase().includes(q) || (p.detail || '').toLowerCase().includes(q))
-        .slice(0, 8);
+        .filter(p => !q || p.name.toLowerCase().includes(q) || (p.detail || '').toLowerCase().includes(q));
+    return { hits: matches.slice(0, limit), more: matches.length > limit };
 }

@@ -49,6 +49,7 @@ const CONFIG_KEY_PREFIX = 'org_role_permissions_';
  * Ordered as the Roles screen renders them.
  */
 const EDITABLE_PERMISSIONS = Object.freeze([
+    'create_agents',
     'manage_agents',
     'manage_skills',
     'manage_knowledge',

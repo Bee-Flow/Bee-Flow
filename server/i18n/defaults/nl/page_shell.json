@@ -1,0 +1,22 @@
+{
+  "translations": {
+    "page_shell.sidebar": "Zijbalk",
+    "page_shell.skip_to_content": "Naar de inhoud",
+    "page_shell.title.admin": "Beheerdashboard",
+    "page_shell.title.approvals": "Goedkeuringen",
+    "page_shell.title.documents": "Documenten",
+    "page_shell.title.forms": "Formulieren",
+    "page_shell.title.meetings": "Vergaderingen",
+    "page_shell.title.new_chat": "Nieuwe chat",
+    "page_shell.title.projects": "Projecten",
+    "page_shell.title.search": "Zoeken",
+    "page_shell.title.settings": "Instellingen"
+  },
+  "sameAsEnglish": [
+    "page_shell.title.agents",
+    "page_shell.title.apps",
+    "page_shell.title.chats",
+    "page_shell.title.cowork",
+    "page_shell.title.studio"
+  ]
+}

@@ -18,7 +18,12 @@ const calls = [];
 stub('../../../stores/configStore', { getSecret: async () => 'google-key', getConfig: async () => null });
 // The user's image limit: null = may generate; a test sets a used-up limit.
 let limitReached = null;
-stub('../../../core/entitlements/imageQuota.mts', { checkImageLimit: async () => limitReached });
+// generateImage reserves the limit before generating (imageQuota.mts reserveImages).
+stub('../../../core/entitlements/imageQuota.mts', {
+    reserveImages: async (userId, n) => (limitReached
+        ? { reached: limitReached }
+        : { reservation: { granted: n, remaining: null, release() {} } }),
+});
 stub('../../../core/providers', {
     googleAdapter: {
         async generateImage(apiKey, prompt, options) {

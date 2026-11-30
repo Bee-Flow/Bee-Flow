@@ -1,5 +1,6 @@
 /**
- * The composer with the Chat ⇄ Cowork switch flipped.
+ * The composer in Cowork mode: "Hand it to Cowork" in its Tools menu, the
+ * same in a chat with Bee and with an agent, and "Back to chat" in the box.
  *
  * One guarantee outranks everything else here: a send in Cowork mode creates
  * something that runs on its own and does NOT land in the conversation. Get
@@ -7,7 +8,8 @@
  * asked a question nobody will read — or worse, the other way round.
  *
  * Around it sit the things that made the two modes cohabit in one box:
- *   - the switch belongs to the page, not to the composer;
+ *   - the way in is a Tools row (before the first message), the way out a
+ *     "Back to chat" chip in the Cowork box;
  *   - the chat-only tools go away, but are HIDDEN rather than unmounted, so a
  *     picker left half-open survives a trip through Cowork and back;
  *   - the apps picker does not go away, because a brief runs unattended
@@ -29,7 +31,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import InputArea from './InputArea';
 import { invalidateShieldStatus } from '../../hooks/useShieldStatus';
 import { queryWrapper } from '../../test/queryWrapper';
-import CoworkModeToggle from '../cowork/CoworkModeToggle';
 
 // The hooks under this tree read through React Query, so every render needs
 // a client above it — a fresh one per render, never the app singleton.
@@ -39,7 +40,6 @@ const render = (ui, options) => rtlRender(ui, { wrapper: queryWrapper(), ...opti
 // file is about, and the skills chips choke on a stubbed empty payload.
 vi.mock('../skills/ActiveSkillChips', () => ({ default: () => null }));
 vi.mock('../skills/SkillsPopover', () => ({ default: () => null }));
-vi.mock('./Voice/useVoiceChatReady', () => ({ default: () => false }));
 vi.mock('./Voice/VoiceInlinePanel', () => ({ default: () => null }));
 
 // InputArea reaches for the network on mount (skills, integrations, settings).
@@ -76,15 +76,13 @@ function makeCowork(overrides = {}) {
     };
 }
 
-// Mirrors the real layout: the switch lives in the page header, next to
-// Notebook and Webpage, and the composer sits below it — both driven by one
-// mode state.
-function Harness({ cowork, onSendMessage, initialMode = 'chat', locked = false, ...rest }) {
+// The page holds the one mode state; the composer switches it from its Tools
+// menu and its Cowork box.
+function Harness({ cowork, onSendMessage, initialMode = 'chat', ...rest }) {
     const [input, setInput] = useState('');
     const [mode, setMode] = useState(initialMode);
     return (
         <>
-            <CoworkModeToggle enabled={!!cowork} value={mode} onChange={setMode} locked={locked} />
             <InputArea
                 onSendMessage={onSendMessage}
                 onStopGenerating={() => {}}
@@ -106,9 +104,8 @@ describe('InputArea — Cowork mode', () => {
         const user = userEvent.setup();
         const onSendMessage = vi.fn();
         const cowork = makeCowork();
-        render(<Harness cowork={cowork} onSendMessage={onSendMessage} />);
+        render(<Harness cowork={cowork} onSendMessage={onSendMessage} initialMode="cowork" />);
 
-        await user.click(screen.getByTestId('cowork-mode-cowork'));
         await user.clear(screen.getByTestId('cowork-brief-input'));
         await user.type(screen.getByTestId('cowork-brief-input'), 'Do the thing');
         await user.click(screen.getByTestId('cowork-send'));
@@ -123,7 +120,7 @@ describe('InputArea — Cowork mode', () => {
         const cowork = makeCowork();
         render(<Harness cowork={cowork} onSendMessage={onSendMessage} initialMode="cowork" />);
 
-        await user.click(screen.getByTestId('cowork-mode-chat'));
+        await user.click(screen.getByTestId('cowork-back-to-chat'));
         await user.clear(screen.getByTestId('chat-message-input'));
         await user.type(screen.getByTestId('chat-message-input'), 'Hello');
         await user.click(screen.getByTestId('send-message-button'));
@@ -141,21 +138,29 @@ describe('InputArea — Cowork mode', () => {
         expect(screen.getByLabelText('Cowork brief')).toBeInTheDocument();
     });
 
-    it('keeps the switch out of the composer — it belongs to the page, not the box', () => {
+    it('offers no Cowork in the composer menu, nor a header switch: Cowork starts from the main menu', async () => {
+        const user = userEvent.setup();
         render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} />);
-        expect(screen.getByTestId('chat-input-form')).not.toContainElement(
-            screen.getByTestId('cowork-mode-switch'),
-        );
+        expect(screen.queryByTestId('cowork-mode-switch')).not.toBeInTheDocument();
+        await user.click(screen.getByTestId('composer-tools-button'));
+        await screen.findByTestId('composer-tools-panel');
+        expect(screen.queryByTestId('composer-tool-cowork')).not.toBeInTheDocument();
     });
 
-    it('shows no switch when the call site did not wire Cowork up', () => {
+    it('offers no Cowork when the call site did not wire it up', async () => {
+        const user = userEvent.setup();
         render(<Harness cowork={null} onSendMessage={vi.fn()} />);
-        expect(screen.queryByTestId('cowork-mode-switch')).not.toBeInTheDocument();
+        await user.click(screen.getByTestId('composer-tools-button'));
+        await screen.findByTestId('composer-tools-panel');
+        expect(screen.queryByTestId('composer-tool-cowork')).not.toBeInTheDocument();
     });
 
-    it('hides the switch once the conversation has started', () => {
-        render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} locked />);
-        expect(screen.queryByTestId('cowork-mode-switch')).not.toBeInTheDocument();
+    it('offers no Cowork once the conversation has started', async () => {
+        const user = userEvent.setup();
+        render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} messages={[{ id: 'm1', role: 'user', content: 'Hi' }]} />);
+        await user.click(screen.getByTestId('composer-tools-button'));
+        await screen.findByTestId('composer-tools-panel');
+        expect(screen.queryByTestId('composer-tool-cowork')).not.toBeInTheDocument();
         // The composer itself keeps working — only the choice is gone.
         expect(screen.getByTestId('chat-message-input')).toBeInTheDocument();
     });
@@ -221,10 +226,8 @@ describe('InputArea — what survives the switch', () => {
         expect(plus).not.toBeVisible();
         expect(plus).toBeInTheDocument();
 
-        // The pills ride in the same group, so they leave and return with it.
-        // Skills rather than the tier: in direct mode the gauge beside Send
-        // owns the tier and the pill stands down (see InputArea's C2 note).
-        expect(screen.getByTestId('composer-pill-skills')).not.toBeVisible();
+        // The Tools menu rides in the same group, so it leaves and returns with it.
+        expect(screen.getByTestId('composer-tools-button')).not.toBeVisible();
     });
 
     it('brings them all back when the user switches to Chat', async () => {
@@ -241,22 +244,22 @@ describe('InputArea — what survives the switch', () => {
             />,
         );
         await screen.findByRole('button', { name: /apps/i });
-        await user.click(screen.getByTestId('cowork-mode-chat'));
+        await user.click(screen.getByTestId('cowork-back-to-chat'));
 
         expect(screen.getByTestId('composer-tools-button')).toBeVisible();
-        expect(screen.getByTestId('composer-pill-skills')).toBeVisible();
+        expect(screen.getByTestId('composer-tools-button')).toBeVisible();
     });
 
     it('keeps apps reachable in plain chat, from the tools menu', async () => {
         const user = userEvent.setup();
         // In Cowork the picker keeps its own button; in chat it is a row in the
-        // "+" menu. Either way "which apps may this touch" is one click away —
+        // Tools menu. Either way "which apps may this touch" is one click away —
         // the switch must not strand it.
         render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} />);
-        const plus = await screen.findByTestId('composer-tools-button');
-        expect(plus).toBeVisible();
+        const tools = await screen.findByTestId('composer-tools-button');
+        expect(tools).toBeVisible();
 
-        await user.click(plus);
+        await user.click(tools);
         const menu = await screen.findByTestId('composer-tools-panel');
         expect(within(menu).getByTestId('composer-tool-apps')).toBeInTheDocument();
     });

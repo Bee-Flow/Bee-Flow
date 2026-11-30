@@ -2,14 +2,20 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { AppUserLike } from '../components/projects/workspace/types';
 import { renderHubChat, type HubChatContentProps } from './HubChatContent';
 import {
-    AdvancedSettings, AgentMarketplace, AgentStudio, AppsHomePage, CoworkPage, DocumentsPage,
-    FormsHomePage, PublicFormPage, SkillsPanel, SkillStore, Studio,
+    AdvancedSettings, AgentMarketplace, AgentStudio, CoworkPage, DocumentsPage,
+    MeetingsPage, PublicFormPage, SkillsPanel, SkillStore, Studio,
 } from './hubLazySlots';
 import type { MarketCategory } from '../components/agents/AgentMarketplace.types';
 import type { Project } from '../api/queries/projects';
 import ProjectsView, { type ProjectsRoute } from './ProjectsView';
-import StoreSwitch from '../components/skills/store/StoreSwitch';
+import AgentsPage from '../pages/agents/AgentsPage';
+import { toolboxSlot } from './toolboxSlots';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
+import { buildsAgents } from '@/utils/agentRights';
+import NotAvailable from '@/components/shared/NotAvailable';
+import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
+import SearchResultsPage from '@/components/search/SearchResultsPage';
+import type { ToolboxSearchAccess } from '@/components/shell/useToolboxSearch';
 
 type Translate = (key: string, fallback?: string) => string;
 type Fn = (...args: any[]) => any;
@@ -31,7 +37,7 @@ export interface HubMainContentProps {
     user: User;
     t: Translate;
     isMobile: boolean;
-    onNavigate: (page: string) => void;
+    onNavigate: (page: string, options?: { replace?: boolean }) => void;
     hasPermission: (perm: string) => boolean;
     // Settings / Studio / agent editor.
     onLogout?: Fn;
@@ -47,8 +53,13 @@ export interface HubMainContentProps {
     // Top-level pages.
     initialCoworkId: string | null;
     initialDocumentId: string | null;
+    initialMeetingId: string | null;
+    /** Meetings' gate (authedApp/meetingsAccess), the same as its sidebar row. */
+    meetingsAllowed: boolean;
     formViewToken: string | null;
     canUseWebpagesSide: boolean;
+    /** Which Toolbox kinds the search may find for this person (components/shell/useToolboxSearch). */
+    toolboxSearch?: ToolboxSearchAccess | null;
     // Skills panel / marketplace.
     onCloseSkillsPanel?: Fn;
     activeSkillIds: string[];
@@ -74,8 +85,8 @@ export interface HubMainContentProps {
     openProjectThread: Fn;
     startProjectChat: Fn;
     notebooksEnabled: boolean;
-    projectSearchOpen: boolean;
-    setProjectSearchOpen: (open: boolean) => void;
+    /** Opens one of the member's own chats (the search result page). */
+    handleSearchResultSelect?: Fn;
     /** Everything the chat slot (agent chat, direct chat, welcome) needs. */
     chat: HubChatContentProps;
 }
@@ -84,7 +95,7 @@ export interface HubMainContentProps {
 // one AgentHub rendered inline (each slot directly in the main column), so
 // nothing remounts that did not before.
 
-/** Shown in place of the agent editor to someone without manage_agents. */
+/** Shown in place of the agent editor to someone without an agent right (create_agents or manage_agents). */
 function noEditorAccess({ t, onNavigate }: HubMainContentProps) {
     return (
         <div className="flex flex-col items-center justify-center h-full gap-3 p-8 text-center">
@@ -109,11 +120,23 @@ function studioSlot({ studioRoute, onCloseStudio, modelTiers, setStudioFullscree
     );
 }
 
-function appsSlot({ user, hasPermission, t }: HubMainContentProps) {
-    if (!hasPermission('use_apps')) {
-        return <p role="alert" className="p-6">{t('admin.access_denied_title', 'Access Denied')}</p>;
+function meetingsSlot({ user, t, initialMeetingId, meetingsAllowed, onNavigate }: HubMainContentProps) {
+    if (!meetingsAllowed) {
+        return <NotAvailable feature={t('sidebar.meetings', 'Meetings')} onBack={() => onNavigate?.('agents')} />;
     }
-    return <AppsHomePage scope={user} key={JSON.stringify([user?.id, user?.organizationId])} mayManageApps={hasPermission('manage_apps')} />;
+    // The page writes the selected meeting into the address; every name it
+    // uses for that (including its Studio form) resolves to /app/meetings.
+    return <MeetingsPage user={user} initialMeetingId={initialMeetingId} onNavigate={onNavigate} />;
+}
+
+/** "See all results" of the search (/app/search): opens each result with the hub's own openers. */
+function searchSlot({ t, agents, handleSelectAgent, openProjectThread, handleSearchResultSelect, onNavigate, toolboxSearch }: HubMainContentProps) {
+    return (
+        <PhoneTopBar title={t('find.page.title', 'Search results')}>
+            <SearchResultsPage onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
+                onOpenThread={openProjectThread} onNavigate={onNavigate} toolbox={toolboxSearch} />
+        </PhoneTopBar>
+    );
 }
 
 function agentDesignerSlot(props: HubMainContentProps) {
@@ -126,7 +149,7 @@ function agentDesignerSlot(props: HubMainContentProps) {
        /agents/all, so a user without the permission reaching here
        (via the marketplace pencil or a direct URL) just saw a broken
        load-error/retry loop (BFSF-181). Block the mount instead. */
-    return props.hasPermission('manage_agents') ? (
+    return buildsAgents(props.hasPermission) ? (
         <AgentStudio
             user={user}
             initialAgentId={initialDesignerAgentId}
@@ -148,7 +171,7 @@ function agentWizardSlot(props: HubMainContentProps) {
        to Agents" button: a user without manage_agents landed full-screen on a grid whose /agents/all
        returns 403 — only an error banner, no action at all. Not a data leak (the server refuses), but
        precisely the broken state that BFSF-181 closed at the other door. */
-    return props.hasPermission('manage_agents') ? (
+    return buildsAgents(props.hasPermission) ? (
         <AgentStudio
             user={user}
             initialAgentId={null}
@@ -165,38 +188,36 @@ function marketplaceSlot(props: HubMainContentProps) {
         agents, favorites, agentCategories, handleToggleFavorite, handleSelectAgent, setShowMarketplace,
         handleUnpublishAgent, isMobile, user, onNavigate,
     } = props;
-    const agentShelf = (
-        /* Agent Marketplace rendered inline in conversation area */
-        <AgentMarketplace
-            agents={agents}
-            favorites={favorites}
-            categories={agentCategories}
-            onToggleFavorite={handleToggleFavorite}
-            onSelect={handleSelectAgent}
-            onClose={() => setShowMarketplace(false)}
-            onUnpublish={handleUnpublishAgent}
-            /* Only expose the edit affordance to users who can actually
-               manage agents — ownership alone used to reveal the pencil,
-               routing the user into a studio that 403s (BFSF-181).
-               Hidden on mobile entirely: phones are view/chat-only, the
-               agent editor route is blocked there. */
-            onEditAgent={(!isMobile && props.hasPermission('manage_agents'))
-                ? (agent?: { id: string } | null) => { setShowMarketplace(false); onNavigate(agent ? `agentDesigner:${agent.id}` : 'agentDesigner'); }
-                : undefined}
-            user={user}
-        />
-    );
-    /* The Skill store beside it, as a second shelf of the same store (one
-       entry, no new menu item). Opening a skill goes to Studio → Skills,
-       which phones do not offer, so on mobile the store only shows. */
+    /* Only expose the edit affordance to users who can actually manage
+       agents — ownership alone used to reveal the pencil, routing the user
+       into a studio that 403s (BFSF-181). Hidden on mobile entirely: phones
+       are view/chat-only, the agent editor route is blocked there. */
+    const onEditAgent = (!isMobile && buildsAgents(props.hasPermission))
+        ? (agent?: { id: string } | null) => { setShowMarketplace(false); onNavigate(agent ? `agentDesigner:${agent.id}` : 'agentDesigner'); }
+        : undefined;
+    /* The Agents page (/app/agents): a page in the shell with the Agent store
+       and the Skill store as its two tabs. Opening a skill goes to Studio →
+       Skills, which phones do not offer, so on mobile the store only shows. */
     return (
-        <StoreSwitch
-            agents={agentShelf}
+        <AgentsPage
+            // "New agent" starts a new agent (the wizard), not the list of agents.
+            onNewAgent={onEditAgent ? () => { setShowMarketplace(false); onNavigate('agentWizard'); } : null}
+            agents={(
+                <AgentMarketplace
+                    agents={agents}
+                    favorites={favorites}
+                    categories={agentCategories}
+                    onToggleFavorite={handleToggleFavorite}
+                    onSelect={handleSelectAgent}
+                    onUnpublish={handleUnpublishAgent}
+                    onEditAgent={onEditAgent}
+                    user={user}
+                />
+            )}
             skills={(
                 <SkillStore
                     user={user}
-                    onClose={() => setShowMarketplace(false)}
-                    onNavigate={isMobile ? null : onNavigate}
+                    onNavigate={isMobile ? null : (to: string) => { setShowMarketplace(false); onNavigate(to); }}
                 />
             )}
         />
@@ -207,7 +228,7 @@ function projectsSlot(props: HubMainContentProps) {
     const {
         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, t, user, goToProject,
         closeProjects, queryClient, activeProject, setActiveProject, openProjectThread, onNavigate,
-        startProjectChat, notebooksEnabled, projectSearchOpen, setProjectSearchOpen,
+        startProjectChat, notebooksEnabled,
     } = props;
     return (
         /* Projects — the list at /app/projects, one workspace at
@@ -234,8 +255,6 @@ function projectsSlot(props: HubMainContentProps) {
             onNavigate={onNavigate}
             onStartChat={startProjectChat}
             notebooksEnabled={notebooksEnabled}
-            searchOpen={projectSearchOpen}
-            onSearchOpenChange={setProjectSearchOpen}
         />
     );
 }
@@ -250,20 +269,23 @@ function projectsSlot(props: HubMainContentProps) {
 export default function HubMainContent(props: HubMainContentProps) {
     const {
         showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
-        showSkillsPanel, showMarketplace, showProjectsStore,
-        user, isMobile, onNavigate, onLogout, onUpdateUser, onCloseSettings,
+        showSkillsPanel,
+        user, t, isMobile, onNavigate, onLogout, onUpdateUser, onCloseSettings,
         initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
-        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents, chat,
+        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents,
     } = props;
     return showSettings ? (
         /* Settings rendered inline in conversation area — Open WebUI style */
         <AdvancedSettings onBack={null} onLogout={onLogout} onUpdateUser={onUpdateUser} onClose={onCloseSettings} />
     ) : showStudio ? (
-        studioSlot(props)
+        // On a phone Studio is only its Approvals slice (MOBILE_ALLOWED_PAGES).
+        <PhoneTopBar title={t('sidebar.approvals', 'Approvals')}>{studioSlot(props)}</PhoneTopBar>
     ) : showAgentDesigner ? (
         agentDesignerSlot(props)
     ) : showAgentWizard ? (
         agentWizardSlot(props)
+    ) : currentPage === 'search' ? (
+        searchSlot(props)
     ) : currentPage === 'cowork' ? (
         /* Cowork (/app/cowork[/:id]) — the front door for prompt
            automation and the only place it lives. Same inline slot
@@ -271,25 +293,31 @@ export default function HubMainContent(props: HubMainContentProps) {
            straight off currentPage: navigateToPage already clears
            every overlay flag for a top-level page, so there's no
            separate `showCowork` boolean to keep in sync. */
-        <CoworkPage user={user} isMobile={isMobile} initialCoworkId={initialCoworkId} onNavigate={onNavigate} />
+        <PhoneTopBar title={t('sidebar.cowork', 'Cowork')}>
+            <CoworkPage user={user} isMobile={isMobile} initialCoworkId={initialCoworkId} onNavigate={onNavigate} />
+        </PhoneTopBar>
     ) : currentPage === 'documents' ? (
-        <DocumentsPage
-            mode="workspace"
-            user={user}
-            initialDocumentId={initialDocumentId}
-            onDocumentChange={(id: string | null) => onNavigate(id ? `documents/${id}` : 'documents')}
-        />
+        <PhoneTopBar title={t('documents.title', 'Documents')}>
+            <DocumentsPage
+                mode="workspace"
+                user={user}
+                initialDocumentId={initialDocumentId}
+                onDocumentChange={(id: string | null) => onNavigate(id ? `documents/${id}` : 'documents')}
+            />
+        </PhoneTopBar>
+    ) : currentPage === 'meetings' ? (
+        meetingsSlot(props)
+    ) : currentPage === 'toolbox' ? (
+        /* The Toolbox (/app/toolbox): its first tab for this person. */
+        toolboxSlot(props, 'landing')
     ) : currentPage === 'apps' ? (
-        /* Published-apps directory (/app/apps). Same inline slot as
-           Cowork, for the same reason: the sidebar stays. Tiles
-           link on to the standalone run view at /app/apps/:id,
-           which IS full-viewport. */
-        appsSlot(props)
+        toolboxSlot(props, 'apps')
     ) : currentPage === 'forms' ? (
-        /* Published-forms directory (/app/forms). A tile opens the
-           form itself, in this tab, at /app/forms/:token. */
-        <FormsHomePage />
+        toolboxSlot(props, 'forms')
+    ) : currentPage === 'webpages' ? (
+        toolboxSlot(props, 'webpages')
     ) : currentPage === 'formView' ? (
+        <PhoneTopBar title={t('sidebar.forms', 'Forms')}>
         <div className="h-full overflow-y-auto custom-scrollbar px-4 py-8">
             <div className="mx-auto w-full max-w-xl">
                 {/* This slot only ever renders inside the authenticated
@@ -301,20 +329,26 @@ export default function HubMainContent(props: HubMainContentProps) {
                 <PublicFormPage token={formViewToken} authenticated={!!user} webpagesEnabled={canUseWebpagesSide} />
             </div>
         </div>
+        </PhoneTopBar>
     ) : showSkillsPanel ? (
         /* Skills panel rendered inline in conversation area */
-        <SkillsPanel
-            user={user}
-            onClose={onCloseSkillsPanel}
-            activeSkillIds={activeSkillIds}
-            onToggleSkill={handleToggleSkill}
-            agents={agents}
-        />
-    ) : showMarketplace ? (
-        marketplaceSlot(props)
-    ) : showProjectsStore ? (
-        projectsSlot(props)
+        <PhoneTopBar title={t('sidebar.skills', 'Skills')}>
+            <SkillsPanel
+                user={user}
+                onClose={onCloseSkillsPanel}
+                activeSkillIds={activeSkillIds}
+                onToggleSkill={handleToggleSkill}
+                agents={agents}
+            />
+        </PhoneTopBar>
     ) : (
-        renderHubChat(chat)
+        storesOrChatSlot(props)
     );
+}
+
+/** Under the skills panel: the Agents page, the projects, or else the chat. */
+function storesOrChatSlot(props: HubMainContentProps) {
+    if (props.showMarketplace) return marketplaceSlot(props);
+    if (props.showProjectsStore) return projectsSlot(props);
+    return renderHubChat(props.chat);
 }

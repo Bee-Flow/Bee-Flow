@@ -84,7 +84,7 @@ const CRUD_ONLY = {
         validateSharedGroupsForOrg: async () => [],
     },
     '../../stores/memoryStore': {},
-    '../../stores/userStore': { getUser: async () => ({ orgRole: 'org_admin' }) },
+    '../../stores/userStore': { getUser: async () => ({ orgRole: 'org_admin', organizationId: 'orgA' }) },
     '../../stores/usageStore': {},
     '../../core/entitlements/limits': { checkSubscriptionLimits: async () => ({}), checkResourceLimits: async () => ({}) },
     '../../core/http/sseHelpers': { setupSSE: noop, sendSSEError: noop, persistAndTitle: async () => {}, getOrCreateAgentConversation: async () => {} },

@@ -6,13 +6,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../client';
 import { projectKeys, type Project } from './projects';
 
-export const NOTIFICATION_EVENTS = [
+/** Project events: the bell and e-mail. */
+export const PROJECT_NOTIFICATION_EVENTS = [
     'chat_mention', 'comment_mention', 'added', 'role_changed', 'removed', 'left', 'owner_changed', 'task_assigned',
 ] as const;
+/** Outside projects: Cowork, approvals and meetings ring the bell only. */
+export const BELL_NOTIFICATION_EVENTS = ['cowork_done', 'cowork_needs_input', 'approval_requested', 'meeting_ready'] as const;
+export const NOTIFICATION_EVENTS = [...PROJECT_NOTIFICATION_EVENTS, ...BELL_NOTIFICATION_EVENTS] as const;
 export type NotificationEvent = typeof NOTIFICATION_EVENTS[number];
 export type NotificationChannel = 'bell' | 'email';
 
-export type NotificationPrefs = Record<NotificationChannel, Record<NotificationEvent, boolean>>;
+export type NotificationPrefs = { bell: Record<NotificationEvent, boolean>; email: Partial<Record<NotificationEvent, boolean>> };
 /** A change: only the events that moved. */
 export type NotificationPrefsPatch = { [C in NotificationChannel]?: Partial<Record<NotificationEvent, boolean>> };
 

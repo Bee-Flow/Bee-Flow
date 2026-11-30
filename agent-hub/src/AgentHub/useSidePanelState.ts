@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GammaPreview } from '../hooks/useChatEngine/sse/gammaPreview';
 import type { PreviewSelection } from '../pages/webpages/preview/usePreviewToken';
 import type { WebpageRow } from '../api/webpageEditorTypes';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 
 // Side-panel state for the chat workspace: the notebook pane, the Gamma
 // preview, the webpage side panel and the document side panel (all mutually
@@ -159,3 +160,12 @@ const useSidePanelState = () => {
 };
 
 export default useSidePanelState;
+
+/**
+ * The document beside the chat belongs to the chat it was opened in: opening another chat from the history, or a new
+ * one, closes it (it stayed, beside a chat that had nothing to do with it). A chat that only now gets its id (the
+ * first message of a new chat) is the same chat and keeps it. Runs in the component that owns the panel's state.
+ */
+export function useCloseDocumentOnChatSwitch(chatId: string | null, open: boolean, close: () => void): void {
+    useAdjustOnChange([chatId], ([before]) => { if (before && open) close(); });
+}

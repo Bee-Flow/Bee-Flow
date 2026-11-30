@@ -31,6 +31,12 @@ export interface AdminUser {
     monthlyCostLimit?: number | null;
     /** The user's own image limits per window; null = none set. */
     imageLimits?: ImageLimits | null;
+    /** 'local' for a password account; the identity provider that made the account otherwise. */
+    provider?: string | null;
+    /** A work account may also sign in with a password (always with two-step verification). */
+    passwordSignInAllowed?: boolean;
+    /** The account has a password (never the hash). */
+    passwordSet?: boolean;
     [key: string]: unknown;
 }
 
@@ -135,6 +141,10 @@ export interface UserFormData {
     monthlyCostLimit: string;
     /** The user's own image limits as typed (edit only); empty = not set. */
     imageLimits: ImageLimitsInput;
+    /** Edit of a work account only: password sign-in allowed for this person. */
+    passwordSignInAllowed?: boolean;
+    /** Edit of a work account only (never sent): whether the person has set the password up. */
+    workAccount?: { passwordSet: boolean };
 }
 
 export interface OrgFormData {

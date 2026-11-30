@@ -12,11 +12,12 @@
 import { useCallback } from 'react';
 import { useTranslation } from './useTranslation';
 import { MS_PER_MINUTE, MS_PER_HOUR, MS_PER_DAY, MS_PER_WEEK } from '../constants/units';
+import { localeFormat } from './useLocaleFormat';
 
 export type RelativeTimeInput = Date | string | number | null | undefined;
 
 export default function useRelativeTime(): (dateLike: RelativeTimeInput) => string {
-    const { t, locale } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     return useCallback((dateLike: RelativeTimeInput) => {
         if (dateLike == null || dateLike === '') return '';
         const d = dateLike instanceof Date ? dateLike : new Date(dateLike);
@@ -26,6 +27,7 @@ export default function useRelativeTime(): (dateLike: RelativeTimeInput) => stri
         if (diff < MS_PER_HOUR) return t('time.minutes_ago', '{count}m ago', { count: Math.floor(diff / MS_PER_MINUTE) });
         if (diff < MS_PER_DAY) return t('time.hours_ago', '{count}h ago', { count: Math.floor(diff / MS_PER_HOUR) });
         if (diff < MS_PER_WEEK) return t('time.days_ago', '{count}d ago', { count: Math.floor(diff / MS_PER_DAY) });
-        return d.toLocaleDateString(locale);
-    }, [t, locale]);
+        // Older than a week: the day, in the one date format of the language on screen.
+        return localeFormat(resolvedLocale).day(d);
+    }, [t, resolvedLocale]);
 }

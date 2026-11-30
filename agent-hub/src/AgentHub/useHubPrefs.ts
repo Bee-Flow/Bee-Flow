@@ -2,12 +2,14 @@ import { useCallback, useState } from 'react';
 import scopedStorage from '../utils/scopedStorage';
 
 /**
- * The chat preferences kept per user in local storage: the history mode
- * ("per-agent" or "all-chats") and the skills switched on for chats. They
- * hydrate once the user id is known.
+ * The chat preferences kept per user in local storage: the skills switched on
+ * for chats (they hydrate once the user id is known), and the history mode,
+ * which is always "all-chats" now.
  */
 export default function useHubPrefs(userId: string | undefined) {
-    const [chatHistoryMode, setChatHistoryMode] = useState('per-agent');
+    // All chats, newest first, unless the person chose per agent: a list that
+    // empties when no agent is picked reads as "my chats are gone".
+    const [chatHistoryMode, setChatHistoryMode] = useState('all-chats');
     const [activeSkillIds, setActiveSkillIds] = useState<string[]>([]);
     // Hydrate from local storage once the user id is known (and again if it
     // changes), while rendering rather than in an effect: the stored values are
@@ -17,8 +19,9 @@ export default function useHubPrefs(userId: string | undefined) {
     if (userId && userId !== hydratedFor) {
         setHydratedFor(userId);
         scopedStorage.setCurrentUser(userId);
-        const storedMode = scopedStorage.getItem('chatHistoryMode');
-        if (storedMode) setChatHistoryMode(storedMode);
+        // The chat-history setting is retired: the sidebar shows recent chats
+        // for everyone, all chats are in Chats. A stored 'per-agent' is kept
+        // (the one-time notice reads it) but no longer applied.
         const storedSkills = scopedStorage.getJSON<string[]>('activeSkillIds', null);
         if (Array.isArray(storedSkills)) setActiveSkillIds(storedSkills);
     }

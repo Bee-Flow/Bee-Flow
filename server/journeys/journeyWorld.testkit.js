@@ -219,6 +219,7 @@ async function openWorld({ mounts }) {
     // cross-encoder is switched off the way an admin does it (core/kb/localRerank.js),
     // or the first search would fetch its weights from the model hub.
     await require('../stores/configStore').setConfig('cpu_reranker_enabled', false);
+    await require('../stores/configStore').setConfig('require_mfa_for_password_accounts', false); // no second factor required here; auth/secondFactorDuty.mts has its own tests
 
     // Ports the server fills at boot (boot/featureRegistrations.js), which
     // routers reach through core: the same registrations index.js runs.

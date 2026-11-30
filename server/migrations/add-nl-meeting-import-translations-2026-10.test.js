@@ -12,10 +12,15 @@ const assert = require('node:assert');
 const { NL_TRANSLATIONS, applyNl } = require('./add-nl-meeting-import-translations-2026-10');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
 
+// A key added after this catalogue shipped has its Dutch in the namespace data
+// file (server/i18n/defaults/nl/meetings.json), seeded by add-nl-namespace-files.
+const { NL_TRANSLATIONS: NAMESPACE_FILE_NL } = require('./add-nl-namespace-files');
+
 test('every English meetings.import_error_ / import_running key has Dutch, and every Dutch key an English one', () => {
     const english = Object.keys(GUI_DEFAULTS).filter((k) => k.startsWith('meetings.import_error_') || k === 'meetings.import_running');
     assert.ok(english.length >= 11);
-    assert.deepStrictEqual(english.filter((k) => !(k in NL_TRANSLATIONS)), []);
+    assert.deepStrictEqual(english.filter((k) => !(k in NL_TRANSLATIONS) && !(k in NAMESPACE_FILE_NL)), []);
+    assert.deepStrictEqual(Object.keys(NL_TRANSLATIONS).filter((k) => k in NAMESPACE_FILE_NL), [], 'one key, one owner');
     assert.deepStrictEqual(Object.keys(NL_TRANSLATIONS).filter((k) => !(k in GUI_DEFAULTS)), []);
 });
 

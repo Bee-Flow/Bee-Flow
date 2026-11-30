@@ -1,9 +1,10 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslation } from '../../hooks/useTranslation';
 import hljs from 'highlight.js/lib/core';
 import { LANG_LABELS } from './markdownRules';
 
-const COLLAPSE_HEIGHT = 200; // px
+// A block taller than this folds: about twenty-five lines, so an ordinary script shows whole.
+const COLLAPSE_HEIGHT = 460; // px
 
 export const CollapsibleCodeBlock = ({ className, children, ...props }: import('./MarkdownRenderer.types').CodeProps) => {
     const { t } = useTranslation();
@@ -97,36 +98,21 @@ export const CollapsibleCodeBlock = ({ className, children, ...props }: import('
     }
 
     return (
-        <div className="[border-radius:8px] [overflow:hidden] [margin:0.4rem_0] [border:1px_solid_rgba(255,_255,_255,_0.08)] [background:#1e1e2e]">
-            {/* Header bar */}
-            <div className="[display:flex] [align-items:center] [justify-content:space-between] [padding:4px_10px] [background:rgba(255,255,255,0.05)] [border-bottom:1px_solid_rgba(255,255,255,0.06)] [font-size:11px] [font-weight:600] [color:#94a3b8] [user-select:none]">
-                <span className="[display:flex] [align-items:center] [gap:5px]">
-                    <span className="[opacity:0.6]">●</span>
-                    {displayLang || 'Code'}
-                </span>
-                <button
-                    onClick={handleCopy}
-                    style={{
-                        background: 'none', border: 'none', cursor: 'pointer',
-                        color: copied ? '#10b981' : '#94a3b8',
-                        fontSize: '11px', fontWeight: 500,
-                        display: 'flex', alignItems: 'center', gap: '3px',
-                        padding: '2px 6px', borderRadius: '4px',
-                        transition: 'all 0.15s',
-                    }}
-                    onMouseEnter={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
-                    onMouseLeave={(e: React.MouseEvent<HTMLButtonElement>) => e.currentTarget.style.background = 'none'}
-                >
+        <div className="code-surface">
+            {/* Header bar: the language, and Copy by name */}
+            <div className="code-surface-head">
+                <span>{displayLang || t('chat.code.label', 'Code')}</span>
+                <button type="button" onClick={handleCopy} className="code-surface-copy" data-copied={copied ? 'true' : undefined}>
                     {copied ? (
                         <>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
                                 <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                             {t('common.copied_short', 'Copied')}
                         </>
                     ) : (
                         <>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
                                 <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
                             </svg>
@@ -138,33 +124,18 @@ export const CollapsibleCodeBlock = ({ className, children, ...props }: import('
 
             {/* Code content */}
             <div className="[position:relative]">
-                <pre ref={codeRef} className="hljs" style={{
-                    maxHeight: needsCollapse && !expanded ? `${COLLAPSE_HEIGHT}px` : 'none',
-                    overflow: 'auto',
-                    transition: 'max-height 0.25s ease',
-                    margin: 0,
-                    padding: '0.6rem 0.75rem',
-                    background: 'transparent',
-                    border: 'none',
-                    borderRadius: 0,
-                    fontSize: '0.83rem',
-                    lineHeight: '1.4',
-                    fontFamily: "'Fira Code', 'Monaco', 'Consolas', monospace",
-                }}>
+                <pre ref={codeRef} className="hljs code-surface-pre" style={{ maxHeight: needsCollapse && !expanded ? `${COLLAPSE_HEIGHT}px` : 'none' }}>
                     {highlightedHtml ? (
                         <code className={className} dangerouslySetInnerHTML={{ __html: highlightedHtml }} />
                     ) : (
                         <code className={className} {...props}>{children}</code>
                     )}
                 </pre>
-                {needsCollapse && !expanded && (
-                    <div className="[position:absolute] [bottom:0] [left:0] [right:0] [height:50px] [background:linear-gradient(transparent,_#1e1e2e)] [pointer-events:none]" />
-                )}
+                {needsCollapse && !expanded && <div className="code-surface-fade" />}
             </div>
             {needsCollapse && (
-                <button onClick={() => setExpanded((e: boolean) => !e)}
-                    className="[display:flex] [align-items:center] [gap:4px] [width:100%] [padding:3px_0] [border:none] [background:rgba(255,255,255,0.03)] [cursor:pointer] [font-size:11px] [font-weight:600] [color:var(--accent-primary)] [justify-content:center] [border-top:1px_solid_var(--border-subtle)]">
-                    {expanded ? '▲ Show less' : '▼ Show more'}
+                <button type="button" onClick={() => setExpanded((e: boolean) => !e)} className="code-surface-more">
+                    {expanded ? t('chat.code.show_less', 'Show less') : t('chat.code.show_more', 'Show more')}
                 </button>
             )}
         </div>

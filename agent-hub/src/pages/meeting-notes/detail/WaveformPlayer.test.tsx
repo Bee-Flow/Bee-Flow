@@ -93,3 +93,27 @@ describe('WaveformPlayer with a video recording', () => {
         expect(video.classList.contains('hidden')).toBe(true);
     });
 });
+
+/** The header's duration follows the player: the length the media element reports is handed up. */
+describe('WaveformPlayer reports the length it plays', () => {
+    let originalDuration: PropertyDescriptor | undefined;
+    beforeAll(() => {
+        if (!window.ResizeObserver) {
+            window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+            globalThis.ResizeObserver = window.ResizeObserver;
+        }
+        originalDuration = Object.getOwnPropertyDescriptor(window.HTMLMediaElement.prototype, 'duration');
+        Object.defineProperty(window.HTMLMediaElement.prototype, 'duration', { configurable: true, get() { return 14.2; } });
+    });
+    afterAll(() => {
+        if (originalDuration) Object.defineProperty(window.HTMLMediaElement.prototype, 'duration', originalDuration);
+        else delete (window.HTMLMediaElement.prototype as { duration?: unknown }).duration;
+    });
+
+    it('hands up the media length once known, not the stored one', () => {
+        const onDuration = vi.fn();
+        const { container } = render(<WaveformPlayer audioSrc="/api/transcriptions/abc/audio" durationSeconds={11} onDuration={onDuration} />);
+        act(() => { container.querySelector('video')!.dispatchEvent(new Event('loadedmetadata')); });
+        expect(onDuration).toHaveBeenLastCalledWith(14);
+    });
+});

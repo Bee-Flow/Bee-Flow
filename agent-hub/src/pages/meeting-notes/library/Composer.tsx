@@ -20,7 +20,7 @@ export function Composer({ text, onText, ideas, onRun, onUseIdea, creating, t }:
     return (
         <div className="mx-3 mb-2 px-2.5 py-2 rounded-lg border flex flex-col gap-1.5 border-[var(--border-default)] bg-[var(--bg-secondary)]">
             <label className="text-[11px] text-[var(--text-tertiary)]" htmlFor="meeting-rules-composer">
-                {t('meetings.rules_ai_hint', 'Say what should happen after a meeting; the ideas stay inside meeting notes.')}
+                {t('meetings.rules_ai_hint', 'Say what should happen after a meeting; the ideas stay inside Meetings.')}
             </label>
             <input
                 id="meeting-rules-composer"

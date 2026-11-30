@@ -71,6 +71,8 @@ type MemberFailure = { code: string; count: number };
 /** The organisation document; null = members decide. */
 type OrgTeamsChoices = { autoImport: boolean | null; autoRecordConfig: boolean | null; source: 'recording' | 'transcript' | null };
 type OverviewTotals = { members: number; connected: number; missingPermissions: number; needsReauth: number; skipped: number; failedImports: number };
+/** What a missing permission is for, and whether notes need it (required) or only miss a part (optional). */
+type MissingPurpose = { purpose: string; required: boolean };
 
 export interface TeamsMemberRow {
     userId: string;
@@ -79,6 +81,8 @@ export interface TeamsMemberRow {
     meetingNotesAccess: boolean;
     microsoft: MicrosoftState;
     missingPermissions: string[];
+    /** The same permissions as what they are for, so the screen can name them in words. */
+    missingPurposes: MissingPurpose[];
     teamsReady: boolean;
     verifiedMicrosoftIdentity: boolean;
     autoImportSkip: MemberSkip | null;
@@ -143,16 +147,31 @@ export function shownUsername(username: string | null): string | null {
     return username && !username.includes('@') ? username : null;
 }
 
+type DelegatedPermission = { name: string; role: 'required' | 'optional'; purpose: string };
+const { TEAMS_DELEGATED_PERMISSIONS } = nodeRequire('../teamsNotesSettings.js') as { TEAMS_DELEGATED_PERMISSIONS: readonly DelegatedPermission[] };
+
+/** The missing permission names as purposes, in list order; a name not in the list is skipped. */
+function purposesOf(names: string[]): MissingPurpose[] {
+    const out: MissingPurpose[] = [];
+    for (const name of names) {
+        const p = TEAMS_DELEGATED_PERMISSIONS.find((d) => d.name.toLowerCase() === name.toLowerCase());
+        if (p) out.push({ purpose: p.purpose, required: p.role === 'required' });
+    }
+    return out;
+}
+
 function memberRow(r: OrgMemberRow, extra: { access: boolean; covered: boolean; skip: SkipState | null; failures: { code: string; count: number }[] }): TeamsMemberRow {
     const microsoft: MicrosoftState = r.credentialStatus || 'none';
     const s = lazy.deps.settings;
+    const missing = microsoft === 'none' ? [] : s.missingTeamsPermissions(r.credentialScope, { includeOptional: true });
     return {
         userId: r.userId,
         displayName: r.displayName,
         username: shownUsername(r.username),
         meetingNotesAccess: extra.access,
         microsoft,
-        missingPermissions: microsoft === 'none' ? [] : s.missingTeamsPermissions(r.credentialScope, { includeOptional: true }),
+        missingPermissions: missing,
+        missingPurposes: purposesOf(missing),
         teamsReady: microsoft === 'active' && s.hasTeamsScopes(r.credentialScope),
         verifiedMicrosoftIdentity: !!(r.azureTenantId && r.azureUserId && GUID.test(r.azureTenantId) && GUID.test(r.azureUserId)),
         autoImportSkip: extra.skip ? { reason: extra.skip.reason, missingPermissions: [...(extra.skip.missingPermissions || [])], at: extra.skip.at } : null,
@@ -161,12 +180,16 @@ function memberRow(r: OrgMemberRow, extra: { access: boolean; covered: boolean; 
     };
 }
 
+/**
+ * A member covered by organisation-wide import needs no own connection, so an
+ * expired connection or a missing permission of theirs is not a problem to count.
+ */
 function totalsOf(members: TeamsMemberRow[], requiredMissing: (m: TeamsMemberRow) => boolean): TeamsOrgOverview['totals'] {
     return {
         members: members.length,
         connected: members.filter((m) => m.microsoft === 'active').length,
-        missingPermissions: members.filter((m) => m.microsoft === 'active' && requiredMissing(m)).length,
-        needsReauth: members.filter((m) => m.microsoft === 'needs_reauth').length,
+        missingPermissions: members.filter((m) => m.microsoft === 'active' && !m.appImportCovered && requiredMissing(m)).length,
+        needsReauth: members.filter((m) => m.microsoft === 'needs_reauth' && !m.appImportCovered).length,
         skipped: members.filter((m) => m.autoImportSkip).length,
         failedImports: members.reduce((n, m) => n + m.failures.reduce((k, f) => k + f.count, 0), 0),
     };

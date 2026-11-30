@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { IMAGE_LIMIT_WINDOWS, MAX_IMAGE_LIMIT } from '@/utils/imageLimits';
-import type { ImageLimitWindow, ImageLimitsInput } from '@/utils/imageLimits';
+import type { ImageLimitWindow, ImageLimits, ImageLimitsInput } from '@/utils/imageLimits';
 
 /** The label key and English text of each window's input. */
 const WINDOW_LABELS: Record<ImageLimitWindow, { key: string; en: string }> = {
@@ -20,6 +20,8 @@ interface ImageLimitsFieldProps {
     hint?: string;
     /** Smaller text, for the inline editors of the organisation panel. */
     compact?: boolean;
+    /** The limits an empty window falls back to (the organisation's), shown in place of "Not set". */
+    inherited?: ImageLimits | null;
 }
 
 /**
@@ -27,7 +29,7 @@ interface ImageLimitsFieldProps {
  * (the next level decides), 0 is "no limit". The parent keeps the texts and
  * turns them into the request value with parseImageLimitsInput.
  */
-export default function ImageLimitsField({ value, onChange, label, hint, compact = false }: ImageLimitsFieldProps) {
+export default function ImageLimitsField({ value, onChange, label, hint, compact = false, inherited = null }: ImageLimitsFieldProps) {
     const { t } = useTranslation();
     const baseId = useId();
     const notSet = t('image_limits.not_set', 'Not set');
@@ -52,7 +54,9 @@ export default function ImageLimitsField({ value, onChange, label, hint, compact
                                 inputMode="numeric"
                                 value={value[window]}
                                 onChange={e => onChange({ ...value, [window]: e.target.value })}
-                                placeholder={notSet}
+                                placeholder={typeof inherited?.[window] === 'number' && inherited[window] > 0
+                                    ? t('image_gen.inherited', 'Organisation: {limit}', { limit: inherited[window] })
+                                    : notSet}
                                 className={inputClass}
                             />
                         </div>

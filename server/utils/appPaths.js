@@ -85,6 +85,16 @@ function automationRunStepPath(automationId, runId, stepId) {
     return `${automationRunPath(automationId, runId)}&step=${stepId}`;
 }
 
+/**
+ * One meeting note in the Meetings page — core/meetingNotes/meetingAudience.mts
+ * (the bell when a note is shared with someone). The phone opens it as a
+ * recording (mobile route.ts, `meetings`).
+ * @param {string} noteId
+ */
+function meetingPath(noteId) {
+    return `/app/meetings/${noteId}`;
+}
+
 /** A Cowork task's master-detail page — core/aiTaskRunner.js. */
 function coworkTaskPath(taskId) {
     return `/app/cowork/${taskId}`;
@@ -316,6 +326,7 @@ module.exports = {
     automationRunPath,
     automationRunStepPath,
     coworkTaskPath,
+    meetingPath,
     supportThreadPath,
     adminSupportInboxPath,
     adminSupportTicketPath,

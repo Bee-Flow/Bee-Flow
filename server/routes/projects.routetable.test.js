@@ -96,6 +96,11 @@ const EXPECTED = [
     'GET /:id/threads [requireProjectRoleMw,validateRequest]',
     'POST /:id/threads [requireProjectRoleMw,validateRequest]',
     'DELETE /:id/threads/:convId [requireOwnThreadMw,validateRequest]',
+    // The caller's own sidebar pins (routes/projects/sidebarPins.mts), mounted after
+    // the thread routes: a one-segment path, above /:id. No project role BY DESIGN:
+    // it reads only the caller's own rows. Pinning is viewer+.
+    'GET /sidebar-pins',
+    'PUT /:id/sidebar-pin [requireProjectRoleMw,validateRequest]',
     'GET /:id [requireProjectRoleMw]',
     'PUT /:id [requireProjectRoleMw,validateRequest]',
     // Classifying a legacy project as a collaborative project or a Solution
@@ -219,6 +224,7 @@ const EXPECTED = [
     // "Not helpful" on an answer the AI gave by itself: any member who can
     // post (editor+), one mark per person per message.
     'GET /:id/chats/:chatId/messages/:messageId/trace [requireProjectRoleMw]',
+    'POST /:id/chats/:chatId/messages/:messageId/ask [requireProjectRoleMw,rateLimitMiddleware,validateRequest]',
     'POST /:id/chats/:chatId/messages/:messageId/feedback [requireProjectRoleMw,validateRequest]',
     'POST /:id/chats/:chatId/read [requireProjectRoleMw,validateRequest]',
     // Tasks (routes/projects/tasks.js): reading is viewer+, writing editor+;

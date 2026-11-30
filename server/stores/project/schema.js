@@ -60,6 +60,13 @@ async function createBaseTables(exec) {
         EXCEPTION WHEN OTHERS THEN NULL;
         END $$;
 
+        -- Advanced planning (work item types, story points, parents, sprints) in the Tasks tab. NULL: the
+        -- owner never chose; a project that already plans this way is switched on (stores/projectTaskDdl.js).
+        DO $$ BEGIN
+            ALTER TABLE projects ADD COLUMN IF NOT EXISTS advanced_planning BOOLEAN;
+        EXCEPTION WHEN OTHERS THEN NULL;
+        END $$;
+
         DO $$ BEGIN
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
             ALTER TABLE projects ADD COLUMN IF NOT EXISTS archived_by TEXT;

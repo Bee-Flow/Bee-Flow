@@ -21,6 +21,14 @@ describe('DecisionsQuestionsPanel', () => {
         expect(container.firstChild).toBeNull();
     });
 
+    it('renders plain-string decisions and drops empty rows, so the count matches the list', () => {
+        render(<DecisionsQuestionsPanel decisions={['Verhuisdatum is 14 april', '  ', 'IT-overdracht in twee fases'] as never} questions={[]} />);
+        expect(screen.getByText('Verhuisdatum is 14 april')).toBeTruthy();
+        expect(screen.getByText('IT-overdracht in twee fases')).toBeTruthy();
+        expect(screen.getAllByRole('listitem')).toHaveLength(2);
+        expect(screen.getByText('2')).toBeTruthy();
+    });
+
     it('lists decisions and badges open vs answered questions', () => {
         render(<DecisionsQuestionsPanel decisions={DECISIONS} questions={QUESTIONS} onSeek={() => {}} />);
         expect(screen.getByText('Decisions')).toBeTruthy();

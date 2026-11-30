@@ -5,7 +5,25 @@ import { openLibraryDocument } from './openLibraryDocument';
 import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 
-interface GeneratedImage { url?: string; data?: string; mimeType?: string }
+interface ImagesLeft { window?: string; limit?: number; left?: number }
+interface GeneratedImage { url?: string; data?: string; mimeType?: string; remaining?: ImagesLeft | null }
+
+/** One sentence per window, so a language can word "today" and "this week" its own way. */
+const LEFT_LINES: Record<string, { key: string; en: string }> = {
+    hour: { key: 'image_gen.left_hour', en: '{left} of {limit} images left this hour' },
+    day: { key: 'image_gen.left_day', en: '{left} of {limit} images left today' },
+    week: { key: 'image_gen.left_week', en: '{left} of {limit} images left this week' },
+    month: { key: 'image_gen.left_month', en: '{left} of {limit} images left this month' },
+};
+
+/** What is left of the image limit, from the last image that says so (only live: a reload shows none). */
+function imagesLeftOf(images: GeneratedImage[]): ImagesLeft | null {
+    for (let i = images.length - 1; i >= 0; i--) {
+        const r = images[i]?.remaining;
+        if (r && typeof r.left === 'number' && typeof r.limit === 'number' && typeof r.window === 'string' && Object.hasOwn(LEFT_LINES, r.window)) return r;
+    }
+    return null;
+}
 interface GeneratedAudioFile { url?: string; data?: string; mimeType?: string; source?: string }
 interface GeneratedVideoFile { url?: string }
 interface GeneratedFile {
@@ -29,7 +47,10 @@ interface GeneratedFile {
 export const GeneratedImages = ({ msg, setLightboxImage }: { msg: ChatMessage; setLightboxImage: (img: string) => void }) => {
     const { t } = useTranslation();
     const stamp = useNow(60_000);
+    const left = imagesLeftOf(msg.images as GeneratedImage[]);
+    const line = left ? LEFT_LINES[String(left.window)] : null;
     return (
+    <>
     <div className="mt-3 flex flex-wrap gap-2">
         {(msg.images as GeneratedImage[]).map((img: GeneratedImage, i: number) => {
             const imgSrc = resolveUrl(img.url) || (img.data ? `data:${img.mimeType};base64,${img.data}` : null);
@@ -55,6 +76,10 @@ export const GeneratedImages = ({ msg, setLightboxImage }: { msg: ChatMessage; s
             );
         })}
     </div>
+    {left && line && (
+        <p className="mt-1 text-[11px] text-[var(--text-muted)]">{t(line.key, line.en, { left: left.left, limit: left.limit })}</p>
+    )}
+    </>
     );
 };
 

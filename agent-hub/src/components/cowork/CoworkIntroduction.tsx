@@ -77,7 +77,7 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
     const {flow, steps} = introPlan(t);
     // The rail keeps its last step while it fades out, so nothing jumps on its way out.
     const railStep = story.slice(0, scene + 1).reduce((last, item) => item.step ?? last, steps[0].id);
-    return <main className="cowork-intro">
+    return <div className="cowork-intro">
         <small>{t('cowork_home.intro.title', 'Introducing Cowork 2.0')}</small>
         <div className="cowork-intro-workspace">
           <div className="cowork-intro-orb"><CoworkOrb work={orbWork(beat, flow)} tone={beat?.tone ?? 'rest'} /></div>
@@ -93,7 +93,7 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
           </div>
         </div>
         <IntroFooter scene={scene} story={story} go={to => { asked.current = true; go(to); }} skip={() => { asked.current = true; skip(); }} />
-    </main>;
+    </div>;
 }
 
 function IntroEvidence({beat, choose}: {beat?: IntroBeat; choose: (mode: CoworkMode) => void}) {
@@ -128,7 +128,7 @@ function IntroChoices({choose}: {choose: (mode: CoworkMode) => void}) {
     const options: {mode: CoworkMode; name: string; hint: string}[] = [
         {mode: 'orb', name: t('cowork_home.intro.orb', 'Chat with the orb'), hint: t('cowork_home.tour.orb_hint', 'I show what I’m doing while we talk.')},
         {mode: 'chat', name: t('cowork_home.intro.chat', 'Chat only'), hint: t('cowork_home.tour.chat_hint', 'Just the conversation, without the orb.')},
-        {mode: 'advanced', name: t('cowork_overview.advanced', 'Advanced'), hint: t('cowork_home.tour.advanced_hint', 'Your tasks and their settings in one overview.')},
+        {mode: 'advanced', name: t('cowork_overview.advanced', 'Advanced'), hint: t('cowork_home.tour.advanced_hint', 'Your assignments and their settings in one overview.')},
     ];
     return <div className="cowork-intro-choices">{options.map(({mode, name, hint}, index) =>
         <button key={mode} type="button" className={index ? BUTTON_SECONDARY : BUTTON_PRIMARY} onClick={() => choose(mode)}

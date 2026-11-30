@@ -70,7 +70,7 @@ export default function CoworkTaskRows({ items, cards, home, testingId, onOpen }
                         {goal && <> · <span className="text-[var(--text-secondary)]">{t('cowork_home.row.target', 'Target: {goal}', { goal })}</span></>}
                     </>
                 );
-                return <TaskRow key={item.id} index={index} title={item.title || t('cowork_home.untitled', 'Untitled task')} status={status} when={when} next={nextLine(item, status, t, locale || 'en')} onOpen={() => onOpen(item.id)} />;
+                return <TaskRow key={item.id} index={index} title={item.title || t('cowork_home.untitled', 'Untitled assignment')} status={status} when={when} next={nextLine(item, status, t, locale || 'en')} onOpen={() => onOpen(item.id)} />;
             })}
         </TaskList>
     );
@@ -86,7 +86,7 @@ export function CoworkSharedRows({ items, onOpen }: { items: readonly SharedItem
                 const role = item.role === 'approver'
                     ? t('cowork_home.shared.decides', 'From {owner} · you decide its questions', { owner: item.ownerName })
                     : t('cowork_home.shared.sees', 'From {owner} · you can see it', { owner: item.ownerName });
-                return <TaskRow key={item.id} index={index} title={item.title || t('cowork_home.untitled', 'Untitled task')} status={status} when={role} next="" onOpen={() => onOpen(item.id)} />;
+                return <TaskRow key={item.id} index={index} title={item.title || t('cowork_home.untitled', 'Untitled assignment')} status={status} when={role} next="" onOpen={() => onOpen(item.id)} />;
             })}
         </TaskList>
     );

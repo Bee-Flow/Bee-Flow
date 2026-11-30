@@ -56,22 +56,18 @@ describe('Settings › Advanced', () => {
         expect(screen.getByText('waiting for people does not count')).toBeTruthy();
     });
 
-    it('lets the owner pick whose connections shared and agent runs use, defaulting to the owner', async () => {
+    it('no longer holds whose account mail goes out from: that is decided in Who can do what', () => {
         hook.current = webhookCtl();
-        const user = userEvent.setup();
-        const onSave = vi.fn().mockResolvedValue(undefined);
-        render(<AdvancedSection automation={automation} onSave={onSave} defaultOpen />);
-        expect(screen.getByRole('radio', { name: 'Mine, as the owner' }).getAttribute('aria-checked')).toBe('true');
-        await user.click(screen.getByRole('radio', { name: 'Only the person who runs it' }));
-        expect(onSave).toHaveBeenLastCalledWith({ definition: { steps: [{ id: 's1' }], runPolicy: { retry: { max: 2, then: 'stop_notify' }, connections: 'caller' } } });
+        render(<AdvancedSection automation={automation} onSave={vi.fn()} defaultOpen />);
+        expect(screen.queryByRole('radiogroup', { name: 'Whose connections' })).toBeNull();
+        expect(screen.queryByText('Only the person who runs it')).toBeNull();
     });
 
-    it('shows the stored connections choice and cannot be changed in a read-only view', () => {
+    it('shows parallel runs as the default for an automation an agent starts', () => {
         hook.current = webhookCtl();
-        const callerOnly = { ...automation, definition: { ...automation.definition, runPolicy: { connections: 'caller' as const } } };
-        render(<AdvancedSection automation={callerOnly} onSave={vi.fn()} defaultOpen readOnly />);
-        expect(screen.getByRole('radio', { name: 'Only the person who runs it' }).getAttribute('aria-checked')).toBe('true');
-        expect(screen.getByRole('radio', { name: 'Mine, as the owner' }).matches(':disabled')).toBe(true);
+        const agentCalled = { ...automation, definition: { ...automation.definition, trigger: { kind: 'agent_call' } } };
+        render(<AdvancedSection automation={agentCalled} onSave={vi.fn()} defaultOpen />);
+        expect(screen.getByRole('radio', { name: 'Allowed at the same time' }).getAttribute('aria-checked')).toBe('true');
     });
 
     it('shows the webhook card with copy, cURL, renew and revoke', async () => {

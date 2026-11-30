@@ -7,31 +7,33 @@
 const log = require('../../telemetry/log');
 const { createAttachmentScanGate } = require('./attachmentScanGate');
 const { appendPdf, appendImage, appendInlineText, appendParsedDocument } = require('./attachmentKinds');
+const { modelSupportsVisionById } = require('./modelVision');
 
-// Decide whether a model ID supports vision for the PDF-vision-fallback
-// decision, independently of which adapter the agent ultimately selects.
-//
-// A standalone regex that "mirrors the supportsVision regexes
-// in the individual provider adapters" drifts out of sync with them:
-// it omitted claude-sonnet-5, claude-opus-5 and claude-fable, silently turning
-// the PDF-vision fallback OFF for models we already ship. Claude therefore answers
-// from the same catalog the adapter reads, so the two cannot diverge.
 /**
+ * The one vision call that writes out the text of a scan (core/documents/scanTranscript.mts),
+ * on the provider of this turn's model. Resolved only when a scan needs it.
  * @param {string} modelId
+ * @param {string | null} userId
+ * @param {string | null} conversationId
  */
-function modelSupportsVisionById(modelId) {
-    if (!modelId) return false;
-    if (/claude|anthropic/i.test(modelId)) {
-        const { describeClaudeModel } = require('../providers/claudeModels');
-        return describeClaudeModel(modelId).vision;
-    }
-    // Mistral from its catalog: vision is no longer Pixtral-only — Large 3,
-    // Medium 3.5, Small 4 and Ministral 3 all take images.
-    if (/^(mistral|ministral|magistral|codestral|devstral|pixtral)-/i.test(modelId)) {
-        const { describeMistralModel } = require('../providers/mistralModels');
-        return describeMistralModel(modelId).vision;
-    }
-    return /gpt-4o|gpt-4\.1|gpt-5|o4|gemini/i.test(modelId);
+function scanTranscriber(modelId, userId, conversationId) {
+    if (!modelId) return null;
+    return async (/** @type {{ mimeType: string, base64: string }[]} */ pages, /** @type {string} */ name) => {
+        try {
+            const { getProviderForModel } = require('../aiAgent');
+            const { getAdapter } = require('../providers');
+            const cfg = await getProviderForModel(modelId);
+            const apiUrl = String(cfg.url || '').replace(/\/+$/, '');
+            const { transcribeScanPages } = require('../documents/scanTranscript.mts');
+            return await transcribeScanPages({
+                provider: { adapter: getAdapter(cfg.providerType, apiUrl), apiKey: cfg.apiKey, apiUrl, modelId: cfg.model || modelId },
+                pages, name, usage: { source: 'chat_file_read', userId, conversationId },
+            });
+        } catch (err) {
+            log.warn(`[AttachmentProcessor] No transcript for ${log.nameForLog(name)}: ${/** @type {Error} */ (err).message}`);
+            return null;
+        }
+    };
 }
 
 /**
@@ -47,7 +49,7 @@ async function processAttachments(attachments = [], lastMsg, userId = null, opts
         lastMsg.content = [{ type: 'text', text: lastMsg.content }];
     }
 
-    const { maybeScan, summaries: attachmentScanSummaries } = createAttachmentScanGate({
+    const { maybeScan, noteUncheckedImage, summaries: attachmentScanSummaries } = createAttachmentScanGate({
         orgShield: opts.orgShield || null,
         conversationId: opts.conversationId || null,
         provider: opts.provider || null,
@@ -62,8 +64,10 @@ async function processAttachments(attachments = [], lastMsg, userId = null, opts
         modelSupportsVision: modelSupportsVisionById(opts.modelId ?? ''),
         persistedByLive: opts.persistedByLive || null,
         maybeScan,
+        noteUncheckedImage,
         userId,
         attachmentExtractor: () => require('../documents/attachmentExtractor'),
+        transcribe: scanTranscriber(opts.modelId ?? '', userId, opts.conversationId || null),
     };
 
     for (const att of attachments) {
@@ -101,4 +105,4 @@ function warnOnLargeBase64(lastMsg) {
     }
 }
 
-module.exports = { processAttachments };
+module.exports = { processAttachments, modelSupportsVisionById };

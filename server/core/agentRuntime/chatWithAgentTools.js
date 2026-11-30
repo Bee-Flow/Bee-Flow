@@ -131,7 +131,8 @@ async function executeChatToolCall(toolCall, ctx) {
     // The model wrote its arguments in the Privacy Shield's tokens (`[email_1]`).
     // The tool gets the real values, and the block policy below judges those:
     // the same order as the streaming route (toolRound/piiPolicy.restoreDlpArgs).
-    toolArgs = d.restoreToolArgs(ctx.conversation, toolArgs);
+    // The image tool keeps the placeholders: its prompt leaves Bee Flow (core/privacy/imagePrompt.mts).
+    if (!require('../privacy/imagePrompt.mts').keepsTokensInArgs(toolName)) toolArgs = d.restoreToolArgs(ctx.conversation, toolArgs);
 
     // Get fixed params for this tool if any
     const fixedParams = toolParamsMap[toolName] || null;

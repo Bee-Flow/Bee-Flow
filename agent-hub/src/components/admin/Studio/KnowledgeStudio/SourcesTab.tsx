@@ -136,7 +136,7 @@ export default function SourcesTab({
                 className="flex items-center gap-2 px-3 py-2 rounded-lg [background:var(--bg-secondary)] [color:var(--text-secondary)] [font-size:12px]"
             >
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                {t('knowledge.sources.privacy_note', 'Whoever may see this knowledge base also sees what the AI quotes from it. Sources containing personal data are marked by Privacy Shield automatically.')}
+                {t('knowledge.sources.privacy_note', 'Whoever may see this knowledge base also sees what Bee quotes from it. Sources containing personal data are marked by Privacy Shield automatically.')}
             </p>
         </div>
     );

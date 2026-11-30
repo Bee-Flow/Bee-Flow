@@ -222,7 +222,7 @@ async function executeTask(task, { manual = false, store = require('../stores/co
     const run = { userOrgForTier: null, modelId: null, usageAcc: createUsageAccumulator(), lastIter: 0, usageLogged: false, runId: null, outcome: /** @type {import('./automationRunner/aiStepVerdict.mts').Verdict | null} */ (null) };
     // The time limit of this run (./cowork/runDeadline.mts): past it the model
     // call in flight is cancelled and no further round or tool call starts.
-    const deadline = startRunDeadline(maxMs);
+    const deadline = startRunDeadline(maxMs, { itemId: task.id });
 
     try {
         // The claim (./cowork/runClaim.mts): refused when another attempt holds

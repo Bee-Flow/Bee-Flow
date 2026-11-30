@@ -3,6 +3,7 @@
 import React from 'react';
 
 import type { MediaKind } from '@/features/chat/model/mediaCatalog';
+import { panelsFor } from '@/features/chat/model/mediaPanels';
 import type { ChatContext } from '@/features/chat/model/types';
 
 import { AppsSheet } from './AppsSheet';
@@ -25,7 +26,8 @@ export interface ComposerPanelsProps {
 
 export function ComposerPanels({ open, onOpen, context, onChange, sources, picker, mediaGates, apps, onVoice }: ComposerPanelsProps) {
     const close = () => onOpen(null);
-    const canMedia = Boolean(mediaGates && Object.values(mediaGates).some(Boolean));
+    // Images need no sheet (the AI picks their model and shape): the row shows when a tab does.
+    const canMedia = Boolean(mediaGates && panelsFor(mediaGates).length > 0);
     return (
         <>
             <ContextSheet

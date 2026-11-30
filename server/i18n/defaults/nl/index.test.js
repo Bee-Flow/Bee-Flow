@@ -93,3 +93,31 @@ test('every discovered English namespace has its Dutch here, key for key', () =>
     assert.deepStrictEqual(untranslated, [],
         'put the Dutch in server/i18n/defaults/nl/<namespace>.json ("translations", or "sameAsEnglish" when the Dutch is the English)');
 });
+
+// Listed (older) namespaces whose Dutch must stay complete: the shipped
+// add-nl-* catalogues plus the file here together cover every key, so the
+// next English key without Dutch fails here instead of reaching a Dutch
+// screen in English. Its Dutch goes in the file here.
+const COMPLETE_LISTED_NAMESPACES = ['meeting_notes'];
+
+/** Every key some add-nl catalogue ships Dutch for, or declares the same as English. */
+function catalogueKeys() {
+    const dir = path.join(__dirname, '..', '..', '..', 'migrations');
+    const keys = new Set();
+    for (const file of fs.readdirSync(dir)) {
+        if (!file.startsWith('add-nl-') || !file.endsWith('.js') || file.endsWith('.test.js')) continue;
+        const mod = require(path.join(dir, file));
+        for (const k of Object.keys(mod?.NL_TRANSLATIONS || {})) keys.add(k);
+        for (const k of mod?.SAME_AS_ENGLISH || []) keys.add(k);
+    }
+    return keys;
+}
+
+test('a listed namespace kept complete has Dutch for every key, here or in a shipped catalogue', () => {
+    const { translations, sameAsEnglish } = loadNamespaceFiles();
+    const covered = new Set([...Object.keys(translations), ...sameAsEnglish, ...catalogueKeys()]);
+    for (const ns of COMPLETE_LISTED_NAMESPACES) {
+        const untranslated = Object.keys(GUI_DEFAULTS).filter((k) => k.startsWith(`${ns}.`) && !covered.has(k));
+        assert.deepStrictEqual(untranslated, [], `put the Dutch for these keys in server/i18n/defaults/nl/${ns}.json`);
+    }
+});

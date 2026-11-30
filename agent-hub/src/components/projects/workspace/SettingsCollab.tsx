@@ -1,5 +1,6 @@
 // The owner's cards at the bottom of Settings: who may invite, who owns the
-// project, and archiving it (the reversible alternative to deleting).
+// project, and archiving it (the reversible alternative to deleting). An
+// organisation admin who is not the owner gets the ownership card of their own.
 
 import { Archive, ArchiveRestore, ArrowRightLeft } from 'lucide-react';
 import { useState } from 'react';
@@ -69,6 +70,29 @@ export function OwnershipCard({ project, currentUserId }: { project: Project; cu
                 </SecondaryButton>
             </div>
             <TransferOwnerDialog open={open} onClose={() => setOpen(false)} projectId={project.id} ownerId={project.ownerId} currentUserId={currentUserId} />
+        </Card>
+    );
+}
+
+/**
+ * An organisation admin who is not the owner names a new owner: the way to rescue a project whose
+ * owner has left. The server checks the admin's right again.
+ */
+export function AdminTransferCard({ projectId, ownerId, currentUserId }: { projectId: string; ownerId: string | undefined; currentUserId: string | null | undefined }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    return (
+        <Card title={t('project_home.settings.ownership', 'Ownership')} testId="members-admin-transfer">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+                <p className="text-xs text-[var(--text-tertiary)] m-0 min-w-0 flex-1">
+                    {t('project_home.members.admin_transfer', 'As an organisation admin you can name a new owner for this project.')}
+                </p>
+                <SecondaryButton onClick={() => setOpen(true)} data-testid="members-admin-transfer-open">
+                    <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t('project_home.transfer.open', 'Transfer ownership…')}
+                </SecondaryButton>
+            </div>
+            <TransferOwnerDialog open={open} onClose={() => setOpen(false)} projectId={projectId} ownerId={ownerId} currentUserId={currentUserId} />
         </Card>
     );
 }

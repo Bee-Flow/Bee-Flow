@@ -41,7 +41,7 @@ export interface ConfirmRowProps {
 /** What the Uses row says when it holds no chip: Cowork picks the apps (nobody chose), or the AI only writes (none left). */
 function usesWords(apps: string[] | null, t: TranslateFn): string | null {
     if (apps === null) return t('cowork_home.confirm.picks_apps', 'Cowork picks the apps it needs while it sets up the steps. You see them before anything runs.');
-    return apps.length === 0 ? t('cowork_home.confirm.no_apps', 'No apps. The AI only writes.') : null;
+    return apps.length === 0 ? t('cowork_home.confirm.no_apps', 'No apps. Bee only writes.') : null;
 }
 
 /** Uses: the apps as chips, and "Add an app" from the workspace's catalogue. */
@@ -114,7 +114,7 @@ function ShowFirst({ view, onChoose, t }: ConfirmRowProps) {
             <p className={`m-0 ${META}`}>
                 {view.showFirst
                     ? t('cowork_home.confirm.show_first_on', 'Nothing goes to someone else before you have seen it, under Needs you.')
-                    : t('cowork_home.confirm.show_first_off', 'Cowork still shows you each message at first. After 10 runs you let through, you can choose “Don’t ask” in the task.')}
+                    : t('cowork_home.confirm.show_first_off', 'Cowork still shows you each message at first. After 10 runs you let through, you can choose “Don’t ask” in the assignment.')}
             </p>
         </div>
     );
@@ -129,7 +129,7 @@ export function SendsToRow({ view, onChoose, t, steps }: ConfirmRowProps & { ste
     const nobody = !to.me && to.others.length === 0;
     return (
         <div className="flex flex-col gap-2" data-testid="cowork-confirm-sends">
-            {nobody && <p className={SAID}>{t('cowork_home.confirm.sends_nobody', 'Nobody. The result stays in the task.')}</p>}
+            {nobody && <p className={SAID}>{t('cowork_home.confirm.sends_nobody', 'Nobody. The result stays in the assignment.')}</p>}
             <ul className="flex flex-wrap items-center gap-2">
                 {to.me && <Chip label={t('cowork_home.confirm.me', 'Me')} removeLabel={t('cowork_home.confirm.remove', 'Remove {name}', { name: t('cowork_home.confirm.me', 'Me') })} onRemove={() => onChoose({ recipients: { ...to, me: false } })} />}
                 {to.others.map((address) => (
@@ -143,7 +143,7 @@ export function SendsToRow({ view, onChoose, t, steps }: ConfirmRowProps & { ste
             <Expand open={view.sendsToOthers}>
                 {steps
                     ? <ShowFirst view={view} onChoose={onChoose} t={t} />
-                    : <p className={`m-0 ${META}`} data-testid="cowork-confirm-sends-ai">{t('cowork_home.confirm.sends_ai', 'The AI sends what it writes by itself. Showing you each message first needs fixed steps, which your organisation does not have.')}</p>}
+                    : <p className={`m-0 ${META}`} data-testid="cowork-confirm-sends-ai">{t('cowork_home.confirm.sends_ai', 'Bee sends what it writes by itself. Showing you each message first needs fixed steps, which your organisation does not have.')}</p>}
             </Expand>
         </div>
     );

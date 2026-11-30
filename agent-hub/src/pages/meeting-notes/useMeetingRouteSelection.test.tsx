@@ -21,7 +21,7 @@ describe('useMeetingRouteSelection: the "new" capture cue', () => {
         const { result, onNavigate, openCapture } = setup('new');
         expect(result.current.selectedId).toBeNull();
         expect(openCapture).toHaveBeenCalledTimes(1);
-        expect(onNavigate).toHaveBeenCalledWith('studio/meeting-notes', { replace: true });
+        expect(onNavigate).toHaveBeenCalledWith('meetings', { replace: true });
     });
 
     it('opens the capture flow when the route becomes "new" while the page is mounted, keeping the selection', () => {
@@ -29,7 +29,7 @@ describe('useMeetingRouteSelection: the "new" capture cue', () => {
         rerender({ initialMeetingId: 'new' });
         expect(openCapture).toHaveBeenCalledTimes(1);
         expect(result.current.selectedId).toBe('A');
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/meeting-notes/A', { replace: true });
+        expect(onNavigate).toHaveBeenLastCalledWith('meetings/A', { replace: true });
     });
 
     it('still opens the capture flow without a router', () => {
@@ -54,14 +54,14 @@ describe('useMeetingRouteSelection: the route and the selection stay in step', (
         const { result, onNavigate } = setup(null);
         act(() => result.current.select('B'));
         expect(result.current.selectedId).toBe('B');
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/meeting-notes/B', { replace: false });
+        expect(onNavigate).toHaveBeenLastCalledWith('meetings/B', { replace: false });
     });
 
     it('drops a deleted meeting from the URL, so a reload does not reopen it', () => {
         const { result, onNavigate } = setup('A');
         act(() => result.current.select(null, { replace: true }));
         expect(result.current.selectedId).toBeNull();
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/meeting-notes', { replace: true });
+        expect(onNavigate).toHaveBeenLastCalledWith('meetings', { replace: true });
     });
 
     it('takes the one-shot window handoff on mount and clears it', () => {
@@ -69,5 +69,17 @@ describe('useMeetingRouteSelection: the route and the selection stay in step', (
         const { result } = setup(null);
         expect(result.current.selectedId).toBe('P');
         expect(window.__beeflowPendingMeetingId).toBeNull();
+    });
+});
+
+describe('useMeetingRouteSelection: where the page is mounted', () => {
+    it('writes the selection under the hub shell route by default, and under the host\'s own route when given', () => {
+        const onNavigate = vi.fn();
+        const { result } = renderHook(() => useMeetingRouteSelection({ initialMeetingId: null, onNavigate, openCapture: vi.fn() }));
+        act(() => result.current.select('A'));
+        expect(onNavigate).toHaveBeenLastCalledWith('meetings/A', { replace: false });
+        const studio = renderHook(() => useMeetingRouteSelection({ initialMeetingId: null, onNavigate, openCapture: vi.fn(), basePath: 'studio/meeting-notes' }));
+        act(() => studio.result.current.select('B'));
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/meeting-notes/B', { replace: false });
     });
 });

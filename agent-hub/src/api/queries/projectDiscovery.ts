@@ -1,9 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../client';
 import { projectKeys } from './projects';
-export type ProjectItemType = 'chat' | 'task' | 'document' | 'notebook' | 'meeting' | 'file';
+type ProjectItemType = 'chat' | 'task' | 'document' | 'notebook' | 'meeting' | 'file';
 export interface ProjectItem { type: ProjectItemType; id: string; title: string; archived?: boolean; threadType?: 'direct' | 'agent'; agentId?: string | null }
-export const ITEM_TYPES: ProjectItemType[] = ['chat', 'task', 'document', 'notebook', 'meeting', 'file'];
 const base = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 export const discoveryKeys = {
     pins: (id: string) => [...projectKeys.detail(id), 'pins'],
@@ -16,8 +15,13 @@ export function useProjectSearch(id: string, q: string, type: string, enabled = 
         getNextPageParam: page => page?.nextCursor ?? undefined,
     });
 }
-export function useProjectPins(id: string) {
-    return useQuery({ queryKey: discoveryKeys.pins(id), queryFn: ({ signal }) => apiClient.get<{ items: ProjectItem[] }>(`${base(id)}/pins`, { signal }), refetchInterval: 30_000 });
+/** The project's pins. The Overview polls them; a tab that only marks its rows reads what the live channel refreshes (`poll: false`). */
+export function useProjectPins(id: string, { poll = true, enabled = true }: { poll?: boolean; enabled?: boolean } = {}) {
+    return useQuery({
+        queryKey: discoveryKeys.pins(id), enabled,
+        queryFn: ({ signal }) => apiClient.get<{ items: ProjectItem[] }>(`${base(id)}/pins`, { signal }),
+        refetchInterval: poll ? 30_000 : false,
+    });
 }
 export function useSetProjectPin(id: string) {
     const qc = useQueryClient();

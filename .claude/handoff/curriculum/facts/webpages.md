@@ -1,4 +1,32 @@
-# Fact sheet — Studio → Webpages (audience: builder)
+# Fact sheet — Toolbox → Webpages (audience: builder)
+
+> **Update 2026-11-28 — Webpages left Studio for the Toolbox.** This section wins over §1 (the
+> Studio nav entry), §2.1, §2.2, W1 and W3 below, which describe the old Studio screens.
+>
+> * **Where:** the sidebar's **Toolbox** row (`[data-tour="nav-toolbox"]`, the old Apps row) → tab
+>   **Webpages**. Address `/app/toolbox/webpages`, one page `/app/toolbox/webpages/<id>`
+>   (`navigateTo: "webpages"`). `/app/studio/webpages[/<id>]` and `/app/webpages[/<id>]` forward
+>   there. Studio has no Webpages row and no "New → Webpage" any more.
+> * **Who:** the `webpages` licence + capability shows the tab (pages shared with you); `use_webpages`
+>   adds the describe box. Rights did not change.
+> * **Making a page — only with Bee:** the tab opens with **"Describe the page…"** (aria
+>   *"Describe the page you want"*), **"Pick a source"** and **"Build"**, plus example briefs
+>   (*"Or start from an example:"*). Build creates the page (`POST /api/webpages {prompt, sources}`),
+>   opens it beside Bee's chat and sends the brief as the first message. There is no blank
+>   "New webpage", no "All options", no name field.
+> * **Gallery:** cards with the real thumbnail (or a calm globe tile), name, one line of description,
+>   the home chip only when shared (*Whole organisation*, *Shared with 2*, *Anyone with the link*),
+>   *"Changed 3 Nov 2026"*, a search field (*"Search webpages…"*), and ⋯ (Rename, Duplicate,
+>   Advanced → Edit code, Delete).
+> * **An open page:** header *Toolbox / Webpages / <name>*, the save chip, primary **"Ask Bee to
+>   change it"** (the page beside the chat; **"Done"** goes back), **"Share"**, **"Publish changes"**
+>   on a shared page (was *Republish*), ⋯ (Rename, Duplicate, Download as ZIP, Add an image,
+>   **Advanced → Edit code**, Delete). Tabs **Page**, **Data & links**, **History** (owner),
+>   **Used by**.
+> * **Share dialog** (replaces the audience capsule): *"Only you can open this."*, **Only you** /
+>   **Whole organisation** (asks *"Share with the whole organisation?"* → **"Share with everyone"**),
+>   groups added under **"Add people or groups…"**, and the **External link** section at the bottom.
+>   Taking the last group off makes the page private, never the whole organisation.
 
 Source of truth read for this sheet (all paths relative to the repo root):
 `agent-hub/src/pages/WebpagesPage.jsx`, `agent-hub/src/pages/webpages/*`,

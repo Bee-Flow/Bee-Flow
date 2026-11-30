@@ -5,6 +5,8 @@
  */
 
 const segmentsOf = (pathname: string) => pathname.split('/').filter(Boolean);
+/** An address's path segments: its query or fragment ('/app/search?q=…') is not part of the path. */
+const pathSegmentsOf = (address: string) => segmentsOf(address.split('#')[0].split('?')[0]);
 
 /** The named segments when `segments` fit `pattern`, else null. */
 export function matchPattern(pattern: string, segments: readonly string[]): Record<string, string> | null {
@@ -33,7 +35,7 @@ export function matchPattern(pattern: string, segments: readonly string[]): Reco
 
 /** The row of `routes` an address fits, with its params; null when none does. */
 export function matchRoute<T extends { pattern: string }>(routes: readonly T[], pathname: string): { route: T; params: Record<string, string> } | null {
-    const segments = segmentsOf(pathname);
+    const segments = pathSegmentsOf(pathname);
     for (const route of routes) {
         const params = matchPattern(route.pattern, segments);
         if (params) return { route, params };

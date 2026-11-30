@@ -9,7 +9,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { pgliteDb } = require('../testUtils/pgliteDb');
-const { makeNotificationPrefsStore, DDL, EVENTS, CHANNELS } = require('./notificationPrefsStore');
+const { makeNotificationPrefsStore, DDL, EVENTS, EMAIL_EVENTS, CHANNELS } = require('./notificationPrefsStore');
 
 const { pg, db } = pgliteDb();
 const store = makeNotificationPrefsStore(db);
@@ -20,7 +20,23 @@ after(async () => { await pg.close(); });
 test('the schema can be created again without changes', async () => {
     await pg.exec(DDL);
     assert.deepStrictEqual(CHANNELS, ['bell', 'email']);
-    assert.strictEqual(EVENTS.length, 8);
+    assert.strictEqual(EVENTS.length, 12);
+});
+
+test('Cowork, approvals and meetings are bell events: on by default, no e-mail switch', async () => {
+    const p = await store.getPrefs('u-bell');
+    for (const e of ['cowork_done', 'cowork_needs_input', 'approval_requested', 'meeting_ready']) {
+        assert.ok(EVENTS.includes(e), e);
+        assert.ok(!EMAIL_EVENTS.includes(e), e);
+        assert.strictEqual(p.bell[e], true, e);
+        assert.strictEqual(e in p.email, false, e);
+    }
+    await assert.rejects(() => store.setPrefs('u-bell', { email: { cowork_done: true } }), TypeError);
+    assert.strictEqual(await store.wantsBell('u-bell', 'cowork_done'), true);
+    await store.setPrefs('u-bell', { bell: { cowork_done: false } });
+    assert.strictEqual(await store.wantsBell('u-bell', 'cowork_done'), false);
+    assert.strictEqual(await store.wantsBell('u-bell', 'meeting_ready'), true);
+    await assert.rejects(() => store.wantsBell('u-bell', 'fireworks'), TypeError);
 });
 
 test('defaults apply until a row says otherwise', async () => {

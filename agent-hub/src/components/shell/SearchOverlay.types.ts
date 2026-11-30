@@ -1,55 +1,38 @@
 import type React from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { SearchHit } from '../../api/queries/shellSearch';
+import type { SearchGroupDef } from './searchGroups';
+import type { ToolboxSearchAccess } from './useToolboxSearch';
 
-export interface SearchMessage {
-    content?: string;
-    role?: string;
-}
-
-export interface SearchConversation {
+/** An own chat, in the shape the hub's chat opener takes. */
+export interface ChatSearchResult {
+    kind: 'agent' | 'direct';
     id: string;
-    kind?: string;
-    /** The agent of an agent conversation; a direct chat has none. */
     agent_id: string;
-    title?: string;
-    messages_json?: string | SearchMessage[];
-    agent_name?: string;
-    agent_avatar?: string;
-    model_tier?: string;
-    updated_at: string;
 }
 
-export interface SearchResult extends SearchConversation {
-    snippet: string;
-    matchRole?: string;
-    relevanceScore: number;
-}
-
-export interface SearchOverlayProps {
+export interface SearchOverlayProps<A extends { id: string }> {
     isOpen: boolean;
     onClose: () => void;
-    onSelectResult: (result: SearchResult) => void;
-    agents?: { id: string; name?: string; description?: string; emoji?: string }[];
-}
-
-export interface PillGroupProps {
-    value: string;
-    onChange: React.Dispatch<React.SetStateAction<string>>;
-    options: { value: string; label: string; }[];
-    ariaLabel: string;
-}
-
-export interface FilterPillProps {
-    icon: LucideIcon;
-    value: string;
-    onChange: React.Dispatch<React.SetStateAction<string>>;
-    options: { value: string; label?: string }[];
-    disabled?: boolean;
+    /** Opens one of the member's own chats. */
+    onSelectResult: (result: ChatSearchResult) => void;
+    /** The agents the hub can open a chat with, and how it opens one. */
+    agents?: A[];
+    onSelectAgent?: (agent: A) => void;
+    /** Opens a chat shared into a project (the hub's project thread opener). */
+    onOpenThread?: (thread: { id: string; type: string; agentId: string | null }) => void;
+    /** Goes to a page by its page name ('documents/<id>', 'projects/<id>', 'studio/…') or an address ('/app/search?q=…'). */
+    onNavigate?: (page: string) => void;
+    /** Which Toolbox kinds this person may find (the Toolbox's own gates); none without it. */
+    toolbox?: ToolboxSearchAccess | null;
+    /** This person may open Meetings (its own gate): the search then offers it as a place. */
+    meetings?: boolean;
 }
 
 export interface ResultRowProps {
-    result: SearchResult;
-    onSelect: (result: SearchResult) => void;
+    hit: SearchHit;
+    kind: string;
+    group: SearchGroupDef;
+    onSelect: () => void;
     query: string;
     idx: number;
     selected: boolean;
@@ -58,6 +41,6 @@ export interface ResultRowProps {
 
 export interface EmptyStateProps {
     title: string;
-    hint: string;
-    action?: { label: string; onClick: () => void; } | null;
+    hint?: string | null;
+    children?: React.ReactNode;
 }

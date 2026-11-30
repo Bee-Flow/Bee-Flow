@@ -51,7 +51,7 @@ export interface WebpageEditorBodyProps {
     idePaneRef: RefObject<HTMLDivElement | null>;
 }
 
-/** The IDE: editors, file tree and the builder chat, wired to the editor's hooks. */
+/** The IDE: the page beside Bee's chat ('change'), or the editors and the file tree too ('code'). */
 function IdePane({ idePaneRef, ...p }: WebpageEditorBodyProps) {
     const { chat, extras, fileActions, save } = p;
     const { engine, undo, plans, selection } = chat;
@@ -96,11 +96,10 @@ function IdePane({ idePaneRef, ...p }: WebpageEditorBodyProps) {
                 onVersionsClick={() => p.onTab('history')}
                 onDownload={p.onDownloadZip}
                 user={p.user}
-                // W2: the header owns these now. The IDE keeps its own
-                // state as the default so it still works standalone, but
-                // while a tab drives it the tab wins.
+                // The page's mode drives it: "Edit code" is the developer
+                // view, "Ask Bee to change it" the page beside the chat.
                 devMode={p.activeTab === 'code'}
-                onDevModeChange={(next: boolean) => p.onTab(next ? 'code' : 'preview')}
+                onDevModeChange={(next: boolean) => p.onTab(next ? 'code' : 'change')}
                 hideHoistedActions
                 turnState={undo.turnState}
                 onKeepTurn={undo.handleKeepTurn}

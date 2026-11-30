@@ -145,7 +145,9 @@ const VENDOR_CHUNKS = {
         // AppIcon fetches on a non-registry icon name. Pinning the
         // package again would weld all ~1,900 icons back into one
         // eagerly-loaded chunk — the exact 170 KB this change removed.
-        'vendor-misc': ['@tanstack/react-query'],
+        // query-core with it: left to itself, a core module that only a lazy page uses (QueriesObserver, for
+        // useQueries) lands in that page's chunk, and react-query then imports the page onto the first-load path.
+        'vendor-misc': ['@tanstack/react-query', '@tanstack/query-core'],
 };
 
 export default defineConfig(({ mode }) => {

@@ -1,13 +1,7 @@
-import { kindTileStyle } from '@/components/shared/kindColors';
 import type { TFn } from '../AppsHomePage.types';
 
 // Matches AppList / APP_COLOR_PRESETS[0] (teal).
 export const DEFAULT_ACCENT = '#0F766E';
-
-// The header mark: the APP kind's 26px tile at a 14% tint, straight from
-// shared/kindColors — this page never spells the colour itself, so a theme
-// change recolours it with every other app tile in the product.
-export const APP_TILE = kindTileStyle('app', { size: 26, pct: 14 });
 
 // ── "Recently used" (per device, per user) ──────────────────────────
 // Which apps THIS person reaches for. The directory can hold twenty tools and
@@ -35,6 +29,8 @@ export const REMEMBERED = 12;
 // The design's row of three wide cards. More than that and "recent" stops
 // being a shortcut and becomes a second copy of the directory.
 export const RECENTS_SHOWN = 3;
+/** "Recently used" only above this many apps: below it the whole list is on screen and the section repeats it. */
+export const RECENTS_MIN_LIST = 8;
 
 // ── Category filter (closed vocabulary) ─────────────────────────────
 // A CLOSED vocabulary, on purpose. Free-text categories give you twelve

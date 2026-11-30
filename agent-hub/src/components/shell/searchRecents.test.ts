@@ -49,3 +49,20 @@ describe('recent searches', () => {
         expect(loadRecent()).toEqual([]);
     });
 });
+
+describe('what was opened from the search', () => {
+    it('keeps the newest five, each once, with only what opening it again needs', async () => {
+        const { loadRecentItems, saveRecentItem } = await import('./searchRecents');
+        for (let n = 0; n < 7; n++) saveRecentItem('documents', { id: `d${n}`, name: `Doc ${n}`, snippet: 'private words', updatedAt: '2026-11-30' });
+        saveRecentItem('documents', { id: 'd3', name: 'Doc 3' });
+        const items = loadRecentItems();
+        expect(items.map((i) => i.hit.id)).toEqual(['d3', 'd6', 'd5', 'd4', 'd2']);
+        expect(items[1].hit).toEqual({ id: 'd6', name: 'Doc 6' });
+    });
+
+    it('reads a corrupt or mis-shaped store as nothing', async () => {
+        const { loadRecentItems } = await import('./searchRecents');
+        scopedStorage.setItem('beeflow.search.opened', '[{"kind":1},"x",{"kind":"documents","hit":{"id":"d1"}}]');
+        expect(loadRecentItems()).toEqual([{ kind: 'documents', hit: { id: 'd1' } }]);
+    });
+});

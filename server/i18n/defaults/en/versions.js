@@ -39,7 +39,7 @@ module.exports = {
     'versions.detail.restore': 'Restore',
     'versions.detail.with_current': 'the current content',
     'versions.detail.with_previous': 'the version before it',
-    'versions.empty': 'No versions yet. A version is kept after each pause in editing, before and after every AI edit, and whenever somebody names one.',
+    'versions.empty': "No versions yet. A version is kept after each pause in editing, before and after every edit by Bee, and whenever somebody names one.",
     'versions.error.conflict': 'This changed while you were looking at it. Refresh the history and try again.',
     'versions.error.forbidden': 'You can look at the history, but only editors can change it.',
     'versions.error.generic': 'Something went wrong. Try again.',

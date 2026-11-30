@@ -20,13 +20,19 @@ import type { ResolvedSection, StudioGroup, StudioSection } from './types';
 
 /** Every id in every list of the section's gate passes. */
 export function passesGate(section: StudioSection, snapshot: AccessSnapshot): boolean {
-    const { license = [], canUse: programme = [], can: capabilities = [], perms = [] } = section.requires;
+    const { license = [], canUse: programme = [], can: capabilities = [] } = section.requires;
     return (
         license.every((id) => hasLicenseFeature(snapshot, id)) &&
         programme.every((id) => canUse(snapshot, id)) &&
         capabilities.every((id) => can(snapshot, id)) &&
-        perms.every((id) => holds(snapshot, id))
+        holdsRolePerms(section, snapshot)
     );
+}
+
+/** The role leg: every one of `perms`, and one of `anyPerm` when it names any. */
+function holdsRolePerms(section: StudioSection, snapshot: AccessSnapshot): boolean {
+    const { perms = [], anyPerm = [] } = section.requires;
+    return perms.every((id) => holds(snapshot, id)) && (anyPerm.length === 0 || anyPerm.some((id) => holds(snapshot, id)));
 }
 
 /**
@@ -50,7 +56,7 @@ export function resolveSections(
             continue;
         }
         if (section.lockOn !== 'disable' || !section.gateCapability) continue;
-        if (!(section.requires.perms ?? []).every((id) => holds(snapshot, id))) continue;
+        if (!holdsRolePerms(section, snapshot)) continue;
         const reason = lockReason(snapshot, section.gateCapability);
         if (reason) out.push({ ...section, locked: reason });
     }
@@ -88,6 +94,7 @@ export function canSeeStudio(snapshot: AccessSnapshot, sections: readonly Resolv
     const builder =
         snapshot.isSuperAdmin ||
         perms.includes('all') ||
+        perms.includes('create_agents') ||
         perms.includes('manage_agents') ||
         perms.includes('manage_skills') ||
         snapshot.orgRole === 'admin' ||

@@ -27,6 +27,18 @@ describe('roleLabel', () => {
         for (const role of ORG_ROLES) expect(roleLabel(role.id, t)).toBe(role.name);
     });
 
+    it('translates every org role through the dictionary, with its ORG_ROLES name as the fallback', () => {
+        const seen: string[] = [];
+        const spy = (key: string, fallback?: string) => { seen.push(key); return `<${fallback}>`; };
+        expect(roleLabel('member', spy)).toBe('<Member>');
+        expect(seen).toEqual(['admin_people.role_member']);
+        for (const role of ORG_ROLES) {
+            seen.length = 0;
+            roleLabel(role.id, spy);
+            expect(seen).toEqual([`admin_people.role_${role.id}`]);
+        }
+    });
+
     it('prettifies an id it does not know', () => {
         expect(roleLabel('team_lead', t)).toBe('Team Lead');
         expect(roleLabel('user', t)).toBe('User');

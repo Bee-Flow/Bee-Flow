@@ -12,7 +12,6 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
-import { useHasPermission } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { QueryScreen, useConfirmLeave } from '@/shared/patterns';
@@ -23,6 +22,7 @@ import { EditorForm } from '../components/editor/EditorForm';
 import { SharingRow } from '../components/editor/SharingRow';
 import { useAgentDraftDetail } from '../hooks/editor';
 import { useAgentForm } from '../hooks/useAgentForm';
+import { useBuildsAgents } from '../hooks/useBuildsAgents';
 import { useEditorSave } from '../hooks/useEditorSave';
 import { draftOf, type AgentDetail } from '../model/draft';
 import { canEditAgent } from '../model/permissions';
@@ -33,7 +33,7 @@ const makeStyles = (theme: Theme) =>
 function AgentEditor({ agent }: { agent: AgentDetail }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
-    const manage = useHasPermission('manage_agents');
+    const manage = useBuildsAgents();
     const form = useAgentForm(draftOf(agent));
     const save = useEditorSave(agent, form);
     const locked = !canEditAgent(agent, manage) || save.locked;
@@ -65,7 +65,7 @@ function EditHeader({ id, agent }: { id: string; agent: AgentDetail | undefined 
     const t = useTranslation();
     const theme = useTheme();
     const router = useRouter();
-    const manage = useHasPermission('manage_agents');
+    const manage = useBuildsAgents();
     return (
         <ScreenHeader
             title={t('agent.edit_agent', 'Edit Agent')}

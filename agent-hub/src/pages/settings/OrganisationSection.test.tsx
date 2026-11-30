@@ -67,7 +67,7 @@ vi.mock('./OrgAcademyPanel', H.stub('org-academy-panel'));
 vi.mock('./N8nSection', H.stub('n8n-section'));
 vi.mock('../../components/integrations/github/GitHubSyncPanel', H.stub('github-sync-panel'));
 vi.mock('../../components/mcpLibrary/McpLibraryPage', H.stub('mcp-library-page', ['view']));
-// The Nextcloud and Meeting notes pages decide their own cards (OrgNextcloudSection.test.tsx, OrgMeetingNotesSection.test.tsx).
+// The Nextcloud and Meetings pages decide their own cards (OrgNextcloudSection.test.tsx, OrgMeetingNotesSection.test.tsx).
 vi.mock('./OrgNextcloudSection', H.stub('org-nextcloud-section', ['orgId', 'homeOrg']));
 vi.mock('./OrgMeetingNotesSection', H.stub('org-meeting-notes-section', ['orgId', 'homeOrg', 'inDashboard']));
 vi.mock('../../components/integrations/nextcloud/OrgNcIntegrationsPanel', H.stub('org-nc-integrations-panel'));
@@ -371,7 +371,7 @@ describe('OrganisationSection — the page heading outside the admin dashboard',
         ['mcp_access', 'MCP client access'],
         ['github_sync', 'GitHub sync'],
         ['nextcloud_sync', 'Nextcloud'],
-        ['meeting_templates', 'Meeting notes'],
+        ['meeting_templates', 'Meetings'],
     ])('names the %s page on a phone (no organisation named), as the dashboard row does', (activeSection, title) => {
         mount({ user: ORG_ADMIN, activeSection });
         expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument();
@@ -401,7 +401,7 @@ describe('OrganisationSection — the page heading outside the admin dashboard',
     });
 });
 
-describe('OrganisationSection — the Nextcloud and Meeting notes pages', () => {
+describe('OrganisationSection — the Nextcloud and Meetings pages', () => {
     it('hands the Nextcloud page the chosen organisation and whether it is the viewer\'s own', () => {
         mount({ user: ORG_ADMIN, activeSection: 'nextcloud_sync', orgId: 'org-b', homeOrg: false });
         const page = screen.getByTestId('org-nextcloud-section');
@@ -409,7 +409,7 @@ describe('OrganisationSection — the Nextcloud and Meeting notes pages', () => 
         expect(page).toHaveAttribute('data-homeOrg', 'false');
     });
 
-    it('tells the Meeting notes page it is in the admin dashboard when an organisation is named', () => {
+    it('tells the Meetings page it is in the admin dashboard when an organisation is named', () => {
         mount({ user: ORG_ADMIN, activeSection: 'meeting_templates', orgId: 'org-a' });
         const page = screen.getByTestId('org-meeting-notes-section');
         expect(page).toHaveAttribute('data-orgId', 'org-a');
@@ -417,7 +417,7 @@ describe('OrganisationSection — the Nextcloud and Meeting notes pages', () => 
         expect(page).toHaveAttribute('data-inDashboard', 'true');
     });
 
-    it('draws the Meeting notes page as Settings on a phone does when no organisation is named', () => {
+    it('draws the Meetings page as Settings on a phone does when no organisation is named', () => {
         mount({ user: ORG_ADMIN, activeSection: 'meeting_templates' });
         expect(screen.getByTestId('org-meeting-notes-section')).toHaveAttribute('data-inDashboard', 'false');
     });

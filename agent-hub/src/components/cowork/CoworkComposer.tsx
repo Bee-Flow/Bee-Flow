@@ -21,7 +21,7 @@
  * say when it runs, the button already says Run vs Schedule, and the quota only
  * matters once it is reached — where the page raises it as a real warning.
  */
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, X } from 'lucide-react';
 import React, { useEffect, useRef } from 'react';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import type { ModelTierMap } from '../../api/queries/modelTiers';
@@ -53,6 +53,8 @@ interface CoworkComposerProps {
     minRows?: number;
     error?: string | null;
     chatTools?: React.ReactNode;
+    /** "Back to chat": the chat composer's way out of Cowork (the Cowork page passes none). */
+    onExit?: (() => void) | null;
     textareaRef?: React.RefObject<HTMLTextAreaElement | null> | null;
 }
 
@@ -75,6 +77,7 @@ export default function CoworkComposer({
     minRows = 1,
     error = null,
     chatTools = null,
+    onExit = null,
     textareaRef: externalRef = null,
 }: CoworkComposerProps) {
     const { t } = useTranslation();
@@ -145,7 +148,7 @@ export default function CoworkComposer({
             data-testid="cowork-composer"
             data-tour="cowork-composer"
             data-cowork-mode="cowork"
-            className="chat-composer relative flex flex-col rounded-2xl border transition-all focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/35 ring-1 ring-[var(--accent-primary)]/40 [background:var(--bg-card)] [border-color:var(--border-subtle)]"
+            className="chat-composer relative flex flex-col rounded-2xl border transition-all focus-within:border-[var(--ui-focus)] [background:var(--bg-card)] [border-color:var(--ui-border-strong)]"
         >
             <div className={`${isMobile ? 'px-2' : 'px-4'} pt-3 pb-1`}>
                 <textarea
@@ -167,6 +170,17 @@ export default function CoworkComposer({
                 the send cluster sits opposite. */}
             <div className="flex items-center justify-between px-3 pb-3 gap-2">
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    {onExit && (
+                        <button
+                            type="button"
+                            onClick={onExit}
+                            data-testid="cowork-back-to-chat"
+                            className="inline-flex h-[var(--ui-height-control-sm)] items-center gap-1 rounded-full border border-[var(--ui-border-strong)] px-2.5 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
+                        >
+                            <X aria-hidden="true" className="size-3.5" />
+                            {t('cowork.composer.back_to_chat', 'Back to chat')}
+                        </button>
+                    )}
                     <CoworkOptionsBar
                         when={cowork.when}
                         onWhenChange={cowork.setWhen}

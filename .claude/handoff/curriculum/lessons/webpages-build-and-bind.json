@@ -4,7 +4,7 @@
   "estMinutes": 15,
   "title": "A page of your own",
   "desc": "Brief a webpage, bind a datatable, and understand the grants that run as you.",
-  "gate": { "feature": "webpages" },
+  "gate": { "feature": "webpages", "permission": "use_webpages" },
   "learningGoal": "Produce a page bound to real data and roll back a bad edit.",
   "steps": [
     {
@@ -12,32 +12,32 @@
       "id": "what",
       "icon": "🧭",
       "title": "One page, one owner, one job",
-      "bodyMd": "Miriam buys for **Van Dijk Groep**, a Dutch SME. Ten times a week a supplier e-mails to ask where their quote stands, and every answer means opening the datatable `Offertes` and copying two cells across.\n\nA **Webpage** in Studio is a small web app that the AI writes for you and that lives inside Bee Flow. It can show rows from your datatables, run your automations, call apps you have connected, and carry an inline chat with one of your agents.\n\nOne person owns it: the owner edits the code, the chat and the settings, and everyone else only reads it. It is not the organisation's marketing website — that is a separate, admin-only editor.\n\nMiriam's page will be **Offertestatus**: a supplier types a quote reference and sees where that quote stands."
+      "bodyMd": "Miriam buys for **Van Dijk Groep**, a Dutch SME. Ten times a week a supplier e-mails to ask where their quote stands, and every answer means opening the datatable `Offertes` and copying two cells across.\n\nA **webpage** is a small web app that Bee builds for you and that lives in your **Toolbox**, next to the apps and forms. It can show rows from your datatables, run your automations, call apps you have connected, and carry an inline chat with one of your agents.\n\nOne person owns it: the owner edits the code, the chat and the settings, and everyone else only reads it. It is not the organisation's marketing website — that is a separate, admin-only editor.\n\nMiriam's page will be **Offertestatus**: a supplier types a quote reference and sees where that quote stands."
     },
     {
       "type": "tour",
       "id": "where",
-      "target": "[data-tour=\"nav-studio\"]",
+      "target": "[data-tour=\"nav-toolbox\"]",
       "placement": "right",
       "optional": true,
       "timeoutMs": 7000,
       "icon": "🗂️",
-      "title": "Webpages lives in Studio",
-      "body": "Open Studio in the left menu and pick Webpages under Build. The overview lists the 50 pages you can open, the most recently updated first, with a search box for the ones that have dropped off the list."
+      "title": "Webpages live in the Toolbox",
+      "body": "Open the Toolbox in the left menu and pick the Webpages tab. The gallery shows the pages you can open, the most recently changed first, with a search field above it."
     },
     {
       "type": "slide",
       "id": "create",
       "icon": "✏️",
-      "title": "Create by name, brief it in the chat",
-      "bodyMd": "Create the page first, describe it after.\n\n1. On the Webpages overview click **\"All options\"** (**\"+ New webpage\"** opens the same panel).\n2. Type a name in **\"New webpage name…\"** — Miriam types *Offertestatus*.\n3. Press **\"Create\"**. The hint says what you get: *\"Creates an empty page you can describe later in its chat.\"*\n\nThe editor opens on the new page with the status pill on **Draft**, and nothing has reached the AI yet.\n\nAbout the card above that panel — the brief field **\"Describe the page you want\"**, the **\"Pick a source\"** chooser and a **\"Build\"** button: in this build the screen is not wired to it, so **\"Build\"** stays disabled. The server side of describe-to-build already exists, so the bar may come alive in a later release. Creating by name keeps working either way."
+      "title": "Describe it, Bee builds it",
+      "bodyMd": "There is no blank page to start from: you describe the page and Bee builds it.\n\n1. On the Webpages tab, write what the page is for in **\"Describe the page…\"** — Miriam writes *A page where a supplier types a quote reference and sees the status of that quote, from the table Offertes.*\n2. If you like, press **\"Pick a source\"** and choose the datatable or automation it should use.\n3. Press **\"Build\"**.\n\nBee names the page, and it opens beside Bee's chat with your description as the first message. The page is **private**: only you can open it until you share it.\n\nTo change it later, open the page and press **\"Ask Bee to change it\"**. If you write code yourself, the code editor is under **⋯ → Advanced → Edit code**."
     },
     {
       "type": "slide",
       "id": "chat",
       "icon": "💬",
       "title": "The chat is the builder",
-      "bodyMd": "Open the **Code** tab. The right-hand pane is **\"AI Chat\"**, and above the box sits **\"How the assistant edits\"** with two modes:\n\n- **\"Edit automatically\"** — the AI changes the files itself. This is the default.\n- **\"Propose first\"** — it stops and shows you what it wants to change.\n\nEvery turn leaves a card under the reply with **\"How I did this\"**, **\"Keep\"**, **\"Undo\"** and **\"Change in code\"**. The page saves itself while you work: the header chip reads **\"Saving…\"**, then **\"Saved 2m ago\"** — and **\"Save failed — retry\"** if something went wrong, which you can click."
+      "bodyMd": "Press **\"Ask Bee to change it\"** on the page. The chat beside the page is **\"AI Chat\"**, and above the box sits **\"How the assistant edits\"** with two modes:\n\n- **\"Edit automatically\"** — the AI changes the files itself. This is the default.\n- **\"Propose first\"** — it stops and shows you what it wants to change.\n\nEvery turn leaves a card under the reply with **\"How I did this\"**, **\"Keep\"**, **\"Undo\"** and **\"Change in code\"**. The page saves itself while you work: the header chip reads **\"Saving…\"**, then **\"Saved 2m ago\"** — and **\"Save failed — retry\"** if something went wrong, which you can click."
     },
     {
       "type": "quiz",
@@ -63,8 +63,8 @@
       "type": "slide",
       "id": "elements",
       "icon": "🧱",
-      "title": "Five elements reach into Studio",
-      "bodyMd": "Whichever project you are in, five special elements connect the page to the rest of your workspace:\n\n- **`bf-table`** — rows from a datatable this page is linked to, as a plain table. It shows at most 100 rows.\n- **`bf-stat`** — one number from such a table: a count, sum, average, minimum or maximum, over at most 500 rows.\n- **`bf-button`** — runs one of the automations this page is allowed to run.\n- **`bf-form`** — hands the submitted fields to one of those automations.\n- **`bf-agent`** — an inline chat block, for signed-in readers only.\n\nYou rarely type them yourself: you ask the chat for the thing you want, and the AI writes the element. In the Code tab the strip beside the editor marks those lines — legend *\"Highlighted = Studio link\"*."
+      "title": "Five elements reach into your workspace",
+      "bodyMd": "Whichever project you are in, five special elements connect the page to the rest of your workspace:\n\n- **`bf-table`** — rows from a datatable this page is linked to, as a plain table. It shows at most 100 rows.\n- **`bf-stat`** — one number from such a table: a count, sum, average, minimum or maximum, over at most 500 rows.\n- **`bf-button`** — runs one of the automations this page is allowed to run.\n- **`bf-form`** — hands the submitted fields to one of those automations.\n- **`bf-agent`** — an inline chat block, for signed-in readers only.\n\nYou rarely type them yourself: you ask the chat for the thing you want, and the AI writes the element. In the code editor (**⋯ → Advanced → Edit code**) the strip beside the editor marks those lines — legend *\"Highlighted = Studio link\"*."
     },
     {
       "type": "quiz",
@@ -181,15 +181,15 @@
       "icon": "🏗️",
       "checkId": "webpage-created",
       "title": "Build it — we'll verify it",
-      "instruction": "In Studio → Webpages, open \"All options\", type a name of your own and press \"Create\". In its Code tab, brief the page in the chat — for example: \"A lookup page where a supplier types a quote reference and sees its status.\" Watch the turn card appear under the reply, then open Data & links → Overview to read what the page is linked to so far.",
-      "launch": { "navigateTo": "studio/webpages", "label": "Open Webpages" }
+      "instruction": "Open the Toolbox and pick Webpages. In \"Describe the page…\" write a page of your own — for example: \"A lookup page where a supplier types a quote reference and sees its status.\" — pick one of your datatables under \"Pick a source\" and press \"Build\". Watch the turn card appear under Bee's reply, press \"Done\", then open Data & links → Overview to read what the page is linked to so far.",
+      "launch": { "navigateTo": "webpages", "label": "Open Webpages" }
     },
     {
       "type": "slide",
       "id": "done",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Create and brief a page.** Name it under **\"All options\"**, then describe it in its own chat — with **\"Edit automatically\"** for speed or **\"Propose first\"** when you want to look before it writes.\n- **Wire it to real work.** A linked table behind `bf-table` or `bf-stat`, a granted automation behind `bf-button` or `bf-form`, and pinned arguments on an app grant for anything a reader must not choose.\n- **Undo at the right size.** One bad turn: **\"Undo\"** on its card. Something older: **History → Restore**.\n\nThe next lesson takes the page outside the building — the public address, and the column gate that decides what may leave with it."
+      "bodyMd": "- **Describe a page and change it with Bee.** Write what it is for and press **\"Build\"**, then **\"Ask Bee to change it\"** — with **\"Edit automatically\"** for speed or **\"Propose first\"** when you want to look before it writes.\n- **Wire it to real work.** A linked table behind `bf-table` or `bf-stat`, a granted automation behind `bf-button` or `bf-form`, and pinned arguments on an app grant for anything a reader must not choose.\n- **Undo at the right size.** One bad turn: **\"Undo\"** on its card. Something older: **History → Restore**.\n\nThe next lesson takes the page outside the building — the public address, and the column gate that decides what may leave with it."
     }
   ],
   "rubrics": {
@@ -209,12 +209,12 @@
   },
   "practiceTopic": {
     "title": "Building and binding a webpage",
-    "summary": "Creating a webpage in Studio, briefing it in its chat, binding datatables and automations to it, and undoing edits at the right size.",
+    "summary": "Making a webpage in the Toolbox by describing it, changing it with Bee, binding datatables and automations to it, and undoing edits at the right size.",
     "facts": [
-      "A webpage is created by name under \"All options\" on the Webpages overview; the describe-to-build bar's \"Build\" button is disabled in this build.",
+      "A webpage is made only by describing it on the Toolbox's Webpages tab (\"Describe the page…\", optionally \"Pick a source\") and pressing \"Build\"; it opens beside Bee's chat with the description as its first message. \"Ask Bee to change it\" reopens that chat; ⋯ → Advanced → Edit code is the code editor.",
       "The chat mode selector is \"How the assistant edits\", with \"Edit automatically\" (the default) and \"Propose first\"; each AI turn gets a card with \"How I did this\", \"Keep\", \"Undo\" and \"Change in code\".",
       "Every new page is a React + Material UI project with its code under src/; asking the chat for plain HTML, CSS and JavaScript switches it to vanilla, where index.html, style.css and script.js are the page.",
-      "The five Studio elements are bf-table, bf-stat, bf-button, bf-form and bf-agent; bf-table shows at most 100 rows, bf-stat aggregates at most 500, and bf-agent is for signed-in readers only.",
+      "The five special elements are bf-table, bf-stat, bf-button, bf-form and bf-agent; bf-table shows at most 100 rows, bf-stat aggregates at most 500, and bf-agent is for signed-in readers only.",
       "Granted automations and apps run as the page's owner (\"What this page may call, running as you. Visitors never need their own accounts.\"), while table reads run as the signed-in reader with that reader's own access.",
       "Only an app grant has \"Pinned arguments (optional JSON)\"; pinned values always win over what the page sends, which is how a recipient, channel or sheet id is kept out of a visitor's hands.",
       "Data & links → Overview shows each bound table with \"Read only\" or \"Read and write\", an approximate row count, a dashed \"Not used on this page\" chip when no code names the table, and a warning when an automation writes straight into a bound table.",
@@ -226,13 +226,13 @@
       "checkId": "webpage-created",
       "existing": false,
       "label": "Create a webpage and bind a table to it",
-      "hint": "In Studio → Webpages, create a page under \"All options\", then ask its chat to show the rows of one of your datatables.",
+      "hint": "On the Toolbox's Webpages tab, describe a page, pick one of your datatables as its source and press \"Build\".",
       "endpoints": [
         { "method": "GET", "path": "/api/webpages", "returns": "{ webpages: [ { id, userId (owner), name, bridgeGrants: { tables[], automations[], integrations[], agent }, isPublished, slug, updatedAt } ] } — max 50 rows, newest first" }
       ],
       "criteria": [
-        { "id": "page", "label": "A webpage you own exists", "hint": "Studio → Webpages → \"All options\" → type a name → \"Create\".", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
-        { "id": "bound", "label": "That page is bound to a datatable", "hint": "In the page's Code tab, ask the chat to show the rows of one of your datatables.", "rule": "that row's bridgeGrants.tables is a non-empty array" }
+        { "id": "page", "label": "A webpage you own exists", "hint": "Toolbox → Webpages → describe the page → \"Build\".", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
+        { "id": "bound", "label": "That page is bound to a datatable", "hint": "Open the page, press \"Ask Bee to change it\" and ask Bee to show the rows of one of your datatables.", "rule": "that row's bridgeGrants.tables is a non-empty array" }
       ]
     }
   ]

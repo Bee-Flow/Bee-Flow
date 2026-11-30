@@ -44,6 +44,14 @@ const MOCKS = {
         saveFeedback: async (row) => { touched.push({ what: 'saveFeedback', args: [row] }); return { id: 'fb-1' }; },
         getFeedback: async (filters, limit) => { touched.push({ what: 'getFeedback', args: [filters, limit] }); return fx.rows; },
         getFeedbackSummary: async (filters) => { touched.push({ what: 'getFeedbackSummary', args: [filters] }); return { total: 0 }; },
+        feedbackRowId: ({ conversationId, messageId, userId }) => `${conversationId || 'none'}_${messageId || 'none'}_${userId || 'anon'}`,
+    },
+    // The organisation here encrypts nothing: what is sealed is stored as it is (core/feedback/sealedText.mts).
+    '../core/feedback/sealedText.mts': {
+        sealText: async (text) => text || null,
+        openText: async (stored) => stored ?? null,
+        requestSealDeps: () => ({}),
+        SealUnavailableError: class SealUnavailableError extends Error {},
     },
     '../auth/permissions': {
         requireAuth: pass,
@@ -239,7 +247,8 @@ test('the web chat\'s rating, snapshot and all, is saved as sent', async () => {
     const row = touched.find((t) => t.what === 'saveFeedback').args[0];
     assert.strictEqual(row.source, 'direct');
     assert.strictEqual(row.comment, 'Wrong year');
-    assert.deepStrictEqual(row.conversationSnapshot, body.conversationSnapshot);
+    // Changed on purpose: the conversation reaches the store as the text that is sealed (here: not encrypted).
+    assert.deepStrictEqual(JSON.parse(row.conversationSnapshot), body.conversationSnapshot);
 });
 
 test('the phone\'s rating — no model, no comment — is saved with the defaults filled server-side', async () => {

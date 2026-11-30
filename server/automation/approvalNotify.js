@@ -110,10 +110,13 @@ async function notifyApproval({
         if (!userId || seen.has(userId)) continue;
         seen.add(userId);
         try {
-            await notificationStore.createNotification({
+            // A request for a decision (it posts a card) is "An approval waits
+            // for you" in Settings → Notifications; an outcome notice is not.
+            const created = await notificationStore.createNotification({
                 userId, category, title: to.title, message, link: target,
+                ...(card ? { event: 'approval_requested' } : {}),
             });
-            bells += 1;
+            if (created !== null) bells += 1; // null: switched off by the person
         } catch (e) {
             log.warn(`[ApprovalNotify] bell failed for ${approval.id}/${userId}: ${/** @type {Error} */ (e).message}`);
         }

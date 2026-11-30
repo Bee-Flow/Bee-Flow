@@ -49,7 +49,7 @@ function ShareForm(props: FormProps) {
                 {colleagues.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
         </label>
-        {selected && revokeMissing && <p role="status" className={META}>{t('cowork_task.share.no_access', '{name} already has no access to this task.', {name: selected.name})}</p>}
+        {selected && revokeMissing && <p role="status" className={META}>{t('cowork_task.share.no_access', '{name} already has no access to this assignment.', {name: selected.name})}</p>}
         {selected && !revokeMissing && <>
             <label className={LABEL}>{t('cowork_task.share.what_they_do', 'What {name} can do', {name: selected.name})}
                 <select className={FIELD} value={role} disabled={busy} onChange={e => setDraft(e.target.value as Access)}>
@@ -58,8 +58,8 @@ function ShareForm(props: FormProps) {
                     {current && <option value="remove">{t('automations.sharing.remove', 'Remove access')}</option>}
                 </select>
             </label>
-            <p className={META}>{t('cowork_task.share.hint', 'Can see: the task and its results. Can answer: also handles what it asks under Needs you. Only one colleague can answer. Nobody else can edit it.')}</p>
-            {replace && <p>{t('cowork_task.share.replace_approver', 'After confirmation, {next} will answer task questions. {previous} will keep view access.', {
+            <p className={META}>{t('cowork_task.share.hint', 'Can see: the assignment and its results. Can answer: also handles what it asks under Needs you. Only one colleague can answer. Nobody else can edit it.')}</p>
+            {replace && <p>{t('cowork_task.share.replace_approver', 'After confirmation, {next} will answer assignment questions. {previous} will keep view access.', {
                 next: selected.name, previous: colleagues.find(c => c.id === replace.userId)?.name ?? replace.name ?? replace.userId,
             })}</p>}
             {ready && <button type="submit" className={BTN_PRIMARY + ' justify-self-start'} disabled={busy}>{role === 'remove'

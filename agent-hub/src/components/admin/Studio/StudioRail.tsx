@@ -1,6 +1,7 @@
-import { ArrowLeft, Lock, Search, ShieldCheck } from 'lucide-react';
+import { Lock, Search, ShieldCheck } from 'lucide-react';
+import { isMac, modKeyLabel } from '@/utils/platform';
 import type { LucideIcon } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
 import { studioSectionLabel } from './studioNav';
 import { STUDIO_START } from './studioStart';
@@ -10,11 +11,10 @@ import { countFor } from '@/hooks/useStudioCounts';
 import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
-import SidebarFooter from '../../shell/sidebar/SidebarFooter';
-import StudioSearchOverlay from '../../shell/StudioSearchOverlay';
+import { CollapseControl } from '@/components/shell/sidebar/SidebarChrome';
 
 /**
- * StudioRail — the 240px rail that REPLACES the workspace sidebar on
+ * StudioRail — the 260px panel (as wide as the sidebar's, so switching does not resize) that REPLACES the workspace sidebar's panel on
  * /app/studio* (Bee Flow Builder redesign, Track H1).
  *
  * Rendered by Sidebar.jsx, not by AuthedApp: AuthedApp does not mount the
@@ -24,14 +24,12 @@ import StudioSearchOverlay from '../../shell/StudioSearchOverlay';
  * same resolveStudioNav output the Studio flyout renders from — so the rail
  * and the flyout cannot answer the gate question differently.
  *
- * Two deliberate differences from the sidebar's rows:
- *
- *   ACTIVE IS A RAISED CARD (--bg-card + --shadow-sm) and carries NO accent
- *   bar. Every other nav surface in the app draws that 3px bar (NavRow.jsx's
- *   inline div, FlyoutRow.jsx's ACCENT_BAR token). Inside the rail the bar
- *   would sit against the rail's own right border on a 240px column with
- *   nothing else competing for the eye, so the artboard lifts the row instead.
- *   It is a deviation, it is only here, and it is written down.
+ * It speaks the menu's own dialect (GUI review 2026-11-30): the same width and
+ * tone, no line at its edge, rows of 14 px with the selected one on a fill,
+ * group names in sentence case, Search as a row. It used to lift its active
+ * row as a raised card, because every other menu drew a 3px accent bar that
+ * would have sat against the rail's border; no menu draws that bar any more,
+ * so the one deviation is gone.
  *
  *   LOCKED ROWS keep FlyoutRow's contract verbatim, because it is the part
  *   that is easy to get wrong: aria-disabled rather than `disabled` (a
@@ -44,16 +42,6 @@ import StudioSearchOverlay from '../../shell/StudioSearchOverlay';
  * the first poll answers. A row that shows 0 because it does not know yet is
  * a claim it cannot support.
  */
-
-/** The 24px ink tile: a flat-top hexagon in the primary ink. */
-function StudioMark() {
-    return (
-        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="flex-shrink-0">
-            <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="var(--text-primary)" />
-            <polygon points="12,7 16.5,9.5 16.5,14.5 12,17 7.5,14.5 7.5,9.5" fill="var(--bg-secondary)" />
-        </svg>
-    );
-}
 
 /**
  * The right-hand end of a row: a lock, a count, or nothing.
@@ -68,7 +56,7 @@ function RailRowMeta({ locked, count, testId }: { locked?: boolean; count?: numb
     }
     if (typeof count !== 'number' || !Number.isFinite(count)) return null;
     return (
-        <span className="flex-shrink-0 mt-0.5 text-[12px] leading-tight tabular-nums text-[var(--text-tertiary)]" data-testid={`${testId}-count`}>
+        <span className="flex-shrink-0 mt-0.5 text-[length:var(--ui-text-xs)] leading-5 tabular-nums text-[var(--ui-text-subtle)]" data-testid={`${testId}-count`}>
             {count}
         </span>
     );
@@ -93,26 +81,23 @@ type RailSection = (StudioAppDescriptor | RuntimeDescriptor) & {
     runtime?: boolean;
 };
 
-/** The account footer is the sidebar's: its props arrive here unchanged. */
-type FooterProps = React.ComponentProps<typeof SidebarFooter>;
-
 interface StudioRailProps {
     sections?: readonly RailSection[];
     studioCounts?: StudioCounts | null;
     activeSection?: string | null;
     onNavigate: (page: string) => void;
-    user?: FooterProps['user'];
-    onLogout: FooterProps['onLogout'];
     currentPage?: string;
-    showSettings?: boolean;
-    isMobile?: boolean;
-    simpleMode?: boolean;
-    profileRef: FooterProps['profileRef'];
-    showProfileMenu: boolean;
-    setShowProfileMenu: FooterProps['setShowProfileMenu'];
     canBrowseApprovals?: boolean;
     pendingApprovalCount?: number;
     showStart?: boolean;
+    /** Shuts this panel, leaving the icon rail (shell/sidebar/ShellRail). */
+    onCollapse?: (() => void) | null;
+    /** The switch between the sides, at the right of the header (the sidebar's, handed over). */
+    sides?: ReactNode;
+    /** The account and the bell, at the foot (the sidebar's, handed over). */
+    footer?: ReactNode;
+    /** Opens the one search (the hub's overlay, shell/SearchOverlay.tsx), the same as Ctrl+K everywhere else. */
+    onOpenSearch?: (() => void) | null;
 }
 
 /** One rail row. Same behaviour contract as FlyoutRow, different active skin. */
@@ -127,19 +112,19 @@ function RailRow({ label, Icon, iconColor, count, locked, lockHint, active, onCl
             data-testid={testId}
             data-tour={tourId}
             data-locked={locked ? 'true' : undefined}
-            className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition-all duration-150 ${
-                active ? 'bg-[var(--bg-card)] shadow-sm' : 'hover:bg-[var(--item-hover-bg)]'
+            className={`w-full flex items-start gap-2.5 px-2.5 py-[7px] rounded-[var(--ui-radius-md)] text-left transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${
+                active ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]'
             } ${locked ? 'opacity-60 cursor-not-allowed' : ''}`}
         >
             {Icon && (
                 <Icon
-                    className="w-4 h-4 flex-shrink-0 mt-0.5"
+                    className="size-[18px] flex-shrink-0 mt-px"
                     style={iconColor ? { color: iconColor } : undefined}
-                    strokeWidth={active ? 2.25 : 1.75}
+                    strokeWidth={1.75}
                 />
             )}
             <span className="flex-1 min-w-0">
-                <span className={`block text-[13px] leading-tight ${active ? 'font-semibold' : 'font-medium'} text-[var(--text-primary)]`}>
+                <span className={`block text-[length:var(--ui-text-md)] leading-5 ${active ? 'font-medium' : ''} text-[var(--ui-text)]`}>
                     {label}
                 </span>
                 {locked && lockHint && (
@@ -158,10 +143,7 @@ export default function StudioRail({
     studioCounts = null,
     activeSection = null,
     onNavigate,
-    // The account footer is the sidebar's, unchanged — its menu state and the
-    // outside-click ref stay on Sidebar's fiber and arrive here as props.
-    user, onLogout, currentPage, showSettings, isMobile = false, simpleMode = false,
-    profileRef, showProfileMenu, setShowProfileMenu,
+    // The Chat · Apps · Studio switch, the account and the bell are the sidebar's: they arrive as `sides` and `footer`.
     // Approvals is not a Studio SECTION (it is `hiddenFromNav`, and deciding is
     // a member act) — so it never arrives in `sections`. It travels as its own
     // pair of props from the same sidebar state the top-level row reads.
@@ -169,9 +151,15 @@ export default function StudioRail({
     // The Start row: a builder's dashboard. Someone who has Studio for the
     // sections their role opens (not a builder) gets just those sections.
     showStart = true,
+    onCollapse = null,
+    onOpenSearch = null,
+    sides,
+    footer,
 }: StudioRailProps) {
     const { t, locale } = useTranslation();
-    const [searchOpen, setSearchOpen] = useState(false);
+    // Read inside the key handler without rebinding it on every render.
+    const openSearchRef = useRef(onOpenSearch);
+    useEffect(() => { openSearchRef.current = onOpenSearch; }, [onOpenSearch]);
 
     /* ⌘K — bound in the CAPTURE phase, and it stops the event there.
        Two other window listeners already claim this chord: the hub's global
@@ -201,7 +189,7 @@ export default function StudioRail({
             e.preventDefault();
             e.stopPropagation();
             if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-            setSearchOpen((open) => !open);
+            openSearchRef.current?.();
         };
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
@@ -209,56 +197,50 @@ export default function StudioRail({
 
     return (
         <div
-            className="h-full w-60 flex flex-col flex-shrink-0 bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)]"
+            className="h-full w-[260px] flex flex-col flex-shrink-0 bg-[var(--ui-bg-app)]"
             data-testid="studio-rail"
             data-surface="subtle"
             data-static
         >
-            {/* ── Brand row ── */}
-            <div className="flex items-center gap-2 px-3 h-14 flex-shrink-0">
-                <StudioMark />
+            {/* ── Header: as the Chat menu's (collapse, the side's name, the switch) ── */}
+            <div className={`flex h-14 flex-shrink-0 items-center gap-1.5 pr-3 ${onCollapse ? 'pl-2' : 'pl-4'}`}>
+                {onCollapse && <CollapseControl t={t} onCollapse={onCollapse} />}
                 <span
-                    className="flex-1 min-w-0 truncate text-[14px] font-semibold text-[var(--text-primary)]"
-                    // The tour's 'nav-studio' anchor lives on the sidebar's
-                    // Studio row — which is not rendered here. Carrying it on
-                    // the rail's brand row keeps the lesson pointing at
-                    // something real on /app/studio instead of silently
-                    // falling back to a centred card.
+                    className="flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]"
+                    // The tour's 'nav-studio' anchor lives on the switch's
+                    // Studio icon, which carries it only while Studio is not
+                    // the side on screen. Carrying it on the name here
+                    // keeps the lesson pointing at something real on
+                    // /app/studio instead of silently falling back to a
+                    // centred card.
                     data-tour="nav-studio"
+                    data-testid="sidebar-panel-title"
                 >
                     {t('studio.sidebar_link', 'Studio')}
                 </span>
-                <button
-                    type="button"
-                    onClick={() => onNavigate?.('agents')}
-                    className="flex items-center gap-1 px-1.5 py-1 rounded-lg text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] transition-colors"
-                    data-testid="studio-rail-back-to-chat"
-                >
-                    <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    {t('studio.rail.back_to_chat', 'Chat')}
-                </button>
+                {sides}
             </div>
 
-            {/* ── Search pill ── */}
+            {/* ── Search: a row like the others, as in the Chat menu ── */}
             <div className="px-2 pb-2 flex-shrink-0">
                 <button
                     type="button"
-                    onClick={() => setSearchOpen(true)}
-                    className="w-full flex items-center gap-2 px-2.5 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-left hover:border-[var(--border-default)] transition-colors"
+                    onClick={() => onOpenSearch?.()}
+                    className="w-full flex items-center gap-2.5 px-2.5 h-[34px] rounded-[var(--ui-radius-md)] text-left hover:bg-[var(--ui-bg-hover)] transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]"
                     data-testid="studio-rail-search"
                 >
-                    <Search className="w-3.5 h-3.5 flex-shrink-0 text-[var(--text-tertiary)]" strokeWidth={1.75} />
-                    <span className="flex-1 min-w-0 truncate text-[12.5px] text-[var(--text-tertiary)]">
+                    <Search className="size-[18px] flex-shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} />
+                    <span className="flex-1 min-w-0 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">
                         {t('studio.rail.search', 'Search…')}
                     </span>
-                    <kbd className="flex-shrink-0 text-[11px] text-[var(--text-tertiary)] font-sans">⌘K</kbd>
+                    <kbd className="flex-shrink-0 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] font-sans">{isMac() ? `${modKeyLabel()}K` : `${modKeyLabel()}+K`}</kbd>
                 </button>
             </div>
 
             {/* ── Sections ──
                 A row is its NAME and nothing else. No descriptions here,
                 unlike the sidebar's flyout: that panel is a 288px menu you
-                visit, this is a 240px column you live in, and ten two-line
+                visit, this is a 264px column you live in, and ten two-line
                 rows would push the last group below the fold on a laptop. A
                 locked row's hint is the one exception — a lock nobody can
                 read is just a closed door.
@@ -281,7 +263,7 @@ export default function StudioRail({
                 )}
                 {groupStudioApps(sections).map(({ category, apps }) => (
                     <div key={category.id} className="mt-3">
-                        <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">
+                        <div className="px-2.5 pb-1 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]" data-testid="rail-group-label">
                             {t(category.labelKey, category.labelFallback)}
                         </div>
                         <div className="flex flex-col gap-0.5">
@@ -327,7 +309,7 @@ export default function StudioRail({
                     when something is actually waiting, so an empty queue says
                     nothing rather than "0". */}
                 {canBrowseApprovals && (
-                    <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]">
+                    <div className="mt-3 pt-1">
                         <RailRow
                             label={t('sidebar.approvals', 'Approvals')}
                             Icon={ShieldCheck}
@@ -340,27 +322,7 @@ export default function StudioRail({
                     </div>
                 )}
             </nav>
-
-            <SidebarFooter
-                isOpen
-                isMobile={isMobile}
-                user={user}
-                t={t}
-                profileRef={profileRef}
-                showProfileMenu={showProfileMenu}
-                setShowProfileMenu={setShowProfileMenu}
-                _simpleMode={simpleMode}
-                currentPage={currentPage}
-                showSettings={showSettings}
-                onNavigate={onNavigate}
-                onLogout={onLogout}
-            />
-
-            <StudioSearchOverlay
-                isOpen={searchOpen}
-                onClose={() => setSearchOpen(false)}
-                onNavigate={onNavigate}
-            />
+            {footer}
         </div>
     );
 }

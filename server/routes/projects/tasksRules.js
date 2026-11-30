@@ -13,6 +13,7 @@
 const { badRequest, conflict } = require('../../core/http/errors');
 const { taskEvent, sealList, checkDates, canContain } = require('../../usecases/projects/tasksPresent');
 const { fallback } = require('../../utils/bestEffort');
+const { actionItemsWithIds } = require('../../projects/taskFromMeeting');
 
 /** Assignees must be on the project right now. */
 async function checkedAssignees(ctx, projectId, ids) {
@@ -156,7 +157,7 @@ function meetingTexts(ctx, /** @type {import('express').Request} */ req, project
     return async (meetingId) => {
         if (!seen.has(meetingId)) {
             const note = await ctx.readMeeting(req, project, meetingId);
-            const items = note && Array.isArray(note.actionItems) ? note.actionItems : [];
+            const items = actionItemsWithIds(note);
             seen.set(meetingId, new Map(items.filter((i) => i && typeof i.id === 'string' && typeof i.text === 'string').map((i) => [i.id, i.text])));
         }
         return seen.get(meetingId);

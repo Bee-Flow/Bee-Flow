@@ -49,12 +49,12 @@ function Comparison({ advice, t }: { advice: RoutineAdvice; t: TranslateFn }) {
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" data-testid="cowork-task-offer-compare">
             <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 flex flex-col gap-1.5 text-[14px]">
-                <h3 className="m-0 text-[14px] leading-5 font-semibold">{t('cowork_task.offer.now_ai', 'Now: the AI works it out every run')}</h3>
+                <h3 className="m-0 text-[14px] leading-5 font-semibold">{t('cowork_task.offer.now_ai', 'Now: Bee works it out every run')}</h3>
                 <span>{t('cowork_task.offer.now_line', 'It works out the steps again on every run.')}</span>
             </div>
             <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 flex flex-col gap-1.5 text-[14px]">
                 <h3 className="m-0 text-[14px] leading-5 font-semibold">{t('cowork_task.offer.steps_heading', 'As fixed steps')}</h3>
-                <span>{t('cowork_task.offer.steps_line', 'The same steps every run. The AI only writes or judges where it must.')}</span>
+                <span>{t('cowork_task.offer.steps_line', 'The same steps every run. Bee only writes or judges where it must.')}</span>
                 {apps.length > 0 && <span className={META}>{t('cowork_task.offer.steps_apps', 'Every run used: {apps}.', { apps: apps.join(', ') })}</span>}
             </div>
         </div>
@@ -67,7 +67,7 @@ function RoutineOffer({ advice, busy, onAccept, onLater, t }: { advice: RoutineA
         <section className={CARD_SOFT} data-testid="cowork-task-offer-routine">
             <div className={CARD_HEAD}>{t('cowork_task.offer.routine_heading', 'Turn it into fixed steps?')}</div>
             <p className="text-[14px]">
-                {t('cowork_task.offer.routine_line', 'This task did the same thing the last {count} times. As fixed steps it is faster and cheaper, and the result stays the same.', { count: advice.signals?.runs ?? 0 })}
+                {t('cowork_task.offer.routine_line', 'This assignment did the same thing the last {count} times. As fixed steps it is faster and cheaper, and the result stays the same.', { count: advice.signals?.runs ?? 0 })}
             </p>
             <button type="button" className={`${BTN_LINK} self-start`} aria-expanded={proof} onClick={() => setProof((v) => !v)}>
                 {proof ? t('cowork_task.offer.hide_compare', 'Hide the comparison') : t('cowork_task.offer.show_compare', 'See the comparison')}

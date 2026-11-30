@@ -33,6 +33,28 @@ export class RunDeadlineError extends Error {
     }
 }
 
+/** The error a run fails with when its owner stopped it (POST /api/cowork/:id/stop). */
+export class RunStoppedError extends Error {
+    constructor() {
+        super('You stopped this run.');
+        this.name = 'RunStoppedError';
+    }
+}
+
+/**
+ * The runs on the go in this process, by the item they belong to: what "Stop" reaches. One run per item at a time
+ * (the claim of ./runClaim.mts), so the item's id is the key.
+ */
+const live = new Map<string, AbortController>();
+
+/** Stop the run of this item that runs in this process. Answers whether there was one to stop. */
+export function stopLiveRun(itemId: string): boolean {
+    const controller = live.get(itemId);
+    if (!controller || controller.signal.aborted) return false;
+    controller.abort(new RunStoppedError());
+    return true;
+}
+
 export interface RunDeadline {
     /** Aborts when the deadline passes. Hand it to the model call and the agent runtime. */
     readonly signal: AbortSignal;
@@ -46,22 +68,30 @@ export interface RunDeadline {
     clear(): void;
 }
 
-/** Start the deadline of one run. `maxMs` is for tests; a run takes the configured limit. */
-export function startRunDeadline(maxMs: number = runMaxMs()): RunDeadline {
+/**
+ * Start the deadline of one run. `maxMs` is for tests; a run takes the configured limit. With `itemId` the run can also
+ * be stopped by its owner (`stopLiveRun`): the same signal aborts, with the reason that it was stopped.
+ */
+export function startRunDeadline(maxMs: number = runMaxMs(), { itemId }: { itemId?: string | null } = {}): RunDeadline {
     const controller = new AbortController();
     const error = new RunDeadlineError(maxMs);
     const timer = setTimeout(() => controller.abort(error), maxMs);
     // A deadline never keeps the process alive on its own.
     timer.unref?.();
+    if (itemId) live.set(itemId, controller);
+    const reason = (): Error => (controller.signal.reason instanceof RunStoppedError ? controller.signal.reason : error);
     return {
         signal: controller.signal,
         expired: () => controller.signal.aborted,
         check() {
-            if (controller.signal.aborted) throw error;
+            if (controller.signal.aborted) throw reason();
         },
         // An aborted model call surfaces as the SDK's own abort error ("Request was aborted",
         // "Client disconnected..."): the owner should read why it stopped, not how.
-        reasonFor: (err) => (controller.signal.aborted ? error : err),
-        clear: () => clearTimeout(timer),
+        reasonFor: (err) => (controller.signal.aborted ? reason() : err),
+        clear: () => {
+            clearTimeout(timer);
+            if (itemId && live.get(itemId) === controller) live.delete(itemId);
+        },
     };
 }

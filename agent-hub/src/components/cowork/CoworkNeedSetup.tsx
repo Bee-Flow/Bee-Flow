@@ -4,7 +4,7 @@
  *
  *   setup      Cowork could not set up the steps of a new task (why, as a class), or its owner left before it
  *              finished. The task waits. "Try setting up again" makes the steps once more and tests them; "Let the AI
- *              work it out every run" releases it without steps.
+ *              work it out every run" releases it without steps (not offered when there is no AI to use).
  *   AiChosen   what any card shows right after "Let the AI work it out every run": that it is so, and Undo for a few
  *              seconds, which puts back the steps, their approval and the card it came from (PUT /api/cowork/:id/setup,
  *              ../../api/coworkSetup.ts). Without Undo the choice stands and the card goes.
@@ -27,7 +27,7 @@ export function AiChosen({ need, solo, onOpenTask, onDone, onBack }: NeedKindPro
     const { t } = useTranslation();
     const act = useNeedAct(onDone);
     const { mutate } = act;
-    const stands = t('cowork_home.done.ai_every_run', 'From now on the AI works it out on every run.');
+    const stands = t('cowork_home.done.ai_every_run', 'From now on Bee works it out on every run.');
     // Without Undo the choice stands: Cowork is read again, and the card goes with its need.
     useEffect(() => {
         const timer = setTimeout(() => mutate({ run: async () => null, done: stands }), UNDO_MS);
@@ -41,7 +41,7 @@ export function AiChosen({ need, solo, onOpenTask, onDone, onBack }: NeedKindPro
     return (
         <NeedFrame
             need={need} solo={solo} onOpenTask={onOpenTask} actions={actions} error={act.error}
-            title={t('cowork_home.need.ai_chosen', 'The AI works this task out on every run from now on.')}
+            title={t('cowork_home.need.ai_chosen', 'Bee works this assignment out on every run from now on.')}
             sub={t('cowork_home.need.ai_chosen_sub', 'Changed your mind? Undo puts everything back as it was.')}
         />
     );
@@ -60,7 +60,7 @@ export function useAiChoice(itemId: string, act: ReturnType<typeof useNeedAct>) 
 const CAUSE: Readonly<Record<CoworkSetupCause, readonly [string, string]>> = {
     no_model: ['cowork_home.setup_card.no_model', 'Your workspace has no AI model for this yet. Ask your administrator, then try again.'],
     not_available: ['cowork_home.setup_card.not_available', 'Fixed steps are not part of your organisation’s Bee Flow.'],
-    timeout: ['cowork_home.setup_card.timeout', 'It took too long. Try again, or say the task in a shorter sentence.'],
+    timeout: ['cowork_home.setup_card.timeout', 'It took too long. Try again, or say the assignment in a shorter sentence.'],
     unclear: ['cowork_home.setup_card.unclear', 'Cowork could not turn the sentence into steps. Try again, or say it step by step.'],
     budget: ['cowork_home.setup_card.budget', 'The AI budget for this month is used up.'],
     left: ['cowork_home.setup_card.left', 'It was not finished: the page was closed while Cowork was setting up.'],
@@ -83,7 +83,7 @@ function useSetUpAgain(itemId: string, t: TranslateFn) {
                 if (next.phase === 'drafted') setFlow(next.steps);
                 setPhase(next);
             } });
-            if (outcome.error !== null) throw new Error(t('cowork_home.setup_card.again_failed', 'That did not work this time either. The task keeps waiting for you.'));
+            if (outcome.error !== null) throw new Error(t('cowork_home.setup_card.again_failed', 'That did not work this time either. The assignment keeps waiting for you.'));
         } finally {
             setPhase(null);
         }
@@ -106,14 +106,15 @@ export function SetupCard(props: NeedKindProps) {
             <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: again.run, done: t('cowork_home.setup.done', 'The steps are ready and tested. Open and approve them under Needs you.') })}>
                 {t('cowork_home.setup_card.again', 'Try setting up again')}
             </button>
-            <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={ai.choose}>{t('cowork_home.fix.ai_every_run', 'Let the AI work it out every run')}</button>
+            {/* Without an AI to use, the AI cannot work it out every run either: no fallback that fails the same way. */}
+            {need.cause !== 'no_model' && <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={ai.choose}>{t('cowork_home.fix.ai_every_run', 'Let Bee work it out every run')}</button>}
         </>
     );
     return (
         <NeedFrame
             {...props} actions={actions} error={act.error}
             title={t('cowork_home.setup_card.title', 'Cowork could not set up the steps.')}
-            sub={`${t(key, en)} ${t('cowork_home.setup_card.waits', 'Until you choose, this task does not run.')}`}
+            sub={`${t(key, en)} ${t('cowork_home.setup_card.waits', 'Until you choose, this assignment does not run.')}`}
 
         />
     );

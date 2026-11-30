@@ -8,6 +8,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { isAbortError } from '../../utils/caughtError';
 import { fetchAgentEditorBootstrap } from '../agentEditor';
+import { fetchPickerGroups } from './orgGroups';
 import { apiFetch } from '../typedRequest';
 import { READ_ONCE } from './readOnce';
 
@@ -58,7 +59,8 @@ export function useAgentEditorBootstrapQuery() {
             apiFetch('GET /api/skills', { init: { signal } }),
             apiFetch('GET /ai/user-settings', { init: { signal } }),
             apiFetch('GET /agents/categories', { init: { signal } }),
-            apiFetch('GET /auth/groups', { init: { signal } }),
+            // The groups a member may publish to (their own; all of the organisation for who manages it).
+            fetchPickerGroups(signal),
             apiFetch('GET /ai/config/tiers-for-user', { query: { taskType: 'direct_chat' }, init: { signal } }),
             apiFetch('GET /api/automation', { init: { signal } }).catch((e: unknown): { ok: false } => {
                 if (!isAbortError(e)) console.warn('[AgentEditorBootstrap] automations fetch failed', e);

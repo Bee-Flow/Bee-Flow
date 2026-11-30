@@ -201,6 +201,18 @@ test('a member\'s own knobs merge; an admin-only knob is refused by name', async
     assert.deepStrictEqual(touched, []);
 });
 
+test('a member picks System and the High contrast switch, and says the moved-theme notice was seen', async () => {
+    const res = await dispatch({ method: 'PUT', url: '/user', body: { preset: 'system', highContrast: true, themeNoticeSeen: true } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(touched, [{ what: 'setUserOverride', args: ['u1', { preset: 'system', highContrast: true, themeNoticeSeen: true }] }]);
+
+    touched.length = 0;
+    const refused = await dispatch({ method: 'PUT', url: '/user', body: { highContrast: 'on' } });
+    assert.strictEqual(refused.statusCode, 400);
+    assert.strictEqual(refused.body.error, 'highContrast is true or false.');
+    assert.deepStrictEqual(touched, []);
+});
+
 test('a locked organisation still answers 403 to a well-formed member body', async () => {
     fx.allowUserOverride = false;
     const res = await dispatch({ method: 'PUT', url: '/user', body: { wallpaperPreset: 'sage' } });

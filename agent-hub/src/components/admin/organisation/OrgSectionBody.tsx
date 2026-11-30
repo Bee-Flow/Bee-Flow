@@ -21,6 +21,7 @@ import OrgIntegrationSettings from '@/pages/settings/OrgIntegrationSettings';
 import type { SettingsUser } from '@/pages/settings/shell/settingsShellTypes';
 import AdminPage, { type AdminPageWidth } from '@/components/admin/dashboard/AdminPage';
 import HomeOrgOnlyNotice from './HomeOrgOnlyNotice';
+import ProblemReportsPanel from '@/components/feedback/ProblemReportsPanel';
 
 /**
  * The sections at the settings width: the forms and the cards that read as one
@@ -30,7 +31,7 @@ import HomeOrgOnlyNotice from './HomeOrgOnlyNotice';
  */
 const SETTINGS_WIDTH_SECTIONS: ReadonlySet<string> = new Set([
     'info', 'auth', 'license', 'encryption', 'conversations', 'memory', 'projects', 'models', 'integration-cache', 'mcp-access',
-    'github-sync', 'nextcloud-sync', 'meeting-notes', 'azure', 'integrations', 'cowork',
+    'github-sync', 'nextcloud-sync', 'meeting-notes', 'azure', 'integrations', 'cowork', 'reports',
 ]);
 
 /** The width of a section's page. */
@@ -61,6 +62,8 @@ const DIRECT_PANELS: Readonly<Record<string, (p: OrgSectionBodyProps) => ReactNo
     // Microsoft 365: the organisation's Microsoft identity, Teams meeting notes and Entra ID group sync.
     azure: (p) => <Microsoft365Panel user={p.user} orgId={p.orgId} />,
     conversations: (p) => <OrgAiContextEditor orgId={p.orgId} />,
+    // "Report a problem": what members reported, and the Privacy Shield's timing.
+    reports: (p) => <ProblemReportsPanel orgId={p.orgId} />,
     memory: (p) => <OrgMemoryEditor orgId={p.orgId} />,
     // The row only shows where the organisation can use Projects.
     projects: (p) => (
@@ -69,7 +72,7 @@ const DIRECT_PANELS: Readonly<Record<string, (p: OrgSectionBodyProps) => ReactNo
             <OrgCollabEditor orgId={p.orgId} />
         </div>
     ),
-    // The organisation's own model tiers, and the limits on images people send to a model.
+    // The organisation's own model tiers, and image generation: the models members may use and the default image limit.
     models: (p) => (
         <div className="space-y-8">
             <OrgCustomTiersPanel />

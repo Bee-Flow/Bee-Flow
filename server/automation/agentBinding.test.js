@@ -33,7 +33,7 @@ const USERS = {
     owner: { id: 'owner', organizationId: 'org1', groups: [] },
     ed: { id: 'ed', organizationId: 'org1', groups: [] },         // edit share on the automation
     viewer: { id: 'viewer', organizationId: 'org1', groups: [] }, // view share only
-    adm: { id: 'adm', organizationId: 'org1', groups: [] },       // manage_agents + manage_automations
+    adm: { id: 'adm', organizationId: 'org1', orgRole: 'org_admin', groups: [] }, // manage_agents + manage_automations
     zed: { id: 'zed', organizationId: 'org1', groups: [] },       // owns agents, no rights on the automation
     other: { id: 'other', organizationId: 'org2', groups: [] },
 };

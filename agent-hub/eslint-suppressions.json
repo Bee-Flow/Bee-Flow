@@ -100,9 +100,6 @@
     "complexity": {
       "count": 1
     },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -609,11 +606,6 @@
       "count": 1
     }
   },
-  "src/api/queries/shellSidebar.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/api/queries/shieldStatus.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -677,11 +669,6 @@
   "src/api/queries/versions.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 3
-    }
-  },
-  "src/api/queries/voiceChat.ts": {
-    "no-restricted-imports": {
-      "count": 1
     }
   },
   "src/api/queries/webpageShares.ts": {
@@ -7147,12 +7134,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/components/chat/ConversationHeader.tsx": {
@@ -7194,11 +7175,6 @@
       "count": 1
     }
   },
-  "src/components/chat/ImageGenSettings.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/chat/InputArea/ComposerActions.tsx": {
     "complexity": {
       "count": 1
@@ -7208,9 +7184,6 @@
     }
   },
   "src/components/chat/InputArea/ComposerPills.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -7220,19 +7193,9 @@
       "count": 1
     }
   },
-  "src/components/chat/InputArea/MediaCreationPanel.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/chat/InputArea/clipboardFiles.ts": {
     "no-restricted-syntax": {
       "count": 2
-    }
-  },
-  "src/components/chat/InputArea/composerTools.ts": {
-    "complexity": {
-      "count": 1
     }
   },
   "src/components/chat/InputArea/index.tsx": {
@@ -7616,9 +7579,6 @@
     }
   },
   "src/components/global/MeetingCommandPalette.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -8142,18 +8102,8 @@
       "count": 1
     }
   },
-  "src/components/projects/workspace/ProjectSearchPanel.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    }
-  },
   "src/components/projects/workspace/ProjectWorkspacePage.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/projects/workspace/chat/ChatComposer.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
       "count": 1
     }
   },
@@ -8162,11 +8112,6 @@
       "count": 2
     },
     "jsx-a11y/no-autofocus": {
-      "count": 1
-    }
-  },
-  "src/components/projects/workspace/chat/ChatMessageGroup.tsx": {
-    "complexity": {
       "count": 1
     }
   },
@@ -8242,20 +8187,6 @@
   },
   "src/components/projects/workspace/tasks/SprintsPanel.tsx": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/components/projects/workspace/tasks/TaskDialog.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
       "count": 1
     }
   },
@@ -8539,31 +8470,6 @@
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
-  "src/components/shell/Sidebar.tsx": {
-    "bee-flow/no-unused-imports": {
-      "count": 1
-    },
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 2
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 2
-    }
-  },
-  "src/components/shell/StudioSearchOverlay.tsx": {
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/components/shell/WelcomeScreen.tsx": {
@@ -8592,10 +8498,10 @@
       "count": 1
     },
     "jsx-a11y/click-events-have-key-events": {
-      "count": 2
+      "count": 1
     },
     "jsx-a11y/no-static-element-interactions": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -8625,27 +8531,11 @@
       "count": 1
     }
   },
-  "src/components/shell/sidebar/MyAgentsSection.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "src/components/shell/sidebar/NavRow.tsx": {
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/components/shell/sidebar/ProjectsSection.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
   },
@@ -9594,11 +9484,6 @@
       "count": 2
     }
   },
-  "src/pages/AdvancedSettings.test.jsx": {
-    "max-lines": {
-      "count": 1
-    }
-  },
   "src/pages/AdvancedSettings.tsx": {
     "complexity": {
       "count": 1
@@ -9683,9 +9568,6 @@
   },
   "src/pages/WebpagesPage.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
       "count": 1
     }
   },
@@ -10110,17 +9992,6 @@
       "count": 1
     }
   },
-  "src/pages/meeting-notes/MeetingNotesPage.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
-      "count": 1
-    }
-  },
   "src/pages/meeting-notes/capture/CaptureControls.test.jsx": {
     "react-hooks/immutability": {
       "count": 1
@@ -10193,16 +10064,10 @@
   "src/pages/meeting-notes/detail/DestinationPicker.tsx": {
     "complexity": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/pages/meeting-notes/detail/InsightsPanel.tsx": {
     "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -10214,18 +10079,7 @@
       "count": 1
     }
   },
-  "src/pages/meeting-notes/detail/MeetingHeader.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/pages/meeting-notes/detail/MeetingOutputsBar.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "jsx-a11y/no-interactive-element-to-noninteractive-role": {
       "count": 1
     }
@@ -10383,25 +10237,7 @@
       "count": 1
     }
   },
-  "src/pages/meeting-notes/library/LibraryFilters.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/pages/meeting-notes/library/MeetingCard.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/pages/meeting-notes/library/MeetingLibrary.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/pages/meeting-notes/library/MeetingRow.tsx": {
     "complexity": {
       "count": 1
     }
@@ -10515,16 +10351,10 @@
     }
   },
   "src/pages/settings/IntegrationsSection.tsx": {
-    "bee-flow/no-unused-imports": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
     "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -10585,17 +10415,6 @@
   },
   "src/pages/settings/OrgTerminationsPanel.tsx": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/pages/settings/PreferencesSection.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
       "count": 1
     }
   },
@@ -10712,14 +10531,6 @@
     }
   },
   "src/pages/settings/n8n/useN8nState.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/pages/settings/shell/SettingsSidebar.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -10866,14 +10677,6 @@
       "count": 1
     }
   },
-  "src/pages/webpages/WebpageCard.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/pages/webpages/WebpageChat.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -10895,9 +10698,6 @@
     }
   },
   "src/pages/webpages/WebpageEditorPage.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-statements": {
       "count": 1
     },
@@ -10930,11 +10730,6 @@
   },
   "src/pages/webpages/WebpageTurnCard.tsx": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/pages/webpages/WebpagesList.tsx": {
-    "max-lines-per-function": {
       "count": 1
     }
   },

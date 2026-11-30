@@ -94,7 +94,8 @@ async function executeDirectChatToolCall(toolCall, ctx) {
     // Only a name offered this turn is dispatched, ahead of the DLP restore (./offeredToolGate.mts).
     const unoffered = require('./offeredToolGate.mts').refuseUnofferedTool(toolCall, toolName, ctx);
     if (unoffered) return unoffered;
-    toolArgs = restoreDlpTokens(toolArgs, ctx.convId);
+    // The image tool keeps the placeholders: its prompt leaves Bee Flow (core/privacy/imagePrompt.mts).
+    if (!require('../../../core/privacy/imagePrompt.mts').keepsTokensInArgs(toolName)) toolArgs = restoreDlpTokens(toolArgs, ctx.convId);
 
     const notebookRefusal = notebookWriteRefusal(toolCall, toolName, toolArgs, ctx);
     if (notebookRefusal) return notebookRefusal;

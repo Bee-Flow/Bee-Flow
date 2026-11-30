@@ -4,14 +4,34 @@
 
 const { listPlaceholders, fillDocumentBody, _test: { lookup } } = require('./documentTemplate');
 
-const TYPES = ['text', 'number', 'boolean', 'date', 'choice', 'list'];
+const TYPES = ['text', 'number', 'boolean', 'date', 'choice', 'list', 'image'];
+/** The picture types an `image` field may hold, embedded as a data: URL (core/media/imageAssetRefs.mts makes them). */
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+/**
+ * An `image` value: a data: URL of a known picture type with nothing but base64
+ * after the comma, so it can stand in an attribute as it is. Checked by
+ * character, not by a pattern over the value.
+ * @param {unknown} value
+ */
+function isEmbeddedImage(value) {
+    if (typeof value !== 'string' || !value.startsWith('data:')) return false;
+    const comma = value.indexOf(',');
+    if (comma < 0 || !IMAGE_TYPES.some(t => value.slice(5, comma) === `${t};base64`)) return false;
+    for (let i = comma + 1; i < value.length; i++) {
+        const c = value.charCodeAt(i);
+        const ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 47 || c === 61;
+        if (!ok) return false;
+    }
+    return comma + 1 < value.length;
+}
 const OPERATORS = ['equals', 'not_equals', 'contains', 'greater_than', 'less_than', 'is_set'];
 /**
  * @param {string} message
  */
 const bad = (message) => Object.assign(new Error(message), { status: 422, errorClass: 'document_contract_invalid' });
 /**
- * @param {string} path
+ * @param {unknown} path
+ * @returns {path is string}
  */
 function safePath(path) {
     return typeof path === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(path)
@@ -38,12 +58,14 @@ function validateCondition(rule, depth = 0) {
  *   default?: unknown,
  *   options?: string[],
  *   fields?: ContractParameter[],
+ *   calculate?: Calculation,
  *   inferred?: boolean,
  *   usedInSections?: string[],
  *   conditionForSections?: string[],
  *   usedOutsideSections?: boolean,
  * }} ContractParameter
  */
+/** @typedef {{ op: 'sum', list: string, field: string }} Calculation */
 
 /**
  * @typedef {{
@@ -76,21 +98,26 @@ function normalizeContract(raw = {}) {
         if (!nested && keys.has(p.key)) throw bad(`Duplicate parameter: ${p.key}`);
         if (!nested) keys.add(p.key);
         if (p.type === 'list' && nested) throw bad('Nested list fields are not supported.');
+        if (p.type === 'image' && nested) throw bad('An image field cannot be part of a list.');
         if (p.fields && (!Array.isArray(p.fields) || p.fields.length > 100)) throw bad('Invalid list fields.');
         if (p.type === 'choice' && (!Array.isArray(p.options) || !p.options.length || p.options.length > 100 || p.options.some(o => typeof o !== 'string'))) throw bad('Choices need a list of options.');
         if (p.fields && new Set(p.fields.map(f => f?.key)).size !== p.fields.length) throw bad('List field keys must be unique.');
+        const calculate = p.calculate === undefined || p.calculate === null ? null : calculation(p, nested);
         return {
-            key: p.key, type: p.type, label: String(p.label || p.key).slice(0, 200), required: p.required === true,
+            key: p.key, type: p.type, label: String(p.label || p.key).slice(0, 200), required: p.required === true && !calculate,
             summary: String(p.summary || '').slice(0, 1000), instructions: String(p.instructions || '').slice(0, 8000),
             ...(p.example !== undefined ? { example: p.example } : {}), ...(p.default !== undefined ? { default: p.default } : {}),
             ...(p.type === 'choice' ? { options: p.options } : {}),
             ...(p.type === 'list' ? { fields: (p.fields || []).map(f => parameter(f, true)) } : {}),
+            ...(calculate ? { calculate } : {}),
         };
     }
     const ids = new Set();
+    const normalized = parameters.map(p => parameter(p));
+    for (const p of normalized) if (p.calculate && !normalized.some(l => l.key === p.calculate?.list && l.type === 'list')) throw bad(CALCULATED);
     return {
         schemaVersion: 1, instructions: String(raw.instructions || '').slice(0, 20000),
-        parameters: parameters.map(p => parameter(p)),
+        parameters: normalized,
         sections: sections.map(s => {
             if (!s || !/^[\w-]{1,100}$/.test(s.id) || ids.has(s.id)) throw bad('Section IDs must be unique letters, numbers, underscores or hyphens.');
             ids.add(s.id); validateCondition(s.condition);
@@ -98,6 +125,33 @@ function normalizeContract(raw = {}) {
                 condition: s.condition || null, ...(s.source ? { source: { documentId: String(s.source.documentId), versionId: String(s.source.versionId) } } : {}) };
         }),
     };
+}
+const CALCULATED = 'A calculated field must be a number that adds up one column of a list field.';
+/**
+ * A field the document works out itself: today the sum of one number column of a list (a quote's total).
+ * @param {{ type?: unknown, calculate?: { op?: unknown, list?: unknown, field?: unknown } | null }} p @param {boolean} nested
+ * @returns {Calculation}
+ */
+function calculation(p, nested) {
+    const c = p.calculate;
+    if (nested || p.type !== 'number' || !c || typeof c !== 'object' || c.op !== 'sum' || !safePath(c.list) || !safePath(c.field)) throw bad(CALCULATED);
+    return { op: 'sum', list: c.list, field: c.field };
+}
+/**
+ * Calculated fields take their value from the others; whatever was given for one is replaced.
+ * @param {ContractParameter[]} params @param {Record<string, any>} values
+ */
+function applyCalculations(params, values) {
+    for (const p of params) {
+        if (!p.calculate) continue;
+        const { value: rows } = lookup(p.calculate.list, [values]);
+        const column = p.calculate.field;
+        const amounts = (Array.isArray(rows) ? rows : [])
+            .map(r => (r && typeof r === 'object' ? coerceNumber(r[column]) : undefined))
+            .filter(n => typeof n === 'number' && Number.isFinite(n));
+        // toPrecision drops the float noise of a sum (0.1 + 0.2), never a real digit of an amount.
+        setPath(values, p.key, amounts.length ? Number(amounts.reduce((a, b) => a + b, 0).toPrecision(12)) : null);
+    }
 }
 function getContract(doc) {
     const explicit = normalizeContract(doc.settings?.contract || {});
@@ -186,6 +240,7 @@ function typeValid(p, value) {
         case 'date': return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
         case 'choice': return p.options.includes(value);
         case 'list': return Array.isArray(value);
+        case 'image': return isEmbeddedImage(value);
         default: return typeof value === 'string';
     }
 }
@@ -231,6 +286,7 @@ function prepareDocument(doc, supplied = {}, overrides = {}) {
     for (const [key, value] of Object.entries(supplied)) setPath(values, key, value);
     for (const p of contract.parameters) if (!lookup(p.key, [values]).found && p.default !== undefined) setPath(values, p.key, p.default);
     coerceNumberParams(contract.parameters, values);
+    applyCalculations(contract.parameters, values);
     const issues = [];
     for (const [id, choice] of Object.entries(overrides || {})) {
         if (!contract.sections.some(s => s.id === id) || !['automatic', 'include', 'exclude'].includes(choice)) issues.push({ code: 'invalid_override', sectionId: id, message: 'Invalid section choice' });
@@ -285,7 +341,9 @@ function prepareDocument(doc, supplied = {}, overrides = {}) {
     // A presentation's body is a markdown OUTLINE the deck renderer escapes
     // when it paints (core/documents/deckDocument.js); escaping here too would
     // print "&amp;" on a slide.
+    const pictures = imageStandIns(contract.parameters, values, doc.docType);
     const fill = fillDocumentBody(bodyHtml, values, { escape: doc.docType !== 'presentation' });
+    fill.bodyHtml = pictures.restore(fill.bodyHtml);
     // Missing legacy condition inputs must never silently hide customer content.
     for (const p of listPlaceholders(bodyHtml)) if (p.kind === 'condition' && fill.missing.includes(p.key)) issues.push({ code: 'section_unresolved', key: p.key, message: `Needs input: ${p.key}` });
     for (const code of ['notLists', 'truncated', 'tooDeep', 'errors']) for (const item of fill[code]) issues.push({ code, message: String(item) });
@@ -293,10 +351,42 @@ function prepareDocument(doc, supplied = {}, overrides = {}) {
     if (Buffer.byteLength(fill.bodyHtml) > 512 * 1024) issues.push({ code: 'document_too_large', message: 'Filled document exceeds 512 KB' });
     return { ...fill, valid: issues.length === 0, issues, sections, versionId: doc.versionId };
 }
+/**
+ * `image` fields are filled with a stand-in the template filler prints as is,
+ * then the stand-in becomes the picture: the filler escapes every value, so
+ * markup cannot go through it. A value that is not a picture prints nothing
+ * (its issue names it). A presentation's outline is text: its image fields
+ * print nothing either.
+ * @param {ContractParameter[]} parameters @param {Record<string, unknown>} values @param {string} docType
+ */
+function imageStandIns(parameters, values, docType) {
+    /** @type {Map<string, string>} */
+    const pictures = new Map();
+    const nonce = require('crypto').randomBytes(6).toString('hex');
+    for (const p of parameters) {
+        if (p.type !== 'image') continue;
+        const { found, value } = lookup(p.key, [values]);
+        if (!found || value === null || value === '') continue;
+        const token = `bfimage${pictures.size}x${nonce}`;
+        const label = String(p.label || p.key).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+        pictures.set(token, docType !== 'presentation' && isEmbeddedImage(value)
+            ? `<img class="doc-image" src="${value}" alt="${label}" style="max-width:100%;height:auto">`
+            : '');
+        setPath(values, p.key, token);
+    }
+    return {
+        /** @param {string} html */
+        restore: (html) => {
+            let out = html;
+            for (const [token, picture] of pictures) out = out.split(token).join(picture);
+            return out;
+        },
+    };
+}
 function assertFinal(fill) {
     if (!fill.valid) throw Object.assign(new Error(fill.issues.map(i => i.message).join('; ')), { status: 422, errorClass: 'document_validation_failed', issues: fill.issues });
 }
-module.exports = { TYPES, OPERATORS, safePath, setPath, normalizeContract, getContract, evaluateCondition, prepareDocument, assertFinal, validateCondition,
+module.exports = { TYPES, OPERATORS, isEmbeddedImage, safePath, setPath, normalizeContract, getContract, evaluateCondition, prepareDocument, assertFinal, validateCondition,
     coerceNumber, coerceNumberParams, typeValid, hasThousandsSeparator };
 
 /** @typedef {Pick<ContractParameter, 'key'|'type'|'required'> & Partial<ContractParameter>} ContractField */

@@ -25,7 +25,7 @@ module.exports = {
     "admin_nav.models": "Models",
     "admin_nav.conversations": "Conversations",
     "admin_nav.memory": "Memory",
-    "admin_nav.meeting_notes": "Meeting notes",
+    "admin_nav.meeting_notes": "Meetings",
     "admin_nav.access": "Access",
     "admin_nav.privacy_shield": "Privacy Shield",
     "admin_nav.encryption": "Encryption",

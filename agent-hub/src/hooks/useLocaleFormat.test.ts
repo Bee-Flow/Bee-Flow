@@ -13,6 +13,14 @@ describe('localeFormat', () => {
         expect(localeFormat('en').number(10000)).toBe('10,000');
     });
 
+    it('writes the time on a 24-hour clock in both languages, never "03:20 PM"', () => {
+        const at = new Date(2026, 10, 27, 15, 20);
+        expect(localeFormat('en').time(at)).toBe('15:20');
+        expect(localeFormat('nl').time(at)).toBe('15:20');
+        expect(localeFormat('nl').day(at)).toBe('27 nov 2026');
+        expect(localeFormat('en').time('nope')).toBe('');
+    });
+
     it('says how long ago within a day, then the day', () => {
         const now = new Date(2026, 10, 15, 12, 0).getTime();
         const f = localeFormat('en');

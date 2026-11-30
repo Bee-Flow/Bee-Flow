@@ -1,4 +1,4 @@
-// The right-hand line of a row of "Your tasks" (./coworkTaskRowModel.ts): what comes next, in the status's words.
+// The right-hand line of a row of "Your assignments" (./coworkTaskRowModel.ts): what comes next, in the status's words.
 import { describe, expect, it } from 'vitest';
 import { momentWords, nextLine } from './coworkTaskRowModel';
 
@@ -26,13 +26,13 @@ describe('nextLine', () => {
         expect(nextLine({ ...item, isActive: false }, 'paused', t, 'en-GB', NOW)).toBe('');
     });
 
-    it('a task that failed never shows a next run: it waits for its owner, and there is no second word for that', () => {
+    it('an assignment that failed never shows a next run: it waits for its owner, and there is no second word for that', () => {
         const item = { isActive: true, nextRunAt: at(25, 9), repeatInterval: 'daily' };
         expect(nextLine(item, 'failed', t, 'en-GB', NOW)).toBe('Waits for you');
         expect(nextLine({ ...item, triggerKind: 'webhook' }, 'failed', t, 'en-GB', NOW)).toBe('Waits for you');
     });
 
-    it('neither does a task that waits for its steps: nothing runs until they are approved or its owner chose the AI', () => {
+    it('neither does an assignment that waits for its steps: nothing runs until they are approved or its owner chose Bee', () => {
         const waits = { steps: 'wanted' as const, cause: null, since: null, sendsTo: null, askFirst: null, canUndo: false };
         const item = { isActive: true, nextRunAt: at(25, 9), repeatInterval: 'daily', setup: waits, planId: null };
         expect(nextLine(item, 'needs', t, 'en-GB', NOW)).toBe('Waits for you');
@@ -45,7 +45,7 @@ describe('nextLine', () => {
 
     it('an event start waits for it; a finished one-off ran once', () => {
         expect(nextLine({ isActive: true, triggerKind: 'app_event', trigger: { provider: 'gmail', event: 'mail.new' } }, 'done', t, 'en-GB', NOW)).toBe('Waits for a new mail');
-        expect(nextLine({ isActive: true, triggerKind: 'after_cowork' }, 'scheduled', t, 'en-GB', NOW)).toBe('Waits for the other task');
+        expect(nextLine({ isActive: true, triggerKind: 'after_cowork' }, 'scheduled', t, 'en-GB', NOW)).toBe('Waits for the other assignment');
         expect(nextLine({ isActive: false, nextRunAt: null, repeatInterval: null }, 'done', t, 'en-GB', NOW)).toBe('Ran once');
         expect(nextLine({ isActive: true, nextRunAt: null, repeatInterval: null }, 'scheduled', t, 'en-GB', NOW)).toBe('');
     });

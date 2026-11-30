@@ -299,6 +299,7 @@ app.use('/api/org-memory', require('./routes/orgMemory'));
 app.use('/api/ai-participation', require('./routes/aiParticipation'));
 // The org switches for co-editing notebooks and pages, and for showing images to AI in automations.
 app.use('/api/org-collab', require('./routes/orgCollab'));
+app.use('/api/groups/picker', require('./routes/groupPicker.mts').makeGroupPickerRouter()); // a sharing picker's groups; requireAuth on the route
 app.use('/api/org-automation-image-ai', require('./routes/orgAutomationImageAi.mts').orgAutomationImageAiRouter);
 app.use('/api/org-integration-cache', require('./routes/orgIntegrationCache'));
 app.use('/api/org-azure-config', require('./routes/orgAzureConfig'));
@@ -406,9 +407,8 @@ app.use('/api/projects', requireModule('projects'), requireAuthedUser, requireCa
 // itself (projects/stages/stageAuth.js).
 app.use('/api/solution-stages', requireAuthedUser, require('./routes/solutionStages').makeSolutionStagesDrainRouter());
 app.use('/api/reminders', require('./routes/reminders'));
-// Cowork — scheduled work from the Chat ⇄ Work switch, with per-run history.
+// Cowork — scheduled work from the Chat ⇄ Work switch, with per-run history (the rows of the old /api/ai-tasks).
 // Ungated: running an item as an agent is beta-gated (agent_routines) per route.
-// The old /api/ai-tasks is gone; its rows moved here (agent-tasks-to-cowork-2026-10).
 app.use('/api/cowork', requireTraining('cowork'), require('./routes/cowork'));
 app.use('/api/automation/builder', requireModule('automation'), requireLicenseFeature('automations'), require('./routes/ai/automationBuilder'));
 app.use('/api/automation', requireModule('automation'), requireLicenseFeature('automations'), requireTraining('automations'), require('./routes/automation'));
@@ -562,10 +562,8 @@ app.use('/api/playbooks', requireModule('apps'), requireModule('automation'), re
 // module/licence/capability/permission gate per key and OMITS what the caller
 // may not see, so the response never 403s as a whole (routes/studio/counts.js).
 app.use('/api/studio', requireAuthedUser, require('./routes/studio/counts'));
-// Studio rail search — the same nine kinds, the same mount gate and the same
-// per-kind gating/omission rules as counts above, plus one of its own: a kind
-// whose store FAILS is named in `errors` instead of quietly disappearing, so a
-// store outage can never read as "no matches" (routes/studio/search.js).
+// Studio search — the same nine kinds and per-kind gating/omission rules as counts above, plus: a kind
+// whose store FAILS is named in `errors`, so an outage never reads as "no matches" (routes/studio/search.js).
 app.use('/api/studio', requireAuthedUser, require('./routes/studio/search'));
 // Studio Home "Needs attention" — six existing producers aggregated into one
 // list. Auth only at the mount for the same reason as its two siblings; the
@@ -668,6 +666,7 @@ app.use('/api/support-inbox', requireModule('support'), requireCapability('suppo
 // It wrote to the table knowledge_metadata, which nothing in the product read. The Studio knowledge bases
 // live at /api/kb (below).
 app.use('/api/kb', requireTraining('knowledge'), require('./routes/knowledgeBases'));
+app.use('/api/search', require('./routes/globalSearch.mts').globalSearchRouter); // Ctrl+K search: GET / only, ahead of the service below
 if (process.env.SEARCH_ROUTER_ENABLED !== '0') app.use('/api/search', require('./routes/search')); // see routes/search.js header
 app.use('/api/languages', require('./routes/admin/languageRoutes'));
 app.use('/api/icons', require('./routes/icons'));

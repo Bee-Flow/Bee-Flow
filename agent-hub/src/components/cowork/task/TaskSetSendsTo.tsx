@@ -67,7 +67,7 @@ function closedWhy(level: Independence, state: IndependenceState, t: TranslateFn
     const option = (Array.isArray(state.options) ? state.options : []).find((o) => o.level === level);
     if (!option || option.open) return null;
     if (level !== 'on_its_own') return t('cowork_task.ask.closed', 'Your organisation has not switched this on.');
-    if (state.ceiling && state.ceiling !== 'on_its_own') return t('cowork_task.ask.ceiling', 'Your organisation does not let a task go without asking.');
+    if (state.ceiling && state.ceiling !== 'on_its_own') return t('cowork_task.ask.ceiling', 'Your organisation does not let an assignment go without asking.');
     return t('cowork_task.send.opens_after', "Don't ask opens after {needed} runs you let through without stopping one ({count} so far).", { needed: state.needed, count: state.letThrough });
 }
 
@@ -79,7 +79,7 @@ const LEVEL_LINES: Readonly<Record<Independence, [string, string]>> = {
 
 /** Why the choice does not apply yet, in one line; null when it does. */
 function notYet(mode: TaskMode, hasApprovedSteps: boolean, t: TranslateFn): string | null {
-    if (mode !== 'steps') return t('cowork_task.ask.not_steps', 'This applies to fixed steps. Here the AI or your agent does the task and tells you afterwards what it did.');
+    if (mode !== 'steps') return t('cowork_task.ask.not_steps', 'This applies to fixed steps. Here Bee or your agent does the assignment and tells you afterwards what it did.');
     if (!hasApprovedSteps) return t('cowork_task.ask.not_yet', 'This starts to apply once you approved its steps. Until then it does not run, so nothing is sent.');
     return null;
 }

@@ -139,7 +139,7 @@
       "id": "approval",
       "left": "\"…and the service manager approves each report before it may be invoiced.\"",
       "right": "…plus a second automation phase for the approval flow",
-      "note": "An approval is never built into the app. It is a second automation that parks the row and asks for a decision in Studio → Approvals; it needs a status column, and the Enterprise capability."
+      "note": "An approval is never built into the app. It is a second automation that parks the row and asks for a decision on the Approvals page; it needs a status column, and the Enterprise capability."
      },
      {
       "id": "secondscreen",

@@ -1,0 +1,207 @@
+/**
+ * "New assignment" (proposal 5.4), a page of Cowork at /app/cowork/new, in three steps:
+ *
+ *   1. Describe: one text box, or an example to start from;
+ *   2. Review: Bee says back what it will do, when, what it reads and what it sends or changes (./AssignmentReview.tsx);
+ *   3. Test: it runs once and shows what came out; then "Turn on" (./AssignmentTestStep.tsx).
+ *
+ * A sentence handed over from chat ("Make this an assignment", ../makeAssignment.ts) is read at once, so the page
+ * opens at step 2. Reading the sentence is Cowork's composer (../useCoworkComposer.ts with `confirm`): nothing is
+ * created before step 3.
+ */
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { ItemPage } from '@/ui/PageTemplates';
+import { PageHeader } from '@/ui/PageHeader';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+import useModelTierSelection from '@/hooks/useModelTierSelection';
+import CoworkBriefOptions, { withStep } from '../CoworkBriefOptions';
+import useCoworkList from '../useCoworkList';
+import { useMayHaveSteps } from '../useMayHaveSteps';
+import { confirmView, isClockPayload, missingDestination, needsScheduleAnswer, startPayload, type ConfirmChoices } from '../coworkConfirmModel';
+import { takeHandedBrief } from '../coworkHandedBrief';
+import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
+import useCoworkApps from '../useCoworkApps';
+import useCoworkComposer, { type CoworkDraft } from '../useCoworkComposer';
+import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
+import AssignmentReview from './AssignmentReview';
+import AssignmentTestStep from './AssignmentTestStep';
+import ExampleChips from './ExampleChips';
+import { FIELD, MUTED, PANEL } from './assignmentUi';
+import useAssignmentTest from './useAssignmentTest';
+
+type Step = 'describe' | 'review' | 'test';
+const STEPS: Step[] = ['describe', 'review', 'test'];
+
+function stepName(step: Step, t: TranslateFn): string {
+    if (step === 'describe') return t('assignments.step.describe', 'Describe');
+    if (step === 'review') return t('assignments.step.review', 'Review');
+    return t('assignments.step.test', 'Test');
+}
+
+function StepIndicator({ step, t }: { step: Step; t: TranslateFn }) {
+    const at = STEPS.indexOf(step);
+    return (
+        <ol className="m-0 mb-6 flex list-none flex-wrap gap-x-6 gap-y-2 p-0" aria-label={t('assignments.steps_label', 'Steps')}>
+            {STEPS.map((s, i) => (
+                <li key={s} aria-current={s === step ? 'step' : undefined}
+                    className={`flex items-center gap-2 text-[length:var(--ui-text-sm)] ${i <= at ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`}>
+                    <span aria-hidden="true" className={`flex size-6 items-center justify-center rounded-full border ${i <= at ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)]' : 'border-[var(--ui-border-strong)]'}`}>{i + 1}</span>
+                    {stepName(s, t)}
+                </li>
+            ))}
+        </ol>
+    );
+}
+
+/** A question Bee has before it can show the review: the composer's own, or where a result should go. */
+function questionOf(draft: CoworkDraft, t: TranslateFn): { question: string; options: string[] } | null {
+    if (draft.spec?.clarification) return draft.spec.clarification;
+    const target = draft.spec?.missingTarget;
+    if (target === 'folder') return { question: t('assignments.ask.folder', 'Which folder should the files go to?'), options: [] };
+    if (target === 'table') return { question: t('assignments.ask.table', 'Which table should the rows go to?'), options: [] };
+    return null;
+}
+
+function Question({ question, options, busy, onAnswer }: { question: string; options: string[]; busy: boolean; onAnswer: (answer: string) => void }) {
+    const { t } = useTranslation();
+    const [answer, setAnswer] = useState('');
+    return (
+        <section className={`${PANEL} flex flex-col gap-3 p-4 sm:p-6`} data-testid="assignment-question">
+            <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.ask.heading', 'Bee has a question')}</h2>
+            <p className="m-0">{question}</p>
+            {options.length > 0 && <div className="flex flex-wrap gap-2">{options.map((o) => <Button key={o} size="sm" variant="secondary" disabled={busy} onClick={() => onAnswer(o)}>{o}</Button>)}</div>}
+            <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (answer.trim()) onAnswer(answer.trim()); }}>
+                <label className="min-w-0 flex-1"><span className="sr-only">{question}</span>
+                    <input className={FIELD} value={answer} maxLength={300} onChange={(e) => setAnswer(e.target.value)} />
+                </label>
+                <Button type="submit" variant="primary" busy={busy} disabled={!answer.trim()}>{t('assignments.ask.answer', 'Answer')}</Button>
+            </form>
+        </section>
+    );
+}
+
+type Model = Pick<ComponentProps<typeof CoworkBriefOptions>, 'tiers' | 'tier' | 'onTier'>;
+
+function Describe({ text, setText, busy, error, onNext, onCancel, limit, stepTypes, model }: {
+    text: string; setText: (text: string) => void; busy: boolean; error: string | null; onNext: () => void; onCancel: () => void;
+    /** The most assignments there can be, when the member already has that many. */
+    limit: number | null; stepTypes?: string[]; model: Model;
+}) {
+    const { t } = useTranslation();
+    const atLimit = limit !== null;
+    return (
+        <form className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} onSubmit={(e) => { e.preventDefault(); onNext(); }} data-testid="assignment-describe" data-tour="cowork-composer">
+            <label htmlFor="assignment-brief" className="text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.describe.label', 'What should Bee do for you?')}</label>
+            {atLimit && <p role="status" className={MUTED} data-testid="assignment-at-limit">{t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: limit })}</p>}
+            <textarea id="assignment-brief" rows={4} maxLength={4000} className={`${FIELD} resize-y`} value={text} disabled={atLimit} onChange={(e) => setText(e.target.value)}
+                placeholder={t('assignments.describe.placeholder', 'For example: every Monday at 09:00, summarise last week’s meetings and send it to me.')} />
+            <p className={MUTED}>{t('assignments.describe.hint', 'Say what Bee should do, when, and who gets the result. One or two sentences is enough.')}</p>
+            {!atLimit && <CoworkBriefOptions stepTypes={stepTypes} onPickStep={(label) => setText(withStep(text, label, t))} t={t} {...model} />}
+            <div className="flex flex-col gap-2">
+                <span className="text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text-muted)]">{t('assignments.examples.heading', 'Start from an example')}</span>
+                <ExampleChips onPick={setText} />
+            </div>
+            {error && <Banner tone="danger" message={error} />}
+            <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={onCancel}>{t('assignments.cancel', 'Cancel')}</Button>
+                <Button type="submit" variant="primary" busy={busy} disabled={!text.trim() || atLimit} data-testid="assignment-describe-next">{t('assignments.describe.next', 'Next: review')}</Button>
+            </div>
+        </form>
+    );
+}
+
+/** The sentence, what Bee read in it, and the member's own changes; the page moves to Review when a reading arrives. */
+function useDraftOfSentence(modelTier: string) {
+    const [handed] = useState(takeHandedBrief);
+    const [text, setText] = useState(handed.brief);
+    const [choices, setChoices] = useState<ConfirmChoices>({});
+    const [step, setStep] = useState<Step>('describe');
+    const cowork = useCoworkComposer({ confirm: true, weeklyOn: handed.weekday });
+    // A new reading of the sentence opens the review (state from a newer read, set while rendering).
+    const [seen, setSeen] = useState(cowork.draft);
+    if (cowork.draft !== seen) {
+        setSeen(cowork.draft);
+        if (cowork.draft) setStep((s) => (s === 'describe' ? 'review' : s));
+    }
+    const read = (sentence: string) => { setChoices({}); void cowork.submit(sentence, { modelTier }); };
+    // A sentence handed over from chat is read once, on arrival.
+    const handedRead = useRef(false);
+    const submit = cowork.submit;
+    useEffect(() => {
+        if (handedRead.current || !handed.brief) return;
+        handedRead.current = true;
+        void submit(handed.brief);
+    }, [handed.brief, submit]);
+    return { text, setText, choices, setChoices, step, setStep, cowork, read };
+}
+
+/** The model the member chose, for an assignment Bee works out itself (one on a chosen agent keeps the agent's own). */
+function withTier<P extends CoworkPayload | CoworkTriggerPayload>(payload: P, modelTier: string): P {
+    return payload.agentId ? payload : { ...payload, modelTier };
+}
+
+/** What the review needs from a reading: the view, whether it gets fixed steps, and what is still asked. */
+function reviewOf(draft: CoworkDraft | null, choices: ConfirmChoices, text: string, catalogue: ReadonlyArray<{ id: string; label: string }>, steps: boolean) {
+    if (!draft) return null;
+    const view = confirmView(draft, choices, text, catalogue);
+    return {
+        view,
+        fixed: steps && (isClockPayload(view.payload) || !view.payload.agentId),
+        asksWhen: !choices.schedule && needsScheduleAnswer(draft),
+        asksRecipient: missingDestination(draft, view, choices) === 'recipient',
+    };
+}
+
+type Review = NonNullable<ReturnType<typeof reviewOf>>;
+
+function ReviewStep({ review, catalogue, onChoose, onBack, onNext }: {
+    review: Review; catalogue: ReadonlyArray<{ id: string; label: string }>; onChoose: (change: Partial<ConfirmChoices>) => void; onBack: () => void; onNext: () => void;
+}) {
+    const { t } = useTranslation();
+    const { view, fixed, asksWhen, asksRecipient } = review;
+    return (
+        <div className="flex flex-col gap-4">
+            <AssignmentReview view={view} steps={fixed} asksWhen={asksWhen} asksRecipient={asksRecipient} catalogue={catalogue} onChoose={onChoose} onEditDescription={onBack} />
+            <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={onBack}>{t('assignments.back', 'Back')}</Button>
+                <Button variant="primary" disabled={asksWhen || asksRecipient || !view.title.trim()} onClick={onNext} data-testid="assignment-review-next">{t('assignments.review.next', 'Next: test')}</Button>
+            </div>
+        </div>
+    );
+}
+
+export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
+    const { t } = useTranslation();
+    const steps = useMayHaveSteps();
+    const { availableApps } = useCoworkApps();
+    const catalogue = useMemo(() => availableApps.filter((a) => !a.isStep), [availableApps]);
+    const list = useCoworkList();
+    const { selectedTier, setSelectedTier, modelTiers } = useModelTierSelection({ storageKey: 'coworkPreferredTier', legacyStorageKey: 'coworkTier', defaultTier: 'thinking', taskType: 'automation' });
+    const { text, setText, choices, setChoices, step, setStep, cowork, read } = useDraftOfSentence(selectedTier);
+    const maxItems = list.data?.maxItems ?? 10;
+    const limit = list.data && list.data.items.length >= maxItems ? maxItems : null;
+    const test = useAssignmentTest({ fallback: t('assignments.test.failed', 'The test did not work. Open the assignment to see why.'), onTurnedOn: (id) => open({ kind: 'task', id }) });
+    const review = reviewOf(cowork.draft, choices, text, catalogue, steps);
+    const question = cowork.draft && step === 'review' ? questionOf(cowork.draft, t) : null;
+    const header = <PageHeader title={t('assignments.new.title', 'New assignment')} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: close }]} />;
+    return (
+        <ItemPage header={header}>
+            <div className="mx-auto w-full max-w-[720px]" data-testid="new-assignment">
+                <StepIndicator step={step} t={t} />
+                {step === 'describe' && <Describe text={text} setText={setText} busy={cowork.submitting} error={cowork.error} onCancel={close} onNext={() => read(text)}
+                    limit={limit} stepTypes={list.data?.stepTypes} model={{ tiers: modelTiers, tier: selectedTier, onTier: setSelectedTier }} />}
+                {question && <Question question={question.question} options={question.options} busy={cowork.submitting}
+                    onAnswer={(answer) => { const sentence = `${text.trimEnd()}\n${question.question} ${answer}`; setText(sentence); read(sentence); }} />}
+                {step === 'review' && !question && review && <ReviewStep review={review} catalogue={catalogue}
+                    onChoose={(change) => setChoices((was) => ({ ...was, ...change }))} onBack={() => setStep('describe')} onNext={() => setStep('test')} />}
+                {step === 'test' && review && (
+                    <AssignmentTestStep state={test.state} steps={review.fixed} turningOn={test.turningOn} turnOnError={test.turnOnError}
+                        onStart={() => test.start(withTier(startPayload(review.view, review.fixed), selectedTier), review.fixed)} onTurnOn={() => { void test.turnOn(); }}
+                        onBack={() => setStep('review')} onOpen={(id) => open({ kind: 'task', id })} />
+                )}
+            </div>
+        </ItemPage>
+    );
+}

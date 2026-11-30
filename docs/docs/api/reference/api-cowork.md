@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/cowork`
 
-94 routes, 65 with a request schema. Back to the [endpoint reference](../reference.md).
+95 routes, 66 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -544,6 +544,12 @@ No request schema.
 **Access:** Signed-in user · middleware `trainingGate`
 
 No request schema.
+
+### `POST /api/cowork/:id/stop`
+
+**Access:** Signed-in user · middleware `trainingGate`
+
+**Body:** object (no other keys)
 
 ### `POST /api/cowork/:id/toggle`
 

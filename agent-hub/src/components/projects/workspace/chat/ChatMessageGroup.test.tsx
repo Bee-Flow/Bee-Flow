@@ -36,33 +36,34 @@ describe('the AI assistant\'s avatar in a team chat', () => {
     });
 });
 
-describe('who is on which side', () => {
+describe('every message is a row from the left', () => {
     const own: TeamChatMessage = { ...message, id: 'u1', authorKind: 'user', authorUserId: 'me', content: 'What I typed' };
     const theirs: TeamChatMessage = { ...message, id: 'u2', authorKind: 'user', authorUserId: 'jan', content: 'What Jan typed' };
     const userGroup = (m: TeamChatMessage, id: string): MessageGroup => ({ key: m.id, authorKind: 'user', authorUserId: id, agentId: null, createdAt: m.createdAt, items: [{ type: 'message', key: m.id, message: m }] });
     const named = (id: string | null | undefined) => (id === 'me' ? 'Me' : 'Jan Test');
 
-    it('puts what the person typed on the right, in a bubble tinted with the project colour, without their name', () => {
+    it('shows my own message like anybody\'s: on the left, with my name and the time, without a bubble', () => {
         renderGroup(userGroup(own, 'me'), ctx({ nameOf: named }));
-        expect(screen.getByTestId('team-chat-group')).toHaveAttribute('data-mine', 'true');
-        expect(screen.getByTestId('team-chat-group').className).toContain('flex-row-reverse');
-        expect(screen.getByTestId('team-chat-message-u1').className).toContain('ml-auto');
-        expect(screen.queryByText('Me')).not.toBeInTheDocument();
+        const row = screen.getByTestId('team-chat-group');
+        expect(row.className).not.toContain('flex-row-reverse');
+        expect(screen.getByTestId('team-chat-author')).toHaveTextContent('Me');
+        expect(row.querySelector('time')).not.toBeNull();
+        expect(screen.getByTestId('team-chat-message-u1').className).not.toContain('ml-auto');
+        expect(screen.getByTestId('team-chat-message-u1').className).not.toContain('rounded-2xl');
         expect(screen.getByText('What I typed')).toBeInTheDocument();
     });
 
-    it('keeps a colleague on the left, with their name, in a grey bubble', () => {
+    it('shows a colleague the same way, with their name', () => {
         renderGroup(userGroup(theirs, 'jan'), ctx({ nameOf: named }));
-        expect(screen.getByTestId('team-chat-group')).not.toHaveAttribute('data-mine');
         expect(screen.getByTestId('team-chat-group').className).not.toContain('flex-row-reverse');
-        expect(screen.getByTestId('team-chat-message-u2').className).not.toContain('ml-auto');
-        expect(screen.getByText('Jan Test')).toBeInTheDocument();
+        expect(screen.getByTestId('team-chat-message-u2').className).not.toContain('rounded-2xl');
+        expect(screen.getByTestId('team-chat-author')).toHaveTextContent('Jan Test');
     });
 
-    it('keeps the AI on the left, in its wide card', () => {
+    it('shows Bee the same way, under its own name', () => {
         renderGroup(group(), ctx({ nameOf: named }));
-        expect(screen.getByTestId('team-chat-group')).not.toHaveAttribute('data-mine');
-        expect(screen.getByText('AI assistant')).toBeInTheDocument();
+        expect(screen.getByTestId('team-chat-group').className).not.toContain('flex-row-reverse');
+        expect(screen.getByTestId('team-chat-author')).toHaveTextContent('AI assistant');
     });
 });
 
@@ -72,19 +73,6 @@ describe('a person\'s colour in the chat', () => {
     const g = (m: TeamChatMessage, id: string): MessageGroup => ({ key: m.id, authorKind: 'user', authorUserId: id, agentId: null, createdAt: m.createdAt, items: [{ type: 'message', key: m.id, message: m }] });
     const colors: Record<string, string> = { me: '#22c55e', jan: '#f43f5e' };
     const withColors = () => ctx({ colorOf: (id) => colors[id || ''] || '#64748b', nameOf: (id) => (id === 'me' ? 'Me' : 'Jan Test') });
-
-    it('washes a bubble with its author\'s colour, only slightly', () => {
-        renderGroup(g(theirs, 'jan'), withColors());
-        const style = screen.getByTestId('team-chat-message-u2').getAttribute('style') || '';
-        expect(style).toContain('#f43f5e');
-        expect(style).toMatch(/8%/);
-        expect(style).not.toMatch(/(?:[3-9]\d|100)%/);
-    });
-
-    it('uses the shared Direct chat theme for your own bubble', () => {
-        renderGroup(g(own, 'me'), withColors());
-        expect(screen.getByTestId('team-chat-message-u1').getAttribute('style')).toContain('var(--user-bubble-bg)');
-    });
 
     it('paints a colleague\'s name in their colour, kept readable by the theme\'s ink', () => {
         renderGroup(g(theirs, 'jan'), withColors());

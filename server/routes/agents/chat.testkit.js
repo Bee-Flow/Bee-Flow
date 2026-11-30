@@ -8,7 +8,10 @@
 // `fx` is the caller's fixture object and is read live by the mocks:
 //   userId, agent, canModify, modifyThrows, groups, ownGroups, metadata,
 //   groupThrows (optional: getGroup throws when truthy),
-//   conversationReads (optional: counted when it is a number).
+//   conversationReads (optional: counted when it is a number),
+//   conversation (optional: what the route reads back after a stored turn),
+//   generatedTitle (optional: what the title model answers; default 'Title'),
+//   titleWrites (optional: every [conversationId, title] the route stored).
 // `terminalErrors: true` sends a router error through terminalErrorHandler
 // (so the test sees the HTTP answer); otherwise it rejects dispatch.
 //
@@ -24,15 +27,15 @@ function installChatKit(fx, { prefix, terminalErrors = false }) {
     const MOCKS = {
         '../../stores/agentStore': {
             getAgent: async () => (fx.agent ? { ...fx.agent } : null),
-            getConversationById: async () => { if (typeof fx.conversationReads === 'number') fx.conversationReads++; return { id: 'c1', title: 'Existing', messages: [] }; },
-            updateConversationTitle: async () => {},
+            getConversationById: async () => { if (typeof fx.conversationReads === 'number') fx.conversationReads++; return fx.conversation || { id: 'c1', title: 'Existing', messages: [] }; },
+            updateConversationTitle: async (id, title) => { if (Array.isArray(fx.titleWrites)) fx.titleWrites.push([id, title]); },
         },
         '../../core/agentRuntime': {
             chatWithAgentStream: async (agentId, userId, message, userAuth, onEvent, history, metadata) => {
                 fx.metadata.push(metadata);
                 return { conversationId: 'c1', conversationLength: 2 };
             },
-            generateChatTitle: async () => 'Title',
+            generateChatTitle: async () => (fx.generatedTitle !== undefined ? fx.generatedTitle : 'Title'),
         },
         '../../core/aiAgent': { getAIConfig: async () => ({}), getProviderForModel: async () => ({}) },
         '../../stores/configStore': { get: async () => null, set: async () => {} },
@@ -42,6 +45,8 @@ function installChatKit(fx, { prefix, terminalErrors = false }) {
             resolveUserOrgIds: async () => new Set(['org1']),
         },
         '../../stores/memoryStore': {},
+        // No stored token map in these suites: the title context goes out as it is.
+        '../../core/dlp/titleShield.mts': { shieldTitleContext: async (id, text) => ({ text, restore: (title) => title }) },
         '../../utils/routeHelpers': {
             getEffectiveUserId: () => fx.userId,
             getUserAuth: async () => ({ userId: fx.userId, userOrgId: 'org1', session: {} }),

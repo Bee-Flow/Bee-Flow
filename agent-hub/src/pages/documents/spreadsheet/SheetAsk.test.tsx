@@ -5,7 +5,7 @@ import { SAVE_DEBOUNCE_MS } from './useSheet';
 import { RESULT_MS } from './useSheetAsk';
 
 /**
- * The inline "Ask AI": select cells, rows or columns, press Ctrl+K (or the
+ * The inline "Ask Bee": select cells, rows or columns, press Ctrl+K (or the
  * round button), type, Enter. The answer comes back as a one-line toast with
  * Undo; the same conversation is in the side panel.
  */
@@ -24,7 +24,9 @@ vi.mock('@/components/renderers/MarkdownRenderer', () => ({
 
 const open = (cells: Record<string, string> = {}, readOnly = false) => openSheet(sheetApi.getSheet, cells, readOnly);
 const sent = () => assistantApi.askSheetAssistant.mock.calls[0][1];
-const INPUT = 'Ask AI about the selection';
+const INPUT = 'Ask Bee about the selection';
+// The round button at the selection: not the editor bar's "Ask Bee", which opens the panel.
+const ROUND_BUTTON = 'Ask Bee about the selection';
 const TOTAL = { reply: 'Added a total. It sums A1:A2.', rounds: 1, tier: null, changes: { A3: { before: '', after: '=SUM(A1:A2)' } } };
 
 beforeEach(() => {
@@ -41,7 +43,7 @@ describe('inline ask: the selection that travels', () => {
         await user.keyboard('{Control>}k{/Control}');
         const input = screen.getByRole('textbox', { name: INPUT });
         expect(input).toHaveFocus();
-        expect(input).toHaveAttribute('placeholder', expect.stringContaining('Ask AI about column C'));
+        expect(input).toHaveAttribute('placeholder', expect.stringContaining('Ask Bee about column C'));
         await user.type(input, 'add a total{Enter}');
         await waitFor(() => expect(assistantApi.askSheetAssistant).toHaveBeenCalledTimes(1));
         expect(assistantApi.askSheetAssistant.mock.calls[0][0]).toBe('doc-1');
@@ -72,11 +74,11 @@ describe('inline ask: the selection that travels', () => {
 describe('inline ask: the box', () => {
     it('opens from the round button, which shows only while the grid has focus', async () => {
         const { user, cell } = await open();
-        expect(screen.queryByRole('button', { name: 'Ask AI' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: ROUND_BUTTON })).not.toBeInTheDocument();
         await user.click(cell('A1'));
-        await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+        await user.click(screen.getByRole('button', { name: ROUND_BUTTON }));
         expect(screen.getByRole('textbox', { name: INPUT })).toHaveFocus();
-        expect(screen.queryByRole('button', { name: 'Ask AI' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: ROUND_BUTTON })).not.toBeInTheDocument();
     });
 
     it('closes on Escape and gives focus back to the grid', async () => {
@@ -111,7 +113,7 @@ describe('inline ask: the box', () => {
 });
 
 describe('inline ask: working, result, errors', () => {
-    it('shimmers the selection and offers Stop while the assistant works', async () => {
+    it('shimmers the selection and offers Stop while Bee works', async () => {
         assistantApi.askSheetAssistant.mockImplementation((_id: string, _req: unknown, signal: AbortSignal) => new Promise((_resolve, reject) => {
             signal.addEventListener('abort', () => reject(new Error('aborted')));
         }));
@@ -132,13 +134,13 @@ describe('inline ask: working, result, errors', () => {
         await user.click(cell('A3'));
         await user.keyboard('{Control>}k{/Control}');
         await user.type(screen.getByRole('textbox', { name: INPUT }), 'add a total{Enter}');
-        const toast = await screen.findByRole('status', { name: 'AI result' });
+        const toast = await screen.findByRole('status', { name: 'Bee’s answer' });
         expect(toast).toHaveTextContent('Added a total.');
         expect(toast).not.toHaveTextContent('It sums');
         expect(cell('A3')).toHaveTextContent('3');
         await user.click(screen.getByRole('button', { name: 'Undo' }));
         expect(cell('A3')).toHaveTextContent('');
-        expect(screen.getByRole('status', { name: 'AI result' })).toHaveTextContent('Undone');
+        expect(screen.getByRole('status', { name: 'Bee’s answer' })).toHaveTextContent('Undone');
         await waitFor(() => expect(sheetApi.patchSheet).toHaveBeenCalledWith('doc-1', { A3: '' }), { timeout: SAVE_DEBOUNCE_MS + 1500 });
     });
 
@@ -157,12 +159,12 @@ describe('inline ask: working, result, errors', () => {
         await user.click(cell('A1'));
         await user.keyboard('{Control>}k{/Control}');
         await user.type(screen.getByRole('textbox', { name: INPUT }), 'one{Enter}');
-        await screen.findByRole('status', { name: 'AI result' });
+        await screen.findByRole('status', { name: 'Bee’s answer' });
         await user.keyboard('{Escape}');
         expect(screen.queryByTestId('sheet-ask-box')).not.toBeInTheDocument();
         await user.keyboard('{Control>}k{/Control}');
         await user.type(screen.getByRole('textbox', { name: INPUT }), 'two{Enter}');
-        await screen.findByRole('status', { name: 'AI result' });
+        await screen.findByRole('status', { name: 'Bee’s answer' });
         await user.click(cell('B2'));
         expect(screen.queryByTestId('sheet-ask-box')).not.toBeInTheDocument();
     });
@@ -173,7 +175,7 @@ describe('inline ask: working, result, errors', () => {
         await user.click(cell('A1'));
         await user.keyboard('{Control>}k{/Control}');
         await user.type(screen.getByRole('textbox', { name: INPUT }), 'one{Enter}');
-        await screen.findByRole('status', { name: 'AI result' });
+        await screen.findByRole('status', { name: 'Bee’s answer' });
         act(() => { vi.advanceTimersByTime(RESULT_MS + 100); });
         expect(screen.queryByTestId('sheet-ask-box')).not.toBeInTheDocument();
     });
@@ -187,6 +189,6 @@ describe('inline ask: working, result, errors', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Usage limit reached');
         expect(screen.getByRole('textbox', { name: INPUT })).toHaveValue('try this');
         await user.type(screen.getByRole('textbox', { name: INPUT }), '{Enter}');
-        expect(await screen.findByRole('status', { name: 'AI result' })).toHaveTextContent('Done.');
+        expect(await screen.findByRole('status', { name: 'Bee’s answer' })).toHaveTextContent('Done.');
     });
 });

@@ -87,3 +87,12 @@ test('session secret missing: fail, and the details do not claim encryption', as
     assert.doesNotMatch(r.details, /stored encrypted/);
     assert.match(r.details, /SESSION_SECRET/);
 });
+
+test('the description names the default a new organisation really gets, and still warns about Off', () => {
+    const { GUI_DEFAULTS } = require('../../../i18n/defaults/en');
+    // stores/encryptionPolicy BUILT_IN_DEFAULT_TIER is 'managed' (pinned by stores/initialTier.test.js).
+    const desc = GUI_DEFAULTS[check.descriptionKey];
+    assert.ok(desc.includes('New organisations start on Managed'), desc);
+    assert.ok(!desc.includes('default level, Off'), desc);
+    assert.ok(desc.includes('still on Off'), desc);
+});

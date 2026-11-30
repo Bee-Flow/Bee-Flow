@@ -49,15 +49,15 @@ describe('the history edges', () => {
     it('a page of Cowork opened from the Cowork home has its own address; Back returns to the home, Forward to the page', async () => {
         await bootAt('/app/cowork', { testId: 'cowork-page' });
         const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Advanced' }));
-        await user.click(await screen.findByRole('button', { name: 'Cowork preferences' }));
+        await user.click(await screen.findByRole('button', { name: 'More' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Cowork preferences' }));
         await expectAt('/app/cowork/preferences');
         await expectShows({ testId: 'cowork-settings-panel' });
         expect(screen.queryByRole('dialog')).toBeNull();
         await back();
         await expectAt('/app/cowork');
         await waitFor(() => expect(screen.queryByTestId('cowork-settings-panel')).toBeNull());
-        expect(screen.getByTestId('cowork-home')).toBeVisible();
+        expect(screen.getByTestId('library-page')).toBeVisible();
         await forward();
         await expectAt('/app/cowork/preferences');
         await expectShows({ testId: 'cowork-settings-panel' });

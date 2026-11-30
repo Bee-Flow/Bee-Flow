@@ -18,6 +18,7 @@ import type { AuthFetchOptions } from '../utils/helpers';
 import { API_BASE, authFetch } from '../utils/helpers';
 import { ApiError } from './client';
 import { logger } from '../utils/logger';
+import { noteFailedReference, referenceOf } from './recentFailures';
 
 /** The server's error text from a non-2xx body, or `HTTP <status>`. */
 async function errorText(res: Response): Promise<{ message: string; body: unknown }> {
@@ -49,6 +50,8 @@ export async function mutate(url: string, init?: AuthFetchOptions): Promise<Resp
     const res: Response = init === undefined ? await authFetch(url) : await authFetch(url, init);
     if (res.ok) return res;
     const { message, body } = await errorText(res);
+    // "Report a problem" attaches the reference of a failed request (api/recentFailures).
+    noteFailedReference(referenceOf(body));
     throw new RefusedError(message, { status: res.status, body });
 }
 

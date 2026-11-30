@@ -61,6 +61,8 @@ interface TeamsConnection {
 export interface TeamsData {
     connection?: TeamsConnection | null;
     autoImport?: boolean;
+    /** The organisation turned automatic import off for everyone. */
+    autoImportOrgOff?: boolean;
     autoRecordConfig?: boolean;
     meetings: TeamsMeeting[];
 }

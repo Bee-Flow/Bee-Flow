@@ -38,7 +38,7 @@ describe('projectFillModel', () => {
         const filledBy = { iban: { userId: 'bob', at: 'z' }, price: { userId: 'alice', at: 'z', via: 'ai' as const } };
         expect(fieldHints({ requests, filledBy }, name, t)).toEqual({
             iban: { text: 'Filled in by Bob', asked: false }, kvk: { text: 'Asked of Bob', asked: true },
-            price: { text: 'Filled in by you, with the assistant', asked: false },
+            price: { text: 'Filled in by you, with Bee', asked: false },
         });
         // Bob reads the same document: at the field asked of him it says who is waiting, not "asked of you".
         const asBob = (id: string) => nameFor(members, 'bob', id, t);

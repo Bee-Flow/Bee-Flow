@@ -3,8 +3,8 @@
  *
  * A prompt that was not text reached `prompt.substring` and was a 500; an
  * aspect ratio like '16x9' went to Google, whose refusal surfaced as a 500
- * too; a misspelled key was ignored. The ratio is checked for its shape, not
- * against a list — Google decides which ratios a model draws.
+ * too; a misspelled key was ignored. The route checks the ratio's shape; the
+ * list of ratios that are drawn lives in core/media/imageGeneration.mts.
  *
  * Run: cd server && node --test routes/ai/directChat/imageGeneration.validation.test.js
  */
@@ -24,7 +24,10 @@ function stub(p, exports) {
 // Every adapter call lands in `calls`. A refused request must leave it empty.
 const calls = [];
 stub('../../../stores/configStore', { getSecret: async () => 'google-key', getConfig: async () => null });
-stub('../../../core/entitlements/imageQuota.mts', { checkImageLimit: async () => null });
+// No limit: generateImage reserves before generating (imageQuota.mts reserveImages).
+stub('../../../core/entitlements/imageQuota.mts', {
+    reserveImages: async (userId, n) => ({ reservation: { granted: n, remaining: null, release() {} } }),
+});
 stub('../../../core/providers', {
     googleAdapter: {
         async generateImage(apiKey, prompt, options) {
@@ -92,11 +95,16 @@ test('an empty ratio still means the square default', async () => {
     assert.deepStrictEqual(calls, [{ prompt: 'a bee', options: { aspectRatio: '1:1', model: 'gemini-3.1-flash-image-preview' } }]);
 });
 
-test('a ratio the model may support is passed through for Google to decide', async () => {
-    const res = await dispatch({ prompt: 'a bee', aspectRatio: '21:9', conversationId: 'c1' });
+test('a listed ratio reaches Google; a well-formed ratio outside the list becomes square', async () => {
+    const res = await dispatch({ prompt: 'a bee', aspectRatio: '9:16', conversationId: 'c1' });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(calls[0].options, { aspectRatio: '21:9', model: 'gemini-3.1-flash-image-preview' });
+    assert.deepStrictEqual(calls[0].options, { aspectRatio: '9:16', model: 'gemini-3.1-flash-image-preview' });
     assert.strictEqual(res.body.conversationId, 'c1');
+
+    // The shapes every backend can make are one list (core/media/imageGeneration.mts IMAGE_ASPECT_RATIOS).
+    const wide = await dispatch({ prompt: 'a bee', aspectRatio: '21:9' });
+    assert.strictEqual(wide.statusCode, 200);
+    assert.deepStrictEqual(calls[1].options, { aspectRatio: '1:1', model: 'gemini-3.1-flash-image-preview' });
 });
 
 test('image generation is behind the chat-image-gen spend limiter (IMAGE_GEN_RPM)', () => {

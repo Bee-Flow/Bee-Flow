@@ -121,7 +121,7 @@ function Body({ e, isPanel, currentUser }: { e: DesignedEditorState; isPanel: bo
                     onPreviewDraft={isDeck ? e.deck.previewDraft : undefined}
                     onInsert={(key: string) => { e.setMode('editing'); canvasRef.current?.insert(key); }}
                     onSection={(id: string) => canvasRef.current?.section(id)} onBeforeAction={s.flushEditor}
-                    onRefresh={e.guarded(s.reload)} onFillSynced={view.onSynced} onFillSpot={view.setSpot} wide={!isPanel && filled} placement={placement} />
+                    onRefresh={e.guarded(s.reload)} onFillSynced={view.onSynced} onFillSpot={view.setSpot} wide={!isPanel && filled} placement={placement} fillOnly={e.fillOnly} />
             )}
             <DocumentSidePanels
                 placement={placement} side={e.side} onClose={() => e.setSide(null)} doc={s.doc} canEdit={!s.readOnly} currentUser={currentUser} people={frame.people}
@@ -170,8 +170,9 @@ function UnsavedLeaveDialog({ e }: { e: DesignedEditorState }) {
     );
 }
 
-function Header({ e, isPanel, onBack, onOpenInStudio }: { e: DesignedEditorState; isPanel: boolean; onBack?: () => void; onOpenInStudio?: (id: string) => void }) {
+function Header({ e, isPanel, onBack, onOpenInStudio, currentUser }: { e: DesignedEditorState; isPanel: boolean; onBack?: () => void; onOpenInStudio?: (id: string) => void; currentUser: DesignedEditorProps['currentUser'] }) {
     const { s, frame, conflicts, leaving } = e;
+    const editTemplate = s.readOnly ? undefined : () => { leaving.attempt(e.editTemplate, 'switch')(); };
     return (
         <>
             <DesignedToolbar
@@ -181,9 +182,15 @@ function Header({ e, isPanel, onBack, onOpenInStudio }: { e: DesignedEditorState
                 side={e.side} onSide={e.setSide} canComment={e.canComment} findOpen={e.find.open} onFind={e.openFind} onShortcuts={() => e.setShortcutsOpen(true)}
                 downloading={s.downloading} onLeave={leaving.attempt(() => onBack?.())} onRename={s.rename} nameKey={s.nameKey} onToggleHouseStyle={s.toggleHouseStyle}
                 onOpenInStudio={onOpenInStudio ? leaving.attempt(() => onOpenInStudio(s.doc.id)) : undefined}
-                onPrint={s.print} onDownload={s.download} onBeforeExport={s.saveAll}
+                onPrint={s.print} onDownload={s.download} onBeforeExport={s.saveAll} currentUserId={currentUser?.id ?? null}
+                onAskBee={() => { leaving.attempt(() => e.setTab(e.tab === 'assistant' ? null : 'assistant'), 'switch')(); }} askBeeOpen={e.tab === 'assistant'}
+                fillOnly={e.fillOnly} onEditTemplate={editTemplate}
             />
-            <WorkspaceTabs isDeck={s.isDeck} tab={e.tab} slideCount={e.slideCount} onTab={(next) => { leaving.attempt(() => e.setTab(next), 'switch')(); }} />
+            {/* While a template is filled in, "Fill in & preview" is the steps of the panel itself: no tab row repeating it. */}
+            {!(e.fillOnly && e.tab === 'preview') && (
+                <WorkspaceTabs isDeck={s.isDeck} tab={e.tab} slideCount={e.slideCount} onTab={(next) => { leaving.attempt(() => e.setTab(next), 'switch')(); }}
+                    fillOnly={e.fillOnly} onEditTemplate={editTemplate} />
+            )}
             <EditorNotices
                 readOnly={s.readOnly} readOnlyReason={readOnlyReasonOf(s.doc)} error={s.error} onDismissError={s.clearError}
                 inputNeeded={s.inputNeeded ? { reason: s.inputNeeded, onFill: () => { s.clearInputNeeded(); e.setTab('preview'); }, onDismiss: s.clearInputNeeded } : null}
@@ -208,7 +215,7 @@ export default function DesignedEditor({ initial, people, variant, currentUser, 
     const typing = e.editing && !showsFilled(e);
     return (
         <div className="flex flex-col h-full bg-[var(--bg-primary)]" data-testid="designed-editor">
-            <Header e={e} isPanel={isPanel} onBack={onBack} onOpenInStudio={onOpenInStudio} />
+            <Header e={e} isPanel={isPanel} onBack={onBack} onOpenInStudio={onOpenInStudio} currentUser={currentUser} />
             <Body e={e} isPanel={isPanel} currentUser={currentUser} />
             <EditorStatusBar words={words} pages={s.isDeck ? null : frame.stats?.pages ?? null} slides={s.isDeck ? e.slideCount : null}
                 where={typing ? frame.sectionLabel(frame.caretSection) : null}

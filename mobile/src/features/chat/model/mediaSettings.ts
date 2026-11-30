@@ -1,9 +1,10 @@
 /**
  * The media generators' defaults, per person and on this phone — the web keeps
- * them in scopedStorage under `nanoBananaSettings` (one section per panel),
- * mirrors the image section as `imageGenSettings`, and keeps the generators a
- * person dimmed as `disabledMedia` (MediaCreationPanel, mediaGenSettingsStore).
- * All three ride on every direct-chat turn, as they do from the browser.
+ * them in scopedStorage under `nanoBananaSettings` (one section per panel) and
+ * keeps the generators a person dimmed as `disabledMedia` (MediaCreationPanel,
+ * mediaGenSettingsStore). Both ride on every direct-chat turn, as they do from
+ * the browser. Images have no settings any more: what an older version of this
+ * app stored for them is left out of the turn.
  *
  * A zustand store persisted to AsyncStorage: the composer's sheet writes it,
  * the send path reads it, and nothing needs a provider above both.
@@ -26,9 +27,8 @@ export interface MediaSettingsState {
     toggle: (kind: MediaKind) => void;
 }
 
-/** What the turn body carries (streamTurn.js destructures all three). */
+/** What the turn body carries (streamTurn.js destructures both). */
 export interface MediaPayload {
-    imageGenSettings: Record<string, unknown>;
     nanoBananaSettings: Record<string, unknown>;
     disabledMedia: Record<string, boolean>;
 }
@@ -54,12 +54,11 @@ export function useMediaSettings<T>(select: (s: MediaSettingsState) => T): T {
     return useStore(mediaSettingsStore, select);
 }
 
-/** The three keys as the web sends them. */
+/** The two keys as the web sends them. */
 export function mediaPayload(state: Pick<MediaSettingsState, 'sections' | 'disabled'>): MediaPayload {
     return {
-        imageGenSettings: { ...state.sections.image },
-        nanoBananaSettings: { ...state.sections },
-        disabledMedia: Object.fromEntries(Object.entries(state.disabled).filter(([, v]) => v === true)) as Record<string, boolean>,
+        nanoBananaSettings: Object.fromEntries(Object.entries(state.sections).filter(([section]) => section !== 'image')),
+        disabledMedia: Object.fromEntries(Object.entries(state.disabled).filter(([kind, v]) => v === true && kind !== 'image')) as Record<string, boolean>,
     };
 }
 

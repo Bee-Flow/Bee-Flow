@@ -21,7 +21,11 @@ export default function useComposerMode() {
     // the chat-side panels have nothing to attach to: a Notebook and a Webpage
     // are things you read ALONGSIDE a conversation you are having.
     const inCoworkMode = coworkMode === 'cowork';
+    // The agents Cowork may run as are asked for only once the composer is in
+    // Cowork: asking on every page load cost everyone who may not manage
+    // agents a refused request.
     const coworkComposer = useCoworkComposer({
+        enabled: inCoworkMode,
         onCreated: (created: CreatedCowork | null | undefined) => {
             // Say what it understood, not just that it worked: the schedule was
             // read out of the user's own sentence, so it has to be visible and
@@ -40,14 +44,18 @@ export default function useComposerMode() {
     // with an agent and delegate something, you mean that agent to do it.
     // Only seed an agent the picker actually offers — outside the
     // agent_routines beta the create call would 403 on the agentId.
+    // The list arrives after the switch, so the agent to seed waits for it.
     const coworkAgentIds = coworkComposer.agents;
     const setCoworkAgentId = coworkComposer.setAgentId;
+    const [pendingAgentId, setPendingAgentId] = useState<string | null>(null);
+    if (pendingAgentId && coworkAgentIds.some((a: { id: string }) => a.id === pendingAgentId)) {
+        setPendingAgentId(null);
+        setCoworkAgentId(pendingAgentId);
+    }
     const setCoworkModeForAgent = useCallback((mode: string, agentId?: string | null) => {
         setCoworkMode(mode);
-        if (mode === 'cowork' && agentId && coworkAgentIds.some((a: { id: string }) => a.id === agentId)) {
-            setCoworkAgentId(agentId);
-        }
-    }, [coworkAgentIds, setCoworkAgentId]);
+        setPendingAgentId(mode === 'cowork' && agentId ? agentId : null);
+    }, []);
 
     return { coworkMode, setCoworkMode, inCoworkMode, coworkComposer, setCoworkModeForAgent };
 }

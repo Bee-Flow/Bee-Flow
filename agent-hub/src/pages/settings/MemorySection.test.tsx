@@ -49,10 +49,10 @@ const lastPost = (spy: ReturnType<typeof mockFetch>) => {
 };
 
 describe('MemorySection: page layout', () => {
-    it('names the page with an h2 and says the import heading once', () => {
+    it('has no Memory heading of its own (the section is called that), and says the import heading once', () => {
         mockFetch();
         setup();
-        expect(screen.getByRole('heading', { level: 2, name: 'Memory' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Memory' })).toBeNull();
         expect(screen.getAllByText('Import memory from other AI providers')).toHaveLength(1);
     });
 });

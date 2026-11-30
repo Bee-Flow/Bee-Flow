@@ -21,6 +21,8 @@ import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import { toast } from '@/components/shared/Toast';
 import { Button } from '@/components/shared/Button';
 import { ShieldOrg, GuardStatus } from './useShieldEnvironment';
+import { navigate } from '@/router/history';
+import { newTabAddress } from '@/router/inAppLinks';
 
 /**
  * One organisation's Privacy Shield, as an editor.
@@ -183,13 +185,13 @@ const OrgShieldEditor = ({ orgId = null, allowOrgPicker = false, readOnly = fals
     );
 
     const goToCompliance = () => {
-        window.location.assign('/app/admin/compliance');
+        navigate('/app/admin/compliance');
     };
     const diagnoseGuard = () => {
         // The installer lives in the platform-admin console, which an org
         // admin may not be able to open — so this is a link, not a promise,
         // and the row's hint has already said what the condition means.
-        window.open('/app/admin/security/guardrails', '_blank', 'noopener');
+        window.open(newTabAddress('/app/admin/security/guardrails'), '_blank', 'noopener');
     };
 
     return (

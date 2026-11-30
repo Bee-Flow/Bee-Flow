@@ -8,7 +8,8 @@ const ga = '33333333-3333-3333-3333-333333333333';
 const gb = '44444444-4444-4444-4444-444444444444';
 const newOid = '55555555-5555-5555-5555-555555555555';
 const clone = value => structuredClone(value);
-function fixture({ binding = { syncOrganizationId: 'B', syncTenantId: tid }, failGroup, failProvision = false, memberA = [], memberB = [{ id: oid }] } = {}) {
+function fixture({ binding = { syncOrganizationId: 'B', syncTenantId: tid }, failGroup, failProvision = false, memberA = [], memberB = [{ id: oid }],
+    assignments = [{ principalType: 'Group', principalId: ga }, { principalType: 'Group', principalId: gb }], notifyAdmins } = {}) {
     const groups = [{ id: 'manual-A', organizationId: 'A', source: 'manual' }, { id: 'manual-B', organizationId: 'B', source: 'manual' },
         { id: 'azure-A', organizationId: 'B', azureTenantId: tid, azureGroupId: ga, source: 'azure' },
         { id: 'azure-B', organizationId: 'B', azureTenantId: tid, azureGroupId: gb, source: 'azure' },
@@ -40,8 +41,8 @@ function fixture({ binding = { syncOrganizationId: 'B', syncTenantId: tid }, fai
     const sync = createAzureGroupSync({ userStore: store,
         configStore: { getConfigFresh: async key => clone(config.get(key)), getConfig: async key => clone(config.get(key)), setConfig: async (key, value) => { config.set(key, clone(value)); } },
         loadConfig: async () => ({ providers: { microsoft: { clientId: 'app', clientSecret: 'encrypted-at-rest', tenantId: tid } } }),
-        membershipStore, withSyncLock, findUnboundIdentity: async object => users.filter(u => !u.azureTenantId && u.azureUserId === object), log: { warn() {} },
-        graph: { getClientCredentialsToken: async () => 'token', getAppRoleAssignments: async () => [{ principalType: 'Group', principalId: ga }, { principalType: 'Group', principalId: gb }],
+        membershipStore, withSyncLock, findUnboundIdentity: async object => users.filter(u => !u.azureTenantId && u.azureUserId === object), log: { warn() {} }, notifyAdmins,
+        graph: { getClientCredentialsToken: async () => 'token', getAppRoleAssignments: async () => clone(assignments),
             graphGet: async path => ({ id: path.split('/')[1].split('?')[0], displayName: path.startsWith(`groups/${ga}`) ? 'A' : 'B' }),
             getGroupMembers: async (_token, id) => { if (id === failGroup) throw new Error('partial Graph read'); await Promise.resolve(); return clone(id === ga ? memberA : memberB); } },
     });
@@ -118,4 +119,20 @@ test('an unbound legacy object with a changed email is skipped instead of creati
     assert.ok(result.details.some(detail => detail.includes('legacy Microsoft identity requires administrator confirmation')));
     assert.deepEqual(f.users.find(u => u.id === 'manual'), before.find(u => u.id === 'manual'));
     assert.equal(f.users.length, before.length);
+});
+test('a run the brake holds back removes nothing, keeps the counts in the status and tells the admins', async () => {
+    const notices = [];
+    const f = fixture({ assignments: [], notifyAdmins: async (orgId, notice) => { notices.push({ orgId, ...notice }); return 1; } });
+    const result = await f.sync.syncAzureGroupsToOrg('B');
+    assert.deepEqual(f.removals, []);
+    assert.deepEqual(result.heldBack, { removals: 3, memberships: 3 });
+    assert.deepEqual(f.config.get('azure_group_sync_status_B').heldBack, { removals: 3, memberships: 3 });
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0].orgId, 'B');
+    assert.match(notices[0].message, /3 of 3/);
+    await f.sync.syncAzureGroupsToOrg('B');
+    assert.equal(notices.length, 1, 'a sync that stays held back does not repeat the notice');
+    const confirmed = await f.sync.syncAzureGroupsToOrg('B', { confirmRemovals: true });
+    assert.equal(confirmed.heldBack, undefined);
+    assert.deepEqual(f.removals.sort(), ['multi:azure-A', 'multi:azure-B']);
 });

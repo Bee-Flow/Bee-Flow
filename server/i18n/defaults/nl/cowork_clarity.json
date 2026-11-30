@@ -1,0 +1,21 @@
+{
+  "translations": {
+    "cowork_clarity.delete": "Verwijderen",
+    "cowork_clarity.task_deleted": "Taak verwijderd",
+    "cowork_clarity.mail_gap_no_app": "Om bij elke nieuwe e-mail te starten, koppel je eerst je mailbox in Instellingen, Koppelingen. Kies voor nu wanneer het draait.",
+    "cowork_clarity.mail_gap_no_runner": "Starten bij elke nieuwe e-mail vraagt om vaste stappen of een van je agents, en geen van beide is voor jou beschikbaar. Kies in plaats daarvan wanneer het draait.",
+    "cowork_clarity.you_asked": "Je vroeg: {sentence}",
+    "cowork_clarity.reading": "Bee leest je verzoek…",
+    "cowork_clarity.edit": "Aanpassen",
+    "cowork_clarity.for_example": "Bijvoorbeeld: {example}",
+    "cowork_clarity.no_agent": "Geen agent: Bee doet het zelf",
+    "cowork_clarity.uses_agent_named": "Gebruikt agent {name}: je noemde die in je zin",
+    "cowork_clarity.uses_agent": "Gebruikt agent {name}",
+    "cowork_clarity.strip_more": "En nog {count} onder Geavanceerd.",
+    "cowork_clarity.more_options": "Meer opties",
+    "cowork_clarity.options": "Opties"
+  },
+  "sameAsEnglish": [
+    "cowork_clarity.agent_label"
+  ]
+}

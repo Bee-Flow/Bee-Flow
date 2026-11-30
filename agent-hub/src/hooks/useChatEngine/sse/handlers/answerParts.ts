@@ -40,6 +40,11 @@ export const answerPartHandlers: SseHandlerMap = {
                     images: [...(m.images || []), {
                         data: data.data,
                         mimeType: data.mimeType,
+                        // Where it is stored and its reference (to reuse it), and what is
+                        // left of the image limit (shown under the image).
+                        ...(data.url ? { url: data.url } : {}),
+                        ...(data.ref ? { ref: data.ref } : {}),
+                        ...(data.remaining ? { remaining: data.remaining } : {}),
                     }]
                 } : m
             ));

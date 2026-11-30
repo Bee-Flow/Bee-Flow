@@ -1085,7 +1085,7 @@
   },
   "auth/login/currentUserRoutes.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -6782,9 +6782,6 @@
     "complexity": {
       "count": 1
     },
-    "max-depth": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -8859,11 +8856,6 @@
   "stores/encryptionBackfill.js": {
     "complexity": {
       "count": 4
-    }
-  },
-  "stores/feedbackStore.js": {
-    "complexity": {
-      "count": 1
     }
   },
   "stores/gmeetImportStore.js": {

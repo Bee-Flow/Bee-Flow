@@ -49,6 +49,13 @@ export interface MeetingNote {
     isOwner?: boolean;
     isPublished?: boolean;
     sharedGroups?: string[];
+    /** Owner: the ids of the people it is shared with by name (attendees or chosen). */
+    sharedWith?: string[];
+    /** Owner: the same people, by name. */
+    sharedWithPeople?: { id: string; name: string }[];
+    /** A reader: who shared it with them, and whether they are one of the people. */
+    sharedBy?: { name: string } | null;
+    sharedWithYou?: boolean;
     meetMeetingCode?: string;
     talkRoomToken?: string;
     perPersonInsights?: boolean;

@@ -1,8 +1,8 @@
 import { Copy, Check, ChevronDown, ThumbsUp, ThumbsDown, RefreshCw, Download, FileText, type LucideIcon } from 'lucide-react';
 import type { RefObject } from 'react';
 import ReactDOM from 'react-dom';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
-import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import { TIER_META } from '../../licensing/tierMeta';
 import type { ChatMessage } from './messageTypes';
 
@@ -28,7 +28,8 @@ interface RetryTierMenuProps {
 
 /**
  * Assistant-message action bar (copy/export, feedback thumbs, retry) plus the
- * right-hand timestamp. Lifted verbatim out of MessageItem/index.jsx — every
+ * right-hand timestamp. Never under an error: the error card carries its own
+ * actions (ChatErrorCard). Lifted verbatim out of MessageItem/index.jsx — every
  * piece of state and every ref still lives in MessageItem and is threaded down
  * as props.
  */
@@ -90,30 +91,6 @@ const RetryTierMenu = ({ idx, onRetry, setShowRetryMenu, retryMenuRef, retryMenu
     );
 };
 
-/**
- * The status next to the timestamp of a turn that ended in an error. A turn
- * that failed AFTER some of its tools ran was not a failed send: the message
- * went out and those actions happened (BFSF-349), so it says how far it got,
- * and only the error itself decides the tone.
- */
-const ErrorStatus = ({ msg, t }: { msg: ChatMessage; t: TranslateFn }) => {
-    const afterActions = (msg.completedToolCount as number) > 0;
-    const text = afterActions && typeof msg.errorDetail === 'string' ? msg.errorDetail : msg.content;
-    const usage = text?.includes('limit') || text?.includes('subscription');
-    const account = usage || text?.includes('suspended') || text?.includes('cancelled');
-    let label;
-    if (afterActions) {
-        label = nOf(t, 'chat.msg.stopped_after_actions', msg.completedToolCount, 'Stopped after 1 action', 'Stopped after {count} actions');
-    } else {
-        label = account ? t('chat.msg.usage_limit', 'Usage limit reached') : t('chat.msg.send_failed', 'Failed to send');
-    }
-    return (
-        <span className={`font-medium flex items-center gap-1 ${account ? 'text-amber-500' : 'text-red-500'}`} data-testid="msg-error-status">
-            <span className={`w-1.5 h-1.5 rounded-full ${usage ? 'bg-amber-500' : 'bg-red-500'}`}></span> {label}
-        </span>
-    );
-};
-
 interface MessageActionsRowProps {
     msg: ChatMessage;
     idx: number;
@@ -164,27 +141,28 @@ const MessageActionsRow = ({
     modelTiers,
 }: MessageActionsRowProps) => {
     const { t } = useTranslation();
+    const fmt = useLocaleFormat();
     return (
     <div className="flex items-center justify-between mt-2">
         <div className="flex items-center gap-1">
             {/* Copy / Export dropdown */}
             {allowCopy && (
-                <div className="relative" ref={copyMenuRef}>
+                <div className="relative flex items-center" ref={copyMenuRef}>
                     <button
                         onClick={() => {
                             // Quick action: copy on click
                             handleCopy();
                         }}
-                        className="p-1.5 hover:bg-[var(--bg-tertiary)] rounded text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                        className="grid size-8 place-items-center hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                         title={t('chat.copy', 'Copy')}
                         data-testid="msg-copy-btn"
                     >
-                        {copied || copiedMd ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied || copiedMd ? <Check className="size-4 text-green-500" /> : <Copy className="size-4" />}
                     </button>
                     {msg.content && (
                         <button
                             onClick={() => setShowCopyMenu(!showCopyMenu)}
-                            className="p-0.5 -ml-1 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                            className="grid h-8 w-4 -ml-1 place-items-center rounded-[var(--ui-radius-sm)] hover:bg-[var(--ui-bg-hover)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                             title={t('chat.msg.more_export', 'More export options')}
                             aria-label={t('chat.msg.more_export', 'More export options')}
                             data-testid="msg-copy-more-btn"
@@ -200,7 +178,7 @@ const MessageActionsRow = ({
                                 className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-primary)]"
                                 data-testid="msg-copy-btn-menu"
                             >
-                                <Copy className="w-3.5 h-3.5 opacity-60" />
+                                <Copy className="size-4 opacity-60" />
                                 {t('chat.copy', 'Copy')}
                             </button>
                             <button
@@ -208,7 +186,7 @@ const MessageActionsRow = ({
                                 className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-primary)]"
                                 data-testid="msg-copy-md-btn"
                             >
-                                <FileText className="w-3.5 h-3.5 opacity-60" />
+                                <FileText className="size-4 opacity-60" />
                                 {t('chat.copy_markdown', 'Copy as Markdown')}
                             </button>
                             <div className="h-[1px] [background:var(--border-subtle)]" />
@@ -217,7 +195,7 @@ const MessageActionsRow = ({
                                 className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-primary)]"
                                 data-testid="msg-export-pdf-btn"
                             >
-                                <Download className="w-3.5 h-3.5 opacity-60" />
+                                <Download className="size-4 opacity-60" />
                                 {t('chat.msg.export_pdf', 'Export as PDF')}
                             </button>
                         </div>
@@ -227,24 +205,24 @@ const MessageActionsRow = ({
             {/* Thumbs feedback */}
             <button
                 onClick={() => handleThumbClick('up')}
-                className={`p-1.5 rounded transition-colors ${feedbackRating === 'up' ? 'text-green-500 bg-green-500/10' : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
+                className={`grid size-8 place-items-center rounded-[var(--ui-radius-md)] transition-colors ${feedbackRating === 'up' ? 'text-green-500 bg-green-500/10' : 'text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]'}`}
                 title={t('chat.msg.thumbs_up', 'Good response')}
                 aria-label={t('chat.msg.thumbs_up', 'Good response')}
                 data-testid="msg-thumbs-up"
             >
-                <ThumbsUp className="w-3.5 h-3.5" />
+                <ThumbsUp className="size-4" />
             </button>
             <button
                 onClick={() => handleThumbClick('down')}
-                className={`p-1.5 rounded transition-colors ${feedbackRating === 'down' ? 'text-red-500 bg-red-500/10' : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
+                className={`grid size-8 place-items-center rounded-[var(--ui-radius-md)] transition-colors ${feedbackRating === 'down' ? 'text-red-500 bg-red-500/10' : 'text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]'}`}
                 title={t('chat.msg.thumbs_down', 'Bad response')}
                 aria-label={t('chat.msg.thumbs_down', 'Bad response')}
                 data-testid="msg-thumbs-down"
             >
-                <ThumbsDown className="w-3.5 h-3.5" />
+                <ThumbsDown className="size-4" />
             </button>
             {feedbackSubmitted && (
-                <span className="text-[10px] text-green-500 ml-1 font-medium">{t('chat.msg.feedback_thanks', 'Thanks!')}</span>
+                <span className="text-[length:var(--ui-text-xs)] text-[var(--ui-success)] ml-1 font-medium">{t('chat.msg.feedback_thanks', 'Thanks!')}</span>
             )}
 
             {/* Retry button */}
@@ -253,17 +231,17 @@ const MessageActionsRow = ({
                     <div className="flex items-center">
                         <button
                             onClick={() => onRetry(idx)}
-                            className="p-1.5 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                            className="grid size-8 place-items-center hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                             title={t('chat.msg.retry', 'Retry response')}
                             aria-label={t('chat.msg.retry', 'Retry response')}
                             data-testid="msg-retry-btn"
                         >
-                            <RefreshCw className="w-3.5 h-3.5" />
+                            <RefreshCw className="size-4" />
                         </button>
                         <button
                             ref={retryBtnRef}
                             onClick={handleToggleRetryMenu}
-                            className="p-0.5 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors -ml-1"
+                            className="grid h-8 w-4 -ml-1 place-items-center rounded-[var(--ui-radius-sm)] hover:bg-[var(--ui-bg-hover)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                             title={t('chat.msg.retry_other_model', 'Retry with different model')}
                             aria-label={t('chat.msg.retry_other_model', 'Retry with different model')}
                         >
@@ -285,10 +263,10 @@ const MessageActionsRow = ({
             )}
         </div>
         {/* Timestamp — right side */}
-        <div className="text-[10px] text-[var(--text-tertiary)] flex items-center gap-1">
-            {msg.isError && <ErrorStatus msg={msg} t={t} />}
+        {/* The time shows with the message under the pointer: nothing below 12 px, and no clock on every answer. */}
+        <div className="text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] flex items-center gap-1 opacity-0 transition-opacity duration-[var(--ui-motion-fast)] group-hover:opacity-100 pointer-coarse:opacity-100">
             {msg.timestamp && (
-                <span className="opacity-70">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span>{fmt.time(msg.timestamp)}</span>
             )}
         </div>
     </div>

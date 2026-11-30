@@ -6,6 +6,7 @@ const userStore = require('../../stores/userStore');
 const configStore = require('../../stores/configStore');
 const { resolveOrgAllowList, resolveOrgActiveSet } = require('../../core/integrations/enabledIntegrations');
 const { requirePermission, resolveUserOrgIds } = require('../../auth');
+const { AGENT_BUILD_PERMISSIONS } = require('../../usecases/agents/agentBuildRights.mts');
 const { getEffectiveUserId } = require('../../utils/routeHelpers');
 const { extractJSON } = require('../../pipeline/llmHelpers');
 const llmClient = require('../../core/llm/llmClient');
@@ -469,7 +470,7 @@ function buildPreserved(current) {
     };
 }
 
-router.post('/wizard/draft', requirePermission('manage_agents'), wizardLimiter, validate({ body: DraftBody }), async (req, res, next) => {
+router.post('/wizard/draft', requirePermission(...AGENT_BUILD_PERMISSIONS), wizardLimiter, validate({ body: DraftBody }), async (req, res, next) => {
     try {
         const { prompt, modelTier, locale } = req.body;
         const userId = getEffectiveUserId(req);
@@ -483,7 +484,7 @@ router.post('/wizard/draft', requirePermission('manage_agents'), wizardLimiter, 
     }
 });
 
-router.post('/wizard/refine', requirePermission('manage_agents'), wizardLimiter, validate({ body: RefineBody }), async (req, res, next) => {
+router.post('/wizard/refine', requirePermission(...AGENT_BUILD_PERMISSIONS), wizardLimiter, validate({ body: RefineBody }), async (req, res, next) => {
     try {
         const { prompt, plan, refinement, modelTier, locale, current } = req.body;
         const userId = getEffectiveUserId(req);
@@ -551,7 +552,7 @@ function personaFromPlan(plan, locale) {
 }
 
 // POST /agents/wizard/commit  { plan, locale }  -> creates the agent, returns it
-router.post('/wizard/commit', requirePermission('manage_agents'), wizardLimiter, validate({ body: CommitBody }), async (req, res) => {
+router.post('/wizard/commit', requirePermission(...AGENT_BUILD_PERMISSIONS), wizardLimiter, validate({ body: CommitBody }), async (req, res) => {
     const { plan, locale } = req.body;
     if (!plan.name) return res.status(400).json({ error: 'Plan with name is required' });
 

@@ -67,11 +67,15 @@ async function withPhase(send, stage, detail, fn) {
  * copy of `len > 8000`, which is the window size spelled out a fourth time.
  * Ask the scanner instead.
  *
+ * With `timing.orgId` the check's duration is written down for that organisation's
+ * administrators (core/privacy/scanTiming.mts): numbers only.
+ *
  * @param {PhaseSend} send  the runtime's SSE emitter / onEvent callback
  * @param {string} text    the text about to be scanned
+ * @param {{ orgId?: string | null }} [timing]
  * @returns {{stage:string, onProgress:(progress?: { done?: number, total?: number }) => void, end:() => void}}
  */
-function startPrivacyScanPhase(send, text) {
+function startPrivacyScanPhase(send, text, timing) {
     let total = 1;
     try {
         total = require('../privacy/piiDetection').windowCountFor(text || '');
@@ -87,8 +91,40 @@ function startPrivacyScanPhase(send, text) {
         onProgress: (/** @type {{done?: number, total?: number}} */ { done, total: n } = {}) => {
             if (n > 1 && done < n) emitPhase(send, stage, `${done + 1}/${n}`);
         },
-        end: () => emitPhaseEnd(send, stage, Date.now() - startedAt),
+        end: () => {
+            const ms = Date.now() - startedAt;
+            emitPhaseEnd(send, stage, ms);
+            if (timing?.orgId) require('../privacy/scanTiming.mts').recordPrivacyCheck(timing.orgId, 'message', ms);
+        },
     };
+}
+
+/**
+ * The privacy check of a tool round's results, with the line "Checking the
+ * results for personal data…" — but only once it has taken longer than
+ * `afterMs`, so a quick check does not flicker a line on and off between two
+ * tool steps. A slow one (a busy guard, a long result) shows a line instead of dead air.
+ * The duration is written down for the organisation either way.
+ *
+ * @template T
+ * @param {PhaseSend} send
+ * @param {{ orgId?: string | null, afterMs?: number }} opts
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+async function withSlowPrivacyPhase(send, { orgId = null, afterMs = 700 }, fn) {
+    const stage = 'privacy_scan_results';
+    const startedAt = Date.now();
+    let shown = false;
+    const timer = setTimeout(() => { shown = true; emitPhase(send, stage); }, afterMs);
+    try {
+        return await fn();
+    } finally {
+        clearTimeout(timer);
+        const ms = Date.now() - startedAt;
+        if (shown) emitPhaseEnd(send, stage, ms);
+        if (orgId) require('../privacy/scanTiming.mts').recordPrivacyCheck(orgId, 'tool_results', ms);
+    }
 }
 
 /**
@@ -103,7 +139,7 @@ function messageText(message) {
     return '';
 }
 
-module.exports = { emitPhase, emitPhaseEnd, withPhase, startPrivacyScanPhase, messageText };
+module.exports = { emitPhase, emitPhaseEnd, withPhase, startPrivacyScanPhase, withSlowPrivacyPhase, messageText };
 
 /**
  * The runtime's SSE emitter / onEvent callback.

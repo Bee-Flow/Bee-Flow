@@ -157,8 +157,10 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         category: 'ai',
         // No licence — agents are Community — but an organisation still decides
         // WHO builds them, from Settings → Users & Groups → Roles.
-        gate: ({ hasPermission }) => hasPermission('manage_agents'),
-        permission: 'manage_agents',
+        // Either agent right opens the builder (the rule of utils/agentRights.ts, inline:
+        // this registry imports nothing but icons).
+        gate: ({ hasPermission }) => hasPermission('create_agents') || hasPermission('manage_agents'),
+        permission: { anyOf: ['create_agents', 'manage_agents'] },
         // AgentStudio's own "new" entry (createDraft) has no route of its own
         // yet; the section root is where its wizard landing lives.
         create: { labelKey: 'studio.new.agent', labelFallback: 'Agent', onCreate: navigateTo('studio/agents') },
@@ -380,9 +382,11 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         // paid line (automation_sharing) and is refused per-request, not here —
         // gating the whole tab on it would hide a lapsed org's own tables from
         // them, and reading your own rows must never stop working.
+        // ...and only for someone who builds automations: a table is rows
+        // automations keep, so for anyone else the section is an empty room.
         gate: ({ hasLicenseFeature, canUse, hasPermission }) =>
-            hasLicenseFeature('automations') && canUse('automations') && hasPermission('use_datatables'),
-        permission: 'use_datatables',
+            hasLicenseFeature('automations') && canUse('automations') && hasPermission('use_datatables') && hasPermission('use_automations'),
+        permission: ['use_datatables', 'use_automations'],
         // Same lock as Automations: one entitlement, one hint. A failed
         // permission leg still hides (lockReason is null when entitled).
         gateCapability: 'automations',
@@ -419,15 +423,14 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         permission: 'use_webpages',
         gateCapability: 'webpages',
         lockOn: 'disable',
-        // Webpages asks for a name first: "new" is the cue to open the list
-        // with the create form (WebpagesPage.NEW_WEBPAGE_ID), not a webpage id.
+        // Webpages are made and changed here (Apps is for opening, editing is Studio's): the
+        // describe box builds a page with Bee, an open page is changed by asking Bee or in the code editor. Apps
+        // (/app/toolbox/webpages) shows the same pages to open only.
         create: { labelKey: 'studio.new.webpage', labelFallback: 'Webpage', onCreate: navigateTo('studio/webpages/new') },
-        getProps: ({ user, initialWebpageId, onNavigate, hasPermission }) => ({
+        getProps: ({ user, initialWebpageId, onNavigate }) => ({
             user,
             initialWebpageId,
             onWebpageChange: (id: string | null) => onNavigate && onNavigate(id ? `studio/webpages/${id}` : 'studio/webpages'),
-            embedded: true,
-            hasPermission,
         }),
     },
     {
@@ -732,6 +735,12 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         gate: ({ hasLicenseFeature, canUse, hasPermission }) =>
             hasLicenseFeature('meeting_notes') && canUse('meeting_notes') && hasPermission('use_meeting_notes'),
         permission: 'use_meeting_notes',
+        // Meetings is a place of its own in the hub (/app/meetings, its own
+        // sidebar row): Studio no longer lists it, and its Studio addresses
+        // forward there (authedApp/appRoutes). The descriptor stays as the one
+        // gate the row, the page and the palette read (authedApp/meetingsAccess).
+        hiddenFromNav: true,
+        topLevelEntrance: true,
         gateCapability: 'meeting_notes',
         lockOn: 'disable',
         // ONE item for record-or-upload: creation here is the capture flow
@@ -746,6 +755,8 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
             onBack: null,
             initialMeetingId,
             onNavigate,
+            // Mounted inside Studio: the selection is written under Studio's own route.
+            basePath: 'studio/meeting-notes',
         }),
     },
 ];

@@ -1,0 +1,144 @@
+/* Colour themes over Light and Dark ("it looks dull and much the same, a kind of grey-white
+   haze"). Light and Dark in tokens.css stay as they are, the calm look some people prefer; a colour theme
+   is a choice on top of them: <html data-theme="light|dark" data-palette="honey|fjord|sage|plum">
+   (components/theme/applyTheme.ts resolvePalette). Every rule that keys on data-theme keeps working, and
+   High contrast, which has colours of its own, switches the colour theme off.
+
+   How: each colour theme gives a few seeds (a hue, how much of it the neutrals carry, its primary and
+   accent), and ONE derivation per mode turns them into every --ui-* token in OKLCH. The lightness steps
+   are fixed per mode, so every theme has the same contrasts, and stronger ones than the plain look:
+     light  text 0.20 / muted 0.40 / subtle 0.48 on a white page (about 16:1, 9:1 and 6:1), the neutrals
+            barely tinted: the colour is in the buttons, the accent and the chosen row;
+     dark   text 0.965 / muted 0.82 / subtle 0.70 on a 0.195 surface.
+   Hovers and soft tints come from the seeds with relative colour syntax (oklch(from …)), so a theme is
+   five lines and cannot drift. The same rules apply to any element carrying the two attributes, which is
+   how the Appearance settings draw a true preview of each theme.
+
+   Not read by the phone app (mobile/scripts/sync-web-tokens.mjs reads tokens.css only). */
+
+/* ── The seeds ──────────────────────────────────────────────────────────── */
+
+[data-palette="honey"] { --p-h: 85; --p-c: 0.015; }
+[data-palette="honey"][data-theme="light"] {
+    --p-primary: oklch(0.3 0.045 60);
+    --p-on-primary: oklch(0.99 0.01 85);
+    --p-accent: oklch(0.83 0.165 85);
+    --p-accent-ink: oklch(0.46 0.1 70);
+    --p-focus: oklch(0.58 0.15 65);
+}
+[data-palette="honey"][data-theme="dark"] {
+    --p-primary: oklch(0.84 0.16 85);
+    --p-on-primary: oklch(0.2 0.03 70);
+    --p-accent: oklch(0.84 0.16 85);
+    --p-accent-ink: oklch(0.87 0.13 85);
+    --p-focus: oklch(0.84 0.16 85);
+}
+
+[data-palette="fjord"] { --p-h: 245; --p-c: 0.018; }
+[data-palette="fjord"][data-theme="light"] {
+    --p-primary: oklch(0.5 0.18 258);
+    --p-on-primary: oklch(0.995 0 0);
+    --p-accent: oklch(0.68 0.14 225);
+    --p-accent-ink: oklch(0.45 0.14 250);
+    --p-focus: oklch(0.55 0.2 258);
+}
+[data-palette="fjord"][data-theme="dark"] {
+    --p-primary: oklch(0.74 0.13 250);
+    --p-on-primary: oklch(0.2 0.04 260);
+    --p-accent: oklch(0.78 0.12 220);
+    --p-accent-ink: oklch(0.82 0.1 235);
+    --p-focus: oklch(0.74 0.13 250);
+}
+
+[data-palette="sage"] { --p-h: 160; --p-c: 0.016; }
+[data-palette="sage"][data-theme="light"] {
+    --p-primary: oklch(0.45 0.09 162);
+    --p-on-primary: oklch(0.995 0 0);
+    --p-accent: oklch(0.72 0.13 150);
+    --p-accent-ink: oklch(0.42 0.09 155);
+    --p-focus: oklch(0.52 0.12 160);
+}
+[data-palette="sage"][data-theme="dark"] {
+    --p-primary: oklch(0.78 0.11 158);
+    --p-on-primary: oklch(0.2 0.03 160);
+    --p-accent: oklch(0.78 0.12 150);
+    --p-accent-ink: oklch(0.84 0.1 155);
+    --p-focus: oklch(0.78 0.11 158);
+}
+
+[data-palette="plum"] { --p-h: 320; --p-c: 0.016; }
+[data-palette="plum"][data-theme="light"] {
+    --p-primary: oklch(0.45 0.16 320);
+    --p-on-primary: oklch(0.995 0 0);
+    --p-accent: oklch(0.68 0.17 340);
+    --p-accent-ink: oklch(0.45 0.14 330);
+    --p-focus: oklch(0.52 0.18 320);
+}
+[data-palette="plum"][data-theme="dark"] {
+    --p-primary: oklch(0.76 0.13 320);
+    --p-on-primary: oklch(0.2 0.04 320);
+    --p-accent: oklch(0.75 0.15 340);
+    --p-accent-ink: oklch(0.82 0.11 330);
+    --p-focus: oklch(0.76 0.13 320);
+}
+
+/* ── What both modes share: primary, accent, focus, and the older names that read them ── */
+
+[data-theme][data-palette]:not([data-palette="standard"]):not([data-contrast="high"]) {
+    --ui-primary: var(--p-primary);
+    --ui-on-primary: var(--p-on-primary);
+    --ui-accent: var(--p-accent);
+    --ui-accent-ink: var(--p-accent-ink);
+    --ui-focus: var(--p-focus);
+
+    /* The older names (index.css) that are not plain aliases of a token. */
+    --accent-primary: var(--ui-primary);
+    --accent-primary-fg: var(--ui-on-primary);
+    --accent-secondary: var(--ui-bg-selected);
+    --accent-glow: oklch(from var(--p-primary) l c h / 0.14);
+    --button-primary-bg: var(--ui-primary);
+    --button-primary-fg: var(--ui-on-primary);
+    --button-primary-hover: var(--accent-primary-hover);
+    --user-bubble-fg: var(--ui-text);
+    --brand-gradient-soft: linear-gradient(135deg, oklch(from var(--p-primary) l c h / 0.08), oklch(from var(--p-primary) l c h / 0.02));
+}
+
+/* ── Light ─────────────────────────────────────────────────────────────── */
+
+/* Light stays white, as Standard: a tinted page, menu and fields read as one wash of colour over everything. The
+   theme shows in the primary buttons, the accent, the chosen row and a faint hint in the neutrals; the dark mode
+   carries the tinted ground, where it reads as depth. */
+[data-theme="light"][data-palette]:not([data-palette="standard"]):not([data-contrast="high"]) {
+    --ui-bg-app: oklch(0.995 calc(var(--p-c) * 0.3) var(--p-h));
+    --ui-bg-surface: oklch(1 0 0);
+    --ui-bg-subtle: oklch(0.968 calc(var(--p-c) * 0.6) var(--p-h));
+    --ui-bg-selected: oklch(0.935 calc(var(--p-c) * 1.8) var(--p-h));
+    --ui-border: oklch(0.905 calc(var(--p-c) * 0.5) var(--p-h));
+    --ui-border-strong: oklch(0.72 calc(var(--p-c) * 0.6) var(--p-h));
+    --ui-text: oklch(0.2 calc(var(--p-c) * 0.8) var(--p-h));
+    --ui-text-muted: oklch(0.4 calc(var(--p-c) * 0.7) var(--p-h));
+    --ui-text-subtle: oklch(0.48 calc(var(--p-c) * 0.6) var(--p-h));
+    --ui-accent-soft: oklch(from var(--p-accent) 0.96 calc(c * 0.25) h);
+    --ui-shadow-float: 0 1px 2px oklch(0.3 0 0 / 0.06), 0 12px 32px oklch(0.3 0 0 / 0.12);
+    --accent-primary-hover: oklch(from var(--p-primary) calc(l - 0.06) c h);
+    --user-bubble-bg: oklch(0.955 calc(var(--p-c) * 1.6) var(--p-h));
+}
+
+/* ── Dark ──────────────────────────────────────────────────────────────── */
+
+[data-theme="dark"][data-palette]:not([data-palette="standard"]):not([data-contrast="high"]) {
+    --ui-bg-app: oklch(0.155 calc(var(--p-c) * 1.4) var(--p-h));
+    --ui-bg-surface: oklch(0.195 calc(var(--p-c) * 1.5) var(--p-h));
+    --ui-bg-subtle: oklch(0.235 calc(var(--p-c) * 1.6) var(--p-h));
+    --ui-bg-selected: oklch(0.29 calc(var(--p-c) * 1.9) var(--p-h));
+    --ui-border: oklch(0.31 calc(var(--p-c) * 1.6) var(--p-h));
+    --ui-border-strong: oklch(0.44 calc(var(--p-c) * 1.6) var(--p-h));
+    --ui-text: oklch(0.965 calc(var(--p-c) * 0.5) var(--p-h));
+    --ui-text-muted: oklch(0.82 calc(var(--p-c) * 0.9) var(--p-h));
+    --ui-text-subtle: oklch(0.7 var(--p-c) var(--p-h));
+    --ui-accent-soft: oklch(from var(--p-accent) 0.3 calc(c * 0.45) h);
+    --ui-shadow-float: 0 12px 32px oklch(0 0 0 / 0.5);
+    --accent-primary-hover: oklch(from var(--p-primary) calc(l + 0.05) c h);
+    --user-bubble-bg: oklch(0.3 calc(var(--p-c) * 2.4) var(--p-h));
+}
+

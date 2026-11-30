@@ -30,7 +30,7 @@ const { groupSyncView } = require('../usecases/orgAzureSyncView');
 const { validate } = require('../core/http/validate');
 const { forbidden } = require('../core/http/errors');
 // What a caller may send, and why each save is a closed schema: orgAzureConfigSchemas.mts.
-const { ConfigBody, SyncSettingsBody, NoBody, PANEL_TIERS } = require('./orgAzureConfigSchemas.mts');
+const { ConfigBody, SyncSettingsBody, SyncRunBody, PANEL_TIERS } = require('./orgAzureConfigSchemas.mts');
 
 // requireAuth is the canonical gate (verifies the user still exists in the DB,
 // cached 5s, and destroys deleted-user sessions). isOrgAdminForOrg: platform
@@ -311,10 +311,11 @@ const syncAdmin = (message) => tagGate(/** @param {import('express').Request<{ o
 const boundOrg = async (req, _res, next) => { await assertSyncBinding(req.params.orgId); next(); };
 
 // POST /:orgId/sync-groups — trigger a sync
-router.post('/:orgId/sync-groups', requireAuth, syncAdmin('Only organization admins can trigger group sync'), boundOrg, validate({ body: NoBody }), /** @param {import('express').Request<{ orgId: string }>} req */ async (req, res) => {
+router.post('/:orgId/sync-groups', requireAuth, syncAdmin('Only organization admins can trigger group sync'), boundOrg, validate({ body: SyncRunBody }), /** @param {import('express').Request<{ orgId: string }>} req */ async (req, res) => {
     const { orgId } = req.params;
-    log.info(`[AzureGroupSync] Sync triggered for org ${orgId} by ${req.session.user?.id}`);
-    const result = await syncAzureGroupsToOrg(orgId);
+    const confirmRemovals = req.body?.confirmRemovals === true;
+    log.info(`[AzureGroupSync] Sync triggered for org ${orgId} by ${req.session.user?.id}${confirmRemovals ? ' (removals confirmed)' : ''}`);
+    const result = await syncAzureGroupsToOrg(orgId, { confirmRemovals });
     res.json(result);
 });
 

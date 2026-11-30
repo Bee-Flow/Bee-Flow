@@ -132,3 +132,22 @@ test('a completed reset ends every session the account had', async () => {
         assert.deepStrictEqual(touched.filter((t) => t.what === 'bustSessionsForUser').map((t) => t.args), [['u1']]);
     } finally { store.getUserByPasswordResetToken = real; }
 });
+
+test('a work account gets no reset mail and its old link does nothing, even with a password', async () => {
+    const store = MOCKS['../../stores/userStore'];
+    const realByEmail = store.getUserByEmail;
+    const realByToken = store.getUserByPasswordResetToken;
+    const work = { id: 'w1', username: 'w1', email: 'w@example.test', provider: 'microsoft', passwordHash: 'h' };
+    store.getUserByEmail = async () => work;
+    store.getUserByPasswordResetToken = async () => ({ ...work, password_reset_expires_at: new Date(Date.now() + 60_000).toISOString() });
+    try {
+        const asked = await dispatch({ method: 'POST', url: '/forgot-password', body: { email: 'w@example.test' } });
+        assert.deepStrictEqual(asked.body, { success: true }, 'the same answer as any address');
+        const reset = await dispatch({ method: 'POST', url: '/reset-password', body: { token: 'tok', newPassword: 'Correct-Horse-Battery-9' } });
+        assert.strictEqual(reset.statusCode, 400);
+        assert.deepStrictEqual(touched.filter((t) => ['updateUser', 'sendPasswordResetEmail', 'completePasswordReset'].includes(t.what)), []);
+    } finally {
+        store.getUserByEmail = realByEmail;
+        store.getUserByPasswordResetToken = realByToken;
+    }
+});

@@ -15,12 +15,23 @@ const path = require('path');
 
 /** The handlers of one route, in order. */
 function findRoute(router, method, routePath) {
+    const found = findIn(router, method, routePath);
+    if (found) return found;
+    throw new Error(`route not found: ${method} ${routePath}`);
+}
+
+/** Depth-first, into a sub-router mounted without a path (`router.use(subRouter)`) too. */
+function findIn(router, method, routePath) {
     for (const layer of router.stack) {
         if (layer.route && layer.route.path === routePath && layer.route.methods[method]) {
             return layer.route.stack.map((l) => l.handle);
         }
+        if (!layer.route && layer.handle && Array.isArray(layer.handle.stack)) {
+            const nested = findIn(layer.handle, method, routePath);
+            if (nested) return nested;
+        }
     }
-    throw new Error(`route not found: ${method} ${routePath}`);
+    return null;
 }
 
 /** `(req, res) => res`: the whole stack of a route, a thrown error answered by the terminal handler. */

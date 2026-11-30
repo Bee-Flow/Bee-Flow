@@ -53,10 +53,11 @@ export async function readSkills(signal?: AbortSignal): Promise<Skill[] | null> 
     return res.ok ? res.json() : null;
 }
 
-export function useSkillsQuery() {
+export function useSkillsQuery(enabled = true) {
     return useQuery<Skill[], Error>({
         queryKey: skillKeys.list(),
         queryFn: ({ signal }) => fetchSkills(signal),
+        enabled,
     });
 }
 

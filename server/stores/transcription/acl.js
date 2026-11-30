@@ -33,8 +33,13 @@ function buildReadAcl(id, userId, ctx = {}) {
  * silently shifts every clause onto the wrong parameter — which for an ACL
  * means comparing `user_id` against a tag name and returning nothing, or
  * worse, against something that matches.
+ *
+ * @param {string} userId
+ * @param {{ orgIds?: string[] | null, userGroupIds?: string[] }} [ctx]
+ * @param {number} [startIdx]
  */
 function readAclClauses(userId, { orgIds = [], userGroupIds = [] } = {}, startIdx = 0) {
+    /** @type {unknown[]} */
     const params = [userId, JSON.stringify([userId])];
     const p = (n) => `$${startIdx + n}`;
     const clauses = [`user_id = ${p(1)}`, `shared_with @> ${p(2)}::jsonb`];

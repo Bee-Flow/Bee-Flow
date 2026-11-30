@@ -95,6 +95,9 @@ const MOCKS = {
     '../stores/knowledgeBases': {
         getKB: async (id) => fx.kbs[id] || null,
     },
+    '../stores/automationStore': {
+        countGroupMembers: async (orgId, ids) => new Map(ids.map((id) => [id, 3])),
+    },
     '../core/kb/kbAccess': {
         partitionAccessibleKBIds: async (req, ids) => ({
             allowed: ids.filter(i => !fx.deniedKbIds.includes(i)),
@@ -606,7 +609,7 @@ test('members come with names for the owner and the members of the project\'s or
         alice: { name: 'Alice A' },
         bob: { name: 'Bob B' },
     });
-    assert.deepStrictEqual(res.body.groups, { 'g-sales': { name: 'Sales' } });
+    assert.deepStrictEqual(res.body.groups, { 'g-sales': { name: 'Sales', memberCount: 3 } });
     const text = JSON.stringify(res.body);
     assert.ok(!text.includes('mallory@') && !text.includes('Their team'), 'nothing of another tenant is named');
     assert.ok(!/passwordHash|wrappedDEK/.test(text), 'a user is an allow-listed name, never the row');
@@ -688,7 +691,7 @@ test('member groups are read one by one, never as the whole groups table', async
     ];
     const res = await dispatch({ method: 'GET', url: '/p1/members', session: BOB });
     assert.strictEqual(res.statusCode, 200);
-    assert.deepStrictEqual(res.body.groups, { g3: { name: 'Group 3' }, g7: { name: 'Group 7' } });
+    assert.deepStrictEqual(res.body.groups, { g3: { name: 'Group 3', memberCount: 3 }, g7: { name: 'Group 7', memberCount: 3 } });
     assert.deepStrictEqual([...fx.groupReads].sort(), ['g-gone', 'g3', 'g7'], 'only the groups the project names');
     assert.ok(!fx.groupReads.includes('all'), 'the whole groups table is never read');
 
@@ -887,6 +890,23 @@ test('editorsCanInvite is an owner-only setting on PUT /:id', async () => {
     const ok = await dispatch({ method: 'PUT', url: '/p1', body: { editorsCanInvite: false }, session: ALICE });
     assert.strictEqual(ok.statusCode, 200);
     assert.strictEqual(fx.updated[0].editorsCanInvite, false);
+});
+
+test('advancedPlanning is an owner-only setting on PUT /:id', async () => {
+    resetFx();
+    fx.role = 'editor';
+    const refused = await dispatch({ method: 'PUT', url: '/p1', body: { advancedPlanning: true }, session: BOB });
+    assert.strictEqual(refused.statusCode, 403);
+    assert.strictEqual(refused.body.code, 'owner_only_setting');
+    assert.deepStrictEqual(fx.updated, []);
+
+    fx.role = 'owner';
+    const ok = await dispatch({ method: 'PUT', url: '/p1', body: { advancedPlanning: true }, session: ALICE });
+    assert.strictEqual(ok.statusCode, 200);
+    assert.strictEqual(fx.updated[0].advancedPlanning, true);
+
+    const bad = await dispatch({ method: 'PUT', url: '/p1', body: { advancedPlanning: 'yes' }, session: ALICE });
+    assert.strictEqual(bad.statusCode, 400);
 });
 
 test('an editor saving other settings is unaffected by the owner-only setting', async () => {

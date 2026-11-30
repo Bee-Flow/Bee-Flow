@@ -23,7 +23,7 @@ export default function AiParticipationSection({ enabled = true }: { enabled?: b
     if (!enabled) return null;
     if (query.error instanceof ApiError && query.error.status === 404) return null;
 
-    const label = t('project_participation.me_label', 'Let the AI join in after my messages');
+    const label = t('project_participation.me_label', 'Let Bee join in after my messages');
     const on = query.data?.autoJoinOnMyMessages !== false;
     const toggle = () => {
         setFailed(false);
@@ -32,15 +32,15 @@ export default function AiParticipationSection({ enabled = true }: { enabled?: b
 
     return (
         <div data-testid="ai-participation-preferences">
-            <p className="text-[11px] font-semibold uppercase tracking-widest px-1 mb-2 text-[var(--text-muted)]">
+            <p className="text-[length:var(--ui-text-xs)] font-medium px-1 mb-2 text-[var(--text-muted)]">
                 {t('project_participation.me_title', 'AI in team chats')}
             </p>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
+            <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-5 py-3.5">
                     <div className="flex-1 min-w-0">
                         <p className="text-[13px] font-medium text-[var(--text-primary)]">{label}</p>
                         <p className="text-[11px] mt-0.5 text-[var(--text-muted)]">
-                            {t('project_participation.me_desc', 'In team chats set to Auto, the AI may answer on its own when your message asks something it can help with. Turn this off and your messages never make it join by itself. You can still ask it with @ai.')}
+                            {t('project_participation.me_desc', 'In team chats set to Auto, Bee may answer on its own when your message asks something it can help with. Turn this off and your messages never make it join by itself. You can still ask it with @Bee.')}
                         </p>
                         {query.isError && (
                             <p className="text-[11px] mt-1 text-[var(--error-ink)]" role="alert">

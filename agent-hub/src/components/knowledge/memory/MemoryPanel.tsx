@@ -32,11 +32,15 @@ export interface MemoryPanelProps {
     orgMemoryOff?: boolean;
     /** Called after anything that changes the stored memories (the host refreshes its counts). */
     onChanged?: () => void;
+    /** Only this project's memory: no source switch and no type pills (the Knowledge tab's drawer). */
+    projectOnly?: boolean;
+    /** Opens with the "add a memory" form (the Knowledge tab's "Add a memory"). */
+    startAdding?: boolean;
 }
 
 export default function MemoryPanel({
     onClose, projectId, canEdit = true, embedded = false, extractMemories = true,
-    sensitiveOptIn = false, initialView = 'active', orgMemoryOff = false, onChanged,
+    sensitiveOptIn = false, initialView = 'active', orgMemoryOff = false, onChanged, projectOnly = false, startAdding = false,
 }: MemoryPanelProps) {
     const { t } = useTranslation();
     const headingId = useId();
@@ -51,7 +55,7 @@ export default function MemoryPanel({
     const [selectMode, setSelectMode] = useState(false);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [editingId, setEditingId] = useState<string | null>(null);
-    const [adding, setAdding] = useState(false);
+    const [adding, setAdding] = useState(startAdding);
 
     const { stats, refresh: refreshStats } = useMemoryStats(!projectId);
     const pendingReview = stats?.pendingReview ?? 0;
@@ -289,6 +293,7 @@ export default function MemoryPanel({
                     allowedTypes={projectId ? addableTypes(true) : MEMORY_TYPE_IDS}
                     sort={sort}
                     onSortChange={setSort}
+                    singlePool={projectOnly && !!projectId}
                 />
             </header>
 

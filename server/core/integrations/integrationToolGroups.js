@@ -8,7 +8,7 @@
  * allows it.
  *
  * Every function takes the run context `c` built in getIntegrationTools:
- * `{ userId, session, userSimpleMode, isAppOn, addTools, isLentProvider, T, D }`.
+ * `{ userId, session, isAppOn, addTools, isLentProvider, T, D }`.
  * The toolsets (`c.T`, e.g. `T.GMAIL_TOOLS`) and every collaborator in the
  * server's large import cycle (`c.D`: the config store and lazy getters for
  * the rest) are handed in by ./integrationTools, which requires them, so this
@@ -101,11 +101,14 @@ async function hasAzureImageModels(configStore) {
 }
 
 /** Image/video generation, ElevenLabs, web search and the browser — install-wide keys and backends. */
-async function addKeyedServiceTools({ isAppOn, addTools, T, D }) {
-    // Image Generation — a Google API key or an Azure image deployment
+async function addKeyedServiceTools({ userId, userOrgId, isAppOn, addTools, T, D }) {
+    // Image Generation — a Google API key or an Azure image deployment. The
+    // tool is built for this member: the models their organisation allows and
+    // what their image limit leaves (core/tools/imageGenTool.js), plus list_images.
     const hasGoogleKey = !!(await D.configStore.getSecret('google_api_key'));
     if (isAppOn('image-gen') && (hasGoogleKey || await hasAzureImageModels(D.configStore))) {
-        addTools(T.IMAGE_GEN_TOOLS);
+        const perTurn = await require('../tools/imageGenTool').imageGenToolsFor({ userId, orgId: userOrgId || null });
+        addTools(perTurn.length > 0 ? perTurn : T.IMAGE_GEN_TOOLS);
     }
 
     // Video Generation — requires Google API key (Veo 3.1)
@@ -196,10 +199,10 @@ function makeLentProviderCheck({ userId, connectionPolicy, D }) {
 }
 
 /** Business apps keyed on the user's own credentials (Fireflies … Scaleway Billing). */
-async function addUserCredentialTools({ userId, userSimpleMode, isAppOn, addTools, isLentProvider, T, D }) {
+async function addUserCredentialTools({ userId, isAppOn, addTools, isLentProvider, T, D }) {
     // Fireflies — requires user API key (or a lent connection)
     const hasFirefliesKey = !!(await D.configStore.getSecret(`fireflies_api_key_user_${userId}`)) || await isLentProvider('fireflies');
-    if (!userSimpleMode && hasFirefliesKey && isAppOn('fireflies')) {
+    if (hasFirefliesKey && isAppOn('fireflies')) {
         addTools(T.FIREFLIES_TOOLS);
     }
 

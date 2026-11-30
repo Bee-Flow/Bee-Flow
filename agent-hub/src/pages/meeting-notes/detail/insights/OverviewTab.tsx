@@ -7,6 +7,8 @@ interface OverviewTabProps {
     model: InsightsModel;
     onSeek?: SeekFn;
     t: TranslateFn;
+    /** Show only the first n highlights (the card's essentials); the details show all. */
+    limit?: number;
 }
 
 /**
@@ -16,8 +18,8 @@ interface OverviewTabProps {
  * highlight that names somebody simply isn't in the list when the org
  * disabled attribution.
  */
-export default function OverviewTab({ model, onSeek, t }: OverviewTabProps) {
-    const highlights = model.overview || [];
+export default function OverviewTab({ model, onSeek, t, limit }: OverviewTabProps) {
+    const highlights = (model.overview || []).slice(0, limit);
     if (!highlights.length) {
         return <EmptyState>{t('meeting_notes.insights_empty', 'Not enough data for insights on this meeting.')}</EmptyState>;
     }

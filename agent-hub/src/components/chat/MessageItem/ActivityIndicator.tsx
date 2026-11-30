@@ -29,9 +29,15 @@ const STAGE_ICONS: Record<string, LucideIcon> = {
     guardrails:             Shield,
     privacy_scan:           Shield,
     privacy_scan_large:     Shield,
+    privacy_scan_results:   Shield,
     tool_pre_check:         ListTree,
     processed_history:      History,
     streaming_start:        Loader,
+};
+
+/** Stages whose line lives outside the `chat.phase.<stage>` keys. */
+const STAGE_KEYS: Readonly<Record<string, string>> = {
+    privacy_scan_results: 'trust.phase_privacy_scan_results',
 };
 
 const SESSION_SKILL_TOOL_NAMES = new Set(['activate_session_skill', 'activate_skill']);
@@ -109,7 +115,7 @@ export function ActivityIndicator({ msg, sessionSkills = [] }: ActivityIndicator
         key = `tool:${runningTool.name}`;
     } else if (phase) {
         const Icon = STAGE_ICONS[phase.stage] || Loader;
-        const tkey = `chat.phase.${phase.stage}`;
+        const tkey = Object.hasOwn(STAGE_KEYS, phase.stage) ? STAGE_KEYS[phase.stage] : `chat.phase.${phase.stage}`;
         const translated = t(tkey, phase.detail ? { detail: phase.detail } : undefined);
         const fallback = phase.detail
             ? `${phase.stage.replace(/_/g, ' ')}: ${phase.detail}`

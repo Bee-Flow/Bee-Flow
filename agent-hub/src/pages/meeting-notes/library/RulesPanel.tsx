@@ -301,7 +301,7 @@ function RulesPanelSection({ loading, t, rules, runs, runsUnreadable, emptyRules
         )}
         {!loading && Boolean(rules.error) && (
             <div className="flex flex-col gap-1 px-3 py-2.5 rounded-lg border text-[11px] mb-1" style={ERROR_BANNER} data-testid="rules-error">
-                <div className="font-semibold">{t('meetings.rules_failed', 'Couldn’t load the rules for meeting notes')}</div>
+                <div className="font-semibold">{t('meetings.rules_failed', 'Couldn’t load the rules for Meetings')}</div>
                 <div className="text-[var(--text-secondary)]">
                     {licenceMessage(rules.error, t) || errorMessage(rules.error)}
                 </div>

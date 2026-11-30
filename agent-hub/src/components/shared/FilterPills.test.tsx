@@ -2,7 +2,6 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import FilterPills, { FilterPill, PILL_TONES, pillStyle } from './FilterPills';
-import { FilterChip } from '../../pages/meeting-notes/library/LibraryFilters';
 import type { ComponentProps } from 'react';
 import { stub, malformed } from '@/test/mocks';
 
@@ -171,10 +170,6 @@ describe('FilterPill — recipes', () => {
         await user.click(screen.getByTestId('p'));
         expect(onClick).not.toHaveBeenCalled();
         expect(screen.getByTestId('p')).toBeDisabled();
-    });
-
-    it('LibraryFilters still exports FilterChip, and it IS the shared FilterPill', () => {
-        expect(FilterChip).toBe(FilterPill);
     });
 });
 

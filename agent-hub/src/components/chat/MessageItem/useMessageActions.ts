@@ -58,7 +58,8 @@ function feedbackPayload(c: FeedbackContext, rating: string | null, comment: str
     };
 }
 
-async function submitFeedback(c: FeedbackContext, rating: string | null, comment = '', withConversation = false) {
+/** Send it; true when the server took it. A failure is the caller's to show, never a silent "sent". */
+async function submitFeedback(c: FeedbackContext, rating: string | null, comment = '', withConversation = false): Promise<boolean> {
     try {
         const payload = feedbackPayload(c, rating, comment);
         if (withConversation && !c.incognito && c.allMessages?.length > 0) {
@@ -76,8 +77,10 @@ async function submitFeedback(c: FeedbackContext, rating: string | null, comment
         await apiRequest('POST /api/feedback', {
             init: { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
         });
+        return true;
     } catch (e) {
         console.error('[Feedback] Failed to submit:', e);
+        return false;
     }
 }
 
@@ -110,27 +113,41 @@ export function useMessageFeedback(c: FeedbackContext) {
     const [feedbackComment, setFeedbackComment] = useState('');
     const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
     const [includeConversation, setIncludeConversation] = useState(false);
+    // The last send did not arrive: the form says so and keeps what was typed.
+    const [submitError, setSubmitError] = useState(false);
+    const [sending, setSending] = useState(false);
+    // The rating itself arrived (the comment form may still be open).
+    const [ratingSaved, setRatingSaved] = useState(false);
 
-    const handleThumbClick = (rating: string) => {
+    const handleThumbClick = async (rating: string) => {
         if (feedbackSubmitted && feedbackRating === rating) return;
         setFeedbackRating(rating);
         setShowFeedbackForm(true);
         setFeedbackSubmitted(false);
-        submitFeedback(c, rating);
+        setSubmitError(false);
+        const ok = await submitFeedback(c, rating);
+        setRatingSaved(ok);
+        if (!ok) setSubmitError(true);
     };
-    const handleFeedbackSubmit = () => {
-        submitFeedback(c, feedbackRating, feedbackComment.trim(), includeConversation);
+    const handleFeedbackSubmit = async () => {
+        setSending(true);
+        const ok = await submitFeedback(c, feedbackRating, feedbackComment.trim(), includeConversation);
+        setSending(false);
+        setSubmitError(!ok);
+        if (!ok) return;
         setShowFeedbackForm(false);
         setFeedbackSubmitted(true);
         setIncludeConversation(false);
     };
     const handleFeedbackSkip = () => {
         setShowFeedbackForm(false);
-        setFeedbackSubmitted(true);
+        // "Thanks" only for a rating the server took.
+        setFeedbackSubmitted(ratingSaved);
     };
     return {
         feedbackRating, feedbackSubmitted, showFeedbackForm, feedbackComment, setFeedbackComment,
         includeConversation, setIncludeConversation, handleThumbClick, handleFeedbackSubmit, handleFeedbackSkip,
+        submitError, sending,
         // The "Include conversation" box is not offered in an incognito chat.
         canIncludeConversation: !c.incognito,
     };

@@ -6,6 +6,7 @@ import UnsavedChangesModal from './UnsavedChangesModal';
 import useAgentDelete from './useAgentDelete';
 import useAgentList from './useAgentList';
 import WizardLanding from './WizardLanding';
+import { buildsAgents } from '@/utils/agentRights';
 import useTranslation from '@/hooks/useTranslation';
 import { AgentEditorBootstrapProvider } from '../AgentWizard/AgentEditorBootstrapContext';
 import BuilderSplit from '../AgentWizard/BuilderSplit';
@@ -68,7 +69,8 @@ function useDeepLinkedAgent(
     // render: the flag it sets stops it from running again).
     const awaitingBootstrap = bootstrappedFor !== initialAgentId && bootstrappedFor !== 'none';
     if (awaitingBootstrap && (agents.length > 0 || loadError)) {
-        const found = initialAgentId ? agents.find(a => a.id === initialAgentId) : null;
+        // A row sent as name and owner only (`restricted`) does not open: the server refuses it.
+        const found = initialAgentId ? agents.find(a => a.id === initialAgentId && !a.restricted) : null;
         if (found) { setSelectedAgent(found); setMode('edit'); }
         else if (initialAgentId) {
             // Deep-link target no longer exists — drop to list view.
@@ -191,8 +193,8 @@ export default function AgentStudio({ user, initialAgentId = null, onClose, onNa
                         viewerId={user?.id || null}
                         // BFSF-271 + "unknown narrows": the card decides for itself whether it shows the bin (only
                         // when can_edit === true). This is only about whether THIS SCREEN may delete.
-                        onDelete={!systemMode && hasPermission('manage_agents') ? requestDelete : null}
-                        onCreate={!systemMode && hasPermission('manage_agents') ? () => guardLeave(() => setMode('wizard')) : null}
+                        onDelete={!systemMode && buildsAgents(hasPermission) ? requestDelete : null}
+                        onCreate={!systemMode && buildsAgents(hasPermission) ? () => guardLeave(() => setMode('wizard')) : null}
                     />
                 )}
                 {mode === 'wizard' && (

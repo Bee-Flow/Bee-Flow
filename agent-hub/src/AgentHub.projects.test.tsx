@@ -15,7 +15,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AgentHub from './AgentHub';
 import { withQueryClient } from './test/queryWrapper';
 import { authFetch } from './utils/helpers';
-import { registerNavigationGuard } from './utils/unsavedNavigation';
 
 vi.mock('./utils/helpers', async (importOriginal) => {
     const actual = await importOriginal<typeof import('./utils/helpers')>();
@@ -129,32 +128,19 @@ function renderHub(extra: Record<string, unknown> = {}) {
     return { onProjectRouteChange, onCloseProjects };
 }
 
-describe('AgentHub — projects in the sidebar', () => {
-    it('asks for the collaborative workspaces only, and lists them', async () => {
+describe('AgentHub — Projects is a place in the one sidebar', () => {
+    it('asks for the collaborative workspaces only', async () => {
         renderHub();
-        expect(await screen.findByTestId('sidebar-project-p1', {}, ARRIVES)).toBeInTheDocument();
-        expect(calls().some(c => c.url.includes('/api/projects?kind=workspace'))).toBe(true);
+        await waitFor(() => expect(calls().some(c => c.url.includes('/api/projects?kind=workspace'))).toBe(true), ARRIVES);
         expect(calls().some(c => /\/api\/projects$/.test(c.url))).toBe(false);
     });
 
-    it('opens a project from its row, and makes it the chat context', async () => {
-        const { onProjectRouteChange } = renderHub();
-        const row = await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        await userEvent.click(within(row).getByText('Onboarding'));
-        expect(onProjectRouteChange).toHaveBeenCalledWith('p1', undefined, undefined);
+    it('opens a project inside the shell: the places stay and Projects is the selected one', async () => {
+        renderHub({ showProjects: true, currentPage: 'projects', initialProjectRoute: { projectId: 'p1', tab: 'overview', sub: null } });
         expect(await screen.findByText('workspace p1', {}, ARRIVES)).toBeInTheDocument();
-        expect(within(row).getByText('Onboarding').closest('button')).toHaveAttribute('aria-current', 'true');
-    });
-
-    it('starts a new chat in a project from its "+", with the pill in the chat header', async () => {
-        renderHub();
-        await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        await userEvent.click(screen.getByRole('button', { name: 'New chat in Onboarding' }));
-        const pill = await screen.findByTestId('project-context-pill', {}, ARRIVES);
-        expect(within(pill).getByText('Onboarding')).toBeInTheDocument();
-
-        await userEvent.click(within(pill).getByRole('button', { name: 'Stop chatting in project Onboarding' }));
-        await waitFor(() => expect(screen.queryByTestId('project-context-pill')).toBeNull());
+        expect(screen.getByTestId('main-navigation')).toBeInTheDocument();
+        expect(screen.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('project-rail')).toBeNull();
     });
 });
 
@@ -180,45 +166,44 @@ describe('AgentHub — starting a chat from a project', () => {
 });
 
 describe('AgentHub — the project context does not leak into other chats', () => {
+    // A chat started from the project page: the project becomes the chat context.
     const intoProject = async () => {
-        renderHub();
-        await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        await userEvent.click(screen.getByRole('button', { name: 'New chat in Onboarding' }));
+        renderHub({ showProjects: true, initialProjectRoute: { projectId: 'p1', tab: 'overview', sub: null } });
+        await userEvent.click(await screen.findByText('start shared chat', {}, ARRIVES));
         await screen.findByTestId('project-context-pill', {}, ARRIVES);
+        await waitFor(() => expect(posted('/ai/chat/direct/stream')).toHaveLength(1), ARRIVES);
     };
 
     it('drops the project when a new chat is started from the sidebar', async () => {
         await intoProject();
-        await userEvent.click(screen.getByTestId('nav-new-chat'));
+        await userEvent.click(screen.getByTestId('sidebar-new-chat'));
         await waitFor(() => expect(screen.queryByTestId('project-context-pill')).toBeNull());
     });
 
     it('sends the first turn of that new chat without the project', async () => {
         await intoProject();
-        await userEvent.click(screen.getByTestId('nav-new-chat'));
+        await userEvent.click(screen.getByTestId('sidebar-new-chat'));
         await waitFor(() => expect(screen.queryByTestId('project-context-pill')).toBeNull());
         await userEvent.type(screen.getByRole('textbox'), 'Just between us{enter}');
-        await waitFor(() => expect(posted('/ai/chat/direct/stream')).toHaveLength(1), ARRIVES);
-        expect(JSON.parse(String(posted('/ai/chat/direct/stream')[0].init.body)).projectId).toBeUndefined();
+        await waitFor(() => expect(posted('/ai/chat/direct/stream')).toHaveLength(2), ARRIVES);
+        expect(JSON.parse(String(posted('/ai/chat/direct/stream')[1].init.body)).projectId).toBeUndefined();
     });
 
     it('takes the project an existing conversation is filed in, and loses it again on a new chat', async () => {
         renderHub();
-        await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        await userEvent.click(screen.getByTestId('nav-new-chat'));
+        await userEvent.click(await screen.findByTestId('sidebar-new-chat', {}, ARRIVES));
         await userEvent.click(await screen.findByText('Kickoff notes', {}, ARRIVES));
         const pill = await screen.findByTestId('project-context-pill', {}, ARRIVES);
         expect(within(pill).getByText('Onboarding')).toBeInTheDocument();
 
-        await userEvent.click(screen.getByTestId('nav-new-chat'));
+        await userEvent.click(screen.getByTestId('sidebar-new-chat'));
         await waitFor(() => expect(screen.queryByTestId('project-context-pill')).toBeNull());
     });
 
     it('has no project for an existing conversation that is not filed in one', async () => {
         renderHub();
-        await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        await userEvent.click(screen.getByTestId('nav-new-chat'));
-        await userEvent.click(await screen.findByText('Private musings', {}, ARRIVES));
+        await userEvent.click(await screen.findByTestId('sidebar-new-chat', {}, ARRIVES));
+        await userEvent.click((await screen.findAllByText('Private musings', {}, ARRIVES))[0]);
         await waitFor(() => expect(authFetch).toHaveBeenCalledWith(expect.stringContaining('/ai/direct/conversations/conv-plain')), ARRIVES);
         expect(screen.queryByTestId('project-context-pill')).toBeNull();
     });
@@ -232,68 +217,19 @@ describe('AgentHub — the live feed of the open project', () => {
     });
 
     it('opens no feed on the project list', async () => {
-        renderHub({ showProjects: true, initialProjectRoute: { projectId: null, tab: null, sub: null } });
-        await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
+        renderHub({ showProjects: true, currentPage: 'projects', initialProjectRoute: { projectId: null, tab: null, sub: null } });
+        await waitFor(() => expect(screen.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page'), ARRIVES);
         expect(streamMounts).toEqual([]);
     });
 });
 
 describe('AgentHub — the sidebar inside a project', () => {
-    // The host (AuthedApp) keeps currentPage at the bare 'projects' and owns the
-    // route; a route change from the hub moves initialProjectRoute.
-    function Host() {
-        const [route, setRoute] = React.useState<{ projectId: string | null; tab: string | null; sub: string | null } | null>(null);
-        return (
-            <Hub
-                user={USER}
-                currentPage={route ? 'projects' : 'agents'}
-                onNavigate={vi.fn()}
-                showProjects={!!route}
-                initialProjectRoute={route}
-                onProjectRouteChange={(id: string | null, tab?: string, sub?: string) => setRoute({ projectId: id, tab: tab ?? null, sub: sub ?? null })}
-                onCloseProjects={vi.fn()}
-            />
-        );
-    }
-
-    it('is the rail; leaving brings the sidebar back, expanded as before', async () => {
-        render(withQueryClient(<Host />));
-        const row = await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        // Before: the ordinary sidebar, expanded.
-        expect(screen.getByTestId('sidebar')).toHaveClass('w-72');
-
-        await userEvent.click(within(row).getByText('Onboarding'));
-        expect(await screen.findByTestId('project-rail', {}, ARRIVES)).toBeInTheDocument();
-        expect(screen.queryByTestId('main-navigation')).toBeNull();
-
-        await userEvent.click(screen.getByTestId('project-rail-back'));
-        expect(await screen.findByTestId('main-navigation', {}, ARRIVES)).toBeInTheDocument();
-        expect(screen.queryByTestId('project-rail')).toBeNull();
-        expect(screen.getByTestId('sidebar')).toHaveClass('w-72');
-        expect(screen.getByTestId('sidebar')).not.toHaveClass('w-16');
-    });
-
-    it('a cancelled unsaved-changes prompt keeps the project open; a confirmed one leaves', async () => {
-        render(withQueryClient(<Host />));
-        const row = await screen.findByTestId('sidebar-project-p1', {}, ARRIVES);
-        await userEvent.click(within(row).getByText('Onboarding'));
-        expect(await screen.findByTestId('project-rail', {}, ARRIVES)).toBeInTheDocument();
-
-        const guard = vi.fn(() => false);
-        const unregister = registerNavigationGuard(guard);
-        try {
-            await userEvent.click(screen.getByTestId('project-rail-back'));
-            expect(guard).toHaveBeenCalled();
-            expect(screen.getByTestId('project-rail')).toBeInTheDocument();
-            expect(screen.getByTestId('workspace-stub')).toBeInTheDocument();
-            expect(screen.queryByTestId('main-navigation')).toBeNull();
-
-            guard.mockReturnValue(true);
-            await userEvent.click(screen.getByTestId('project-rail-back'));
-            expect(await screen.findByTestId('main-navigation', {}, ARRIVES)).toBeInTheDocument();
-            expect(screen.queryByTestId('project-rail')).toBeNull();
-        } finally {
-            unregister();
+    it('keeps its structure and its width: a project is not a rail any more', async () => {
+        renderHub({ showProjects: true, currentPage: 'projects', initialProjectRoute: { projectId: 'p1', tab: 'tasks', sub: null } });
+        await screen.findByTestId('workspace-stub', {}, ARRIVES);
+        expect(screen.getByTestId('sidebar')).toHaveClass('w-[260px]');
+        for (const place of ['projects', 'documents', 'cowork', 'agents']) {
+            expect(screen.getByTestId(`nav-${place}`)).toBeInTheDocument();
         }
     });
 });

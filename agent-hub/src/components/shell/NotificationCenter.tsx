@@ -1,15 +1,20 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { IconTrigger, NotificationStyles, ResultModal, RowTrigger } from './notifications/NotificationChrome';
 import type { ResultModalData } from './notifications/NotificationChrome';
-import NotificationPanel from './notifications/NotificationPanel';
-import type { NotifFilter } from './notifications/NotificationPanel';
+import NotificationDrawer from './notifications/NotificationDrawer';
+import type { RunningEntry } from './notifications/NotificationDrawer';
 import { isResult } from './notifications/NotificationRow';
 import type { NotificationRowActions } from './notifications/NotificationRow';
 import { resolveChatTarget, startReconnect, useNotifications } from './notifications/useNotifications';
 import type { AppNotification } from './notifications/useNotifications';
-import useOutsideDismiss from '../../hooks/useOutsideDismiss';
-import { useViewport } from '../../hooks/useViewport';
+import { useOptionalNavigation } from '../../authedApp/NavigationContext';
+import { useTranscribingMeetingsQuery, type TranscribingMeeting } from '@/api/queries/meetingLibrary';
+import type { CoworkItem } from '@/api/cowork.types';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
+import { projectRoutePath } from '@/utils/projectRoutes';
+import { navigate } from '@/router/history';
+import { APPROVALS_PATH, useWork } from '../cowork/workCounts';
 
 /** Hand a finished run to the chat surface, on the thread it belongs to. */
 async function continueInChat(n: AppNotification | null | undefined, title: string | undefined, content: string) {
@@ -19,27 +24,49 @@ async function continueInChat(n: AppNotification | null | undefined, title: stri
     }));
 }
 
+/** What Bee is doing now, as the drawer's "Running" rows: the assignments on the go, then the meetings being transcribed. */
+function runningEntries(t: TranslateFn, assignments: readonly CoworkItem[], meetings: readonly TranscribingMeeting[], open: (href: string) => void): RunningEntry[] {
+    return [
+        ...assignments.map((item): RunningEntry => ({
+            id: `assignment:${item.id}`,
+            title: item.title || t('assignments.untitled', 'Untitled assignment'),
+            meta: t('assignments.drawer.running_meta', 'Bee is working on it'),
+            onOpen: () => open(`/app/cowork/${encodeURIComponent(item.id)}`),
+        })),
+        // A meeting opens where it lives: in its project, or in Meetings.
+        ...meetings.map((m): RunningEntry => ({
+            id: `meeting:${m.id}`,
+            title: m.title || t('meetings.untitled', 'Untitled meeting'),
+            meta: t('meetings_page.status_transcribing', 'Transcribing'),
+            onOpen: () => open(m.projectId ? projectRoutePath(m.projectId, 'meetings', m.id) : `/app/meetings/${encodeURIComponent(m.id)}`),
+        })),
+    ];
+}
+
+const NO_MEETINGS: TranscribingMeeting[] = [];
+
 /**
- * Notifications panel: trigger + inbox popover.
+ * The bell and the notifications drawer (proposal 5.9).
  *
- * Two variants:
+ * Two trigger variants:
  *  - 'row'  (default): full-width sidebar-style row with icon + label + badge.
- *                      Popover floats above the trigger.
- *  - 'icon'           : compact icon-only button (badge overlaid). Popover
- *                       drops downward from the trigger. Use this when the
- *                       trigger sits in a top bar.
+ *  - 'icon'           : compact icon-only button (badge overlaid), for a top bar.
  *
- * The inbox itself lives in notifications/: the data in useNotifications.ts,
- * the popover in NotificationPanel.tsx, one row in NotificationRow.tsx.
+ * The number on the bell is what waits for the member ("Waiting for you"); unread updates show as a dot. The drawer
+ * itself is notifications/NotificationDrawer.tsx: Waiting for you, Running (assignments on the go and, while the drawer
+ * is open, meetings being transcribed), Updates. The inbox data is
+ * notifications/useNotifications.ts, one update row notifications/NotificationRow.tsx.
  */
 export default function NotificationCenter({ variant = 'row' }: { variant?: 'row' | 'icon' } = {}) {
-    const { isMobile } = useViewport();
     const [open, setOpen] = useState(false);
+    const [beside, setBeside] = useState<'menu' | 'rail' | null>(null);
+    const anchorRef = useRef<HTMLDivElement>(null);
     const [expandedId, setExpandedId] = useState<string | null>(null);
-    const [notifFilter, setNotifFilter] = useState<NotifFilter>('all');
     const [resultModal, setResultModal] = useState<ResultModalData | null>(null);
-    const panelRef = useRef<HTMLDivElement>(null);
+    const { t } = useTranslation();
     const inbox = useNotifications();
+    const work = useWork();
+    const transcribing = useTranscribingMeetingsQuery(open).data ?? NO_MEETINGS;
     const { notifications, fetchNotifications, markRead } = inbox;
 
     useAdjustOnChange([open], () => { if (open) setExpandedId(null); });
@@ -47,37 +74,48 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
         if (open) fetchNotifications();
     }, [open, fetchNotifications]);
 
-    useOutsideDismiss(panelRef, () => setOpen(false), { enabled: open, escape: false, defer: false });
-
     const openInDirectChat = useCallback(async (title: string | undefined, content: string, notifId?: string) => {
         setResultModal(null);
         const n = notifId ? notifications.find(x => x.id === notifId) : null;
         await continueInChat(n, title, content);
     }, [notifications]);
 
+    const navigation = useOptionalNavigation();
+    const openSettings = navigation ? () => { setOpen(false); navigation.navigateToPage('settings/notifications'); } : null;
+
     const actions = rowActions({ markRead, setOpen, expandedId, setExpandedId, deleteNotification: inbox.deleteNotification, openInDirectChat });
     const isIcon = variant === 'icon';
     const Trigger = isIcon ? IconTrigger : RowTrigger;
 
-    return (
-        <div ref={panelRef} className="[position:relative]">
-            <Trigger open={open} unreadCount={inbox.unreadCount} onToggle={() => setOpen(o => !o)} />
+    // An item's page, by its address (an assignment: what waits is at the top of its Overview).
+    const openPage = (href: string) => {
+        setOpen(false);
+        navigate(href);
+    };
+    const openAssignment = (id: string) => openPage(`/app/cowork/${encodeURIComponent(id)}`);
 
-            {/* Dropdown panel */}
-            {open && (
-                <NotificationPanel
-                    isMobile={isMobile}
-                    isIcon={isIcon}
-                    notifications={notifications}
-                    unreadCount={inbox.unreadCount}
-                    loading={inbox.loading}
-                    filter={notifFilter}
-                    setFilter={setNotifFilter}
-                    onMarkAllRead={inbox.markAllRead}
-                    expandedId={expandedId}
-                    actions={actions}
-                />
-            )}
+    return (
+        <div className="relative" ref={anchorRef}>
+            <Trigger open={open} count={{ waiting: work.waiting.total, unread: inbox.unreadCount }} onToggle={() => { setBeside(besideOf(anchorRef.current)); setOpen(o => !o); }} />
+
+            <NotificationDrawer
+                open={open}
+                beside={beside}
+                onClose={() => setOpen(false)}
+                waiting={work.cards}
+                otherApprovals={work.waiting.otherApprovals}
+                hasApprovals={work.hasApprovals}
+                running={runningEntries(t, work.running, transcribing, openPage)}
+                notifications={notifications}
+                unreadCount={inbox.unreadCount}
+                loading={inbox.loading}
+                onMarkAllRead={inbox.markAllRead}
+                expandedId={expandedId}
+                actions={actions}
+                onOpenAssignment={openAssignment}
+                onOpenApprovals={() => { setOpen(false); navigate(APPROVALS_PATH); }}
+                onOpenSettings={openSettings}
+            />
 
             {/* AI Task Result Modal (still surfaced from notifications) */}
             {resultModal && (
@@ -91,6 +129,16 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
             <NotificationStyles />
         </div>
     );
+}
+
+/**
+ * What the bell stands in when it is pressed: the open menu or its icon rail, so the drawer opens right beside it
+ *. On a phone the menu is itself a drawer, and outside the sidebar there is nothing to stand beside.
+ */
+function besideOf(bell: HTMLElement | null): 'menu' | 'rail' | null {
+    if (!bell || bell.closest('[data-testid="sidebar-drawer"]')) return null;
+    if (bell.closest('[data-testid="shell-rail"]')) return 'rail';
+    return bell.closest('[data-testid="sidebar"], [data-testid="studio-rail"]') ? 'menu' : null;
 }
 
 /** What the rows can do, wired to the inbox and the panel's open/expanded state. */

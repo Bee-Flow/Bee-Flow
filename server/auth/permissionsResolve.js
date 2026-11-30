@@ -315,7 +315,11 @@ const requireAnyPermission = (...permissionIds) => {
     }, { axis: 'rbac', anyOf: [...permissionIds, 'all'] });
 };
 
-const requirePermission = (permissionId) => requireAnyPermission(permissionId);
+// One permission, or alternatives of which any one is enough
+// (`requirePermission('create_agents', 'manage_agents')`): the same gate as
+// requireAnyPermission, under the name most routes already import.
+/** @param {string} permissionId @param {...string} alternatives */
+const requirePermission = (permissionId, ...alternatives) => requireAnyPermission(permissionId, ...alternatives);
 
 const requirePluginAdmin = async (req, res, next) => {
     if (!req.session || !req.session.isAuthenticated || !req.session.user) {

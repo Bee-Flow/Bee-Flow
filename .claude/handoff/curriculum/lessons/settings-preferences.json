@@ -3,7 +3,7 @@
   "icon": "⚙️",
   "estMinutes": 11,
   "title": "Make it behave the way you work",
-  "desc": "Startup, Chat History, Simple Mode, appearance and two-factor — the settings that decide how your day in Bee Flow starts.",
+  "desc": "Account, Appearance, Memory, Notifications and Connections — the five Settings sections that decide how your day in Bee Flow starts.",
   "gate": {},
   "learningGoal": "After this lesson you can decide which startup and history settings suit your working day, find the Settings row that owns any other personal change, and say which of your choices follow your account to another machine.",
   "steps": [
@@ -12,7 +12,7 @@
       "id": "where-settings",
       "icon": "🧭",
       "title": "A minute a morning, and none of it is a fault",
-      "bodyMd": "Sanne is in her second week at **Van Dijk Groep**, a sixty-person installation firm near Zwolle. She is quick in Bee Flow now, and it still costs her a minute every morning: it reopens last night's agent while her day starts in Direct Chat, the sidebar lists only that one agent's conversations, and on the van's tablet the screen is too pale to read in daylight.\n\nNone of that is broken and none of it needs an administrator. All three are hers to set, which makes this lesson three decisions rather than a tour: **what should open first**, **which conversations the sidebar should list**, and **what the screen should look like**.\n\n**Settings** opens from her own name at the bottom of the sidebar and always lands on **Preferences**, where the first two live. Yours may look slightly different — a self-hosted workspace has no Help & Support row, not every organisation opens the Learning Center to everyone, and an administrator gets an extra **Organisation** group underneath."
+      "bodyMd": "Sanne is in her second week at **Van Dijk Groep**, a sixty-person installation firm near Zwolle. She is quick in Bee Flow now, and it still costs her a minute every morning: it reopens last night's agent while her day starts with a fresh question, and on the van's tablet the screen is too pale to read in daylight.\n\nNone of that is broken and none of it needs an administrator. Both are hers to set, which makes this lesson a few decisions rather than a tour: **what should open first**, **what the screen should look like**, and **where every other personal change lives**.\n\n**Settings** opens from her own name at the bottom of the sidebar and always lands on **Account**. Yours may look slightly different — Connections only lists what your organisation granted you, and someone who administers the organisation also finds **Admin dashboard** in that same menu."
     },
     {
       "type": "tour",
@@ -23,101 +23,101 @@
       "optional": true,
       "timeoutMs": 7000,
       "title": "Your name is the way in",
-      "body": "The row at the bottom of the sidebar shows your avatar, your display name and a chevron. Click it and a small menu opens with Settings and Sign out — plus an Admin Dashboard row for accounts that administer the whole installation. This is the way into Settings from anywhere in the app, so it is worth knowing by touch."
+      "body": "The row at the bottom of the sidebar shows your avatar, your name and a chevron. Click it for **Settings**, **Help**, **Report a problem** and **Sign out** — plus **Admin dashboard** for anyone who administers the organisation. A builder also finds a small **Studio** entry beside this row. This is the way into Settings from anywhere in the app."
     },
     {
       "type": "sim",
       "id": "which-row",
       "icon": "🗂️",
       "title": "Which Settings row owns this?",
-      "instruction": "Six colleagues at Van Dijk Groep want something changed. Send each to the row that owns it. The list runs in a fixed order: Preferences, Appearance, Security, Memory, Connections, Learning Center, Help & Support.",
+      "instruction": "Six colleagues at Van Dijk Groep want something changed. Send each to the place that owns it. Settings has five sections, always in this order: Account, Appearance, Memory, Notifications, Connections. Help is a page of its own, in the same menu as Settings.",
       "sim": {
         "kind": "match",
         "pairs": [
           {
             "id": "p1",
-            "left": "\"I want Bee Flow to open on Direct Chat, not on last night's agent.\"",
-            "right": "Preferences",
-            "note": "Preferences holds the everyday rows — Interface Language, Chat History, Startup and Simple Mode — plus your avatar and the Sign out button. It is also where Settings lands by default."
+            "left": "\"On the tablet in the van the screen is too washed out to read in daylight.\"",
+            "right": "Appearance",
+            "note": "Appearance holds the Theme (Light, Dark or System) and the High contrast switch, which exists for exactly this. Open Bee Flow on, the choice of what opens first, sits on the same page."
           },
           {
             "id": "p2",
-            "left": "\"On the tablet in the van the screen is too washed out to read in daylight.\"",
-            "right": "Appearance",
-            "note": "Colour is its own tab, one below Preferences. High Contrast exists for exactly this."
+            "left": "\"I have a new work phone and my authenticator app is gone with the old one.\"",
+            "right": "Account",
+            "note": "Account is who you are and how you sign in: your photo, name and role, the Language, and Sign-in and security with two-factor authentication, recovery codes and — if your account has a password — Change password."
           },
           {
             "id": "p3",
-            "left": "\"I have a new work phone and my authenticator app is gone with the old one.\"",
-            "right": "Security",
-            "note": "Security is your own sign-in: two-factor authentication, recovery codes and — if your account signs in with a password — Change password."
+            "left": "\"It keeps writing as if I were still in sales. I moved to planning in June.\"",
+            "right": "Memory",
+            "note": "Memory is what Bee remembers about you: every stored memory can be read, corrected or deleted there. Fix it once rather than repeating the correction in every chat."
           },
           {
             "id": "p4",
-            "left": "\"It keeps writing as if I were still in sales. I moved to planning in June.\"",
-            "right": "Memory",
-            "note": "The Memory row is where every fact Bee Flow has stored about you can be read, corrected or deleted. Fix it there rather than repeating the correction in every chat."
-          },
-          {
-            "id": "p5",
             "left": "\"My mailbox stopped working in Bee Flow — it is asking me to sign in again.\"",
             "right": "Connections",
             "note": "Your own linked accounts live in **Settings → Connections** — that is the name it goes by throughout Bee Flow. Reconnecting an expired account is your job, not an administrator's."
           },
           {
+            "id": "p5",
+            "left": "\"I get an e-mail every time a task is given to me in a project. The bell is enough.\"",
+            "right": "Notifications",
+            "note": "Notifications lists what can happen — a task given to you, a mention in a team chat, an approval that waits — with a Bell and, for projects, an E-mail column. Untick E-mail on that one row and the bell still tells you."
+          },
+          {
             "id": "p6",
-            "left": "\"I think I have found a bug and I want to ask someone at Bee Flow about it.\"",
-            "right": "Help & Support",
-            "note": "Help & Support is a conversation, not a form: *\"Ask Bee Flow anything. Our AI replies first; a human takes over if needed.\"* Click **New question** and your thread stays there with its status."
+            "left": "\"I think I have found a bug and I want to tell someone about it.\"",
+            "right": "Help",
+            "note": "Help, in the menu under your name, names the contact your organisation set for questions and offers **Report a problem**. It also holds the keyboard shortcuts and the way into Learn."
           }
         ]
       }
     },
     {
       "type": "slide",
-      "id": "simple-mode",
+      "id": "start-page",
       "icon": "🔻",
-      "title": "Simple Mode: fewer things, on purpose",
-      "bodyMd": "The last row under **General** is **Enable Simple Mode**. The line under it says exactly what it does: *\"Show only New Chat, Search, Agents and your chat history. Hides Studio, Meeting Notes, Notebooks, Webpages and other settings.\"*\n\nIt reaches further than the sidebar. The box you type in loses most of its buttons: the suggested prompts, the skills and apps pickers, and the depth gauge — the slider that says how hard the AI should think. Attachments and web search stay. With the gauge gone, Bee Flow picks the depth itself, on **Auto**.\n\nIt trims this screen too. While Simple Mode is on, the **Chat History** and **Startup** rows disappear from Preferences, and the settings list beside them is the **Preferences** row and nothing else. So if the two rows in the next card are not on your screen, look at the toggle first.\n\nIt is a personal preference saved with your account, and the same toggle switches it straight back off."
+      "title": "Open Bee Flow on: what you see first",
+      "bodyMd": "On **Appearance**, below the theme, sits **Open Bee Flow on**. It decides what you land on when you start Bee Flow, and it has three answers:\n\n- **Where I left off** — the default: you come back to the page you had open.\n- **New chat** — an empty chat with Bee, ready for the day's first question.\n- **A specific agent** — one agent every morning. Pick it under **Agent to open**; until you do, it reads *Choose an agent*.\n\nThere is no save button. The choice counts from the next time you open Bee Flow.\n\nYour chats need no setting at all. The sidebar keeps **Pinned** chats and your **Recent chats** at hand, and **All chats** opens the Chats page with everything, grouped by date."
     },
     {
       "type": "quiz",
-      "id": "q-768",
-      "question": "On a site visit Sanne opens Bee Flow on her phone. The depth gauge beside Send is gone, and so are Studio and Notebooks — but on her laptop that morning everything was there. What happened?",
+      "id": "q-theme",
+      "question": "Sanne's laptop switches to its dark look at sunset, and she wants Bee Flow to go along with it without her touching anything. What does she pick under Theme?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "Any screen narrower than 768 pixels runs Simple Mode whether you asked for it or not, and her saved preference is untouched.",
+          "label": "System — it follows the light or dark setting of her device.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Her administrator removed the depth tiers from her group while she was travelling.",
+          "label": "Dark, and switch back to Light herself every morning.",
           "correct": false,
-          "feedback": "An administrator can limit which depths a group may pick, but that would change her laptop just as much — and it would never hide Studio or Notebooks."
+          "feedback": "That works, but it is exactly the chore she wants to drop. System does the switching for her."
         },
         {
           "id": "c",
-          "label": "Opening Bee Flow on a phone switches the Simple Mode toggle on and saves it, so her laptop will be stripped down too.",
+          "label": "Switch High contrast on, which follows the daylight.",
           "correct": false,
-          "feedback": "The phone never writes the preference. Back on her laptop the toggle is exactly where she left it — which is why the phone shows the toggle switched on but greyed out."
+          "feedback": "High contrast gives stronger text and borders for bright light or low vision. It does not change with the time of day."
         },
         {
           "id": "d",
-          "label": "A rendering bug on small screens — worth a ticket to support.",
+          "label": "Ask an administrator to set a dark theme for the organisation.",
           "correct": false,
-          "feedback": "It is deliberate. The depth gauge, the pills and the Studio surfaces are unusable at phone width, so they are held back rather than squeezed in."
+          "feedback": "An organisation theme is for whoever picks nothing, and it would not follow her laptop either. Her own Theme choice is hers to make."
         }
       ],
-      "explanation": "Below 768 pixels Bee Flow forces the simplified surface on top of whatever you saved. On the phone the Simple Mode toggle reads as on and is locked, with the note \"Always on for small screens.\" Nothing is lost: widen the window or go back to your laptop and the full app returns."
+      "explanation": "System follows the light or dark setting of the device, so Bee Flow turns dark when the laptop does. Light and Dark stay as they are whatever the device does, and High contrast is about readability, not about the time of day."
     },
     {
       "type": "slide",
-      "id": "the-three-rows",
+      "id": "account-section",
       "icon": "🎛️",
-      "title": "Language, startup and how history is listed",
-      "bodyMd": "Above Simple Mode sit the rows Sanne actually changes:\n\n- **Interface Language** — only shown when your organisation has more than one language set up. No row means one language, not a fault.\n- **Chat History** — *\"Choose how conversations appear in the sidebar\"*: **Per Agent** shows only the conversations of the agent you are in, **All Chats** puts everything in one timeline.\n- **Startup** — *\"Choose what opens when you launch Bee Flow\"*: **Continue where you left off**, **Always open a specific agent** (which adds a picker underneath), or **Start with Direct Chat**.\n\nThere is no save button anywhere on this screen. Each control writes the moment you pick."
+      "title": "Account: who you are and how you sign in",
+      "bodyMd": "Settings opens on **Account**:\n\n- **Your profile** — your photo (click it to change it), your name, your e-mail address and your role in the organisation.\n- **Language** — only shown when your organisation has more than one language set up. No row means one language, not a fault. Dates follow the language you choose.\n- **Sign-in and security** — two-factor authentication, security keys and your password. The card after next is about this part.\n- **Sign out**, at the bottom.\n\nLike everywhere in Settings, there is no save button: each control writes the moment you pick."
     },
     {
       "type": "exercise",
@@ -125,8 +125,8 @@
       "icon": "🌅",
       "exerciseId": "ex-morning-shape",
       "title": "Say what your own morning needs",
-      "instruction": "Think about how your working day with Bee Flow actually starts. In two or three sentences, name the Startup option you will set (Continue where you left off, Always open a specific agent, or Start with Direct Chat) and the Chat History option you will set (Per Agent or All Chats) — and say what about your mornings makes that pair the right one. If one of them is the default and you are keeping it, say why it already fits.",
-      "placeholder": "Startup: … because my mornings usually begin with … · Chat History: … because when I look for yesterday's work I …",
+      "instruction": "Think about how your working day with Bee Flow actually starts. In two or three sentences, name the Open Bee Flow on option you will set (Where I left off, New chat, or A specific agent) and the Theme you will work in (Light, Dark or System, with or without High contrast) — and say what about your days makes that pair the right one. If one of them is the default and you are keeping it, say why it already fits.",
+      "placeholder": "Open Bee Flow on: … because my mornings usually begin with … · Theme: … because I mostly work …",
       "passScore": 65,
       "maxAttempts": 4
     },
@@ -134,13 +134,13 @@
       "type": "slide",
       "id": "security-row",
       "icon": "🔐",
-      "title": "Security is your own sign-in",
-      "bodyMd": "Two rows down sits **Security** — *\"Add a second factor to protect your account at sign-in.\"* It is about you, not about the organisation's policies.\n\nWith two-factor off, the card reads **Two-factor authentication is off** and offers **Enable**: install any authenticator app on your phone, scan the QR code, type the six digits it shows. Bee Flow then prints a set of **recovery codes once** — the way back in when the phone is not with you. If your device clock is more than about thirty seconds out, the screen warns you, because every code would be rejected as invalid otherwise.\n\nOnce it is on, the card reads **Two-factor authentication is on** with **{n} recovery codes remaining**, and offers **Regenerate recovery codes** and **Disable**. Both ask you to confirm with a six-digit code or a recovery code first — nothing here can be switched off by someone who has only borrowed your screen.\n\nAccounts that sign in with a password also get a **Change password** card underneath."
+      "title": "Sign-in and security is your own sign-in",
+      "bodyMd": "Further down **Account** sits **Sign-in and security** — *\"Add a second factor to protect your account at sign-in.\"* It is about you, not about the organisation's policies.\n\nWith two-factor off, the card reads **Two-factor authentication is off** and offers **Enable**: install any authenticator app on your phone, scan the QR code, type the six digits it shows. Bee Flow then prints a set of **recovery codes once** — the way back in when the phone is not with you. If your device clock is more than about thirty seconds out, the screen warns you, because every code would be rejected as invalid otherwise.\n\nOnce it is on, the card reads **Two-factor authentication is on** with **{n} recovery codes remaining**, and offers **Regenerate recovery codes** and **Disable**. Both ask you to confirm with a six-digit code or a recovery code first — nothing here can be switched off by someone who has only borrowed your screen.\n\nAccounts that sign in with a password also get a **Change password** card underneath."
     },
     {
       "type": "quiz",
       "id": "q-recovery",
-      "question": "Security tells Sanne two-factor is on, with an amber warning and \"2 recovery codes remaining\". She is swapping to a new work phone on Friday. What should she do before she does?",
+      "question": "Sign-in and security tells Sanne two-factor is on, with an amber warning and \"2 recovery codes remaining\". She is swapping to a new work phone on Friday. What should she do before she does?",
       "multi": false,
       "choices": [
         {
@@ -173,15 +173,15 @@
       "type": "slide",
       "id": "appearance",
       "icon": "🎨",
-      "title": "Appearance, and the one theme that is not about taste",
-      "bodyMd": "Colour is not in Preferences; it has the tab below it. **Appearance** offers eight themes — **Light**, **Paper**, **Sepia**, **Glass**, **Glass Dark**, **Dark**, **Obsidian** and **High Contrast**.\n\nSeven of those are preference. The eighth is a decision: **High Contrast** is built for readability rather than taste, and it is the one to reach for on a tablet held up in daylight, or by anyone who has been squinting at the screen all week. Pick **Glass** or **Glass Dark** instead and a **Mood** row appears underneath for the palette behind the translucent panels.\n\nAccent colour and typeface are not yours to set; they stay with the administrator so the organisation still looks like one product. An administrator may also lock the theme outright — then the tab shows a lock and the name of the theme you are held to instead of the cards, and there is nothing to click.\n\nYour theme is stored with your account, so it greets you on the next machine you sign in on."
+      "title": "Appearance, and the one switch that is not about taste",
+      "bodyMd": "**Appearance** keeps it short. Under **Theme** you pick **Light**, **Dark** or **System**, and System follows the light or dark setting of your device.\n\nBeside it sits one switch that is a decision rather than a taste: **High contrast** — *\"Stronger text and borders. Easier to read in bright light or with low vision.\"* It is the one to reach for on a tablet held up in daylight, or by anyone who has been squinting at the screen all week.\n\nYour organisation's colours and logo stay as they are; they belong to the administrator, so the organisation still looks like one product. An administrator may also lock the appearance outright — then the page says *\"Your organisation has locked the appearance to …\"* and there is nothing to pick.\n\nYour choice is *\"Saved to your account, on every device\"*, so it greets you on the next machine you sign in on."
     },
     {
       "type": "slide",
       "id": "what-travels",
       "icon": "🧳",
-      "title": "What your phone hides, and what stays behind",
-      "bodyMd": "Two of those rows never appear in Settings on a phone: **Connections** and **Learning Center**. Both are desktop work — linking your Google or Microsoft account, sitting through a lesson — so the phone keeps the rows it can do justice to.\n\nThere is a second, quieter trim. **Simple Mode**, **Appearance** and your profile picture are saved on the server against your account and follow you everywhere. **Interface Language**, **Chat History** and **Startup** are remembered by the browser you set them in.\n\nSo when Sanne signs in on the shared machine in the warehouse, that machine keeps its own interface language, and her Chat History and Startup choices are not waiting for her: on a browser she has never used, those simply start at their defaults."
+      "title": "What follows you, and what stays behind",
+      "bodyMd": "Not every choice is stored in the same place.\n\n**Your theme**, **High contrast** and your profile picture are saved on the server against your account and follow you everywhere. **Language** and **Open Bee Flow on** are remembered by the browser you set them in.\n\nSo when Sanne signs in on the shared machine in the warehouse, her theme is there at once, but that machine keeps its own language, and what opens first is whatever was last chosen on that browser — on one she has never used, it simply starts at the default, Where I left off."
     },
     {
       "type": "quiz",
@@ -191,37 +191,37 @@
       "choices": [
         {
           "id": "a",
-          "label": "Her theme and Simple Mode came with her account. The language, Chat History and Startup on that machine belong to the machine, so whoever uses it sets those once and everyone after them inherits them.",
+          "label": "Her theme came with her account. The language and what opens first on that machine belong to the machine, so whoever uses it sets those once and everyone after them inherits them.",
           "correct": true
         },
         {
           "id": "b",
           "label": "Nothing follows her. Every preference has to be set again from scratch on every machine she signs in on.",
           "correct": false,
-          "feedback": "Too bleak. Simple Mode, your appearance and your profile picture are stored on the server against your account — those three arrive with her wherever she signs in."
+          "feedback": "Too bleak. Your theme, High contrast and your profile picture are stored on the server against your account — those arrive with her wherever she signs in."
         },
         {
           "id": "c",
           "label": "Everything is meant to follow her account, so a machine that looks different has failed to sync and is worth a ticket to support.",
           "correct": false,
-          "feedback": "There is nothing to report. Interface Language, Chat History and Startup are deliberately kept by the browser, which is what lets a shared machine stay in one language while her own laptop is in another."
+          "feedback": "There is nothing to report. Language and Open Bee Flow on are deliberately kept by the browser, which is what lets a shared machine stay in one language while her own laptop is in another."
         },
         {
           "id": "d",
           "label": "Anything she changes on the warehouse machine will overwrite the matching setting on her laptop the next time she signs in there.",
           "correct": false,
-          "feedback": "Half true in exactly one place: a theme she picks on the warehouse machine does follow her account back to her laptop. The three browser-kept settings never travel in either direction."
+          "feedback": "Half true in exactly one place: a theme she picks on the warehouse machine does follow her account back to her laptop. The two browser-kept settings never travel in either direction."
         }
       ],
-      "explanation": "Two homes, and the difference is worth knowing before you blame the tool. The server keeps Simple Mode, your appearance and your profile picture against the person. The browser keeps Interface Language, Chat History and Startup against the machine — a five-second fix on a shared computer, and a setting nobody should report as lost when it never left home."
+      "explanation": "Two homes, and the difference is worth knowing before you blame the tool. The server keeps your theme, High contrast and your profile picture against the person. The browser keeps Language and Open Bee Flow on against the machine — a five-second fix on a shared computer, and a setting nobody should report as lost when it never left home."
     },
     {
       "type": "action",
       "id": "make-it-yours",
       "icon": "🏗️",
       "checkId": "appearance-personalised",
-      "title": "Change two things — we will check one",
-      "instruction": "In Settings → Preferences, set Startup and Chat History to the pair you just argued for. Then open Appearance and pick the theme you want to work in — High Contrast if you read Bee Flow on a tablet in daylight. We verify the theme rather than the other two, because that is the one saved against your account instead of in this browser.",
+      "title": "Change two things — we will check the theme",
+      "instruction": "In Settings → Appearance, set Open Bee Flow on to the option you just argued for. Then pick the Theme you want to work in — Light, Dark or System — and switch High contrast on if you read Bee Flow on a tablet in daylight. We verify the theme rather than the start page, because the theme is the one saved against your account instead of in this browser.",
       "launch": {
         "navigateTo": "settings/appearance",
         "label": "Open Appearance"
@@ -232,17 +232,17 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Shape your own morning.** Startup decides what opens, Chat History decides what the sidebar lists, and you have now said out loud which pair fits the way your day starts. Both are in Preferences, and nothing needs saving.\n- **Route any other personal change.** Appearance for the screen, Security for two-factor and your password, Memory for what Bee Flow believes about you, Connections for your own linked accounts, Help & Support to ask Bee Flow itself.\n- **Read a stripped-down screen correctly.** Simple Mode hides Studio, Meeting Notes, Notebooks and Webpages, takes the Chat History and Startup rows off this screen, and leaves Preferences as the only settings row — and anything narrower than 768 pixels runs it whether you asked or not.\n- **Know what travels.** Simple Mode and your appearance follow your account to any machine. Language, Chat History and Startup stay in the browser you set them in, which is why a shared machine never behaves like your own."
+      "bodyMd": "- **Shape your own morning.** Open Bee Flow on decides what opens first, and you have now said out loud which choice fits the way your day starts. It sits on Appearance, and nothing needs saving.\n- **Route any other personal change.** Account for your profile, language and Sign-in and security, Appearance for the screen, Memory for what Bee remembers about you, Notifications for what reaches you, Connections for your own linked accounts — and Help, in the same menu, when something is wrong.\n- **Pick a look that works.** Light, Dark or System, and High contrast when readability matters more than taste.\n- **Know what travels.** Your theme follows your account to any machine. Language and Open Bee Flow on stay in the browser you set them in, which is why a shared machine never behaves like your own."
     }
   ],
   "rubrics": {
     "ex-morning-shape": {
       "title": "Say what your own morning needs",
-      "task": "Name the Startup option and the Chat History option the learner will set, and justify the pair from how their own working day actually begins. Keeping a default counts, provided they say why it already fits.",
+      "task": "Name the Open Bee Flow on option and the Theme the learner will set, and justify the pair from how their own working day actually begins. Keeping a default counts, provided they say why it already fits.",
       "criteria": [
         {
           "id": "names-both",
-          "label": "Names a real Startup option and a real Chat History option",
+          "label": "Names a real Open Bee Flow on option (Where I left off, New chat, A specific agent) and a real Theme (Light, Dark, System, optionally High contrast)",
           "weight": 35
         },
         {
@@ -252,26 +252,26 @@
         },
         {
           "id": "coherent",
-          "label": "The pair hangs together — e.g. Start with Direct Chat alongside All Chats for someone who starts on a fresh question each day",
+          "label": "The pair hangs together — e.g. New chat for someone who starts on a fresh question each day, and System for someone whose laptop follows the daylight",
           "weight": 25
         }
       ],
       "passScore": 65,
-      "guidance": "Reward a concrete morning: the first thing they open, whether yesterday's thread matters, whether they live inside one agent. Do not require a change — \"Continue where you left off, because I always pick up last night's quote\" is a full answer. Mark down only when an option is invented, when the two choices contradict each other, or when the reason is a restatement of the label."
+      "guidance": "Reward a concrete morning: the first thing they open, whether yesterday's page matters, whether they live inside one agent, where and when they read the screen. Do not require a change — \"Where I left off, because I always pick up last night's quote\" is a full answer. Mark down only when an option is invented (there is no Paper, Sepia or Glass theme any more, and no Chat History setting), when the two choices contradict each other, or when the reason is a restatement of the label."
     }
   },
   "practiceTopic": {
-    "title": "Preferences, Security and what travels",
-    "summary": "Which Settings row owns which personal change, what Simple Mode hides, how two-factor and recovery codes work, and which preferences follow the account rather than the browser.",
+    "title": "Settings, sign-in and what travels",
+    "summary": "Which Settings section owns which personal change, what Open Bee Flow on and the theme do, how two-factor and recovery codes work, and which choices follow the account rather than the browser.",
     "facts": [
-      "Settings is reached from your name at the bottom of the sidebar and always opens on the Preferences tab.",
-      "The settings list runs Preferences, Appearance, Security, Memory, Connections, Learning Center, Help & Support; your own linked accounts are always \"Settings → Connections\".",
-      "The Simple Mode row is labelled \"Enable Simple Mode\"; it hides Studio, Meeting Notes, Notebooks and Webpages, and removes the Chat History and Startup rows from Preferences.",
-      "Screens narrower than 768 pixels run Simple Mode regardless of the saved preference, and the toggle shows as on but locked.",
-      "Startup offers Continue where you left off, Always open a specific agent, or Start with Direct Chat; Chat History offers Per Agent or All Chats.",
-      "Settings → Security holds two-factor authentication, recovery codes that are shown once, and a Change password card for accounts that sign in with a password.",
+      "Settings is reached from your name at the bottom of the sidebar (Settings in that menu) and always opens on Account.",
+      "Settings has five sections, in this order: Account, Appearance, Memory, Notifications, Connections; Help is its own page in the same menu, and your own linked accounts are always \"Settings → Connections\".",
+      "Account holds your photo, name, e-mail and role, the Language (only with more than one language), Sign-in and security, and Sign out.",
+      "Appearance offers the Theme Light, Dark or System (System follows the device) and a High contrast switch; an administrator can lock the appearance, and the organisation's colours and logo stay the administrator's.",
+      "Open Bee Flow on, on Appearance, offers Where I left off (the default), New chat, or A specific agent with an Agent to open picker.",
+      "Sign-in and security holds two-factor authentication, recovery codes that are shown once, security keys, and a Change password card for accounts that sign in with a password.",
       "Regenerating recovery codes or disabling two-factor both require a six-digit code or a recovery code to confirm, and the card warns at three codes or fewer.",
-      "Simple Mode and Appearance are stored against the account; Interface Language, Chat History and Startup are stored in the browser."
+      "The theme, High contrast and the profile picture are stored against the account; Language and Open Bee Flow on are stored in the browser."
     ]
   },
   "actionChecks": [
@@ -279,7 +279,7 @@
       "checkId": "appearance-personalised",
       "existing": false,
       "label": "Pick your own theme",
-      "hint": "In Settings → Appearance, click any theme card. If you see a padlock instead of the cards, your administrator has locked the theme and this step cannot be completed.",
+      "hint": "In Settings → Appearance, pick Light, Dark or System under Theme, or switch High contrast on. If the page says your organisation has locked the appearance, your administrator has switched personal themes off and this step cannot be completed.",
       "endpoints": [
         {
           "method": "GET",
@@ -291,7 +291,7 @@
         {
           "id": "own-theme",
           "label": "Your account has a theme of its own",
-          "hint": "Open Settings → Appearance and click a theme card — it saves against your account immediately, no save button. If you see a padlock instead of the cards, your administrator has switched personal themes off and this step cannot be completed.",
+          "hint": "In Settings → Appearance pick Light, Dark or System, or switch High contrast on — it saves to your account at once. If the page says your organisation locked the appearance, this step cannot be completed.",
           "endpoint": "/api/branding/effective",
           "expect": {
             "kind": "equals",

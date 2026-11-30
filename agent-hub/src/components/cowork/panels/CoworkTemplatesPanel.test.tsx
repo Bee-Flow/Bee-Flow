@@ -1,5 +1,5 @@
 // Templates, a page of Cowork: "Use" hands a template's sentence to the composer; a task from a file shows who signed
-// it before anything is added, and "Add as a paused task" opens the new task. The network is the seam (a recording fetch);
+// it before anything is added, and "Add as a paused assignment" opens the new task. The network is the seam (a recording fetch);
 // no module is mocked.
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -37,14 +37,14 @@ describe('CoworkTemplatesPanel', () => {
         expect(onUseText).toHaveBeenCalledWith('Check new supplier invoices against the orders');
     });
 
-    it('with no templates yet, says where one is saved: a task’s People section', async () => {
+    it('with no templates yet, says where one is saved: an assignment’s People section', async () => {
         serve(PREVIEW, []);
         renderWithClient(<CoworkTemplatesPanel {...panelProps({ kind: 'templates' })} />);
-        expect(await screen.findByText('Your organisation has no templates yet. Save one from a task’s People section.')).toBeInTheDocument();
-        expect(screen.getByRole('heading', { level: 2, name: 'Add a task from a file' })).toBeInTheDocument();
+        expect(await screen.findByText('Your organisation has no templates yet. Save one from an assignment’s People section.')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 2, name: 'Add an assignment from a file' })).toBeInTheDocument();
     });
 
-    it('names who signed a package file before adding it, then adds it as a paused task and opens that task', async () => {
+    it('names who signed a package file before adding it, then adds it as a paused assignment and opens that assignment', async () => {
         const calls = serve();
         const onOpenTask = vi.fn();
         renderWithClient(<CoworkTemplatesPanel {...panelProps({ kind: 'templates' }, { open: (p) => { if (p.kind === 'task') onOpenTask(p.id); } })} />);
@@ -57,7 +57,7 @@ describe('CoworkTemplatesPanel', () => {
         expect(preview).toHaveTextContent('Add it only if you know where it comes from.');
         expect(preview).toHaveTextContent('Supplier radar');
         expect(calls.filter((c) => c.url.endsWith('/packages/add'))).toHaveLength(0);
-        await user.click(screen.getByRole('button', { name: 'Add as a paused task' }));
+        await user.click(screen.getByRole('button', { name: 'Add as a paused assignment' }));
         await waitFor(() => expect(onOpenTask).toHaveBeenCalledWith('w9'));
         expect(calls.find((c) => c.url.endsWith('/packages/add'))?.body).toEqual({ package: { format: 'beeflow.cowork-package', v: 1 } });
     });
@@ -78,7 +78,7 @@ describe('CoworkTemplatesPanel', () => {
         const calls = serve();
         renderWithClient(<CoworkTemplatesPanel {...panelProps({ kind: 'templates' })} />);
         await userEvent.setup().upload(await screen.findByLabelText('Choose a file'), file('not json'));
-        expect(await screen.findByRole('alert')).toHaveTextContent('That file is not a task exported from Cowork.');
+        expect(await screen.findByRole('alert')).toHaveTextContent('That file is not an assignment exported from Cowork.');
         expect(calls.filter((c) => c.url.includes('/packages/'))).toHaveLength(0);
     });
 });

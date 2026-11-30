@@ -70,20 +70,29 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+/** Choose an item from one of the editor bar's two menus ('Download' or 'More'). */
+async function choose(u: ReturnType<typeof user>, menu: 'Download' | 'More', item: string | RegExp) {
+    await u.click(await screen.findByRole('button', { name: menu }));
+    await u.click(await screen.findByRole('menuitem', { name: item }));
+}
+const BACK = 'Documents';
 
 describe('DocumentEditor: opening', () => {
     it('opens a designed document ready to type for an editor', async () => {
         open();
         const frame = await screen.findByTestId('fake-canvas');
         expect(frame).toHaveAttribute('data-editing', 'true');
-        expect(screen.getByRole('radio', { name: /Editing/ })).toBeChecked();
+        await user().click(screen.getByRole('button', { name: 'More' }));
+        expect(screen.getByRole('menuitem', { name: 'Read without editing' })).toBeInTheDocument();
     });
 
     it('opens it read-only for a project viewer, and says why', async () => {
         open({ editable: false, projectId: 'p1', projectRole: 'viewer' });
         expect(await screen.findByTestId('fake-canvas')).toHaveAttribute('data-editing', 'false');
         expect(screen.getByTestId('document-read-only')).toHaveTextContent('Only its owner and the project\'s editors can change it');
-        expect(screen.getByRole('radio', { name: /Editing/ })).toBeDisabled();
+        await user().click(screen.getByRole('button', { name: 'More' }));
+        expect(screen.queryByRole('menuitem', { name: 'Edit the text' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument();
     });
 
     it('tells "not found" from "could not load"', async () => {
@@ -155,7 +164,7 @@ describe('DocumentEditor: saving', () => {
         open();
         const u = user();
         await u.click(await screen.findByRole('button', { name: 'type in the frame' }));
-        await u.click(screen.getByTestId('document-download-pdf'));
+        await choose(u, 'Download', 'Download PDF');
         await waitFor(() => expect(api.downloadPdf).toHaveBeenCalled());
         expect(canvas.flush).toHaveBeenCalled();
         expect(api.updateDocument.mock.invocationCallOrder[0]).toBeLessThan(api.downloadPdf.mock.invocationCallOrder[0]);
@@ -164,19 +173,20 @@ describe('DocumentEditor: saving', () => {
     it('a render failure is said, not swallowed', async () => {
         api.downloadPdf.mockRejectedValue(new Error('Styled PDF rendering is unavailable.'));
         open();
-        await user().click(await screen.findByTestId('document-download-pdf'));
+        await choose(user(), 'Download', 'Download PDF');
         expect(await screen.findByTestId('document-error')).toHaveTextContent('Styled PDF rendering is unavailable.');
     });
 
     it('turning the house style off merges into the settings instead of replacing them', async () => {
         open({ settings: { design: { preset: 'formal' } } as never });
-        await user().click(await screen.findByTestId('document-house-style-toggle'));
+        await choose(user(), 'More', 'Stop using the house style');
         await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('d1', { settings: { design: { preset: 'formal' }, houseStyle: false }, expectedVersionId: 'v1' }));
     });
 
-    it('says the house style it follows is the organisation\'s current one', async () => {
-        open({ settings: {} as never });
-        expect(await screen.findByTestId('document-house-style-toggle')).toHaveAttribute('title', 'This document follows the organisation\'s current house style. Click to turn it off for this document only.');
+    it('offers the house style back once it is off', async () => {
+        open({ settings: { houseStyle: false } as never });
+        await user().click(await screen.findByRole('button', { name: 'More' }));
+        expect(screen.getByRole('menuitem', { name: 'Use the house style' })).toBeInTheDocument();
     });
 });
 
@@ -214,9 +224,9 @@ describe('DocumentEditor: panels and keys', () => {
     it('opens the history, and comments only for a document in a project', async () => {
         open({ projectId: 'p1' });
         const u = user();
-        await u.click(await screen.findByTestId('document-history-toggle'));
+        await choose(u, 'More', 'History');
         expect(screen.getByTestId('history-stub')).toBeInTheDocument();
-        await u.click(screen.getByTestId('document-comments-toggle'));
+        await choose(u, 'More', 'Comments');
         expect(screen.getByTestId('comments-stub')).toBeInTheDocument();
     });
 
@@ -255,11 +265,17 @@ describe('DocumentEditor: a presentation', () => {
     it('offers PowerPoint and the PDF, and hides find and the outline panel', async () => {
         api.downloadPptx.mockResolvedValue({ degraded: false });
         open({ docType: 'presentation', bodyHtml: '# Deck\n## One' });
-        await user().click(await screen.findByTestId('document-download-pptx'));
+        const u = user();
+        await choose(u, 'Download', 'Download PowerPoint');
         await waitFor(() => expect(api.downloadPptx).toHaveBeenCalledWith('d1', 'Offer', 'v1'));
         expect(canvas.flush).not.toHaveBeenCalled();
-        expect(screen.getByTestId('document-download-pdf')).toHaveTextContent('PDF');
-        expect(screen.queryByTestId('document-outline-toggle')).not.toBeInTheDocument();
+        await u.click(screen.getByRole('button', { name: 'Download' }));
+        expect(screen.getByRole('menuitem', { name: 'Download PDF' })).toBeInTheDocument();
+        await u.keyboard('{Escape}');
+        await u.click(screen.getByRole('button', { name: 'More' }));
+        expect(screen.getByRole('menuitem', { name: 'Edit the outline' })).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Outline' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', { name: 'Find in document' })).not.toBeInTheDocument();
     });
 });
 
@@ -305,7 +321,8 @@ describe('DesignedEditor', () => {
 
         it('opens on its values: the form, and the document with them where the sheet is', async () => {
             show(TEMPLATED);
-            expect(fillTab()).toHaveAttribute('aria-pressed', 'true');
+            // While filling in, "Fill in & preview" is the panel's steps, not a tab row repeating it.
+            expect(screen.queryByRole('button', { name: 'Fill in & preview' })).not.toBeInTheDocument();
             expect(await screen.findByTestId('template-fill-card')).toBeInTheDocument();
             expect(screen.getByTestId('document-filled-view')).toBeInTheDocument();
             expect(await screen.findByTestId('filled-preview-caption')).toHaveTextContent('1 field that is still needed is shown as [its name].');
@@ -315,6 +332,19 @@ describe('DesignedEditor', () => {
             await waitFor(() => expect(screen.queryByTestId('document-filled-view')).not.toBeInTheDocument());
             expect(fillTab()).toHaveAttribute('aria-pressed', 'false');
             expect(screen.getByTestId('fake-canvas').parentElement).not.toHaveAttribute('inert');
+        });
+
+        it('shows its person the form only, with the template\'s own tools behind "Edit template"', async () => {
+            show(TEMPLATED);
+            expect(await screen.findByTestId('template-fill-card')).toBeInTheDocument();
+            for (const name of ['Parameters', 'Sections', 'Design', 'AI assistant', 'Save changes', 'Validate & preview']) {
+                expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+            }
+            const u = user();
+            await choose(u, 'More', 'Edit template');
+            expect(screen.getByRole('button', { name: 'Parameters' })).toBeInTheDocument();
+            await u.click(screen.getByRole('button', { name: 'More' }));
+            expect(screen.queryByRole('menuitem', { name: 'Edit template' })).not.toBeInTheDocument();
         });
 
         it('opens on the sheet beside a chat, and for a document without fields or a template', () => {
@@ -350,19 +380,19 @@ describe('DesignedEditor', () => {
             const onBack = show();
             const u = user();
             await u.click(screen.getByRole('button', { name: 'type in the frame' }));
-            await u.click(screen.getByRole('button', { name: 'Back to Documents' }));
+            await u.click(screen.getByRole('button', { name: BACK }));
             const dialog = await screen.findByRole('dialog');
             expect(dialog).toHaveTextContent('Offline');
             await u.click(within(dialog).getByRole('button', { name: 'Stay' }));
             expect(onBack).not.toHaveBeenCalled();
-            await u.click(screen.getByRole('button', { name: 'Back to Documents' }));
+            await u.click(screen.getByRole('button', { name: BACK }));
             await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave without saving' }));
             expect(onBack).toHaveBeenCalledTimes(1);
         });
 
         it('leaves straight away when everything saved', async () => {
             const onBack = show();
-            await user().click(screen.getByRole('button', { name: 'Back to Documents' }));
+            await user().click(screen.getByRole('button', { name: BACK }));
             await waitFor(() => expect(onBack).toHaveBeenCalled());
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
@@ -373,7 +403,8 @@ describe('DesignedEditor', () => {
             api.getDocument.mockResolvedValue({ ...BASE, versionId: 'v3' });
             show();
             const u = user();
-            const name = screen.getByRole('textbox', { name: 'Document name' });
+            await choose(u, 'More', 'Rename');
+            const name = screen.getByTestId('rename-input');
             await u.clear(name);
             await u.type(name, 'Quote{Enter}');
             await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('d1', { name: 'Quote', expectedVersionId: 'v3' }));
@@ -383,11 +414,12 @@ describe('DesignedEditor', () => {
             api.updateDocument.mockRejectedValueOnce(conflict());
             show();
             const u = user();
-            const name = screen.getByRole('textbox', { name: 'Document name' });
+            await choose(u, 'More', 'Rename');
+            const name = screen.getByTestId('rename-input');
             await u.clear(name);
             await u.type(name, 'Quote{Enter}');
             expect(await screen.findByTestId('document-error')).toHaveTextContent('Rename failed: the document changed meanwhile. Try again.');
-            expect(screen.getByRole('textbox', { name: 'Document name' })).toHaveValue('Offer');
+            expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Offer');
         });
     });
 
@@ -416,7 +448,7 @@ describe('DesignedEditor', () => {
             api.downloadPdf.mockRejectedValue(Object.assign(new Error('Customer name is required'), { status: 422, code: 'document_validation_failed' }));
             show();
             const u = user();
-            await u.click(screen.getByTestId('document-download-pdf'));
+            await choose(u, 'Download', 'Download PDF');
             const notice = await screen.findByTestId('document-input-needed');
             expect(notice).toHaveTextContent('Customer name is required');
             await u.click(within(notice).getByRole('button', { name: 'Fill in & preview' }));

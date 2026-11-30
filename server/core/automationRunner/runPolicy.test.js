@@ -90,3 +90,9 @@ test('connections: "owner" (default) or "caller"; anything else is an error, a m
     // A stored value the resolver does not know can never widen: it reads as the default.
     assert.strictEqual(resolveRunPolicy({ runPolicy: { connections: 'x' } }).connections, 'owner');
 });
+
+test('an automation an agent starts runs in parallel unless it says otherwise', () => {
+    assert.strictEqual(resolveRunPolicy({ trigger: { kind: 'agent_call' } }).concurrency, 'parallel');
+    assert.strictEqual(resolveRunPolicy({ trigger: { kind: 'agent_call' }, runPolicy: { concurrency: 'serial' } }).concurrency, 'serial');
+    assert.strictEqual(resolveRunPolicy({ trigger: { kind: 'schedule' } }).concurrency, 'serial');
+});

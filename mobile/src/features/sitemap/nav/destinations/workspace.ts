@@ -35,7 +35,7 @@ export const WORKSPACE: Destination[] = [
     }),
     destination({
         id: 'record',
-        label: { i18nKey: 'sidebar.meeting_notes', en: 'Meeting Notes' },
+        label: { i18nKey: 'sidebar.meeting_notes', en: 'Meetings' },
         hint: { i18nKey: 'mobile.sitemap.record.hint', en: 'Record, upload and read your meetings, with insights' },
         icon: 'Mic',
         href: '/record',
@@ -109,7 +109,7 @@ export const WORKSPACE: Destination[] = [
         id: 'agents',
         label: { i18nKey: 'sidebar.agents', en: 'Agents' },
         hint: { i18nKey: 'mobile.sitemap.agents.hint', en: 'Every agent you can open, and the chats you had with them' },
-        icon: 'Store',
+        icon: 'Bot',
         href: '/agents',
         group: 'Workspace',
         keywords: ['agent hub', 'assistant', 'bot', 'favourites', 'favorites', 'published'],

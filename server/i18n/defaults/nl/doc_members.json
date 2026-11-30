@@ -1,0 +1,26 @@
+{
+  "translations": {
+    "doc_members.edit_template": "Sjabloon bewerken",
+    "doc_members.edit_template_hint": "De velden, secties en opmaak van dit document wijzigen",
+    "doc_members.calculated_from": "Berekend uit {list}",
+    "doc_members.calculated_help": "Berekend uit de andere velden: dit vult u niet zelf in.",
+    "doc_members.builtin_title": "Standaardsjablonen",
+    "doc_members.builtin_hint": "Kies er een om er een nieuw document van te maken en het in te vullen.",
+    "doc_members.own_templates_empty": "Nog geen eigen sjablonen",
+    "doc_members.own_templates_empty_desc": "Gebruik hierboven een standaardsjabloon, of maak uw eigen: dat bewaart uw opmaak en velden voor de volgende keer.",
+    "doc_members.make_template": "Sjabloon maken",
+    "doc_members.share": "Delen",
+    "doc_members.share_state_private": "Privé: alleen u kunt het openen",
+    "doc_members.share_state_organisation": "Iedereen in uw organisatie kan het openen",
+    "doc_members.share_state_restricted": "Gedeeld met enkele personen",
+    "doc_members.search_placeholder": "Zoeken op titel…",
+    "doc_members.step_templates": "Sjablonen opzoeken",
+    "doc_members.step_start": "Het sjabloon openen",
+    "doc_members.step_values": "Het formulier invullen",
+    "doc_members.step_status": "Controleren wat is ingevuld",
+    "doc_members.step_finish": "Het document afronden",
+    "doc_members.step_field_one": "1 veld",
+    "doc_members.step_fields": "{count} velden"
+  },
+  "sameAsEnglish": []
+}

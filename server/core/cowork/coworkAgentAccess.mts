@@ -31,3 +31,44 @@ export async function canRunCoworkAgent(agent: AgentRow | null | undefined, user
     // the user row, which is what a session-less request resolves to.
     return rule.canChatAgent(agent, userId, { session: { user: { id: userId } } }).catch(() => false);
 }
+
+/** At most this many agents are offered to the composer: the prompt names each one. */
+const MAX_COMPOSE_AGENTS = 50;
+const SYSTEM_OWNERS = ['system', 'swarm'];
+
+type ListedAgent = AgentRow & { name?: string | null; description?: string | null; config?: unknown };
+
+/** The agent's description: its own column, else the one in its config. */
+function descriptionOf(agent: ListedAgent): string | null {
+    if (agent.description) return agent.description;
+    const fromConfig = agent.config && typeof agent.config === 'object' ? (agent.config as { description?: unknown }).description : null;
+    return typeof fromConfig === 'string' && fromConfig ? fromConfig : null;
+}
+export interface ComposeAgentDeps {
+    /** The person's own agents (stores/agentStore getAgents). */
+    getAgents: (userId: string) => Promise<ListedAgent[] | null | undefined>;
+    /** The agents published to the person's organisation and groups. */
+    getPublished: () => Promise<ListedAgent[] | null | undefined>;
+    canRun: (agent: ListedAgent, userId: string) => Promise<boolean>;
+}
+
+/**
+ * The agents the composer may pick for a new item: every one this person may run (their own, and the ones shared
+ * with them), by the same rule the create call checks, so a pick never ends in a refusal. Never a system agent. A
+ * failing lookup of the shared ones still offers the own ones.
+ */
+export async function coworkAgentsFor(userId: string, deps: ComposeAgentDeps): Promise<Array<{ id: string; name: string; description: string | null }>> {
+    const own = (await deps.getAgents(userId)) || [];
+    const published = (await deps.getPublished().catch(() => null)) || [];
+    const byId = new Map<string, ListedAgent>();
+    for (const agent of [...own, ...published]) {
+        if (agent?.id && !SYSTEM_OWNERS.includes(agent.owner_id ?? '') && !byId.has(agent.id)) byId.set(agent.id, agent);
+    }
+    const offered: Array<{ id: string; name: string; description: string | null }> = [];
+    for (const agent of byId.values()) {
+        if (offered.length >= MAX_COMPOSE_AGENTS) break;
+        if (!(await deps.canRun(agent, userId).catch(() => false))) continue;
+        offered.push({ id: agent.id, name: agent.name || agent.id, description: descriptionOf(agent) });
+    }
+    return offered;
+}

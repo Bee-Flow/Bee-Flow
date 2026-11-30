@@ -93,7 +93,7 @@ describe('TeamsSetupGuide', () => {
         expect(within(steps).getByText('Microsoft Teams administrator')).toBeTruthy();
         expect(within(steps).getByText('Each organiser')).toBeTruthy();
         // The last step says where the setting is, not "here".
-        expect(within(steps).getByText(/in the Microsoft Teams settings of Meeting notes/)).toBeTruthy();
+        expect(within(steps).getByText(/in the Microsoft Teams settings of Meetings/)).toBeTruthy();
 
         const orgSteps = within(screen.getByTestId('teams-setup-option-b')).getByText('Setup steps, and who does each one').closest('details') as HTMLDetailsElement;
         expect(orgSteps.open).toBe(false);

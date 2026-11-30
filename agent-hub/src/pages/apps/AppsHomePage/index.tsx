@@ -3,14 +3,12 @@ import { useMemo, useState } from 'react';
 import { usePublishedStudioApps, type AppDirectoryScope } from '@/api/queries/publishedStudioApps';
 import { studioAppsApi } from '@/components/admin/Studio/AppStudio/studioAppsApi';
 import { nOf } from '@/components/admin/Studio/KnowledgeStudio/plural';
-import { useEntitlements } from '@/components/licensing/EntitlementsContext';
-import { useLicenseContext } from '@/components/licensing/LicenseContext';
 import EmptyState from '@/components/shared/EmptyState';
 import useTranslation from '@/hooks/useTranslation';
 import scopedStorage from '@/utils/scopedStorage';
 import type { DirectoryApp, CategoryFilterProps, ErrorBannerProps, ToolbarProps } from '../AppsHomePage.types';
 import { logger } from '@/utils/logger';
-import { APP_TILE, RECENTS_KEY, REMEMBERED, RECENTS_SHOWN, CATEGORY_LABELS, PILL_CLASSES, CARD_CLASSES, CARD_STYLE, GRID_CLASSES, GENERIC_LOAD_ERROR } from './AppsHomePage.constants';
+import { RECENTS_KEY, REMEMBERED, RECENTS_SHOWN, RECENTS_MIN_LIST, CATEGORY_LABELS, PILL_CLASSES, CARD_CLASSES, CARD_STYLE, GRID_CLASSES, GENERIC_LOAD_ERROR } from './AppsHomePage.constants';
 import { categoriesInView, visibleUnder, matchesQuery } from './AppsHomePage.helpers';
 import { Directory } from './Directory';
 export { RECENTS_SHOWN } from './AppsHomePage.constants';
@@ -138,24 +136,18 @@ function SkeletonGrid() {
     );
 }
 
-function Toolbar({ count, query, onQuery, canBuild }: ToolbarProps) {
+function Toolbar({ count, query, onQuery }: ToolbarProps) {
     const { t } = useTranslation();
+    // Nothing to show (no list yet): no empty strip under the header.
+    if (count === null) return null;
     // Pinned at 48px — the height every screen's header keeps.
     return (
         <div
             data-testid="apps-toolbar"
             className="shrink-0 h-12 px-4 border-b flex items-center gap-3 border-[var(--border-subtle)]"
         >
+            {/* The page's title is the Apps page header around it (AppsPlace): this bar is the toolbar. */}
             <div className="flex items-center gap-2 min-w-0">
-                {/* The tile is the APP kind's colour, from the one module
-                    that owns it — the same mark the Studio rail, the New
-                    menu and every reference pill use for an app. */}
-                <span style={APP_TILE.tile}>
-                    <LayoutGrid style={APP_TILE.glyph} aria-hidden="true" />
-                </span>
-                <h1 className="text-sm font-semibold truncate text-[var(--text-primary)]">
-                    {t('apps.title', 'Apps')}
-                </h1>
                 {count !== null && (
                     <span
                         className="hidden sm:inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] border-[var(--border-subtle)] text-[var(--text-secondary)]"
@@ -187,14 +179,7 @@ function Toolbar({ count, query, onQuery, canBuild }: ToolbarProps) {
                         />
                     </div>
                 )}
-                {canBuild && (
-                    <a
-                        href="/app/studio/apps"
-                        className="shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium no-underline whitespace-nowrap border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
-                    >
-                        {t('apps.build_in_studio', 'Build in Studio')}
-                    </a>
-                )}
+                {/* No "Build in Studio" here: Apps is for opening; building is Studio's (the switch). */}
             </div>
         </div>
     );
@@ -212,16 +197,11 @@ function useAppDirectory(scope?: AppDirectoryScope | null) {
     };
 }
 
-function useCanBuildApps(mayManageApps: boolean) {
-    const { hasFeature } = useLicenseContext();
-    const { can } = useEntitlements();
-    return mayManageApps && hasFeature('app_studio') && can('app_studio');
-}
 
-export default function AppsHomePage({ scope, mayManageApps = false }: { scope?: AppDirectoryScope | null; mayManageApps?: boolean }) {
+/** `mayManageApps` is kept for the callers; Apps no longer links to Studio (open only). */
+export default function AppsHomePage({ scope }: { scope?: AppDirectoryScope | null; mayManageApps?: boolean }) {
     const { t } = useTranslation();
     const { apps, loading, error, retry } = useAppDirectory(scope);
-    const canBuild = useCanBuildApps(mayManageApps);
     const [category, setCategory] = useState('all');
     const [query, setQuery] = useState('');
 
@@ -246,9 +226,10 @@ export default function AppsHomePage({ scope, mayManageApps = false }: { scope?:
     // Recents are drawn from what the chip and the search box let through:
     // under "Service", a recently used Sales app would contradict the chip the
     // reader just pressed.
+    // Only when the directory is long enough to need it: with a few apps "Recently used" shows them twice.
     const recentlyUsed = useMemo(
-        () => recentApps(visibleApps, RECENTS_SHOWN, recents),
-        [visibleApps, recents],
+        () => (apps.length > RECENTS_MIN_LIST ? recentApps(visibleApps, RECENTS_SHOWN, recents) : []),
+        [apps.length, visibleApps, recents],
     );
     const isEmpty = !loading && !error && apps.length === 0;
     // A failure is not an answer. With the fetch broken and nothing in hand,
@@ -273,7 +254,6 @@ export default function AppsHomePage({ scope, mayManageApps = false }: { scope?:
                 count={hasDirectory ? apps.length : null}
                 query={query}
                 onQuery={setQuery}
-                canBuild={canBuild}
             />
 
             {error && <ErrorBanner message={error} onRetry={retry} />}

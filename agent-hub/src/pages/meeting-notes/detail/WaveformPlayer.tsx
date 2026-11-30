@@ -11,6 +11,8 @@ import { logger } from '@/utils/logger';
 interface WaveformPlayerProps {
     audioSrc: string;
     onReady?: (api: { seek: (seconds: number) => void }) => void;
+    /** The length the media element reports once it knows it: what the player shows, for the header to agree. */
+    onDuration?: (seconds: number) => void;
     markers?: TimelineMarker[];
     mentionMarkers?: TimelineMarker[];
     segments?: PlayerSegment[];
@@ -113,7 +115,7 @@ function useAudioSourceSwap(audioRef: React.RefObject<HTMLVideoElement | null>, 
     }, [audioRef, src]);
 }
 
-export default function WaveformPlayer({ audioSrc, onReady, markers = [], mentionMarkers = [], segments = [], speakers = [], chapters = [], durationSeconds = 0 }: WaveformPlayerProps) {
+export default function WaveformPlayer({ audioSrc, onReady, onDuration, markers = [], mentionMarkers = [], segments = [], speakers = [], chapters = [], durationSeconds = 0 }: WaveformPlayerProps) {
     const { t } = useTranslation();
     const audioRef = useRef<HTMLVideoElement>(null);
     const { peaks, duration: peakDuration, loading, objectUrl } = useWaveform(audioSrc, 600);
@@ -142,6 +144,10 @@ export default function WaveformPlayer({ audioSrc, onReady, markers = [], mentio
         || finiteDuration(peakDuration)
         || finiteDuration(durationSeconds)
         || 0;
+    useEffect(() => {
+        const known = finiteDuration(duration);
+        if (known) onDuration?.(Math.round(known));
+    }, [duration, onDuration]);
     const { rows, others } = useMemo(
         () => buildSpeakerRows(segments, speakers, effectiveDuration),
         [segments, speakers, effectiveDuration],

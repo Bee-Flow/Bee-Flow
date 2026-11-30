@@ -1,6 +1,6 @@
-/** Which generators the composer offers, and which image models. */
+/** Which generators the composer offers. */
 
-import { IMAGE_MODELS, imageModelOptions, mediaGatesFor } from './mediaCatalog';
+import { mediaGatesFor } from './mediaCatalog';
 
 const FLAGS = { orgEnabledIntegrations: null, hasGoogleKey: false, hasElevenLabsKey: false };
 
@@ -26,18 +26,4 @@ it('offers nothing the org switched off, and nothing before the flags arrive', (
         video: false,
     });
     expect(mediaGatesFor(null)).toEqual({ image: false, music: false, elevenlabs: false, video: false });
-});
-
-it("offers the server's image models, else Google's two", () => {
-    const server = [
-        { id: 'gemini-3.1-flash-image-preview', label: 'Flash Image (Fast)' },
-        { id: 'azure/img', label: 'gpt-image-1.5 (img)' },
-    ];
-    expect(imageModelOptions(server)).toEqual([
-        { name: 'Flash Image (Fast)', value: 'gemini-3.1-flash-image-preview' },
-        { name: 'gpt-image-1.5 (img)', value: 'azure/img' },
-    ]);
-    expect(imageModelOptions([{ id: 'azure/bare', label: '' }])).toEqual([{ name: 'azure/bare', value: 'azure/bare' }]);
-    expect(imageModelOptions(null)).toBe(IMAGE_MODELS);
-    expect(imageModelOptions([])).toBe(IMAGE_MODELS);
 });

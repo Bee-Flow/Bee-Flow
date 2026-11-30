@@ -18,8 +18,8 @@ export function conditionSentence(condition: TriggerCondition, t: TranslateFn): 
     if (!condition.onlyProcessed) {
         const events = list(condition.events).filter(Boolean);
         return events.length
-            ? t('meetings.rules_when_event', 'When meeting notes fire {event}', { event: events.join(', ') })
-            : t('meetings.rules_when_event_unknown', 'When meeting notes fire an event this card cannot name');
+            ? t('meetings.rules_when_event', 'When Meetings fires {event}', { event: events.join(', ') })
+            : t('meetings.rules_when_event_unknown', 'When Meetings fires an event this card cannot name');
     }
     if (!tags.length) return t('meetings.rules_when_any', 'When any meeting note is finished');
     return nOf(

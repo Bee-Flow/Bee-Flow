@@ -70,7 +70,7 @@ function BudgetSection({ policy, spent, saving, onSave }: { policy: OrgCoworkPol
     return (
         <PanelSection section="budget" title={t('cowork_panels.org.limit_heading', 'Monthly spending limit')}>
             <div className={CARD}>
-                <LabeledField id="cowork-panels-budget" label={t('cowork_panels.org.limit_label', 'For all tasks together, in euros a month')}>
+                <LabeledField id="cowork-panels-budget" label={t('cowork_panels.org.limit_label', 'For all assignments together, in euros a month')}>
                     <div className="flex items-start gap-2">
                         <input id="cowork-panels-budget" className={INPUT} inputMode="decimal" value={shown} placeholder={t('cowork_panels.org.budget_none', 'No limit')} onChange={(e) => setText(e.target.value)} />
                         <PanelButton className="shrink-0 whitespace-nowrap" disabled={saving || text === null || parsed === undefined} onClick={() => { if (parsed !== undefined) onSave(parsed, () => setText(null)); }}>
@@ -80,7 +80,7 @@ function BudgetSection({ policy, spent, saving, onSave }: { policy: OrgCoworkPol
                 </LabeledField>
                 {parsed === undefined && <p role="alert" className={ALERT}>{t('cowork_panels.org.budget_invalid', 'Fill in an amount above 0, or leave it empty for no limit.')}</p>}
                 {budget !== null && <BudgetMeter spent={spent} budget={budget} />}
-                {budget === null && <p className={`m-0 ${META}`}>{t('cowork_panels.org.limit_off', 'Without a limit, tasks keep running whatever they cost. Set one to be told at 80% and to stop new runs at 100%.')}</p>}
+                {budget === null && <p className={`m-0 ${META}`}>{t('cowork_panels.org.limit_off', 'Without a limit, assignments keep running whatever they cost. Set one to be told at 80% and to stop new runs at 100%.')}</p>}
             </div>
         </PanelSection>
     );
@@ -96,7 +96,7 @@ function AppsSection({ policy, saving, onSave }: { policy: OrgCoworkPolicy; savi
         onSave(base.includes(id) ? base.filter((x) => x !== id) : [...base, id]);
     };
     return (
-        <PanelSection section="apps" title={t('cowork_panels.org.apps_ask_heading', 'Apps tasks may use without asking')}>
+        <PanelSection section="apps" title={t('cowork_panels.org.apps_ask_heading', 'Apps assignments may use without asking')}>
             <div className={CARD}>
                 {apps.length === 0 && <p className={`m-0 ${META}`}>{t('cowork_panels.org.apps_none', 'No apps are connected yet.')}</p>}
                 {apps.map((app) => (
@@ -104,7 +104,7 @@ function AppsSection({ policy, saving, onSave }: { policy: OrgCoworkPolicy; savi
                         key={app.id}
                         id={`cowork-panels-app-${app.id}`}
                         label={app.label}
-                        sub={isOn(app.id) ? undefined : t('cowork_panels.org.app_off', 'Tasks may not use it while nobody is watching.')}
+                        sub={isOn(app.id) ? undefined : t('cowork_panels.org.app_off', 'Assignments may not use it while nobody is watching.')}
                         checked={isOn(app.id)}
                         disabled={saving}
                         onChange={() => flip(app.id)}
@@ -118,13 +118,13 @@ function AppsSection({ policy, saving, onSave }: { policy: OrgCoworkPolicy; savi
 function RulesSection({ policy, saving, onSave }: { policy: OrgCoworkPolicy; saving: boolean; onSave: (patch: OrgPolicyPatch) => void }) {
     const { t } = useTranslation();
     return (
-        <PanelSection section="policy" title={t('cowork_panels.org.all_tasks_heading', 'For all tasks')}>
+        <PanelSection section="policy" title={t('cowork_panels.org.all_tasks_heading', 'For all assignments')}>
             <div className={CARD}>
-                <SwitchRow id="cowork-panels-readonly" label={t('cowork_panels.org.read_only', 'Read-only mode')} sub={t('cowork_panels.org.read_only_sub', 'Tasks read and write drafts, but change and send nothing.')}
+                <SwitchRow id="cowork-panels-readonly" label={t('cowork_panels.org.read_only', 'Read-only mode')} sub={t('cowork_panels.org.read_only_sub', 'Assignments read and write drafts, but change and send nothing.')}
                     checked={policy.readOnly} disabled={saving} onChange={(readOnly) => onSave({ readOnly })} />
                 <SwitchRow id="cowork-panels-autofix" label={t('cowork_panels.org.auto_fix', 'Automatic fixes')} sub={t('cowork_panels.org.auto_fix_sub', 'Cowork repairs a broken step by itself when the fix needs no new permission. The owner sees it and can undo it.')}
                     checked={policy.autoFix !== false} disabled={saving} onChange={(autoFix) => onSave({ autoFix })} />
-                <SwitchRow id="cowork-panels-habits" label={t('cowork_panels.org.suggest', 'Allow “Suggest a task when I repeat a question”')} sub={t('cowork_panels.org.habits_sub', 'Each person still has to turn it on. You never see what it noticed.')}
+                <SwitchRow id="cowork-panels-habits" label={t('cowork_panels.org.suggest', 'Allow “Suggest an assignment when I repeat a question”')} sub={t('cowork_panels.org.habits_sub', 'Each person still has to turn it on. You never see what it noticed.')}
                     checked={policy.habitsAllowed !== false} disabled={saving} onChange={(habitsAllowed) => onSave({ habitsAllowed })} />
             </div>
         </PanelSection>
@@ -143,13 +143,13 @@ function AuditSection() {
                     <ShieldCheck aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
                     <span>
                         {audit.isPending && t('cowork_panels.org.audit_busy', 'Checking every receipt…')}
-                        {!audit.isPending && !result && t('cowork_panels.org.audit_idle', 'Check that no receipt of any task was changed or removed.')}
-                        {result?.ok && t('cowork_panels.org.audit_ok', 'All {receipts} receipts of {items} tasks check out, checked just now.', { receipts: count(result.receipts), items: count(result.items) })}
-                        {result && !result.ok && t('cowork_panels.org.audit_bad', '{problems} of {items} tasks have a receipt that does not check out, and {missing} runs have no receipt.', { problems: count(result.problems.length), items: count(result.items), missing: count(result.missing) })}
+                        {!audit.isPending && !result && t('cowork_panels.org.audit_idle', 'Check that no receipt of any assignment was changed or removed.')}
+                        {result?.ok && t('cowork_panels.org.audit_ok', 'All {receipts} receipts of {items} assignments check out, checked just now.', { receipts: count(result.receipts), items: count(result.items) })}
+                        {result && !result.ok && t('cowork_panels.org.audit_bad', '{problems} of {items} assignments have a receipt that does not check out, and {missing} runs have no receipt.', { problems: count(result.problems.length), items: count(result.items), missing: count(result.missing) })}
                     </span>
                 </div>
-                {result?.truncated && <p className={`m-0 ${META}`}>{t('cowork_panels.org.audit_truncated', 'There are more tasks than one check reads. Only the first ones were checked.')}</p>}
-                <p className={`m-0 ${META}`}>{t('cowork_panels.org.audit_sub', 'Each run of each task leaves a signed receipt. The audit proves none was changed or removed afterwards.')}</p>
+                {result?.truncated && <p className={`m-0 ${META}`}>{t('cowork_panels.org.audit_truncated', 'There are more assignments than one check reads. Only the first ones were checked.')}</p>}
+                <p className={`m-0 ${META}`}>{t('cowork_panels.org.audit_sub', 'Each run of each assignment leaves a signed receipt. The audit proves none was changed or removed afterwards.')}</p>
                 <div className="flex flex-wrap gap-2">
                     <PanelButton look="secondary" disabled={audit.isPending} onClick={() => audit.mutate()}>{t('cowork_panels.org.audit_check', 'Check now')}</PanelButton>
                     <a className={`${BUTTON_SECONDARY} hover:bg-[var(--item-hover-bg)]`} href={receiptsAuditDownloadUrl()} download>
@@ -178,7 +178,7 @@ export default function CoworkOrgPanel() {
         );
     }
     return (
-        <PanelShell testId="cowork-org-panel" tag={tag} title={title} meta={overview.data ? t('cowork_panels.org.meta', 'Rules for all tasks at {name}.', { name: overview.data.name }) : undefined}>
+        <PanelShell testId="cowork-org-panel" tag={tag} title={title} meta={overview.data ? t('cowork_panels.org.meta', 'Rules for all assignments at {name}.', { name: overview.data.name }) : undefined}>
             {!policy && !query.isError && <p className={`m-0 ${META}`}>{t('cowork_panels.loading', 'Loading…')}</p>}
             <PanelReadProblem error={query.error} retry={() => void query.refetch()} />
             {policy && overview.data && (

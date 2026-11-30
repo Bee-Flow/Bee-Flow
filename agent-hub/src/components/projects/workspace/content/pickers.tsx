@@ -49,8 +49,9 @@ export function DocumentPicker({ projectId, open, onClose, inProject, currentUse
     return (
         <ItemPickerDialog
             open={open} onClose={onClose} items={items} alreadyIn={inProject} onPick={onPick}
-            title={t('project_content.documents_picker_title', 'Add a document')}
-            description={t('project_content.documents_picker_desc', 'Pick from your own documents. Once added, every member of this project can read it and editors can change it.')}
+            move
+            title={t('project_frame.move.picker_document', 'Move a document here')}
+            description={t('project_frame.move.picker_document_desc', 'Pick from your own documents. It moves into this project, it is not copied: every member can read it and editors can change it.')}
             loading={mine.isPending} error={mine.isError ? t('project_content.documents_picker_error', 'Your documents could not be loaded.') : null}
             onRetry={() => { mine.refetch(); }}
             emptyText={t('project_content.documents_picker_empty', 'You have no documents yet.')}
@@ -70,8 +71,9 @@ export function NotebookPicker({ projectId, open, onClose, inProject }: PickerPr
     return (
         <ItemPickerDialog
             open={open} onClose={onClose} items={items} alreadyIn={inProject} onPick={onPick}
-            title={t('project_content.notebooks_picker_title', 'Add a notebook')}
-            description={t('project_content.notebooks_picker_desc', 'Pick from your own notebooks. Members can read them and editors can write in them.')}
+            move
+            title={t('project_frame.move.picker_notebook', 'Move a notebook here')}
+            description={t('project_frame.move.picker_notebook_desc', 'Pick from your own notebooks. It moves into this project, it is not copied: members can read it and editors can write in it.')}
             loading={mine.isPending} error={mine.isError ? t('project_content.notebooks_picker_error', 'Your notebooks could not be loaded.') : null}
             onRetry={() => { mine.refetch(); }}
             emptyText={t('project_content.notebooks_picker_empty', 'You have no notebooks yet.')}
@@ -96,8 +98,9 @@ export function MeetingPicker({ projectId, open, onClose, inProject }: PickerPro
     return (
         <ItemPickerDialog
             open={open} onClose={onClose} items={items} alreadyIn={inProject} onPick={onPick}
-            title={t('project_content.meetings_picker_title', 'Add a meeting')}
-            description={t('project_content.meetings_picker_desc', 'Pick from the meetings you recorded. Members can read the notes; only you can change them.')}
+            move
+            title={t('project_frame.move.picker_meeting', 'Move a meeting here')}
+            description={t('project_frame.move.picker_meeting_desc', 'Pick from the meetings you recorded. It moves into this project, it is not copied: members can read the notes; only you can change them.')}
             loading={mine.isPending} error={mine.isError ? t('project_content.meetings_picker_error', 'Your meetings could not be loaded.') : null}
             onRetry={() => { mine.refetch(); }}
             emptyText={t('project_content.meetings_picker_empty', 'You have no recorded meetings yet.')}

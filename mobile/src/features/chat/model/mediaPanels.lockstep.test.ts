@@ -11,7 +11,6 @@ import { controlValue, MEDIA_PANELS, panelsFor } from './mediaPanels';
 
 const read = (name: string) => fs.readFileSync(`${AGENT_HUB_SRC}/components/chat/${name}`, 'utf8');
 const WEB = {
-    image: read('ImageGenSettings.tsx') + read('imageModelChoice.ts'),
     video: read('VideoGenSettings.tsx'),
     lyria: read('MusicGenSettings.tsx'),
     elevenlabs: read('ElevenLabsSettings.tsx'),
@@ -43,24 +42,8 @@ describe.each(MEDIA_PANELS.flatMap((panel) => panel.controls.map((c) => [`${c.se
     });
 });
 
-it('shows a tab only for a generator this person may use', () => {
+it('shows a tab only for a generator this person may use, and none for images: the AI picks their model and shape', () => {
     const gates = { image: true, music: false, elevenlabs: false, video: false };
-    expect(panelsFor(gates).map((p) => p.id)).toEqual(['image']);
-    expect(panelsFor({ ...gates, image: false, elevenlabs: true }).map((p) => p.id)).toEqual(['music', 'sfx']);
-});
-
-it("offers the server's image models, and shows the first for a choice no longer offered", () => {
-    const gates = { image: true, music: false, elevenlabs: false, video: false };
-    const models = [
-        { name: 'gpt-image-1.5 (img)', value: 'azure/img' },
-        { name: 'MAI-Image-2.6 (mai)', value: 'azure/mai' },
-    ];
-    const control = panelsFor(gates, models)[0]?.controls.find((c) => c.key === 'model');
-    expect(control?.kind === 'options' && control.options).toEqual(models);
-    expect(control && controlValue(control, 'azure/mai')).toBe('azure/mai');
-    expect(control && controlValue(control, 'gemini-3-pro-image-preview')).toBe('azure/img');
-    expect(control && controlValue(control, undefined)).toBe('azure/img');
-
-    const builtIn = panelsFor(gates)[0]?.controls.find((c) => c.key === 'model');
-    expect(builtIn && controlValue(builtIn, 'azure/gone')).toBe('gemini-3.1-flash-image-preview');
+    expect(panelsFor(gates).map((p) => p.id)).toEqual([]);
+    expect(panelsFor({ ...gates, elevenlabs: true }).map((p) => p.id)).toEqual(['music', 'sfx']);
 });

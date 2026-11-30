@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import ImageLightbox from './ImageLightbox';
-import { AnswerFooter, AssistantAttachments, AssistantPreamble, GeneratedMediaBlock } from './MessageBody';
+import { AnswerFooter, AssistantAttachments, AssistantPreamble, ErrorPrivacyInfo, GeneratedMediaBlock } from './MessageBody';
 import type { PreambleProps } from './MessageBody';
 import MessageActionsRow from './MessageActionsRow';
 import type { RetryModelTiers } from './MessageActionsRow';
 import MessageAttachments from './MessageAttachments';
 import {
-    AssistantAvatar, copyWithoutBackground, FeedbackForm, GuardrailWarning, UserMessageMeta, UserPrivacyRow,
+    AssistantAvatar, hasAgentFace, proseClass, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
 } from './MessageChrome';
+import { errorCardActions } from './ChatErrorCard';
 import MessageContentBody from './MessageContentBody';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
@@ -21,18 +22,19 @@ import UserEditComposer from './UserEditComposer';
 import useTranslation from '@/hooks/useTranslation';
 import CitationOverlay from '@/pages/documents/notebook/CitationOverlay';
 import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
+import { useReportFromMessage } from './ReportFromMessage';
+import { CHAT_COLUMN } from '../chatColumn';
 
 // C9 — the reading column. Messages and composer belong in ONE column; they
 // stood at two widths one above the other (messages 900px, composer 768px),
 // which reads on screen as a conversation that does not quite sit above its
-// own input. 760px is the measure from the artboard.
+// own input. 760px is the measure from the artboard; a large screen gets more (../chatColumn.ts).
 //
 // The composer half of this agreement lives in InputArea.jsx and carries the
-// same measure (`max-w-[760px]`, was `max-w-3xl`/768px). Change one and the
-// other goes with it: it is one column, written in two files. Both halves are
+// same measure (CHAT_COLUMN in ../chatColumn.ts). It is one column, written once. Both halves are
 // pinned — here in MessageItem.layout.test.jsx, there in
 // InputArea.footer.test.jsx.
-const COLUMN_MAX_W = 'max-w-[760px]';
+const COLUMN_MAX_W = CHAT_COLUMN;
 
 interface MessageItemProps {
     idx: number;
@@ -83,6 +85,8 @@ interface MessageItemProps {
      * without every caller wiring one up.
      */
     onCitationClick?: ((source: unknown) => void) | null;
+    /** A name in the answer's "Based on" line: opens the chat's Sources drawer at that file. */
+    onOpenSource?: ((name: string) => void) | null;
     /**
      * (argsKey, 'approve'|'decline', call) — what happens to a held call (A4).
      * WITHOUT a handler ToolConfirmCard renders no buttons: a surface where a
@@ -132,7 +136,7 @@ function bubbleClass(msg: ChatMessage, isUser: boolean, isTool: boolean): string
         // is in all eight themes (index.css). NOT --bg-tertiary, however the
         // artboard draws it: EmbedChat rewrites exactly these two properties to
         // pass an embedder's bubble colour through (EmbedChat.jsx).
-        shape = 'p-4 max-w-[85%] overflow-hidden bg-[var(--user-bubble-bg)] text-[var(--user-bubble-fg)] rounded-br-none';
+        shape = 'px-4 py-2.5 max-w-[75%] overflow-hidden bg-[var(--user-bubble-bg)] text-[var(--user-bubble-fg)] rounded-[22px]!';
     } else if (isTool) {
         shape = 'p-4 overflow-hidden bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-xl w-full max-w-full';
     } else {
@@ -183,7 +187,7 @@ const MessageItem = (props: MessageItemProps) => {
     const msgKey = msg.id || idx;
     return (
         <div className={`flex items-start gap-3 group animate-fade-in w-full ${COLUMN_MAX_W} mx-auto`} data-msg-id={`msg-${msgKey}`} data-testid={`message-${msgKey}`}>
-            {isAssistant && <AssistantAvatar avatar={msg.respondingAgentAvatar} />}
+            {isAssistant && hasAgentFace(msg.respondingAgentAvatar) && <AssistantAvatar avatar={msg.respondingAgentAvatar} />}
 
             {/* This message's own column. `min-w-0` is not cosmetic: a flex
                 child otherwise takes its intrinsic width, and one long line of
@@ -220,23 +224,6 @@ const MessageItem = (props: MessageItemProps) => {
         </div>
     );
 };
-
-/** Above the bubble: the responding agent's name (multi-agent) and a guardrail warning. */
-function MessageHeader({ msg, isAssistant }: { msg: ChatMessage; isAssistant: boolean }) {
-    const { t } = useTranslation();
-    return (
-        <>
-            {/* Sender Info (multi-agent) — just the name; the face is in the tile. */}
-            {isAssistant && msg.respondingAgentName && (
-                <div className="flex items-center gap-1.5 ml-1 mb-1 text-xs text-[var(--text-secondary)] opacity-80">
-                    <span className="font-medium">{msg.respondingAgentName}</span>
-                </div>
-            )}
-
-            {msg.isGuardrailViolation && <GuardrailWarning msg={msg} t={t} />}
-        </>
-    );
-}
 
 /** Under a user message: the privacy line and its actions, or the inline editor. */
 function UserTail({ msg, allMessages, idx, edit, canEdit }: {
@@ -306,6 +293,8 @@ interface BubbleProps {
 /** The bubble (user), card (tool) or column (assistant) holding the message itself. */
 function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, renderToolOutput, setLightboxImage, onCitationClick, actions, feedback }: BubbleProps) {
     const { t } = useTranslation();
+    // "Report to my administrator" (error card, thumbs-down form): one dialog per message.
+    const { openReport: onReport, reportDialog } = useReportFromMessage(p);
     const { msg, idx, allMessages = [], sessionSkills = [], showSources = true, showAnswerChips = false } = p;
     const { contentRef, ...rowActions } = actions;
     const isAssistant = !isUser && !isTool;
@@ -316,16 +305,23 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
             {/* Content */}
             <div
                 ref={contentRef}
-                className={`prose prose-sm dark:prose-invert max-w-none break-words ${!isUser ? '' : 'bubble-user-prose'}`}
+                className={`prose prose-sm dark:prose-invert max-w-none break-words ${proseClass(isUser, isTool)}`}
             >
                 {!isUser && <AssistantAttachments msg={msg} />}
                 {isTool ? renderToolOutput() : (
-                    <MessageContentBody msg={msg} reasoningVisible={reasoningVisible} sessionSkills={sessionSkills} />
+                    <MessageContentBody
+                        msg={msg}
+                        reasoningVisible={reasoningVisible}
+                        sessionSkills={sessionSkills}
+                        {...errorCardActions(isAssistant, p.idx, p.onRetry, onReport, p.modelTiers)}
+                    />
                 )}
                 {!isUser && <GeneratedMediaBlock msg={msg} setLightboxImage={setLightboxImage} />}
             </div>
 
-            {isAssistant && !msg.isStreaming && (
+            <ErrorPrivacyInfo msg={msg} idx={idx} allMessages={allMessages} isAssistant={isAssistant} simpleMode={simpleMode} hasPrivacyInfo={hasPrivacyInfoOf(msg)} t={t} />
+            {/* The rest of the footer is for an answer: there is none to explain under an error. */}
+            {isAssistant && !msg.isStreaming && !msg.isError && (
                 <AnswerFooter
                     msg={msg}
                     idx={idx}
@@ -334,24 +330,27 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
                     onCitationClick={onCitationClick}
                     showSources={showSources}
                     showAnswerChips={showAnswerChips}
+                    onOpenSource={p.onOpenSource ?? null}
                     simpleMode={simpleMode}
                     hasPrivacyInfo={hasPrivacyInfoOf(msg)}
                     t={t}
                 />
             )}
 
-            <BubbleTail p={p} isUser={isUser} setLightboxImage={setLightboxImage} rowActions={rowActions} feedback={feedback} />
+            <BubbleTail p={p} isUser={isUser} setLightboxImage={setLightboxImage} rowActions={rowActions} feedback={feedback} onReport={onReport} />
+            {reportDialog}
         </div>
     );
 }
 
 /** The bottom of the bubble: attachments, the action row and the feedback form. */
-function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback }: {
+function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onReport }: {
     p: MessageItemProps;
     isUser: boolean;
     setLightboxImage: (img: unknown) => void;
     rowActions: Omit<ReturnType<typeof useMessageActions>, 'contentRef'>;
     feedback: ReturnType<typeof useMessageFeedback>;
+    onReport: () => void;
 }) {
     const { t } = useTranslation();
     const { msg, idx, modelTiers = {} } = p;
@@ -363,7 +362,7 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback }: {
             )}
 
             {/* Action Buttons + Timestamp row */}
-            {!isUser && !msg.isStreaming && (
+            {!isUser && !msg.isStreaming && !msg.isError && (
                 <MessageActionsRow
                     msg={msg}
                     idx={idx}
@@ -377,7 +376,9 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback }: {
                 />
             )}
 
-            {feedback.showFeedbackForm && !isUser && <FeedbackForm t={t} {...feedback} />}
+            {feedback.showFeedbackForm && !isUser && !msg.isError && (
+                <FeedbackForm t={t} {...feedback} onReport={feedback.feedbackRating === 'down' ? onReport : undefined} />
+            )}
         </>
     );
 }

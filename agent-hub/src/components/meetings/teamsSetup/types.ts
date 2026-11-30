@@ -19,6 +19,7 @@ export type {
     TeamsCheck,
     TeamsDiagnosticsReport,
     TeamsMemberRow,
+    TeamsOrgOverview,
     TeamsRequirements,
     TeamsSkipReason,
 } from '@/api/queries/teamsSetup';

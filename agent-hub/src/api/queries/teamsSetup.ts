@@ -68,6 +68,8 @@ export interface TeamsMemberRow {
     meetingNotesAccess: boolean;
     microsoft: 'none' | 'active' | 'needs_reauth' | 'revoked';
     missingPermissions: string[];
+    /** The same permissions as what they are for; required ones block notes, optional ones only miss a part. */
+    missingPurposes?: { purpose: string; required: boolean }[];
     teamsReady: boolean;
     verifiedMicrosoftIdentity: boolean;
     autoImportSkip: { reason: TeamsSkipReason; missingPermissions: string[]; at: string } | null;

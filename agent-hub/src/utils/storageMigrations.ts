@@ -56,7 +56,7 @@ import { APP_BUILD_SHA } from './appVersion';
 import { scopedKey } from './scopedStorage';
 import { logger } from './logger';
 
-export const STORAGE_SCHEMA_VERSION = 1;
+export const STORAGE_SCHEMA_VERSION = 2;
 export const DEVICE_SCHEMA_KEY = 'beeflow:storageSchema';
 // Stored under the user's scoped namespace: `beeflow:<userId>:storageSchema`.
 // nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_username -- a storage key name, not a username
@@ -238,6 +238,13 @@ const LEGACY_USER_KEYS = [
 // only land here once nothing in src/ reads or writes it any more.
 const RETIRED_USER_KEYS = ['reasoningEffort'];
 
+// v2: the image settings panel is gone (the AI picks model and shape per
+// request), and so are the hidden right-click switches of the media flyout.
+// `imageGenSettings` held the panel's choice; `disabledMedia` the switches,
+// which kept a generator off with nothing on screen saying so. Both are
+// removed so nothing stays silently off.
+const RETIRED_USER_KEYS_V2 = ['imageGenSettings', 'disabledMedia'];
+
 function applyUserMigrations(userId: string, fromVersion: number) {
     if (fromVersion < 1) {
         for (const key of LEGACY_USER_KEYS) {
@@ -258,7 +265,10 @@ function applyUserMigrations(userId: string, fromVersion: number) {
         }
         for (const key of RETIRED_USER_KEYS) removeDeviceItem(scopedKey(userId, key));
     }
-    // v2, v3, … append here.
+    if (fromVersion < 2) {
+        for (const key of RETIRED_USER_KEYS_V2) removeDeviceItem(scopedKey(userId, key));
+    }
+    // v3, v4, … append here.
 }
 
 /**

@@ -1,5 +1,5 @@
 // The composer of the Cowork home and its ONE confirmation card (./CoworkHomeComposer.tsx, ./CoworkConfirmCard.tsx):
-// "Preview task" works the sentence out, the card says What, When, Uses and Sends to and lets each be
+// "Preview assignment" works the sentence out, the card says What, When, Uses and Sends to and lets each be
 // changed, an edit of the sentence updates the card without losing what was changed by hand, and "Set up and test"
 // creates the task with what the card shows. The network is the seam (a recording fetch).
 import type { ReactElement } from 'react';
@@ -49,7 +49,7 @@ function renderComposer({ steps = true, stepTypes = [] as string[], items = [] a
     return { onCreated, onTemplates, onAskTask };
 }
 
-const box = () => screen.getByLabelText('Task instructions');
+const box = () => screen.getByLabelText('Assignment instructions');
 
 async function write(text: string, advanced = true) {
     const user = userEvent.setup();
@@ -98,7 +98,7 @@ describe('CoworkHomeComposer', () => {
         const { onAskTask } = renderComposer({ items: [digest] });
         const user = userEvent.setup();
         await user.type(box(), 'Edit my Weekoverzicht');
-        await user.click(screen.getByRole('button', { name: 'Create a new task' }));
+        await user.click(screen.getByRole('button', { name: 'Create a new assignment' }));
         await waitFor(() => expect(created()).toBeDefined());
         expect(onAskTask).not.toHaveBeenCalled();
     });
@@ -132,7 +132,9 @@ describe('CoworkHomeComposer', () => {
         const picker = await screen.findByRole('combobox', { name: 'AI model' });
         const user = userEvent.setup();
         await user.selectOptions(picker, 'pro');
-        expect(picker).toHaveDisplayValue('Deep Thinking · deep-model');
+        // The tier by its name, never the raw model id.
+        expect(picker).toHaveDisplayValue('Deep Thinking');
+        expect(box()).toHaveAttribute('placeholder', expect.stringMatching(/^For example: /));
         const { card } = await write('Summarise the meetings every Monday at 09:00');
         await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
         await waitFor(() => expect(created()?.body).toMatchObject({ modelTier: 'pro' }));
@@ -149,7 +151,7 @@ describe('CoworkHomeComposer', () => {
         await user.click(box());
         await user.keyboard('{Control>}{Enter}{/Control}');
         const card = await screen.findByTestId('cowork-confirm');
-        expect(within(card).getByText('Available in this Cowork task')).toBeVisible();
+        expect(within(card).getByText('Available in this Cowork assignment')).toBeVisible();
         expect(within(card).queryByLabelText('Add an address')).toBeNull();
     });
 
@@ -238,7 +240,7 @@ describe('CoworkHomeComposer', () => {
         const { onCreated } = renderComposer({ steps: false });
         const { user, card } = await write('Every Monday, mail the summary to sam@example.com');
         expect(within(card).queryByRole('switch', { name: 'Show me each message first' })).toBeNull();
-        expect(within(card).getByTestId('cowork-confirm-sends-ai')).toHaveTextContent('The AI sends what it writes by itself.');
+        expect(within(card).getByTestId('cowork-confirm-sends-ai')).toHaveTextContent('Bee sends what it writes by itself.');
         await user.click(within(card).getByRole('button', { name: 'Start' }));
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
         const setup = (created()?.body as { setup: { steps: boolean; sendsTo: string[] } }).setup;
@@ -268,7 +270,7 @@ describe('CoworkHomeComposer', () => {
         const { user, card } = await write('Every Monday, summarise my Fireflies meetings');
         const uses = within(screen.getByTestId('cowork-confirm-uses'));
         await user.click(await uses.findByRole('button', { name: 'Remove Fireflies.ai' }));
-        expect(uses.getByText('No apps. The AI only writes.')).toBeInTheDocument();
+        expect(uses.getByText('No apps. Bee only writes.')).toBeInTheDocument();
         expect(uses.getByRole('combobox', { name: 'Add an app' })).toBeInTheDocument();
         await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
@@ -281,18 +283,18 @@ describe('CoworkHomeComposer', () => {
         const { onCreated } = renderComposer();
         const { user, card } = await write('Every Monday, summarise my meetings and send it to me and sam@example.com');
         // By hand: the name, and "Me" taken off.
-        await user.clear(within(card).getByLabelText('Task name'));
-        await user.type(within(card).getByLabelText('Task name'), 'Digest for Sam');
+        await user.clear(within(card).getByLabelText('Assignment name'));
+        await user.type(within(card).getByLabelText('Assignment name'), 'Digest for Sam');
         await user.click(within(card).getByRole('button', { name: 'Remove Me' }));
 
-        await user.click(screen.getByText('Edit task instructions'));
+        await user.click(screen.getByText('Edit assignment instructions'));
         await user.type(box(), ' and jo@example.com, on Friday');
         expect(screen.getByTestId('cowork-confirm')).toBeInTheDocument();
         await waitFor(() => expect(composed()).toHaveLength(2), { timeout: 4000 });
         expect((composed()[1]?.body as { brief: string }).brief).toContain('on Friday');
         await waitFor(() => expect(within(screen.getByTestId('cowork-confirm')).getByLabelText('At what time?')).toHaveValue('16:00'));
         const after = within(screen.getByTestId('cowork-confirm'));
-        expect(after.getByLabelText('Task name')).toHaveValue('Digest for Sam');
+        expect(after.getByLabelText('Assignment name')).toHaveValue('Digest for Sam');
         expect(within(screen.getByTestId('cowork-confirm-sends')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['sam@example.com', 'Add me']);
 
         await waitFor(() => expect(after.getByRole('button', { name: 'Set up and test' })).toBeEnabled());
@@ -305,7 +307,7 @@ describe('CoworkHomeComposer', () => {
         serve(WEEKLY);
         renderComposer();
         const { user } = await write('Every Monday, summarise my meetings');
-        await user.click(screen.getByText('Edit task instructions'));
+        await user.click(screen.getByText('Edit assignment instructions'));
         await user.clear(box());
         expect(screen.queryByTestId('cowork-confirm')).toBeNull();
     });
@@ -314,7 +316,7 @@ describe('CoworkHomeComposer', () => {
         serve(WEEKLY);
         const { onCreated } = renderComposer({ steps: false });
         const { user, card } = await write('Every Monday, summarise my meetings');
-        expect(within(card).getByText('Your organisation has no fixed steps, so the AI works this task out on every run.')).toBeInTheDocument();
+        expect(within(card).getByText('Your organisation has no fixed steps, so Bee works this assignment out on every run.')).toBeInTheDocument();
         await user.click(within(card).getByRole('button', { name: 'Start' }));
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
         expect((created()?.body as { setup: { steps: boolean } }).setup.steps).toBe(false);
@@ -323,7 +325,7 @@ describe('CoworkHomeComposer', () => {
     it('at the limit, it says so', () => {
         serve({});
         renderWithClient(inOrg(<CoworkHomeComposer atLimit maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />));
-        expect(screen.getByText('You have 10 tasks, the most you can have. Delete one to add another.')).toBeInTheDocument();
+        expect(screen.getByText('You have 10 assignments, the most you can have. Delete one to add another.')).toBeInTheDocument();
     });
 
     it('starts the held test from the brief in one action when no choice is needed', async () => {
@@ -384,7 +386,7 @@ describe('CoworkHomeComposer', () => {
         await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
         expect(calls.filter(c => c.method === 'POST' && pathOf(c) === '/api/cowork')).toHaveLength(1);
         expect(created()?.body).toMatchObject({ setup: { steps: true, sendsTo: to } });
-        expect(screen.queryByText('Review your task')).toBeNull();
+        expect(screen.queryByText('Review your assignment')).toBeNull();
     });
 
     it('uses a stated one-off date and asks only for the time', async () => {
@@ -460,7 +462,7 @@ describe('CoworkHomeComposer', () => {
         await user.type(composer, first + '{Enter}');
         await screen.findByText('I’m preparing an outline for you to review.');
         await user.type(composer, detail + '{Enter}');
-        expect(screen.getByText('I’ll take this up with your task in a moment.')).toBeVisible();
+        expect(screen.getByText('I’ll take this up with your assignment in a moment.')).toBeVisible();
         expect(briefs).toEqual([first]);
         await act(() => finishPreview(jsonResponse({...WEEKLY, clarification: {question, options: []}})));
         await screen.findByRole('button', {name: 'Start'});

@@ -13,6 +13,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { autoName } from './autoName.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -25,6 +26,8 @@ export type TemplateDoc = {
 export type Field = {
     key: string, type: string, label: string, required: boolean, summary?: string, instructions?: string,
     example?: unknown, default?: unknown, options?: string[], fields?: Field[],
+    /** Worked out by the document itself (documentContract.js): nobody fills it in. */
+    calculate?: { op: 'sum', list: string, field: string },
 };
 export type Contract = { parameters: Field[], instructions?: string };
 type Issue = { code: string, key?: string, message: string };
@@ -63,6 +66,7 @@ export function describeField(p: Field): Record<string, unknown> {
         key: p.key, label: p.label || p.key, type: p.type, required: p.required === true,
         ...(p.options ? { options: p.options } : {}),
         ...(p.instructions || p.summary ? { help: p.instructions || p.summary } : {}),
+        ...(p.calculate ? { calculated: `The document adds up ${p.calculate.field} of ${p.calculate.list} itself: never set or ask for it.` } : {}),
         ...(p.example !== undefined ? { example: p.example } : {}),
         // The template's own default: the assistant may store it right away (it is not an invented value).
         ...((p as { default?: unknown }).default !== undefined ? { default: (p as { default?: unknown }).default } : {}),
@@ -79,6 +83,7 @@ function typeHint(p: Field, value: unknown, c: ContractModule): string {
         case 'boolean': return `${label} must be true or false.`;
         case 'choice': return `${label} must be exactly one of: ${(p.options || []).join(', ')}.`;
         case 'list': return `${label} must be a list of items with: ${(p.fields || []).map((f) => f.key).join(', ')}.`;
+        case 'image': return `${label} must be a picture: an image reference (asset:img_…) from generate_image or list_images, or an uploaded image.`;
         default: return `${label} must be text.`;
     }
 }
@@ -104,8 +109,10 @@ export function progress(doc: TemplateDoc, contract: Contract, values: Settings,
     const missingRequired = fill.issues.filter((i) => i.code === 'required' && i.key)
         .map((i) => ({ key: String(i.key), label: labels.get(String(i.key)) || String(i.key) }));
     const issues = fill.issues.filter((i) => i.code !== 'required').map((i) => i.message);
-    const filled = contract.parameters.filter((p) => !isEmpty(values[p.key])).length;
-    return { missingRequired, issues, complete: fill.valid, filled, total: contract.parameters.length };
+    // A calculated field is nobody's to fill in: it counts neither as filled nor as one to go.
+    const fillable = contract.parameters.filter((p) => !p.calculate);
+    const filled = fillable.filter((p) => !isEmpty(values[p.key])).length;
+    return { missingRequired, issues, complete: fill.valid, filled, total: fillable.length };
 }
 
 /** The given values merged into the stored ones: what fits is taken, what does not comes back with a reason. */
@@ -117,6 +124,7 @@ export function mergeValues(contract: Contract, stored: Settings, given: Setting
     for (const [key, raw] of Object.entries(given)) {
         const p = byKey.get(key);
         if (!p) { rejected.push({ key, message: `Unknown field "${key}".` }); continue; }
+        if (p.calculate) { rejected.push({ key, message: `${p.label || key} is worked out by the document itself and cannot be filled in.` }); continue; }
         if (isEmpty(raw)) { if (key in values) { delete values[key]; changed = true; } continue; }
         const guarded = guard ? guard(key, raw) : null;
         if (guarded) { rejected.push({ key, message: guarded }); continue; }
@@ -135,8 +143,13 @@ const REVISION: Record<Origin, { source: string, summary: string }> = {
 
 /** Write new settings as one revision; null when the caller may not change the document. */
 export function saveSettings(store: ValuesStore, doc: TemplateDoc, settings: Settings, userId: string, origin: Origin): Promise<TemplateDoc | null> {
+    return saveRevision(store, doc, { settings }, userId, origin);
+}
+
+/** The same revision, with a new name too when there is one (autoName.mts). */
+function saveRevision(store: ValuesStore, doc: TemplateDoc, write: { settings: Settings, name?: string }, userId: string, origin: Origin): Promise<TemplateDoc | null> {
     return store.updateDocument(doc.id, userId, {
-        settings, expectedVersionId: doc.versionId, ...REVISION[origin],
+        settings: write.settings, expectedVersionId: doc.versionId, ...REVISION[origin], ...(write.name ? { name: write.name } : {}),
         ...(origin === 'ai' ? { contributors: [{ userId, kind: 'ai' }] } : {}),
     });
 }
@@ -173,9 +186,11 @@ export async function applyTemplateValues(
         let saved: TemplateDoc | null = current;
         try {
             if (changed) {
-                const base = { ...(current.settings || {}), sampleValues: values };
+                // Named after its customer while nobody chose a name (autoName.mts), in the same revision.
+                const named = autoName(current, fields.parameters, values);
+                const base = { ...(current.settings || {}), sampleValues: values, ...(named ? { autoName: named.autoName } : {}) };
                 const next = annotate ? annotate(base, values, changedKeysOf(stored, values, given, rejected)) : base;
-                saved = await saveSettings(store, current, next, userId, origin);
+                saved = await saveRevision(store, current, { settings: next, ...(named ? { name: named.name } : {}) }, userId, origin);
             }
         } catch (e) {
             if (attempt === 0 && isConflict(e)) {

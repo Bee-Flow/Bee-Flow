@@ -32,7 +32,7 @@ import type { AppSession, AppToken, AppTokenFailure } from './appToken.mts';
 const nodeRequire = createRequire(import.meta.url);
 
 type Meeting = { start?: string | null; end?: string | null; organizerSelf?: boolean; joinUrl?: string | null };
-type Artifact = { id?: string };
+type Artifact = { id?: string; createdDateTime?: string };
 
 export interface AppImportDiagnosticsDeps {
     loadConfig: () => Promise<AuthConfigLike>;
@@ -48,7 +48,10 @@ export interface AppImportDiagnosticsDeps {
         getOnlineMeetingByJoinUrl: (session: unknown, joinUrl: string) => Promise<Record<string, unknown> | null>;
         listRecordings: (session: unknown, meetingId: string) => Promise<Artifact[]>;
         listTranscripts: (session: unknown, meetingId: string) => Promise<Artifact[]>;
+        probeRecordingContent: (session: unknown, a: { meetingId: string; recordingId: string }) => Promise<unknown>;
     };
+    /** The organisation's own Teams meeting-notes settings (teamsNotesSettings.js). */
+    teamsSettings: { getOrgSettings: (orgId: string) => Promise<Record<string, unknown> | null> };
     log: { warn: (...args: unknown[]) => void };
 }
 
@@ -62,6 +65,7 @@ const lazy = lazyDeps<AppImportDiagnosticsDeps>({
     coverageForUser: () => coverageForUser,
     calendar: () => nodeRequire('../teamsCalendar.js'),
     artifacts: () => nodeRequire('../teamsArtifacts.js'),
+    teamsSettings: () => nodeRequire('../teamsNotesSettings.js'),
     log: () => nodeRequire('../../../telemetry/log.js'),
 });
 
@@ -89,6 +93,7 @@ interface Ctx {
     session: AppSession | null;
     probe: { joinUrl: string } | null;
     meetingId: string | null;
+    recordings: Artifact[];
 }
 
 interface Spec {
@@ -270,8 +275,39 @@ async function accessPolicy(ctx: Ctx): Promise<Outcome> {
 
 async function recordings(ctx: Ctx): Promise<Outcome> {
     const meetingId = String(ctx.meetingId);
-    return probe(ctx, () => lazy.deps.artifacts.listRecordings(ctx.session, meetingId),
-        (list) => ({ status: 'pass', code: 'ok', params: { count: Array.isArray(list) ? list.length : 0 } }));
+    return probe(ctx, () => lazy.deps.artifacts.listRecordings(ctx.session, meetingId), (list) => {
+        ctx.recordings = Array.isArray(list) ? list.filter((r) => r && typeof r.id === 'string') : [];
+        return { status: 'pass', code: 'ok', params: { count: Array.isArray(list) ? list.length : 0 } };
+    });
+}
+
+/** Reading the newest recording's content (first kilobyte, dropped): what the import does next. */
+async function recordingContent(ctx: Ctx): Promise<Outcome> {
+    const newest = [...ctx.recordings].sort((a, b) => timeOf(b.createdDateTime) - timeOf(a.createdDateTime))[0];
+    if (!newest?.id) return { status: 'unknown', code: 'no_recording_to_probe', fix: null, fixer: null };
+    const meetingId = String(ctx.meetingId);
+    const recordingId = newest.id;
+    const r = await raceProbe(() => lazy.deps.artifacts.probeRecordingContent(ctx.session, { meetingId, recordingId }), ctx.timeoutMs);
+    if (r.ok) return { status: 'pass', code: 'ok' };
+    if (r.timedOut) return { ...PROBE_TIMEOUT };
+    if ((r.error as { code?: string } | null)?.code === 'not_found') return { status: 'warn', code: 'recording_not_ready', fix: 'try_again_later', fixer: 'user' };
+    return fromGraphError(r.error, { context: 'app' });
+}
+
+/**
+ * Organisation-wide import reaches the meetings; whether Bee Flow imports them
+ * by itself is the organisation's "Import automatically" choice. Off, nothing
+ * is imported however green the rest is, so that is a failure here.
+ */
+async function autoImportCheck(ctx: Ctx): Promise<Outcome> {
+    let on = false;
+    try { on = (await lazy.deps.teamsSettings.getOrgSettings(ctx.input.orgId))?.autoImport === true; } catch (err) {
+        lazy.deps.log.warn('[TeamsAppImport] organisation Teams settings unreadable:', (err as Error)?.message);
+        return { status: 'unknown', code: 'graph_error', fix: 'try_again_later', fixer: 'user' };
+    }
+    return on
+        ? { status: 'pass', code: 'ok' }
+        : { status: 'fail', code: 'auto_import_off', fix: 'turn_on_auto_import_org', fixer: 'org_admin' };
 }
 
 async function transcripts(ctx: Ctx): Promise<Outcome> {
@@ -296,11 +332,13 @@ const CATALOGUE: readonly Spec[] = Object.freeze([
     { id: 'b.role_transcripts', dependsOn: ['b.app_token'], run: roleCheck(ROLE_TRANSCRIPTS, 'warn') },
     { id: 'b.role_unused', dependsOn: ['b.app_token'], run: unusedRoles },
     { id: 'b.enabled', dependsOn: [], run: enabled },
+    { id: 'b.auto_import', dependsOn: ['b.enabled'], run: autoImportCheck },
     { id: 'b.coverage', dependsOn: ['b.org_tenant'], run: coverageCheck },
     { id: 'b.probe_user', dependsOn: ['b.coverage', 'b.app_token'], run: probeUser },
     { id: 'b.calendar', dependsOn: ['b.probe_user', 'b.role_calendar'], passLike: { 'b.role_calendar': UNKNOWN_IS_PASS }, run: calendar },
     { id: 'b.access_policy', dependsOn: ['b.calendar', 'b.role_meetings'], passLike: { 'b.role_meetings': UNKNOWN_IS_PASS }, instead: noMeetingInstead, run: accessPolicy },
     { id: 'b.recordings', dependsOn: ['b.access_policy', 'b.role_recordings'], passLike: { 'b.role_recordings': UNKNOWN_IS_PASS }, run: recordings },
+    { id: 'b.recording_content', dependsOn: ['b.recordings'], run: recordingContent },
     { id: 'b.transcripts', dependsOn: ['b.access_policy', 'b.role_transcripts'], passLike: { 'b.role_transcripts': UNKNOWN_IS_PASS }, run: transcripts },
 ] as Spec[]);
 
@@ -319,6 +357,7 @@ export async function runAppImportDiagnostics(input: AppImportDiagnosticsInput):
         session: null,
         probe: null,
         meetingId: null,
+        recordings: [],
     };
     const done = new Map<string, TeamsCheck>();
     for (const spec of CATALOGUE) {

@@ -39,7 +39,7 @@ export default function ChangePassword() {
     const label = 'block text-xs font-medium text-[var(--text-secondary)] mb-1';
 
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 space-y-4">
+        <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-4">
             <div className="flex items-center gap-2">
                 <KeyRound className="w-5 h-5 text-[var(--accent-primary)]" />
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('changepw.title', 'Change password')}</h3>

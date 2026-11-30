@@ -4,26 +4,37 @@
 // house style. Opening one shows the editor for its kind (DocumentEditor), or,
 // for a notebook, the notebook workspace (pages/documents/notebook/detail).
 //
-// The page follows Studio's overview language (the Agents and Automations
-// overviews): an 18px title with its count and a one-line intro, the search
-// box and the actions on the same row, pills for the views and the types.
+// The page is a library page (FRONTEND-REDESIGN 5.5): the page header with
+// "New document", "New template" or "New text block" (it follows the tab) and
+// a three-dot menu (new folder, import a template file, the house style in
+// Studio); one tab level: Documents and Templates (text blocks are a kind of template, a chip there); one toolbar row
+// with only the filters that apply to the tab (Documents: filter field, Kind,
+// Home, sort, category; Templates: filter field, category, folder; Text blocks:
+// filter field, category; on a phone the filter field and one Filter button).
+// The folder column shows beside the documents. The pager shows only when the
+// list is longer than one page.
+// The archive is a choice of the Home filter. Both tabs share the bar that
+// files the selected rows (folder, categories).
 
-import { Plus, Stamp, Upload } from 'lucide-react';
+import { FolderPlus, Plus, Stamp, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import type React from 'react';
 import { Suspense, useEffect, useState } from 'react';
-import PagerJs from '../../components/shared/Pager';
 import useTranslation, { readingLocale } from '../../hooks/useTranslation';
+import { useAskForFocus } from '../../hooks/useWorkFocus';
 import { lazy } from '../../utils/lazyWithReload';
 import { projectRoutePath } from '../../utils/projectRoutes';
 import { projectErrorText } from '../../components/projects/workspace/projectErrorText';
 import DocumentEditor from './DocumentEditor';
 import HouseStylePanel from './HouseStylePanel';
-import { docKeys, useFolders, useLibrary, useSessionUser, type LibraryRow } from './documentQueries';
+import { docKeys, useFolders, useLibrary, useSessionUser, type LibraryRow, type Starter } from './documentQueries';
+import FileRowDialog from './library/FileRowDialog';
 import FolderSidebar from './library/FolderSidebar';
 import useTemplateFile from './library/useTemplateFile';
 import { TEMPLATE_FILE_ACCEPT } from '@/api/templateFileApi';
-import { BulkBar, LibraryFilterBar, LibrarySearch, LibraryViews } from './library/LibraryControls';
-import LibraryList from './library/LibraryList';
+import { BulkBar, LibraryToolbar, useLibraryLayout, type LibraryLayout } from './library/LibraryControls';
+import LibraryList, { type LibraryListProps } from './library/LibraryList';
+import TemplatesView from './library/TemplatesView';
 import DocumentSharingDialog from './library/DocumentSharingDialog';
 import EncryptionUnlock, { isKeyUnavailable } from './library/EncryptionUnlock';
 import StarterGallery, { type NewChoice } from './library/StarterGallery';
@@ -31,13 +42,19 @@ import { addCategories } from './library/categoryFiling';
 import { useLibraryTypesText } from './library/labels';
 import { useTemplateCopy } from './library/useTemplateCopy';
 import { useMyTemplatesQuery } from '@/api/queries/projectContent';
-import { PAGE_SIZE, isNotebookRow, useLibraryActions, useLibraryFilters, type LibraryKind, type NewDocumentInput } from './library/useLibrary';
+import LibraryPager from './library/LibraryPager';
+import { PAGE_SIZE, isNotebookRow, kindOfTab, tabOfKind, useLibraryActions, useLibraryFilters, type LibraryKind, type LibraryTab, type NewDocumentInput } from './library/useLibrary';
 import { notebookIdOf, notebookRef } from './notebookRef';
 import { messageOf } from '../../utils/caughtError';
 import { isOrgAdminRole, isPlatformAdmin } from '@/utils/adminAccess';
 import type { FilingResult } from './library/useLibrary';
+import { Button } from '@/ui/Button';
+import { Dialog } from '@/ui/Dialog';
+import { Menu } from '@/ui/Menu';
+import { PageHeader } from '@/ui/PageHeader';
+import { LibraryPage } from '@/ui/PageTemplates';
+import { Tabs, tabPanelId, tabId } from '@/ui/Tabs';
 
-const Pager = PagerJs;
 // The notebook workspace carries the editor, the sources and the chat: loaded
 // only when a notebook is opened.
 const NotebookDetail = lazy(() => import('./notebook/detail/NotebookDetail'));
@@ -51,9 +68,6 @@ export interface DocumentsPageProps {
     /** The signed-in user as the app holds it (permissions, flags): what a notebook reads. */
     user?: unknown;
 }
-
-const SECONDARY = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[var(--border-default)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]';
-const PRIMARY = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] text-xs font-semibold bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
@@ -127,31 +141,23 @@ function useLibraryPage(user: unknown) {
     return { t, locale, orgAdmin: isOrgAdminUser(user), f, list, folders, actions, me, selection, setSelection, error, setError, fail, notebooks, spreadsheets, refresh: () => qc.invalidateQueries({ queryKey: docKeys.all }) };
 }
 
-function LibraryHeader({ p, onHouseStyle, onNew, onImport, importing }: { p: ReturnType<typeof useLibraryPage>; onHouseStyle?: () => void; onNew: () => void; onImport: () => void; importing: boolean }) {
+function LibraryHeader({ p, tab, onHouseStyle, onNew, onImport, onNewFolder, importing }: {
+    p: ReturnType<typeof useLibraryPage>; tab: LibraryTab; onHouseStyle?: () => void; onNew: () => void; onImport: () => void; onNewFolder: () => void; importing: boolean;
+}) {
     const { t } = p;
-    const typesText = useLibraryTypesText();
-    const total = p.list.data?.total;
+    const more = [
+        ...(tab === 'documents' ? [{ id: 'new-folder', label: t('doc_redesign.library.new_folder', 'New folder'), icon: FolderPlus, onSelect: onNewFolder }] : []),
+        { id: 'import', label: t('doc_redesign.library.import', 'Import a template file'), icon: Upload, disabled: importing, onSelect: onImport },
+        ...(onHouseStyle ? [{ id: 'house-style', label: t('documents.style.button', 'House style'), icon: Stamp, onSelect: onHouseStyle }] : []),
+    ];
     return (
-        <header className="flex items-end gap-3 flex-wrap">
-            <div className="flex-1 min-w-0">
-                <h2 className="text-[18px] font-semibold text-[var(--text-primary)]">
-                    {t('documents.title', 'Documents')}
-                    {typeof total === 'number' && total > 0 && <span className="ml-2 font-medium text-[var(--text-tertiary)]" data-testid="documents-count">{total}</span>}
-                </h2>
-                <p className="text-sm mt-1 text-[var(--text-secondary)]">
-                    {typesText({ notebooks: p.notebooks, spreadsheets: p.spreadsheets })}
-                </p>
-            </div>
-            <LibrarySearch value={p.f.query} onChange={p.f.setQuery} />
-            {onHouseStyle && <button type="button" className={SECONDARY} data-testid="documents-house-style" onClick={onHouseStyle}><Stamp size={14} aria-hidden="true" />{t('documents.style.button', 'House style')}</button>}
-            <button type="button" className={SECONDARY} onClick={onImport} disabled={importing} data-testid="documents-import-template"
-                title={t('doc_template_file.import_hint', 'Import a .bftemplate file as a new template')}>
-                <Upload size={14} aria-hidden="true" />{t('doc_template_file.import', 'Import template')}
-            </button>
-            <button type="button" className={PRIMARY} onClick={onNew} data-testid="documents-new">
-                <Plus size={14} aria-hidden="true" />{t('documents.new_button', 'New document')}
-            </button>
-        </header>
+        <PageHeader title={t('documents.title', 'Documents')}
+            primary={(
+                <Button variant="primary" size="sm" icon={Plus} onClick={onNew} data-testid="documents-new">
+                    {p.f.kind === 'template' ? t('doc_redesign.templates.new', 'New template') : p.f.kind === 'section' ? t('doc_redesign.gallery.new_text_block', 'New text block') : t('documents.new_button', 'New document')}
+                </Button>
+            )}
+            more={<Menu items={more} />} />
     );
 }
 
@@ -161,11 +167,28 @@ function busyRow(actions: ReturnType<typeof useLibraryActions>): string | null {
     return null;
 }
 
-/** The list column: bulk actions, the rows, the pager. */
-function LibraryMain({ p, onOpen, onCreate, onExport }: { p: ReturnType<typeof useLibraryPage>; onOpen: (row: LibraryRow) => void; onCreate: () => void; onExport: (row: LibraryRow) => void }) {
+/** What every list of the library gets: its rows, the people, and what a row can do. */
+function useListProps(p: ReturnType<typeof useLibraryPage>, { onOpen, onCreate, onExport, onShare, onFile }: {
+    onOpen: (row: LibraryRow) => void; onCreate: () => void; onExport: (row: LibraryRow) => void; onShare: (row: LibraryRow) => void; onFile: (row: LibraryRow) => void;
+}): LibraryListProps {
     const { f, list, actions } = p;
-    const rows: LibraryRow[] = list.data?.documents || [];
-    const [sharingRow, setSharingRow] = useState<LibraryRow | null>(null);
+    const filtered = !!(f.query || f.category || f.visibility || f.format || f.folderId !== undefined);
+    const status = list.isError && !list.data ? 'error' : list.isPending ? 'loading' : 'ok';
+    return {
+        rows: list.data?.documents || [], people: list.data?.people || {}, folders: p.folders.data, currentUserId: p.me.data?.id || null, spreadsheets: p.spreadsheets, orgAdmin: p.orgAdmin,
+        status, refreshing: list.isFetching && !list.isPending, view: f.kind,
+        archivedView: f.archived, filtered, selection: p.selection, onSelect: p.setSelection, busyId: busyRow(actions),
+        onShare, onFile, onOpen, onRetry: () => list.refetch(), onCreate, onExport,
+        onDuplicate: (row) => actions.duplicate.mutate(row.id, { onSuccess: (doc) => onOpen({ ...row, id: doc.id }), onError: p.fail }),
+        onArchive: (row) => (isNotebookRow(row) ? actions.archiveNotebook : actions.archive).mutateAsync(row.id).catch(p.fail),
+        onUnarchive: (row) => (isNotebookRow(row) ? actions.unarchiveNotebook : actions.unarchive).mutate(row.id, { onError: p.fail }),
+        onDeleteForGood: (row) => actions.deleteNotebook.mutateAsync(row.id).catch(p.fail),
+    };
+}
+
+/** The bar that files the selected rows together: move to a folder, add categories or clear them. */
+function FilingBar({ p, rows }: { p: ReturnType<typeof useLibraryPage>; rows: LibraryRow[] }) {
+    const { actions } = p;
     const selectedRows = rows.filter((r) => p.selection.includes(r.id));
     const filed = (what: 'move' | 'categorise') => (result: FilingResult) => { p.setSelection(result.failed); p.setError(filingNotice(result, what, p.t)); };
     const file = (patch: { folderId?: string | null; categories?: string[] }, what: 'move' | 'categorise') => actions.bulk.mutate({ rows: selectedRows, patch }, {
@@ -174,26 +197,54 @@ function LibraryMain({ p, onOpen, onCreate, onExport }: { p: ReturnType<typeof u
     });
     // Each row keeps its own categories and gets the new ones too.
     const addTo = (added: string[]) => { addCategories(selectedRows, added, (input) => actions.bulk.mutateAsync(input)).then(filed('categorise'), p.fail); };
-    const filtered = !!(f.query || f.category || f.visibility || f.format || f.folderId !== undefined);
-    const status = list.isError && !list.data ? 'error' : list.isPending ? 'loading' : 'ok';
     return (
-        <main className="space-y-3 min-w-0">
-            <BulkBar count={selectedRows.length} folders={p.folders.data || []} busy={actions.bulk.isPending} onClear={() => p.setSelection([])}
-                onMove={(folderId) => file({ folderId }, 'move')} onAddCategories={addTo} onClearCategories={() => file({ categories: [] }, 'categorise')} />
-            <LibraryList
-                rows={rows} people={list.data?.people || {}} currentUserId={p.me.data?.id || null} spreadsheets={p.spreadsheets} orgAdmin={p.orgAdmin}
-                status={status} refreshing={list.isFetching && !list.isPending}
-                archivedView={f.archived} filtered={filtered} selection={p.selection} onSelect={p.setSelection} busyId={busyRow(actions)}
-                onShare={setSharingRow} onOpen={onOpen} onRetry={() => list.refetch()} onCreate={onCreate} onExport={onExport}
-                onDuplicate={(row) => actions.duplicate.mutate(row.id, { onSuccess: (doc) => onOpen({ ...row, id: doc.id }), onError: p.fail })}
-                onArchive={(row) => (isNotebookRow(row) ? actions.archiveNotebook : actions.archive).mutateAsync(row.id).catch(p.fail)}
-                onUnarchive={(row) => (isNotebookRow(row) ? actions.unarchiveNotebook : actions.unarchive).mutate(row.id, { onError: p.fail })}
-                onDeleteForGood={(row) => actions.deleteNotebook.mutateAsync(row.id).catch(p.fail)}
-            />
-            {sharingRow && <DocumentSharingDialog key={`${sharingRow.docType}:${sharingRow.id}`} row={sharingRow} onClose={() => setSharingRow(null)} />}
-            <Pager offset={f.offset} limit={PAGE_SIZE} total={list.data?.total ?? null} onOffset={f.setOffset} testId="documents-pager" />
-        </main>
+        <BulkBar count={selectedRows.length} folders={p.folders.data || []} busy={actions.bulk.isPending} onClear={() => p.setSelection([])}
+            onMove={(folderId) => file({ folderId }, 'move')} onAddCategories={addTo} onClearCategories={() => file({ categories: [] }, 'categorise')} />
     );
+}
+
+/** The documents: bulk actions, the cards or rows, the pager. */
+function LibraryMain({ p, listProps, layout }: { p: ReturnType<typeof useLibraryPage>; listProps: LibraryListProps; layout: LibraryLayout }) {
+    const { f } = p;
+    return (
+        <div className="min-w-0 space-y-3">
+            <FilingBar p={p} rows={listProps.rows} />
+            <LibraryList {...listProps} layout={layout} />
+            <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
+        </div>
+    );
+}
+
+/**
+ * What the built-in templates are narrowed to: the filter field's text (the built-ins are no rows of
+ * the server's list, so they are matched here), or null under any other filter, which they never meet.
+ */
+function builtInQuery(f: ReturnType<typeof useLibraryFilters>): string | null {
+    if (f.category.trim() || f.visibility || f.format || f.folderId !== undefined) return null;
+    return f.query.trim();
+}
+
+/** "New folder" from the header's menu: the folder column shows once there is one. */
+function NewFolderDialog({ open, onClose, onCreate, busy }: { open: boolean; onClose: () => void; onCreate: (name: string) => Promise<unknown>; busy: boolean }) {
+    const { t } = useTranslation();
+    const [name, setName] = useState('');
+    const save = () => { if (name.trim()) onCreate(name.trim()).then(() => { setName(''); onClose(); }, () => undefined); };
+    return (
+        <Dialog open={open} onClose={onClose} title={t('doc_redesign.library.new_folder', 'New folder')}
+            primary={{ label: t('documents.library.create_folder', 'Create folder'), onClick: save, busy, disabled: !name.trim() }}>
+            <form onSubmit={(ev) => { ev.preventDefault(); save(); }}>
+                <input value={name} onChange={(ev) => setName(ev.target.value)} maxLength={120}
+                    aria-label={t('documents.library.new_folder_name', 'New folder name')} data-testid="documents-new-folder-name"
+                    className="h-[var(--ui-height-control)] w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)]" />
+            </form>
+        </Dialog>
+    );
+}
+
+/** A built-in template from the Templates view: a document to fill in, filed where the person is. */
+function startFromBuiltIn(p: ReturnType<typeof useLibraryPage>, starter: Starter, select: (id: string) => void) {
+    p.actions.create.mutateAsync({ name: starter.name, starterId: starter.id, kind: 'document', locale: p.locale, folderId: p.f.folderId || undefined })
+        .then((doc) => select(doc.id), p.fail);
 }
 
 function OpeningNotebook() {
@@ -205,6 +256,8 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     const p = useLibraryPage(user);
     const { t, f, actions } = p;
     const [selectedId, setSelectedId] = useState<string | null>(initialDocumentId);
+    // An open document asks for the whole width: the menu folds to its rail while it is open.
+    useAskForFocus(!!selectedId);
     const [showHouseStyle, setShowHouseStyle] = useState(false);
     const [galleryOpen, setGalleryOpen] = useState(false);
     // A choice the server refused for want of an encryption key: made again once unlocked.
@@ -262,28 +315,82 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     if (selectedId) return <DocumentEditor key={selectedId} documentId={selectedId} onBack={() => select(null)} currentUser={p.me.data || null} />;
 
     return (
-        <div className="h-full overflow-auto text-[var(--text-primary)] bg-[var(--bg-primary)]" data-testid="documents-library">
-            <div className="max-w-[1100px] mx-auto px-6 py-8 space-y-4">
-                <LibraryHeader p={p} onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onNew={openGallery}
-                    onImport={pickTemplateFile} importing={importing} />
-                <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"
-                    onChange={(e) => { void importFile(e.target.files?.[0]); }} />
-                <LibraryViews kind={f.kind} archived={f.archived} onView={(kind, archived) => { f.setArchived(archived); if (kind) f.setKind(kind); }} />
-                <LibraryFilterBar f={f} notebooks={p.notebooks} spreadsheets={p.spreadsheets} />
-                {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
-                <div className="grid md:grid-cols-[200px_1fr] gap-6">
-                    <FolderSidebar folders={p.folders.data || []} folderId={f.folderId} onFolder={f.setFolderId} busy={actions.createFolder.isPending}
-                        onCreate={(name) => actions.createFolder.mutateAsync({ name, parentId: f.folderId || null }).catch((e) => { p.fail(e); throw e; })}
-                        onDelete={(folder) => actions.deleteFolder.mutateAsync(folder.id).catch((e) => { p.fail(e); throw e; })} />
-                    <LibraryMain p={p} onOpen={open} onCreate={openGallery} onExport={(row) => { void exportRow(row); }} />
+        <LibraryView p={p} onOpen={open} onNew={openGallery} onExport={(row) => { void exportRow(row); }} onUseStarter={(starter) => startFromBuiltIn(p, starter, select)}
+            onHouseStyle={mode === 'studio' ? () => setShowHouseStyle(true) : undefined} onImport={pickTemplateFile} importing={importing}>
+            <input ref={importInputRef} type="file" accept={TEMPLATE_FILE_ACCEPT} className="hidden" data-testid="documents-import-input"
+                onChange={(e) => { void importFile(e.target.files?.[0]); }} />
+            <StarterGallery open={galleryOpen} busy={actions.create.isPending || actions.createNotebook.isPending || actions.createSheet.isPending || fromTemplate.isPending}
+                notebooks={p.notebooks} spreadsheets={p.spreadsheets} view={f.kind} templates={f.kind === 'document' ? ownTemplates.data?.templates : undefined} onClose={() => setGalleryOpen(false)}
+                error={createError ? projectErrorText(t, createError) || createError.message : null}
+                onChoose={choose} onSeeTemplates={() => { setGalleryOpen(false); f.setArchived(false); f.setKind('template'); }}
+                onImport={f.kind === 'document' ? undefined : () => { setGalleryOpen(false); pickTemplateFile(); }} />
+            <EncryptionUnlock open={!!locked} onClose={() => setLocked(null)}
+                onUnlocked={() => { const again = locked; setLocked(null); if (again) choose(again); }} />
+        </LibraryView>
+    );
+}
+
+/** The library itself: header, tabs, the one toolbar row, then the documents (with folders once there are any) or the templates. */
+function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, onImport, importing, children }: {
+    p: ReturnType<typeof useLibraryPage>; onOpen: (row: LibraryRow) => void; onNew: () => void; onExport: (row: LibraryRow) => void;
+    onUseStarter: (starter: Starter) => void; onHouseStyle?: () => void; onImport: () => void; importing: boolean; children: React.ReactNode;
+}) {
+    const { t, f, actions } = p;
+    const typesText = useLibraryTypesText();
+    const [sharingRow, setSharingRow] = useState<LibraryRow | null>(null);
+    const [newFolder, setNewFolder] = useState(false);
+    const [fileRow, setFileRow] = useState<LibraryRow | null>(null);
+    const [layout, setLayout] = useLibraryLayout();
+    const tab: LibraryTab = tabOfKind(f.kind);
+    const listProps = useListProps(p, { onOpen, onCreate: onNew, onExport, onShare: setSharingRow, onFile: setFileRow });
+    const folders = p.folders.data || [];
+    const onTab = (next: LibraryTab) => { f.setArchived(false); f.setFolderId(undefined); f.setCategory(''); f.setFormat(''); f.setVisibility(''); f.setKind(kindOfTab(next)); };
+    // The intro says what can be made here, while there is nothing yet.
+    const empty = listProps.status === 'ok' && !listProps.rows.length && !listProps.filtered && !f.archived && tab === 'documents';
+    // The category filter offers the categories on the rows shown (and the one chosen).
+    const categories = [...new Set(listProps.rows.flatMap((r) => r.categories || []))].sort((a, b) => a.localeCompare(b));
+    // The folder column shows once there is a folder (GUI review 2026-11-30); the first one is made from the page's menu.
+    const folderColumn = folders.length > 0;
+    const createFolder = (name: string) => actions.createFolder.mutateAsync({ name, parentId: f.folderId || null }).catch((e) => { p.fail(e); throw e; });
+    return (
+        <LibraryPage className="text-[var(--ui-text)]"
+            header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={onNew} onImport={onImport} onNewFolder={() => setNewFolder(true)} importing={importing} />}
+            description={empty ? <span data-testid="documents-intro">{typesText({ notebooks: p.notebooks, spreadsheets: p.spreadsheets })}</span> : undefined}>
+            <div className="flex flex-col gap-4" data-testid="documents-library">
+                <Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
+                    items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />
+                <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
+                    {/* Only the Documents tab has a folder column: the folders of the Templates tab are a choice of the toolbar. */}
+                    <LibraryToolbar f={f} tab={tab} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={f.kind === 'template' ? folders : undefined}
+                        layout={f.kind === 'template' ? undefined : layout} onLayout={setLayout} />
+                    {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
+                    {/* The archive is one list of every kind, chosen from the Documents tab. */}
+                    {tab !== 'documents' && !f.archived ? (
+                        <>
+                            <FilingBar p={p} rows={listProps.rows} />
+                            <TemplatesView part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
+                                locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
+                            <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
+                        </>
+                    ) : folderColumn ? (
+                        <div className="grid gap-6 md:grid-cols-[200px_1fr]">
+                            <FolderSidebar folders={folders} folderId={f.folderId} onFolder={f.setFolderId}
+                                onDelete={(folder) => actions.deleteFolder.mutateAsync(folder.id).catch((e) => { p.fail(e); throw e; })} />
+                            <LibraryMain p={p} listProps={listProps} layout={layout} />
+                        </div>
+                    ) : <LibraryMain p={p} listProps={listProps} layout={layout} />}
                 </div>
-                <StarterGallery open={galleryOpen} busy={actions.create.isPending || actions.createNotebook.isPending || actions.createSheet.isPending || fromTemplate.isPending}
-                    notebooks={p.notebooks} spreadsheets={p.spreadsheets} view={f.kind} templates={f.kind === 'document' ? ownTemplates.data?.templates : undefined} onClose={() => setGalleryOpen(false)}
-                    error={createError ? projectErrorText(t, createError) || createError.message : null}
-                    onChoose={choose} />
-                <EncryptionUnlock open={!!locked} onClose={() => setLocked(null)}
-                    onUnlocked={() => { const again = locked; setLocked(null); if (again) choose(again); }} />
             </div>
-        </div>
+            {sharingRow && <DocumentSharingDialog key={`${sharingRow.docType}:${sharingRow.id}`} row={sharingRow} onClose={() => setSharingRow(null)} />}
+            {fileRow && (
+                <FileRowDialog key={fileRow.id} row={fileRow} folders={folders} suggestions={categories} busy={actions.bulk.isPending} onClose={() => setFileRow(null)}
+                    onSave={(patch) => actions.bulk.mutate({ rows: [fileRow], patch }, {
+                        onSuccess: (result) => { p.setError(filingNotice(result, 'move', t)); setFileRow(null); },
+                        onError: p.fail,
+                    })} />
+            )}
+            <NewFolderDialog open={newFolder} onClose={() => setNewFolder(false)} onCreate={createFolder} busy={actions.createFolder.isPending} />
+            {children}
+        </LibraryPage>
     );
 }

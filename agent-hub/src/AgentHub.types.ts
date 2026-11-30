@@ -3,7 +3,7 @@ import type { HubUser } from './AgentHub/useAgentHubData';
 import type { ProjectsRoute } from './AgentHub/ProjectsView';
 
 export interface AgentHubProps {
-    onNavigate: (page: string) => void;
+    onNavigate: (page: string, options?: { replace?: boolean }) => void;
     currentPage: string;
     initialAgentId?: string | null;
     initialConversationId?: string | null;
@@ -16,6 +16,8 @@ export interface AgentHubProps {
     studioRoute?: StudioRoute;
     initialCoworkId?: string | null;
     initialDocumentId?: string | null;
+    /** The meeting /app/meetings/<id> opens. */
+    initialMeetingId?: string | null;
     formViewToken?: string | null;
     showProjects?: boolean;
     showSkillsPanel?: boolean;

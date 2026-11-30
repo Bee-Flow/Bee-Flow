@@ -127,7 +127,7 @@ module.exports = {
     'project_content.meetings_picker_error': 'Your meetings could not be loaded.',
     'project_content.meetings_picker_title': 'Add a meeting',
     'project_content.meetings_title': 'Meetings',
-    'project_content.meetings_viewer_note': 'You can read the meeting notes in this project. Ask the owner for editor access to add meetings.',
+    'project_content.meetings_viewer_note': "You can read the meeting notes in this project. Ask the owner to make you an editor to add meetings.",
 
     // ── Knowledge: files ────────────────────────────────────────────
     'project_content.file_delete_desc': '"{name}" is removed from the project, and chats stop answering from it.',
@@ -166,10 +166,10 @@ module.exports = {
     'project_content.kbs_title': 'Knowledge bases',
 
     // ── Knowledge: tab and memory ───────────────────────────────────
-    'project_content.knowledge_desc': 'Everything the AI in this project\'s chats can draw on, for every member.',
+    'project_content.knowledge_desc': "Everything Bee in this project's chats can draw on, for every member.",
     'project_content.knowledge_title': 'Knowledge',
     'project_content.knowledge_viewer_note': 'You can see what this project knows. Ask the owner for editor access to add files or knowledge bases.',
-    'project_content.memory_desc': 'What the assistant remembers for this project, shared by every member. Editors can add, change and remove entries.',
+    'project_content.memory_desc': "What Bee remembers for this project, shared by every member. Editors can add, change and remove entries.",
     'project_content.memory_title': 'Project memory',
     'project_content.notebook_loading': 'Opening the notebook…',
     'project_content.meeting_already_shared': 'Already shared another way. Make it personal first: a note in a project is open to the whole project, and to nobody else.',

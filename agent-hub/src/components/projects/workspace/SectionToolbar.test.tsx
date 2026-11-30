@@ -1,34 +1,24 @@
 import { render, screen, within } from '@testing-library/react';
 import { BookOpen } from 'lucide-react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import SectionToolbar from './SectionToolbar';
 
 vi.mock('@/hooks/useTranslation', () => ({ default: () => ({ t: (_k: string, f: string) => f, locale: 'en' }) }));
-const viewport = { isDesktop: true, isCompact: false, isMobile: false, width: 1920 };
-vi.mock('@/hooks/useViewport', () => ({ default: () => viewport, useViewport: () => viewport }));
 
 describe('SectionToolbar', () => {
-    afterEach(() => { viewport.isDesktop = true; });
-    it('desktop: tile, title, count chip, primary and extras in the header; search below', () => {
-        render(<SectionToolbar kind="document" title="Documents" count={3} search="" onSearch={() => {}} searchLabel="Search documents" primary={<button type="button">New</button>} extras={<button type="button">Add existing</button>} />);
-        const header = screen.getByTestId('studio-section-header');
-        expect(within(header).getByRole('heading', { name: 'Documents' })).toBeInTheDocument();
-        expect(within(header).getByTestId('content-count')).toHaveTextContent('3');
-        expect(within(header).getByRole('button', { name: 'New' })).toBeInTheDocument();
-        expect(within(header).getByRole('button', { name: 'Add existing' })).toBeInTheDocument();
-        expect(within(header).getByTestId('studio-section-kind')).toHaveAttribute('data-kind', 'document');
-        expect(screen.getByRole('searchbox', { name: 'Search documents' })).toBeInTheDocument();
+    it('is one row: the search, the tab\'s filters and count, then the secondary actions and the primary one', () => {
+        render(<SectionToolbar kind="document" title="Documents" count={3} search="" onSearch={() => {}} searchLabel="Search documents"
+            filters={<button type="button">Text</button>} primary={<button type="button">New</button>} extras={<button type="button">Add existing</button>} />);
+        const bar = screen.getByRole('group', { name: 'Documents' });
+        expect(bar).toHaveAttribute('data-testid', 'studio-section-header');
+        expect(within(bar).getByRole('searchbox', { name: 'Search documents' })).toBeInTheDocument();
+        expect(within(bar).getByTestId('content-count')).toHaveTextContent('3');
+        // The tab above names the section: its heading here is for a screen reader only.
+        expect(within(bar).getByRole('heading', { name: 'Documents' })).toHaveClass('sr-only');
+        expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Text', 'Add existing', 'New']);
     });
     it('no chip while the count is unknown', () => {
         render(<SectionToolbar icon={BookOpen} title="Knowledge" count={null} />);
         expect(screen.queryByTestId('content-count')).toBeNull();
-    });
-    it('compact: the actions move below the header, primary first', () => {
-        viewport.isDesktop = false;
-        render(<SectionToolbar kind="meeting" title="Meetings" primary={<button type="button">Record</button>} extras={<button type="button">Add existing</button>} />);
-        const header = screen.getByTestId('studio-section-header');
-        expect(within(header).queryByRole('button', { name: 'Record' })).toBeNull();
-        const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-        expect(buttons.indexOf('Record')).toBeLessThan(buttons.indexOf('Add existing'));
     });
 });

@@ -3,7 +3,7 @@
  *
  *   PUT /:orgId                        ConfigBody, one `section` per save
  *   PUT /:orgId/sync-groups/settings   SyncSettingsBody
- *   POST /:orgId/sync-groups           NoBody
+ *   POST /:orgId/sync-groups           SyncRunBody
  *
  * The save is one PUT with a `section`, and every section writes GLOBAL keys.
  * It read the body key by key, so a mistake was never refused:
@@ -136,5 +136,11 @@ export const SyncSettingsBody = bodyOf({
         .int(INTERVAL_TEXT).min(1, INTERVAL_TEXT).max(168, INTERVAL_TEXT).optional(),
 });
 
-/** A sync run takes no options — a `dryRun` it ignored would still run for real. */
-export const NoBody = bodyOf({});
+/**
+ * A sync run takes one option: `confirmRemovals`, the administrator applying the
+ * removals the brake on mass removal held back. Anything else is refused — a
+ * `dryRun` it ignored would still run for real.
+ */
+export const SyncRunBody = bodyOf({
+    confirmRemovals: flag('confirmRemovals'),
+});

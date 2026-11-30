@@ -12,11 +12,13 @@ import { contractSavable, keyProblems, ruleIncomplete, type KeyProblem } from '.
 import DocumentFillPanel from '@/components/documents/fill/DocumentFillPanel';
 import { adoptFillState } from './editor/fillState';
 import type { PanelPlacement } from './editor/ui';
+import ImageFieldInput from '@/components/shared/ImageFieldInput';
 
 const input = 'w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2 py-1.5 text-sm';
 const button = 'rounded border border-[var(--border-subtle)] px-2.5 py-1.5 text-sm hover:bg-[var(--bg-tertiary)] disabled:opacity-50';
 const field = (label: string | number, child: React.JSX.Element) => <label key={label} className="block space-y-1 text-xs font-medium">{label}{child}</label>;
-const TYPES = ['text','number','boolean','date','choice','list'];
+// `image`: a picture embedded in the document (server/core/documents/documentContract.js); never inside a list.
+const TYPES = ['text','number','boolean','date','choice','list','image'];
 type ParamValue = string | number | boolean | readonly string[] | undefined;
 type ListRows = Record<string, AnyValue>[];
 type AnyValue = ParamValue | ListRows;
@@ -31,6 +33,8 @@ interface ParameterDef {
     example?: string | Record<string, unknown>;
     default?: string | number | boolean;
     fields?: ParameterDef[];
+    /** Worked out by the document (a total): kept as it is, never typed. */
+    calculate?: { op: string; list: string; field: string };
 }
 interface Condition {
     all?: Condition[];
@@ -122,17 +126,17 @@ function Parameter({ parameter:p, problem, onChange, onDelete, onInsert, nested=
     const { t } = useTranslation(); const set = (key: string,value: unknown)=>onChange({...p,[key]:value});
     const fieldProblems = keyProblems(p.fields || []);
     return <details className="rounded-lg border border-[var(--border-subtle)] p-3" open={!p.key || !!problem}>
-        <summary className="cursor-pointer text-sm font-medium">{p.label || p.key || t('documents.workspace.new_parameter', 'New parameter')} {p.required?'*':''}<span className="block text-xs font-normal text-[var(--text-muted)]">{p.summary || p.key}</span>{!p.instructions && <span className="block text-xs font-normal text-[var(--warning-ink)]">{t('documents.workspace.instructions_need_review', 'Instructions need review')}</span>}</summary>
+        <summary className="cursor-pointer text-sm font-medium">{p.label || p.key || t('documents.workspace.new_parameter', 'New parameter')} {p.required?'*':''}<span className="block text-xs font-normal text-[var(--text-muted)]">{p.summary || p.key}</span>{p.calculate && <span className="block text-xs font-normal text-[var(--text-muted)]">{t('doc_members.calculated_from', 'Worked out from {list}', { list: p.calculate.list })}</span>}{!p.instructions && !p.summary && <span className="block text-xs font-normal text-[var(--warning-ink)]">{t('documents.workspace.instructions_need_review', 'Instructions need review')}</span>}</summary>
         <div className="space-y-3 mt-3">
             {field(t('documents.workspace.parameter_key', 'Parameter key'),<input className={input} value={p.key} aria-invalid={!!problem} onChange={e=>set('key',e.target.value)}/>)}<KeyHint problem={problem}/>
             {field(t('documents.workspace.label', 'Label'),<input className={input} value={p.label || ''} onChange={e=>set('label',e.target.value)}/>)}
-            {field(t('documents.workspace.type', 'Type'),<select className={input} value={p.type} onChange={e=>onChange({...p,type:e.target.value,...(e.target.value==='choice'?{options:['Option 1']}:{}),...(e.target.value==='list'?{fields:[]}: {})})}>{TYPES.filter(t=>!nested || t!=='list').map(t=><option key={t}>{t}</option>)}</select>)}
+            {field(t('documents.workspace.type', 'Type'),<select className={input} value={p.type} disabled={!!p.calculate} onChange={e=>onChange({...p,type:e.target.value,...(e.target.value==='choice'?{options:['Option 1']}:{}),...(e.target.value==='list'?{fields:[]}: {})})}>{TYPES.filter(t=>!nested || (t!=='list' && t!=='image')).map(t=><option key={t}>{t}</option>)}</select>)}
             <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={!!p.required} onChange={e=>set('required',e.target.checked)}/>{t('documents.workspace.required_when_applicable', 'Required when applicable')}</label>
             {field(t('documents.workspace.short_explanation', 'Short explanation'),<input className={input} value={p.summary || ''} onChange={e=>set('summary',e.target.value)}/>)}
             {field(t('documents.workspace.instructions_for_people_and_ai', 'Instructions for people and AI'),<textarea className={input} rows={3} value={p.instructions || ''} onChange={e=>set('instructions',e.target.value)}/>)}
             {p.type==='choice' && field(t('documents.workspace.choices_one_per_line', 'Choices (one per line)'),<textarea className={input} value={(p.options || []).join('\n')} onChange={e=>set('options',e.target.value.split('\n'))}/>)}
             {field(t('documents.workspace.example', 'Example'),<input className={input} value={typeof p.example==='object'?JSON.stringify(p.example):p.example ?? ''} onChange={e=>set('example',e.target.value)}/>)}
-            {p.type!=='list' && field(t('documents.workspace.default_optional', 'Default (optional)'),p.type==='boolean'?<select className={input} value={p.default===undefined?'':String(p.default)} onChange={e=>set('default',e.target.value===''?undefined:e.target.value==='true')}><option value="">—</option><option value="true">{t('documents.workspace.yes', 'Yes')}</option><option value="false">{t('documents.workspace.no', 'No')}</option></select>:<input className={input} type={p.type==='number'?'number':p.type==='date'?'date':'text'} value={(p.default ?? '') as string | number} onChange={e=>set('default',e.target.value===''?undefined:p.type==='number'?Number(e.target.value):e.target.value)}/>)}
+            {p.type!=='list' && p.type!=='image' && field(t('documents.workspace.default_optional', 'Default (optional)'),p.type==='boolean'?<select className={input} value={p.default===undefined?'':String(p.default)} onChange={e=>set('default',e.target.value===''?undefined:e.target.value==='true')}><option value="">—</option><option value="true">{t('documents.workspace.yes', 'Yes')}</option><option value="false">{t('documents.workspace.no', 'No')}</option></select>:<input className={input} type={p.type==='number'?'number':p.type==='date'?'date':'text'} value={(p.default ?? '') as string | number} onChange={e=>set('default',e.target.value===''?undefined:p.type==='number'?Number(e.target.value):e.target.value)}/>)}
             {p.type==='list' && <div className="space-y-2">{(p.fields || []).map((f,i)=><Parameter key={i} nested parameter={f} problem={fieldProblems[i]}onChange={next=>set('fields',p.fields?.map((x,j)=>j===i?next:x))} onDelete={()=>set('fields',p.fields?.filter((_,j)=>i!==j))}/>)}<button className={button} onClick={()=>set('fields',[...(p.fields || []),{key:'',type:'text',label:'',required:false}])}>{t('documents.workspace.add_list_field', 'Add list field')}</button></div>}
             <div className="flex gap-2">{onInsert && <button className={button} disabled={!p.key} onClick={()=>onInsert(p)}>{t('documents.workspace.insert_into_document', 'Insert into document')}</button>}<button className={button} onClick={onDelete} aria-label={t('documents.workspace.remove_parameter', 'Remove parameter')}><Trash2 size={14}/></button></div>
         </div>
@@ -173,6 +177,7 @@ interface ValueInputProps {
 function ValueInput({parameter:p,value,onChange}: ValueInputProps) {
     const { t } = useTranslation();
     if (p.type==='boolean' || p.type==='choice') return <select className={input} value={value===undefined?'':String(value)} onChange={e=>onChange(e.target.value===''?undefined:p.type==='boolean'?e.target.value==='true':e.target.value)}><option value="">—</option>{(p.type==='boolean'?['true','false']:p.options || []).map(v=><option key={v} value={v}>{v==='true'?t('documents.workspace.yes', 'Yes'):v==='false'?t('documents.workspace.no', 'No'):v}</option>)}</select>;
+    if (p.type==='image') return <ImageFieldInput value={value} onChange={v=>onChange(v)}/>;
     if (p.type==='list') {
         const items=Array.isArray(value)?value:[];
         return <div className="space-y-2">{items.map((item,i)=><div key={i} className="border rounded p-2 space-y-2">{(p.fields || []).map(f=>field(f.label || f.key,<ValueInput key={f.key} parameter={f} value={item[f.key]} onChange={v=>onChange(items.map((x,j)=>i===j?{...x,[f.key]:v}:x))}/>))}<button className={button} onClick={()=>onChange(items.filter((_,j)=>j!==i))}>{t('documents.workspace.remove_row', 'Remove row')}</button></div>)}<button className={button} onClick={()=>onChange([...items,{}])}>+ {t('documents.workspace.row', 'Row')}</button></div>;
@@ -242,9 +247,11 @@ interface DocumentWorkspacePanelProps {
     wide?: boolean;
     /** Beside the document (default), over it (beside a chat), or over it on a small screen only. */
     placement?: PanelPlacement;
+    /** The person fills the document in and did not open the template's tools: the form alone. */
+    fillOnly?: boolean;
 }
 
-const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,tab,onSave,onInsert,onSection,onRefresh,onBeforeAction,onPreviewDraft,onFillSynced,onFillSpot,wide=false,placement='beside'}: DocumentWorkspacePanelProps,ref) {
+const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,tab,onSave,onInsert,onSection,onRefresh,onBeforeAction,onPreviewDraft,onFillSynced,onFillSpot,wide=false,placement='beside',fillOnly=false}: DocumentWorkspacePanelProps,ref) {
     const { t } = useTranslation();
     const isDeck = doc.docType === 'presentation';
     const currentSettings=()=>({...doc.settings,contract:doc.contract || doc.settings?.contract || {parameters:[],sections:[],instructions:''}});
@@ -324,10 +331,11 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
     useEffect(()=>{if(tab==='sections') {documentRequest('?kind=section&limit=200').then(r=>setLibrary(r.documents)).catch(e=>setError(e.message));documentRequest(`/${doc.id}/updates`).then(r=>setUpdates(r.updates || [])).catch(e=>setError(e.message));}},[tab,doc.id]);
     // A document's own form saves as it is typed and has the preview next to it: with no section to
     // switch on or off there is nothing left on this tab to save or to validate by hand.
-    const formOnly=tab==='preview' && doc.kind==='document' && sections.length===0;
+    // Filling in (fillOnly: the person did not open the template's tools) is the form alone too: the sections follow their rules.
+    const formOnly=tab==='preview' && doc.kind==='document' && (sections.length===0 || fillOnly);
     const frame=placement==='over'?'absolute inset-y-0 right-0 z-20 w-full max-w-80 shadow-xl':`w-full ${wide?'sm:w-80 lg:w-[26rem]':'sm:w-80'} shrink-0${placement==='over-narrow'?' max-sm:absolute max-sm:inset-0 max-sm:z-20':''}`;
     return <aside className={`${frame} min-h-0 overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-4 space-y-4 text-[var(--text-primary)]`}>
-        <h2 className="font-semibold">{({parameters:t('documents.workspace.parameters', 'Parameters'),sections:t('documents.workspace.sections', 'Sections'),design:isDeck?t('documents.workspace.look', 'Look'):t('documents.workspace.design', 'Design'),assistant:t('documents.workspace.ai_assistant', 'AI assistant'),preview:t('doc_editor.tab_fill_in', 'Fill in & preview')})[tab]}</h2>
+        <h2 className="font-semibold">{({parameters:t('documents.workspace.parameters', 'Parameters'),sections:t('documents.workspace.sections', 'Sections'),design:isDeck?t('documents.workspace.look', 'Look'):t('documents.workspace.design', 'Design'),assistant:t('documents.workspace.ai_assistant', 'Bee'),preview:t('doc_editor.tab_fill_in', 'Fill in & preview')})[tab]}</h2>
         {error && <p role="alert" className="text-sm bg-red-500/10 p-2 rounded">{error}</p>}
         {recovered && <div className="text-xs bg-[var(--warning)]/10 p-3 rounded space-y-2"><p>{t('documents.workspace.unsaved_settings_recovered_review', 'Unsaved settings recovered. Review them before saving.')}</p>
             <button className={button} onClick={()=>action(async()=>{const r=await documentRequest('',{name:t('doc_editor.recovered_name', '{name} (recovered)', {name:doc.name}),kind:'document',docType:doc.docType,bodyHtml:recovered.bodyHtml || doc.bodyHtml,css:recovered.css || doc.css,settings});setResult({message:t('documents.workspace.recovered_copy_saved', 'Recovered copy saved')+': '+r.document.name});})}>{t('documents.workspace.save_recovered_copy', 'Save recovered copy')}</button>
@@ -359,21 +367,21 @@ const DocumentWorkspacePanel = forwardRef(function DocumentWorkspacePanel({doc,t
             {field(t('documents.workspace.logo_position', 'Logo position'),<select className={input} value={(settings.design?.logoPosition || 'left') as string} onChange={e=>setDesign('logoPosition',e.target.value)}>{['left','center','right'].map(x=><option key={x}>{x}</option>)}</select>)}
             {['showHeader','showFooter'].map(key=><label className="flex gap-2 text-sm" key={key}><input type="checkbox" checked={(settings.design?.[key] as boolean | undefined)!==false} onChange={e=>setDesign(key,e.target.checked)}/>{key==='showHeader'?t('documents.workspace.show_header', 'Show header'):t('documents.workspace.show_footer', 'Show footer')}</label>)}
             <button className={button} onClick={()=>action(async()=>{await onBeforeAction();setProposal(await documentRequest(`/${doc.id}/preview-changes`,{design:settings.design}));})}>{t('documents.workspace.preview_design_changes', 'Preview design changes')}</button>
-            <p className="text-xs text-[var(--text-muted)]">{t('documents.workspace.for_custom_layouts_ask_the_ai', 'For custom layouts, ask the AI assistant to convert the stylesheet to these controls. Review the preview before applying.')}</p>
+            <p className="text-xs text-[var(--text-muted)]">{t('documents.workspace.for_custom_layouts_ask_the_ai', 'For custom layouts, ask Bee to convert the stylesheet to these controls. Review the preview before applying.')}</p>
         </>}
         {tab==='preview' && <>
             {doc.kind!=='document' && <p className="text-xs">{t('documents.workspace.sample_data_is_used_only_for_this', 'Sample data is used only for this preview and is never saved to a shared template.')}</p>}
             {/* A document is filled in with the form every place shows (the chat, a project's team chat, here): saved as it is typed, checked by the assistant, and in a project filled in together. A template only takes sample data for its preview. */}
             {doc.kind==='document'
                 ? <DocumentFillPanel documentId={doc.id} place="editor" onSynced={onFillSynced} onSpot={onFillSpot}/>
-                : parameters.map(p=><div key={p.key}>{field((p.label || p.key)+(p.required?' *':''),<ValueInput parameter={p} value={settings.sampleValues?.[p.key]} onChange={v=>setSettings(s=>({...s,sampleValues:{...s.sampleValues,[p.key]:v}}))}/>)}<p className="text-xs text-[var(--text-muted)] mt-1">{p.summary}</p>{p.instructions && <details className="text-xs mt-1"><summary>{t('documents.workspace.instructions', 'Instructions')}</summary>{p.instructions}</details>}</div>)}
-            {sections.map(s=>field(s.title,<select key={s.id} className={input} value={settings.sectionOverrides?.[s.id] || 'automatic'} onChange={e=>setSettings(x=>({...x,sectionOverrides:{...x.sectionOverrides,[s.id]:e.target.value}}))}><option value="automatic">{t('documents.workspace.automatic_rules', 'Automatic (rules)')}</option><option value="include">{t('documents.workspace.include', 'Include')}</option><option value="exclude">{t('documents.workspace.exclude', 'Exclude')}</option></select>))}
+                : parameters.filter(p=>!p.calculate).map(p=><div key={p.key}>{field((p.label || p.key)+(p.required?' *':''),<ValueInput parameter={p} value={settings.sampleValues?.[p.key]} onChange={v=>setSettings(s=>({...s,sampleValues:{...s.sampleValues,[p.key]:v}}))}/>)}<p className="text-xs text-[var(--text-muted)] mt-1">{p.summary}</p>{p.instructions && <details className="text-xs mt-1"><summary>{t('documents.workspace.instructions', 'Instructions')}</summary>{p.instructions}</details>}</div>)}
+            {!formOnly && sections.map(s=>field(s.title,<select key={s.id} className={input} value={settings.sectionOverrides?.[s.id] || 'automatic'} onChange={e=>setSettings(x=>({...x,sectionOverrides:{...x.sectionOverrides,[s.id]:e.target.value}}))}><option value="automatic">{t('documents.workspace.automatic_rules', 'Automatic (rules)')}</option><option value="include">{t('documents.workspace.include', 'Include')}</option><option value="exclude">{t('documents.workspace.exclude', 'Exclude')}</option></select>))}
             {!formOnly && <button className={button} onClick={()=>action(async()=>{await saveAll();setResult(await documentRequest(`/${doc.id}/validate`,{values:settings.sampleValues,sectionOverrides:settings.sectionOverrides}));})}>{t('documents.workspace.validate_preview', 'Validate & preview')}</button>}
         </>}
         {tab==='assistant' && <>
             {history.map((m,i)=><p key={i} className={'text-sm p-2 rounded '+(m.role==='user'?'bg-[var(--bg-tertiary)]':'')}>{m.content}</p>)}
             {field(t('documents.workspace.what_would_you_like_to_change', 'What would you like to change?'),<textarea className={input} rows={5} value={message} onChange={e=>setMessage(e.target.value)} placeholder={t('documents.workspace.make_this_more_professional_with_a', 'Make this more professional, with a clear cover and compact tables…')}/>)}
-            <select className={input} value={mode} onChange={e=>setMode(e.target.value)} aria-label={t('documents.workspace.assistant_mode', 'Assistant mode')}><option value="design">{isDeck?t('documents.workspace.look_only', 'Look only'):t('documents.workspace.design_only', 'Design only')}</option><option value="content">{isDeck?t('documents.workspace.slides_and_outline', 'Slides and outline'):t('documents.workspace.content_and_template', 'Content and template')}</option>{!isDeck && <option value="applicability">{t('documents.workspace.suggest_applicable_sections', 'Suggest applicable sections')}</option>}</select>
+            <select className={input} value={mode} onChange={e=>setMode(e.target.value)} aria-label={t('documents.workspace.assistant_mode', 'What Bee may change')}><option value="design">{isDeck?t('documents.workspace.look_only', 'Look only'):t('documents.workspace.design_only', 'Design only')}</option><option value="content">{isDeck?t('documents.workspace.slides_and_outline', 'Slides and outline'):t('documents.workspace.content_and_template', 'Content and template')}</option>{!isDeck && <option value="applicability">{t('documents.workspace.suggest_applicable_sections', 'Suggest applicable sections')}</option>}</select>
             <button className={button} disabled={!message.trim() || busy} onClick={()=>action(async()=>{await save();await onBeforeAction();const next=await documentRequest(`/${doc.id}/ai-proposal`,{message,mode,values:settings.sampleValues,history});setProposal(next);setHistory(h=>[...h,{role:'user',content:message},{role:'assistant',content:next.explanation}]);setMessage('');})}>{t('documents.workspace.prepare_a_proposal', 'Prepare a proposal')}</button>
         </>}
         {tab!=='assistant' && !formOnly && <button className={button+' w-full font-semibold'} onClick={()=>action(save)}>{busy?<Loader2 size={15} className="animate-spin mx-auto"/>:t('documents.workspace.save_changes', 'Save changes')}</button>}

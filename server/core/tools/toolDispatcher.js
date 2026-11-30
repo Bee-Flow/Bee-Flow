@@ -41,7 +41,6 @@ registerBuiltinToolFamilies();
  *   @param {string}  [context.agentId]      - Agent ID (or null for direct chat)
  *   @param {string}  [context.orgId]        - Organization ID for n8n/org-scoped tools
  *   @param {Function} [context.send]        - SSE send helper (for image gen streaming)
- *   @param {Object}  [context.imageGenSettings] - Image generation settings
  *   @param {Object}  [context.req]          - Express request (for image gen API access)
  *   @param {Array}   [context.attachments]  - File attachments (for n8n)
  *   @param {Function} [context.onImageGenerated] - Callback when image is generated

@@ -36,7 +36,10 @@ mock('stores/automationStore', {
     listSharesForAutomation: async () => [{ principalType: 'user', principalId: 'user2', role: 'run' }, { principalType: 'user', principalId: 'editor3', role: 'edit' }],
     getCallerNoticeAck: async (u, a) => (seen.has(`${u}:${a}`) ? seen.get(`${u}:${a}`) : null),
     markCallerNoticeSeen: async (u, a, items) => { seen.set(`${u}:${a}`, items); },
+    // a1 is bound to the agent agt1, which 'agentUser' may use (and nobody else here).
+    hasAgentBinding: async (a, agentId) => a === 'a1' && agentId === 'agt1',
 });
+mock('automation/agentBinding', { ownerMayUseAgent: async (userId, agentId) => userId === 'agentUser' && agentId === 'agt1' });
 mock('stores/userStore', { getUser: async (id) => ({ id, organizationId: 'org1', groups: [] }) });
 mock('auth/permissions', { hasPermission: async () => false });
 mock('core/automationRunner', {
@@ -140,4 +143,15 @@ test('an editor\'s one confirmation covers the live AND the working copy, so a t
     const test = await run(req('editor3', { test: true }), makeRes());
     assert.strictEqual(test.statusCode, 200, JSON.stringify(test.body));
     assert.strictEqual(calls.execute.at(-1).startedByUserId, 'editor3');
+});
+
+test('who may use the agent the automation is bound to confirms the notice from the chat, without a share', async () => {
+    const shown = (await getNotice(req('user2'), makeRes())).body.items;
+    const viaOtherAgent = await ackNotice(req('agentUser', { items: shown, agentId: 'agt-other' }), makeRes());
+    assert.strictEqual(viaOtherAgent.statusCode, 403);
+    const strangerViaAgent = await ackNotice(req('stranger', { items: shown, agentId: 'agt1' }), makeRes());
+    assert.strictEqual(strangerViaAgent.statusCode, 403);
+    const ok = await ackNotice(req('agentUser', { items: shown, agentId: 'agt1' }), makeRes());
+    assert.strictEqual(ok.statusCode, 200, JSON.stringify(ok.body));
+    assert.deepStrictEqual(seen.get('agentUser:a1'), shown);
 });

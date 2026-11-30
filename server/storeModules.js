@@ -41,6 +41,8 @@ const STORE_MODULES = [
     { name: 'notificationStore', file: './stores/notificationStore' },
     { name: 'projectStore', file: './stores/projectStore' },
     { name: 'projectPinStore', file: './stores/projectPinStore' },
+    // The projects a person pinned to the sidebar (project_sidebar_pins, stores/ddl/project-sidebar-pins-2026-11.js); refers to projects.
+    { name: 'projectSidebarPinsStore', file: './stores/projectSidebarPins.mts' },
     { name: 'projectBoardStore', file: './stores/projectBoardStore' },
     // Blueprints captured from a Solution. Owns its own DDL, so a standalone
     // db:migrate must create the table too — otherwise it only appears the
@@ -105,6 +107,8 @@ const STORE_MODULES = [
     { name: 'coworkStore', file: './stores/coworkStore' },
     // Whether an owner gets the daily Cowork e-mail, and the day it was last sent (cowork_daily_mail). No FKs.
     { name: 'coworkDailyMailStore', file: './stores/coworkDailyMail.mts' },
+    // Uploaded and generated images as reusable assets (image_assets). No FKs.
+    { name: 'imageAssetStore', file: './stores/imageAssets.mts' },
     // The run receipts of Cowork items (cowork_receipts); refers to cowork_schedules, so after coworkStore.
     { name: 'coworkReceiptsStore', file: './stores/coworkReceipts.mts' },
     // What a person repeats in chat, as hashes and weeks, when they switched it on (cowork_habit_signals, _offers). No FKs.
@@ -165,6 +169,9 @@ const STORE_MODULES = [
     // reads it; a standalone db:migrate must create its table too.
     { name: 'platformModulePackageStore', file: './stores/platformModulePackageStore' },
     { name: 'feedbackStore', file: './stores/feedbackStore' },
+    // "Report a problem" (members to their own administrators) and the Privacy Shield's timing per organisation.
+    { name: 'problemReportStore', file: './stores/problemReportStore.mts' },
+    { name: 'privacyTimingStore', file: './stores/privacyTimingStore.mts' },
     { name: 'versionStore', file: './stores/versionStore' },
     // Support studio stores own DDL (threads/messages/audit-log + connected
     // mailboxes incl. the new shared_groups ACL column). Without these a

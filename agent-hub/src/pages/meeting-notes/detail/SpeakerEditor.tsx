@@ -291,7 +291,7 @@ export default function SpeakerEditor({ open, onClose, meeting, onSave, onAutoDe
                             <input
                                 value={row.name}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => rename(row.targetId, e.target.value)}
-                                placeholder={formatSpeakerLabel(row.targetId)}
+                                placeholder={formatSpeakerLabel(row.targetId, t)}
                                 className="flex-1 min-w-0 px-2 py-1 rounded text-sm border outline-none [background:var(--bg-primary)] [border-color:var(--border-subtle)] [color:var(--text-primary)]!"
                             />
                             <span className="text-[11px] tabular-nums whitespace-nowrap text-[var(--text-muted)]">
@@ -363,7 +363,7 @@ function MergeSelect({ others, onPick }: { others: SpeakerRow[]; onPick: (destId
                             onClick={() => { onPick(o.targetId); setOpen(false); }}
                             className="w-full px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-tertiary)] truncate text-[var(--text-primary)]"
                         >
-                            {o.name || formatSpeakerLabel(o.targetId)}
+                            {o.name || formatSpeakerLabel(o.targetId, t)}
                         </button>
                     ))}
                 </div>

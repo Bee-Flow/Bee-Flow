@@ -14,6 +14,73 @@ const { buildTitleTranscript } = require('./shared');
 const log = require('../../../telemetry/log');
 const { resolveMemoryPolicy } = require('../../../core/memory/memoryPolicy');
 const { bestEffort, fallback } = require('../../../utils/bestEffort');
+const { isPlaceholderTitle, titleFromFirstMessage } = require('../../../core/conversation/firstMessageTitle.mts');
+const { restoreTokens } = require('../../../utils/piiTokenRestore');
+
+/**
+ * The text of a stored user row as the person wrote it: the Privacy Shield's
+ * tokens put back from the row's own token map (values the store keeps anyway),
+ * nothing a redaction removed.
+ * @param {{ content?: unknown, tokenMap?: unknown } | null | undefined} row
+ * @returns {string}
+ */
+function userTextOf(row) {
+    const content = row?.content;
+    let text = '';
+    if (typeof content === 'string') text = content;
+    else if (Array.isArray(content)) {
+        text = content
+            .map((part) => (part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string' ? part.text : ''))
+            .filter(Boolean).join(' ');
+    }
+    const map = row?.tokenMap && typeof row.tokenMap === 'object' ? /** @type {Record<string, string>} */ (row.tokenMap) : null;
+    return map ? restoreTokens(text, map) : text;
+}
+
+/**
+ * The title a conversation gets from its first user message (null: no words to name it by).
+ * @param {Array<{ role?: string, content?: unknown, tokenMap?: unknown }>} messages
+ */
+function firstMessageTitleOf(messages) {
+    const first = (messages || []).find((m) => m && m.role === 'user');
+    return first ? titleFromFirstMessage(userTextOf(first)) : null;
+}
+
+/**
+ * A title nobody chose: the store's placeholder, or the one taken from the
+ * first message. A model title may replace either.
+ * @param {unknown} title
+ * @param {Array<{ role?: string, content?: unknown, tokenMap?: unknown }>} messages
+ */
+function titleIsReplaceable(title, messages) {
+    if (isPlaceholderTitle(title)) return true;
+    const derived = firstMessageTitleOf(messages);
+    return !!derived && typeof title === 'string' && title.trim() === derived;
+}
+
+/**
+ * A chat created by this turn is named after the person's first message right
+ * away, before any model is asked: a failed answer leaves a named row, not
+ * "New Chat". The text is the one the gates let through (tokens put
+ * back, redactions kept out). Best effort: a failure leaves the placeholder.
+ * @param {{ convId?: string | null, userId: string, incognito?: boolean, tokenizedMessage?: unknown, piiTokenMap?: unknown,
+ *   send: (event: string, data: unknown) => void }} turn
+ * @param {{ createdThisTurn: boolean }} opts
+ * @param {Pick<TitleDeps, 'agentStore'>} [deps]
+ */
+async function nameNewChat(turn, { createdThisTurn }, deps = {}) {
+    if (!createdThisTurn || turn.incognito || !turn.convId) return null;
+    const title = firstMessageTitleOf([{ role: 'user', content: turn.tokenizedMessage, tokenMap: turn.piiTokenMap }]);
+    if (!title) return null;
+    try {
+        await (deps.agentStore || agentStore).updateDirectConversationTitle(turn.convId, title, turn.userId);
+        turn.send('title', { title, conversationId: turn.convId });
+        return title;
+    } catch (err) {
+        bestEffort('routes/ai/directChat/finalizeAftercare:nameNewChat', err);
+        return null;
+    }
+}
 
 /**
  * What the title path reads and writes, injectable; each defaults to the real
@@ -65,7 +132,7 @@ async function resolveTitleModel({ titleAgent, tiers, modelId, adapter, apiKey, 
 }
 
 /**
- * Generate and store the title; on failure fall back to "New Chat" so the sidebar isn't blank.
+ * Generate and store the title; on failure the chat keeps the title from its first message.
  * @param {TitleTurn} turn
  * @param {TitleDeps} [deps]
  */
@@ -80,7 +147,7 @@ async function generateTitle({ convId, userId, userOrgId, savedMessages, send, .
         if (transcript && transcript.trim()) {
             log.info(`[DirectChat] Title: generating with model=${provider.modelId}`);
             const startedAt = Date.now();
-            const title = await llmClient.generateTitleWithProvider(
+            const generated = await llmClient.generateTitleWithProvider(
                 provider,
                 transcript,
                 titleAgent?.system_prompt,
@@ -92,6 +159,10 @@ async function generateTitle({ convId, userId, userOrgId, savedMessages, send, .
             require('../../../core/llm/surfaceUsage').logSurfaceUsage({
                 source: 'chat_title', userId, orgId: userOrgId, model: provider.modelId, startedAt, conversationId: convId,
             }, deps.logUsage ? { logUsage: deps.logUsage } : undefined);
+            // The title client answers "New Chat" when the model call failed: then the
+            // chat keeps the title from its first message instead.
+            const title = isPlaceholderTitle(generated) ? firstMessageTitleOf(savedMessages) : generated;
+            if (!title) return;
             // The title is an encryption surface (CONVERSATION_TITLE): its length only.
             log.info(`[DirectChat] Title generated (${String(title).length} chars) for conv ${convId}`);
             await agents.updateDirectConversationTitle(convId, title, userId);
@@ -99,7 +170,11 @@ async function generateTitle({ convId, userId, userOrgId, savedMessages, send, .
         }
     } catch (e) {
         log.error('[DirectChat] Title generation failed:', /** @type {Error} */ (e).message, /** @type {Error} */ (e).stack);
-        try { await agents.updateDirectConversationTitle(convId, 'New Chat', userId); send('title', { title: 'New Chat', conversationId: convId }); } catch (err) { bestEffort('routes/ai/directChat/finalizeAftercare:generateTitle', err); /* non-fatal */ }
+        // The chat keeps (or gets) the title from its first message: never "New Chat".
+        const fallbackTitle = firstMessageTitleOf(savedMessages);
+        if (fallbackTitle) {
+            try { await agents.updateDirectConversationTitle(convId, fallbackTitle, userId); send('title', { title: fallbackTitle, conversationId: convId }); } catch (err) { bestEffort('routes/ai/directChat/finalizeAftercare:generateTitle', err); /* non-fatal */ }
+        }
     }
 }
 
@@ -119,7 +194,8 @@ async function generateTitle({ convId, userId, userOrgId, savedMessages, send, .
  */
 async function scheduleTitle({ conv, savedMessages, moderationViolation, convId, userId, userOrgId, send, tiers, modelId, adapter, apiKey, apiUrl }, deps = {}) {
     const assistantReplies = savedMessages.filter(m => m && m.role === 'assistant').length;
-    const titleIsPlaceholder = !conv.title || !String(conv.title).trim() || /^new chat$/i.test(String(conv.title).trim());
+    // Replaceable: still the placeholder, or the title taken from the first message (nameNewChat).
+    const titleIsPlaceholder = titleIsReplaceable(conv?.title, savedMessages);
     log.info(`[DirectChat] Title check: assistantReplies=${assistantReplies}, hasTitle=${!!conv.title}, placeholder=${titleIsPlaceholder}, moderationViolation=${!!moderationViolation}`);
     if (!(assistantReplies >= 1 && titleIsPlaceholder)) return { pendingTitle: null };
     if (!moderationViolation) {
@@ -175,7 +251,7 @@ async function extractTurnMemories({ req, userId, convId, messages, tokenizedMes
     } catch (e) { bestEffort('routes/ai/directChat/finalizeAftercare:extractTurnMemories#2', e); /* extractor load failed */ }
 }
 
-module.exports = { scheduleTitle, extractTurnMemories };
+module.exports = { scheduleTitle, extractTurnMemories, nameNewChat };
 
 /** @typedef {ReturnType<typeof import('./turnState').createTurnState>} Turn */
 

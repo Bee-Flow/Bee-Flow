@@ -113,7 +113,7 @@ function atOf(timestamp) {
  * @param {Map<string, string>} created                    store tasksFromMeeting: the tasks the items already became
  */
 function suggestionsFromNote(note, people, created) {
-    const items = Array.isArray(note.actionItems) ? note.actionItems : [];
+    const items = actionItemsWithIds(note);
     const out = [];
     for (const item of items) {
         const text = typeof item?.text === 'string' ? item.text.trim() : '';
@@ -133,4 +133,19 @@ function suggestionsFromNote(note, people, created) {
     return out;
 }
 
-module.exports = { matchAssignee, suggestionsFromNote, clock, atOf, itemTextHash, itemKey, createdTaskFor };
+/**
+ * A note's action items, each with an id. An item stored before the server minted ids has none; the screen
+ * addresses it as `legacy-index:<position>` (agent-hub actionItemKey), so the suggestions do the same and the
+ * item can still become a task. Non-objects are dropped, the position is that of the whole list.
+ *
+ * @param {{ actionItems?: unknown }|null|undefined} note
+ * @returns {Record<string, any>[]}
+ */
+function actionItemsWithIds(note) {
+    const items = Array.isArray(note?.actionItems) ? note.actionItems : [];
+    return items.flatMap((item, index) => (item && typeof item === 'object'
+        ? [{ ...item, id: typeof item.id === 'string' && item.id ? item.id : `legacy-index:${index}` }]
+        : []));
+}
+
+module.exports = { actionItemsWithIds, matchAssignee, suggestionsFromNote, clock, atOf, itemTextHash, itemKey, createdTaskFor };

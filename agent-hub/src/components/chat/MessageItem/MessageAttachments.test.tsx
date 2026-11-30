@@ -22,3 +22,16 @@ describe('MessageAttachments open button', () => {
         expect((seen.mock.calls[0][0] as CustomEvent<{ id: string }>).detail.id).toBe('d1');
     });
 });
+
+describe('MessageAttachments read state', () => {
+    it('says what the chat could read of each file', () => {
+        const msg = { id: 'm1', attachments: [
+            { name: 'plan.pdf', type: 'application/pdf', read: { state: 'read', pages: 32 } },
+            { name: 'scan.pdf', type: 'application/pdf', read: { state: 'unreadable' } },
+            { name: 'old.pdf', type: 'application/pdf' },
+        ] };
+        render(<MessageAttachments msg={msg} isUser={false} setLightboxImage={() => {}} />);
+        const states = screen.getAllByTestId('attachment-read-state').map(n => n.textContent);
+        expect(states).toEqual(['Read 32 pages', "Couldn't be read"]);
+    });
+});

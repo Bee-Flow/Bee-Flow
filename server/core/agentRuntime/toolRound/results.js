@@ -20,6 +20,7 @@ const testChatMod = require('../testChat');
 const log = require('../../../telemetry/log');
 const { bestEffort } = require('../../../utils/bestEffort');
 const { noteToolOutcome } = require('../../cowork/runActivity.mts');
+const { withSlowPrivacyPhase } = require('../phaseEvents');
 
 /**
  * One result's concurrent PII pre-scan.
@@ -35,7 +36,11 @@ const { noteToolOutcome } = require('../../cowork/runActivity.mts');
  */
 async function processToolResults(rc, deps, toolResults) {
     const { dlpShield, onEvent, toolCalls, messages, durableMessages, _toolHistory } = rc;
-    const _preScans = await preScanToolResults(rc, deps, toolResults);
+    // A slow check shows "Checking the results for personal data…" instead of dead air between tool steps; its time
+    // is written down for the organisation (core/privacy/scanTiming.mts).
+    const _preScans = dlpShield?.enabled
+        ? await withSlowPrivacyPhase(onEvent, { orgId: rc.agent?.organization_id || null }, () => preScanToolResults(rc, deps, toolResults))
+        : await preScanToolResults(rc, deps, toolResults);
 
     // Process results in order
     for (let _resIdx = 0; _resIdx < toolResults.length; _resIdx++) {

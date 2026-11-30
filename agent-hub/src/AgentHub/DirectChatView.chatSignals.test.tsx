@@ -1,9 +1,7 @@
-import { render, screen } from '@testing-library/react';
-import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { NoticeModel } from '../components/chat/chatSignals/chatSignalsModel';
-import { queryWrapper } from '../test/queryWrapper';
-import DirectChatViewJs from './DirectChatView';
+import { directChatViewProps, renderDirectChatView, stubEmptyFetch } from '../test/directChatViewKit';
 
 /**
  * Conversations shared into a project are direct chats too: a member who may
@@ -12,9 +10,6 @@ import DirectChatViewJs from './DirectChatView';
  * nothing to count. Rendered whole, with the real composer; the network is a
  * spy on fetch that answers every read with an empty object.
  */
-
-// The view is untyped .jsx with a long prop list; only a few matter here.
-const DirectChatView = DirectChatViewJs as unknown as React.ComponentType<Record<string, unknown>>;
 
 const VERSION = '2026-10-14T09:00:00.000Z';
 const NOTICE: NoticeModel = {
@@ -26,34 +21,14 @@ const MESSAGES = [
     { id: 'm2', role: 'assistant', content: 'Hi.' },
 ];
 
-let fetchSpy: MockInstance<typeof fetch>;
-beforeEach(() => {
-    fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => (
-        { ok: true, status: 200, json: async () => ({}), text: async () => '' } as unknown as Response
-    ));
-});
-afterEach(() => { fetchSpy.mockRestore(); });
+stubEmptyFetch();
 
-function renderView(conversation: Record<string, unknown>) {
-    const props = {
-        isMobile: false, setSidebarOpen: vi.fn(), user: { id: 'u1', name: 'Tester', betaFeatures: [] },
-        notebooksEnabled: false, conversationStarted: true,
-        coworkMode: 'chat', setCoworkMode: vi.fn(), inCoworkMode: false,
-        sidePanelDocumentId: null, openDocumentInSidePanel: vi.fn(), closeDocumentPanel: vi.fn(),
-        canUseWebpagesSide: false, webpageButtonRefDirect: { current: null }, sidePanelWebpageId: null, closeWebpagePanel: vi.fn(),
-        webpagePickerOpen: false, setWebpagePickerOpen: vi.fn(), openWebpageInSidePanel: vi.fn(),
-        messagesContainerRef: { current: null }, messagesEndRef: { current: null }, shouldForceScrollRef: { current: false },
-        messages: MESSAGES, chatInput: '', setChatInput: vi.fn(), sendMessage: vi.fn(), stopGenerating: vi.fn(), isLoading: false,
-        modelTiers: null, selectedTier: 'fast', setSelectedTier: vi.fn(),
-        activeSkillIds: [], handleToggleSkill: vi.fn(), handleVoiceTurnComplete: vi.fn(), coworkComposer: null,
-        directSessionSkills: [], directActivatedSessionSkillIds: [], directCompletedSessionSkillIds: [],
-        currentDirectConversation: conversation, directChatKbs: null, directChatKBIds: [], setDirectChatKBIds: vi.fn(),
-        attachedWebpageSelection: null, clearWebpageSelection: vi.fn(), setAttachedWebpageSelection: vi.fn(),
-        retryMessage: vi.fn(), editAndRegenerate: vi.fn(),
-        renderSidePanels: () => null,
-        chatSignals: { notice: NOTICE, setCounted: vi.fn() },
-    };
-    return render(<DirectChatView {...props} />, { wrapper: queryWrapper() });
+function renderView(conversation: NonNullable<Parameters<typeof directChatViewProps>[1]>) {
+    return renderDirectChatView({
+        ...directChatViewProps(MESSAGES, conversation),
+        user: { id: 'u1', name: 'Tester', betaFeatures: [] },
+        chatSignals: { notice: NOTICE, setCounted: vi.fn(), payloadFor: vi.fn() },
+    });
 }
 
 describe('DirectChatView: chat signals in a chat shared into a project', () => {

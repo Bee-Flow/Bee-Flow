@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectTask } from '@/api/queries/projectTasks';
 import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
+import { AdvancedPlanning } from './advancedPlanning';
 import HierarchyView from './HierarchyView';
 
 const task = (id: string, extra: Partial<ProjectTask> = {}): ProjectTask => ({
@@ -72,7 +73,7 @@ describe('HierarchyView', () => {
 
 describe('HierarchyView actions', () => {
     it('labels epics and stories with a translated type, and plain tasks with none', () => {
-        renderView();
+        render(<AdvancedPlanning.Provider value><HierarchyView projectId="p1" tasks={TREE} canEdit onOpen={vi.fn()} onAddChild={vi.fn()} /></AdvancedPlanning.Provider>);
         expect(within(screen.getByTestId('hierarchy-row-epic')).getByText('Epic')).toBeInTheDocument();
         expect(within(screen.getByTestId('hierarchy-row-story')).getByText('Story')).toBeInTheDocument();
         expect(screen.getByTestId('hierarchy-row-leaf').querySelector('[data-type]')).toBeNull();

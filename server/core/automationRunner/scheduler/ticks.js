@@ -29,10 +29,7 @@ const {
 const { INSTANCE_ID } = require('../engine');
 const { executeAutomation } = require('../execution');
 const { runClaimedInBatches } = require('./claimedBatches');
-const {
-    reapStuckAutomations,
-    reapStuckTranscriptions,
-} = require('./reapers');
+const { reapStuckAutomations } = require('./reapers');
 const log = require('../../../telemetry/log');
 
 // ── Schedule tick ───────────────────────────────────────
@@ -214,8 +211,6 @@ async function processDuePrimarySchedules() {
 // The lock-guarded background passes the ticks mount.
 const {
     processPollingAndRenewals,
-    processTalkAutoRecord,
-    processTeamsAutoImport,
     processRunRetention,
     processDatatableRetention,
     processQueuedFormWork,
@@ -296,24 +291,18 @@ async function start() {
     const dueTick = nonOverlapping(moduleGatedTick('automation', processDueAutomations, 'processDueAutomations'), 'processDueAutomations');
     const pollingTick = nonOverlapping(moduleGatedTick('automation', processPollingAndRenewals, 'processPollingAndRenewals'), 'processPollingAndRenewals');
     const reapTick = nonOverlapping(moduleGatedTick('automation', reapStuckAutomations, 'reapStuckAutomations'), 'reapStuckAutomations');
-    const talkTick = nonOverlapping(moduleGatedTick('meetingNotes', processTalkAutoRecord, 'processTalkAutoRecord'), 'processTalkAutoRecord');
-    const gmeetTick = nonOverlapping(moduleGatedTick('meetingNotes', processGmeetAutoImport, 'processGmeetAutoImport'), 'processGmeetAutoImport');
-    const teamsTick = nonOverlapping(moduleGatedTick('meetingNotes', processTeamsAutoImport, 'processTeamsAutoImport'), 'processTeamsAutoImport');
+    // The meeting-notes passes (Talk, Google Meet, Teams, the transcription
+    // reaper) start from their own boot phase: core/meetingNotes/backgroundTicks.mts.
     const retentionTick = nonOverlapping(moduleGatedTick('automation', processRunRetention, 'processRunRetention'), 'processRunRetention');
-    const transcriptionTick = nonOverlapping(moduleGatedTick('meetingNotes', reapStuckTranscriptions, 'reapStuckTranscriptions'), 'reapStuckTranscriptions');
     const datatableRetentionTick = nonOverlapping(processDatatableRetention, 'processDatatableRetention');
     const digestTick = nonOverlapping(moduleGatedTick('automation', processNotificationDigest, 'processNotificationDigest'), 'processNotificationDigest');
     const formQueueTick = nonOverlapping(moduleGatedTick('automation', processQueuedFormWork, 'processQueuedFormWork'), 'processQueuedFormWork');
     _tickHandles.push(setInterval(dueTick, RUNNER_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(pollingTick, POLLING_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(reapTick, REAPER_INTERVAL_MS).unref());
-    _tickHandles.push(setInterval(talkTick, RUNNER_INTERVAL_MS).unref());
-    _tickHandles.push(setInterval(gmeetTick, 120_000).unref());
-    _tickHandles.push(setInterval(teamsTick, 120_000).unref());
     // §WS3.1 — run-history retention. Hourly is plenty (it batch-drains a
     // platform-wide age window); the job no-ops when retention is disabled.
     _tickHandles.push(setInterval(retentionTick, RETENTION_INTERVAL_MS).unref());
-    _tickHandles.push(setInterval(transcriptionTick, 15 * 60_000).unref());
     _tickHandles.push(setInterval(datatableRetentionTick, RETENTION_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(digestTick, NOTIFICATION_DIGEST_INTERVAL_MS).unref());
     _tickHandles.push(setInterval(formQueueTick, REAPER_INTERVAL_MS).unref());
@@ -335,7 +324,7 @@ async function start() {
         t.unref?.();
         _tickHandles.push(t);
     }
-    log.info(`[AutomationRunner] started (instance=${INSTANCE_ID}, 60s schedule, 30s polling, 60s reaper, 60s talk-autorecord, 120s gmeet-import, 120s teams-import, ${Math.round(RETENTION_INTERVAL_MS / 60000)}m retention)`);
+    log.info(`[AutomationRunner] started (instance=${INSTANCE_ID}, 60s schedule, 30s polling, 60s reaper, ${Math.round(RETENTION_INTERVAL_MS / 60000)}m retention)`);
 }
 
 /**

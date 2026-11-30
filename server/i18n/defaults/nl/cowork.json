@@ -77,7 +77,8 @@
     "cowork.today.heading": "Vandaag",
     "cowork.today.next": "Komt nog",
     "cowork.today.running": "Draait nu",
-    "cowork.today.waiting": "Wacht op jou"
+    "cowork.today.waiting": "Wacht op jou",
+    "cowork.composer.back_to_chat": "Terug naar chat"
   },
   "sameAsEnglish": [
     "cowork.how.ai"

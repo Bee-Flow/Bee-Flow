@@ -29,15 +29,15 @@ const TITLES: Readonly<Record<NeedProblem, readonly Wording[]>> = {
     wiring: [[[], ['cowork_home.fix.wiring', 'The steps are in the wrong order, so it cannot run.']]],
     blocked: [[[], ['cowork_home.fix.blocked', 'The steps cannot run as they are.']]],
     tried_failed: [[[], ['cowork_home.fix.tried_failed', 'The test of the steps did not pass.']]],
-    gone: [[[], ['cowork_home.fix.gone', 'The steps of this task are gone.']]],
+    gone: [[[], ['cowork_home.fix.gone', 'The steps of this assignment are gone.']]],
     incomplete: [
         [['step'], ['cowork_home.fix.incomplete_step', '‘{step}’ found nothing to work on in the last run.']],
         [[], ['cowork_home.fix.incomplete', 'The last run did not do its work: a step found nothing to work on.']],
     ],
-    ai_failed: [[[], ['cowork_home.fix.ai_verdict', 'The AI said it could not do the last run.']]],
+    ai_failed: [[[], ['cowork_home.fix.ai_verdict', 'Bee said it could not do the last run.']]],
     permission: [
-        [['app'], ['cowork_home.fix.permission', '{app} is no longer allowed for this task.']],
-        [[], ['cowork_home.fix.permission_some', 'An app this task uses is no longer allowed.']],
+        [['app'], ['cowork_home.fix.permission', '{app} is no longer allowed for this assignment.']],
+        [[], ['cowork_home.fix.permission_some', 'An app this assignment uses is no longer allowed.']],
     ],
     signed_out: [
         [['app'], ['cowork_home.fix.signed_out', 'The sign-in of {app} ran out.']],
@@ -56,8 +56,8 @@ const TITLES: Readonly<Record<NeedProblem, readonly Wording[]>> = {
     failed: [[[], ['cowork_home.fix.failed', 'The last run failed.']]],
 };
 
-const SEE_OR_AI: Copy = ['cowork_home.fix.see_or_ai', 'Open the task to see what is wrong, or let the AI work it out every run.'];
-const SEE: Copy = ['cowork_home.fix.see', 'Open the task to see what is wrong.'];
+const SEE_OR_AI: Copy = ['cowork_home.fix.see_or_ai', 'Open the assignment to see what is wrong, or let Bee work it out every run.'];
+const SEE: Copy = ['cowork_home.fix.see', 'Open the assignment to see what is wrong.'];
 
 interface Plan {
     /** The line under the sentence: with the AI as a way out (`ai`), or without. */
@@ -72,31 +72,31 @@ const both = (move: FixMove) => ({ ai: move, plain: move });
 /** Per problem: the line under its sentence, the primary action and the way out. */
 const PLANS: Readonly<Record<NeedProblem, Plan>> = {
     wiring: {
-        sub: { ai: ['cowork_home.fix.wiring_sub', 'Cowork can fix the order of the steps. What the task may read and send stays the same.'], plain: null },
+        sub: { ai: ['cowork_home.fix.wiring_sub', 'Cowork can fix the order of the steps. What the assignment may read and send stays the same.'], plain: null },
         primary: 'fix_wiring', secondary: both('ai'),
     },
     blocked: { sub: { ai: SEE_OR_AI, plain: SEE }, primary: 'check', secondary: { ai: 'ai', plain: 'run' } },
     tried_failed: { sub: { ai: SEE_OR_AI, plain: SEE }, primary: 'check', secondary: { ai: 'ai', plain: 'run' } },
-    gone: { sub: { ai: ['cowork_home.fix.gone_ai', 'The AI can work it out every run instead.'], plain: null }, primary: 'ai', secondary: both('open') },
+    gone: { sub: { ai: ['cowork_home.fix.gone_ai', 'Bee can work it out every run instead.'], plain: null }, primary: 'ai', secondary: both('open') },
     incomplete: { sub: { ai: SEE, plain: SEE }, primary: 'check', secondary: both('run') },
-    ai_failed: { sub: { ai: ['cowork_home.fix.ai_failed_sub', 'Open the task to read why.'], plain: ['cowork_home.fix.ai_failed_sub', 'Open the task to read why.'] }, primary: 'see', secondary: both('run') },
+    ai_failed: { sub: { ai: ['cowork_home.fix.ai_failed_sub', 'Open the assignment to read why.'], plain: ['cowork_home.fix.ai_failed_sub', 'Open the assignment to read why.'] }, primary: 'see', secondary: both('run') },
     permission: {
-        sub: { ai: ['cowork_home.fix.permission_sub', 'Allow it again under Uses, or let the AI work it out every run.'], plain: ['cowork_home.fix.permission_sub_plain', 'Allow it again under Uses.'] },
+        sub: { ai: ['cowork_home.fix.permission_sub', 'Allow it again under Uses, or let Bee work it out every run.'], plain: ['cowork_home.fix.permission_sub_plain', 'Allow it again under Uses.'] },
         primary: 'see', secondary: { ai: 'ai', plain: 'run' },
     },
     signed_out: { sub: { ai: ['cowork_home.fix.signed_out_sub', 'Sign in again, then run it again.'], plain: ['cowork_home.fix.signed_out_sub', 'Sign in again, then run it again.'] }, primary: 'sign_in', secondary: both('run') },
     reads: { sub: { ai: SEE_OR_AI, plain: SEE }, primary: 'check', secondary: { ai: 'ai', plain: 'run' } },
     step: { sub: { ai: SEE, plain: SEE }, primary: 'check', secondary: both('run') },
     timeout: { sub: { ai: null, plain: null }, primary: 'run', secondary: both('see') },
-    failed: { sub: { ai: ['cowork_home.fix.failed_sub', 'Open the task to see what happened.'], plain: ['cowork_home.fix.failed_sub', 'Open the task to see what happened.'] }, primary: 'see', secondary: both('run') },
+    failed: { sub: { ai: ['cowork_home.fix.failed_sub', 'Open the assignment to see what happened.'], plain: ['cowork_home.fix.failed_sub', 'Open the assignment to see what happened.'] }, primary: 'see', secondary: both('run') },
 };
 
 const LABELS: Readonly<Record<FixMove, Copy>> = {
     fix_wiring: ['cowork_home.fix.fix_it', 'Fix it for me'],
     check: ['cowork_home.need.see_wrong', 'See what is wrong'],
     see: ['cowork_home.need.see_wrong', 'See what is wrong'],
-    open: ['cowork_home.need.open_task', 'Open the task'],
-    ai: ['cowork_home.fix.ai_every_run', 'Let the AI work it out every run'],
+    open: ['cowork_home.need.open_task', 'Open the assignment'],
+    ai: ['cowork_home.fix.ai_every_run', 'Let Bee work it out every run'],
     run: ['cowork_home.fix.run_again', 'Run it again'],
     sign_in: ['cowork_home.need.sign_in', 'Sign in again'],
 };

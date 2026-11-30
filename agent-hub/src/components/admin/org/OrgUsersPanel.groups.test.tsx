@@ -458,7 +458,7 @@ describe('OrgUsersPanel — roles section', () => {
         await renderPanel();
         await userEvent.click(buttonOf('Agent editor'));
         expect(screen.getByText('Permissions')).toBeInTheDocument();
-        expect(screen.getByText('Create, edit, delete and publish agents')).toBeInTheDocument();
+        expect(screen.getByText('Create agents and edit, publish and delete every published agent in the organisation. Admins also reach colleagues’ drafts.')).toBeInTheDocument();
         expect(screen.queryByTestId('role-perm-agent_editor-use_forms')).not.toBeInTheDocument();
     });
 

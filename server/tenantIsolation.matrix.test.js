@@ -203,6 +203,27 @@ test('agent: an agent is created only in an organisation where manage_agents hol
     assert.equal(inA.body.organization_id, ORG_A);
 });
 
+// ── A conversation named in a turn's body ───────────────────────────────────
+// The turn route takes the conversation it continues from the body, not the
+// path, so the kinds above do not drive it. A member of org A, chatting with
+// their own agent, names the conversation of user B: the 404 of an unknown
+// conversation before the stream opens, and B's conversation is untouched.
+
+test('agentConversation: a member of org A cannot continue org B\'s conversation by naming it in a turn', async () => {
+    const { id: agentB, api } = created.get('agent');
+    const agentStore = require('./stores/agentStore');
+    const convB = await agentStore.createNewConversation(agentB, USER_B.id);
+    const orgA = /** @type {null} */ (/** @type {unknown} */ (ORG_A));
+    const agentA = await agentStore.createAgent('Agent of A', 'matrix fixture', 'You are a test.', USER_A.id, null, [], true, true, false, {}, orgA);
+    for (const agentId of [agentA.id, agentB]) {
+        const res = await api.call('POST', `/agents/${agentId}/chat/stream`, { user: USER_A, body: { message: 'Summarise the conversation above.', conversationId: convB.id } });
+        assert.ok(res.status === 404 || res.status === 403, `agent ${agentId === agentA.id ? 'of A' : 'of B'}: ${res.status} ${res.text.slice(0, 200)}`);
+        assert.ok(!String(res.headers.get('content-type') || '').includes('text/event-stream'), 'no stream was opened');
+    }
+    const after = await agentStore.getConversationById(convB.id, null);
+    assert.deepStrictEqual(after?.messages || [], [], 'nothing was written into the conversation of B');
+});
+
 // ── The support desk of org B is not listed for a right held in org A ───────
 // support_inbox and the admin role hold per organisation: the inbox list of
 // USER_AB (admin of A, a plain group member of B) leaves out B's inboxes.

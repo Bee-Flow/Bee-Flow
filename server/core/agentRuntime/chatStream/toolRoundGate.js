@@ -73,7 +73,7 @@ async function dispatchToolRound({
     agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
     tools, unattended,
     _failingToolCounts, MAX_TOOL_REPEAT, _toolHistory, _emailDrafts,
-    _calendarDrafts, _linkedInDrafts, _mapEmbeds, _audioFiles, _generatedFiles,
+    _calendarDrafts, _linkedInDrafts, _mapEmbeds, _audioFiles, _generatedFiles, _images,
     _kbSources, _seenChunkIds, _pendingToolCalls, _pendingToolCounts,
 }) {
 
@@ -126,7 +126,7 @@ async function dispatchToolRound({
         agentId, conversation, modelToUse, messageMetadata, onSkillsActivated,
         toolPolicy: _roundPolicy,
         _failingToolCounts, MAX_TOOL_REPEAT, _toolHistory, _emailDrafts,
-        _calendarDrafts, _linkedInDrafts, _mapEmbeds, _audioFiles, _generatedFiles,
+        _calendarDrafts, _linkedInDrafts, _mapEmbeds, _audioFiles, _generatedFiles, _images,
         _kbSources, _seenChunkIds, _pendingToolCalls, _pendingToolCounts,
     });
 

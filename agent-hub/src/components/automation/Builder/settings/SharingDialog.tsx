@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
-import { KeyRound, X } from 'lucide-react';
+import { Bot, KeyRound, X } from 'lucide-react';
 import Modal from '@/components/shared/Modal';
 import { useTranslation } from '@/hooks/useTranslation';
 import {
     ROLES, useAutomationShares, useSaveShares, useTransferOwner,
     type Principal, type Share, type ShareRole, type TransferResult,
 } from '@/api/queries/automation/people';
-import ConnectionsNote from './ConnectionsNote';
 import PrincipalPicker, { PrincipalAvatar, principalDetail } from './PrincipalPicker';
-import { PRIMARY_BTN, SECONDARY_BTN, SELECT } from './settingsUi';
+import { Choice, LINK_BTN, PRIMARY_BTN, SECONDARY_BTN, SELECT } from './settingsUi';
 
 type T = ReturnType<typeof useTranslation>['t'];
 
@@ -21,7 +20,7 @@ function roleLabel(role: ShareRole, t: T): string {
 function roleHint(role: ShareRole, t: T): string {
     if (role === 'edit') return t('automations.sharing.role_edit_hint', 'Change steps, activate');
     if (role === 'view') return t('automations.sharing.role_view_hint', 'See steps and all runs');
-    return t('automations.sharing.role_run_hint', 'Use the button, see their own runs');
+    return t('automation_agent_calls.role_run_hint', 'Start it, for example by asking an agent that uses it');
 }
 
 /** The licence gate's refusal in words; otherwise the server's own sentence, else a generic one. */
@@ -46,7 +45,7 @@ const keyOf = (s: { principalType?: string; type?: string; principalId?: string;
  * with a role, change or remove roles, and hand the automation over. Every change
  * saves right away; "Done" only closes.
  */
-export default function SharingDialog({ open, onClose, automationId, title, isMine, youOwn, callerMode, canAdd = true, onTransferred }: {
+export default function SharingDialog({ open, onClose, automationId, title, isMine, youOwn, callerMode, onConnections, agentNames = [], canAdd = true, onTransferred }: {
     open: boolean;
     onClose: () => void;
     automationId: string;
@@ -57,6 +56,10 @@ export default function SharingDialog({ open, onClose, automationId, title, isMi
     youOwn?: boolean;
     /** definition.runPolicy.connections is 'caller': a run someone else starts uses their own connections. */
     callerMode?: boolean;
+    /** Change whose account mail and files go out from (the owner only; absent = read-only). */
+    onConnections?: (next: 'owner' | 'caller') => void;
+    /** The agents that may start it (bound to it), by name. */
+    agentNames?: string[];
     /** The plan allows adding people (removing is always allowed). */
     canAdd?: boolean;
     /** The automation changed hands; carries the row as the caller now sees it. */
@@ -77,7 +80,6 @@ export default function SharingDialog({ open, onClose, automationId, title, isMi
     const list = useMemo(() => shares.data?.shares || [], [shares.data]);
     const taken = useMemo(() => new Set(list.map(keyOf)), [list]);
     const owner = shares.data?.owner;
-    const runsAs = shares.data?.runsAs || owner;
     const editors = list.filter(s => s.principalType === 'user' && s.role === 'edit');
     const error = save.error || transfer.error;
 
@@ -110,10 +112,12 @@ export default function SharingDialog({ open, onClose, automationId, title, isMi
                     </ul>
 
                     <RoleCards />
-                    <RunsAsLine name={runsAs?.name} canChange={isMine} open={transferring} onToggle={() => setTransferring(v => !v)} />
-                    <ConnectionsNote callerMode={callerMode} />
-                    {transferring && (
-                        <TransferOwner
+                    <ViaAgentLine agentNames={agentNames} />
+                    <SendsFromRow ownerName={owner?.name} you={youOwn ?? isMine} callerMode={!!callerMode} onChange={onConnections} />
+                    {isMine && (
+                        <OwnerHandover
+                            open={transferring}
+                            onToggle={() => setTransferring(v => !v)}
                             editors={editors}
                             busy={transfer.isPending}
                             onTransfer={(userId) => transfer.mutate(userId)}
@@ -205,20 +209,63 @@ function RoleCards() {
     );
 }
 
-/** "Steps run as <owner>, not as whoever starts it · change" */
-function RunsAsLine({ name, canChange, open, onToggle }: { name?: string; canChange: boolean; open: boolean; onToggle: () => void }) {
+/** "Everyone who can use <agent> can also start it by asking the agent." */
+function ViaAgentLine({ agentNames }: { agentNames: string[] }) {
+    const { t } = useTranslation();
+    if (agentNames.length === 0) return null;
+    return (
+        <p className="flex items-center gap-1.5 text-[var(--text-secondary)]" data-testid="sharing-via-agent">
+            <Bot className="w-[13px] h-[13px] shrink-0" aria-hidden />
+            {t('automation_agent_calls.via_agent', 'Everyone who can use {agents} can also start it by asking the agent.', { agents: agentNames.join(', ') })}
+        </p>
+    );
+}
+
+/** "Make someone else the owner", a link of its own, unfolding the hand-over. */
+function OwnerHandover({ open, onToggle, editors, busy, onTransfer }: { open: boolean; onToggle: () => void; editors: Share[]; busy: boolean; onTransfer: (userId: string) => void }) {
     const { t } = useTranslation();
     return (
-        <div className="flex items-center gap-2 flex-wrap px-3 py-[9px] rounded-lg border border-[var(--border-default)]">
-            <KeyRound className="w-[13px] h-[13px] text-[var(--text-secondary)]" aria-hidden />
-            <span>{t('automations.sharing.runs_as', 'Steps run as')}</span>
-            <span className="px-2 py-0.5 rounded-md bg-[var(--bg-secondary)] font-medium">{name || t('automations.sharing.role_owner', 'Owner')}</span>
-            <span className="text-[var(--text-tertiary)]">{t('automations.sharing.runs_as_not', 'not as whoever starts it')}</span>
-            {canChange && (
-                <button type="button" onClick={onToggle} aria-expanded={open} className="ml-auto underline text-[var(--text-secondary)]">
-                    {t('automations.sharing.change', 'change')}
-                </button>
-            )}
+        <>
+            <button type="button" onClick={onToggle} aria-expanded={open} className={`${LINK_BTN} self-start text-[var(--text-secondary)]`}>
+                {t('automation_agent_calls.make_owner', 'Make someone else the owner')}
+            </button>
+            {open && <TransferOwner editors={editors} busy={busy} onTransfer={onTransfer} />}
+        </>
+    );
+}
+
+/**
+ * "Mail and files go out from: the colleague who asks / me": whose connections
+ * a run started by someone else uses (definition.runPolicy.connections). The
+ * one place this is decided; it tells the truth for both answers.
+ */
+function SendsFromRow({ ownerName, you, callerMode, onChange }: { ownerName?: string; you: boolean; callerMode: boolean; onChange?: (next: 'owner' | 'caller') => void }) {
+    const { t } = useTranslation();
+    const label = t('automation_agent_calls.sends_from', 'Mail and files go out from');
+    const ownerLabel = you
+        ? t('automation_agent_calls.sends_from_me', 'Me')
+        : t('automation_agent_calls.sends_from_owner', '{name} (owner)', { name: ownerName || t('automations.sharing.role_owner', 'Owner') });
+    const callerLabel = t('automation_agent_calls.sends_from_caller', 'The colleague who asks');
+    const hint = callerMode
+        ? t('automation_agent_calls.sends_from_caller_hint', 'Each person\'s own Outlook, Google or Nextcloud. Someone who has not connected it yet is asked to connect first. Scheduled and automatic runs use the owner\'s.')
+        : t('automation_agent_calls.sends_from_owner_hint', 'The owner\'s connections, also when a colleague or an agent starts it. Someone who can edit can add steps that read and send with them.');
+    return (
+        <div className="flex flex-col gap-1.5 px-3 py-[9px] rounded-lg border border-[var(--border-default)]" data-testid="sharing-sends-from">
+            <div className="flex items-center gap-2 flex-wrap">
+                <KeyRound className="w-[13px] h-[13px] text-[var(--text-secondary)]" aria-hidden />
+                <span className="font-medium">{label}</span>
+                {onChange ? (
+                    <Choice
+                        label={label}
+                        value={callerMode ? 'caller' : 'owner'}
+                        onChange={onChange}
+                        options={[{ value: 'caller', label: callerLabel }, { value: 'owner', label: ownerLabel }]}
+                    />
+                ) : (
+                    <span className="px-2 py-0.5 rounded-md bg-[var(--bg-secondary)] font-medium">{callerMode ? callerLabel : ownerLabel}</span>
+                )}
+            </div>
+            <p className="text-[var(--text-tertiary)] leading-4" data-testid="sharing-sends-from-hint">{hint}</p>
         </div>
     );
 }

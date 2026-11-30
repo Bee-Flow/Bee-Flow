@@ -108,7 +108,7 @@ it('offers keyboard navigation between recipient tabs', async () => {
 it('sends can edit for a document, keeps the select off while private, and hides it for a notebook', async () => {
     const user = userEvent.setup();
     const { unmount } = render(withQueryClient(<DocumentSharingDialog row={{ id: 'd1', userId: 'alice', name: 'Plan', docType: 'page' }} onClose={vi.fn()} />));
-    const access = await screen.findByRole('combobox', { name: 'What they can do' });
+    const access = await screen.findByRole('combobox', { name: 'Their role' });
     expect(access).toBeDisabled();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Who has access' }), 'organisation');
     await user.selectOptions(access, 'edit');
@@ -117,7 +117,7 @@ it('sends can edit for a document, keeps the select off while private, and hides
     unmount();
     render(withQueryClient(<DocumentSharingDialog row={{ id: 'n1', userId: 'alice', name: 'Book', docType: 'notebook' }} onClose={vi.fn()} />));
     await screen.findByRole('combobox', { name: 'Who has access' });
-    expect(screen.queryByRole('combobox', { name: 'What they can do' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Their role' })).toBeNull();
 });
 
 it('says a notebook is read, not edited, by its recipients; a document says they may also edit', async () => {

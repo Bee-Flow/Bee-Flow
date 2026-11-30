@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
+import { chooseKind, kinds } from './library/libraryTestKit';
 
 /**
  * A spreadsheet is a document type for a reader who may use datatables: a row
@@ -36,13 +37,15 @@ beforeEach(() => {
     api.listDocumentsPage.mockResolvedValue({ documents: [sheetRow], total: 1, people: {}, notebooks: false, spreadsheets: true });
 });
 
+
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 
 describe('DocumentsPage: spreadsheets', () => {
     it('lists a spreadsheet as its own type and opens it in the editor', async () => {
         renderPage();
         const row = await screen.findByTestId('library-row-s1');
-        expect(row).toHaveTextContent('Spreadsheet · You');
+        expect(row).toHaveTextContent('Spreadsheet');
+        expect(row).toHaveTextContent('Private · You');
         await userEvent.setup().click(within(row).getByText('Budget'));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s1');
     });
@@ -60,7 +63,8 @@ describe('DocumentsPage: spreadsheets', () => {
 
     it('filters on the Spreadsheet type', async () => {
         renderPage();
-        await userEvent.setup().click(await screen.findByTestId('documents-format-filter-spreadsheet'));
+        await screen.findByTestId('documents-type-spreadsheet');
+        await chooseKind(userEvent.setup(), 'spreadsheet');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ docType: 'spreadsheet' })));
     });
 
@@ -69,7 +73,7 @@ describe('DocumentsPage: spreadsheets', () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByText('No documents here yet');
-        expect(screen.queryByTestId('documents-format-filter-spreadsheet')).not.toBeInTheDocument();
+        expect(kinds()).not.toContain('spreadsheet');
         await u.click(screen.getByTestId('documents-new'));
         expect(await screen.findByTestId('documents-new-page')).toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-spreadsheet')).not.toBeInTheDocument();

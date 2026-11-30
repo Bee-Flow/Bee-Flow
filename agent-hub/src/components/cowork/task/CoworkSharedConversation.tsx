@@ -68,7 +68,7 @@ export default function CoworkSharedConversation({itemId, item, user, loading, o
             case 'history': return show('history');
             case 'result': return show('result');
             case 'schedule': return answer(whenLine(item, t));
-            case 'access': return answer(t('cowork_task.shared.owner_only', 'Only the owner can change this shared task.'));
+            case 'access': return answer(t('cowork_task.shared.owner_only', 'Only the owner can change this shared assignment.'));
         }
         setMessages(previous => [...previous, question]);
         dialog.mutate({view:'shared', message, history: messages.slice(-6)}, {
@@ -77,7 +77,7 @@ export default function CoworkSharedConversation({itemId, item, user, loading, o
                     setMessages(previous => [...previous, {role: 'assistant', text: t('cowork_panels.org.not_admin', 'Only administrators of your organisation can see and change these rules.')}]);
                     return;
                 }
-                const line = reply.ownerOnly ? t('cowork_task.shared.owner_only', 'Only the owner can change this shared task.') : destinations.receive(reply);
+                const line = reply.ownerOnly ? t('cowork_task.shared.owner_only', 'Only the owner can change this shared assignment.') : destinations.receive(reply);
                 setMessages(previous => [...previous, {role:'assistant', text:line}]);
                 if (!reply.ownerOnly) openReply(reply, message, {show, open, fillComposer});
             },
@@ -98,7 +98,7 @@ export default function CoworkSharedConversation({itemId, item, user, loading, o
                 <button type="button" key={task.id} className={LINK_INLINE} onClick={() => destinations.openTask(task.id, task.shared)}>
                     {task.title}<small>{task.detail}</small>
                 </button>)}</div>}
-            {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your task in a moment.')}</p>}
+            {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your assignment in a moment.')}</p>}
             <Failure error={dialog.error} t={t}/>
         </div>
         <TaskMessageInput text={text} setText={setText} send={submit} busy={!!queued || dialog.isPending}/>

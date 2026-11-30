@@ -7,6 +7,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { availabilityUnknownText, familyAvailable } from '@/utils/integrationAvailability';
 import useOrgInfoForm, { type OrgInfoSaveState } from '../orgInfo/useOrgInfoForm';
 import OrgImageLimitsCard from './OrgImageLimitsCard';
+import OrgImageModelsCard from './OrgImageModelsCard';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -39,11 +40,12 @@ interface OrgImageLimitsSectionProps {
 }
 
 /**
- * The organisation's default image limits per user, on the Models page (an AI
- * usage limit, in one place on cloud and self-hosted alike). Shown only when
- * the CHOSEN organisation can generate images (availability family
- * `imageGen`): with no image model there is nothing to limit. A platform
- * admin whose answer could not be read still gets the card, with a note.
+ * Image generation of the organisation, in one place on the Models page (cloud
+ * and self-hosted alike): the models its members may use and the default image
+ * limit per member. Shown only when the CHOSEN organisation can generate images
+ * (availability family `imageGen`): with no image model there is nothing to
+ * choose or limit. A platform admin whose answer could not be read still gets
+ * the section, with a note.
  */
 export default function OrgImageLimitsSection({ orgId }: OrgImageLimitsSectionProps) {
     const { t } = useTranslation();
@@ -53,9 +55,14 @@ export default function OrgImageLimitsSection({ orgId }: OrgImageLimitsSectionPr
     const verdict = familyAvailable(read, 'imageGen', { platformAdmin });
     if (!verdict.available) return null;
     return (
-        <div className="space-y-3">
+        <section className="space-y-4" aria-labelledby="org-image-generation-title">
+            <div>
+                <h2 id="org-image-generation-title" className="text-base font-semibold text-[var(--text-primary)]">{t('image_gen.admin_title', 'Image generation')}</h2>
+                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">{t('image_gen.admin_desc', 'Members ask for an image in the chat. Bee picks one of the models you allow here, and the limit below applies to everyone; a group or a person can have their own.')}</p>
+            </div>
             {verdict.unknown && <p className={ALERT_INFO}>{availabilityUnknownText(t)}</p>}
+            <OrgImageModelsCard key={`models-${orgId}`} orgId={orgId} />
             <ImageLimitsForm key={orgId} orgId={orgId} />
-        </div>
+        </section>
     );
 }

@@ -53,6 +53,8 @@ const IGNORED: Record<string, string> = {
     sheet_source_added: 'Sheet builder: no editor on the phone.',
     proposal_blocks_update: 'Proposal builder: no editor on the phone.',
     memory_used: 'Which memories shaped a reply: a disclosure under the message in the web chat; the phone shows none yet.',
+    attachments_read: 'Which of the files sent with a message were read: the web marks its file chips; the phone shows none yet.',
+    chat_sources: 'The state of the chat’s earlier files for an answer (“Based on”): the phone shows none yet.',
 };
 
 /** The family maps dispatch.ts imports from ./handlers/ AND merges into SSE_HANDLERS. */

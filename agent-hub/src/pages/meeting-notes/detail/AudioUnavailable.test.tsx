@@ -42,16 +42,19 @@ describe('AudioUnavailable', () => {
 });
 
 describe('AudioUnavailable for an imported meeting', () => {
-    it('says where it came from and does not ask for a file nobody holds', () => {
+    it('says where the original stays, without reading as data loss', () => {
         render(<AudioUnavailable audio={{ available: false, recoverable: false, capture: 'teams' }} />);
-        expect(screen.getByText(/imported from Microsoft Teams/)).toBeTruthy();
-        expect(screen.getByText(/holds no copy of its audio/)).toBeTruthy();
+        expect(screen.getByText('Audio not available here')).toBeTruthy();
+        expect(screen.getByText(/original recording stays in Microsoft Teams/)).toBeTruthy();
+        // A copy WAS made at import; it is the copy that cannot be reached.
+        expect(document.body.textContent).not.toMatch(/holds no copy|no longer available/i);
         expect(document.body.textContent).not.toMatch(/upload the original/i);
+        expect(screen.getByTestId('audio-unavailable-icon').getAttribute('data-tone')).toBe('info');
     });
 
     it('a Talk auto-recording counts as an import too', () => {
         render(<AudioUnavailable audio={{ available: false, recoverable: false, capture: 'talk-auto' }} />);
-        expect(screen.getByText(/imported from Nextcloud Talk/)).toBeTruthy();
+        expect(screen.getByText(/stays in Nextcloud Talk/)).toBeTruthy();
     });
 });
 

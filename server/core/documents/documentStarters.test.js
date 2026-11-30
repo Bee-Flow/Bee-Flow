@@ -36,10 +36,24 @@ test('the total of a quote and an invoice stands apart from the table above it',
     }
 });
 
-test('a label that already says Verified is not called "the verified verified total"', () => {
+test('the rule against invented customer facts is said once, in the template\'s instructions, not at every field', () => {
     for (const locale of ['en', 'nl']) {
-        const text = JSON.stringify(starters(locale));
-        assert.doesNotMatch(text, /verified verified|geverifieerde waarde voor geverifieerd/i, locale);
+        for (const s of starters(locale)) {
+            assert.match(s.settings.contract.instructions, /never invent|verzin nooit/, `${locale} ${s.id}`);
+            for (const field of s.settings.contract.parameters) assert.ok(!field.instructions, `${locale} ${s.id}.${field.key}`);
+        }
     }
-    assert.match(JSON.stringify(starters('en')), /Supply the verified total\./);
+});
+
+const linesOf = (locale, id) => starters(locale).find((s) => s.id === id).settings.contract.parameters.find((field) => field.key === 'lines');
+
+test('the Dutch quote is an Offerte throughout: its name, its heading, and line items that are no invoice lines', () => {
+    const quote = starters('nl').find((s) => s.id === 'proposal');
+    assert.strictEqual(quote.name, 'Offerte');
+    assert.match(quote.bodyHtml, /<h1>Offerte<\/h1>/);
+    assert.strictEqual(quote.settings.autoName.base, 'Offerte');
+    assert.strictEqual(linesOf('nl', 'proposal').label, 'Offerteregels');
+    assert.doesNotMatch(JSON.stringify(quote), /[Ff]actuur/);
+    assert.strictEqual(linesOf('nl', 'invoice').label, 'Factuurregels');
+    assert.strictEqual(linesOf('en', 'proposal').label, 'Line items');
 });

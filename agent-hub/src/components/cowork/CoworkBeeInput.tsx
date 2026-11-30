@@ -7,7 +7,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import CoworkOrb, { HasTaskOrb } from './CoworkOrb';
 import type { ComposerSeed, HomeTransfer } from './coworkSheetPanels';
 import { whenLine } from './coworkOverviewModel';
-import { ALERT, LINK_INLINE } from './coworkUi';
+import { ALERT, LINK_INLINE, META } from './coworkUi';
 import { homeShortcut } from './coworkHomeShortcuts';
 import { teamworkRequest } from './coworkTeamworkRequest';
 import type { CoworkSheetPanel } from './coworkSheetPanels';
@@ -42,6 +42,8 @@ interface Props {
     open?: (id: string) => void;
     error?: string | null;
     atLimit: boolean;
+    /** The most assignments a member can have, for the line that says so before anything is typed. */
+    maxItems?: number;
     tier: string;
     destinations?: HomeDestinations;
 }
@@ -67,7 +69,7 @@ function namedQuestion(items: Candidate[], message: string) {
 }
 
 function startHomeTask(sentence: string, {go, atLimit, destinations, items}: Pick<Props, 'go' | 'atLimit' | 'destinations' | 'items'>, notice: (value: string) => void, t: ReturnType<typeof useTranslation>['t']) {
-    if (atLimit) return notice(t('cowork_home.at_limit', 'You have {count} tasks, the most you can have. Delete one to add another.', {count: items.length}));
+    if (atLimit) return notice(t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', {count: items.length}));
     if (destinations?.embedded) destinations.returnHome?.();
     go(sentence);
 }
@@ -95,12 +97,15 @@ interface InterpreterProps {
 function useHomeInterpreter({candidates, tier, context, pendingDraft, apply, setNotice, t}: InterpreterProps) {
     const requestIntent = useCoworkHomeRequest();
     const [failed, setFailed] = useState('');
+    // The sentence being read, shown as "You asked: …" until Bee answers (and after a failure, as `failed`).
+    const [asked, setAsked] = useState('');
     const request = useRef<AbortController | null>(null);
     const previous = useRef('');
     useLayoutEffect(() => () => request.current?.abort(), [pendingDraft, context]);
     async function interpret(message: string) {
         if (request.current) return;
         setFailed('');
+        setAsked(message);
         const control = new AbortController();
         request.current = control;
         try {
@@ -120,10 +125,11 @@ function useHomeInterpreter({candidates, tier, context, pendingDraft, apply, set
             }
         } finally {
             request.current = null;
+            setAsked('');
         }
     }
     const forget = () => { previous.current = ''; setFailed(''); };
-    return {interpret, forget, busy: requestIntent.isPending, failed};
+    return {interpret, forget, busy: requestIntent.isPending, failed, asked};
 }
 
 function useHomeTurnQueue(preparing: boolean | undefined, submit: (message: string) => Promise<void>) {
@@ -147,20 +153,20 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
     const { queued, queue } = useHomeTurnQueue(preparing, submit);
     const [responses, setResponses] = useState<string[]>([]);
     const candidates = accessibleCandidates(items, destinations?.sharedItems);
-    const { interpret, busy, failed, forget } = useHomeInterpreter({ candidates, tier, context: destinations?.context, pendingDraft, apply, setNotice, t });
+    const { interpret, busy, failed, forget, asked } = useHomeInterpreter({ candidates, tier, context: destinations?.context, pendingDraft, apply, setNotice, t });
     const visit = (task: Candidate, question?: string) => visitTask(task, question, {ask, open, destinations});
     const pick = (task: Candidate) => visit(task, choices?.question);
     function createOrRefine(reply: Answer, message: string) {
         if (onRefine && reply.action === 'refine') return onRefine(message);
-        if (onRefine) return setNotice(t('cowork_home.dialog.other_draft', 'Finish or cancel this draft before starting another task.'));
-        if (reply.action === 'refine') return setNotice(t('cowork_home.dialog.help', 'Describe a new task, ask to see your tasks, or mention a task by name.'));
+        if (onRefine) return setNotice(t('cowork_home.dialog.other_draft', 'Finish or cancel this draft before starting another assignment.'));
+        if (reply.action === 'refine') return setNotice(t('cowork_home.dialog.help', 'Describe a new assignment, ask to see your assignments, or mention an assignment by name.'));
         return startHomeTask(reply.brief || message, {go, atLimit, destinations, items}, setNotice, t);
     }
     function proposeTask(reply: Answer, message: string) {
         const indices = reply.indices ?? [];
         const matches = indices.length ? candidates.filter((_, index) => indices.includes(index)) : items;
         if (matches.length === 1) return visit(matches[0], reply.action === 'open' ? undefined : message);
-        if (matches.length) setNotice(t('cowork_home.existing.choose', 'Choose a task'));
+        if (matches.length) setNotice(t('cowork_home.existing.choose', 'Choose an assignment'));
         setChoices({tasks: matches, question: reply.action === 'open' ? undefined : message});
     }
     function apply(reply: Answer, message: string) {
@@ -174,7 +180,7 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
         if (action === 'tasks') return setChoices({tasks: items});
         if (action === 'shared' || action === 'attention') return setSurface(action);
         if (action === 'greeting') return setNotice(t('cowork_home.dialog.greeting', 'Hi! How can I help?'));
-        if (action === 'answer') return setNotice(reply.answer || t('cowork_home.dialog.help', 'Describe a new task, ask to see your tasks, or mention a task by name.'));
+        if (action === 'answer') return setNotice(reply.answer || t('cowork_home.dialog.help', 'Describe a new assignment, ask to see your assignments, or mention an assignment by name.'));
         if (!destinations) return;
         if (action === 'org' && !destinations.admin) return setNotice(t('cowork_panels.org.not_admin', 'Only administrators of your organisation can see and change these rules.'));
         destinations.panel(homePanel(action, message, section));
@@ -211,12 +217,12 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
         setNotice('');
         await interpret(message);
     }
-    return {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed};
+    return {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed, asked};
 }
 
 function TaskChoices({choices, pick, empty}: {choices: Choices; pick: (task: Candidate) => void; empty?: ReactNode}) {
     const {t} = useTranslation();
-    if (!choices.tasks.length) return empty ?? <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no tasks yet. What would you like me to do?')}</p>;
+    if (!choices.tasks.length) return empty ?? <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no assignments yet. What would you like me to do?')}</p>;
     return <div className="cowork-bee-options">
         {choices.tasks.map(task => <button type="button" key={task.id} className={LINK_INLINE} onClick={() => pick(task)}>
             {task.title}<small>{task.sharedBy ? t('cowork_home.shared.sees', 'From {owner} · you can see it', {owner: task.sharedBy}) : choiceDetail(task, choices.tasks, t) || whenLine(task, t)}</small>
@@ -238,10 +244,56 @@ function useHomeTransfer({seed, destinations, inputRef, edit}: Props,
     }, [seed, destinations?.context, inputRef]);
 }
 
+/** The sentence being read, or the one that failed, and that Bee is working on it while it is. */
+function YouAsked({ asked, failed, busy }: { asked: string; failed: string; busy: boolean }) {
+    const { t } = useTranslation();
+    const shown = asked || failed;
+    if (!shown) return null;
+    return <>
+        <p className={META} data-testid="cowork-you-asked">{t('cowork_clarity.you_asked', 'You asked: {sentence}', { sentence: shown })}</p>
+        {busy && asked && <p role="status">{t('cowork_clarity.reading', 'Bee is reading your request…')}</p>}
+    </>;
+}
+
+/** After a failure: the sentence again, or back in the box to change it. */
+function AfterFailure({ failed, retry, edit }: { failed: string; retry: () => void; edit: () => void }) {
+    const { t } = useTranslation();
+    if (!failed) return null;
+    return <div className="flex justify-center gap-3">
+        <button type="button" className={LINK_INLINE} onClick={retry}>{t('cowork_task.retry', 'Try again')}</button>
+        <button type="button" className={LINK_INLINE} onClick={edit}>{t('cowork_clarity.edit', 'Edit')}</button>
+    </div>;
+}
+
+/** What Bee says beside the input: an error, a notice, or that the message waits for the running one. */
+function BeeNotes({ error, notice, queued }: { error?: string | null; notice?: string | null; queued: boolean }) {
+    const { t } = useTranslation();
+    return <>
+        {error && <p role="alert" className={ALERT}>{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+        {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your assignment in a moment.')}</p>}
+    </>;
+}
+
+/** The short answers Bee offers as buttons. */
+function AnswerOptions({ responses, busy, submit }: { responses: readonly string[]; busy: boolean; submit: (value: string) => void }) {
+    if (responses.length === 0) return null;
+    return <div className="cowork-answer-options">{responses.map(value =>
+        <button type="button" key={value} disabled={busy} onClick={() => submit(value)}>{value}</button>)}</div>;
+}
+
+/** Said before typing at the assignment limit. */
+function AtLimitLine({ count }: { count: number }) {
+    const { t } = useTranslation();
+    return <p className={META} data-testid="cowork-at-limit">
+        {t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count })}
+    </p>;
+}
+
 export default function CoworkBeeInput(props: Props) {
     const { t } = useTranslation();
     const {text, edit, inputRef, error, destinations} = props;
-    const {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed} = useBeeHome(props);
+    const {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed, asked} = useBeeHome(props);
     useHomeTransfer(props, apply, submit);
     const inputIds = props.advanced ? {id: 'cowork-bee-message', testId: 'cowork-bee-message'} : {id: 'cowork-brief', testId: 'cowork-brief-input'};
     return <div className="cowork-bee-dialog">
@@ -250,16 +302,16 @@ export default function CoworkBeeInput(props: Props) {
             {props.children}
             {choices && <TaskChoices choices={choices} pick={pick} empty={destinations?.emptyTasks} />}
             {surface && destinations?.[surface]}
-            {error && <p role="alert" className={ALERT}>{error}</p>}
-            {notice && <p role="status">{notice}</p>}
-            {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your task in a moment.')}</p>}
-            {failed && <button type="button" className={LINK_INLINE} onClick={() => void submit(failed)}>{t('cowork_task.retry', 'Try again')}</button>}
-            {responses.length > 0 && <div className="cowork-answer-options">{responses.map(value =>
-                <button type="button" key={value} disabled={busy} onClick={() => void submit(value)}>{value}</button>)}</div>}
+            <YouAsked asked={asked} failed={failed} busy={busy} />
+            <BeeNotes error={error} notice={notice} queued={!!queued} />
+            <AfterFailure failed={failed} retry={() => void submit(failed)} edit={() => { edit(failed); inputRef.current?.focus(); }} />
+            <AnswerOptions responses={responses} busy={busy} submit={(value) => void submit(value)} />
         </div></HasTaskOrb.Provider>
         <div className="cowork-conversation" data-bee-pending={Boolean(queued)}>
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void submit(); }} busy={busy || !!queued}
                 {...inputIds} maxLength={4000} />
         </div>
+        {/* Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about. */}
+        {props.atLimit && !props.advanced && !props.taskId && <AtLimitLine count={props.maxItems ?? props.items.length} />}
     </div>;
 }

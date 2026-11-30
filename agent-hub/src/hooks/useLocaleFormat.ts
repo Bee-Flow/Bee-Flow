@@ -30,6 +30,8 @@ export interface LocaleFormat {
     dayRange: (start: DateInput, end: DateInput) => string;
     /** "8 Nov 2026, 14:05". */
     dateTime: (value: DateInput) => string;
+    /** "14:05": a 24-hour clock in both languages. */
+    time: (value: DateInput) => string;
     /** "just now" / "5 min. ago" / "3 hours ago" within a day, else the day. */
     relative: (value: DateInput, now?: number) => string;
 }
@@ -45,6 +47,7 @@ export function localeFormat(appLocale: string | null | undefined): LocaleFormat
     const dayFmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
     const dayNoYearFmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
     const dateTimeFmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const timeFmt = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const rel = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
     const day: LocaleFormat['day'] = (value, opts = {}) => {
         const d = toDate(value);
@@ -67,6 +70,10 @@ export function localeFormat(appLocale: string | null | undefined): LocaleFormat
         dateTime: (value) => {
             const d = toDate(value);
             return d ? dateTimeFmt.format(d) : '';
+        },
+        time: (value) => {
+            const d = toDate(value);
+            return d ? timeFmt.format(d) : '';
         },
         relative: (value, now = Date.now()) => {
             const d = toDate(value);

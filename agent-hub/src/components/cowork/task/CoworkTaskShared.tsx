@@ -68,12 +68,12 @@ function SharedContent({item, runs, role, owner, tab, setTab, advanced}: SharedC
 
 function SharedReadStatus({loading, retry}: { loading: boolean; retry?: () => void }) {
     const {t} = useTranslation();
-    if (loading) return <p className={META} role="status">{t('cowork_task.loading', 'Opening the task…')}</p>;
+    if (loading) return <p className={META} role="status">{t('cowork_task.loading', 'Opening the assignment…')}</p>;
     if (retry) return <>
-        <p role="alert" className={META}>{t('cowork_task.load_failed', 'I couldn’t open this task.')}</p>
+        <p role="alert" className={META}>{t('cowork_task.load_failed', 'I couldn’t open this assignment.')}</p>
         <button type="button" className={LINK_INLINE + ' self-start'} onClick={retry}>{t('cowork_task.retry', 'Try again')}</button>
     </>;
-    return <p className={META} role="status" data-testid="cowork-task-gone">{t('cowork_task.gone', 'This task is gone, or it is not shared with you.')}</p>;
+    return <p className={META} role="status" data-testid="cowork-task-gone">{t('cowork_task.gone', 'This assignment is gone, or it is not shared with you.')}</p>;
 }
 
 function SharedReadingActions({ advanced, setAdvanced, hasRuns, tab, setTab }: Pick<SharedContentProps, 'advanced' | 'tab' | 'setTab'> & {

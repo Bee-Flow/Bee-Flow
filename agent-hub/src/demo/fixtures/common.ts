@@ -120,6 +120,8 @@ export const COMMON_ROUTES = {
     // (`setX(await res.json())`) and then mapped over, so an envelope
     // crashes the screen instead of leaving a panel empty.
     'GET /auth/groups': () => ([]),
+    // The groups a sharing picker offers (server routes/groupPicker.mts), bare like the directory.
+    'GET /api/groups/picker': () => ([]),
     // Admin screens gate sections on the effective permission list rather than
     // on the licence alone. Without this the organisation usage view renders
     // its "you do not have access" state instead of the dashboard.

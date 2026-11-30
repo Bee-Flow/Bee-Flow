@@ -1,18 +1,20 @@
-// The one toolbar row of the Tasks tab: view switch, search, the Filter and
-// Sort menus, the active filters as removable pills, and a slot on the right
-// for what only the current view needs. Sort is simply absent outside the list
-// and sits after Filter, so nothing to its left moves when the view changes.
+// The one toolbar row of the Tasks tab: the filter field and the Filter menu
+// with its active filters as removable pills, then the Board / List switch and
+// a View menu for what is used now and then (Planning, the board's columns,
+// and the hierarchy under advanced planning).
 
-import { ArrowDownUp, CalendarClock, CalendarRange, Flag, Kanban, List, ListTree, Search, SlidersHorizontal, UserX, X } from 'lucide-react';
+import { CalendarClock, CalendarRange, Flag, Kanban, List, ListTree, ListFilter, Settings2, SlidersHorizontal, UserX, X } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { TASK_PRIORITIES, type TaskPriority } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
-import SegmentedControl from '@/components/shared/SegmentedControl';
+import { Menu } from '@/ui/Menu';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import type { useChatPeople } from '../chat/chatPeople';
 import { Avatar, GhostButton } from '../workspaceUi';
-import { activeFilterCount, NO_FILTERS, type TaskFilters, type TaskSort } from './taskFilters';
+import { activeFilterCount, NO_FILTERS, type TaskFilters } from './taskFilters';
 import { AnchoredMenu, CountBadge, MENU_PANEL_CLASS, MenuItem, MenuLabel, MenuSeparator, TOOLBAR_BUTTON_CLASS } from './tasksMenu';
 import { priorityLabel } from './taskText';
+import { SearchField } from '@/ui/fields';
 
 export type TasksView = 'list' | 'board' | 'planning' | 'hierarchy';
 type People = ReturnType<typeof useChatPeople>;
@@ -38,16 +40,12 @@ function whoName(t: T, who: string, people: People): string {
     return people.nameOf(who) || t('project_chat.someone', 'A member');
 }
 
+/** The same field as on every other tab of a project (the kit's): it filters the tasks by their words. */
 function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const { t } = useTranslation();
     return (
-        <label className="relative block w-44 sm:w-56">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />
-            <input type="search" value={value} onChange={e => onChange(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Escape' && value) { e.preventDefault(); onChange(''); } }}
-                aria-label={t('project_tasks.search', 'Search tasks')} placeholder={t('project_tasks.search', 'Search tasks')}
-                className="h-8 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] pl-8 pr-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)]" />
-        </label>
+        <SearchField value={value} onChange={onChange} label={t('find.filter.tasks', 'Filter tasks')}
+            placeholder={t('project_work.tasks.filter_placeholder', 'Filter tasks…')} wrapperClassName="w-44 sm:w-56" />
     );
 }
 
@@ -67,7 +65,7 @@ function FilterMenu({ filters, set, people, me, labels }: {
     return (
         <span ref={anchorRef} className="inline-flex">
             <button type="button" className={TOOLBAR_BUTTON_CLASS} onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="menu" data-testid="tasks-filter-button">
-                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />{t('project_tasks.filter_button', 'Filter')}
+                <ListFilter className="w-4 h-4" aria-hidden="true" />{t('project_tasks.filter_button', 'Filter')}
                 {count > 0 && <CountBadge count={count} />}
             </button>
             <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} role="menu" align="left" width={256} maxHeight={480}
@@ -123,32 +121,6 @@ function FilterMenu({ filters, set, people, me, labels }: {
     );
 }
 
-function SortMenu({ sort, onSort }: { sort: TaskSort; onSort: (s: TaskSort) => void }) {
-    const { t } = useTranslation();
-    const anchorRef = useRef<HTMLSpanElement>(null);
-    const [open, setOpen] = useState(false);
-    const options: [TaskSort, string][] = [
-        ['due', t('project_tasks.sort_due_short', 'Due date')],
-        ['priority', t('project_tasks.priority_label', 'Priority')],
-        ['newest', t('project_tasks.sort_newest_short', 'Newest')],
-    ];
-    const current = options.find(([value]) => value === sort)?.[1] || options[0][1];
-    return (
-        <span ref={anchorRef} className="inline-flex">
-            <button type="button" className={TOOLBAR_BUTTON_CLASS} onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="menu"
-                title={t('project_tasks.sort', 'Sort by')} data-testid="tasks-sort-button">
-                <ArrowDownUp className="w-4 h-4" aria-hidden="true" /><span className="sr-only">{t('project_tasks.sort', 'Sort by')}: </span>{current}
-            </button>
-            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} role="menu" align="left" width={200}
-                className={MENU_PANEL_CLASS} aria-label={t('project_tasks.sort', 'Sort by')}>
-                {options.map(([value, label]) => (
-                    <MenuItem key={value} selected={sort === value} onClick={() => { onSort(value); setOpen(false); }}>{label}</MenuItem>
-                ))}
-            </AnchoredMenu>
-        </span>
-    );
-}
-
 /** One removable pill per active filter, so it is always visible WHICH filter is on. */
 function FilterPills({ filters, set, people, onClear }: { filters: TaskFilters; set: (patch: Partial<TaskFilters>) => void; people: People; onClear: () => void }) {
     const { t } = useTranslation();
@@ -177,38 +149,45 @@ function FilterPills({ filters, set, people, onClear }: { filters: TaskFilters; 
     );
 }
 
-export default function TasksToolbar({ view, onView, showFilters, filters, onFilters, sort, onSort, people, me, labels, trailing }: {
+export default function TasksToolbar({ view, onView, advanced, onConfigureBoard, showFilters, filters, onFilters, people, me, labels, trailing }: {
+    /** The tab's one action ("New task"), at the right end. */
+    trailing?: React.ReactNode;
     view: TasksView; onView: (v: TasksView) => void;
+    /** Advanced planning: the View menu also offers the hierarchy. */
+    advanced: boolean;
+    /** Opens the board's column settings; absent for a reader, and where there is no board to set up. */
+    onConfigureBoard?: () => void;
     /** False while the project has no tasks: there is nothing to search or filter yet. */
     showFilters: boolean;
     filters: TaskFilters; onFilters: (f: TaskFilters) => void;
-    sort: TaskSort; onSort: (s: TaskSort) => void;
     people: People; me: string | null; labels: string[];
-    /** View-scoped controls, pinned to the right end of the row. */
-    trailing?: React.ReactNode;
 }) {
     const { t } = useTranslation();
     const set = (patch: Partial<TaskFilters>) => onFilters({ ...filters, ...patch });
-    // Labels collapse to icons on narrow screens; sr-only keeps the radio's name.
-    const label = (text: string) => <span className="sr-only md:not-sr-only">{text}</span>;
+    // Planning (a calendar of the tasks) and the board's columns are for now and then: they sit in the View menu.
+    const viewItems = [
+        { id: 'planning', label: t('project_tasks.planning', 'Planning'), icon: CalendarRange, onSelect: () => onView('planning') },
+        ...(advanced ? [{ id: 'hierarchy', label: t('project_tasks.view_hierarchy', 'Hierarchy'), icon: ListTree, onSelect: () => onView('hierarchy') }] : []),
+        ...(onConfigureBoard ? [{ id: 'columns', label: t('project_work.tasks.board_columns', 'Board columns…'), icon: Settings2, onSelect: onConfigureBoard }] : []),
+    ];
     return (
         <div className="flex flex-wrap items-center gap-2 min-h-8" role="group" aria-label={t('project_tasks.toolbar', 'Task tools')} data-testid="tasks-toolbar">
-            <SegmentedControl size="sm" value={view} onChange={onView} ariaLabel={t('project_tasks.view', 'View')}
-                options={[
-                    { value: 'list', label: label(t('project_tasks.view_list', 'List')), icon: <List className="w-3.5 h-3.5" aria-hidden="true" /> },
-                    { value: 'board', label: label(t('project_tasks.view_board', 'Board')), icon: <Kanban className="w-3.5 h-3.5" aria-hidden="true" /> },
-                    { value: 'planning', label: label(t('project_tasks.planning', 'Planning')), icon: <CalendarRange className="w-3.5 h-3.5" aria-hidden="true" /> },
-                    { value: 'hierarchy', label: label(t('project_tasks.view_hierarchy', 'Hierarchy')), icon: <ListTree className="w-3.5 h-3.5" aria-hidden="true" /> },
-                ]} />
             {showFilters && (
                 <>
                     <SearchBox value={filters.search || ''} onChange={search => set({ search })} />
                     <FilterMenu filters={filters} set={set} people={people} me={me} labels={labels} />
-                    {view === 'list' && <SortMenu sort={sort} onSort={onSort} />}
                     <FilterPills filters={filters} set={set} people={people} onClear={() => onFilters({ ...NO_FILTERS, search: filters.search })} />
                 </>
             )}
-            {trailing && <div className="ml-auto flex items-center gap-1">{trailing}</div>}
+            <div className="ml-auto flex items-center gap-2">
+                <SegmentedControl value={view} onChange={onView} label={t('project_tasks.view', 'View')}
+                    options={[
+                        { id: 'board', label: t('project_tasks.view_board', 'Board'), icon: Kanban },
+                        { id: 'list', label: t('project_tasks.view_list', 'List'), icon: List },
+                    ]} />
+                <Menu label={t('project_tasks.view', 'View')} icon={SlidersHorizontal} items={viewItems} />
+                {trailing}
+            </div>
         </div>
     );
 }

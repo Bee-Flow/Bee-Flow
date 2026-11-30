@@ -43,7 +43,7 @@ function renderSection(enabled?: boolean) {
     return render(<QueryClientProvider client={client}><AiParticipationSection enabled={enabled} /></QueryClientProvider>);
 }
 
-const SWITCH = { name: 'Let the AI join in after my messages' };
+const SWITCH = { name: 'Let Bee join in after my messages' };
 
 it('is on by default and turns off with one click', async () => {
     const user = userEvent.setup();

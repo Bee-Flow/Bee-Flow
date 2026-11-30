@@ -32,6 +32,7 @@ function meta(directChatMode: boolean) {
         setDirectConversations: vi.fn(),
         setConversations: vi.fn(),
         setConversationLabels: vi.fn(),
+        setAllAgentConversations: vi.fn(),
         confirm: vi.fn(),
     };
     return { deps, ...useConversationMeta(deps) };
@@ -92,5 +93,48 @@ describe('handleMoveToProject', () => {
         const { handleMoveToProject } = meta(true);
         await handleMoveToProject({ id: 'c6' }, { id: 'p1' });
         expect(toast.error).toHaveBeenCalledWith('Could not move this chat. It is still where it was.');
+    });
+});
+
+/** What a cache writer was handed, applied to `rows`. */
+function applied(setter: ReturnType<typeof vi.fn>, rows: Array<Record<string, unknown>>) {
+    const update = setter.mock.calls.at(-1)?.[0] as (prev: typeof rows) => typeof rows;
+    return update(rows);
+}
+
+describe('rename, pin and label from the all-chats timeline (the Chats place, LOSS-AUDIT 2.2)', () => {
+    it('renames a chat with Bee on the direct route while an agent is open, and the timeline shows it', async () => {
+        vi.mocked(authFetch).mockResolvedValue(res(200) as never);
+        const { handleRenameConversation, deps } = meta(false);
+        await handleRenameConversation({ id: 'd1', _source: 'direct', title: 'Old' }, 'New');
+        const [url, init] = vi.mocked(authFetch).mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('/ai/direct/conversations/d1');
+        expect(JSON.parse(String(init.body))).toEqual({ title: 'New' });
+        expect(applied(deps.setAllAgentConversations, [{ id: 'd1', title: 'Old' }])).toEqual([{ id: 'd1', title: 'New' }]);
+        expect(deps.setDirectConversations).toHaveBeenCalled();
+    });
+
+    it('labels an agent chat on that agent\'s route while the hub is in direct mode', async () => {
+        vi.mocked(authFetch).mockResolvedValue(res(200) as never);
+        const { handleLabelConversation, deps } = meta(true);
+        await handleLabelConversation({ id: 'a1', _source: 'agent', agent_id: 'agent-7', labels_json: '["l1"]' }, 'l2');
+        const [url, init] = vi.mocked(authFetch).mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('/agents/agent-7/conversations/a1');
+        expect(JSON.parse(String(init.body))).toEqual({ labels: ['l1', 'l2'] });
+        expect(applied(deps.setAllAgentConversations, [{ id: 'a1' }])).toEqual([{ id: 'a1', labels_json: '["l1","l2"]' }]);
+    });
+
+    it('pins a chat and the timeline shows it pinned', async () => {
+        vi.mocked(authFetch).mockResolvedValue(res(200) as never);
+        const { handlePinConversation, deps } = meta(true);
+        await handlePinConversation({ id: 'd2', _source: 'direct' });
+        expect(applied(deps.setAllAgentConversations, [{ id: 'd2' }])).toEqual([{ id: 'd2', pinned: true }]);
+    });
+
+    it('moving into a project shows the new home in the timeline', async () => {
+        vi.mocked(authFetch).mockResolvedValue(res(200) as never);
+        const { handleMoveToProject, deps } = meta(true);
+        await handleMoveToProject({ id: 'd3', _source: 'direct' }, { id: 'p1' });
+        expect(applied(deps.setAllAgentConversations, [{ id: 'd3' }])).toEqual([{ id: 'd3', project_id: 'p1' }]);
     });
 });

@@ -58,7 +58,7 @@ export default function MfaHelpAssistant() {
                 scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
             });
         } catch (_) {
-            setError(t('mfa.help_error', 'The assistant is unavailable right now. Try again later.'));
+            setError(t('mfa.help_error', 'Bee is unavailable right now. Try again later.'));
         } finally {
             setBusy(false);
         }
@@ -72,7 +72,7 @@ export default function MfaHelpAssistant() {
                 className="w-full py-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors flex items-center justify-center gap-1.5"
             >
                 <Sparkles className="w-3.5 h-3.5" />
-                {t('mfa.help_open', 'Questions? Ask the AI assistant')}
+                {t('mfa.help_open', 'Questions? Ask Bee')}
             </button>
         );
     }
@@ -94,7 +94,7 @@ export default function MfaHelpAssistant() {
                 </button>
             </div>
             <p className="text-[11px] text-[var(--text-muted)]">
-                {t('mfa.help_intro', 'Ask anything about setting up two-factor authentication. The assistant cannot see your QR code, setup key or codes.')}
+                {t('mfa.help_intro', 'Ask anything about setting up two-factor authentication. Bee cannot see your QR code, setup key or codes.')}
             </p>
 
             {messages.length > 0 && (

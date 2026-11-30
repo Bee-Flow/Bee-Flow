@@ -60,6 +60,8 @@ const FIXTURES = [
             'POST /api/studio-documents/:id/values/review',
             // The document with its values, as the fill-in form shows it next to the fields.
             'GET /api/studio-documents/:id/values/preview',
+            // Bee reading a meeting or another document to propose values for the empty fields.
+            'POST /api/studio-documents/:id/values/propose',
             'POST /api/studio-documents/:id/field-notes', 'DELETE /api/studio-documents/:id/field-notes/:noteId',
             'GET /api/studio-documents/:id/suggestions', 'POST /api/studio-documents/:id/suggestions/:sid/accept',
             'POST /api/studio-documents/:id/suggestions/:sid/reject', 'POST /api/studio-documents/:id/suggestions/batch/:batchId/accept',
@@ -81,6 +83,7 @@ const FIXTURES = [
             'PUT /api/studio-documents/:id/values': { values: { title: NO_TEXT } },
             'POST /api/studio-documents/:id/value-requests': { fields: ['title'], assigneeIds: ['matrix-colleague'] },
             'POST /api/studio-documents/:id/field-notes': { text: NO_TEXT },
+            'POST /api/studio-documents/:id/values/propose': { source: { kind: 'meeting', id: 'matrix-meeting' } },
         },
     },
     {

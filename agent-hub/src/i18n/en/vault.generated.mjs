@@ -7,7 +7,7 @@
 
 export default {
     "vault.title": "Your placeholder vault",
-    "vault.description": "When Privacy Shield hides a personal detail from the AI, it stores which placeholder stood for which value here. Keeping the list means the same person or company gets the same placeholder in every conversation. Only you can see this.",
+    "vault.description": "When Privacy Shield hides a personal detail from Bee, it stores which placeholder stood for which value here. Keeping the list means the same person or company gets the same placeholder in every conversation. Only you can see this.",
     "vault.search_placeholder": "Search a value or placeholder…",
     "vault.count": "{{n}} stored",
     "vault.load_failed": "Could not load your vault. Please try again.",

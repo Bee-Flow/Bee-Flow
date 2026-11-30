@@ -59,7 +59,7 @@ describe('projectErrorText', () => {
             code: 'KIND_HOLDS_OTHER_CONTENT', details: { kind, held: { apps: 1 } },
         });
         expect(projectErrorText(t, held('workspace'))).toMatch(/automations, apps, pages, tables or agents, which a project cannot hold/);
-        expect(projectErrorText(t, held('solution'))).toMatch(/chats, documents, meeting notes or files, which a Studio Solution cannot hold/);
+        expect(projectErrorText(t, held('solution'))).toMatch(/chats, documents, meetings or files, which a Studio Solution cannot hold/);
     });
 
     it('says which kind a project already has', () => {

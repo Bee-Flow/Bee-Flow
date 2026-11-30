@@ -447,19 +447,19 @@ async function listDirectConversations(userId) {
 
 async function searchDirectConversations(userId, query, filters = {}, encryptionKey) {
     await initDB();
+    // The message rows (and the parents' messages_migrated flag) exist once their store has run: on a fresh
+    // install that is not yet the case before the first conversation, and the search reads both.
+    await convMessages.initMessagesTable();
     // SQL-side search in four strategies (A, A2, B, C): see stores/lib/conversationSearch.js.
     const { results, searchCtx } = await searchConversationRows(DIRECT_SEARCH, SEARCH_DEPS, userId, query, filters, encryptionKey);
     return openTitles(results, 'direct', searchCtx)
         .sort(byUpdatedDesc)
         .slice(0, 50)
         .map(r => ({
-            id: r.id,
-            user_id: r.user_id,
-            title: r.title,
-            updated_at: r.updated_at,
-            model_tier: r.model_tier,
-            kind: 'direct',
-            agent_name: 'Direct Chat',
+            id: r.id, user_id: r.user_id, title: r.title, updated_at: r.updated_at, model_tier: r.model_tier,
+            // The excerpt of the matching message (null for a title hit), built in stores/lib/conversationSearch.js.
+            snippet: r.snippet ?? null, match_role: r.match_role ?? 'title',
+            kind: 'direct', agent_name: 'Direct Chat',
             agent_avatar: null,
         }));
 }

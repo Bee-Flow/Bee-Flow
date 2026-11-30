@@ -140,7 +140,7 @@ it('replies with an @mention from the menu, and the reply appears in the thread'
     expect(await within(threadCard('t1')).findByText('@Ada Lovelace')).toBeInTheDocument();
 });
 
-it('Ask AI sends the request, and the thread shows the AI answering until it finishes', async () => {
+it('Ask Bee sends the request, and the thread shows Bee answering until it finishes', async () => {
     server.on('POST', `${BASE}/t1/replies`, ({ body }) => reply(201, {
         comment: comment('t1-c2', 2, { authorUserId: 'u-me', content: body.content }), ai: { status: 'queued' }, thread: { id: 't1', status: 'open' },
     }));
@@ -149,17 +149,17 @@ it('Ask AI sends the request, and the thread shows the AI answering until it fin
     await screen.findByText('Is this right?');
     await user.click(within(threadCard('t1')).getByTestId('comment-reply-open'));
     await user.type(within(threadCard('t1')).getByRole('textbox', { name: 'Reply' }), 'What does it cover?');
-    await user.click(within(threadCard('t1')).getByRole('button', { name: 'Ask AI' }));
+    await user.click(within(threadCard('t1')).getByRole('button', { name: 'Ask Bee' }));
     await waitFor(() => expect(server.called('POST', `${BASE}/t1/replies`)[0]?.body.askAi).toBe(true));
 
     const payload = { threadId: 't1', targetType: 'notebook', targetId: 'nb1' };
     emit(stream, 'comment.ai.started', { transient: true, payload: { ...payload, status: 'running' } });
-    expect(within(threadCard('t1')).getByTestId('comment-ai-running')).toHaveTextContent('AI is answering…');
+    expect(within(threadCard('t1')).getByTestId('comment-ai-running')).toHaveTextContent('Bee is answering…');
     threads = threads.map(t => (t.id === 't1' ? { ...t, comments: [...t.comments, comment('t1-ai', 3, { authorKind: 'assistant', authorUserId: null, content: 'It covers travel.' })] } : t));
     emit(stream, 'comment.ai.finished', { transient: true, payload: { ...payload, status: 'answered' } });
     expect(await within(threadCard('t1')).findByText('It covers travel.')).toBeInTheDocument();
     expect(within(threadCard('t1')).queryByTestId('comment-ai-running')).not.toBeInTheDocument();
-    expect(within(threadCard('t1')).getByText('AI assistant')).toBeInTheDocument();
+    expect(within(threadCard('t1')).getByText('Bee')).toBeInTheDocument();
 });
 
 it('resolve moves a thread to Resolved; a refused resolve puts it back and says why', async () => {
@@ -250,7 +250,7 @@ it('clears the highlights when the panel closes', async () => {
     expect(props.highlightAnchors).toHaveBeenLastCalledWith([], null);
 });
 
-it('an answer the AI gave on its own can be marked "not helpful", and a paused thread says so', async () => {
+it('an answer Bee gave on its own can be marked "not helpful", and a paused thread says so', async () => {
     threads[1].aiMode = 'auto';
     threads[1].comments.push(comment('t1-auto', 2, { authorKind: 'assistant', authorUserId: null, content: 'From the Q3 plan.', aiTrigger: 'auto_unanswered', feedback: null }));
     threads[1].comments.push(comment('t1-asked', 3, { authorKind: 'assistant', authorUserId: null, content: 'Asked answer', aiTrigger: 'mention' }));
@@ -316,12 +316,12 @@ it('"AI decides" is offered only where the organisation allows it, and a refusal
 
     // An older server sends no policy: the server's refusal is then said as it is.
     server.on('GET', BASE, () => ({ threads, role }));
-    server.on('PATCH', `${BASE}/t1`, reply(403, { error: 'Your organisation does not let the AI join comment threads by itself.', code: 'ai_mode_not_allowed' }));
+    server.on('PATCH', `${BASE}/t1`, reply(403, { error: 'Your organisation does not let Bee join comment threads by itself.', code: 'ai_mode_not_allowed' }));
     emit(stream, 'comment.thread.updated', { payload: { threadId: 't1', targetType: 'notebook', targetId: 'nb1' } });
     await waitFor(() => expect(optionIn(threadCard('t1')).disabled).toBe(false));
     await user.selectOptions(within(threadCard('t1')).getByRole('combobox'), 'auto');
     const alert = await within(threadCard('t1')).findByRole('alert');
-    expect(alert).toHaveTextContent('Your organisation does not let the AI join comment threads by itself. Choose another AI mode.');
+    expect(alert).toHaveTextContent('Your organisation does not let Bee join comment threads by itself. Choose another AI mode.');
     expect(alert).not.toHaveTextContent('Only the project');
 });
 
@@ -358,17 +358,17 @@ async function askAiInT1(ai: Record<string, unknown>, text = 'What does it cover
     await screen.findByText('Is this right?');
     await user.click(within(threadCard('t1')).getByTestId('comment-reply-open'));
     await user.type(within(threadCard('t1')).getByRole('textbox', { name: 'Reply' }), text);
-    await user.click(within(threadCard('t1')).getByRole('button', { name: 'Ask AI' }));
+    await user.click(within(threadCard('t1')).getByRole('button', { name: 'Ask Bee' }));
     await waitFor(() => expect(server.called('POST', `${BASE}/t1/replies`)).toHaveLength(1));
     return user;
 }
 
 it.each([
     [{ status: 'skipped', reason: 'limit' }, 'the AI usage limit has been reached'],
-    [{ status: 'skipped', reason: 'unavailable' }, 'The AI is not available right now'],
-    [{ status: 'skipped', reason: 'no_model' }, 'The AI is not available right now'],
-    [{ status: 'busy' }, 'The AI is still answering in this thread'],
-])('an Ask AI the AI will not answer (%o) says why under the thread', async (ai, expected) => {
+    [{ status: 'skipped', reason: 'unavailable' }, 'Bee is not available right now'],
+    [{ status: 'skipped', reason: 'no_model' }, 'Bee is not available right now'],
+    [{ status: 'busy' }, 'Bee is still answering in this thread'],
+])('an Ask Bee Bee will not answer (%o) says why under the thread', async (ai, expected) => {
     renderPanel();
     await askAiInT1(ai);
     const note = await within(threadCard('t1')).findByTestId('comment-ai-note');
@@ -377,7 +377,7 @@ it.each([
     expect(within(threadCard('t1')).queryByTestId('comment-ai-running')).not.toBeInTheDocument();
 });
 
-it('a reply that did not ask the AI says nothing about it, and clears an earlier note', async () => {
+it('a reply that did not ask Bee says nothing about it, and clears an earlier note', async () => {
     renderPanel();
     const user = await askAiInT1({ status: 'skipped', reason: 'limit' });
     expect(await within(threadCard('t1')).findByTestId('comment-ai-note')).toBeInTheDocument();
@@ -390,23 +390,23 @@ it('a reply that did not ask the AI says nothing about it, and clears an earlier
     await waitFor(() => expect(within(threadCard('t1')).queryByTestId('comment-ai-note')).not.toBeInTheDocument());
 });
 
-it('a queued answer shows "AI is answering…" at once, and an answer that was blocked or failed says so', async () => {
+it('a queued answer shows "Bee is answering…" at once, and an answer that was blocked or failed says so', async () => {
     renderPanel();
     await askAiInT1({ status: 'queued' });
     // Before any live event: the reader's own post is enough.
-    expect(await within(threadCard('t1')).findByTestId('comment-ai-running')).toHaveTextContent('AI is answering…');
+    expect(await within(threadCard('t1')).findByTestId('comment-ai-running')).toHaveTextContent('Bee is answering…');
     const payload = { threadId: 't1', targetType: 'notebook', targetId: 'nb1' };
     emit(stream, 'comment.ai.started', { transient: true, payload: { ...payload, status: 'running' } });
     emit(stream, 'comment.ai.finished', { transient: true, payload: { ...payload, status: 'blocked' } });
-    expect(await within(threadCard('t1')).findByTestId('comment-ai-note')).toHaveTextContent('Privacy protection stopped the AI');
+    expect(await within(threadCard('t1')).findByTestId('comment-ai-note')).toHaveTextContent('Privacy protection stopped Bee');
     expect(within(threadCard('t1')).queryByTestId('comment-ai-running')).not.toBeInTheDocument();
     emit(stream, 'comment.ai.started', { transient: true, payload: { ...payload, status: 'running' } });
     expect(within(threadCard('t1')).queryByTestId('comment-ai-note')).not.toBeInTheDocument();
     emit(stream, 'comment.ai.finished', { transient: true, payload: { ...payload, status: 'failed' } });
-    expect(await within(threadCard('t1')).findByTestId('comment-ai-note')).toHaveTextContent('The AI could not answer. Try asking again.');
+    expect(await within(threadCard('t1')).findByTestId('comment-ai-note')).toHaveTextContent('Bee could not answer. Try asking again.');
 });
 
-it('a new comment that asks the AI while it is busy says so on the new thread', async () => {
+it('a new comment that asks Bee while it is busy says so on the new thread', async () => {
     server.on('POST', BASE, ({ body }) => reply(201, {
         thread: thread('t9', { anchor: body.anchor, comments: [comment('t9-c1', 1, { authorUserId: 'u-me', content: body.content })] }),
         ai: { status: 'busy' },
@@ -416,7 +416,7 @@ it('a new comment that asks the AI while it is busy says so on the new thread', 
     await screen.findByText('Is this right?');
     await user.click(screen.getByTestId('comments-add'));
     await user.type(screen.getByRole('textbox', { name: 'New comment' }), 'Summarise this');
-    await user.click(within(screen.getByTestId('comment-new-form')).getByRole('button', { name: 'Ask AI' }));
+    await user.click(within(screen.getByTestId('comment-new-form')).getByRole('button', { name: 'Ask Bee' }));
     expect(await within(await screen.findByTestId('comment-thread-t9')).findByTestId('comment-ai-note')).toHaveTextContent('still answering');
 });
 

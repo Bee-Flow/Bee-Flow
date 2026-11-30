@@ -1,6 +1,9 @@
-import { Check, ChevronRight, Loader2, Minus, TriangleAlert, Wrench } from 'lucide-react';
+import { Check, ChevronRight, ListChecks, Loader2, Minus, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 import { describeChatTool, detailPayload, resultFor, visibleToolHistory, type ToolEntry } from './chatToolCallDisplay';
-import { DurationPill, StepBadge, TimelineRail } from './timelineParts';
+import { DurationPill } from './timelineParts';
+import { askedLines, readableResult } from './toolDetailText';
+import { setTechnicalDetails, useTechnicalDetails } from './toolDetailPref';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { getToolIcon, toolNameToCatalogId } from '@/utils/helpers';
@@ -40,7 +43,17 @@ import AppEmoji from '../../icons/AppEmoji';
  *
  * The card stays after the turn, as the builders' do — the tools are the
  * story of the answer, not debugging output.
+ *
+ * FOR A MEMBER, NOT A DEVELOPER. It is a quiet list, no box:
+ * one line per step, and for one step that line alone. A long list folds to
+ * its count after the turn. Opening a step says in words what was asked and
+ * what came back (toolDetailText.ts); the raw input and result are one click
+ * further, under "Technical details", and whoever opens those once keeps them
+ * open (toolDetailPref.ts).
  */
+/** After the turn a list longer than this folds to its header. */
+const FOLD_ABOVE = 3;
+
 interface ToolMessage {
     isStreaming?: boolean;
     toolHistory?: unknown;
@@ -65,36 +78,66 @@ export default function ChatActivity({ msg, sessionSkills = [], t: tProp = null 
     const failed = rows.filter(r => r.status === 'failed').length;
     const totalMs = rows.reduce((acc, r) => acc + (r.durationMs || 0), 0);
 
+    // One finished step that went well is its own line: a header would only count it.
+    const bare = !streaming && rows.length === 1 && failed === 0;
     return (
-        <div
-            className="mt-1.5 mb-2 w-full max-w-3xl rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)]/50 p-2.5 text-xs"
-            data-testid="chat-activity"
-            data-running={streaming ? '' : undefined}
-        >
-            <div className="flex items-center gap-1.5 mb-1.5 text-[var(--text-secondary)]">
-                {streaming
-                    ? <Loader2 size={13} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--accent-primary)]" />
-                    : <Wrench size={13} className="flex-shrink-0" />}
-                <span className="font-medium">
-                    {streaming ? t('chat.act.working', 'Working') : t('chat.msg.tools_used', 'Tools Used')}
-                </span>
-                <span className="text-[10px] text-[var(--text-tertiary)]">{rows.length}</span>
-                {!streaming && totalMs > 0 && <DurationPill ms={totalMs} />}
-                {failed > 0 && (
-                    <span className="ml-auto flex items-center gap-1 text-[10px] text-[var(--warning)]">
-                        <TriangleAlert size={11} />
-                        {t('chat.act.failed_count', '{n} failed', { n: failed })}
-                    </span>
-                )}
-            </div>
-
-            <div className="relative flex flex-col gap-0.5">
-                <TimelineRail show={rows.length > 1} />
-                {rows.map((row, i) => (
-                    <ActivityRow key={i} n={i + 1} row={row} entry={entries[i]} result={results[i]} t={t} />
-                ))}
-            </div>
+        <div className="mt-1.5 mb-2 w-full max-w-3xl text-[length:var(--ui-text-sm)]" data-testid="chat-activity" data-running={streaming ? '' : undefined}>
+            {bare
+                ? <ActivityRow row={rows[0]} entry={entries[0]} result={results[0]} t={t} />
+                : <ActivityList rows={rows} entries={entries} results={results} streaming={streaming} failed={failed} totalMs={totalMs} t={t} />}
         </div>
+    );
+}
+
+interface ActivityListProps {
+    rows: ReturnType<typeof describeChatTool>[];
+    entries: ToolEntry[];
+    results: unknown[];
+    streaming: boolean;
+    failed: number;
+    totalMs: number;
+    t: TranslateFn;
+}
+
+/** The header (what is happening, how many steps, how long) and under it the steps; a long list folds after the turn. */
+function ActivityList({ rows, entries, results, streaming, failed, totalMs, t }: ActivityListProps) {
+    const [chosen, setChosen] = useState<boolean | null>(null);
+    const foldable = !streaming && rows.length > FOLD_ABOVE;
+    // Until someone folds or unfolds it: open while it runs, when something failed, and when it is short.
+    const open = !foldable || (chosen ?? failed > 0);
+    const count = rows.length === 1 ? t('chat_steps.count_one', '1 step') : t('chat_steps.count_other', '{count} steps', { count: rows.length });
+    const header = (
+        <>
+            {streaming
+                ? <Loader2 size={14} className="flex-shrink-0 animate-spin motion-reduce:animate-none text-[var(--ui-text-muted)]" />
+                : <ListChecks size={14} className="flex-shrink-0" />}
+            <span className="font-medium">{streaming ? t('chat.act.working', 'Working') : t('chat_steps.title', 'Steps taken')}</span>
+            <span className="text-[var(--ui-text-subtle)]">{count}</span>
+            {!streaming && totalMs > 0 && <DurationPill ms={totalMs} />}
+            {failed > 0 && (
+                <span className="flex items-center gap-1 text-[var(--warning)]">
+                    <TriangleAlert size={12} />
+                    {t('chat.act.failed_count', '{n} failed', { n: failed })}
+                </span>
+            )}
+        </>
+    );
+    const HEADER = 'flex items-center gap-1.5 px-2 py-1 text-[var(--ui-text-muted)]';
+    return (
+        <>
+            {foldable ? (
+                <button type="button" onClick={() => setChosen(!open)} aria-expanded={open} data-testid="chat-activity-fold"
+                    className={`${HEADER} rounded-[var(--ui-radius-md)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]`}>
+                    {header}
+                    <ChevronRight size={12} className={`flex-shrink-0 opacity-60 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+                </button>
+            ) : <div className={HEADER}>{header}</div>}
+            {open && (
+                <div className="flex flex-col">
+                    {rows.map((row, i) => <ActivityRow key={i} row={row} entry={entries[i]} result={results[i]} t={t} />)}
+                </div>
+            )}
+        </>
     );
 }
 
@@ -148,57 +191,111 @@ function renderPayloadPart(value: { query?: string; path?: string; to?: string; 
 }
 
 interface ActivityRowProps {
-    n: number;
     row: ReturnType<typeof describeChatTool>;
     entry: ToolEntry;
     result: unknown;
     t: TranslateFn;
 }
 
-function ActivityRow({ n, row, entry, result, t }: ActivityRowProps) {
+function ActivityRow({ row, entry, result, t }: ActivityRowProps) {
     const failed = row.status === 'failed';
-    const payload = detailPayload(entry, result);
-    const argsText = renderPayloadPart(payload.args);
-    const resultText = row.status === 'running' ? null : renderPayloadPart(payload.result);
-
     return (
         <details
             // `bf-step-in` fires on MOUNT only. Rows are keyed by index and the
             // history only grows, so only the newly arrived row animates.
-            className="group/act bf-step-in rounded-md hover:bg-[var(--bg-tertiary)]/40 transition-colors"
+            className="group/act bf-step-in"
             open={failed || undefined}
             data-testid="chat-activity-row"
             data-status={row.status}
         >
-            <summary className="flex items-center gap-2 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden px-1 py-1">
-                <StepBadge n={n} muted={failed || row.status === 'interrupted'} />
+            <summary className="flex items-center gap-2 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden rounded-[var(--ui-radius-md)] px-2 py-1.5 hover:bg-[var(--ui-bg-hover)]">
                 <ToolTile name={entry.name} failed={failed} />
                 <span className="min-w-0 flex-1 flex items-baseline gap-1.5">
-                    <span className="font-medium text-[var(--text-primary)] whitespace-nowrap">{row.title}</span>
+                    <span className="font-medium text-[var(--ui-text)] whitespace-nowrap">{row.title}</span>
                     {row.detail && (
-                        <span className="min-w-0 truncate text-[var(--text-tertiary)]" title={row.detail}>{row.detail}</span>
+                        <span className="min-w-0 truncate text-[var(--ui-text-subtle)]" title={row.detail}>{row.detail}</span>
                     )}
                 </span>
                 <DurationPill ms={row.durationMs} />
                 <StatusGlyph status={row.status} />
-                <ChevronRight size={11} className="flex-shrink-0 opacity-40 transition-transform group-open/act:rotate-90" />
+                <ChevronRight size={12} className="flex-shrink-0 opacity-40 transition-transform group-open/act:rotate-90" />
             </summary>
-
-            <div className="px-1 pb-1.5 pl-9 flex flex-col gap-1.5">
-                {/* The reason in words first; the payload is for when the words are not enough. */}
-                {row.error && (
-                    <div className="rounded-md px-2 py-1.5 [background:color-mix(in_srgb,var(--warning)_10%,transparent)] [color:var(--text-primary)]">
-                        {row.error}
-                    </div>
-                )}
-                {argsText && (
-                    <PayloadBlock label={t('chat.act.input', 'Input')} text={argsText} />
-                )}
-                {resultText && (
-                    <PayloadBlock label={t('chat.act.result', 'Result')} text={resultText} />
-                )}
-            </div>
+            <StepDetail row={row} entry={entry} result={result} t={t} />
         </details>
+    );
+}
+
+const LABEL = 'text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]';
+
+/** Behind a step's chevron: the reason it failed, what was asked and what came back in words, then the payload for who wants it. */
+function StepDetail({ row, entry, result, t }: ActivityRowProps) {
+    const payload = detailPayload(entry, result);
+    const running = row.status === 'running';
+    const asked = askedLines(payload.args, t);
+    const came = running ? null : readableResult(payload.result);
+    const argsText = renderPayloadPart(payload.args);
+    const resultText = running ? null : renderPayloadPart(payload.result);
+    return (
+        <div className="ml-9 mr-2 mb-2 mt-0.5 flex flex-col gap-2.5" data-testid="chat-activity-detail">
+            {row.error && (
+                <div className="rounded-[var(--ui-radius-md)] px-2.5 py-1.5 [background:color-mix(in_srgb,var(--warning)_10%,transparent)] text-[var(--ui-text)]">
+                    {row.error}
+                </div>
+            )}
+            {asked.length > 0 && (
+                <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5" data-testid="chat-activity-asked">
+                    {asked.map(({ label, value }) => (
+                        <div key={label} className="contents">
+                            <dt className="text-[var(--ui-text-subtle)]">{label}</dt>
+                            <dd className="m-0 min-w-0 break-words text-[var(--ui-text)]">{value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
+            {came && !row.error && <CameBack came={came} t={t} />}
+            <Technical argsText={argsText} resultText={resultText} t={t} />
+        </div>
+    );
+}
+
+/** What came back, in words: the names of what it listed and its text. Nothing when the result holds neither. */
+function CameBack({ came, t }: { came: ReturnType<typeof readableResult>; t: TranslateFn }) {
+    if (came.empty) return null;
+    const rest = came.items ? came.items.total - came.items.names.length : 0;
+    return (
+        <div data-testid="chat-activity-came">
+            <div className={`${LABEL} mb-1`}>{t('chat_steps.came_back', 'What came back')}</div>
+            {came.items && (
+                <ul className="m-0 mb-1 list-none p-0 text-[var(--ui-text)]">
+                    {came.items.names.map((name, n) => <li key={n} className="truncate">{name}</li>)}
+                    {rest > 0 && <li className="text-[var(--ui-text-subtle)]">{t('chat_steps.and_more', 'and {count} more', { count: rest })}</li>}
+                </ul>
+            )}
+            {came.text && (
+                <div className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2 text-[var(--ui-text)]">{came.text}</div>
+            )}
+        </div>
+    );
+}
+
+/** The raw input and result, behind one click; the choice is kept (toolDetailPref.ts). */
+function Technical({ argsText, resultText, t }: { argsText: string | null; resultText: string | null; t: TranslateFn }) {
+    const technical = useTechnicalDetails();
+    if (!argsText && !resultText) return null;
+    return (
+        <div>
+            <button type="button" onClick={() => setTechnicalDetails(!technical)} aria-expanded={technical} data-testid="chat-activity-technical"
+                className={`${LABEL} inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] hover:text-[var(--ui-text)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]`}>
+                <ChevronRight size={11} className={`transition-transform ${technical ? 'rotate-90' : ''}`} aria-hidden="true" />
+                {t('chat_steps.technical', 'Technical details')}
+            </button>
+            {technical && (
+                <div className="mt-1.5 flex flex-col gap-1.5">
+                    {argsText && <PayloadBlock label={t('chat.act.input', 'Input')} text={argsText} />}
+                    {resultText && <PayloadBlock label={t('chat.act.result', 'Result')} text={resultText} />}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -210,8 +307,8 @@ interface PayloadBlockProps {
 function PayloadBlock({ label, text }: PayloadBlockProps) {
     return (
         <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider mb-0.5 text-[var(--text-tertiary)]">{label}</div>
-            <pre className="bg-[var(--bg-primary)] border border-[var(--border-default)] rounded-md p-2 max-h-60 overflow-auto whitespace-pre-wrap text-[var(--text-primary)]">
+            <div className={`${LABEL} mb-0.5`}>{label}</div>
+            <pre className="m-0 max-h-60 overflow-auto whitespace-pre-wrap rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-2 text-[length:var(--ui-text-xs)] text-[var(--ui-text)]">
                 {text}
             </pre>
         </div>

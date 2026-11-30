@@ -27,7 +27,7 @@ export function FillSettingsPanel({ fillTemplate, editInstructions, setEditInstr
                 <div>
                     <h3 className="text-sm font-medium mb-2 text-[var(--text-primary)]">{t('templates.custom_instructions', 'Custom Instructions')}</h3>
                     <p className="text-xs mb-2 text-[var(--text-muted)]">
-                        {t('templates.custom_instructions_hint', 'Add extra context or rules for the AI when filling this template.')}
+                        {t('templates.custom_instructions_hint', 'Add extra context or rules for Bee when filling this template.')}
                     </p>
                     <textarea
                         value={editInstructions}
@@ -77,7 +77,7 @@ export function FillChatPanel({
                 <div className="mx-4 mt-3 flex items-center gap-3 px-4 py-3 rounded-xl border animate-pulse [background:rgba(99,102,241,0.08)] [border-color:rgba(99,102,241,0.2)]">
                     <div className="w-5 h-5 border-2 border-t-transparent rounded-full animate-spin flex-shrink-0 [border-color:var(--accent-primary)]! [border-top-color:transparent]!" />
                     <div>
-                        <p className="text-sm font-medium text-[var(--text-primary)]">{t('templates.processing_title', 'AI is processing your template...')}</p>
+                        <p className="text-sm font-medium text-[var(--text-primary)]">{t('templates.processing_title', 'Bee is processing your template...')}</p>
                         <p className="text-xs text-[var(--text-muted)]">{t('templates.processing_text', 'Detecting parameters, generating instructions, and building knowledge base. This may take up to a minute.')}</p>
                     </div>
                 </div>
@@ -89,7 +89,7 @@ export function FillChatPanel({
                         <Bot className="w-12 h-12 mx-auto mb-3 [color:var(--text-muted)] [opacity:0.3]" />
                         <p className="text-sm font-medium text-[var(--text-secondary)]">{t('templates.fill_empty_title', 'Fill this template with AI')}</p>
                         <p className="text-xs mt-1 max-w-sm mx-auto text-[var(--text-muted)]">
-                            {t('templates.fill_empty_text', 'Describe what the document should contain. The AI will help you fill in all the parameters.')}
+                            {t('templates.fill_empty_text', 'Describe what the document should contain. Bee will help you fill in all the parameters.')}
                             {selectedNoteIds.length > 0 && ' Meeting notes are loaded as context.'}
                         </p>
                         <div className="flex flex-wrap gap-1.5 justify-center mt-4">

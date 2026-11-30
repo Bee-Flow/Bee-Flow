@@ -57,6 +57,8 @@ export interface LibraryRow {
     visibility?: string;
     /** Who it is shared with: some people or groups ('restricted'), everyone ('organisation'), or nobody. */
     audience?: 'private' | 'organisation' | 'restricted';
+    /** The folder it is filed in (null: none). */
+    folderId?: string | null;
     categories?: string[];
     versionId?: string;
     projectId?: string | null;

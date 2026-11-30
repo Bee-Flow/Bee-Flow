@@ -67,10 +67,16 @@ describe('planning sub-nav and display menu', () => {
         expect(screen.getByTestId('planning-row-a')).toBeInTheDocument();
     });
 
+    it('is the calendar of the tasks and nothing else without advanced planning', () => {
+        render(<TaskPlanning projectId="p1" tasks={[base('a')]} canEdit busy={false} people={people} onOpen={vi.fn()} onDates={vi.fn()} />);
+        expect(screen.getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'true');
+        for (const name of ['Backlog', 'Sprints', 'Poker']) expect(screen.queryByRole('tab', { name: new RegExp(name) })).not.toBeInTheDocument();
+    });
+
     it('shows the backlog as rows with its count on the tab, and plans a sprint from the overflow menu', async () => {
         const user = userEvent.setup();
         const onOpen = vi.fn();
-        render(<TaskPlanning projectId="p1" tasks={[base('a'), base('b', { status: 'done' })]} canEdit busy={false} people={people} onOpen={onOpen} onDates={vi.fn()} />);
+        render(<TaskPlanning projectId="p1" advanced tasks={[base('a'), base('b', { status: 'done' })]} canEdit busy={false} people={people} onOpen={onOpen} onDates={vi.fn()} />);
         await user.click(screen.getByRole('tab', { name: /Backlog/ }));
         expect(screen.getByRole('tab', { name: /Backlog/ })).toHaveTextContent('1');
         await user.click(screen.getByRole('button', { name: /^Work a/ }));

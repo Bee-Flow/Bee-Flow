@@ -4,15 +4,15 @@
   "estMinutes": 11,
   "title": "Published safely, inside and outside",
   "desc": "Audience, republish discipline, the public address and the per-column gate.",
-  "gate": { "feature": "webpages" },
+  "gate": { "feature": "webpages", "permission": "use_webpages" },
   "learningGoal": "After this lesson you can publish a page to colleagues, keep it up to date on purpose, and decide column by column what may ever leave it.",
   "steps": [
     {
       "type": "slide",
       "id": "publish-opens",
       "icon": "🚪",
-      "title": "Publish does not publish",
-      "bodyMd": "Your page can reach two very different audiences: colleagues inside Bee Flow, and suppliers with no account at all. Different buttons control the two — and the first does not do what its name says.\n\nThe buyer at Van Dijk Groep has finished her page **Offertestatus**. The header pill reads **Publish** — and pressing it shares nothing.\n\nIt only opens a small panel (the audience capsule) headed **Publish to…**, where she picks one of:\n\n- **Personal** — *Only you can access*\n- **Entire organisation** — *All members can access*\n- **Or specific groups** — tick the groups\n\nOnly that choice shares the page. Widening asks first: **Share more widely?** → **Share**.\n\nOnce the page is live that pill reads **Republish**: *Freeze the current version for the people who can already see this page*."
+      "title": "Sharing is a choice you name",
+      "bodyMd": "Your page can reach two very different audiences: colleagues inside Bee Flow, and suppliers with no account at all. Different controls handle the two.\n\nThe buyer at Van Dijk Groep has finished her page **Offertestatus**. A new page is private, so she presses **Share** in the page's header. The **Share** dialog says who can open it — *Only you can open this.* — and offers:\n\n- **Only you**\n- **Whole organisation** — everyone in the organisation\n- **Add people or groups…** — the groups that may read it\n\nOnly that choice shares the page. Widening to everyone asks first: **Share with the whole organisation?** → **Share with everyone**.\n\nOnce the page is shared, the header carries **Publish changes**: *Show your latest version to the people who can open this page*."
     },
     {
       "type": "quiz",
@@ -21,19 +21,19 @@
       "question": "The page has been shared with Entire organisation for a week. The buyer restyled it this morning, but her colleagues still see last week's layout. What did she forget?",
       "multi": false,
       "choices": [
-        { "id": "a", "label": "Press Republish in the header", "correct": true },
-        { "id": "b", "label": "Wait for the save — the page had not been saved yet", "correct": false, "feedback": "The save chip says Saved just now on its own, and Republish flushes any pending edits before it freezes anything. Saving is not publishing." },
-        { "id": "c", "label": "Tick one more group in the capsule so the page refreshes", "correct": false, "feedback": "Changing the audience is not a publish. The capsule deliberately never re-pins the snapshot, so ticking a group hands your newest, unfinished work to nobody." },
+        { "id": "a", "label": "Press Publish changes in the page's header", "correct": true },
+        { "id": "b", "label": "Wait for the save — the page had not been saved yet", "correct": false, "feedback": "The save chip says Saved just now on its own, and Publish changes flushes any pending edits before it freezes anything. Saving is not publishing." },
+        { "id": "c", "label": "Add one more group in the Share dialog so the page refreshes", "correct": false, "feedback": "Changing who can open it is not a publish. The Share dialog deliberately never re-pins the snapshot, so adding a group hands your newest, unfinished work to nobody." },
         { "id": "d", "label": "Ask her colleagues to reload — their browsers cached the old page", "correct": false, "feedback": "It is not a cache. Non-owners are served the pinned version on purpose, so a reload fetches the same frozen copy again." }
       ],
-      "explanation": "Publishing freezes a snapshot and pins it. Readers keep getting that pinned version until the owner presses Republish, which freezes a new one for the audience the page already has."
+      "explanation": "Publishing freezes a snapshot and pins it. Readers keep getting that pinned version until the owner presses Publish changes, which freezes a new one for the audience the page already has."
     },
     {
       "type": "slide",
       "id": "pinned",
       "icon": "📌",
       "title": "Your colleagues read a frozen copy",
-      "bodyMd": "Everyone who is not the owner reads the **pinned version**, never the file you have open in the editor. The **Who can see it** panel says it out loud: *Inside Bee Flow, readers see the version you published — not what you are editing right now.*\n\nThat is what makes the page safe to keep editing. You can break the layout at 11:00 and nobody notices, because the organisation is still reading the snapshot from Tuesday.\n\nTwo consequences worth remembering:\n\n- **Republish flushes first.** Pending keystrokes are pushed to the server before the snapshot is frozen, so you never pin yesterday's page by accident.\n- **Viewers get a smaller editor.** The **Code** and **History** tabs are not rendered at all for a non-owner, because every save they tried would be refused."
+      "bodyMd": "Everyone who is not the owner reads the **pinned version**, never the file you have open in the editor. The **Who can see it** panel says it out loud: *Inside Bee Flow, readers see the version you published — not what you are editing right now.*\n\nThat is what makes the page safe to keep editing. You can break the layout at 11:00 and nobody notices, because the organisation is still reading the snapshot from Tuesday.\n\nTwo consequences worth remembering:\n\n- **Publish changes flushes first.** Pending keystrokes are pushed to the server before the snapshot is frozen, so you never pin yesterday's page by accident.\n- **Readers get the page, not the tools.** **Ask Bee to change it**, **Edit code** and the **History** tab are not there for a non-owner, because every save they tried would be refused."
     },
     {
       "type": "sim",
@@ -44,14 +44,14 @@
       "sim": {
         "kind": "order",
         "items": [
-          { "id": "draft", "label": "Brief the page in its AI Chat until the draft looks right and the header chip reads Saved" },
+          { "id": "draft", "label": "Ask Bee to change the page until the draft looks right and the header chip reads Saved" },
           { "id": "bind", "label": "In Data & links, confirm the table Offertes is bound and shows a card with its row count" },
-          { "id": "audience", "label": "Press Publish, choose Entire organisation, confirm Share more widely?" },
-          { "id": "edit", "label": "Fix the wording her manager asked for, then press Republish" },
+          { "id": "audience", "label": "Press Share, choose Whole organisation, confirm Share with everyone" },
+          { "id": "edit", "label": "Fix the wording her manager asked for, then press Publish changes" },
           { "id": "verify", "label": "Open the page the way a colleague does and check what is actually shown" }
         ],
         "solution": ["draft", "bind", "audience", "edit", "verify"],
-        "feedback": "Draft and bind first, because the first publish freezes whatever exists at that moment. Choosing the audience is the publish. Later edits need their own Republish — and the only honest test is looking at what a reader is served, not at your own editor."
+        "feedback": "Draft and bind first, because the first publish freezes whatever exists at that moment. Choosing the audience is the publish. Later edits need their own Publish changes — and the only honest test is looking at what a reader is served, not at your own editor."
       }
     },
     {
@@ -102,7 +102,7 @@
       "choices": [
         { "id": "a", "label": "The same bookmarked address still opens the page, and now asks for the password", "correct": true },
         { "id": "b", "label": "The bookmark is dead; everyone must be sent a brand-new address", "correct": false, "feedback": "The address is reserved for the page and does not move — only the link behind it is replaced. What stops working is that old link itself, if you handed that out instead of the address." },
-        { "id": "c", "label": "Nothing changes until the buyer also presses Republish in the header", "correct": false, "feedback": "Republish is about the version your colleagues inside Bee Flow read. The public address is governed by the Public card and Apply, not by the header pill." },
+        { "id": "c", "label": "Nothing changes until the buyer also presses Publish changes in the header", "correct": false, "feedback": "Publish changes is about the version your colleagues inside Bee Flow read. The public address is governed by the Public card and Apply, not by the page's header." },
         { "id": "d", "label": "The supplier keeps the password-free page, because the snapshot was already frozen", "correct": false, "feedback": "A new link is created and the previous one is revoked, so the old frozen copy stops being served. Column narrowing is applied to every live link of the page for exactly this reason." }
       ],
       "explanation": "The address is stable; the link behind it is not. Tightening access creates a new link and revokes the previous one, so anyone who was sent that old link — rather than the address — needs the new one. Any separate links you created under **External link** are managed on their own, so check those too."
@@ -112,7 +112,7 @@
       "id": "snapshot",
       "icon": "🧊",
       "title": "A public page is a snapshot, not your page running",
-      "bodyMd": "A visitor does not get your page running: they get a frozen copy the server writes out. And that copy runs on a different clock: it is rewritten **every time you save**, so the public address never waits for **Republish**.\n\n- A **vanilla** page — plain HTML and CSS — is written **without its script file, so no JavaScript runs**. Anything that needed it is shown visibly inert, with a notice.\n- A **bf-table** — the block that puts a datatable on the page — is read while the copy is written and rendered as plain rows: only ticked columns, and at most 100 rows.\n- **React + Material UI**, which every new page starts as, refuses a bf-table outright: *This table cannot be shown on a shared link.*\n\nSo test the page at its own address, not only in **Preview**."
+      "bodyMd": "A visitor does not get your page running: they get a frozen copy the server writes out. And that copy runs on a different clock: it is rewritten **every time you save**, so the public address never waits for **Publish changes**.\n\n- A **vanilla** page — plain HTML and CSS — is written **without its script file, so no JavaScript runs**. Anything that needed it is shown visibly inert, with a notice.\n- A **bf-table** — the block that puts a datatable on the page — is read while the copy is written and rendered as plain rows: only ticked columns, and at most 100 rows.\n- **React + Material UI**, which every new page starts as, refuses a bf-table outright: *This table cannot be shown on a shared link.*\n\nSo test the page at its own address, not only in **Preview**."
     },
     {
       "type": "action",
@@ -120,22 +120,22 @@
       "icon": "🏗️",
       "checkId": "webpage-published",
       "title": "Publish one of your pages — we'll verify it",
-      "instruction": "Open one of your own webpages, press Publish in the header and choose Entire organisation (or a group you belong to), then confirm Share more widely?. The header should flip to Published. Come back and run the check.",
-      "launch": { "navigateTo": "studio/webpages", "label": "Open Webpages" }
+      "instruction": "Open one of your own webpages from the Toolbox, press Share and choose Whole organisation (or add a group you belong to), then confirm. The chip next to the title should now say who can open it. Come back and run the check.",
+      "launch": { "navigateTo": "webpages", "label": "Open Webpages" }
     },
     {
       "type": "slide",
       "id": "history",
       "icon": "🕰️",
       "title": "Undo, roll back, take out",
-      "bodyMd": "**History** lists every snapshot with a source chip — **Manual**, **AI**, **Publish** or **Restore point** — a line delta, and a **Published: v{seq}** chip on the pinned row. **View** opens one read-only; **Restore** asks **Restore v{seq}?** and replaces your editor content. A published page keeps serving its pinned version until you press **Republish**.\n\nTwo honest limits the product states itself:\n\n- History covers **index.html**, **style.css**, **script.js** and the page database. Other files in a project are not part of a version and are not restored. **Download ZIP** takes everything out.\n- **Used by** and the delete guard say they are incomplete, so an empty list is not proof that nothing points at the page. Check for yourself before you delete."
+      "bodyMd": "**History** lists every snapshot with a source chip — **Manual**, **AI**, **Publish** or **Restore point** — a line delta, and a **Published: v{seq}** chip on the pinned row. **View** opens one read-only; **Restore** asks **Restore v{seq}?** and replaces your editor content. A published page keeps serving its pinned version until you press **Publish changes**.\n\nTwo honest limits the product states itself:\n\n- History covers **index.html**, **style.css**, **script.js** and the page database. Other files in a project are not part of a version and are not restored. **Download ZIP** takes everything out.\n- **Used by** and the delete guard say they are incomplete, so an empty list is not proof that nothing points at the page. Check for yourself before you delete."
     },
     {
       "type": "slide",
       "id": "now",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Share on purpose.** Publish opens the capsule and names the audience; only **Republish** ships a later change to the colleagues who already see the page.\n- **Answer the gate for every bound table.** Silence means zero columns, so a table you forget shows nothing — and a table you add later needs a trip back to **Change what goes out**.\n- **Treat the public address as a key.** Pick the access mode and expiry deliberately, and remember that tightening it replaces the link behind the address.\n\nOne last habit: after any publish, open the page the way your reader will. The snapshot is not your editor."
+      "bodyMd": "- **Share on purpose.** The Share dialog names the audience; only **Publish changes** ships a later change to the colleagues who already see the page.\n- **Answer the gate for every bound table.** Silence means zero columns, so a table you forget shows nothing — and a table you add later needs a trip back to **Change what goes out**.\n- **Treat the public address as a key.** Pick the access mode and expiry deliberately, and remember that tightening it replaces the link behind the address.\n\nOne last habit: after any publish, open the page the way your reader will. The snapshot is not your editor."
     }
   ],
   "rubrics": {
@@ -156,9 +156,9 @@
     "title": "Publishing a webpage safely",
     "summary": "How a webpage reaches colleagues and the outside world, and what the column gate and the address options control.",
     "facts": [
-      "On a draft page the header pill Publish only opens the audience capsule headed 'Publish to…'; the audience choice is what shares the page.",
-      "Non-owners read the pinned published version, not the owner's live edits; the header action Republish freezes and re-pins the current content.",
-      "Changing the audience — for example ticking an extra group — does not re-pin the snapshot, so it never pushes new work out.",
+      "A new webpage is private. Share in the page's header opens the Share dialog (Only you, Whole organisation, or groups added under 'Add people or groups…'); the audience choice is what shares the page, and widening to the whole organisation asks first.",
+      "Non-owners read the pinned published version, not the owner's live edits; the header action Publish changes freezes and re-pins the current content.",
+      "Changing the audience — for example adding a group — does not re-pin the snapshot, so it never pushes new work out.",
       "The column gate dialog 'What may leave this page?' has no 'everything' option: an empty choice means nothing leaves, and a bound table missing from the answer is set to zero columns.",
       "Access modes for the public address are 'Anyone with the address', 'Anyone with the address and the password' (minimum 6 characters) and 'Only these email addresses'; there is also an expiry field 'Stops working on'.",
       "Changing the password or the email list replaces the underlying link so links people already have stop working, while the address itself stays the same.",
@@ -171,14 +171,14 @@
       "checkId": "webpage-published",
       "existing": false,
       "label": "Publish a webpage",
-      "hint": "In Studio → Webpages, open one of your pages, press Publish and choose Entire organisation or a group.",
+      "hint": "From the Toolbox, open one of your pages, press Share and choose Whole organisation or a group.",
       "endpoints": [
         { "method": "GET", "path": "/api/webpages", "returns": "{ webpages: [ { id, userId, name, isPublished, publishedVersionId, sharedGroups, slug, … } ] } — up to 50 rows the learner can access, newest first" }
       ],
       "criteria": [
-        { "id": "owned", "label": "You own at least one webpage", "hint": "Create one in Studio → Webpages if the list is empty.", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
-        { "id": "published", "label": "One of your pages is published", "hint": "Press Publish in the editor header and pick an audience in 'Publish to…'.", "rule": "at least one of those owned rows has isPublished === true" },
-        { "id": "pinned", "label": "A version is really pinned for readers", "hint": "If this stays red, press Republish — the publish could not freeze a snapshot.", "rule": "that same owned, published row has a non-null publishedVersionId" }
+        { "id": "owned", "label": "You own at least one webpage", "hint": "Make one in the Toolbox (the Webpages tab) if the list is empty.", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
+        { "id": "published", "label": "One of your pages is published", "hint": "Press Share in the page's header and choose Whole organisation or a group.", "rule": "at least one of those owned rows has isPublished === true" },
+        { "id": "pinned", "label": "A version is really pinned for readers", "hint": "If this stays red, press Publish changes — the publish could not freeze a snapshot.", "rule": "that same owned, published row has a non-null publishedVersionId" }
       ]
     }
   ]

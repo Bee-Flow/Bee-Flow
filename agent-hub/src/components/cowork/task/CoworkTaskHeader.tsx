@@ -3,12 +3,12 @@
  * its Settings, right under it. A task someone shared says when it runs, by whom it is shared, and what the reader
  * may do with it.
  *
- * Under it, the three actions an owner has: "Run for real now", Pause or Resume, and Share (which opens the Share row
- * under People). A button that is off says why, on the button and in a line under the buttons: while something is on
+ * Under it, the actions an owner has: "Run for real now", Pause or Resume, Share (which opens the Share row under
+ * People), and Delete (with the same confirmation as at the end of History). A button that is off says why, on the button and in a line under the buttons: while something is on
  * the go, and for running also while the task waits for its owner (its steps wait for approval or a first test, or
  * something has to be fixed first).
  */
-import { Pause, Play, Share2 } from 'lucide-react';
+import { Pause, Play, Share2, Trash2 } from 'lucide-react';
 import { SWAP } from '../coworkMotion';
 import { isMailTriggerItem } from '../mailTrigger';
 import CoworkStatusPill from '../CoworkStatusPill';
@@ -46,7 +46,7 @@ export default function CoworkTaskHeader({ item, status, meta, sharedBy = null, 
         <header className="flex flex-col gap-1.5" data-testid="cowork-task-header">
             <div key={status} className={SWAP}><CoworkStatusPill status={status} animate={false} /></div>
             <h1 className="m-0 text-[20px] leading-7 font-semibold break-words text-[var(--text-primary)] outline-none">
-                {item.title || t('cowork_task.head.untitled', 'Untitled task')}
+                {item.title || t('cowork_task.head.untitled', 'Untitled assignment')}
             </h1>
             {meta && <p className={META} data-testid="cowork-task-when">{meta}</p>}
             {sharedBy && <SharedLine shared={sharedBy} t={t} />}
@@ -77,11 +77,23 @@ interface ActionsProps {
     onRunNow: () => void;
     onToggle: () => void;
     onShare: () => void;
+    /** Asks to delete the task; the caller shows the confirmation. */
+    onDelete?: () => void;
     t: TranslateFn;
 }
 
-/** Run for real now, Pause or Resume, Share. A task a new mail starts cannot be run by hand, and says so. */
-export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunNow, onToggle, onShare, t }: ActionsProps) {
+/** Delete, next to Pause and Share, when the caller offers it (it shows the confirmation). */
+function DeleteAction({ onDelete, disabled, t }: { onDelete?: () => void; disabled: boolean; t: TranslateFn }) {
+    if (!onDelete) return null;
+    return (
+        <button type="button" className={`${BTN_QUIET} text-[var(--error-ink)]`} disabled={disabled} onClick={onDelete}>
+            <Trash2 aria-hidden="true" size={16} />{t('cowork_clarity.delete', 'Delete')}
+        </button>
+    );
+}
+
+/** Run for real now, Pause or Resume, Share, Delete. A task a new mail starts cannot be run by hand, and says so. */
+export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunNow, onToggle, onShare, onDelete, t }: ActionsProps) {
     const paused = item.isActive === false;
     const byMail = isMailTriggerItem({ triggerKind: item.triggerKind ?? null, trigger: item.trigger });
     const why = heldWords(heldBy, t);
@@ -95,6 +107,7 @@ export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunN
         <button type="button" className={BTN_QUIET} onClick={onShare}>
             <Share2 aria-hidden="true" size={16} />{t('cowork_task.more.share', 'Share')}
         </button>
+        <DeleteAction onDelete={onDelete} disabled={live || busy} t={t} />
     </div>;
     return (
         <div className="flex flex-col gap-2" data-testid="cowork-task-actions">
@@ -105,7 +118,7 @@ export function CoworkTaskActions({ item, heldBy, busy, expanded = false, onRunN
                     </button>
                 )}
                 {expanded ? secondary : <details>
-                    <summary className="cursor-pointer py-2 text-[13px] text-[var(--text-secondary)]">{t('cowork_home.activity.task_actions', 'Task actions')}</summary>
+                    <summary className="cursor-pointer py-2 text-[13px] text-[var(--text-secondary)]">{t('cowork_home.activity.task_actions', 'Assignment actions')}</summary>
                     {secondary}
                 </details>}
             </div>

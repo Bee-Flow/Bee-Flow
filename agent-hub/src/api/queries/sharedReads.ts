@@ -16,7 +16,7 @@ const sharedKeys = {
     signupPlans: () => ['login', 'public-plans'] as const,
 };
 
-/** The Agent Studio's list (`/agents/system` or `/agents/all?usage=1`); a non-ok answer is an error with the HTTP status. */
+/** The Agent Studio's list (`/agents/system` or `/agents/all?usage=1&restricted=1`); a non-ok answer is an error with the HTTP status. */
 export function useAgentListQuery<Row>(systemMode: boolean) {
     return useQuery<Row[], Error>({
         queryKey: sharedKeys.agentList(systemMode),

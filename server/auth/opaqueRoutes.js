@@ -25,7 +25,7 @@ const { recordAuthEvent } = require('../telemetry/metrics');
 const { establishSession } = require('./establishSession');
 const { settleOpaqueFirstFactor } = require('./login/pendingMfa');
 const { requireRecentAuth } = require('./recentAuth');
-const { requireCredentialProof, endOtherSessions, passwordLoginAllowed } = require('./opaqueCredentialGuards');
+const { requireCredentialProof, endOtherSessions, opaquePasswordUsable, refusedForSsoAccount } = require('./opaqueCredentialGuards');
 const { isLoginBlockedAccount } = require('./accountStatusGate');
 const { perUserRateLimit } = require('../utils/perUserRateLimit');
 const loginThrottle = require('./loginThrottle');
@@ -141,9 +141,8 @@ router.post('/register/finish', requireAuth, opaqueRegisterLimiter, validate({ b
     // Migration path: the account exists (created by /auth/signup, which
     // establishes the session this route now requires).
     const user = await userStore.getUser(userId);
-    if (!user) {
-        return res.status(404).json({ error: 'User not found — create account first via /auth/signup' });
-    }
+    if (!user) return res.status(404).json({ error: 'User not found — create account first via /auth/signup' });
+    if (refusedForSsoAccount(res, user)) return; // its key stays where its own sign-in put it
 
     // Re-running registration replaces the DEK wrapping. If the caller
     // re-wrapped the SAME DEK (the legacy→OPAQUE migration) that is
@@ -254,7 +253,7 @@ router.post('/login/start', ensureReady, opaqueLoginLimiter, validate({ body: Lo
         // The SPA only reaches this route after /auth/admin-login answered
         // useOpaque, so the old `useLegacy` hint had no live caller; what it did
         // have was a distinct status code for "this name exists but is legacy".
-        const usable = !!(user && user.opaqueRecord && user.kdfMode === 'opaque_v1') && await passwordLoginAllowed(username, user);
+        const usable = await opaquePasswordUsable(username, user);
         const registrationRecord = usable ? user.opaqueRecord : await fakeRecordFor(username);
 
         const serverSetup = getServerSetup();

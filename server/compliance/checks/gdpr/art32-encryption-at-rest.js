@@ -6,11 +6,13 @@
  *   1. MASTER_ENCRYPTION_KEY and SESSION_SECRET are set (config-store secret
  *      encryption and the envelope-encryption key material), and
  *   2. the organisation's content-encryption tier actually encrypts the
- *      message bodies. The tier is per organisation (stores/encryptionPolicy)
- *      and defaults to 'none', which writes plaintext.
+ *      message bodies. The tier is per organisation (stores/encryptionPolicy).
+ *      A new organisation starts on the server's default tier (Managed unless
+ *      BEEFLOW_DEFAULT_ENCRYPTION_TIER says otherwise); an organisation created
+ *      before that default, or set back to 'none', writes plaintext.
  *
  * The check must not pass on (1) alone and claim "messages stored encrypted at
- * rest" for every install on the default tier, whose messages are plaintext.
+ * rest" for an organisation on 'none', whose messages are plaintext.
  */
 
 const { resolvePolicy, shouldEncrypt, SURFACES } = require('../../../stores/encryptionPolicy');

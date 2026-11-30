@@ -41,7 +41,7 @@ test('only the listed fields come through, whatever the stored rows carry', () =
     });
     assert.deepStrictEqual(v, {
         directoryConfigured: true,
-        status: { lastSyncAt: '2026-11-10T10:00:00.000Z', lastSyncResult: 'partial', syncedGroups: 2, syncedUsers: 5, errorCount: 2 },
+        status: { lastSyncAt: '2026-11-10T10:00:00.000Z', lastSyncResult: 'partial', syncedGroups: 2, syncedUsers: 5, errorCount: 2, heldBack: null },
         settings: { destructiveSync: true, autoActivateUsers: false, periodicSync: true, syncIntervalHours: 12 },
     });
 });
@@ -49,7 +49,13 @@ test('only the listed fields come through, whatever the stored rows carry', () =
 test('a never-run sync reads as empty status and the default settings', () => {
     assert.deepStrictEqual(view({ binding: null }), {
         directoryConfigured: false,
-        status: { lastSyncAt: null, lastSyncResult: null, syncedGroups: 0, syncedUsers: 0, errorCount: 0 },
+        status: { lastSyncAt: null, lastSyncResult: null, syncedGroups: 0, syncedUsers: 0, errorCount: 0, heldBack: null },
         settings: { destructiveSync: false, autoActivateUsers: true, periodicSync: false, syncIntervalHours: 6 },
     });
+});
+
+test('what the brake held back comes through as two counts', () => {
+    const v = view({ status: { lastSyncAt: '2026-11-10T10:00:00.000Z', heldBack: { removals: 87, memberships: 95, names: ['x'] } } });
+    assert.deepStrictEqual(v.status.heldBack, { removals: 87, memberships: 95 });
+    assert.strictEqual(view({ status: { heldBack: { removals: 0 } } }).status.heldBack, null);
 });

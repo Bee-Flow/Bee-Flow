@@ -239,3 +239,14 @@ test('the answer carries the caller\'s organisation as id, name and logo; an acc
     currentFreshUser = makeUser(null);
     assert.strictEqual((await getUser()).body.organization, null);
 });
+
+test('a work account with a password, signed in with that password, must enrol whatever the flags', async () => {
+    const org = freshOrg();
+    blobs['require_mfa_for_password_accounts'] = false;
+    currentFreshUser = makeUser(org, { provider: 'microsoft' });
+    currentSession = makeSession();
+    assert.strictEqual((await getUser()).body.mfaSetupRequired, true,
+        'how the account was made exempts nothing; only a sign-in through the identity provider does');
+    currentSession = makeSession({ oauthProvider: 'microsoft' });
+    assert.strictEqual((await getUser()).body.mfaSetupRequired, false);
+});

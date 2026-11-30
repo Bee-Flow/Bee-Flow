@@ -1,9 +1,12 @@
-import { render as rtlRender, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render as rtlRender, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * The Forms row in the sidebar — where a published form is actually found.
+ * Forms in the sidebar's Apps row — where a published form is actually found.
+ * Forms has no row of its own: apps and forms share the one "Apps" row (and
+ * the Apps page, where Forms is a tab). Here nothing is published as an app,
+ * so the row's panel is the forms alone.
  *
  * The directory at /app/forms is the full list; this menu is the shortcut, and
  * it has to choose: at most five, "the ones YOU open" first (formRecents),
@@ -88,109 +91,52 @@ const renderSidebar = (props = {}) => render(
     />,
 );
 
-// The row waits for the published-forms answer before it joins the menu, so
-// the click has to wait for it too.
-const openForms = async () => fireEvent.click(await screen.findByTestId('nav-forms'));
+// The forms are listed on the Apps side of the sidebar, which an Apps page (here Forms) opens.
+const onForms = (props = {}) => renderSidebar({ currentPage: 'forms', ...props });
 
-describe('Sidebar — the Forms row', () => {
+describe('Sidebar — forms on the Apps side', () => {
     beforeEach(() => {
         cleanup();
-        licenseMock.hasFeature = () => true;
+        // Webpages have a tab of their own in the Toolbox (Sidebar.helpers); this file is about forms.
+        licenseMock.hasFeature = (f) => f !== 'webpages';
         fetchMock.impl = async () => ({ ok: false });
         storeMock.data = {};
     });
 
-    it('opens the menu on a click rather than navigating — All forms is the way in', async () => {
+
+    it('opens the Apps side on its Start page from the switch; its Forms section opens the forms', async () => {
         const user = userEvent.setup();
         serveForms([form('f1', 'Offerte-controle')]);
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
-        await openForms();
-
-        // wart: the row reads as a nav item and behaves as a menu. On a
-        // desktop the only way to the directory is the first child of the
-        // flyout; the row's own onClick is reached on phones alone (NavRow
-        // falls back to it when there is no flyout).
-        expect(screen.getByTestId('flyout-forms')).toBeTruthy();
-        expect(onNavigate).not.toHaveBeenCalled();
-
-        await user.click(screen.getByTestId('nav-forms-all'));
+        await user.click(await screen.findByTestId('workspace-switch-apps'));
+        expect(onNavigate).toHaveBeenCalledWith('toolbox');
+        onNavigate.mockClear();
+        onForms({ onNavigate });
+        await user.click(await screen.findByTestId('nav-toolbox-forms'));
         expect(onNavigate).toHaveBeenCalledWith('forms');
     });
 
-    it('lists the organisation\'s published forms under an All forms row', async () => {
-        serveForms([form('f1', 'Offerte-controle'), form('f2', 'Aanmelden')]);
-        renderSidebar();
-        await openForms();
-
-        expect(await screen.findByTestId('nav-form-f1')).toBeTruthy();
-        expect(screen.getByTestId('nav-form-f2')).toBeTruthy();
-        expect(screen.getByTestId('nav-forms-all')).toBeTruthy();
-        expect(screen.getByText('Every form published in your organisation')).toBeTruthy();
-    });
-
-    it('offers at most five, newest first, and leaves the rest to All forms', async () => {
-        serveForms(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => form(id, `Form ${id}`, {
-            createdAt: `2026-0${i + 1}-01T00:00:00Z`,
-        })));
-        renderSidebar();
-        await openForms();
-
-        await screen.findByTestId('nav-form-g');
-        expect(screen.queryByTestId('nav-form-a')).toBeNull();
-        expect(screen.queryByTestId('nav-form-b')).toBeNull();
-        expect(['c', 'd', 'e', 'f', 'g'].every(id => screen.getByTestId(`nav-form-${id}`))).toBe(true);
-    });
-
-    it('replaces the description with a warning when the automation behind a form is not live', async () => {
-        serveForms([form('f1', 'Offerte-controle', { live: false })]);
-        renderSidebar();
-        await openForms();
-
-        await screen.findByTestId('nav-form-f1');
-        expect(screen.getByText('Not live — the automation is paused or still a draft')).toBeTruthy();
-        expect(screen.queryByText('About Offerte-controle')).toBeNull();
-    });
-
-    it('opens a form in this tab and remembers the visit for next time', async () => {
-        const user = userEvent.setup();
+    it('lists the sections only, not the forms themselves: the page shows them (nothing twice)', async () => {
         serveForms([form('f1', 'Offerte-controle')]);
-        const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        await openForms();
-
-        await user.click(await screen.findByTestId('nav-form-f1'));
-        expect(onNavigate).toHaveBeenCalledWith('forms/f1');
-        expect(JSON.parse(storeMock.data.formRecents)).toHaveProperty('f1');
+        onForms();
+        expect(await screen.findByTestId('nav-toolbox-forms')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('nav-form-f1')).toBeNull();
     });
 
-    it('names an untitled form rather than rendering a blank row', async () => {
-        serveForms([form('f1', '')]);
-        renderSidebar();
-        await openForms();
-        expect(await screen.findByText('Untitled form')).toBeTruthy();
-    });
-
-    it('keeps the row usable when the forms list cannot be fetched', async () => {
-        const user = userEvent.setup();
-        // A failed load must not take the row away: it is drawn from the last
-        // remembered answer ("there were forms") and only corrected by a load
-        // that actually answered.
+    it('keeps the Forms section when the forms list cannot be fetched', async () => {
+        // A failed load must not take the section away: it is drawn from the last remembered answer
+        // ("there were forms") and only corrected by a load that actually answered.
         storeMock.data.sidebar_has_forms = '1';
         fetchMock.impl = async () => ({ ok: false });
-        const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        await openForms();
-
-        expect(await screen.findByTestId('nav-forms-all')).toBeTruthy();
-        await user.click(screen.getByTestId('nav-forms-all'));
-        expect(onNavigate).toHaveBeenCalledWith('forms');
+        onForms();
+        expect(await screen.findByTestId('nav-toolbox-forms')).toBeTruthy();
     });
 
     it('is absent altogether on an install without the automations licence', async () => {
         serveForms([form('f1', 'Offerte-controle')]);
-        licenseMock.hasFeature = (f) => f !== 'automations';
-        renderSidebar();
-        expect(screen.queryByTestId('nav-forms')).toBeNull();
+        licenseMock.hasFeature = (f) => f !== 'automations' && f !== 'webpages';
+        onForms();
+        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
     });
 });

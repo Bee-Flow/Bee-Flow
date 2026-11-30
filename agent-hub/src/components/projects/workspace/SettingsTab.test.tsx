@@ -15,7 +15,7 @@ vi.mock('@/utils/helpers', async (importOriginal) => ({
     authFetch: fetchMock,
 }));
 
-function renderTab(role: WorkspaceTabProps['role'], userId: string, routes: Record<string, unknown> = {}, projectOver: Partial<ReturnType<typeof makeProject>> = {}) {
+function renderTab(role: WorkspaceTabProps['role'], userId: string, routes: Record<string, unknown> = {}, projectOver: Partial<ReturnType<typeof makeProject>> = {}, isOrgAdmin = false) {
     const api = makeFakeApi({
         'GET /api/projects/p1/members': makeMembers(),
         'PUT /api/projects/p1': (call: { body: unknown }) => ({ ...makeProject(), ...(call.body as object), version: 4 }),
@@ -27,7 +27,7 @@ function renderTab(role: WorkspaceTabProps['role'], userId: string, routes: Reco
     const onDeleted = vi.fn();
     const onLeft = vi.fn();
     const props: WorkspaceTabProps = {
-        projectId: 'p1', project: makeProject({ role, ...projectOver }), role, currentUser: { id: userId },
+        projectId: 'p1', project: makeProject({ role, ...projectOver }), role, currentUser: { id: userId, isOrgAdmin },
         sub: null, onOpenSub: vi.fn(), onNavigate: vi.fn(),
     };
     render(withQueryClient(<SettingsTab {...props} onDeleted={onDeleted} onLeft={onLeft} />));
@@ -43,15 +43,13 @@ describe('SettingsTab — saving', () => {
         expect(screen.getByTestId('settings-save')).toBeDisabled();
         await user.clear(name);
         await user.type(name, '  Autumn launch  ');
-        await user.clear(screen.getByTestId('project-field-instructions'));
-        await user.type(screen.getByTestId('project-field-instructions'), 'Be concise.');
-        await user.click(screen.getByRole('switch', { name: 'Remember useful facts from chats' }));
         await user.click(screen.getByTestId('settings-save'));
 
         await waitFor(() => expect(api.callsTo('PUT', '/api/projects/p1')).toHaveLength(1));
-        expect(api.callsTo('PUT', '/api/projects/p1')[0].body).toMatchObject({
-            name: 'Autumn launch', customInstructions: 'Be concise.', extractMemories: true, version: 3,
-        });
+        expect(api.callsTo('PUT', '/api/projects/p1')[0].body).toMatchObject({ name: 'Autumn launch', version: 3 });
+        // What Bee is told and remembers is the Knowledge tab's: Project settings neither shows nor sends it.
+        expect(api.callsTo('PUT', '/api/projects/p1')[0].body).not.toHaveProperty('customInstructions');
+        expect(api.callsTo('PUT', '/api/projects/p1')[0].body).not.toHaveProperty('extractMemories');
         expect(await screen.findByText('Saved')).toBeInTheDocument();
         expect(screen.getByTestId('project-field-name')).toHaveValue('Autumn launch');
     });
@@ -89,9 +87,38 @@ describe('SettingsTab — saving', () => {
         renderTab('viewer', VIEWER_ID);
         expect(screen.getByTestId('settings-readonly')).toBeInTheDocument();
         expect(screen.getByTestId('project-field-name')).toBeDisabled();
-        expect(screen.getByTestId('project-field-instructions')).toBeDisabled();
         expect(screen.queryByTestId('settings-save')).toBeNull();
         expect(screen.queryByTestId('danger-zone')).toBeNull();
+    });
+});
+
+describe('SettingsTab — nothing about Bee, and advanced planning', () => {
+    it('holds no instructions and no memory switch: those are the Knowledge tab', () => {
+        renderTab('owner', OWNER_ID);
+        expect(screen.queryByTestId('project-field-instructions')).toBeNull();
+        expect(screen.queryByRole('switch', { name: /Remember/ })).toBeNull();
+        expect(screen.getByTestId('project-settings-tab').textContent || '').not.toMatch(/\bBee\b|\bAI\b|memory|instructions/i);
+    });
+
+    it('lets the owner turn advanced planning on, off by default, and sends it only once chosen', async () => {
+        const { api, user } = renderTab('owner', OWNER_ID, { 'GET /api/projects/p1/tasks': { tasks: [], role: 'owner' } });
+        const toggle = screen.getByRole('switch', { name: 'Advanced planning' });
+        expect(toggle).toHaveAttribute('aria-checked', 'false');
+        await user.click(toggle);
+        await user.click(screen.getByTestId('settings-save'));
+        await waitFor(() => expect(api.callsTo('PUT', '/api/projects/p1')).toHaveLength(1));
+        expect(api.callsTo('PUT', '/api/projects/p1')[0].body).toMatchObject({ advancedPlanning: true });
+    });
+
+    it('shows it on for a project that already plans that way and never chose', async () => {
+        const epic = { id: 't1', title: 'Launch', description: '', status: 'todo', priority: 'normal', itemType: 'epic', labels: [], checklist: [], sortOrder: 1, source: null, assigneeIds: [], links: [], dueDate: null, createdBy: OWNER_ID, completedAt: null, createdAt: '', updatedAt: '' };
+        renderTab('owner', OWNER_ID, { 'GET /api/projects/p1/tasks': { tasks: [epic], role: 'owner' } });
+        await waitFor(() => expect(screen.getByRole('switch', { name: 'Advanced planning' })).toHaveAttribute('aria-checked', 'true'));
+    });
+
+    it('does not offer it to an editor', () => {
+        renderTab('editor', EDITOR_ID);
+        expect(screen.queryByTestId('settings-advanced-planning')).toBeNull();
     });
 });
 
@@ -200,5 +227,19 @@ describe('SettingsTab: mute this project', () => {
     it('starts muted when the project row says so', () => {
         renderTab('editor', EDITOR_ID, {}, { muted: true });
         expect(screen.getByRole('switch', { name: 'Mute this project for me' })).toBeChecked();
+    });
+});
+
+describe('SettingsTab — an organisation admin rescues a project', () => {
+    it('offers a non-owner organisation admin to name a new owner', async () => {
+        const { user } = renderTab('editor', EDITOR_ID, {}, {}, true);
+        expect(screen.getByTestId('members-admin-transfer')).toBeInTheDocument();
+        await user.click(screen.getByTestId('members-admin-transfer-open'));
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('offers it to nobody else: not to an editor, and not to the owner (who has the owner card)', () => {
+        renderTab('editor', EDITOR_ID);
+        expect(screen.queryByTestId('members-admin-transfer')).toBeNull();
     });
 });

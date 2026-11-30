@@ -7,7 +7,7 @@
   "gate": {
     "feature": "meeting_notes"
   },
-  "learningGoal": "After this lesson the learner can read a meeting note’s Insights tab, work its transcript with search and the line menu, question one meeting or a selection with Ask AI, use a recurring meeting’s series card, and export a note as Markdown or text.",
+  "learningGoal": "After this lesson the learner can read a meeting note’s Insights tab, work its transcript with search and the line menu, question one meeting with Ask Bee or a selection with a report, use a recurring meeting’s series card, and export a note as Markdown or text.",
   "steps": [
     {
       "type": "slide",
@@ -241,21 +241,21 @@
       "id": "askai",
       "icon": "💬",
       "title": "Ask this one meeting",
-      "bodyMd": "The **Ask AI** toggle in the note header opens **Ask about this meeting**, a chat whose composer reads *\"Ask anything about this meeting…\"*. It is scoped to this transcript and nothing else — no other note, no knowledge base.\n\nThree starters are offered: **Summarize the key decisions made**, **List open questions**, and **Draft a follow-up email** — which names the attendees stored on the note when there are any. The draft stays in the chat: you copy it out and send it from your own mail client.\n\nBecause the chat only ever sees this one transcript, it is the right tool for \"what did we agree\" and the wrong one for \"what did we agree the previous three times\". That question has its answers elsewhere, and the next two steps are both of them: the **Previously in this series** card for the meeting before this one, and the **AI report** for a run of meetings."
+      "bodyMd": "**Ask Bee** in the meeting's header opens **Ask about this meeting**, a chat whose composer reads *\"Ask anything about this meeting…\"*. It is scoped to this transcript and nothing else — no other note, no knowledge base.\n\nThree starters are offered: **Summarize the key decisions made**, **List open questions**, and **Draft a follow-up email** — which names the attendees stored on the note when there are any. The draft stays in the chat: you copy it out and send it from your own mail client.\n\nBecause the chat only ever sees this one transcript, it is the right tool for \"what did we agree\" and the wrong one for \"what did we agree the previous three times\". That question has its answers elsewhere, and the next two steps are both of them: the **Previously in this series** card for the meeting before this one, and **Report across meetings** for a run of meetings."
     },
     {
       "type": "slide",
       "id": "series",
       "icon": "🔁",
       "title": "A recurring meeting carries its own history",
-      "bodyMd": "Ask AI cannot reach last month’s call — but a recurring note often does not need it to. Meetings recorded from the **same Meet code or the same Talk room** form a **series**, and on the **Summary** tab of the newest note sits a card headed **Previously in this series**: the previous note’s title and date, two lines of its summary, and under **Still open** the action items from that meeting nobody has ticked off (five of them, then a `+n`). **Open note** jumps straight to it.\n\nThe card puts itself there, and only when there is something to show — an imported Talk or Meet note, with an earlier note in that same room that you are allowed to read. A microphone recording or an uploaded file belongs to no room, so it never gets one, and neither does the first meeting of a series.\n\nRead it before the meeting starts: it is the standing answer to *\"what did we leave open last time?\"*. It reaches exactly one meeting back, though — *\"what did we agree the previous three times\"* is still a job for the report in the next step."
+      "bodyMd": "Ask Bee cannot reach last month’s call — but a recurring note often does not need it to. Meetings recorded from the **same Meet code or the same Talk room** form a **series**, and on the **Summary** tab of the newest note sits a card headed **Previously in this series**: the previous note’s title and date, two lines of its summary, and under **Still open** the action items from that meeting nobody has ticked off (five of them, then a `+n`). **Open note** jumps straight to it.\n\nThe card puts itself there, and only when there is something to show — an imported Talk or Meet note, with an earlier note in that same room that you are allowed to read. A microphone recording or an uploaded file belongs to no room, so it never gets one, and neither does the first meeting of a series.\n\nRead it before the meeting starts: it is the standing answer to *\"what did we leave open last time?\"*. It reaches exactly one meeting back, though — *\"what did we agree the previous three times\"* is still a job for the report in the next step."
     },
     {
       "type": "slide",
       "id": "report",
       "icon": "📚",
       "title": "Ask several meetings at once",
-      "bodyMd": "A question that spans meetings needs the other tool. In the library rail, **AI report** turns the list into select mode — the counter reads *\"{selected}/10 selected — click meetings to select\"* — then **Ask AI** takes your question and returns one report that cites the meetings it used. **Cancel selection** backs out.\n\nThe limits are worth remembering: at most **10** notes per report, and a question of at most **4000** characters. Notes that are still transcribing or that failed cannot be picked; they are greyed out with the tooltip *\"This meeting is not ready yet\"*."
+      "bodyMd": "A question that spans meetings needs the other tool. In the **⋯** menu of Meetings, **Report across meetings** turns the list into a selection — *\"Pick up to 10 meetings for the report ({selected} picked).\"* — and **Write report** opens *Ask Bee about these meetings*: type your question, press **Generate report**, and you get one report that cites the meetings it used.\n\nThe limits are worth remembering: at most **10** notes per report, and a question of at most **4000** characters. Notes that are still transcribing or that failed cannot be picked."
     },
     {
       "type": "exercise",
@@ -263,8 +263,8 @@
       "icon": "🎯",
       "exerciseId": "ex-meetings-insights-scope",
       "title": "Your turn: pick the scope, then write the question",
-      "instruction": "Month end at Van Dijk Groep. Write two short lines. Line 1: the question you would type into Ask AI on the single pipeline call you have open. Line 2: name the tool you would use instead if a colleague disputes a price and you need the exact sentence in which it was said — and say in one clause why that tool and not the other. A strong answer shows you know Ask AI is scoped to one transcript, that an AI report spans up to ten notes and cites them, and that literal wording comes from the transcript search.",
-      "placeholder": "e.g. Ask AI: \"Which objections did the customer raise about the tiered price, and what did we promise in return?\" — For the exact wording I would use Search transcript… on the note, because it matches the words as spoken instead of summarising them.",
+      "instruction": "Month end at Van Dijk Groep. Write two short lines. Line 1: the question you would type into Ask Bee on the single pipeline call you have open. Line 2: name the tool you would use instead if a colleague disputes a price and you need the exact sentence in which it was said — and say in one clause why that tool and not the other. A strong answer shows you know Ask Bee is scoped to one transcript, that a report across meetings spans up to ten notes and cites them, and that literal wording comes from the transcript search.",
+      "placeholder": "e.g. Ask Bee: \"Which objections did the customer raise about the tiered price, and what did we promise in return?\" — For the exact wording I would use Search transcript… on the note, because it matches the words as spoken instead of summarising them.",
       "passScore": 70,
       "maxAttempts": 4
     },
@@ -276,8 +276,8 @@
       "title": "Work one note the way this lesson describes",
       "instruction": "Open a finished meeting note of your own. Read one thing off the Insights tab, then go to the Transcript tab, search for a word you remember, open \"What is this line?\" on a hit and choose \"Action\". We check that a note of your own is in the list; the Actions tab shows what you filed.",
       "launch": {
-        "navigateTo": "studio/meetingNotes",
-        "label": "Open Meeting Notes"
+        "navigateTo": "meetings",
+        "label": "Open Meetings"
       }
     },
     {
@@ -292,21 +292,21 @@
       "id": "recap",
       "icon": "🏁",
       "title": "What you can do now",
-      "bodyMd": "- Read **Balance**, **Interactivity** and **Silence** above a summary, and open **Insights** for the five views behind them: **Overview**, **People**, **Flow**, **Topics**, **Follow-up** — knowing that a greyed tab means the note has nothing to show there.\n- Use **Search transcript…** when you need words as spoken, and **What is this line?** to turn one of those lines into an action, a decision, a knowledge entry, a table row, or just a copied quote.\n- Question a single note with **Ask AI**, and up to ten notes at once with **AI report** in the library.\n- Let a recurring meeting carry its own history: **Previously in this series** on the Summary tab shows the last instalment and what it left open. For a reader outside Bee Flow, ⋯ **More actions** → **Export as Markdown** or **Export as Text**."
+      "bodyMd": "- Read **Balance**, **Interactivity** and **Silence** above a summary, and open **Insights** for the five views behind them: **Overview**, **People**, **Flow**, **Topics**, **Follow-up** — knowing that a greyed tab means the note has nothing to show there.\n- Use **Search transcript…** when you need words as spoken, and **What is this line?** to turn one of those lines into an action, a decision, a knowledge entry, a table row, or just a copied quote.\n- Question a single note with **Ask Bee**, and up to ten notes at once with **Report across meetings** in the ⋯ menu of Meetings.\n- Let a recurring meeting carry its own history: **Previously in this series** on the Summary tab shows the last instalment and what it left open. For a reader outside Bee Flow, ⋯ **More actions** → **Export as Markdown** or **Export as Text**."
     }
   ],
   "rubrics": {
     "ex-meetings-insights-scope": {
       "title": "Choosing the right scope for the question",
-      "task": "Write the question to put to Ask AI on one meeting note, then name the tool for retrieving the exact sentence in which something was said, with a one-clause reason.",
+      "task": "Write the question to put to Ask Bee on one meeting note, then name the tool for retrieving the exact sentence in which something was said, with a one-clause reason.",
       "criteria": [
         "Line 1 is a real, answerable question about one meeting's content — not a request that needs other meetings, other systems or data the note does not hold.",
-        "Line 2 names the transcript search (\"Search transcript…\") for literal wording, rather than Ask AI or an AI report.",
+        "Line 2 names the transcript search (\"Search transcript…\") for literal wording, rather than Ask Bee or a report across meetings.",
         "The reason given distinguishes a literal text match from an AI answer that summarises or paraphrases.",
-        "The answer shows awareness that Ask AI is scoped to the one open transcript, while an AI report covers a selection of up to ten notes and cites them."
+        "The answer shows awareness that Ask Bee is scoped to the one open transcript, while a report across meetings covers a selection of up to ten notes and cites them."
       ],
       "passScore": 70,
-      "guidance": "Do not pass an answer that proposes the AI report for a single-meeting question, or that claims Ask AI can search other meetings or knowledge bases. Do not pass a vague line 2 such as \"I would look it up in the note\" with no tool named. A correct tool choice with a thin reason may pass at the low end; a wrong tool choice may not pass, however well written."
+      "guidance": "Do not pass an answer that proposes a report across meetings for a single-meeting question, or that claims Ask Bee can search other meetings or knowledge bases. Do not pass a vague line 2 such as \"I would look it up in the note\" with no tool named. A correct tool choice with a thin reason may pass at the low end; a wrong tool choice may not pass, however well written."
     }
   },
   "practiceTopic": {
@@ -320,7 +320,7 @@
       "The Follow-up tab badges the number of open actions and counts Open, Without an owner, With a deadline and Past their deadline, plus decisions per hour and the questions left unanswered.",
       "\"Search transcript…\" on the Transcript tab filters the turns down to segments containing the typed text, and shows \"No matching segments.\" when nothing hits.",
       "The per-line menu \"What is this line?\" offers Action, Decision, To a knowledge base, Row in a table and Copy quote, and reads \"Already an action\" or \"Already a decision\" on a line already classified.",
-      "\"Ask AI\" in the note header is scoped to that one transcript; \"AI report\" asks across at most 10 selected notes (question ≤ 4000 characters) and cites them; a note from a recurring Meet code or Talk room also shows a \"Previously in this series\" card with what it left open."
+      "\"Ask Bee\" in the meeting's header is scoped to that one transcript; \"Report across meetings\" asks across at most 10 selected notes (question ≤ 4000 characters) and cites them; a note from a recurring Meet code or Talk room also shows a \"Previously in this series\" card with what it left open."
     ]
   },
   "actionChecks": [

@@ -6,7 +6,7 @@
  */
 
 export default {
-    "sidebar.new_chat": "New Chat",
+    "sidebar.new_chat": "New chat",
     "sidebar.cowork": "Cowork",
     "sidebar.search": "Search",
     "sidebar.settings": "Settings",
@@ -40,7 +40,7 @@ export default {
     "sidebar.new_project": "New Project",
     "sidebar.all_projects": "All projects",
     "sidebar.chats": "Chats",
-    "sidebar.untitled_chat": "Untitled Chat",
+    "sidebar.untitled_chat": "Untitled chat",
     "sidebar.no_chats_yet": "No chats yet",
     "sidebar.select_agent_to_begin": "Select an agent to begin",
     "sidebar.pin_to_top": "Pin to top",
@@ -50,10 +50,10 @@ export default {
     "sidebar.new_label": "New label",
     "sidebar.no_labels_yet": "No labels yet",
     "sidebar.remove_from_project": "Remove from project",
-    "sidebar.admin_dashboard": "Admin Dashboard",
-    "sidebar.meeting_notes": "Meeting Notes",
+    "sidebar.admin_dashboard": "Admin dashboard",
+    "sidebar.meeting_notes": "Meetings",
     "sidebar.e2e_testing": "E2E Testing",
-    "sidebar.sign_out": "Sign Out",
+    "sidebar.sign_out": "Sign out",
     "sidebar.approvals": "Approvals",
     "sidebar.apps": "Apps",
     "sidebar.all_apps": "All apps",

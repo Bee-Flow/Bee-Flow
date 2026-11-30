@@ -45,8 +45,8 @@
       "type": "slide",
       "id": "starters",
       "icon": "✨",
-      "title": "The suggestions only fill the box",
-      "bodyMd": "Click **New Chat** in the sidebar and Bee Flow greets you — *\"How can I help you today?\"* is one of ten — with three suggestion pills under the composer, drawn at random from a list of twenty-four. They are ordinary work sentences such as *\"Summarize my latest meeting notes into action items\"*, so the three you see will not be the three your neighbour sees.\n\nClicking a pill **puts that text in the box and stops there**. Nothing is sent. A suggestion is a starting sentence, not a command: Sanne clicks the nearest one, rewrites it into her own words about order 4412, and only then presses Enter."
+      "title": "The chips only prepare the question",
+      "bodyMd": "Click **New chat** at the top of the sidebar and Bee greets you by the time of day — *\"Good morning, Sanne.\"* — with four chips under the composer, **Start with**: **Ask about a document**, **Summarise a meeting**, **Fill in a template** and **Create an image**. They are the same on every visit, so you learn where they are.\n\nClicking a chip **opens the matching picker and stops there**: a file to ask about, a meeting, a template, or the start of an image request. Nothing is sent. For anything else Sanne simply types her own question about order 4412, and only then presses Enter."
     },
     {
       "type": "slide",
@@ -100,7 +100,7 @@
       "id": "trace",
       "icon": "🔍",
       "title": "\"How I got this answer\"",
-      "bodyMd": "Under an answer sits a foldable line, **How I got this answer**, with small chips beside it:\n\n- **\"2 tools · 5.8s\"** — how many tools ran, and how long they took.\n- **\"Auto → Think\"** — you left the depth on **Auto**, and Bee Flow picked the Think depth for this message.\n- **\"4 sources\"** — how many passages from your knowledge bases went into it.\n\nOpen it and you see the steps themselves. With **Auto** the depth is settled while the answer is being written, so that chip can only appear once the answer is back, and the whole panel is hidden in Simple Mode, which switches itself on when your window is narrow. On a normal screen this panel is your evidence when a colleague asks where a number came from."
+      "bodyMd": "Under an answer sits a foldable line, **How I got this answer**, with small chips beside it:\n\n- **\"2 tools · 5.8s\"** — how many tools ran, and how long they took.\n- **\"Auto → Think\"** — you left the depth on **Auto**, and Bee Flow picked the Think depth for this message.\n- **\"4 sources\"** — how many passages from your knowledge bases went into it.\n\nOpen it and you see the steps themselves. With **Auto** the depth is settled while the answer is being written, so that chip can only appear once the answer is back. This panel is your evidence when a colleague asks where a number came from."
     },
     {
       "type": "sim",
@@ -206,7 +206,7 @@
       "id": "recap",
       "icon": "🏁",
       "title": "What you can do now",
-      "bodyMd": "- **Ask and steer.** Enter sends, Shift+Enter breaks the line, the red button stops a runaway answer — and a follow-up in the same chat beats starting over.\n- **Read the screen.** The lines above an answer say what is happening; **How I got this answer** says what it used afterwards.\n- **Get it out.** **Copy** or **Copy as Markdown** for a document, **Export as PDF** for someone outside, **Edit message** when the question itself was wrong.\n\nYour conversation is now in the sidebar under **Today**, with a title Bee Flow wrote for it. Next chapter: choosing how deep an answer should think."
+      "bodyMd": "- **Ask and steer.** Enter sends, Shift+Enter breaks the line, the red button stops a runaway answer — and a follow-up in the same chat beats starting over.\n- **Read the screen.** The lines above an answer say what is happening; **How I got this answer** says what it used afterwards.\n- **Get it out.** **Copy** or **Copy as Markdown** for a document, **Export as PDF** for someone outside, **Edit message** when the question itself was wrong.\n\nYour conversation is now in the sidebar under **Recent chats**, and on the Chats page under **Today**, with a title Bee Flow wrote for it. Next chapter: choosing how deep an answer should think."
     }
   ],
   "rubrics": {
@@ -233,7 +233,7 @@
       "Clicking one of the three suggestion pills on the empty chat screen — three drawn at random from twenty-four — only drops its text into the composer; it never sends on its own.",
       "Under a finished answer sit Copy, Good response and Bad response, Retry response and Retry with different model; Copy as Markdown and Export as PDF sit behind More export options, and the pencil under your own message is Edit message, confirmed with Save & Regenerate.",
       "The depth control offers Auto, Fast, Think and Deep Thinking and nothing else; Write, Flow and Swarm are separate kinds of work, not deeper settings on that scale.",
-      "The panel How I got this answer carries chips such as \"2 tools · 5.8s\", \"Auto → Think\" and \"4 sources\", and is hidden in Simple Mode.",
+      "The panel How I got this answer carries chips such as \"2 tools · 5.8s\", \"Auto → Think\" and \"4 sources\".",
       "Phase lines shown while an answer is being prepared include \"Selecting best model…\", \"Searching knowledge base…\", \"Protecting your data…\" and \"Thinking…\"."
     ]
   },
@@ -254,7 +254,7 @@
         {
           "id": "conversation",
           "label": "You have a direct conversation of your own",
-          "hint": "Click New Chat in the sidebar and send a message; the chat then appears under Today.",
+          "hint": "Click New chat in the sidebar and send a message; the chat then appears under Recent chats.",
           "rule": "GET /ai/direct/conversations returns at least one row",
           "endpoint": "/ai/direct/conversations",
           "expect": {

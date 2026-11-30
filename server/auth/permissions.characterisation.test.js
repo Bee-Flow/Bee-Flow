@@ -180,10 +180,10 @@ test('gate names and tags are unchanged', () => {
 });
 
 test('catalogue constants and OAuth providers', async () => {
-    assert.equal(perms.SYSTEM_PERMISSIONS.length, 34);
+    assert.equal(perms.SYSTEM_PERMISSIONS.length, 35);
     assert.equal(perms.SYSTEM_PERMISSIONS[0].id, 'all');
     assert.equal(perms.SYSTEM_PERMISSIONS.at(-1).id, 'modify_n8n_workflows');
-    assert.equal(Object.keys(perms.Permissions).length, 31);
+    assert.equal(Object.keys(perms.Permissions).length, 32);
     assert.deepEqual(perms.ORG_ADMIN_VARIANTS, ['org_admin', 'admin']);
     assert.equal(perms.isOrgAdminRole('admin'), true);
     assert.equal(perms.isOrgAdminRole('dpo'), false);

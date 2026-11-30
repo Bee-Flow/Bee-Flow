@@ -95,7 +95,7 @@ describe('studioNavSections and groupSections', () => {
     it('files the sections under Build, AI, Bundle in that order, keeping the registry order inside', () => {
         const groups = groupSections(studioNavSections(who(BUILDER)));
         expect(groups.map((g) => g.category.id)).toEqual(['build', 'ai', 'bundle']);
-        expect(ids(groups[1]?.sections ?? [])).toEqual(['agents', 'skills', 'knowledge', 'meetingNotes']);
+        expect(ids(groups[1]?.sections ?? [])).toEqual(['agents', 'skills', 'knowledge']);
     });
 
     it('lands the Studio row on the first section that is not locked', () => {

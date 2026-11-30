@@ -69,7 +69,8 @@ function buildDispatchOptions(ctx, tierOverrides) {
         conversationId: ctx.convId,
         orgId: ctx.n8nOrgId,
         send: ctx.send,
-        imageGenSettings: ctx.imageGenSettings,
+        // Incognito: a generated image is shown once and never stored.
+        incognito: ctx.incognito === true,
         nanoBananaSettings: ctx.nanoBananaSettings,
         req: ctx.req,
         attachments: ctx.attachments,
@@ -80,6 +81,10 @@ function buildDispatchOptions(ctx, tierOverrides) {
         timezone: ctx.timezone || 'Europe/Amsterdam',
         onImageGenerated: ctx.onImageGenerated,
         onSkillsActivated: ctx.onSkillsActivated,
+        // The earlier files of this conversation, for read_file / view_image
+        // (core/documents/chatFiles.mts). Without them those tools find nothing.
+        chatFiles: ctx.chatFiles || [],
+        onViewImage: ctx.onViewImage || null,
     };
 }
 

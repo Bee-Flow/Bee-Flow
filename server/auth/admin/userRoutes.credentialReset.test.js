@@ -4,6 +4,9 @@
  * credentialResetRefusal), over the real router, the real stores and a real Postgres (PGlite):
  * a member of the admin's organisation who administers ANOTHER organisation through a group of
  * it is that organisation's to manage, so the reset is refused; an ordinary member's is not.
+ * An account an identity provider created gets no password from an administrator: the admin
+ * allows password sign-in per person, and that password goes with the permission and with the
+ * second factor.
  *
  * Run: cd server && node --test auth/admin/userRoutes.credentialReset.test.js
  */
@@ -27,6 +30,8 @@ const MEMBER = mk('ucr-member', ORG_A);
 const ADMIN_OF_B = mk('ucr-admin-of-b', ORG_A, { groups: ['ucr-b-admins'] });
 // Another member of A who administers B; reset by a caller who administers A and B.
 const ADMIN_BOTH = mk('ucr-admin-both', ORG_A, { groups: ['ucr-b-admins'] });
+// A member made by Microsoft sign-in.
+const WORK = mk('ucr-work', ORG_A, { provider: 'microsoft' });
 
 let api;
 let userStore;
@@ -36,7 +41,7 @@ before(async () => {
     await userStore.initDB();
     for (const id of [ORG_A, ORG_B]) await userStore.createOrganization({ id, name: id }, { autoGrantTrial: false });
     await userStore.createGroup({ id: 'ucr-b-admins', name: 'B admins', organizationId: ORG_B, roles: ['org_admin'], permissions: [] });
-    for (const u of [ADMIN_A, MEMBER, ADMIN_OF_B, ADMIN_BOTH]) await userStore.createUser({ ...u, passwordHash: 'x' });
+    for (const u of [ADMIN_A, MEMBER, ADMIN_OF_B, ADMIN_BOTH, WORK]) await userStore.createUser({ ...u, passwordHash: 'x' });
     await userStore.updateUser(ADMIN_OF_B.id, { mfaEnabled: true, mfaSecret: 'secret-b' });
     api = h.serve('/', require('./userRoutes'), { user: ADMIN_A });
 }, { timeout: 120_000 });
@@ -73,4 +78,43 @@ test('a caller who administers that other organisation as well may reset', async
 test('a platform admin may reset', async () => {
     const res = await api.call('POST', `/users/${ADMIN_OF_B.id}/mfa/reset`, { user: { id: 'ucr-platform', role: 'admin' } });
     assert.equal(res.status, 200, res.text);
+});
+
+test('an administrator cannot type a password for a work account', async () => {
+    const res = await api.call('PUT', `/users/${WORK.id}`, { body: { password: 'A-long-enough-passw0rd!' } });
+    assert.equal(res.status, 409, res.text);
+    assert.equal(res.body.code, 'sso_account_password');
+    assert.equal((await userStore.getUser(WORK.id)).passwordHash, 'x');
+});
+
+test('password sign-in is allowed per person, and taking it away removes the password', async () => {
+    assert.equal(Number((await userStore.getUser(WORK.id)).password_signin_allowed), 0, 'off unless set');
+    const on = await api.call('PUT', `/users/${WORK.id}`, { body: { passwordSignInAllowed: true } });
+    assert.equal(on.status, 200, on.text);
+    assert.equal(Number((await userStore.getUser(WORK.id)).password_signin_allowed), 1);
+    const listed = (await userStore.getAllUsers()).find((u) => u.id === WORK.id);
+    assert.equal(listed.passwordSignInAllowed, true);
+    assert.equal(listed.passwordSet, true);
+    assert.equal(listed.passwordHash, undefined, 'never the hash');
+
+    const off = await api.call('PUT', `/users/${WORK.id}`, { body: { passwordSignInAllowed: false } });
+    assert.equal(off.status, 200, off.text);
+    const row = await userStore.getUser(WORK.id);
+    assert.equal(Number(row.password_signin_allowed), 0);
+    assert.equal(row.passwordHash, null);
+    const bad = await api.call('PUT', `/users/${WORK.id}`, { body: { passwordSignInAllowed: 'yes' } });
+    assert.equal(bad.status, 400);
+});
+
+test('a two-factor reset of a work account takes its password along', async () => {
+    await userStore.updateUser(WORK.id, { passwordHash: 'y', mfaEnabled: true, mfaSecret: 'secret-w', passwordSignInAllowed: 1 });
+    const res = await api.call('POST', `/users/${WORK.id}/mfa/reset`);
+    assert.equal(res.status, 200, res.text);
+    const row = await userStore.getUser(WORK.id);
+    assert.ok(!row.mfa_enabled);
+    assert.equal(row.passwordHash, null);
+    // A password account keeps its password: its next sign-in is held at enrolment instead.
+    await userStore.updateUser(MEMBER.id, { mfaEnabled: true, mfaSecret: 'secret-m' });
+    await api.call('POST', `/users/${MEMBER.id}/mfa/reset`);
+    assert.equal((await userStore.getUser(MEMBER.id)).passwordHash, 'x');
 });
