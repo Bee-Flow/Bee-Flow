@@ -133,6 +133,28 @@ const RestFields = ({ f, setField, hasKey, hasClient, saveField }: { f: Fields; 
     );
 };
 
+/** The API switch (only for a connection already on SOAP) and the SOAP environment. */
+const ApiChoice = ({ f, setField, onSoap, isRest }: { f: Fields; setField: SetField; onSoap: boolean; isRest: boolean }) => {
+    const { t } = useTranslation();
+    if (!onSoap && isRest) return null;
+    return (
+        <div className="flex gap-2">
+            {onSoap && (
+                <select value={f.apiMode} onChange={setField('apiMode')} aria-label={t('integ.nmbrs_mode_label')} className={SELECT_CLS}>
+                    <option value="soap">{t('integ.nmbrs_mode_soap')}</option>
+                    <option value="rest">{t('integ.nmbrs_mode_rest')}</option>
+                </select>
+            )}
+            {!isRest && (
+                <select value={f.env} onChange={setField('env')} aria-label={t('integ.nmbrs_env_label')} className={SELECT_CLS}>
+                    <option value="production">{t('integ.nmbrs_env_production')}</option>
+                    <option value="sandbox">{t('integ.nmbrs_env_sandbox')}</option>
+                </select>
+            )}
+        </div>
+    );
+};
+
 const NMBRSIntegration = (p: NMBRSIntegrationProps) => {
     const { t } = useTranslation();
     const { f, setField, save, disconnectAll, canSave, settings } = useNmbrsForm(p);
@@ -164,20 +186,7 @@ const NMBRSIntegration = (p: NMBRSIntegrationProps) => {
                     <li>{t('integ.nmbrs_step1')}</li>
                     {isRest ? <li>{t('integ.nmbrs_rest_steps')}</li> : <><li>{t('integ.nmbrs_step2')}</li><li>{t('integ.nmbrs_step3')}</li></>}
                 </ol>
-                <div className="flex gap-2">
-                    {onSoap && (
-                        <select value={f.apiMode} onChange={setField('apiMode')} aria-label={t('integ.nmbrs_mode_label')} className={SELECT_CLS}>
-                            <option value="soap">{t('integ.nmbrs_mode_soap')}</option>
-                            <option value="rest">{t('integ.nmbrs_mode_rest')}</option>
-                        </select>
-                    )}
-                    {!isRest && (
-                        <select value={f.env} onChange={setField('env')} aria-label={t('integ.nmbrs_env_label')} className={SELECT_CLS}>
-                            <option value="production">{t('integ.nmbrs_env_production')}</option>
-                            <option value="sandbox">{t('integ.nmbrs_env_sandbox')}</option>
-                        </select>
-                    )}
-                </div>
+                <ApiChoice f={f} setField={setField} onSoap={onSoap} isRest={isRest} />
                 {isRest
                     ? <RestFields f={f} setField={setField} hasKey={p.hasNmbrsSubscriptionKey} hasClient={p.hasNmbrsClient} saveField={saveField} />
                     : <SoapFields f={f} setField={setField} saveField={saveField} />}
