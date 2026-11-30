@@ -21,6 +21,7 @@
     "chat_state.chips_label": "Begin met",
     "chat_state.create_image": "Afbeelding",
     "chat_state.create_presentation": "Presentatie",
+    "chat_state.greeting_ask": "Waarmee kan ik helpen?",
     "chat_state.greeting_morning": "Goedemorgen.",
     "chat_state.greeting_afternoon": "Goedemiddag.",
     "chat_state.greeting_evening": "Goedenavond.",

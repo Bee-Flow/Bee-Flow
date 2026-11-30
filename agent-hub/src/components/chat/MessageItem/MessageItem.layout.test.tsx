@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { CHAT_COLUMN } from '../chatColumn';
 import { describe, it, expect } from 'vitest';
 
@@ -63,8 +63,17 @@ describe('C9 — de leeskolom', () => {
 });
 
 describe('C9 — de afzendertegel', () => {
+    it('een antwoord van Bee zelf heeft geen tegel: alleen een agent met een eigen gezicht', () => {
+        render(<MessageItem idx={0} msg={assistant()} />);
+        expect(screen.queryByTestId('assistant-avatar')).toBeNull();
+        cleanup();
+        // The glyph a chat with Bee used to carry while it streamed is no face either.
+        render(<MessageItem idx={0} msg={assistant({ respondingAgentAvatar: '💬' })} />);
+        expect(screen.queryByTestId('assistant-avatar')).toBeNull();
+    });
+
     it('staat NAAST het antwoord, niet erboven', () => {
-        const msg = assistant();
+        const msg = assistant({ respondingAgentAvatar: '🦊' });
         render(<MessageItem idx={0} msg={msg} />);
 
         const tile = screen.getByTestId('assistant-avatar');

@@ -444,7 +444,8 @@ const InputArea = ({
         <>
             <div
                 ref={dropZoneRef}
-                className={`${compact ? 'px-0 py-0' : isMobile ? 'px-2 py-1.5' : 'px-4 py-2.5'} bg-[var(--bg-primary)] relative z-20`}
+                // The messages fade out above the composer instead of being cut on a straight line.
+                className={`${compact ? 'px-0 py-0' : isMobile ? 'px-2 py-1.5' : "px-4 py-2.5 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-t before:from-[var(--bg-primary)] before:to-transparent before:content-['']"} bg-[var(--bg-primary)] relative z-20`}
                 onDragEnter={handleDragEnter}
                 onDragLeave={handleDragLeave}
                 onDragOver={handleDragOver}

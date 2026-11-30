@@ -16,7 +16,7 @@ describe('ChatHome', () => {
             cleanup();
         }
         expect(new Set(seen).size).toBe(1);
-        expect(seen[0]).toBe('Good afternoon, Lid.#Ask about a document|Summarise a meeting|Fill in a template|Create an image');
+        expect(seen[0]).toBe('Good afternoon, Lid. How can I help?#Ask about a document|Summarise a meeting|Fill in a template|Create an image');
     });
 
     it('a chip asks the page to open its picker; a chip that cannot work here is off', async () => {

@@ -1,7 +1,9 @@
 /**
  * The chat home (redesign 5.1): one fixed greeting by time of day, the
  * composer, four fixed starter chips for the four things members ask for most,
- * then "Waiting for you" when something waits. No "Continue" list: the
+ * then "Waiting for you" when something waits. The greeting is large and light
+ * and the chips are one centred row of pills (GUI review 2026-11-30): the
+ * composer is the one object on the page. No "Continue" list: the
  * recent chats are in the sidebar right beside it, and the same four rows
  * twice on one screen read as a mistake (GUI review R18).
  *
@@ -13,7 +15,7 @@
 import { FilePen, FileText, ImagePlus, Mic, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { ListRow } from '@/ui/ListRow';
 import { dayPartOf, firstNameOf, greetingFor } from './greeting';
 
@@ -63,12 +65,14 @@ export default function ChatHome({ userName = null, children, onChip, disabledCh
     // Read once per visit: the greeting does not change while the page is open.
     const [part] = useState(() => dayPartOf(now()));
     return (
-        <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-6 px-0 py-4 sm:py-8" data-testid="chat-home">
-            <h1 className="text-center font-semibold tracking-[-0.02em] text-[var(--text-primary)] [font-size:clamp(22px,5vw,30px)]">
+        <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-5 px-0 py-4" data-testid="chat-home">
+            <h1 className="mb-2 text-center font-medium leading-[1.2] tracking-[-0.02em] text-[var(--ui-text)] [font-size:clamp(24px,5vw,34px)] [text-wrap:balance]">
                 {greetingFor(t, part, firstNameOf(userName))}
+                {' '}
+                <span className="text-[var(--ui-text-subtle)]">{t('chat_state.greeting_ask', 'How can I help?')}</span>
             </h1>
             <div className="w-full">{children}</div>
-            <ul className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2" aria-label={t('chat_state.chips_label', 'Start with')}>
+            <ul className="m-0 flex w-full list-none flex-wrap justify-center gap-2 p-0" aria-label={t('chat_state.chips_label', 'Start with')}>
                 {STARTER_CHIPS.map(chip => {
                     const off = disabledChips.includes(chip.id);
                     const Icon = chip.icon;
@@ -81,9 +85,9 @@ export default function ChatHome({ userName = null, children, onChip, disabledCh
                                 onClick={() => onChip(chip.id)}
                                 data-testid={`starter-chip-${chip.id}`}
                                 className={cx(
-                                    'flex min-h-[44px] w-full items-center gap-2.5 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3.5 text-left font-medium text-[var(--ui-text)] transition-colors',
+                                    'flex h-9 items-center gap-2 rounded-full border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3.5 text-[var(--ui-text)] transition-colors duration-[var(--ui-motion-fast)] pointer-coarse:h-11',
                                     'enabled:hover:bg-[var(--ui-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50',
-                                    TEXT_SM, FOCUS_RING,
+                                    TEXT_MD, FOCUS_RING,
                                 )}
                             >
                                 <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--ui-text-muted)]" />

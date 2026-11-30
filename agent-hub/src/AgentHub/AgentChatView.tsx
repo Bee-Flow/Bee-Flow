@@ -147,7 +147,7 @@ const AgentChatView = ({
     return (
                     <>
                         {/* New Inline Header for Agent */}
-                        <div className={`relative h-14 flex items-center justify-between ${isMobile ? 'px-3' : 'px-6'} bg-[var(--bg-primary)]/80 backdrop-blur-md sticky top-0 z-20 border-b border-[var(--border-subtle)]/50`}>
+                        <div className={`relative h-12 shrink-0 flex items-center justify-between ${isMobile ? 'px-3' : 'px-4'} bg-[var(--bg-primary)]`}>
                             {/* min-w-0 + the max width keep a long agent name
                                 truncated left of the centred Chat/Cowork group
                                 (about 220px wide) instead of running under it. */}

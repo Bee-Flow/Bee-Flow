@@ -23,8 +23,24 @@ type Translate = (key: string, fallback?: string | Record<string, unknown>, para
  * C9 that agent face sat in a second, smaller circle ABOVE the bubble — two
  * avatars for one speaker. The name does stay there, since a name is not an
  * avatar. User and tool messages get no tile: the bubble on the right and the
- * full-width card already say who is speaking.
+ * full-width card already say who is speaking. Neither does an answer of Bee
+ * itself (GUI review 2026-11-30: a robot tile on every answer cost 38 px of
+ * text width and said nothing): `hasAgentFace` keeps the tile for an agent
+ * that has a face of its own.
  */
+/** What a chat with Bee itself used to carry as its "avatar" while it streamed. */
+const BEE_CHAT_GLYPH = '💬';
+
+export function hasAgentFace(avatar?: string | null): boolean {
+    return !!avatar && avatar !== BEE_CHAT_GLYPH;
+}
+
+/** The reading type of a message's text: the person's own bubble, an answer (16 px, app.css .chat-answer), a tool's output. */
+export function proseClass(isUser: boolean, isTool: boolean): string {
+    if (isUser) return 'bubble-user-prose';
+    return isTool ? '' : 'chat-answer';
+}
+
 export function AssistantAvatar({ avatar }: { avatar?: string | null }) {
     return (
         <div
@@ -197,19 +213,20 @@ export function UserPrivacyRow({ msg, allMessages, idx, t }: { msg: ChatMessage;
 export function UserMessageMeta({ msg, canEdit, onEdit, t }: { msg: ChatMessage; canEdit: boolean; onEdit: () => void; t: Translate }) {
     const fmt = useLocaleFormat();
     return (
-        <div className="mt-1.5 text-[10px] text-[var(--text-tertiary)] flex items-center gap-1 mr-1 justify-end">
+        // Out of the way until the message is under the pointer or the pencil has the focus.
+        <div className="mt-1 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] flex items-center gap-1 mr-1 justify-end opacity-0 transition-opacity duration-[var(--ui-motion-fast)] group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100" data-testid="user-message-meta">
             {canEdit && (
                 <button
                     onClick={onEdit}
-                    className="p-1 rounded hover:bg-white/10 text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                    className="grid size-7 place-items-center rounded-[var(--ui-radius-sm)] hover:bg-[var(--ui-bg-hover)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                     title={t('chat.msg.edit_message', 'Edit message')}
                     aria-label={t('chat.msg.edit_message', 'Edit message')}
                 >
-                    <Pencil className="w-3 h-3" />
+                    <Pencil className="size-3.5" />
                 </button>
             )}
             {msg.timestamp && (
-                <span className="opacity-70">{fmt.time(msg.timestamp)}</span>
+                <span>{fmt.time(msg.timestamp)}</span>
             )}
         </div>
     );

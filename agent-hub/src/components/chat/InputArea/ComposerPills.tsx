@@ -93,7 +93,8 @@ function WebSearchPill({ tools, compact }: { tools: readonly ComposerTool[]; com
     if (!row) return null;
     return (
         <ComposerPill
-            kind="kb"
+            // The globe, not the knowledge book: it searches the internet.
+            kind="webpage"
             label={t('chat_state.web_search_chip', 'Web search on')}
             onClick={row.onSelect ?? null}
             testId="composer-pill-web-search"

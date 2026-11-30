@@ -7,6 +7,7 @@ import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
 import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHome';
 import InputArea from '../components/chat/InputArea';
+import JumpToLatest from '../components/chat/JumpToLatest';
 import MessageItem from '../components/chat/MessageItem';
 import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
@@ -242,12 +243,11 @@ const DirectChatView = ({
     return (
                     /* Direct Chat Mode */
                     <>
-                        {/* A quiet toolbar: the phone menu, the project this chat
-                            belongs to, and a labelled Incognito switch for a new
-                            chat. Opening a document or webpage next to the chat
-                            lives in the composer's "+" menu now. */}
-                        {(isMobile || !conversationStarted || activeProject || openChatId) && (
-                            <div className={`relative h-14 flex items-center justify-between gap-2 ${isMobile ? 'px-3' : 'px-6'} bg-[var(--bg-primary)]/80 backdrop-blur-md sticky top-0 z-20 border-b border-[var(--border-subtle)]/50`}>
+                        {/* A quiet toolbar: the phone menu, the project this chat belongs to, and a labelled Incognito
+                            switch for a new chat. Always there, without a line (GUI review 2026-11-30): absent between
+                            sending and the chat getting its id, it made the first message jump. */}
+                        {(
+                            <div className={`relative h-12 shrink-0 flex items-center justify-between gap-2 ${isMobile ? 'px-3' : 'px-4'} bg-[var(--bg-primary)]`} data-testid="chat-top-bar">
                                 <div className="flex min-w-0 items-center gap-2">
                                     {isMobile && (
                                         <button
@@ -283,7 +283,7 @@ const DirectChatView = ({
                         {/* Split Panes: Chat + Workspace */}
                         <div className="flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
-                            <div className={`flex-1 flex flex-col min-w-0 border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
+                            <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
                                     {incognito && <IncognitoBanner />}
                                     {messages.length === 0 && openChatId && !isLoading && <NoSavedMessagesNotice />}
@@ -297,7 +297,7 @@ const DirectChatView = ({
                                                 </DocumentAskHome>
                                             ) : (
                                             <ChatHome
-                                                userName={user?.name ?? null}
+                                                userName={(user?.displayName as string | undefined) ?? user?.name ?? null}
                                                 onChip={onChip}
                                                 disabledChips={incognito ? ['document', 'meeting', 'template'] : []}
                                                 disabledReason={t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
@@ -344,7 +344,8 @@ const DirectChatView = ({
                                 {/* A viewer reading a colleague's shared chat cannot post into it. */}
                                 {messages.length > 0 && isReadOnlySharedChat(currentDirectConversation) && <SharedChatReadOnly />}
                                 {messages.length > 0 && !isReadOnlySharedChat(currentDirectConversation) && (
-                                    <div className="w-full flex flex-col shrink-0">
+                                    <div className="relative w-full flex flex-col shrink-0">
+                                        <JumpToLatest containerRef={messagesContainerRef} endRef={messagesEndRef} />
                                         {attachedWebpageSelection && sidePanelWebpageId && (
                                             <div className="mx-4 mb-2 px-3 py-2 rounded-lg border flex items-start gap-2 [border-color:var(--border-subtle)] [background:var(--bg-secondary)]">
                                                 <div className="text-[11px] mt-0.5 text-[var(--accent-primary)]">↳</div>

@@ -126,8 +126,10 @@ const useAgentHubActions = ({
                 // normalizeLoadedMessages handles both the deleted-placeholder
                 // marking AND lifting legacy string thinking into the canonical
                 // thinkingParts shape the UI expects. A picked chat opens at
-                // its latest message (BFSF-453).
-                openAtLatest();
+                // its latest message (BFSF-453). A chat without messages has no
+                // latest one: scrolling there hid the notice that says so
+                // behind the bar above it.
+                if ((data.messages || []).length > 0) openAtLatest();
                 setMessages(normalizeLoadedMessages(data.messages || []));
                 if (data.model_tier) setSelectedTier(data.model_tier);
                 updateDirectChatUrl(conv.id);

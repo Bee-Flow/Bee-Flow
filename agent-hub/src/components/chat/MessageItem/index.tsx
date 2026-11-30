@@ -6,7 +6,7 @@ import MessageActionsRow from './MessageActionsRow';
 import type { RetryModelTiers } from './MessageActionsRow';
 import MessageAttachments from './MessageAttachments';
 import {
-    AssistantAvatar, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
+    AssistantAvatar, hasAgentFace, proseClass, copyWithoutBackground, FeedbackForm, MessageHeader, UserMessageMeta, UserPrivacyRow,
 } from './MessageChrome';
 import { errorCardActions } from './ChatErrorCard';
 import MessageContentBody from './MessageContentBody';
@@ -136,7 +136,7 @@ function bubbleClass(msg: ChatMessage, isUser: boolean, isTool: boolean): string
         // is in all eight themes (index.css). NOT --bg-tertiary, however the
         // artboard draws it: EmbedChat rewrites exactly these two properties to
         // pass an embedder's bubble colour through (EmbedChat.jsx).
-        shape = 'p-4 max-w-[85%] overflow-hidden bg-[var(--user-bubble-bg)] text-[var(--user-bubble-fg)] rounded-br-none';
+        shape = 'px-4 py-2.5 max-w-[75%] overflow-hidden bg-[var(--user-bubble-bg)] text-[var(--user-bubble-fg)] rounded-[22px]!';
     } else if (isTool) {
         shape = 'p-4 overflow-hidden bg-[var(--bg-tertiary)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-xl w-full max-w-full';
     } else {
@@ -187,7 +187,7 @@ const MessageItem = (props: MessageItemProps) => {
     const msgKey = msg.id || idx;
     return (
         <div className={`flex items-start gap-3 group animate-fade-in w-full ${COLUMN_MAX_W} mx-auto`} data-msg-id={`msg-${msgKey}`} data-testid={`message-${msgKey}`}>
-            {isAssistant && <AssistantAvatar avatar={msg.respondingAgentAvatar} />}
+            {isAssistant && hasAgentFace(msg.respondingAgentAvatar) && <AssistantAvatar avatar={msg.respondingAgentAvatar} />}
 
             {/* This message's own column. `min-w-0` is not cosmetic: a flex
                 child otherwise takes its intrinsic width, and one long line of
@@ -305,7 +305,7 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
             {/* Content */}
             <div
                 ref={contentRef}
-                className={`prose prose-sm dark:prose-invert max-w-none break-words ${!isUser ? '' : 'bubble-user-prose'}`}
+                className={`prose prose-sm dark:prose-invert max-w-none break-words ${proseClass(isUser, isTool)}`}
             >
                 {!isUser && <AssistantAttachments msg={msg} />}
                 {isTool ? renderToolOutput() : (

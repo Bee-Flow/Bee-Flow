@@ -28,6 +28,7 @@ module.exports = {
     "chat_state.create_document": "Document",
     "chat_state.create_spreadsheet": "Spreadsheet",
     "chat_state.create_presentation": "Presentation",
+    "chat_state.greeting_ask": "How can I help?",
     "chat_state.greeting_morning": "Good morning.",
     "chat_state.greeting_afternoon": "Good afternoon.",
     "chat_state.greeting_evening": "Good evening.",

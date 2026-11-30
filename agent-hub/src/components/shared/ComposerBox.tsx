@@ -41,7 +41,7 @@ export interface ComposerShellProps {
 export function ComposerShell({ compact = false, squareTop = false, isDragOver = false, label, testId = 'composer-box', className = '', children, ...rest }: ComposerShellProps) {
     return (
         <div role="form" aria-label={label} data-testid={testId} data-composer-shell="" {...rest}
-            className={`chat-composer relative flex flex-col transition-all focus-within:ring-2 focus-within:ring-[var(--accent-primary)]/35 ${compact ? 'rounded-xl border border-[var(--border-subtle)]' : 'rounded-2xl'} ${squareTop ? 'rounded-t-none' : ''} ${isDragOver ? 'ring-2 ring-[var(--accent-primary)]' : ''} ${className}`}>
+            className={`chat-composer relative flex flex-col ${compact ? 'rounded-xl' : 'rounded-3xl'} ${squareTop ? 'rounded-t-none' : ''} ${isDragOver ? 'ring-2 ring-[var(--accent-primary)]' : ''} ${className}`}>
             {children}
         </div>
     );
@@ -126,7 +126,7 @@ const ComposerBox = ({
             {overlay}
 
             {/* Textarea Row */}
-            <div className={`${compact ? 'px-3' : isMobile ? 'px-2' : 'px-4'} ${compact ? 'pt-2 pb-0.5' : 'pt-3 pb-1'}`}>
+            <div className={`${compact ? 'px-3' : isMobile ? 'px-3' : 'px-5'} ${compact ? 'pt-2 pb-0.5' : 'pt-3.5 pb-1'}`}>
                 <textarea
                     ref={textareaRef}
                     id="chat-message-input"
@@ -140,7 +140,7 @@ const ComposerBox = ({
                     aria-label={textareaLabel || t('chat.composer.textarea_label', 'Chat message')}
                     data-testid="chat-message-input"
                     rows={1}
-                    className={`w-full max-h-[180px] bg-transparent border-none focus:ring-0 text-[var(--text-primary)] placeholder-[var(--text-muted)] resize-none outline-none ${compact ? 'py-1 text-[13.5px] leading-snug' : 'py-2 text-[15px] leading-relaxed'}`}
+                    className={`w-full max-h-[180px] bg-transparent border-none focus:ring-0 text-[var(--text-primary)] placeholder-[var(--text-muted)] resize-none outline-none ${compact ? 'py-1 text-[13.5px] leading-snug' : 'py-1.5 text-[16px] leading-6'}`}
                 />
             </div>
 

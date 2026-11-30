@@ -147,22 +147,22 @@ const MessageActionsRow = ({
         <div className="flex items-center gap-1">
             {/* Copy / Export dropdown */}
             {allowCopy && (
-                <div className="relative" ref={copyMenuRef}>
+                <div className="relative flex items-center" ref={copyMenuRef}>
                     <button
                         onClick={() => {
                             // Quick action: copy on click
                             handleCopy();
                         }}
-                        className="p-1.5 hover:bg-[var(--bg-tertiary)] rounded text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                        className="grid size-8 place-items-center hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                         title={t('chat.copy', 'Copy')}
                         data-testid="msg-copy-btn"
                     >
-                        {copied || copiedMd ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied || copiedMd ? <Check className="size-4 text-green-500" /> : <Copy className="size-4" />}
                     </button>
                     {msg.content && (
                         <button
                             onClick={() => setShowCopyMenu(!showCopyMenu)}
-                            className="p-0.5 -ml-1 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                            className="grid h-8 w-4 -ml-1 place-items-center rounded-[var(--ui-radius-sm)] hover:bg-[var(--ui-bg-hover)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                             title={t('chat.msg.more_export', 'More export options')}
                             aria-label={t('chat.msg.more_export', 'More export options')}
                             data-testid="msg-copy-more-btn"
@@ -178,7 +178,7 @@ const MessageActionsRow = ({
                                 className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-primary)]"
                                 data-testid="msg-copy-btn-menu"
                             >
-                                <Copy className="w-3.5 h-3.5 opacity-60" />
+                                <Copy className="size-4 opacity-60" />
                                 {t('chat.copy', 'Copy')}
                             </button>
                             <button
@@ -186,7 +186,7 @@ const MessageActionsRow = ({
                                 className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-primary)]"
                                 data-testid="msg-copy-md-btn"
                             >
-                                <FileText className="w-3.5 h-3.5 opacity-60" />
+                                <FileText className="size-4 opacity-60" />
                                 {t('chat.copy_markdown', 'Copy as Markdown')}
                             </button>
                             <div className="h-[1px] [background:var(--border-subtle)]" />
@@ -195,7 +195,7 @@ const MessageActionsRow = ({
                                 className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 hover:bg-[var(--bg-tertiary)] transition-colors text-[var(--text-primary)]"
                                 data-testid="msg-export-pdf-btn"
                             >
-                                <Download className="w-3.5 h-3.5 opacity-60" />
+                                <Download className="size-4 opacity-60" />
                                 {t('chat.msg.export_pdf', 'Export as PDF')}
                             </button>
                         </div>
@@ -205,24 +205,24 @@ const MessageActionsRow = ({
             {/* Thumbs feedback */}
             <button
                 onClick={() => handleThumbClick('up')}
-                className={`p-1.5 rounded transition-colors ${feedbackRating === 'up' ? 'text-green-500 bg-green-500/10' : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
+                className={`grid size-8 place-items-center rounded-[var(--ui-radius-md)] transition-colors ${feedbackRating === 'up' ? 'text-green-500 bg-green-500/10' : 'text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]'}`}
                 title={t('chat.msg.thumbs_up', 'Good response')}
                 aria-label={t('chat.msg.thumbs_up', 'Good response')}
                 data-testid="msg-thumbs-up"
             >
-                <ThumbsUp className="w-3.5 h-3.5" />
+                <ThumbsUp className="size-4" />
             </button>
             <button
                 onClick={() => handleThumbClick('down')}
-                className={`p-1.5 rounded transition-colors ${feedbackRating === 'down' ? 'text-red-500 bg-red-500/10' : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}
+                className={`grid size-8 place-items-center rounded-[var(--ui-radius-md)] transition-colors ${feedbackRating === 'down' ? 'text-red-500 bg-red-500/10' : 'text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]'}`}
                 title={t('chat.msg.thumbs_down', 'Bad response')}
                 aria-label={t('chat.msg.thumbs_down', 'Bad response')}
                 data-testid="msg-thumbs-down"
             >
-                <ThumbsDown className="w-3.5 h-3.5" />
+                <ThumbsDown className="size-4" />
             </button>
             {feedbackSubmitted && (
-                <span className="text-[10px] text-green-500 ml-1 font-medium">{t('chat.msg.feedback_thanks', 'Thanks!')}</span>
+                <span className="text-[length:var(--ui-text-xs)] text-[var(--ui-success)] ml-1 font-medium">{t('chat.msg.feedback_thanks', 'Thanks!')}</span>
             )}
 
             {/* Retry button */}
@@ -231,17 +231,17 @@ const MessageActionsRow = ({
                     <div className="flex items-center">
                         <button
                             onClick={() => onRetry(idx)}
-                            className="p-1.5 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                            className="grid size-8 place-items-center hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                             title={t('chat.msg.retry', 'Retry response')}
                             aria-label={t('chat.msg.retry', 'Retry response')}
                             data-testid="msg-retry-btn"
                         >
-                            <RefreshCw className="w-3.5 h-3.5" />
+                            <RefreshCw className="size-4" />
                         </button>
                         <button
                             ref={retryBtnRef}
                             onClick={handleToggleRetryMenu}
-                            className="p-0.5 rounded hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors -ml-1"
+                            className="grid h-8 w-4 -ml-1 place-items-center rounded-[var(--ui-radius-sm)] hover:bg-[var(--ui-bg-hover)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                             title={t('chat.msg.retry_other_model', 'Retry with different model')}
                             aria-label={t('chat.msg.retry_other_model', 'Retry with different model')}
                         >
@@ -263,9 +263,10 @@ const MessageActionsRow = ({
             )}
         </div>
         {/* Timestamp — right side */}
-        <div className="text-[10px] text-[var(--text-tertiary)] flex items-center gap-1">
+        {/* The time shows with the message under the pointer: nothing below 12 px, and no clock on every answer. */}
+        <div className="text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] flex items-center gap-1 opacity-0 transition-opacity duration-[var(--ui-motion-fast)] group-hover:opacity-100 pointer-coarse:opacity-100">
             {msg.timestamp && (
-                <span className="opacity-70">{fmt.time(msg.timestamp)}</span>
+                <span>{fmt.time(msg.timestamp)}</span>
             )}
         </div>
     </div>
