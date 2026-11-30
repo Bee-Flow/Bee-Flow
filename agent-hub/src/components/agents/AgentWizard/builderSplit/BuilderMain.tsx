@@ -41,7 +41,7 @@ export default function BuilderMain({ t, ro, rel, user, locale, onNavigate, s, a
     const { agent, activeTab, knowledgeBaseIds } = s;
     const { allSkills, tiers } = boot;
     return (
-        <div className="flex-1 min-w-0 overflow-y-auto">
+        <div className="flex-1 min-w-0 overflow-y-auto" data-testid="builder-main">
             <AgentHero
                 t={t}
                 ro={ro}
