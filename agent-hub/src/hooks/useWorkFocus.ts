@@ -1,5 +1,5 @@
 // Whether a page asks for the whole width: an open document (its editor, or the document beside a chat). The
-// menu then folds to its icon rail, the way ChatGPT's canvas and Claude's artifacts do, and comes back when
+// menu then folds to its icon rail, so the document has the room, and comes back when
 // the document is closed (AgentHub: useCollapseForRail). A module store, like useStudioChrome: the editor
 // that asks and the shell that obeys are far apart in the tree and neither owns the other. Counted, so two
 // askers (a document page and a side panel during a hand-over) do not release each other.

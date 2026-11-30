@@ -86,7 +86,7 @@ function SectionHeading({ id, label, open, onToggle }: { id: string; label: stri
 }
 
 /**
- * No filter row above the history (Tom, 2026-11-28: everything can be found with Search). Only when an agent chat's
+ * No filter row above the history (everything can be found with Search). Only when an agent chat's
  * "Chats with this agent" narrowed the list does a small chip say so, with × to show every chat again.
  */
 function AgentFilterChip({ t, chats, agents }: { t: Translate; chats: readonly SidebarConversation[]; agents: SidebarAgent[] }) {

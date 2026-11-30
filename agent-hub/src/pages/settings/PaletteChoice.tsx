@@ -1,4 +1,4 @@
-// The colour theme over Light or Dark (Tom, 2026-11-29: bring the themes back, modern, with real contrast).
+// The colour theme over Light or Dark (bring the themes back, modern, with real contrast).
 // Each card is a small picture of the app drawn in that theme: the preview carries the same
 // data-theme and data-palette attributes as <html>, so src/ui/palettes.css paints it with the theme's
 // real tokens, in the mode the person uses now. Standard is the plain, calm look.

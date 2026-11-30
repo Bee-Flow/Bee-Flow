@@ -1,6 +1,6 @@
 // The Templates tab of Documents (FRONTEND-REDESIGN 5.5): a grid of cards,
 // each with a small picture of its first page (the real one for an own or shared template, DocThumbnail), its name and what it holds,
-// in three sections, what the reader cares about first (Tom, 2026-11-30): their
+// in three sections, what the reader cares about first: their
 // own, then the organisation's, and last the built-in examples (Quote, Invoice,
 // Letter, …; choosing one starts a document to fill in), as a compact row of
 // tiles: they are the same for everyone and stood above the reader's own work.

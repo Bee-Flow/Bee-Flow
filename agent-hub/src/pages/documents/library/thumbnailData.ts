@@ -1,4 +1,4 @@
-// What a library card shows in miniature, per type (Tom, 2026-11-29: a preview of how the file looks):
+// What a library card shows in miniature, per type (a preview of how the file looks):
 // a document or a page its first page, a presentation its first slide (both as the server composes them
 // for the editor, without the editing bridge), a notebook its text on a sheet of paper, a spreadsheet
 // its first cells with the formulas worked out. Fetched only once a card is on screen

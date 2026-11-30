@@ -207,7 +207,7 @@ function useOverlayState(isOpen: boolean) {
 
 type OverlayState = ReturnType<typeof useOverlayState>;
 
-/** What a row, "See all results" and "Show all" do (no "Ask Bee" here: Tom, 2026-11-29). */
+/** What a row, "See all results" and "Show all" do (no "Ask Bee" here). */
 function useOverlayActions<A extends { id: string }>(props: SearchOverlayProps<A>, state: OverlayState, rows: SearchRow[], project: string | null, placeHits: SearchPlace[]) {
     const { onClose, onNavigate } = props;
     const { trimmed, scope, setRecent } = state;

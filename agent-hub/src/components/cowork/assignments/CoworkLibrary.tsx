@@ -2,7 +2,7 @@
  * Cowork (proposal 5.4): Bee in the middle of an almost empty page, and the assignments one tap away.
  *
  *   Bee                   the orb with "Ask Bee" (`bee`, ../CoworkHome.tsx), centred; describing new work is telling Bee
- *   (nothing under the orb or the input: Tom, 2026-11-29; the header already says what waits)
+ *   (nothing under the orb or the input: the header already says what waits)
  *   header                "Assignments (n)" (a dot when something waits) opens the panel; the "More" menu holds
  *                         Set it up yourself, Templates, Teamwork, Preferences, Default view, Approvals, admin rules
  *

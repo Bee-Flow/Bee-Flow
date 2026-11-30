@@ -84,7 +84,7 @@ export interface PlacesOptions {
 }
 
 /**
- * The places of the Chat side, in this order (Tom, 2026-11-29): the catalogue (Agents), delegation (Cowork), the
+ * The places of the Chat side, in this order: the catalogue (Agents), delegation (Cowork), the
  * content members come back for (Documents) and teamwork (Projects). Meetings is on the Apps side (appsWorkspace.tsx). New chat and Search are not places:
  * they sit above, as a button and a field. Every place works on a phone (MOBILE_ALLOWED_PAGES).
  */
@@ -123,7 +123,7 @@ export interface StudioEntry {
 }
 
 /**
- * Studio is a side of the switch. A builder lands on Start, Studio's own first page (Tom, 2026-11-30: the switch
+ * Studio is a side of the switch. A builder lands on Start, Studio's own first page (the switch
  * opened whichever section came first, Agents). Someone who has Studio for a section or two has no Start and lands
  * on the first visible UNLOCKED one (a locked one is a signpost, not a door). Null for someone who does not build.
  */

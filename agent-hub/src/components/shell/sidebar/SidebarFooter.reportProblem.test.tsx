@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import SidebarFooter from './SidebarFooter';
 
-/** Help and "Report a problem" are not in the profile menu: both are in Settings → Help (Tom, 2026-11-29). */
+/** Help and "Report a problem" are not in the profile menu: both are in Settings → Help. */
 
 const t = (key: string, fallback?: string) => fallback ?? key;
 

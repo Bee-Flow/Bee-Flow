@@ -40,7 +40,7 @@ interface WebpagesPageProps {
     /** @deprecated kept for the Studio registry's props; the page has one look everywhere. */
     embedded?: boolean;
     /**
-     * Apps (Tom, 2026-11-29): open only. No describe box, no rename, code, duplicate or delete, and an open page is
+     * Apps: open only. No describe box, no rename, code, duplicate or delete, and an open page is
      * read like anyone else's; making and changing webpages is Studio's.
      */
     viewOnly?: boolean;

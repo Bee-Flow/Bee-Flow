@@ -1,5 +1,5 @@
 /**
- * The Apps side of the sidebar (Tom, 2026-11-29): the Chat · Apps · Studio switch opens it. Instead of the places and
+ * The Apps side of the sidebar: the Chat · Apps · Studio switch opens it. Instead of the places and
  * the chat list it shows the sections of Apps (Applications, Forms, Webpages, Meetings); the page shows what is in
  * them. Meetings moved here from the places.
  */

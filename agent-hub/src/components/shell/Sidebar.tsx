@@ -21,7 +21,7 @@ function useJustOpened(open: boolean): boolean {
 }
 
 /**
- * The one sidebar (proposal 4.1). Open it is one column (Tom, 2026-11-30, as in Claude): a header with the collapse
+ * The one sidebar (proposal 4.1). Open it is one column: a header with the collapse
  * control at the far left, the name of the side on screen and, for someone with more than one side, the switch
  * (Chat · Apps · Studio) at the right; under it the side itself, and at the foot the account and the bell. Chat: New
  * chat, Search, the places, Pinned while something is pinned, the chats in all the height that is left and the

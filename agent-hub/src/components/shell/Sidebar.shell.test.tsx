@@ -93,7 +93,7 @@ describe('Sidebar — menus close like menus', () => {
     });
 });
 
-// Tom, 2026-11-29: Agents, Cowork, Documents, Projects; Meetings is on the Apps side.
+// Agents, Cowork, Documents, Projects; Meetings is on the Apps side.
 const PLACES = ['agents', 'cowork', 'documents', 'projects'];
 
 describe('Sidebar — one shell: New chat, Search, the places', () => {

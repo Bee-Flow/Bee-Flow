@@ -61,7 +61,7 @@ const SEGMENT = 'group relative grid h-7 w-8 place-items-center rounded-[var(--u
 
 /**
  * The switch between the sides this person has. In the header of the open menu it is a row of icons at the right
- * (Tom, 2026-11-30, as in Claude: the name of the side at the left says where you are); on the rail of the shut
+ * (the name of the side at the left says where you are); on the rail of the shut
  * menu it stands upright. One side draws no switch.
  */
 export function WorkspaceSwitch({ t, value, sides, layout }: { t: Translate; value: Workspace; sides: readonly WorkspaceSide[]; layout: 'header' | 'rail' }) {
@@ -97,7 +97,7 @@ export function WorkspaceSwitch({ t, value, sides, layout }: { t: Translate; val
 }
 
 /**
- * The narrow icon rail at the far left: what is left when the menu is shut (Tom, 2026-11-30: open, the menu is one
+ * The narrow icon rail at the far left: what is left when the menu is shut (open, the menu is one
  * column, with the switch in its header). The logo, expand, New chat and Search, the switch for someone with more
  * than one side, and at the bottom the bell and the account. No line at its edge: the menu is one tone.
  */

@@ -73,11 +73,7 @@ export interface ModalProps {
      * a fixed number: a dialog opened on top of a higher one goes above it.
      */
     zIndex?: number;
-    /**
-     * false leaves the page behind undimmed (a click on it still closes): for a
-     * panel that stands beside the menu as its extension, where a grey veil
-     * over a coloured theme read as another product.
-     */
+    /** false leaves the page behind undimmed (a click on it still closes): for a panel that stands beside the menu as its extension. */
     veil?: boolean;
     /** Disables backdrop-click-to-close (use for destructive confirmations). */
     disableBackdropClose?: boolean;

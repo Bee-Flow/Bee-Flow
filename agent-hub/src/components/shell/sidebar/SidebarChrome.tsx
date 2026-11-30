@@ -18,7 +18,7 @@ const ICON_BUTTON = 'grid place-items-center w-9 h-9 rounded-[var(--ui-radius-md
 export interface OrgBrand { logoUrl: string; altText: string }
 
 /**
- * The header of the menu (Tom, 2026-11-30, as in Claude): the collapse control at the far left, the name of the side
+ * The header of the menu: the collapse control at the far left, the name of the side
  * on screen (Chat, Apps, Studio; for someone with one side the product's), and at the right the switch between the
  * sides. In self-hosted white-label mode the "Powered by Bee Flow" line sits under it.
  */

@@ -13,7 +13,7 @@ export interface SourcesMenuProps {
 }
 
 /**
- * The chat's sources as one folded list at the top right of the chat (Tom, 2026-11-28): "Sources (2)" opens the
+ * The chat's sources as one folded list at the top right of the chat: "Sources (2)" opens the
  * files (a state only when it is not ready; no status dots); a file opens the Sources drawer at it. It replaces the bar above the composer.
  */
 export default function SourcesMenu({ sources, onOpen, onAdd = null }: SourcesMenuProps) {

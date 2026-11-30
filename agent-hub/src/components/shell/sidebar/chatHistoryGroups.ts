@@ -1,5 +1,5 @@
 /**
- * The sidebar's chat history, grouped the way ChatGPT and Claude do: Today,
+ * The sidebar's chat history, grouped by when a chat was last used: Today,
  * Yesterday, Previous 7 days, Previous 30 days, then one group per month
  * (with the year once it is not the current one). Newest first; pinned chats
  * are not in here, they have their own section above.

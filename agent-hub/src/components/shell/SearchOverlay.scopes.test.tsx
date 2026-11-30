@@ -69,7 +69,7 @@ describe('SearchOverlay: search everything', () => {
         expect(screen.getAllByTestId('search-result-m1')).toHaveLength(1);
     });
 
-    it('offers no "Ask Bee": the results and "See all results" only (Tom, 2026-11-29)', async () => {
+    it('offers no "Ask Bee": the results and "See all results" only', async () => {
         renderOverlay();
         await type('move');
         await waitFor(() => expect(screen.getByTestId('search-result-p1')).toBeTruthy());

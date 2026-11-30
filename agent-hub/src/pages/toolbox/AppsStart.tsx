@@ -1,4 +1,4 @@
-// The Start page of the Apps side (/app/toolbox), as Studio has one (Tom, 2026-11-30): what this person opened
+// The Start page of the Apps side (/app/toolbox), as Studio has one: what this person opened
 // last, one click away, and under it the sections of Apps, each with a line that says what it holds. The switch in
 // the menu's header lands here.
 import { AppWindow, ClipboardList, Globe, Mic, type LucideIcon } from 'lucide-react';

@@ -18,7 +18,7 @@ export type LibraryFormat = '' | 'page' | 'designed' | 'presentation' | 'noteboo
 
 /**
  * The library's two tabs. Text blocks (the reusable sections) are a kind of the Templates tab, chosen by a chip
- * there (Tom, 2026-11-30: a third tab beside Templates did not say what set it apart).
+ * there (a third tab beside Templates did not say what set it apart).
  */
 export type LibraryTab = 'documents' | 'templates';
 export const tabOfKind = (kind: LibraryKind): LibraryTab => (kind === 'document' ? 'documents' : 'templates');

@@ -1,5 +1,5 @@
 // What kind of thing a library row is, at a glance: its icon and its colour, the same in the grid, the
-// list and the type filter (Tom, 2026-11-29: "it is unclear which document is which"). The colours are
+// list and the type filter ("it is unclear which document is which"). The colours are
 // the theme's own tokens, so they hold in light and dark: a customer document blue, a presentation
 // orange, a spreadsheet green, a notebook honey, a page and a text block neutral.
 

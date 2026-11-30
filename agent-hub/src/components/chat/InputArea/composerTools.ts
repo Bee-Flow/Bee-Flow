@@ -120,7 +120,7 @@ export interface ComposerTool {
 }
 
 /**
- * The rows as the "+" menu shows them (Tom, 2026-11-30: sixteen rows under three headings scrolled, and the row
+ * The rows as the "+" menu shows them (sixteen rows under three headings scrolled, and the row
  * someone came for was somewhere in it). What is used on most messages stays one click away: upload, search the
  * internet, knowledge, skills, apps, a project, Cowork. The rest folds into three small menus beside it: where to
  * add from, what to create, and the rare switches. A fold of one row is that row.

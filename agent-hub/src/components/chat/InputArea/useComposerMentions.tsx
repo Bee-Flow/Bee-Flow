@@ -7,9 +7,10 @@
  *
  * Without candidates nothing is mounted and no key is taken.
  */
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { MentionMenu, mentionMenuKey, useMentionMenu } from '@/components/projects/workspace/chat/mentionMenu';
 import { insertMention, type MentionCandidate } from '@/components/projects/workspace/chat/mentions';
+import { mentionTools, type MentionToolsInput } from './mentionTools';
 
 const NONE: readonly MentionCandidate[] = Object.freeze([]);
 
@@ -87,4 +88,20 @@ export default function useComposerMentions({ candidates, onPick, input, setInpu
         overlay: <MentionMenu id={menuId} menu={menu} onPick={pick} />,
         start,
     };
+}
+
+/**
+ * The "@" menu the composer shows. A team chat has its own (`team`); a private chat's picks from the "+" menu
+ * (mentionTools). The rows of that menu exist only late in the composer's render, after its key handler: the
+ * handler reaches this menu's keys through `keysRef`.
+ */
+export function useToolMentions(
+    team: ComposerMentions | null,
+    keysRef: RefObject<ComposerMentions['takeKey'] | null>,
+    box: Pick<UseComposerMentionsInput, 'input' | 'setInput' | 'textareaRef'>,
+    tools: MentionToolsInput,
+): ComposerMentions {
+    const own = useComposerMentions({ candidates: team ? null : mentionTools(tools), ...box });
+    useEffect(() => { keysRef.current = own.takeKey; });
+    return team ?? own;
 }

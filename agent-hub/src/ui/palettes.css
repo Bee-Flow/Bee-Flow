@@ -1,4 +1,4 @@
-/* Colour themes over Light and Dark (Tom, 2026-11-29: "it looks dull and much the same, a kind of grey-white
+/* Colour themes over Light and Dark ("it looks dull and much the same, a kind of grey-white
    haze"). Light and Dark in tokens.css stay as they are, the calm look some people prefer; a colour theme
    is a choice on top of them: <html data-theme="light|dark" data-palette="honey|fjord|sage|plum">
    (components/theme/applyTheme.ts resolvePalette). Every rule that keys on data-theme keeps working, and

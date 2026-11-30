@@ -35,8 +35,6 @@ export interface RecentItem { kind: string; hit: SearchHit }
 
 const ITEMS_KEY = 'beeflow.search.opened';
 const MAX_ITEMS = 5;
-const KEPT: readonly (keyof SearchHit)[] = ['id', 'name', 'chatKind', 'threadType', 'agentId', 'projectId', 'itemType', 'docType'];
-
 const isItem = (x: unknown): x is RecentItem => !!x && typeof x === 'object'
     && typeof (x as RecentItem).kind === 'string' && typeof (x as RecentItem).hit?.id === 'string';
 
@@ -46,7 +44,9 @@ export const loadRecentItems = (): RecentItem[] => {
 };
 
 export const saveRecentItem = (kind: string, hit: SearchHit): RecentItem[] => {
-    const kept = Object.fromEntries(KEPT.filter((k) => hit[k] != null).map((k) => [k, hit[k]])) as unknown as SearchHit;
+    // Only what opening it again needs and its name (an absent field is not stored).
+    const { id, name, chatKind, threadType, agentId, projectId, itemType, docType } = hit;
+    const kept: SearchHit = { id, name, chatKind, threadType, agentId, projectId, itemType, docType };
     const next = [{ kind, hit: kept }, ...loadRecentItems().filter((i) => !(i.kind === kind && i.hit.id === hit.id))].slice(0, MAX_ITEMS);
     scopedStorage.setJSON(ITEMS_KEY, next);
     return next;

@@ -43,7 +43,7 @@ describe('the Agents, Assignments and Studio scopes', () => {
     });
 });
 
-describe('the Toolbox scope (Tom, 2026-11-29: every item of the Toolbox is found)', () => {
+describe('the Toolbox scope (every item of the Toolbox is found)', () => {
     const TOOLBOX = {
         tooShort: false, errors: [], searched: [], scopes: { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 },
         scope: { chats: null, projects: null, project: null },

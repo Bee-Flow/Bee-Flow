@@ -1,5 +1,5 @@
-// The places of the menu, for the search: typing "settings" finds Settings, "wachtwoord" finds Account (Tom,
-// 2026-11-30: the search found chats that mentioned settings and not the page itself). One list for the start of the
+// The places of the menu, for the search: typing "settings" finds Settings, "wachtwoord" finds Account (the
+// search found chats that mentioned settings and not the page itself). One list for the start of the
 // overlay ("Go to") and for the matches above the results.
 import { Bell, Bot, BookOpen, ClipboardList, FileText, FolderOpen, Handshake, Home, LayoutGrid, LifeBuoy, Lightbulb, Link2, type LucideIcon, Mic, Palette, PenLine, Settings, UserRound } from 'lucide-react';
 

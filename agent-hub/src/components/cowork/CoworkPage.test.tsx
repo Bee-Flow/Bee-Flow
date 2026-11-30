@@ -214,7 +214,7 @@ describe('Bee on the Cowork home', () => {
         expect(screen.queryByRole('heading', { name: 'Your assignments' })).toBeNull();
         expect(screen.queryByText(/An assignment is a job you give Bee once/)).toBeNull();
         expect(screen.getByRole('heading', { level: 1, name: 'Cowork' })).toHaveAttribute('title', expect.stringContaining('An assignment is a job you give Bee once'));
-        // Nothing under the orb or the input (Tom, 2026-11-29): the header's button says what there is.
+        // Nothing under the orb or the input: the header's button says what there is.
         expect(await screen.findByRole('button', { name: 'Assignments (1)' })).toBeVisible();
         expect(screen.queryByTestId('cowork-status')).toBeNull();
         expect(screen.queryByTestId('cowork-quiet-links')).toBeNull();

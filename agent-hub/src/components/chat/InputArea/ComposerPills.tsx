@@ -1,7 +1,7 @@
 /**
  * The left-hand side of the composer's toolbar row: the one "+" menu (Add,
  * Create, and the tools: knowledge, skills, apps, web search, memory, voice;
- * Tom, 2026-11-29: one simple menu), and the statements that need no menu
+ * one simple menu), and the statements that need no menu
  * (the knowledge base by name, web search while it is on, the tier an agent
  * runs at, a notebook's source count). The same controls in the same order on the
  * home screen, in a conversation and on a phone.
@@ -144,7 +144,7 @@ const ComposerPills = ({
     plusOpenRequest = 0,
 }: ComposerPillsProps) => {
     const { t } = useTranslation();
-    // One menu (Tom, 2026-11-29): Add, Create and the tools for this chat, behind the one "+".
+    // One menu: Add, Create and the tools for this chat, behind the one "+".
     const tools = composerTools.filter((r): r is ComposerTool => !!r);
 
     return (

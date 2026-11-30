@@ -1,6 +1,6 @@
 // Whether the steps of an answer show their technical details (the raw input and result) when a step is opened.
 // Off for everyone until they ask for it once; whoever asked keeps it on in this browser: someone who reads the
-// payload wants it every time, and everyone else never sees it (Tom, 2026-11-30).
+// payload wants it every time, and everyone else never sees it.
 import { useSyncExternalStore } from 'react';
 import { logger } from '@/utils/logger';
 

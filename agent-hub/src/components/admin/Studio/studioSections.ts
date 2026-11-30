@@ -423,7 +423,7 @@ export const STUDIO_SECTIONS: StudioSectionDescriptor[] = [
         permission: 'use_webpages',
         gateCapability: 'webpages',
         lockOn: 'disable',
-        // Webpages are made and changed here (Tom, 2026-11-29: Apps is for opening, editing is Studio's): the
+        // Webpages are made and changed here (Apps is for opening, editing is Studio's): the
         // describe box builds a page with Bee, an open page is changed by asking Bee or in the code editor. Apps
         // (/app/toolbox/webpages) shows the same pages to open only.
         create: { labelKey: 'studio.new.webpage', labelFallback: 'Webpage', onCreate: navigateTo('studio/webpages/new') },

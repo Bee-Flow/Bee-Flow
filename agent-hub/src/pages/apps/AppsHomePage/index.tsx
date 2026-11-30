@@ -198,7 +198,7 @@ function useAppDirectory(scope?: AppDirectoryScope | null) {
 }
 
 
-/** `mayManageApps` is kept for the callers; Apps no longer links to Studio (open only, Tom 2026-11-29). */
+/** `mayManageApps` is kept for the callers; Apps no longer links to Studio (open only). */
 export default function AppsHomePage({ scope }: { scope?: AppDirectoryScope | null; mayManageApps?: boolean }) {
     const { t } = useTranslation();
     const { apps, loading, error, retry } = useAppDirectory(scope);

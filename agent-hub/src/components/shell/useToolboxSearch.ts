@@ -8,7 +8,7 @@ import { useEntitlements } from '../licensing/EntitlementsContext';
 import { useLicenseContext } from '../licensing/LicenseContext';
 
 /**
- * The Toolbox in the search (Tom, 2026-11-29: every item of the Toolbox is found there too). The published apps and
+ * The Toolbox in the search (every item of the Toolbox is found there too). The published apps and
  * forms are read through the same lists the Toolbox shows, behind the same gates (authedApp/appsAccess), and matched
  * by name and description here; webpages come from the server's search (kind `webpages`).
  */

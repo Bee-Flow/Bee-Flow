@@ -31,7 +31,7 @@ export const PublicFormPage = lazy(() => import('../pages/PublicFormPage'));
 
 /**
  * The pages behind the sidebar's rows (and the Chats/Studio switch), loaded quietly once the app is idle, so the
- * first click on a row opens its page at once instead of flashing a spinner (Tom, 2026-11-29).
+ * first click on a row opens its page at once instead of flashing a spinner.
  */
 const PLACE_PAGES = [AgentMarketplace, CoworkPage, DocumentsPage, MeetingsPage, AppsHomePage, FormsHomePage, WebpagesPage, AdvancedSettings, Studio];
 

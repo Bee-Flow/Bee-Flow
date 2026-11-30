@@ -1,4 +1,4 @@
-// The library as a grid of cards (Tom, 2026-11-29: "it is unclear which document is which"): each card
+// The library as a grid of cards ("it is unclear which document is which"): each card
 // a picture of the document itself (DocumentCard), under it the type's coloured badge, the name, and two
 // quiet lines (what it is and when it changed; where it lives and whose it is). The box for filing and
 // the row menu sit on the picture and show on hover, as on the rows. In the archive a card does not

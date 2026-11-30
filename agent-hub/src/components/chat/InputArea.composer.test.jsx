@@ -155,10 +155,10 @@ describe('InputArea — what is on the toolbar', () => {
         for (let i = 1; i < order.length; i++) {
             expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         }
-        // The gauge, with the level in its name (Tom, 2026-11-29: the gauge is back instead of "Auto ▾").
+        // The gauge, with the level in its name (the gauge is back instead of "Auto ▾").
         expect(model).toHaveAccessibleName(/Auto/);
         expect(model.querySelector('svg')).toBeTruthy();
-        // One simple menu (Tom, 2026-11-29): no separate Tools button.
+        // One simple menu: no separate Tools button.
         expect(screen.queryByTestId('composer-tools-menu-button')).toBeNull();
     });
 

@@ -1,4 +1,4 @@
-// What a step of the answer was asked and what came back, in words (Tom, 2026-11-30: the card opened on two panes
+// What a step of the answer was asked and what came back, in words (the card opened on two panes
 // of JSON, which says nothing to someone who is not a developer). The raw payload stays one click further, under
 // "Technical details"; this file only decides what to say before that click.
 import type { TranslateFn } from '@/hooks/useTranslation';

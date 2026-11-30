@@ -17,7 +17,7 @@ export interface TierSliderProps {
     tiers?: ModelTierMap;
     value?: string;
     onChange?: (key: string) => void;
-    /** Where the control sits ('input'); the trigger is always the gauge icon (Tom, 2026-11-29). */
+    /** Where the control sits ('input'); the trigger is always the gauge icon. */
     variant?: string;
     memory?: TierSliderMemory | null;
 }

@@ -44,7 +44,7 @@ import AppEmoji from '../../icons/AppEmoji';
  * The card stays after the turn, as the builders' do — the tools are the
  * story of the answer, not debugging output.
  *
- * FOR A MEMBER, NOT A DEVELOPER (Tom, 2026-11-30). It is a quiet list, no box:
+ * FOR A MEMBER, NOT A DEVELOPER. It is a quiet list, no box:
  * one line per step, and for one step that line alone. A long list folds to
  * its count after the turn. Opening a step says in words what was asked and
  * what came back (toolDetailText.ts); the raw input and result are one click

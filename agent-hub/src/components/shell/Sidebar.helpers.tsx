@@ -26,7 +26,7 @@ export function hasSides(p: ResolvedSidebarProps, s: SidebarState): boolean {
 }
 
 /**
- * The sides of the icon rail (Tom, 2026-11-29): Chat always; Apps for someone with an application, a form, a webpage
+ * The sides of the icon rail: Chat always; Apps for someone with an application, a form, a webpage
  * or the meetings; Studio for someone who builds. Chat alone for someone without sides.
  */
 export function workspaceSides(p: ResolvedSidebarProps, s: SidebarState): WorkspaceSide[] {

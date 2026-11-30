@@ -12,8 +12,7 @@ import ComposerFooter from './ComposerFooter';
 import { DropOverlay, ThreadBanner } from './ComposerOverlays';
 import ComposerPills from './ComposerPills';
 import { buildComposerTools } from './composerTools';
-import useComposerMentions, { type ComposerMentions } from './useComposerMentions';
-import { mentionTools } from './mentionTools';
+import useComposerMentions, { useToolMentions, type ComposerMentions } from './useComposerMentions';
 import ExternalFilePickers from './ExternalFilePickers';
 import AddMeetingDialog from './AddMeetingDialog';
 import SourceBar from '../sources/SourceBar';
@@ -195,10 +194,8 @@ const InputArea = ({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dropZoneRef = useRef<HTMLDivElement>(null);
     const mention = useComposerMentions({ candidates: teamChat?.candidates, onPick: teamChat?.onPick, input, setInput, textareaRef });
-    // The private chat's own "@" (the rows of the "+" menu) is built further down, once those rows are: its keys reach the handler through this.
-    const toolKeysRef = useRef<ComposerMentions['takeKey'] | null>(null);
-    const isTouchDevice = typeof window !== 'undefined'
-        && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    const toolKeysRef = useRef<ComposerMentions['takeKey'] | null>(null); // the private chat's "@" is built once the "+" rows are
+    const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
     // Auto-resize textarea. We toggle overflow-y inline so the scrollbar
     // (or its native +/- arrows on some GTK themes) only appears once the
@@ -291,16 +288,14 @@ const InputArea = ({
     // Any signed-in account may pick (the knowledge_bases_beta gate is gone);
     // the server re-authorises every id on every read and every turn anyway,
     // so `!!user` only keeps the picker away from the anonymous embed widget.
-    const canPickKBs = !!directMode && typeof onChangeKBIds === 'function'
-        && !!kbClaim && !!user;
+    const canPickKBs = !!directMode && typeof onChangeKBIds === 'function' && !!kbClaim && !!user;
     // Someone who may NOT pick still deserves to know. Reading a conversation
     // loads its attached bases whether or not this account has the picker, and
     // every turn then searches them — so without this the grounding would be
     // real and invisible. A statement pill (no onClick, no chevron) says what
     // the chat is grounded on without promising a picker that is not coming.
     // Nothing attached means nothing to state, and no pill.
-    const kbStatementOnly = !!directMode && !canPickKBs
-        && !!kbClaim && kbClaim.attached.length > 0;
+    const kbStatementOnly = !!directMode && !canPickKBs && !!kbClaim && kbClaim.attached.length > 0;
     const canPickSkills = typeof onToggleSkill === 'function'
         && Array.isArray(user?.betaFeatures) && user.betaFeatures.includes('skills');
     const canPickApps = externalToolsOk && availableApps.length > 0;
@@ -396,18 +391,8 @@ const InputArea = ({
         memoryMode, changeMemoryMode, memoryLock,
         voiceReady, voiceMode, setVoiceMode, team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null, onStartCowork: coworkEnabled && !messages?.length ? () => onCoworkModeChange?.('cowork') : null,
     });
-
-    // "@" in a private chat picks from the "+" menu: a row, a knowledge base, an app (mentionTools).
-    const toolMention = useComposerMentions({
-        candidates: teamChat ? null : mentionTools({
-            t, rows: composerTools, openPlus,
-            apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp,
-            knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); },
-        }),
-        input, setInput, textareaRef,
-    });
-    useEffect(() => { toolKeysRef.current = toolMention.takeKey; });
-    const atMenu = teamChat ? mention : toolMention;
+    // "@" in a private chat picks from the "+" menu: a row, a knowledge base, an app. A team chat keeps its own.
+    const atMenu = useToolMentions(teamChat ? mention : null, toolKeysRef, { input, setInput, textareaRef }, { t, rows: composerTools, openPlus, apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp, knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); } });
 
     /**
      * The picker itself — anchored under the pill that opens it, and built only

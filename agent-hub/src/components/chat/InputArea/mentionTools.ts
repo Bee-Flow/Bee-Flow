@@ -1,4 +1,4 @@
-// "@" in a private chat picks from the "+" menu without opening it (Tom, 2026-11-30, as in ChatGPT): type "@" and
+// "@" in a private chat picks from the "+" menu without opening it: type "@" and
 // a few letters, and the row, the app or the knowledge base is one Enter away. Picking does what the menu's row does
 // and takes the "@word" out of the text; what is switched on shows where it always does (the pills, the menu).
 import { BookOpen, LayoutGrid } from 'lucide-react';

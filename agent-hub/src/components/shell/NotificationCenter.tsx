@@ -133,7 +133,7 @@ export default function NotificationCenter({ variant = 'row' }: { variant?: 'row
 
 /**
  * What the bell stands in when it is pressed: the open menu or its icon rail, so the drawer opens right beside it
- * (Tom, 2026-11-30). On a phone the menu is itself a drawer, and outside the sidebar there is nothing to stand beside.
+ *. On a phone the menu is itself a drawer, and outside the sidebar there is nothing to stand beside.
  */
 function besideOf(bell: HTMLElement | null): 'menu' | 'rail' | null {
     if (!bell || bell.closest('[data-testid="sidebar-drawer"]')) return null;

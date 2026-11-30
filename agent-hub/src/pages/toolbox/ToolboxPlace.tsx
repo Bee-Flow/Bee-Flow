@@ -57,7 +57,7 @@ export default function ToolboxPlace({ tab, children, library }: ToolboxPlacePro
         forms: t('toolbox.tab.forms', 'Forms'),
         webpages: t('toolbox.tab.webpages', 'Webpages'),
     };
-    // No tabs (Tom, 2026-11-29: things were shown twice): the sidebar's Apps side lists the sections, the page is one.
+    // No tabs (things were shown twice): the sidebar's Apps side lists the sections, the page is one.
     const header = <PageHeader title={label[tab]} />;
     if (library) {
         return (

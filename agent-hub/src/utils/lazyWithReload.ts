@@ -52,7 +52,7 @@ export type PreloadableComponent<P> = ComponentType<P> & { preload: () => Promis
 
 /**
  * `lazy`, plus `preload()`: once the chunk is in, the page renders straight away instead of suspending, so a first
- * click on a menu item shows the page at once (Tom, 2026-11-29: the first click flickered, a second one did not).
+ * click on a menu item shows the page at once (the first click flickered, a second one did not).
  * React.lazy suspends on every first render, even of a chunk that is already loaded, because its promise settles a
  * tick later. Each mount decides once which of the two it renders, so a page never remounts halfway.
  */

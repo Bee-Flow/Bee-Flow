@@ -86,7 +86,7 @@ function meetingsTarget(page: string, replace: boolean): NavigationTarget | null
 
 /**
  * Webpages to open, in Apps: 'webpages[/<id>]'. The Studio form ('studio/webpages/<id>') is Studio's own Webpages
- * section, where pages are made and changed (Tom, 2026-11-29): studioTarget takes it.
+ * section, where pages are made and changed: studioTarget takes it.
  */
 function webpagesTarget(page: string, replace: boolean): NavigationTarget | null {
     const head = isPage(page, 'webpages') ? 'webpages' : null;

@@ -56,35 +56,16 @@ import useTranslation from '../../hooks/useTranslation';
 import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest, type MenuTriggerLabel } from './ComposerMenuParts';
 import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
+import { FLYOUT_GAP, useMenuPlacement, useSubMenu } from './composerMenuState';
+
+export { placeMenu, type MenuPlacement } from './composerMenuState';
 
 const GROUP_ORDER = ['add', 'create', 'reach', 'mode'];
 
 const MENU_WIDTH = 236;
-const FLYOUT_GAP = 8;
 // Long enough that sweeping the pointer down the list doesn't fire four
 // pickers' worth of fetches on the way past.
 const HOVER_DELAY_MS = 140;
-
-export interface MenuPlacement {
-    flip: boolean;
-    maxHeight: number | null;
-}
-
-const VIEWPORT_MARGIN = 8;
-
-/**
- * Pick the side of the button with room for the menu; when neither side fits
- * it, use the larger one and cap the height so the menu scrolls inside it.
- */
-export function placeMenu(button: { top: number; bottom: number }, menuHeight: number, viewportHeight: number): MenuPlacement {
-    const room = FLYOUT_GAP + VIEWPORT_MARGIN;
-    const above = button.top - room;
-    const below = viewportHeight - button.bottom - room;
-    if (menuHeight <= above) return { flip: false, maxHeight: null };
-    if (menuHeight <= below) return { flip: true, maxHeight: null };
-    const flip = below > above;
-    return { flip, maxHeight: Math.max(120, Math.floor(flip ? below : above)) };
-}
 
 /** Small sliding switch — the only affordance that says "this stays on". */
 interface SwitchProps {
@@ -109,7 +90,7 @@ function Switch({ on }: SwitchProps) {
     );
 }
 
-type ToolRow = Omit<ComposerTool, 'icon'> & { icon: React.ComponentType<{ className?: string; size?: number }> | string; badge?: number };
+export type ToolRow = Omit<ComposerTool, 'icon'> & { icon: React.ComponentType<{ className?: string; size?: number }> | string; badge?: number };
 
 interface RowProps {
     item: ToolRow;
@@ -198,20 +179,6 @@ interface ComposerToolsMenuProps {
     openRequest?: number;
 }
 
-/**
- * The small menu beside this one (a row of kind 'menu'): which one is open, the rows with that marked, and every row
- * with those of the small menus (a picker opened from one of them is this menu's flyout as well). Shut with the menu.
- */
-function useSubMenu(items: (boolean | ToolRow | null)[], open: boolean) {
-    const [chosen, setSubId] = useState<string | null>(null);
-    const subId = open ? chosen : null;
-    const rows = (items.filter(Boolean) as ToolRow[]).map((r) => (r.kind === 'menu' ? { ...r, open: r.id === subId } : r));
-    const flat = rows.flatMap((r) => [r, ...((r.rows ?? []) as ToolRow[])]);
-    // What stands beside the menu: a handed-off picker that is open, or the small menu.
-    const openPanelId = flat.find(r => r.kind === 'panel' && r.open)?.id || subId;
-    return { rows, flat, openPanelId, setSubId, sub: rows.find((r) => r.kind === 'menu' && r.open) };
-}
-
 /** Inside a small menu the pointer opens nothing: its pickers open on a click. */
 const noHover = () => undefined;
 
@@ -229,25 +196,6 @@ function SubMenu({ sub, testId, onPick, t }: { sub?: ToolRow; testId: string; on
             </div>
         </div>
     );
-}
-
-/**
- * Where the menu sits against its button: above by default, below when the
- * composer is high in the window (the welcome screen centres it), with a
- * height cap so it scrolls instead of running off the viewport.
- */
-function useMenuPlacement(open: boolean, rowCount: number) {
-    const rootRef = useRef<HTMLDivElement>(null);
-    const panelRef = useRef<HTMLDivElement>(null);
-    const [placement, setPlacement] = useState<MenuPlacement>({ flip: false, maxHeight: null });
-    useLayoutEffect(() => {
-        if (!open) return;
-        const root = rootRef.current;
-        const panel = panelRef.current;
-        if (!root || !panel) return;
-        setPlacement(placeMenu(root.getBoundingClientRect(), panel.scrollHeight, window.innerHeight));
-    }, [open, rowCount]);
-    return { rootRef, panelRef, placement };
 }
 
 export default function ComposerToolsMenu({ items = [], className = '', children = null, trigger, headings, testId = 'composer-tools', menuLabel, openRequest }: ComposerToolsMenuProps) {

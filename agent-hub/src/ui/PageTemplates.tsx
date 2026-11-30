@@ -27,9 +27,9 @@ const PAD_Y = 'py-6 md:py-8';
 const PAGE = 'flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)]';
 
 /** The widths a page column takes: a list, a reading column, a list beside its side panel. */
-// Lists and boards fill a laptop or large screen (Tom 2026-11-28: "more container-filling"); forms stay narrower to read well.
+// Lists and boards fill a laptop or large screen ("more container-filling"); forms stay narrower to read well.
 const LIST_WIDTH = '[--ui-page-width:1280px]';
-// Settings spans the page: its section list hangs at the left, beside the menu (Tom, 2026-11-30, as in ChatGPT: a
+// Settings spans the page: its section list hangs at the left, beside the menu (a
 // centred pair of list and form left a band of white on both sides).
 const SETTINGS_WIDTH = '[--ui-page-width:100%]';
 
