@@ -74,7 +74,9 @@ export default function PaletteChoice({ value, mode, unavailable, disabled, onCh
                             onKeyDown={(e) => onRovingKeyDown(e, PALETTES, current, onChange)}
                             onClick={() => { if (!checked) onChange(id); }}
                             className={cx('flex min-w-0 flex-col gap-2 rounded-[var(--ui-radius-lg)] border p-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60', FOCUS_RING,
-                                checked ? 'border-[var(--ui-text)] bg-[var(--ui-bg-selected)]' : 'border-[var(--ui-border)] bg-[var(--ui-bg-surface)] hover:border-[var(--ui-border-strong)]')}>
+                                'bg-[var(--ui-bg-surface)]',
+                                // The chosen one is told by its line and its check, on the same white as the others: a grey fill made it read as switched off.
+                                checked ? 'border-[var(--ui-text)] ring-1 ring-[var(--ui-text)]' : 'border-[var(--ui-border)] hover:border-[var(--ui-border-strong)]')}>
                             <Preview id={id} mode={mode} />
                             <span className={cx('flex items-center gap-1 font-medium text-[var(--ui-text)]', TEXT_SM)}>
                                 {checked && <Check aria-hidden="true" className="size-3.5" />}
