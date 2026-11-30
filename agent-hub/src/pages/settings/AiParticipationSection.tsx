@@ -32,10 +32,10 @@ export default function AiParticipationSection({ enabled = true }: { enabled?: b
 
     return (
         <div data-testid="ai-participation-preferences">
-            <p className="text-[11px] font-semibold uppercase tracking-widest px-1 mb-2 text-[var(--text-muted)]">
+            <p className="text-[length:var(--ui-text-xs)] font-medium px-1 mb-2 text-[var(--text-muted)]">
                 {t('project_participation.me_title', 'AI in team chats')}
             </p>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
+            <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-5 py-3.5">
                     <div className="flex-1 min-w-0">
                         <p className="text-[13px] font-medium text-[var(--text-primary)]">{label}</p>

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Clock, Lock, Search, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Clock, FileText, FolderOpen, Handshake, Lock, MessageSquare, Search, Settings, X } from 'lucide-react';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { loadRecent, saveRecent } from './searchRecents';
 import useTranslation from '../../hooks/useTranslation';
@@ -243,10 +243,11 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
 
     if (!isOpen) return null;
     const searched = !!search.answer && !search.answer.tooShort && !search.failed;
-    const showActions = trimmed.length >= MIN_QUERY_LENGTH && !!onNavigate && searched;
+    // "See all results" is offered once there is something to see (it stood under "Nothing found" too).
+    const showActions = trimmed.length >= MIN_QUERY_LENGTH && !!onNavigate && searched && rows.length > 0;
     return (
         <div
-            className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[max(1rem,8vh)] pb-8 animate-fade-in bg-[var(--ui-scrim)] [backdrop-filter:blur(4px)]"
+            className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[max(1rem,8vh)] pb-8 animate-fade-in bg-[var(--ui-scrim)]"
             onClick={onClose}
             role="dialog"
             aria-label={t('search.title', 'Search')}
@@ -258,7 +259,8 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
                 {!search.failed && <ChatWindowNote t={t} scope={search.chatScope} loading={search.olderLoading} failed={search.olderFailed} onOlder={search.loadOlder} />}
                 <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar" id="search-results" role="listbox" aria-label={t('search.title', 'Search')}>
                     <OverlayResults t={t} state={state} search={search} groups={groups} rows={rows} searched={searched}
-                        inputRef={inputRef} open={actions.open} openList={onNavigate ? actions.openList : undefined} />
+                        inputRef={inputRef} open={actions.open} openList={onNavigate ? actions.openList : undefined}
+                        jumpTo={onNavigate ? (page) => { onClose(); onNavigate(page); } : undefined} />
                 </div>
                 {showActions && (
                     <SearchActions t={t} onSeeAll={actions.seeAll} />
@@ -307,14 +309,41 @@ function OverlayFilters({ t, state, place, search }: { t: TranslateFn; state: Ov
     );
 }
 
-function OverlayResults({ t, state, search, groups, rows, searched, inputRef, open, openList }: {
+/** The places a member goes most, one click away while nothing is typed yet. */
+const JUMP_PLACES = [
+    { page: 'agents', icon: MessageSquare, key: 'shell.workspace.chat', label: 'Chat' },
+    { page: 'documents', icon: FileText, key: 'shell.places.documents', label: 'Documents' },
+    { page: 'projects', icon: FolderOpen, key: 'shell.places.projects', label: 'Projects' },
+    { page: 'cowork', icon: Handshake, key: 'shell.places.cowork', label: 'Cowork' },
+    { page: 'settings', icon: Settings, key: 'sidebar.settings', label: 'Settings' },
+] as const;
+
+/** Before anything is typed: where to go (GUI review 2026-11-30: the overlay opened on a placeholder), then the last searches. */
+function JumpList({ t, jumpTo }: { t: TranslateFn; jumpTo: (page: string) => void }) {
+    return (
+        <div className="px-2 pt-2" data-testid="search-jump">
+            <div className="px-3 pb-1 pt-2 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]">{t('search.jump_to', 'Go to')}</div>
+            {JUMP_PLACES.map(({ page, icon: Icon, key, label }) => (
+                <button key={page} type="button" onClick={() => jumpTo(page)} data-testid={`search-jump-${page}`}
+                    className="flex h-9 w-full items-center gap-3 rounded-[var(--ui-radius-md)] px-3 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]">
+                    <Icon className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
+                    {t(key, label)}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function OverlayResults({ t, state, search, groups, rows, searched, inputRef, open, openList, jumpTo }: {
     t: TranslateFn; state: OverlayState; search: SearchState; groups: SearchGroupView[]; rows: SearchRow[]; searched: boolean;
     inputRef: React.RefObject<HTMLInputElement | null>; open: (row: SearchRow) => void; openList?: (page: string) => void;
+    /** Goes to a place and closes the overlay; without it (no navigation here) the start is the hint alone. */
+    jumpTo?: (page: string) => void;
 }) {
     if (!state.trimmed) {
-        return state.recent.length > 0
-            ? <RecentSearches t={t} recent={state.recent} onPick={(term) => { state.setQuery(term); inputRef.current?.focus(); }} />
-            : <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('find.start_hint', 'Chats, meetings, documents, projects, tasks, agents and assignments: titles and the words inside them.')} />;
+        const recent = state.recent.length > 0 && <RecentSearches t={t} recent={state.recent} onPick={(term) => { state.setQuery(term); inputRef.current?.focus(); }} />;
+        if (jumpTo) return <>{<JumpList t={t} jumpTo={jumpTo} />}{recent || <div className="h-2" />}</>;
+        return recent || <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('find.start_hint', 'Chats, meetings, documents, projects, tasks, agents and assignments: titles and the words inside them.')} />;
     }
     return (
         <>

@@ -154,7 +154,7 @@ const ConsumerIntegrationsSection = () => {
 
             {Array.from(grouped.entries()).filter(([, list]) => list.length > 0).map(([cat, list]) => (
                 <div key={cat}>
-                    <p className="text-[11px] font-semibold uppercase tracking-widest mb-2 px-1 text-[var(--text-muted)]">
+                    <p className="text-[length:var(--ui-text-xs)] font-medium mb-2 px-1 text-[var(--text-muted)]">
                         {cat}
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">

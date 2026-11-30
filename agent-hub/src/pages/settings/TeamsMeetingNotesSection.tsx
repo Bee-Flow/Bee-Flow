@@ -92,7 +92,7 @@ export default function TeamsMeetingNotesSection() {
         <div>
             <div className="flex items-center gap-2 mb-2">
                 <Users className="w-4 h-4 text-[var(--accent-secondary)]" />
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+                <p className="text-[length:var(--ui-text-xs)] font-medium text-[var(--text-muted)]">
                     {t('settings.teams_notes_title', 'Microsoft Teams in Meetings')}
                 </p>
             </div>

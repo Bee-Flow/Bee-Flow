@@ -37,11 +37,11 @@ interface GroupProps {
 /** One table of switches: an event per row, a channel per column. */
 function EventGroup({ title, events, channels, labels, prefs, onChange, eventHeading }: GroupProps) {
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] overflow-x-auto">
+        <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] overflow-x-auto">
             <table className="w-full text-sm">
                 <caption className="px-5 pt-3 text-left text-[13px] font-semibold text-[var(--text-primary)]">{title}</caption>
                 <thead>
-                    <tr className="text-left text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+                    <tr className="text-left text-[length:var(--ui-text-xs)] font-medium text-[var(--text-muted)]">
                         <th scope="col" className="px-5 py-3 font-semibold">{eventHeading}</th>
                         {channels.map(([channel, label]) => (
                             <th key={channel} scope="col" className="px-3 py-3 w-24 text-center font-semibold">{label}</th>

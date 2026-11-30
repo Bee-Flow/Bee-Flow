@@ -49,10 +49,10 @@ interface MemorySectionProps {
     onImported?: () => void;
 }
 
-const ROW = 'border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]';
+const ROW = 'border-b border-[var(--ui-border)]';
 // Every row draws its own bottom border; the last one would double the card's.
-const CARD = 'overflow-hidden rounded-xl border border-[var(--border-subtle)] [&>*:last-child]:border-b-0';
-const HEADING = 'mb-2 px-1 text-[11px] font-semibold uppercase tracking-widest text-[var(--text-tertiary)]';
+const CARD = 'overflow-hidden rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] [&>*:last-child]:border-b-0';
+const HEADING = 'mb-2 px-1 text-[length:var(--ui-text-xs)] font-medium text-[var(--text-tertiary)]';
 const ROW_BUTTON = 'flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[var(--bg-tertiary)] disabled:opacity-50';
 
 async function saveUserSettings(patch: Record<string, boolean>): Promise<void> {
@@ -331,7 +331,7 @@ export default function MemorySection({
 
             <div className="space-y-1.5">
                 <p className={HEADING}>{t('settings.memory_about_title', 'About')}</p>
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-5 py-4">
+                <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-5 py-4">
                     <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
                         {t('settings.memory_about_desc', 'Memories help Bee remember facts, preferences, and context from your conversations. They persist across sessions for a more personalised experience.')}
                     </p>

@@ -7,6 +7,7 @@ import AvatarPicker from '../AvatarPicker';
 import { roleLabel as roleLabelFor } from '../roleLabel';
 import SecuritySection from '../SecuritySection';
 import type { PreferencesUser, UiLocale } from '../PreferencesSection.types';
+import { Select } from '@/ui/fields';
 
 const NO_LOCALES: UiLocale[] = [];
 
@@ -73,14 +74,9 @@ export default function AccountSection({ user, onUpdateUser, onLogout, focusSecu
                     <label htmlFor={languageId} className="block text-sm font-medium text-[var(--text-primary)]">
                         {t('member_settings.language', 'Language')}
                     </label>
-                    <select
-                        id={languageId}
-                        value={locale}
-                        onChange={e => setLocale(e.target.value)}
-                        className="w-full sm:w-64 h-9 px-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                    >
+                    <Select id={languageId} value={locale} onChange={e => setLocale(e.target.value)} wrapperClassName="flex w-full sm:w-64">
                         {locales.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
-                    </select>
+                    </Select>
                     <p className="m-0 text-sm text-[var(--text-muted)]">{t('member_settings.language_hint', 'Dates follow the language you choose.')}</p>
                 </section>
             )}

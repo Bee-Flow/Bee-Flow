@@ -293,7 +293,7 @@ describe('AdvancedSettings — what the section list tells assistive tech', () =
         const idle = rowByLabel(container, 'Appearance');
         // The app sidebar's row tokens (sidebarTokens): selected and hover of the redesign.
         expect(active.className).toContain('bg-[var(--ui-bg-selected)]');
-        expect(idle.className).toContain('hover:bg-[var(--ui-bg-subtle)]');
+        expect(idle.className).toContain('hover:bg-[var(--ui-bg-hover)]');
         expect(active.getAttribute('style')).toBeNull();
         expect(idle.getAttribute('style')).toBeNull();
     });
@@ -846,7 +846,7 @@ describe('AdvancedSettings — chrome', () => {
         const widthOf = () => document.querySelector('[data-testid^="section-"]').parentElement;
 
         await mount({ path: '/app/settings/preferences' });
-        expect(widthOf().className).toContain('max-w-[960px]');
+        expect(widthOf().className).toContain('max-w-[720px]');
         cleanup();
 
         // A phone's organisation page: the no-plan licence page.

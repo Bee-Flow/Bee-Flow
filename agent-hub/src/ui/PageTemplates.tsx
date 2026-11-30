@@ -112,8 +112,9 @@ export function SettingsPage({ header, nav, children, className }: PageProps & {
             {header}
             <div className={SCROLL}>
                 <div className={cx('flex min-h-full', PAGE_COLUMN, 'px-0 md:px-8')}>
-                    <nav className="hidden w-[200px] shrink-0 border-r border-[var(--ui-border)] py-6 pr-3 md:block md:py-8">{nav}</nav>
-                    <div className={cx('min-w-0 flex-1 max-w-[960px] px-4 md:pl-8 md:pr-0', PAD_Y)}>{children}</div>
+                    {/* No line beside the section list, and a reading column for the section (GUI review 2026-11-30: boxes 848 px wide read as an admin panel). */}
+                    <nav className="hidden w-[200px] shrink-0 py-6 pr-3 md:block md:py-8">{nav}</nav>
+                    <div className={cx('min-w-0 flex-1 max-w-[720px] px-4 md:pl-10 md:pr-0', PAD_Y)}>{children}</div>
                 </div>
             </div>
         </div>

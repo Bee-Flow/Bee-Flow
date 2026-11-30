@@ -213,7 +213,7 @@ export default function SecuritySection() {
                 <RecoveryCodes codes={newCodes} onDone={() => setNewCodes(null)} />
             ) : setupData ? (
                 /* Enrollment: QR + confirm code */
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 space-y-4">
+                <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-4">
                     {/* Steps incl. WHICH apps work, the QR, a tap-to-add link and the key */}
                     <AuthenticatorAppSetup otpauthUrl={setupData.otpauthUrl} qr={setupData.qr} secret={setupData.secret} />
                     {Math.abs(clockDriftSec) > 30 && (
@@ -242,7 +242,7 @@ export default function SecuritySection() {
                 </div>
             ) : statusError ? (
                 /* Status unknown: say so, never "off" */
-                <div role="alert" data-testid="mfa-status-error" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 flex items-center justify-between gap-4">
+                <div role="alert" data-testid="mfa-status-error" className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <AlertCircle className="w-5 h-5 shrink-0 text-[var(--error)]" />
                         <div>
@@ -256,7 +256,7 @@ export default function SecuritySection() {
                 </div>
             ) : status.enabled ? (
                 /* Enabled state */
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-4">
+                <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-4">
                     <div className="flex items-center gap-2">
                         <ShieldCheck className="w-5 h-5 text-[var(--success)]" />
                         <span className="text-sm font-semibold text-[var(--text-primary)]">{t('mfa.enabled_title', 'Two-factor authentication is on')}</span>
@@ -317,7 +317,7 @@ export default function SecuritySection() {
                 </div>
             ) : (
                 /* Disabled state */
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 flex items-center justify-between gap-4">
+                <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <ShieldOff className="w-5 h-5 text-[var(--text-muted)]" />
                         <div>

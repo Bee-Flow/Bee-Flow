@@ -145,7 +145,7 @@ const TokenVaultSection = () => {
     const hasMore = entries.length < total;
 
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 space-y-4">
+        <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-4">
             <TokenVaultSectionSection t={t} load={load} search={search} />
 
             <TokenVaultSectionSection2 search={search} setSearch={setSearch} t={t} total={total} />

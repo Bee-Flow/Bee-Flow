@@ -289,7 +289,7 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
             <div className="flex h-full min-w-0 flex-col">
                 <PageHeader title={t('settings.title')} />
                 <div className="flex min-h-0 flex-1">
-                    <nav className="w-[200px] shrink-0 overflow-y-auto border-r border-[var(--ui-border)] p-3">{navList}</nav>
+                    <nav className="w-[200px] shrink-0 overflow-y-auto p-3">{navList}</nav>
                     <div className="min-h-0 flex-1 overflow-y-auto"><div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8">{content}</div></div>
                 </div>
             </div>

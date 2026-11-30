@@ -42629,6 +42629,7 @@ const EN_DEFAULTS = {
     "search.title": "Search",
     "search.placeholder": "Search chats, documents, projects…",
     "search.close": "Close search",
+    "search.jump_to": "Go to",
     "search.recent": "Recent searches",
     "search.start_title": "Search everything you can open",
     "search.start_hint": "Chats, documents, projects, meetings, agents and assignments.",

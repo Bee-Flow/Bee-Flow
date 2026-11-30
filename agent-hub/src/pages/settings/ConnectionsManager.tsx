@@ -10,7 +10,7 @@ import { PROVIDERS, PROVIDER_BY_ID, inputStyle, inputCls } from './ConnectionsMa
 import { ErrorLine, ConnectionRow } from './ConnectionRow';
 
 const GroupLabel = ({ children }: GroupLabelProps) => (
-    <p className="text-[11px] font-semibold uppercase tracking-widest px-1 mb-2 text-[var(--text-muted)]">{children}</p>
+    <p className="text-[length:var(--ui-text-xs)] font-medium px-1 mb-2 text-[var(--text-muted)]">{children}</p>
 );
 
 /** A refused create says what the server said (or the fallback); anything else says its own message. */
