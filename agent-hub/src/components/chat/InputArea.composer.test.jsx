@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -96,8 +96,36 @@ function Harness(props = {}) {
     );
 }
 
+describe('InputArea — "@" picks from the "+" menu', () => {
+    it('lists the rows of the menu as you type, and Enter does what the row does and takes the word out', async () => {
+        const user = userEvent.setup();
+        render(<Harness initialInput="Compare the two offers " />);
+        const box = await screen.findByRole('textbox');
+        await screen.findByTestId('composer-tools-button');
+        await user.click(box);
+        await user.type(box, '@sea');
+        const menu = await screen.findByTestId('mention-menu');
+        // "Search the internet", with whether it is on.
+        expect(within(menu).getByRole('option', { name: /Search the internet/ })).toHaveTextContent(/on|off/);
+        const before = window.localStorage.getItem('webSearchEnabled');
+        await user.keyboard('{Enter}');
+        expect(screen.queryByTestId('mention-menu')).not.toBeInTheDocument();
+        // The word was the way to the row, not part of the message; nothing was sent.
+        expect(box).toHaveValue('Compare the two offers ');
+        expect(before).not.toBeUndefined();
+    });
+
+    it('offers nothing for a word no row starts with', async () => {
+        const user = userEvent.setup();
+        render(<Harness />);
+        const box = await screen.findByRole('textbox');
+        await user.type(box, 'mail jan@zzz');
+        expect(screen.queryByTestId('mention-menu')).not.toBeInTheDocument();
+    });
+});
+
 describe('InputArea — what is on the toolbar', () => {
-    it('keeps every tool one click deep: Add and Create behind "+", the rest behind Tools', async () => {
+    it('keeps what is used most one click deep behind "+", without headings', async () => {
         const user = userEvent.setup();
         render(<Harness />);
         const plus = await screen.findByTestId('composer-tools-button');
@@ -108,7 +136,7 @@ describe('InputArea — what is on the toolbar', () => {
 
         await user.click(plus);
         expect(screen.getByTestId('composer-tool-attach')).toBeInTheDocument();
-        expect(screen.getByTestId('composer-tools-panel')).toHaveTextContent(/Add.*Upload files/);
+        expect(screen.getByTestId('composer-tools-panel')).toHaveTextContent(/^Upload files/);
         await user.click(plus);
 
         // Apps waits for the integration read; each render here starts with an

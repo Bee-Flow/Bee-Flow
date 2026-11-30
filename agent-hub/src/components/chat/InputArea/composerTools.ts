@@ -20,7 +20,7 @@
  * other closes it inside the same click.
  */
 import {
-    AtSign, BookOpen, Brain, FilePen, FolderOpen, FileSpreadsheet, FileText, Globe, Handshake, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Zap,
+    AtSign, BookOpen, Brain, Ellipsis, FilePen, FolderOpen, FolderInput, FileSpreadsheet, FileText, Globe, Handshake, ImagePlus, LayoutGrid, Mic, Paperclip, Phone, Presentation, Sparkles, Zap,
 } from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
@@ -115,6 +115,36 @@ export interface ComposerTool {
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
     onSelect?: () => void;
+    /** kind 'menu': the rows of a small menu beside this one (foldComposerTools). */
+    rows?: ComposerTool[];
+}
+
+/**
+ * The rows as the "+" menu shows them (Tom, 2026-11-30: sixteen rows under three headings scrolled, and the row
+ * someone came for was somewhere in it). What is used on most messages stays one click away: upload, search the
+ * internet, knowledge, skills, apps, a project, Cowork. The rest folds into three small menus beside it: where to
+ * add from, what to create, and the rare switches. A fold of one row is that row.
+ */
+export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: TranslateFn): ComposerTool[] {
+    const real = rows.filter((r): r is ComposerTool => !!r);
+    const ids = (wanted: (row: ComposerTool) => boolean) => real.filter(wanted);
+    const fold = (id: string, group: string, icon: ComposerTool['icon'], label: string, inner: ComposerTool[]): ComposerTool[] => (inner.length < 2
+        ? inner.map((row) => ({ ...row, group }))
+        : [{ id, group, kind: 'menu', icon, label, rows: inner, dot: inner.some((r) => r.dot), changed: inner.some((r) => r.changed), badge: undefined }]);
+    const kept = new Set(['attach', 'mention-item']);
+    const addFrom = ids((r) => r.group === 'add' && !kept.has(r.id));
+    const create = ids((r) => r.group === 'create');
+    const rare = ids((r) => r.id === 'memory' || r.id === 'voice');
+    const web = ids((r) => r.id === 'web-search').map((r) => ({ ...r, group: 'reach', note: undefined }));
+    return [
+        ...ids((r) => r.group === 'add' && kept.has(r.id)),
+        ...fold('add-from', 'add', FolderInput, t('chat_state.menu_add_from', 'Add from Bee Flow'), addFrom),
+        ...fold('create', 'add', Sparkles, t('chat_state.menu_create', 'Create'), create),
+        ...web,
+        ...ids((r) => r.group === 'reach'),
+        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory' && r.id !== 'voice'),
+        ...fold('more', 'mode', Ellipsis, t('chat_state.menu_more', 'More'), rare),
+    ];
 }
 
 /** The groups of the "+" menu; the rest is the Tools menu. */

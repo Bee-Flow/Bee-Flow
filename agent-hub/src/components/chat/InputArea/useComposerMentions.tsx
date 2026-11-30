@@ -1,7 +1,7 @@
 /**
  * The `@` menu of the composer, where its page hands it people and things to
  * mention (a team chat: colleagues, Bee, the project's documents, meetings and
- * tasks). The menu follows the word being typed at the caret; picking a row
+ * tasks), or in a private chat the rows of the "+" menu (mentionTools). The menu follows the word being typed at the caret; picking a row
  * writes `@name ` there and tells the page, which decides what the mention
  * means (a notification, a question for Bee, a source).
  *
@@ -50,6 +50,14 @@ export default function useComposerMentions({ candidates, onPick, input, setInpu
     const pick = (candidate: MentionCandidate) => {
         if (!menu.query) return;
         const caret = textareaRef.current?.selectionStart ?? input.length;
+        if (candidate.run) {
+            // A row of the "+" menu: the `@word` was the way to it, not part of the message.
+            nextCaret.current = menu.query.start;
+            setInput(input.slice(0, menu.query.start) + input.slice(caret));
+            menu.close();
+            candidate.run();
+            return;
+        }
         const next = insertMention(input, menu.query, caret, candidate.token);
         nextCaret.current = next.caret;
         setInput(next.text);

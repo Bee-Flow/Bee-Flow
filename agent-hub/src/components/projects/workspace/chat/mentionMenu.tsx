@@ -4,7 +4,7 @@
 // composer (components/chat/InputArea) mounts it when its page hands it
 // candidates; the logic of what counts as a mention is mentions.ts.
 
-import { Bot, BookOpen, CheckSquare, FileText, Mic, Sparkles } from 'lucide-react';
+import { Bot, BookOpen, CheckSquare, FileText, Mic, Sparkles, Wrench } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Avatar } from '../workspaceUi';
@@ -58,7 +58,7 @@ const KIND_ICON = { agent: Bot, document: FileText, notebook: BookOpen, meeting:
 
 function CandidateIcon({ candidate }: { candidate: MentionCandidate }) {
     if (candidate.kind === 'user') return <Avatar name={candidate.label} size="sm" picture={candidate.picture} />;
-    const Icon = KIND_ICON[candidate.kind];
+    const Icon = candidate.kind === 'tool' ? (candidate.icon ?? Wrench) : KIND_ICON[candidate.kind];
     return (
         <span className="inline-grid size-6 place-items-center rounded-full bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]" aria-hidden="true">
             <Icon className="size-3.5" />
@@ -74,6 +74,7 @@ function kindHint(candidate: MentionCandidate, t: ReturnType<typeof useTranslati
         case 'notebook': return t('project_chat.mention_notebook_hint', 'notebook');
         case 'meeting': return t('project_chat.mention_meeting_hint', 'meeting');
         case 'task': return t('project_chat.mention_task_hint', 'task');
+        case 'tool': return candidate.hint ?? '';
         default: return '';
     }
 }

@@ -2,9 +2,10 @@
 // `@`, completing it, and working out afterwards who (or which AI) the sent
 // text still mentions. Pure functions, no React, no text of their own.
 
+import type { ComponentType } from 'react';
 import type { TeamChatRef } from '@/api/queries/projectChatTypes';
 
-type MentionKind = 'user' | 'ai' | 'agent' | 'document' | 'notebook' | 'meeting' | 'task';
+type MentionKind = 'user' | 'ai' | 'agent' | 'document' | 'notebook' | 'meeting' | 'task' | 'tool';
 
 export interface MentionCandidate {
     /** Unique per list: the user id, `ai`, or `agent:<id>`. */
@@ -21,6 +22,11 @@ export interface MentionCandidate {
     picture?: { type: 'emoji' | 'image' | 'url'; value: string };
     /** A tagged document or notebook. */
     ref?: TeamChatRef;
+    /** kind 'tool' (the private chat's "@", InputArea/mentionTools): its own icon and the word beside its name. */
+    icon?: ComponentType<{ className?: string }>;
+    hint?: string;
+    /** Picking it does this and takes the `@word` out of the text, instead of writing a name there. */
+    run?: () => void;
 }
 
 export interface MentionQuery {

@@ -12,7 +12,8 @@ import ComposerFooter from './ComposerFooter';
 import { DropOverlay, ThreadBanner } from './ComposerOverlays';
 import ComposerPills from './ComposerPills';
 import { buildComposerTools } from './composerTools';
-import useComposerMentions from './useComposerMentions';
+import useComposerMentions, { type ComposerMentions } from './useComposerMentions';
+import { mentionTools } from './mentionTools';
 import ExternalFilePickers from './ExternalFilePickers';
 import AddMeetingDialog from './AddMeetingDialog';
 import SourceBar from '../sources/SourceBar';
@@ -194,6 +195,8 @@ const InputArea = ({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dropZoneRef = useRef<HTMLDivElement>(null);
     const mention = useComposerMentions({ candidates: teamChat?.candidates, onPick: teamChat?.onPick, input, setInput, textareaRef });
+    // The private chat's own "@" (the rows of the "+" menu) is built further down, once those rows are: its keys reach the handler through this.
+    const toolKeysRef = useRef<ComposerMentions['takeKey'] | null>(null);
     const isTouchDevice = typeof window !== 'undefined'
         && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
@@ -252,7 +255,7 @@ const InputArea = ({
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
     };
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-        if (mention.takeKey(e) || teamChat?.onPress?.(e, input)) return;
+        if (mention.takeKey(e) || toolKeysRef.current?.(e) || teamChat?.onPress?.(e, input)) return;
         // Enter sends on desktop (incl. narrow windows); on true touch devices it inserts a newline (send via the
         // button). The Enter that confirms an IME candidate belongs to the IME and never sends.
         if (e.key === 'Enter' && !e.shiftKey && !isTouchDevice && !isImeEnter(e)) {
@@ -373,7 +376,7 @@ const InputArea = ({
     // can read `.current` while it renders.
     const openFilePicker = () => { if (!incognito) fileInputRef.current?.click(); };
     const fill = useTemplateFill({ t, directMode, simpleMode: false, signedIn: !!user, incognito, isLoading, send: (text) => onSendMessage(text, [], activeThreadParent) });
-    const { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker, plusOpenRequest } = useComposerHandle({
+    const { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker, plusOpenRequest, openPlus } = useComposerHandle({
         handleRef, textareaRef, setInput, openFilePicker, incognito, fill,
     });
     const canCreate = !!user && !incognito;
@@ -393,6 +396,18 @@ const InputArea = ({
         memoryMode, changeMemoryMode, memoryLock,
         voiceReady, voiceMode, setVoiceMode, team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null, onStartCowork: coworkEnabled && !messages?.length ? () => onCoworkModeChange?.('cowork') : null,
     });
+
+    // "@" in a private chat picks from the "+" menu: a row, a knowledge base, an app (mentionTools).
+    const toolMention = useComposerMentions({
+        candidates: teamChat ? null : mentionTools({
+            t, rows: composerTools, openPlus,
+            apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp,
+            knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); },
+        }),
+        input, setInput, textareaRef,
+    });
+    useEffect(() => { toolKeysRef.current = toolMention.takeKey; });
+    const atMenu = teamChat ? mention : toolMention;
 
     /**
      * The picker itself — anchored under the pill that opens it, and built only
@@ -521,7 +536,7 @@ const InputArea = ({
                         setInput={setInput}
                         handleKeyDown={handleKeyDown}
                         handlePaste={handlePaste}
-                        composerPlaceholder={composerPlaceholder} onCaret={mention.onCaret} textareaProps={mention.textareaProps} overlay={mention.overlay} label={teamChat?.label} textareaLabel={teamChat ? t('project_chat.message_label', 'Message') : undefined}
+                        composerPlaceholder={composerPlaceholder} onCaret={atMenu.onCaret} textareaProps={atMenu.textareaProps} overlay={atMenu.overlay} label={teamChat?.label} textareaLabel={teamChat ? t('project_chat.message_label', 'Message') : undefined}
                         tools={toolbarExtra ? <div className="flex items-center gap-1 min-w-0">{chatToolsGroup}{toolbarExtra}</div> : chatToolsGroup}
                         actions={(
                             <ComposerActions

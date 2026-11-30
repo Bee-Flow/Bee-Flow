@@ -32,7 +32,7 @@ import ComposerToolsMenu from '../ComposerToolsMenu';
 
 import MediaCreationPanel from './MediaCreationPanel';
 import TemplateFillPicker from './TemplateFillPicker';
-import { toolsTriggerOf, type ComposerTool } from './composerTools';
+import { foldComposerTools, toolsTriggerOf, type ComposerTool } from './composerTools';
 import type { AppDef } from '../../apps/AppsPicker';
 import type { MyTemplate } from '@/api/queries/projectContent';
 import type { TierClaim } from '../composerClaims';
@@ -154,8 +154,8 @@ const ComposerPills = ({
         >
             <div ref={kbPickerRef} className="contents">
                 <ComposerToolsMenu
-                    items={tools}
-                    headings={{ add: t('chat_state.menu_add', 'Add'), create: t('chat_state.menu_create', 'Create'), reach: t('chat_state.tools', 'Tools') }}
+                    // Folded for the menu (no headings: three short groups); the pills and counts read the flat rows.
+                    items={foldComposerTools(tools, t)}
                     menuLabel={t('chat_state.plus_menu_all', 'Add, create and tools')}
                     openRequest={plusOpenRequest}
                 >

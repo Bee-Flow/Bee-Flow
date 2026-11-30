@@ -35,8 +35,13 @@
     "chat_state.meeting_file_summary": "Samenvatting",
     "chat_state.meeting_file_actions": "Actiepunten",
     "chat_state.meeting_file_untitled": "Vergadering",
+    "chat_state.at_knowledge": "kennis",
+    "chat_state.at_off": "uit",
+    "chat_state.at_on": "aan",
     "chat_state.menu_add": "Toevoegen",
+    "chat_state.menu_add_from": "Toevoegen uit Bee Flow",
     "chat_state.menu_create": "Maken",
+    "chat_state.menu_more": "Meer",
     "chat_state.plus_menu": "Toevoegen of maken",
     "chat_state.plus_menu_all": "Toevoegen, maken en hulpmiddelen",
     "chat_state.knowledge_chip_hint": "Deze chat antwoordt vanuit deze kennis",
@@ -82,6 +87,7 @@
     "chat_state.sources_show_all": "Alle bronnen tonen"
   },
   "sameAsEnglish": [
+    "chat_state.at_app",
     "chat_state.continue_kind",
     "chat_state.continue_meta",
     "chat_state.create_document",

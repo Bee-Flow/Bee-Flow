@@ -42,5 +42,5 @@ export default function useComposerHandle({ handleRef, textareaRef, setInput, op
         seed,
         canFillTemplate: fill.canFillTemplate,
     }));
-    return { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker: () => setMeetingPickerOpen(false), plusOpenRequest };
+    return { seed, meetingPickerOpen, openMeetingPicker, closeMeetingPicker: () => setMeetingPickerOpen(false), plusOpenRequest, openPlus: () => setPlusOpenRequest(n => n + 1) };
 }
