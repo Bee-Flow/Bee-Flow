@@ -47,8 +47,8 @@ describe('buildNewMenuModel — derived from the registry', () => {
             // 'forms' — the section id, not the old hard-coded 'form' item.
             // Forms became a Studio section in Track H2, so the special case
             // that used to append it here is gone and the registry answers.
-            // No webpage item either: webpages are made in the Toolbox, by describing them.
-            'divider', 'aiTasks', 'datatables', 'documents', 'apps', 'forms',
+            // Webpages are made and changed in Studio again (the Apps place only opens them).
+            'divider', 'aiTasks', 'datatables', 'webpages', 'documents', 'apps', 'forms',
             // No meeting item: Meetings is a place of its own now (/app/meetings).
             'divider', 'agents', 'skills', 'knowledge',
             'divider', 'playbooks', 'solutions',

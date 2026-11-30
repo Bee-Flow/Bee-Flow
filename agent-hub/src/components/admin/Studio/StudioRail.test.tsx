@@ -43,12 +43,13 @@ const renderRail = (props = {}) => render(
 describe('StudioRail', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
 
-    it('is a panel as wide as the sidebar panel (240px), with a brand row and a Start row; the account is on the icon rail', () => {
+    it('is a panel as wide as the sidebar panel (260px), with a brand row and a Start row; the account is on the icon rail', () => {
         renderRail();
         const rail = screen.getByTestId('studio-rail');
-        expect(rail.className).toContain('w-60');
-        expect(rail.className).toContain('bg-[var(--bg-secondary)]');
-        expect(rail.className).toContain('border-r');
+        expect(rail.className).toContain('w-[260px]');
+        expect(rail.className).toContain('bg-[var(--ui-bg-app)]');
+        // No line at its edge: the menu is one tone, as in Chat.
+        expect(rail.className).not.toContain('border-r');
         expect(screen.getByText('Studio')).toBeTruthy();
         expect(screen.getByTestId('rail-start')).toBeTruthy();
         expect(screen.queryByTestId('sidebar-profile')).toBeNull();
@@ -75,18 +76,18 @@ describe('StudioRail', () => {
     it('groups the sections under their registry headings and navigates by urlSegment', async () => {
         const onNavigate = vi.fn();
         renderRail({ onNavigate });
-        const headings = [...document.querySelectorAll('[data-testid="studio-rail-nav"] .uppercase')].map(n => n.textContent);
+        const headings = [...document.querySelectorAll('[data-testid="studio-rail-nav"] [data-testid="rail-group-label"]')].map(n => n.textContent);
         expect(headings).toEqual(['Build', 'AI']);
         await userEvent.click(screen.getByTestId('rail-skills'));
         expect(onNavigate).toHaveBeenCalledWith('studio/skills');
     });
 
-    it('marks the active row as a raised card and gives it NO accent bar', () => {
+    it('marks the active row with the fill every menu uses, and gives it NO accent bar', () => {
         renderRail({ activeSection: 'skills' });
         const active = screen.getByTestId('rail-skills');
         expect(active.getAttribute('aria-current')).toBe('page');
-        expect(active.className).toContain('bg-[var(--bg-card)]');
-        expect(active.className).toContain('shadow-sm');
+        expect(active.className).toContain('bg-[var(--ui-bg-selected)]');
+        expect(active.className).not.toContain('shadow-sm');
         expect(screen.getByTestId('rail-agents').getAttribute('aria-current')).toBeNull();
         // The deliberate deviation: every other nav surface draws the 3px bar
         // (NavRow.jsx's inline div, FlyoutRow.jsx's ACCENT_BAR). Not in here.

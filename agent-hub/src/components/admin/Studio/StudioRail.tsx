@@ -13,7 +13,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
 
 /**
- * StudioRail — the 240px panel (as wide as the sidebar's, so switching does not resize) that REPLACES the workspace sidebar's panel on
+ * StudioRail — the 260px panel (as wide as the sidebar's, so switching does not resize) that REPLACES the workspace sidebar's panel on
  * /app/studio* (Bee Flow Builder redesign, Track H1).
  *
  * Rendered by Sidebar.jsx, not by AuthedApp: AuthedApp does not mount the
@@ -23,14 +23,12 @@ import { kindColorVar } from '../../shared/kindColors';
  * same resolveStudioNav output the Studio flyout renders from — so the rail
  * and the flyout cannot answer the gate question differently.
  *
- * Two deliberate differences from the sidebar's rows:
- *
- *   ACTIVE IS A RAISED CARD (--bg-card + --shadow-sm) and carries NO accent
- *   bar. Every other nav surface in the app draws that 3px bar (NavRow.jsx's
- *   inline div, FlyoutRow.jsx's ACCENT_BAR token). Inside the rail the bar
- *   would sit against the rail's own right border on a 264px column with
- *   nothing else competing for the eye, so the artboard lifts the row instead.
- *   It is a deviation, it is only here, and it is written down.
+ * It speaks the menu's own dialect (GUI review 2026-11-30): the same width and
+ * tone, no line at its edge, rows of 14 px with the selected one on a fill,
+ * group names in sentence case, Search as a row. It used to lift its active
+ * row as a raised card, because every other menu drew a 3px accent bar that
+ * would have sat against the rail's border; no menu draws that bar any more,
+ * so the one deviation is gone.
  *
  *   LOCKED ROWS keep FlyoutRow's contract verbatim, because it is the part
  *   that is easy to get wrong: aria-disabled rather than `disabled` (a
@@ -67,7 +65,7 @@ function RailRowMeta({ locked, count, testId }: { locked?: boolean; count?: numb
     }
     if (typeof count !== 'number' || !Number.isFinite(count)) return null;
     return (
-        <span className="flex-shrink-0 mt-0.5 text-[12px] leading-tight tabular-nums text-[var(--text-tertiary)]" data-testid={`${testId}-count`}>
+        <span className="flex-shrink-0 mt-0.5 text-[length:var(--ui-text-xs)] leading-5 tabular-nums text-[var(--ui-text-subtle)]" data-testid={`${testId}-count`}>
             {count}
         </span>
     );
@@ -121,19 +119,19 @@ function RailRow({ label, Icon, iconColor, count, locked, lockHint, active, onCl
             data-testid={testId}
             data-tour={tourId}
             data-locked={locked ? 'true' : undefined}
-            className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition-all duration-150 ${
-                active ? 'bg-[var(--bg-card)] shadow-sm' : 'hover:bg-[var(--item-hover-bg)]'
+            className={`w-full flex items-start gap-2.5 px-2.5 py-[7px] rounded-[var(--ui-radius-md)] text-left transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)] ${
+                active ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]'
             } ${locked ? 'opacity-60 cursor-not-allowed' : ''}`}
         >
             {Icon && (
                 <Icon
-                    className="w-4 h-4 flex-shrink-0 mt-0.5"
+                    className="size-[18px] flex-shrink-0 mt-px"
                     style={iconColor ? { color: iconColor } : undefined}
-                    strokeWidth={active ? 2.25 : 1.75}
+                    strokeWidth={1.75}
                 />
             )}
             <span className="flex-1 min-w-0">
-                <span className={`block text-[13px] leading-tight ${active ? 'font-semibold' : 'font-medium'} text-[var(--text-primary)]`}>
+                <span className={`block text-[length:var(--ui-text-md)] leading-5 ${active ? 'font-medium' : ''} text-[var(--ui-text)]`}>
                     {label}
                 </span>
                 {locked && lockHint && (
@@ -204,7 +202,7 @@ export default function StudioRail({
 
     return (
         <div
-            className="h-full w-60 flex flex-col flex-shrink-0 bg-[var(--bg-secondary)] border-r border-[var(--border-subtle)]"
+            className="h-full w-[260px] flex flex-col flex-shrink-0 bg-[var(--ui-bg-app)]"
             data-testid="studio-rail"
             data-surface="subtle"
             data-static
@@ -213,7 +211,7 @@ export default function StudioRail({
             <div className="flex items-center gap-2 px-3 h-14 flex-shrink-0">
                 <StudioMark />
                 <span
-                    className="flex-1 min-w-0 truncate text-[14px] font-semibold text-[var(--text-primary)]"
+                    className="flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]"
                     // The tour's 'nav-studio' anchor lives on the sidebar's
                     // Studio row — which is not rendered here. Carrying it on
                     // the rail's brand row keeps the lesson pointing at
@@ -225,26 +223,26 @@ export default function StudioRail({
                 </span>
                 {onCollapse && (
                     <button type="button" onClick={onCollapse} aria-label={t('shell.collapse', 'Collapse the sidebar')} title={t('shell.collapse', 'Collapse the sidebar')} aria-expanded
-                        className="grid size-8 place-items-center rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--item-hover-bg)] transition-colors"
+                        className="grid size-9 place-items-center rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] transition-colors"
                         data-testid="toggle-sidebar">
-                        <PanelLeftClose className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                        <PanelLeftClose className="size-5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
                 )}
             </div>
 
-            {/* ── Search pill ── */}
+            {/* ── Search: a row like the others, as in the Chat menu ── */}
             <div className="px-2 pb-2 flex-shrink-0">
                 <button
                     type="button"
                     onClick={() => onOpenSearch?.()}
-                    className="w-full flex items-center gap-2 px-2.5 h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] text-left hover:border-[var(--border-default)] transition-colors"
+                    className="w-full flex items-center gap-2.5 px-2.5 h-[34px] rounded-[var(--ui-radius-md)] text-left hover:bg-[var(--ui-bg-hover)] transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]"
                     data-testid="studio-rail-search"
                 >
-                    <Search className="w-3.5 h-3.5 flex-shrink-0 text-[var(--text-tertiary)]" strokeWidth={1.75} />
-                    <span className="flex-1 min-w-0 truncate text-[12.5px] text-[var(--text-tertiary)]">
+                    <Search className="size-[18px] flex-shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} />
+                    <span className="flex-1 min-w-0 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">
                         {t('studio.rail.search', 'Search…')}
                     </span>
-                    <kbd className="flex-shrink-0 text-[11px] text-[var(--text-tertiary)] font-sans">{isMac() ? `${modKeyLabel()}K` : `${modKeyLabel()}+K`}</kbd>
+                    <kbd className="flex-shrink-0 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] font-sans">{isMac() ? `${modKeyLabel()}K` : `${modKeyLabel()}+K`}</kbd>
                 </button>
             </div>
 
@@ -274,7 +272,7 @@ export default function StudioRail({
                 )}
                 {groupStudioApps(sections).map(({ category, apps }) => (
                     <div key={category.id} className="mt-3">
-                        <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">
+                        <div className="px-2.5 pb-1 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]" data-testid="rail-group-label">
                             {t(category.labelKey, category.labelFallback)}
                         </div>
                         <div className="flex flex-col gap-0.5">
@@ -320,7 +318,7 @@ export default function StudioRail({
                     when something is actually waiting, so an empty queue says
                     nothing rather than "0". */}
                 {canBrowseApprovals && (
-                    <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]">
+                    <div className="mt-3 pt-1">
                         <RailRow
                             label={t('sidebar.approvals', 'Approvals')}
                             Icon={ShieldCheck}
