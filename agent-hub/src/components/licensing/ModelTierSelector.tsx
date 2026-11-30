@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, TierMeta } from './tierMeta';
+import { TIER_META, customTierMeta, configuredTierKeys, tierCatalogId, tierDesc, TierMeta } from './tierMeta';
 import AppEmoji from '../icons/AppEmoji';
 import useTranslation, { TranslateParams } from '../../hooks/useTranslation';
 import type { ModelTierMap } from '../../api/queries/modelTiers';
@@ -185,7 +185,7 @@ const ModelTierSelector = ({ tiers = {}, value = 'fast', onChange, dropDirection
                                         )}
                                     </div>
                                     <div className="[font-size:11.5px] [color:var(--text-muted)] [line-height:1.3] [margin-top:1px]">
-                                        {meta.desc}
+                                        {tierDesc(t, key, meta)}
                                     </div>
                                 </div>
                                 {isSelected && (

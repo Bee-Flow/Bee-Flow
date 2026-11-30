@@ -89,6 +89,13 @@ export async function runCoworkNow(id: string): Promise<unknown> {
     return res.json();
 }
 
+/** Stop the run that is on the go now. A refusal (nothing runs, or it cannot be stopped from here) throws its sentence. */
+export async function stopCowork(id: string): Promise<{ stopped: boolean }> {
+    const res = await authFetch(itemUrl(id, '/stop'), { method: 'POST' });
+    if (!res.ok) throw await readError(res, 'Could not stop this run');
+    return res.json();
+}
+
 export async function deleteCowork(id: string): Promise<unknown> {
     const res = await authFetch(itemUrl(id), { method: 'DELETE' });
     if (!res.ok) throw await readError(res, 'Could not delete this work');

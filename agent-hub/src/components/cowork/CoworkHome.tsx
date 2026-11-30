@@ -1,5 +1,7 @@
 /**
- * The Cowork home, one calm column, top to bottom:
+ * Bee on the Cowork home. On the page (./CoworkPage.tsx) it is the orb with "Ask Bee", and the library of assignments
+ * stands under it (`listBelow`, ./assignments/CoworkLibrary.tsx); the lists below are what Bee shows when asked ("what
+ * needs me?", "shared with me"). Without `guided` it is the whole column of before the library, top to bottom:
  *
  *   1. the composer: "What should be done for you?", one confirmation card, then the visible set-up and test of the
  *      new task's steps (./CoworkHomeComposer.tsx), with "Start from a template" in it;
@@ -26,6 +28,7 @@ import { ALERT, CARD, LINK_BUTTON, LIST_ROW, META } from './coworkUi';
 import useCoworkList from './useCoworkList';
 import useCoworkNeedCards from './useCoworkNeedCards';
 import useTaskSetup, { type TaskToSetUp } from './useTaskSetup';
+import { taskStatus } from './coworkTaskStatus';
 import { useCoworkHome, type CoworkHome as CoworkHomeData } from '@/api/coworkHome';
 import { useMyDesks } from '@/api/coworkDesks';
 import { useCoworkNeedsYou } from '@/api/coworkNeedsYou';
@@ -86,11 +89,38 @@ interface TasksSectionProps {
 function TasksSection({ list, items, cards, home, testingId, onOpen }: TasksSectionProps) {
     const { t } = useTranslation();
     return (
-        <Section id="tasks" heading={t('cowork_home.tasks.heading', 'Your tasks')}>
+        <Section id="tasks" heading={t('cowork_home.tasks.heading', 'Your assignments')}>
             {list.error && <p role="alert" className={ALERT}>{errorMessage(list.error)}</p>}
             {items.length > 0 && <CoworkTaskRows items={items} cards={cards} home={home} testingId={testingId} onOpen={onOpen} />}
-            {items.length === 0 && list.isSuccess && <p className={`m-0 ${META}`}>{t('cowork_home.tasks.empty', 'No tasks yet. Write one sentence above to start.')}</p>}
+            {items.length === 0 && list.isSuccess && <p className={`m-0 ${META}`}>{t('cowork_home.tasks.empty', 'No assignments yet. Write one sentence above to start.')}</p>}
         </Section>
+    );
+}
+
+/** At most this many rows under the orb; the rest are one "Advanced" away. */
+const STRIP_ROWS = 3;
+
+/**
+ * Under the orb: the tasks that wait for the member (they need them, or failed), so a task is never only behind
+ * "Advanced" or a question to Bee. Nothing waits: nothing shows, and the orb stands alone.
+ */
+function TasksStrip({ items, cards, home, onOpen, guided, embedded, listBelow }: Pick<TasksSectionProps, 'items' | 'cards' | 'home' | 'onOpen'> & { guided?: boolean; embedded: boolean; listBelow?: boolean }) {
+    const { t } = useTranslation();
+    // Only in the orb view of the home itself: Advanced lists every task, an embedded Bee has a task already, and
+    // with the library under Bee what waits is listed there.
+    if (!guided || embedded || listBelow) return null;
+    const waiting = items.filter((item) => {
+        const status = taskStatus(item, cards, { outcome: home?.outcomes?.[item.id] });
+        return status === 'needs' || status === 'failed';
+    });
+    if (waiting.length === 0) return null;
+    const more = waiting.length - STRIP_ROWS;
+    return (
+        <section className="flex flex-col gap-2" aria-labelledby="cowork-strip-heading" data-testid="cowork-tasks-strip">
+            <h2 id="cowork-strip-heading" className="m-0 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.tasks.heading', 'Your assignments')}</h2>
+            <CoworkTaskRows items={waiting.slice(0, STRIP_ROWS)} cards={cards} home={home} testingId={null} onOpen={onOpen} />
+            {more > 0 && <p className={`m-0 ${META}`}>{t('cowork_clarity.strip_more', 'And {count} more under Advanced.', { count: more })}</p>}
+        </section>
     );
 }
 
@@ -107,12 +137,12 @@ function TeamworkEntry({ onOpen }: { onOpen: () => void }) {
                     <span className="font-medium text-[var(--text-primary)]">
                         {desks.length > 0
                             ? t('cowork_pages.home.teamwork_on', 'You work together in {names}', { names })
-                            : t('cowork_pages.home.teamwork_none', 'Let your tasks work together with colleagues’ tasks')}
+                            : t('cowork_pages.home.teamwork_none', 'Let your assignments work together with colleagues’ assignments')}
                     </span>
                     <span className={META}>
                         {desks.length > 0
                             ? t('cowork_pages.home.teamwork_on_sub', 'See who does what, or set up another.')
-                            : t('cowork_pages.home.teamwork_none_sub', 'Nothing is set up yet. Everyone keeps their own task and their own apps.')}
+                            : t('cowork_pages.home.teamwork_none_sub', 'Nothing is set up yet. Everyone keeps their own assignment and their own apps.')}
                     </span>
                 </span>
                 <ChevronRight aria-hidden="true" size={16} className="flex-shrink-0 text-[var(--text-tertiary)]" />
@@ -143,6 +173,8 @@ function FlashLine({ flash }: { flash: Flash | null }) {
 
 export interface CoworkHomeProps {
     guided?: boolean;
+    /** The library of assignments stands under Bee: what waits is listed there, not a second time under the orb. */
+    listBelow?: boolean;
     admin?: boolean;
     embedded?: boolean;
     context?: string;
@@ -164,7 +196,7 @@ function orEmpty(count: number, content: ReactNode, empty: string) {
     return count ? content : empty;
 }
 
-export default function CoworkHome({ guided, admin = false, embedded = false, context, returnHome, onAskTask, onOpenTask, onOpenPanel, seed = null }: CoworkHomeProps) {
+export default function CoworkHome({ guided, listBelow, admin = false, embedded = false, context, returnHome, onAskTask, onOpenTask, onOpenPanel, seed = null }: CoworkHomeProps) {
     const { t } = useTranslation();
     const client = useQueryClient();
     const list = useCoworkList();
@@ -205,14 +237,15 @@ export default function CoworkHome({ guided, admin = false, embedded = false, co
     const loading = t('cowork_pages.loading', 'Loading…');
     const hasSharedTasks = shared.length > 0;
     const destinations = {panel: onOpenPanel, admin, embedded, context, returnHome, sharedItems: shared,
-        emptyTasks: readSurface(list, <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no tasks yet. What would you like me to do?')}</p>, loading),
+        emptyTasks: readSurface(list, <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no assignments yet. What would you like me to do?')}</p>, loading),
         attention: readSurface(needsQuery, orEmpty(cards.length, needs, t('cowork_panels.settings.digest_none', 'Nothing needs you right now.')), loading),
-        shared: readSurface(sharedQuery, orEmpty(shared.length, sharedRows, t('cowork_home.dialog.no_shared', 'Nobody has shared a task with you yet.')), loading),
+        shared: readSurface(sharedQuery, orEmpty(shared.length, sharedRows, t('cowork_home.dialog.no_shared', 'Nobody has shared an assignment with you yet.')), loading),
     };
     return (
         <div ref={homeElement} className="cowork-home flex flex-col gap-9" data-testid="cowork-home">
             <CoworkHomeComposer destinations={destinations} guided={guided} openTask={openFromBee} items={items} onAskTask={onAskTask && askFromBee} stepTypes={list.data?.stepTypes} atLimit={items.length >= maxItems} maxItems={maxItems} seed={seed}
                 onTemplates={() => onOpenPanel({ kind: 'templates' })} onCreated={created} setup={setup} readyTask={readyTask}>
+                <TasksStrip guided={guided} embedded={embedded} listBelow={listBelow} items={items} cards={cards} home={home} onOpen={(id) => onOpenTask(id)} />
                 {!guided && <div className="cowork-home-sections flex flex-col gap-9">
                     <FlashLine flash={flash} />
                     <CoworkHomeNotices budgetPercent={home?.budget?.percent} />

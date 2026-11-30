@@ -35,12 +35,7 @@ const renderRail = (props = {}) => render(
     <StudioRail
         sections={partial<ComponentProps<typeof StudioRail>['sections']>(SECTIONS)}
         onNavigate={vi.fn()}
-        user={{ id: 'u1', displayName: 'Ada' }}
-        onLogout={() => {}}
         currentPage="studio"
-        profileRef={{ current: null }}
-        showProfileMenu={false}
-        setShowProfileMenu={() => {}}
         {...props}
     />
 );
@@ -48,15 +43,16 @@ const renderRail = (props = {}) => render(
 describe('StudioRail', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
 
-    it('is a 240px rail with a brand row, a Start row and the account footer', () => {
+    it('is a panel as wide as the sidebar panel (260px), with a header and a Start row; the account is the sidebar\'s to hand over', () => {
         renderRail();
         const rail = screen.getByTestId('studio-rail');
-        expect(rail.className).toContain('w-60');
-        expect(rail.className).toContain('bg-[var(--bg-secondary)]');
-        expect(rail.className).toContain('border-r');
+        expect(rail.className).toContain('w-[260px]');
+        expect(rail.className).toContain('bg-[var(--ui-bg-app)]');
+        // No line at its edge: the menu is one tone, as in Chat.
+        expect(rail.className).not.toContain('border-r');
         expect(screen.getByText('Studio')).toBeTruthy();
         expect(screen.getByTestId('rail-start')).toBeTruthy();
-        expect(screen.getByTestId('sidebar-profile')).toBeTruthy();
+        expect(screen.queryByTestId('sidebar-profile')).toBeNull();
     });
 
     it('keeps the tour anchor the sidebar row used to carry', () => {
@@ -67,11 +63,12 @@ describe('StudioRail', () => {
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeTruthy();
     });
 
-    it('sends "← Chat" back to the workspace, and Start to its own segment', async () => {
+    it('collapses from the first control of its header, and Start goes to its own segment', async () => {
         const onNavigate = vi.fn();
-        renderRail({ onNavigate });
-        await userEvent.click(screen.getByTestId('studio-rail-back-to-chat'));
-        expect(onNavigate).toHaveBeenCalledWith('agents');
+        const onCollapse = vi.fn();
+        renderRail({ onNavigate, onCollapse });
+        await userEvent.click(screen.getByTestId('toggle-sidebar'));
+        expect(onCollapse).toHaveBeenCalledTimes(1);
         await userEvent.click(screen.getByTestId('rail-start'));
         expect(onNavigate).toHaveBeenCalledWith('studio/start');
     });
@@ -79,18 +76,18 @@ describe('StudioRail', () => {
     it('groups the sections under their registry headings and navigates by urlSegment', async () => {
         const onNavigate = vi.fn();
         renderRail({ onNavigate });
-        const headings = [...document.querySelectorAll('[data-testid="studio-rail-nav"] .uppercase')].map(n => n.textContent);
+        const headings = [...document.querySelectorAll('[data-testid="studio-rail-nav"] [data-testid="rail-group-label"]')].map(n => n.textContent);
         expect(headings).toEqual(['Build', 'AI']);
         await userEvent.click(screen.getByTestId('rail-skills'));
         expect(onNavigate).toHaveBeenCalledWith('studio/skills');
     });
 
-    it('marks the active row as a raised card and gives it NO accent bar', () => {
+    it('marks the active row with the fill every menu uses, and gives it NO accent bar', () => {
         renderRail({ activeSection: 'skills' });
         const active = screen.getByTestId('rail-skills');
         expect(active.getAttribute('aria-current')).toBe('page');
-        expect(active.className).toContain('bg-[var(--bg-card)]');
-        expect(active.className).toContain('shadow-sm');
+        expect(active.className).toContain('bg-[var(--ui-bg-selected)]');
+        expect(active.className).not.toContain('shadow-sm');
         expect(screen.getByTestId('rail-agents').getAttribute('aria-current')).toBeNull();
         // The deliberate deviation: every other nav surface draws the 3px bar
         // (NavRow.jsx's inline div, FlyoutRow.jsx's ACCENT_BAR). Not in here.
@@ -160,12 +157,12 @@ describe('StudioRail — the search pill', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
     afterEach(() => cleanup());
 
-    it('opens the Studio search overlay', async () => {
+    it('opens the one search, the same overlay as everywhere else', async () => {
         const user = userEvent.setup();
-        renderRail();
-        expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+        const onOpenSearch = vi.fn();
+        renderRail({ onOpenSearch });
         await user.click(screen.getByTestId('studio-rail-search'));
-        expect(screen.getByTestId('studio-search-overlay')).toBeTruthy();
+        expect(onOpenSearch).toHaveBeenCalledTimes(1);
     });
 
     it('takes ⌘K away from the other two window listeners while it is mounted', () => {
@@ -175,11 +172,12 @@ describe('StudioRail — the search pill', () => {
         // things. The rail binds in the CAPTURE phase and stops the event
         // there, so exactly one thing opens.
         const other = vi.fn();
+        const onOpenSearch = vi.fn();
         window.addEventListener('keydown', other);
         try {
-            renderRail();
+            renderRail({ onOpenSearch });
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-            expect(screen.getByTestId('studio-search-overlay')).toBeTruthy();
+            expect(onOpenSearch).toHaveBeenCalledTimes(1);
             expect(other).not.toHaveBeenCalled();
         } finally {
             window.removeEventListener('keydown', other);
@@ -188,12 +186,13 @@ describe('StudioRail — the search pill', () => {
 
     it('leaves modifier variants alone — they belong to the browser', () => {
         const other = vi.fn();
+        const onOpenSearch = vi.fn();
         window.addEventListener('keydown', other);
         try {
-            renderRail();
+            renderRail({ onOpenSearch });
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, shiftKey: true });
             fireEvent.keyDown(document.body, { key: 'j', ctrlKey: true });
-            expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+            expect(onOpenSearch).not.toHaveBeenCalled();
             expect(other).toHaveBeenCalledTimes(2);
         } finally {
             window.removeEventListener('keydown', other);
@@ -236,14 +235,15 @@ describe('StudioRail — a surface that owns ⌘K for its own content', () => {
 
     it('keeps its hands off entirely while an owner is on screen', () => {
         const other = vi.fn();
+        const onOpenSearch = vi.fn();
         window.addEventListener('keydown', other);
         try {
-            renderRail();
+            renderRail({ onOpenSearch });
             owner();
             fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-            // Not the rail's overlay, and the owner's own bubble-phase
+            // Not the search, and the owner's own bubble-phase
             // listener was allowed to run.
-            expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+            expect(onOpenSearch).not.toHaveBeenCalled();
             expect(other).toHaveBeenCalledTimes(1);
         } finally {
             window.removeEventListener('keydown', other);
@@ -253,13 +253,14 @@ describe('StudioRail — a surface that owns ⌘K for its own content', () => {
     it('takes the chord back the moment the owner leaves', () => {
         // Checked per keystroke rather than once on mount: the builder mounts
         // and unmounts under a rail that never re-renders for it.
-        renderRail();
+        const onOpenSearch = vi.fn();
+        renderRail({ onOpenSearch });
         const el = owner();
         fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-        expect(screen.queryByTestId('studio-search-overlay')).toBeNull();
+        expect(onOpenSearch).not.toHaveBeenCalled();
         el.remove();
         fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-        expect(screen.getByTestId('studio-search-overlay')).toBeTruthy();
+        expect(onOpenSearch).toHaveBeenCalledTimes(1);
     });
 });
 

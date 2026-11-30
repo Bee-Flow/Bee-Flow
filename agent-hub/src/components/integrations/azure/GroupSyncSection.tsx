@@ -12,12 +12,14 @@ import Toggle from '@/components/shared/Toggle';
 import { SettingRow, SettingsList } from '@/components/shared/SettingsList';
 import { ALERT_ERROR, ALERT_INFO, ALERT_SUCCESS, ALERT_WARNING, CHIP } from '@/components/shared/adminUi';
 import { relativeSince } from '@/components/integrations/nextcloud/ncSyncText';
-import type { GroupSyncSettings, GroupSyncStatus, SyncResult } from './groupSync.types';
+import type { GroupSyncSettings, GroupSyncStatus, HeldBack, SyncResult } from './groupSync.types';
 
 interface GroupSyncSectionProps {
     status: GroupSyncStatus;
     settings: GroupSyncSettings;
     onSync: () => void;
+    /** Run again and apply the removals the brake on mass removal held back. */
+    onConfirmRemovals: () => void;
     syncing: boolean;
     /** A directory is connected: the run and the settings are offered only then. */
     connected: boolean;
@@ -137,13 +139,13 @@ function SyncSettings({ settings, onSetting }: Pick<GroupSyncSectionProps, 'sett
                     <Toggle flat
                         checked={settings.destructiveSync}
                         onChange={(val) => onSetting('destructiveSync', val)}
-                        label={t('azure.sync_destructive', 'Destructive sync')}
-                        description={t('azure.sync_destructive_desc', 'Remove groups and group memberships from Bee Flow when they are no longer assigned in Entra ID.')} />
+                        label={t('azure.sync_destructive', 'Remove people from Bee Flow groups when they leave the group in Microsoft 365')}
+                        description={t('azure.sync_destructive_desc', 'Someone who is no longer in a group assigned to the Bee Flow app leaves the matching Bee Flow group and loses what that group gave them. The group itself stays.')} />
                     {settings.destructiveSync && (
                         <div className="px-4 pb-3">
-                            <p className={ALERT_WARNING}>
-                                <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-                                {t('azure.sync_destructive_warning', 'This removes users from Bee Flow groups and deletes synced groups that are no longer assigned to the enterprise app.')}
+                            <p className={ALERT_INFO}>
+                                <Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+                                {t('azure.sync_destructive_warning', 'People are only removed when Microsoft answered in full. If one sync would take many people out of their groups at once, nothing is removed until you confirm.')}
                             </p>
                         </div>
                     )}
@@ -172,6 +174,30 @@ function SyncSettings({ settings, onSetting }: Pick<GroupSyncSectionProps, 'sett
                     </SettingRow>
                 )}
             </SettingsList>
+            <p className="m-0 text-xs text-[var(--text-secondary)]">
+                {t('azure.sync_accounts_kept', 'The sync never deletes or blocks a Bee Flow account. Someone who is deleted in Microsoft 365 can no longer sign in with Microsoft, but keeps their Bee Flow account, their data and their seat until you remove them under People.')}
+            </p>
+        </div>
+    );
+}
+
+/** The last run held its removals back: what it would have removed, and the one way to apply it. */
+function HeldBackNotice({ heldBack, onConfirm, syncing }: { heldBack: HeldBack; onConfirm: () => void; syncing: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <div className={ALERT_WARNING} role="status">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="flex flex-col gap-2">
+                <p className="m-0 font-medium">{t('azure.sync_held_back_title', 'Nothing was removed')}</p>
+                <p className="m-0">
+                    {t('azure.sync_held_back_body', 'This sync would take away {removals} of {memberships} group memberships at once. That usually means a group was unassigned from the Bee Flow app in Microsoft 365 by mistake. Check Enterprise applications › Bee Flow › Users and groups in Microsoft 365, then sync again.', { removals: heldBack.removals, memberships: heldBack.memberships })}
+                </p>
+                <div>
+                    <Button variant="secondary" size="sm" onClick={onConfirm} busy={syncing}>
+                        {t('azure.sync_held_back_confirm', 'The change is right: remove them')}
+                    </Button>
+                </div>
+            </div>
         </div>
     );
 }
@@ -193,10 +219,12 @@ function RequiredPermissions() {
 
 export function GroupSyncSection(props: GroupSyncSectionProps) {
     const { connected, notConnectedHint } = props;
+    const heldBack = props.syncResult ? props.syncResult.heldBack : props.status.heldBack;
     return (
         <div className="flex flex-col gap-4">
             <LastRun {...props} />
             <RunOutcome syncResult={props.syncResult} syncError={props.syncError} />
+            {connected && heldBack && <HeldBackNotice heldBack={heldBack} onConfirm={props.onConfirmRemovals} syncing={props.syncing} />}
             {!connected && (
                 <p className={ALERT_INFO}>
                     <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />

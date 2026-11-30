@@ -43,7 +43,7 @@ module.exports = {
     "studio.tab.datatables": "Datatables",
     "studio.tab.datatables_desc": "Rows your automations keep between runs",
     "studio.tab.knowledge": "Knowledge",
-    "studio.tab.meeting_notes": "Meeting Notes",
+    "studio.tab.meeting_notes": "Meetings",
     "studio.tab.security": "Security Scan",
     "studio.tab.skills": "Skills",
     "studio.tab.webpages": "Webpages",

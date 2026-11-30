@@ -321,4 +321,17 @@ describe('summary work per frame', () => {
         expect(flushed).toContain('abc');
         expect(onSave).toHaveBeenCalledTimes(2);
     });
+
+    it('hands over typing still inside the debounce window when the editor goes away', () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const onSave = vi.fn();
+        const { view, unmount } = mount({ content: 'a', onSave });
+        select(view(), [[0], 1]);
+        typeInto(view(), 'b');
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(onSave).not.toHaveBeenCalled();
+        unmount();
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave.mock.calls[0][0]).toContain('ab');
+    });
 });

@@ -28,7 +28,7 @@ function ownerOf(/** @type {string} */ toolName) {
 test('the walk keeps the order of the former dispatcher chain', () => {
     assert.deepEqual(listToolFamilies().map(f => f.name), [
         'custom_integration',
-        'activate_skill', 'cowork_review', 'cowork_outcome', 'session_skills', 'generate_image',
+        'activate_skill', 'cowork_review', 'cowork_outcome', 'session_skills', 'generate_image', 'list_images',
         'create_presentation', 'create_word_document',
         'generate_video', 'elevenlabs',
         'fireflies', 'regex_generator', 'youtrack', 'signrequest', 'gamma', 'afas', 'nmbrs', 'vplan', 'firebird', 'frappe_crm', 'twoba',
@@ -37,7 +37,7 @@ test('the walk keeps the order of the former dispatcher chain', () => {
         'google_contacts', 'google_keep', 'google_groups',
         'n8n_workflow', 'n8n',
         'agent_search', 'read_url', 'browse_web',
-        'set_reminder', 'set_ai_task',
+        'set_reminder', 'set_ai_task', 'chat_files',
         'notebook', 'memory', 'automation_evolution', 'kb_search',
         'datatable',
         'kb_ingest', 'sanctions', 'maps', 'linkedin', 'github',
@@ -58,6 +58,9 @@ test('names on an overlap go to the family that used to win', () => {
     assert.equal(ownerOf('notebook_write'), 'notebook');
     assert.equal(ownerOf('workspace_read'), 'notebook');
     assert.equal(ownerOf('set_ai_task'), 'set_ai_task');
+    assert.equal(ownerOf('read_file'), 'chat_files');
+    assert.equal(ownerOf('view_image'), 'chat_files');
+    assert.equal(ownerOf('read_attachment'), 'chat_files');
     assert.equal(ownerOf('no_such_tool_anywhere'), null);
 });
 

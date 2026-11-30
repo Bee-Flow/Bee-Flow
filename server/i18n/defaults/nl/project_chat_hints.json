@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "project_chat_hints.only_when_asked": "De AI antwoordt alleen als je het vraagt.",
+    "project_chat_hints.ask_ai": "Vraag de AI hiernaar",
+    "project_chat_hints.ask_failed": "De AI vragen is mislukt. Probeer het opnieuw.",
+    "project_chat_hints.notice_failed": "De AI kon dit bericht niet beantwoorden.",
+    "project_chat_hints.notice_blocked": "Privacybescherming hield de AI tegen om dit bericht te beantwoorden."
+  },
+  "sameAsEnglish": []
+}

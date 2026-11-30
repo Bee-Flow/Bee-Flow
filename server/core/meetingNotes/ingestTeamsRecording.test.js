@@ -19,7 +19,7 @@ function resetFx() {
     fx.coreCalls = [];
     fx.downloads = [];
     fx.vtt = 'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n<v An>Hoi.</v>\n';
-    fx.users = { 'an@x.nl': { id: 'u2', organizationId: 'orgA' }, 'ext@y.nl': { id: 'u3', organizationId: 'orgB' } };
+    fx.users = { 'an@x.nl': { id: 'u2', organizationId: 'orgA' }, 'ext@y.nl': { id: 'u3', organizationId: 'orgB' }, 'u1@x.nl': { id: 'u1', organizationId: 'orgA' } };
     fx.audioBytes = 10;
 }
 resetFx();
@@ -52,7 +52,10 @@ ingest.init({
         extractAudioTrack: async (videoPath, audioPath) => { fs.writeFileSync(audioPath, Buffer.alloc(fx.audioBytes)); },
     },
     scratchDir: scratch,
-    getUserByEmail: async (email) => fx.users[email] || null,
+    // The organisation's directory: by account e-mail, inside one organisation (orgA here).
+    findOrgMembersByIdentity: async (orgId, { emails = [] }) => emails
+        .map((e) => fx.users[e]).filter((u) => u && u.organizationId === orgId).map((u) => u.id),
+    graphFetch: async () => ({ value: [] }),
 });
 
 const base = {

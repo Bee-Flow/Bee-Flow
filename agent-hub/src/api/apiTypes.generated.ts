@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2032 operations. */
+/** 2052 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -27,6 +27,7 @@ export interface ApiOperations {
     'POST /agents': Op;
     'GET /agents/all': Op<NoParams, {
         orgId?: string;
+        restricted?: '0' | '1';
         t?: string;
         usage?: '0' | '1' | 'true' | 'false';
     }>;
@@ -616,6 +617,13 @@ export interface ApiOperations {
         orgId?: string;
         tiers: Array<unknown>;
     }>;
+    'GET /ai/config/org-image-generation': Op<NoParams, {
+        orgId?: string;
+    }>;
+    'PUT /ai/config/org-image-generation': Op<NoParams, UndeclaredQuery, {
+        allowedModels: Array<string>;
+        orgId?: string;
+    }>;
     'POST /ai/config/service-email/disconnect': Op<NoParams, UndeclaredQuery, Record<string, never>>;
     'GET /ai/config/service-email/oauth/start': Op;
     'DELETE /ai/config/setting/{keyName}': Op<{ keyName: string | number }>;
@@ -686,6 +694,10 @@ export interface ApiOperations {
     'POST /ai/generate-regex': Op<NoParams, UndeclaredQuery, {
         modelTier?: string;
         prompt: string;
+    }>;
+    'GET /ai/help-contact': Op;
+    'PUT /ai/help-contact': Op<NoParams, UndeclaredQuery, {
+        contact: string;
     }>;
     'GET /ai/labels': Op;
     'POST /ai/labels': Op<NoParams, UndeclaredQuery, {
@@ -949,6 +961,10 @@ export interface ApiOperations {
         frappeCrmUrl?: string | null;
         gammaApiKey?: string | null;
         hasSeenIntroTour?: boolean;
+        lastUsedChat?: {
+            agentId?: string | null;
+            mode: 'direct-chat' | 'agent';
+        };
         learningPath?: 'everyday' | 'builder' | 'admin' | 'skipped' | '';
         learningProgress?: Record<string, unknown> | null;
         learningProgressReset?: boolean;
@@ -962,6 +978,7 @@ export interface ApiOperations {
         nmbrsSubdomain?: string | null;
         nmbrsSubscriptionKey?: string | null;
         nmbrsToken?: string | null;
+        retiredSettingsNoticeSeen?: boolean;
         scalewayBillingOrgId?: string | null;
         scalewayBillingSecretKey?: string | null;
         signrequestSubdomain?: string | null;
@@ -1537,6 +1554,7 @@ export interface ApiOperations {
     'GET /api/automation/{id}/ai-act/suggestion': Op<{ id: string | number }>;
     'GET /api/automation/{id}/caller-notice': Op<{ id: string | number }>;
     'POST /api/automation/{id}/caller-notice/seen': Op<{ id: string | number }, UndeclaredQuery, {
+        agentId?: string;
         items: Array<string>;
     }>;
     'GET /api/automation/{id}/counts': Op<{ id: string | number }>;
@@ -1801,7 +1819,8 @@ export interface ApiOperations {
             saturate?: number;
         } | null;
         glassTint?: 'warm' | 'neutral' | 'cool';
-        preset?: 'light' | 'dark' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
+        palette?: 'standard' | 'honey' | 'fjord' | 'sage' | 'plum';
+        preset?: 'light' | 'dark' | 'system' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
         radiusScale?: number;
         wallpaperOverlay?: number;
         wallpaperPreset?: 'mono' | 'slate' | 'sand' | 'frost' | 'sage' | 'ash';
@@ -1811,7 +1830,10 @@ export interface ApiOperations {
     'GET /api/branding/public': Op;
     'PUT /api/branding/user': Op<NoParams, UndeclaredQuery, {
         accent?: string;
-        preset?: 'light' | 'dark' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
+        highContrast?: boolean;
+        palette?: 'standard' | 'honey' | 'fjord' | 'sage' | 'plum';
+        preset?: 'light' | 'dark' | 'system' | 'glass' | 'glass-dark' | 'paper' | 'obsidian' | 'sepia' | 'high-contrast' | 'custom';
+        themeNoticeSeen?: true;
         wallpaperPreset?: 'mono' | 'slate' | 'sand' | 'frost' | 'sage' | 'ash';
     } | null>;
     'DELETE /api/branding/user': Op;
@@ -2820,6 +2842,7 @@ export interface ApiOperations {
         kind: 'file';
     }>;
     'GET /api/cowork/{id}/stats': Op<{ id: string | number }>;
+    'POST /api/cowork/{id}/stop': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/cowork/{id}/toggle': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/csp-report': Op;
     'GET /api/datatables': Op;
@@ -3087,6 +3110,36 @@ export interface ApiOperations {
         orgId?: string;
         startDate?: string;
     }>;
+    'POST /api/feedback/report': Op<NoParams, UndeclaredQuery, {
+        agentId?: string | null;
+        agentName?: string | null;
+        comment: string;
+        conversation?: Array<{
+            content: string;
+            role: string;
+            timestamp?: string | number | null;
+        }> | null;
+        conversationId?: string | null;
+        correlationIds?: Array<string> | null;
+        model?: string | null;
+        screen?: string | null;
+        timings?: Array<{
+            ms: number;
+            stage: string;
+        }> | null;
+    }>;
+    'GET /api/feedback/reports': Op<NoParams, {
+        orgId?: string;
+        status?: 'new' | 'looking' | 'solved';
+    }>;
+    'PATCH /api/feedback/reports/{id}': Op<{ id: string | number }, {
+        orgId?: string;
+    }, {
+        status: 'new' | 'looking' | 'solved';
+    }>;
+    'GET /api/feedback/reports/{id}/conversation': Op<{ id: string | number }, {
+        orgId?: string;
+    }>;
     'GET /api/feedback/summary': Op<NoParams, {
         endDate?: string;
         startDate?: string;
@@ -3115,6 +3168,7 @@ export interface ApiOperations {
         updatedAt?: string | null;
         updatedBy?: string | null;
     }>;
+    'GET /api/groups/picker': Op;
     'GET /api/guard/health': Op;
     'GET /api/health': Op;
     'GET /api/health/schema': Op;
@@ -3728,9 +3782,13 @@ export interface ApiOperations {
     'PUT /api/me/notification-prefs': Op<NoParams, UndeclaredQuery, {
         bell?: {
             added?: boolean;
+            approval_requested?: boolean;
             chat_mention?: boolean;
             comment_mention?: boolean;
+            cowork_done?: boolean;
+            cowork_needs_input?: boolean;
             left?: boolean;
+            meeting_ready?: boolean;
             owner_changed?: boolean;
             removed?: boolean;
             role_changed?: boolean;
@@ -4027,7 +4085,9 @@ export interface ApiOperations {
         ssoClientSecret?: string;
         ssoTenantId?: string;
     }>;
-    'POST /api/org-azure-config/{orgId}/sync-groups': Op<{ orgId: string | number }, UndeclaredQuery, Record<string, never>>;
+    'POST /api/org-azure-config/{orgId}/sync-groups': Op<{ orgId: string | number }, UndeclaredQuery, {
+        confirmRemovals?: boolean;
+    }>;
     'PUT /api/org-azure-config/{orgId}/sync-groups/settings': Op<{ orgId: string | number }, UndeclaredQuery, {
         autoActivateUsers?: boolean;
         destructiveSync?: boolean;
@@ -4337,6 +4397,7 @@ export interface ApiOperations {
         name?: string;
         resolutions?: unknown;
     }>;
+    'GET /api/projects/sidebar-pins': Op;
     'GET /api/projects/summary': Op<NoParams, {
         checks?: '0' | '1';
         ids?: string;
@@ -4344,6 +4405,7 @@ export interface ApiOperations {
     }>;
     'GET /api/projects/{id}': Op<{ id: string | number }>;
     'PUT /api/projects/{id}': Op<{ id: string | number }, UndeclaredQuery, {
+        advancedPlanning?: boolean;
         color?: string | null;
         customInstructions?: string | null;
         description?: string | null;
@@ -4431,6 +4493,9 @@ export interface ApiOperations {
         content: string;
     }>;
     'DELETE /api/projects/{id}/chats/{chatId}/messages/{messageId}': Op<{ id: string | number; chatId: string | number; messageId: string | number }>;
+    'POST /api/projects/{id}/chats/{chatId}/messages/{messageId}/ask': Op<{ id: string | number; chatId: string | number; messageId: string | number }, UndeclaredQuery, {
+        modelTier?: string | null;
+    }>;
     'POST /api/projects/{id}/chats/{chatId}/messages/{messageId}/feedback': Op<{ id: string | number; chatId: string | number; messageId: string | number }, UndeclaredQuery, {
         helpful: boolean;
     }>;
@@ -4655,6 +4720,9 @@ export interface ApiOperations {
         sharedWithType: 'user' | 'group';
     }>;
     'DELETE /api/projects/{id}/share/{shareId}': Op<{ id: string | number; shareId: string | number }>;
+    'PUT /api/projects/{id}/sidebar-pin': Op<{ id: string | number }, UndeclaredQuery, {
+        pinned: boolean;
+    }>;
     'GET /api/projects/{id}/sprints': Op<{ id: string | number }>;
     'POST /api/projects/{id}/sprints': Op<{ id: string | number }, UndeclaredQuery, {
         capacityPoints?: number | null;
@@ -4976,6 +5044,12 @@ export interface ApiOperations {
     }>;
     'DELETE /api/reminders/{id}': Op<{ id: string | number }>;
     'POST /api/reminders/{id}/complete': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/search': Op<NoParams, {
+        limit?: number;
+        older?: number;
+        project?: string;
+        q?: string;
+    }>;
     'POST /api/search/embed': Op<NoParams, UndeclaredQuery, {
         kind?: 'query' | 'passage';
         texts: Array<string>;
@@ -5687,6 +5761,13 @@ export interface ApiOperations {
         values: Record<string, unknown>;
     }>;
     'GET /api/studio-documents/{id}/values/preview': Op<{ id: string | number }>;
+    'POST /api/studio-documents/{id}/values/propose': Op<{ id: string | number }, UndeclaredQuery, {
+        source: {
+            id: string;
+            kind: 'meeting' | 'document';
+            [key: string]: unknown;
+        };
+    }>;
     'POST /api/studio-documents/{id}/values/review': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/studio-documents/{id}/versions': Op<{ id: string | number }, {
         cursor?: string;
@@ -6417,6 +6498,9 @@ export interface ApiOperations {
         format?: 'md' | 'txt';
     }>;
     'DELETE /api/transcriptions/{id}/filed-lines': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
+    'GET /api/transcriptions/{id}/principals': Op<{ id: string | number }, {
+        q?: string;
+    }>;
     'PATCH /api/transcriptions/{id}/publish': Op<{ id: string | number }, UndeclaredQuery, {
         isPublished: boolean;
         sharedGroups?: Array<string>;
@@ -6431,6 +6515,9 @@ export interface ApiOperations {
     }>;
     'POST /api/transcriptions/{id}/reprocess': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'GET /api/transcriptions/{id}/series-previous': Op<{ id: string | number }>;
+    'PATCH /api/transcriptions/{id}/shared-with': Op<{ id: string | number }, UndeclaredQuery, {
+        userIds: Array<string>;
+    }>;
     'PATCH /api/transcriptions/{id}/speakers': Op<{ id: string | number }, UndeclaredQuery, {
         merges?: Array<unknown>;
         renames?: Record<string, unknown>;
@@ -6441,7 +6528,7 @@ export interface ApiOperations {
         days?: number;
         endDate?: string;
         group?: string;
-        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'solution' | 'cowork';
+        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'project' | 'solution' | 'cowork';
         limit?: number;
         orgId?: string;
         reveal?: 'true' | 'false';
@@ -6452,7 +6539,7 @@ export interface ApiOperations {
         days?: number;
         endDate?: string;
         group?: string;
-        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'solution' | 'cowork';
+        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'project' | 'solution' | 'cowork';
         limit?: number;
         orgId?: string;
         reveal?: 'true' | 'false';
@@ -6463,7 +6550,7 @@ export interface ApiOperations {
         days?: number;
         endDate?: string;
         group?: string;
-        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'solution' | 'cowork';
+        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'project' | 'solution' | 'cowork';
         limit?: number;
         orgId?: string;
         reveal?: 'true' | 'false';
@@ -6474,7 +6561,7 @@ export interface ApiOperations {
         days?: number;
         endDate?: string;
         group?: string;
-        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'solution' | 'cowork';
+        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'project' | 'solution' | 'cowork';
         limit?: number;
         orgId?: string;
         reveal?: 'true' | 'false';
@@ -6485,7 +6572,7 @@ export interface ApiOperations {
         days?: number;
         endDate?: string;
         group?: string;
-        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'solution' | 'cowork';
+        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'project' | 'solution' | 'cowork';
         limit?: number;
         orgId?: string;
         reveal?: 'true' | 'false';
@@ -6496,7 +6583,7 @@ export interface ApiOperations {
         days?: number;
         endDate?: string;
         group?: string;
-        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'solution' | 'cowork';
+        kind?: 'agent' | 'automation' | 'form' | 'app' | 'datatable' | 'kb' | 'skill' | 'webpage' | 'document' | 'meeting' | 'playbook' | 'project' | 'solution' | 'cowork';
         limit?: number;
         orgId?: string;
         reveal?: 'true' | 'false';
@@ -7952,6 +8039,12 @@ export interface ApiOperations {
         available?: Array<string>;
         unrestricted?: boolean;
     }>;
+    'GET /auth/password-signin': Op;
+    'PUT /auth/password-signin': Op<NoParams, UndeclaredQuery, {
+        code?: string;
+        password: string;
+    }>;
+    'DELETE /auth/password-signin': Op;
     'GET /auth/pending-invite': Op;
     'POST /auth/pending-invite/clear': Op<NoParams, UndeclaredQuery, Record<string, never>>;
     'POST /auth/pending-signup': Op<NoParams, UndeclaredQuery, {

@@ -44,11 +44,20 @@ export const NAV_SURFACE_GATES: Record<string, SurfaceGate> = {
     'agentWizard':                             { feat: [], permView: [], permWrite: ['manage_agents'] },
     'agents':                                  { feat: [], permView: [], permWrite: [] },
     'apps':                                    { feat: ['app_studio'], permView: [], permWrite: [] },
+    // The places of the sidebar (shell/sidebar/sidebarNav.tsx buildPlaces): Projects behind the projects licence,
+    // Meetings behind meeting notes; Documents is there for everyone.
+    'projects':                                { feat: ['projects'], permView: [], permWrite: [] },
+    'meetings':                                { feat: ['meeting_notes'], permView: [], permWrite: [] },
+    'documents':                               { feat: [], permView: [], permWrite: [] },
     'cowork':                                  { feat: [], permView: [], permWrite: [] },
     'forms':                                   { feat: [], permView: [], permWrite: [] },
+    // The Toolbox (apps, forms, webpages) and its Webpages tab: reading needs the licence, making use_webpages.
+    'toolbox':                                 { feat: [], permView: [], permWrite: [] },
+    'webpages':                                { feat: ['webpages'], permView: [], permWrite: ['use_webpages'] },
     'settings/appearance':                     { feat: [], permView: [], permWrite: [] },
     'settings/integrations':                   { feat: [], permView: [], permWrite: [] },
     'settings/memory':                         { feat: [], permView: [], permWrite: [] },
+    'settings/notifications':                  { feat: [], permView: [], permWrite: [] },
     'admin/organisation/academy':           { feat: ['learning_center'], permView: ['org_admin'], permWrite: ['org_admin'] },
     'admin/organisation/auth':              { feat: [], permView: ['org_admin'], permWrite: ['org_admin'] },
     'admin/organisation/azure':             { feat: [], permView: ['org_admin'], permWrite: ['org_admin'] },
@@ -86,6 +95,7 @@ export const NAV_SURFACE_GATES: Record<string, SurfaceGate> = {
     'studio/runs':                             { feat: ['automations'], permView: [], permWrite: [] },
     'studio/skills':                           { feat: ['skills'], permView: [], permWrite: ['manage_skills'] },
     'studio/solutions':                        { feat: ['projects'], permView: [], permWrite: [] },
+    // Webpages left Studio for the Toolbox ('webpages' above); the old target still lands there.
     'studio/webpages':                         { feat: ['webpages'], permView: [], permWrite: [] },
 };
 

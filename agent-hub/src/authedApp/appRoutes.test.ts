@@ -36,7 +36,6 @@ import {
     isApprovalsPageArg,
     isApprovalsStudioPath,
     usesStudioRail,
-    usesProjectRail,
     matchAppRoute,
     matchPattern,
     APP_ROUTES,
@@ -63,13 +62,17 @@ describe('PAGE_ROUTES is frozen', () => {
             cowork: '/app/cowork',
             apps: '/app/apps',
             forms: '/app/forms',
+            toolbox: '/app/toolbox',
             documents: '/app/documents',
             reports: '/app/reports',
+            meetings: '/app/meetings',
             meetingNotes: '/app/meeting-notes',
             templates: '/app/templates',
+            search: '/app/search',
             notebooks: '/app/notebooks',
             projects: '/app/projects',
-            webpages: '/app/webpages',
+            webpages: '/app/toolbox/webpages',
+            uiGallery: '/app/ui-gallery',
         });
     });
 
@@ -131,20 +134,6 @@ describe('member documents routing', () => {
     });
 });
 
-describe('usesProjectRail — the project rail flag', () => {
-    it('is true on the projects page with a project open', () => {
-        expect(usesProjectRail('projects', '1a4834b9')).toBe(true);
-    });
-    it('is false on the list, the create form and other pages', () => {
-        expect(usesProjectRail('projects', null)).toBe(false);
-        expect(usesProjectRail('projects', undefined)).toBe(false);
-        expect(usesProjectRail('projects', '')).toBe(false);
-        expect(usesProjectRail('projects', 'new')).toBe(false);
-        expect(usesProjectRail('agents', 'x')).toBe(false);
-        expect(usesProjectRail('projects/1a4834b9', '1a4834b9')).toBe(false);
-    });
-});
-
 describe('usesStudioRail — the rail flag (H1)', () => {
     it('is true for Studio and nothing else', () => {
         // A FLAG, not a route: it answers a chrome question about a page key
@@ -200,7 +189,8 @@ const FROZEN_LEGACY = [
     ['/app/admin/compliance/dpia', 'admin', 'complianceDeadlineNotifier'],
     ['/app/admin/compliance/iso_controls', 'admin', 'compliance/events'],
     ['/app/admin/compliance/iso_training', 'admin', 'complianceDeadlineNotifier'],
-    ['/app/webpages/wp1', 'studio', 'webpage builder/automation tool results'],
+    // The page's view in Apps (/app/toolbox/webpages/wp1), and the page in Studio's Webpages section, where it is changed.
+    ['/app/webpages/wp1', 'webpages', 'webpage builder/automation tool results'],
     ['/app/studio/webpages/wp1', 'studio', 'side-panel AI context editor URL'],
 ];
 
@@ -229,8 +219,12 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/work/w1', 'cowork'],
             ['/app/studio/cowork', 'cowork'], // Cowork's previous life as a Studio tab
             ['/app/studio/cowork/c1', 'cowork'],
-            ['/app/meeting-notes/m1', 'studio'], // renders inside Studio now
-            ['/app/webpages/w1', 'studio'],
+            ['/app/meeting-notes/m1', 'meetings'], // forwards to Meetings (/app/meetings/m1)
+            ['/app/studio/meeting-notes/m1', 'meetings'], // Meetings' life as a Studio section
+            ['/app/webpages/w1', 'webpages'], // forwards to the Toolbox (/app/toolbox/webpages/w1)
+            ['/app/studio/webpages', 'studio'], // Studio's Webpages section (making and changing a page)
+            ['/app/toolbox', 'toolbox'],
+            ['/app/toolbox/webpages/w1', 'webpages'],
             ['/admin', 'admin'], // bare pre-/app forms
             ['/admin/users', 'admin'],
             ['/org-settings', 'orgSettings'],
@@ -313,7 +307,7 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
 describe('mobile allow-list is frozen', () => {
     it('matches the frozen set exactly', () => {
         expect([...MOBILE_ALLOWED_PAGES].sort(), MOVE_HINT).toEqual(
-            ['agents', 'approvals', 'appRun', 'apps', 'cowork', 'formView', 'forms', 'projects', 'settings'].sort(),
+            ['agents', 'approvals', 'appRun', 'apps', 'cowork', 'documents', 'formView', 'forms', 'meetings', 'projects', 'search', 'settings'].sort(),
         );
     });
 
@@ -397,14 +391,29 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/billing').redirect).toBe('billing');
         expect(matchAppRoute('/app/agent-designer').redirect).toBe('/app/studio/agents');
         expect(matchAppRoute('/app/agent-designer/ag1').redirect).toBeNull();
-        expect(matchAppRoute('/app/webpages').redirect).toBe('/app/studio/webpages');
-        expect(matchAppRoute('/app/webpages/w1').redirect).toBeNull();
+        expect(matchAppRoute('/app/webpages').redirect).toBe('/app/toolbox/webpages');
+        expect(matchAppRoute('/app/webpages/w1').redirect).toBe('/app/toolbox/webpages/w1');
+        // Studio's Webpages section is Studio's again (making and changing); Apps opens a page at /app/toolbox/webpages.
+        expect(matchAppRoute('/app/studio/webpages')).toMatchObject({ page: 'studio', redirect: null });
+        expect(matchAppRoute('/app/studio/webpages/w1/code')).toMatchObject({ page: 'studio', redirect: null });
+        expect(matchAppRoute('/app/toolbox/webpages/w1')).toMatchObject({ page: 'webpages', params: { webpageId: 'w1' }, redirect: null });
+        expect(matchAppRoute('/app/toolbox/apps').redirect).toBe('/app/apps');
+        expect(matchAppRoute('/app/toolbox/forms').redirect).toBe('/app/forms');
+        expect(matchAppRoute('/app/toolbox')).toMatchObject({ page: 'toolbox', redirect: null });
         expect(matchAppRoute('/app/notebooks').redirect).toBe('/app/studio/documents');
-        expect(matchAppRoute('/app/meeting-notes').redirect).toBe('/app/studio/meeting-notes');
+        expect(matchAppRoute('/app/meeting-notes').redirect).toBe('/app/meetings');
+        expect(matchAppRoute('/app/studio/meeting-notes/m1').redirect).toBe('/app/meetings/m1');
         expect(matchAppRoute('/app/knowledge/kb1')).toMatchObject({ page: 'studio', redirect: '/app/studio/knowledge/kb1' });
         expect(matchAppRoute('/app/chat/c1')).toMatchObject({ page: 'agents', redirect: '/app/d/c1' });
         expect(matchAppRoute('/app/chat')).toMatchObject({ page: 'agents', redirect: '/app' });
         expect(matchAppRoute('/app/tasks/t1')).toMatchObject({ page: 'cowork', redirect: '/app/cowork/t1' });
+    });
+
+    it('forwards /app/approvals to the address the notifications carry, on a phone too', () => {
+        expect(matchAppRoute('/app/approvals')).toMatchObject({ page: 'approvals', redirect: '/app/studio/approvals' });
+        expect(matchAppRoute('/app/approvals/apr_1')).toMatchObject({ page: 'approvals', redirect: '/app/studio/approvals/apr_1' });
+        expect(MOBILE_ALLOWED_PAGES.has(matchAppRoute('/app/approvals').page)).toBe(true);
+        expect(isApprovalsStudioPath(matchAppRoute('/app/approvals/apr_1').redirect)).toBe(true);
     });
 
     it('reads the legacy ?page= only from the query it is given', () => {

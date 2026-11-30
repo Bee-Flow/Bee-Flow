@@ -90,7 +90,7 @@ export function openTurn({ text, attachments, isHidden, isDirectMode, agent, con
         isStreaming: true,
         respondingAgentId: isDirectMode ? 'direct' : agent?.id,
         respondingAgentName: isDirectMode ? null : agent?.name,
-        respondingAgentAvatar: isDirectMode ? '💬' : agent?.avatar,
+        respondingAgentAvatar: isDirectMode ? undefined : agent?.avatar,
     };
     setMessages(prev => [...prev, placeholder]);
 

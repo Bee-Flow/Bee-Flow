@@ -1,9 +1,18 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../../api/queries/projects';
+import { withQueryClient } from '@/test/queryWrapper';
 import ProjectsHome, { listRole, type ProjectsHomeProps } from './ProjectsHome';
+import { makeFakeApi } from './workspace/workspaceTestApi';
+
+const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
+vi.mock('@/utils/helpers', async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    API_BASE: '',
+    authFetch: fetchMock,
+}));
 
 const { gate } = vi.hoisted(() => ({ gate: { feature: '' as string | undefined, allowed: true } }));
 // Behaves like RequireTier's feature branch: the page, or the upgrade panel.
@@ -29,11 +38,30 @@ function renderHome(over: Partial<ProjectsHomeProps> = {}) {
     const props: ProjectsHomeProps = {
         projects: PROJECTS, user: { id: ME }, onSelectProject: vi.fn(), onCreateProject: vi.fn(), onClose: vi.fn(), ...over,
     };
-    render(<ProjectsHome {...props} />);
+    render(withQueryClient(<ProjectsHome {...props} />));
     return { props, user: userEvent.setup() };
 }
 
 const cardOrder = () => screen.getAllByTestId(/^project-card-/).map((el) => el.dataset.testid?.replace('project-card-', ''));
+
+const task = (id: string, assignee: string, status: 'todo' | 'done' = 'todo', dueDate: string | null = null) => ({
+    id, title: `Task ${id}`, description: '', status, priority: 'normal', labels: [], checklist: [], sortOrder: 0, source: null,
+    assigneeIds: [assignee], links: [], dueDate, createdBy: ME, completedAt: null, createdAt: ago(1), updatedAt: ago(1),
+});
+
+let api: ReturnType<typeof makeFakeApi>;
+beforeEach(() => {
+    api = makeFakeApi({
+        'GET /api/projects/a/tasks': { tasks: [task('t1', ME, 'todo', '2026-12-05'), task('t2', 'other')] },
+        'GET /api/projects/b/tasks': { tasks: [task('t3', ME), task('t4', ME, 'done')] },
+        'GET /api/projects/c/tasks': { tasks: [] },
+        'GET /api/projects/d/tasks': { tasks: [] },
+        'GET /api/projects/a/members': { ownerId: ME, members: [{ id: 's1', sharedWithType: 'user', sharedWithId: 'ilse', permission: 'editor' }], people: { [ME]: { name: 'Lid Testkantoor' }, ilse: { name: 'Ilse Verbeek' } }, groups: {} },
+        'PATCH /api/projects/a/tasks/t1': (call: { body: unknown }) => ({ task: { ...task('t1', ME), ...(call.body as object) } }),
+    });
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(api.fetchImpl);
+});
 
 describe('ProjectsHome — list', () => {
     it('is gated on the projects licence feature', () => {
@@ -44,23 +72,27 @@ describe('ProjectsHome — list', () => {
         gate.allowed = true;
     });
 
-    it('shows every project newest first, with the count and role badges', () => {
+    it('shows every project newest first as a card, with my role by name in its footer', async () => {
         renderHome();
+        expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeInTheDocument();
         expect(cardOrder()).toEqual(['d', 'b', 'a', 'c']);
-        expect(screen.getByTestId('studio-section-status')).toHaveTextContent('4');
-        expect(within(screen.getByTestId('project-card-b')).getByText('Shared · can edit')).toBeInTheDocument();
-        expect(within(screen.getByTestId('project-card-c')).getByText('Shared · can view')).toBeInTheDocument();
-        expect(within(screen.getByTestId('project-card-a')).getByText('Owner')).toBeInTheDocument();
+        expect(screen.getByTestId('project-meta-a')).toHaveTextContent(/^Owner/);
+        expect(screen.getByTestId('project-meta-b')).toHaveTextContent(/^Editor/);
+        expect(screen.getByTestId('project-meta-c')).toHaveTextContent(/^Viewer/);
+        expect(screen.getByTestId('project-meta-d')).toHaveTextContent(/^Owner/);
+        expect(within(screen.getByTestId('project-card-a')).getByText('Numbers')).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByTestId('project-card-a')).toHaveTextContent('1 open task for you'));
     });
 
-    it('filters Mine and Shared, searches, and sorts A–Z', async () => {
+    it('filters Owned by me and Shared with me, searches, and sorts A–Z', async () => {
         const { user } = renderHome();
-        await user.click(screen.getByRole('button', { name: /Mine/ }));
+        // Each chip says how many projects it holds.
+        await user.click(screen.getByRole('button', { name: 'Owned by me 2' }));
         expect(cardOrder()).toEqual(['d', 'a']);
-        await user.click(screen.getByRole('button', { name: /Shared with me/ }));
+        await user.click(screen.getByRole('button', { name: 'Shared with me 2' }));
         expect(cardOrder()).toEqual(['b', 'c']);
-        await user.click(screen.getByRole('button', { name: /^All/ }));
-        await user.click(screen.getByRole('radio', { name: 'A–Z' }));
+        await user.click(screen.getByRole('button', { name: 'Shared with me 2' }));
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'az');
         expect(cardOrder()).toEqual(['b', 'a', 'c', 'd']);
         await user.type(screen.getByTestId('projects-search'), 'hand');
         expect(cardOrder()).toEqual(['c']);
@@ -74,21 +106,43 @@ describe('ProjectsHome — list', () => {
         expect(cardOrder()).toHaveLength(4);
     });
 
-    it('opens a project, creates one and goes back', async () => {
+    it('opens a project and creates one', async () => {
         const { props, user } = renderHome();
-        await user.click(screen.getByTestId('project-card-a'));
+        await user.click(within(screen.getByTestId('project-card-a')).getByRole('button', { name: /^(?!Pin|Unpin)/ }));
         expect(props.onSelectProject).toHaveBeenCalledWith(PROJECTS[0]);
         await user.click(screen.getByTestId('projects-create'));
         expect(props.onCreateProject).toHaveBeenCalled();
-        await user.click(screen.getByRole('button', { name: 'Back to chat' }));
-        expect(props.onClose).toHaveBeenCalled();
+    });
+});
+
+describe('ProjectsHome — My tasks', () => {
+    it('lists my open tasks from every project, grouped by project, and opens one in its project', async () => {
+        const onOpenProjectTab = vi.fn();
+        const { user } = renderHome({ onOpenProjectTab });
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        const a = await screen.findByTestId('my-tasks-a');
+        const b = screen.getByTestId('my-tasks-b');
+        expect(within(a).getByText('Task t1')).toBeInTheDocument();
+        expect(within(a).queryByText('Task t2')).toBeNull();
+        expect(within(b).getByText('Task t3')).toBeInTheDocument();
+        expect(within(b).queryByText('Task t4')).toBeNull();
+        await user.click(within(b).getByText('Task t3'));
+        expect(onOpenProjectTab).toHaveBeenCalledWith(PROJECTS[1], 'tasks', 't3');
+    });
+
+    it('completes a task when it is ticked', async () => {
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await user.click(await screen.findByRole('checkbox', { name: 'Mark "Task t1" as done' }));
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')).toHaveLength(1));
+        expect(api.callsTo('PATCH', '/api/projects/a/tasks/t1')[0].body).toEqual({ status: 'done' });
     });
 });
 
 describe('ProjectsHome — empty, loading and failure', () => {
     it('explains what a project is for when there is none', async () => {
         const { props, user } = renderHome({ projects: [] });
-        expect(screen.getByTestId('projects-empty')).toHaveTextContent('Keep documents, notebooks and meeting notes together.');
+        expect(screen.getByTestId('projects-empty')).toHaveTextContent('A project keeps the chats, tasks, meetings and documents of one piece of work together');
         await user.click(screen.getByTestId('projects-empty-create'));
         expect(props.onCreateProject).toHaveBeenCalled();
     });
@@ -96,7 +150,6 @@ describe('ProjectsHome — empty, loading and failure', () => {
     it('does not show "no projects" while loading or after a failure', () => {
         renderHome({ projects: [], loading: true });
         expect(screen.queryByTestId('projects-empty')).toBeNull();
-        expect(screen.queryByTestId('studio-section-status')).toBeNull();
     });
 
     it('says the list could not load', () => {
@@ -117,15 +170,15 @@ describe('listRole', () => {
 describe('ProjectsHome — archived', () => {
     const ARCHIVED: Project[] = [{ id: 'z', name: 'Old campaign', permission: 'owner', archivedAt: ago(5) }];
 
-    it('has no Archived pill while nothing is archived', () => {
+    it('has no Archived filter while nothing is archived', () => {
         renderHome();
-        expect(screen.queryByRole('button', { name: /Archived/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull();
     });
 
-    it('shows an Archived pill with the count that lists only archived projects, each with a chip', async () => {
+    it('offers Archived as a filter that lists only archived projects, each with a chip', async () => {
         const { user } = renderHome({ archivedProjects: ARCHIVED });
         expect(cardOrder()).toEqual(['d', 'b', 'a', 'c']);
-        await user.click(screen.getByRole('button', { name: /Archived/ }));
+        await user.click(screen.getByRole('button', { name: 'Archived 1' }));
         expect(cardOrder()).toEqual(['z']);
         expect(screen.getByTestId('project-archived-chip-z')).toBeInTheDocument();
     });

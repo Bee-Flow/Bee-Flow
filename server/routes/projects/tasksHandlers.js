@@ -10,7 +10,7 @@
 
 const log = require('../../telemetry/log');
 const { badRequest, forbidden, notFound, conflict } = require('../../core/http/errors');
-const { itemTextHash, itemKey, createdTaskFor } = require('../../projects/taskFromMeeting');
+const { actionItemsWithIds, itemTextHash, itemKey, createdTaskFor } = require('../../projects/taskFromMeeting');
 const { taskEvent, presentTask, sealList, checkDates } = require('../../usecases/projects/tasksPresent');
 const {
     checkedAssignees, checkedLinks, checkedHierarchy, prepareTask, announceAssigned, announceCreated, meetingTexts, alreadyATask,
@@ -102,8 +102,8 @@ async function improveMeetingSuggestions(ctx, /** @type {import('express').Reque
     const note = await filedMeeting(ctx, req, project);
     // Items that already became a task are expanded too: the person can let the AI improve the task that exists.
     const created = await ctx.store().tasksFromMeeting(project.id, note.id);
-    const items = (Array.isArray(note.actionItems) ? note.actionItems : [])
-        .filter((i) => i && typeof i.id === 'string' && typeof i.text === 'string' && i.text.trim());
+    const items = actionItemsWithIds(note)
+        .filter((i) => typeof i.text === 'string' && i.text.trim());
     const orgs = await ctx.resolveOrgs(req);
     const improved = await ctx.assistant().forMeeting({ project, userId: ctx.userIdOf(req), ...orgs, note, items, people: await ctx.listPeople(project) });
     const textOf = new Map(items.map((i) => [i.id, i.text]));

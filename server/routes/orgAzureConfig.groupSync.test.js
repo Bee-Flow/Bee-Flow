@@ -88,7 +88,7 @@ test('the organisation admin reads their own organisation\'s group sync', async 
     assert.strictEqual(res.status, 200, res.text);
     assert.deepStrictEqual(res.body, {
         directoryConfigured: true,
-        status: { lastSyncAt: '2026-11-10T09:00:00.000Z', lastSyncResult: 'success', syncedGroups: 3, syncedUsers: 8, errorCount: 0 },
+        status: { lastSyncAt: '2026-11-10T09:00:00.000Z', lastSyncResult: 'success', syncedGroups: 3, syncedUsers: 8, errorCount: 0, heldBack: null },
         settings: { destructiveSync: false, autoActivateUsers: true, periodicSync: true, syncIntervalHours: 12 },
     });
 });

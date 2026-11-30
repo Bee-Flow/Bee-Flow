@@ -42,7 +42,8 @@ export const PERMISSION_CATALOG: Record<string, PermissionCopy> = {
     all: { label: 'Full Access', desc: 'Every permission on the platform' },
 
     // ── Studio ──
-    manage_agents: { label: 'Agents', desc: 'Create, edit, delete and publish agents' },
+    create_agents: { label: 'Create agents', desc: 'Create agents and edit, publish and delete the ones they made' },
+    manage_agents: { label: 'Manage all agents', desc: 'Create agents and edit, publish and delete every published agent in the organisation. Admins also reach colleagues’ drafts.' },
     manage_skills: { label: 'Skills', desc: 'Create, edit, delete and share the reusable abilities agents call' },
     manage_knowledge: { label: 'Knowledge', desc: 'Create, edit, delete and ingest the knowledge bases the AI searches' },
     use_meeting_notes: { label: 'Meeting Notes', desc: 'Record and read meeting transcripts, speakers and actions' },

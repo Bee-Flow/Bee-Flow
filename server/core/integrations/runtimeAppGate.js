@@ -25,18 +25,13 @@ const { fallback } = require('../../utils/bestEffort');
 
 function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActiveSet, lazy }) {
     /**
-     * @returns {Promise<{ userSimpleMode: boolean, userOrgId: string|null,
+     * @returns {Promise<{ userOrgId: string|null,
      *   resolvedUserGroupIds: string[], entSnapshot: Object|null,
      *   effectiveIntegrations: Set<string>|null, isAppOn: (appId: string) => boolean }>}
      */
     async function resolveRuntimeAppGate({ userId, session, isAdmin, extraEnabledApps = null, enabledAppsOverride = null }) {
         const extraAppSet = new Set(Array.isArray(extraEnabledApps) ? extraEnabledApps : []);
 
-        // Simple Mode strips the agent's toolbelt to the basics. Notebooks,
-        // webpages, meeting transcripts (Fireflies), automations (n8n) and the
-        // admin regex-guardrail tools are all withheld so the agent can't act on
-        // surfaces the user has explicitly opted out of.
-        const userSimpleMode = !!(await configStore.getConfig(`simple_mode_user_${userId}`));
 
         // The user's enabled apps (null = all enabled), unless the caller brought a
         // narrower list of its own for this run.
@@ -178,7 +173,7 @@ function createRuntimeAppGate({ configStore, resolveOrgAllowList, resolveOrgActi
             return true;
         };
 
-        return { userSimpleMode, userOrgId, resolvedUserGroupIds, entSnapshot, effectiveIntegrations, isAppOn };
+        return { userOrgId, resolvedUserGroupIds, entSnapshot, effectiveIntegrations, isAppOn };
     }
 
     return resolveRuntimeAppGate;

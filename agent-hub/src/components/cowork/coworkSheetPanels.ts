@@ -7,10 +7,12 @@
  *   teamwork   the desks the owner is on, and setting one up
  *   templates  the organisation's templates, and adding a task from a file
  *   org        Admin rules: the organisation's Cowork policy; only its administrators are offered it
+ *   new        "New assignment": describe, review, test, turn on (./assignments/NewAssignment.tsx)
  *
- * A page is a full page in the Cowork content area that replaces the home, under a "Tasks" link back to it
- * (./CoworkPage.tsx). There is no sheet any more: the names here (`CoworkSheetPanel`, `CoworkSheetPanelProps`) are
- * from when these opened in one, and stay because every page component is typed by them.
+ * A page is a full page in the Cowork content area that replaces the home (Bee and the library of assignments), with
+ * "Cowork" in its header as the way back (./CoworkPage.tsx). There is no sheet any more: the names here
+ * (`CoworkSheetPanel`, `CoworkSheetPanelProps`) are from when these opened in one, and stay because every page
+ * component is typed by them.
  *
  * The page keeps one `CoworkSheetPanel` and renders the entry's lazy `component` with `CoworkSheetPanelProps`. Each
  * page has an address: `/app/cowork/<segment>`, where a task's segment is its id and the others are the words below
@@ -30,7 +32,8 @@ export type CoworkSheetPanel =
     | { kind: 'settings'; section?: string }
     | { kind: 'teamwork'; request?: TeamworkTurn }
     | { kind: 'templates'; section?: string }
-    | { kind: 'org'; section?: string };
+    | { kind: 'org'; section?: string }
+    | { kind: 'new' };
 
 export type CoworkSheetKind = CoworkSheetPanel['kind'];
 
@@ -58,12 +61,13 @@ interface PageEntry {
 }
 
 export const COWORK_SHEET_PANELS: Readonly<Record<CoworkSheetKind, PageEntry>> = {
-    task: { component: lazy(() => import('./task/CoworkTaskView')), label: ['cowork_pages.name.task', 'Task'] },
-    shared: { component: lazy(() => import('./task/CoworkTaskShared')), label: ['cowork_pages.name.shared', 'Shared task'] },
+    task: { component: lazy(() => import('./task/CoworkTaskView')), label: ['cowork_pages.name.task', 'Assignment'] },
+    shared: { component: lazy(() => import('./task/CoworkTaskShared')), label: ['cowork_pages.name.shared', 'Shared assignment'] },
     settings: { component: lazy(() => import('./panels/CoworkSettingsPanel')), label: ['cowork_pages.name.settings', 'Cowork preferences'] },
     teamwork: { component: lazy(() => import('./panels/CoworkTeamworkPanel')), label: ['cowork_pages.name.teamwork', 'Teamwork'] },
     templates: { component: lazy(() => import('./panels/CoworkTemplatesPanel')), label: ['cowork_pages.name.templates', 'Start from a template'] },
     org: { component: lazy(() => import('./panels/CoworkOrgPanel')), label: ['cowork_pages.name.org', 'Admin rules'] },
+    new: { component: lazy(() => import('./assignments/NewAssignment')), label: ['assignments.new.title', 'New assignment'] },
 };
 
 /** What a kind of page is called: on what opens it, and for a screen reader until the page's own heading is there. */
@@ -73,7 +77,7 @@ export function pageName(kind: CoworkSheetKind, t: TranslateFn): string {
 }
 
 // The words in the address of the pages that are no task. A task's id is never one of them (ids are generated).
-const WORD_OF = { settings: 'preferences', teamwork: 'teamwork', templates: 'templates', org: 'admin-rules' } as const;
+const WORD_OF = { settings: 'preferences', teamwork: 'teamwork', templates: 'templates', org: 'admin-rules', new: 'new' } as const;
 const SHARED = 'shared-';
 
 type WordKind = keyof typeof WORD_OF;

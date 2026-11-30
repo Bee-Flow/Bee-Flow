@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { refreshLocation, useLocation } from '../router/history';
+import { useInAppLinks } from '../router/inAppLinks';
 import { parseStudioQuery, parseStudioUrl } from '../components/admin/Studio/studioRoutes';
 import { parseProjectUrl, type ProjectUrl } from '../utils/projectRoutes';
 import { matchAppRoute, type AppRoute } from './appRoutes';
@@ -20,6 +21,8 @@ export interface AppRouteState {
     orgSettingsPath: { seg1: string; seg2: string };
     coworkId: string | null;
     documentId: string | null;
+    /** The meeting /app/meetings/<id> opens (or `new`, the cue to record one). */
+    meetingId: string | null;
     designerAgentId: string | null;
     formViewToken: string | null;
     appRunId: string | null;
@@ -44,6 +47,7 @@ function deriveAppRoute(pathname: string, search: string): AppRouteState {
         orgSettingsPath: parseOrgSettingsPath(pathname),
         coworkId: page === 'cowork' ? parseCoworkUrl(pathname) : null,
         documentId: page === 'documents' ? parseDocumentUrl(pathname) : null,
+        meetingId: page === 'meetings' ? params.meetingId ?? null : null,
         designerAgentId: onDesigner ? params.agentId ?? null : null,
         formViewToken: page === 'formView' ? params.token ?? null : null,
         appRunId: page === 'appRun' ? params.appId ?? null : null,
@@ -62,6 +66,9 @@ function deriveAppRoute(pathname: string, search: string): AppRouteState {
  */
 export function useAppRoute(): AppRouteState {
     const location = useLocation();
+    // The other way round: a link to a place in the app moves the address (inside Nextcloud a page load of it is a
+    // page Nextcloud does not have).
+    useInAppLinks();
     useEffect(() => {
         window.addEventListener('beeflow:modules-changed', refreshLocation);
         return () => window.removeEventListener('beeflow:modules-changed', refreshLocation);

@@ -143,7 +143,7 @@ export function recordReasonHint(
 }
 
 export function toggleStateLabel(record: boolean, recordDecided: boolean | undefined, t: TranslateFn): string {
-    if (record) return t('meetings.upcoming_record', 'Record');
+    if (record) return t('meetings_page.make_notes', 'Make notes');
     if (recordDecided === false) return t('meetings.upcoming_decides', 'Decides at start');
     return t('meetings.upcoming_skip', 'Skip');
 }

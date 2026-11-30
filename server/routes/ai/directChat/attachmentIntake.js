@@ -74,6 +74,24 @@ function markCacheBreakpoint(contentParts) {
 }
 
 /**
+ * Tell the client what was read of each file (and where the original lives),
+ * so the chips of the message just sent say "Read 32 pages" or "Can't read
+ * this file" and open the file. Names, states and our own file links only.
+ * @param {AttachmentCtx['send']} send
+ * @param {AttachmentCtx['persistedAttachments']} persistedAttachments
+ */
+function announceReadStates(send, persistedAttachments) {
+    const files = persistedAttachments
+        .filter(a => typeof a.name === 'string')
+        .map(a => ({
+            name: a.name,
+            ...(a.read && typeof a.read === 'object' ? { read: a.read } : {}),
+            ...(typeof a.url === 'string' && a.url.startsWith('/api/storage/file/') ? { url: a.url } : {}),
+        }));
+    if (files.length > 0) send('attachments_read', { files });
+}
+
+/**
  * Extract, scan and inline every attachment. Returns the content parts and
  * the per-file scan summaries, or `{ blocked: true }` after the Privacy
  * Shield blocked one (the SSE stream is then already ended).
@@ -103,10 +121,12 @@ async function intakeAttachments({ req, res, send, userId, convId, conversationI
             ...base,
             extractedText: tiered.extractedText,
             ...(tiered.extractionKey ? { extractionKey: tiered.extractionKey } : {}),
+            // The size the list of earlier files shows (core/documents/chatFilesPrompt.mts).
+            chars: tiered.fullChars,
         });
     };
 
-    const ctx = { req, send, documentScope, userId, adapter, modelId, config, shield, contentParts, persistedAttachments, pushAttachment, scan, summaries };
+    const ctx = { req, send, documentScope, userId, orgId: userOrgId, convId, adapter, modelId, config, shield, contentParts, persistedAttachments, pushAttachment, scan, summaries };
     const auditCtx = { userOrgId, userId, conversationId, config, modelId };
     try {
         for (const att of attachments) await processAttachment(att, ctx);
@@ -118,6 +138,7 @@ async function intakeAttachments({ req, res, send, userId, convId, conversationI
         }
         throw attErr;
     }
+    announceReadStates(send, persistedAttachments);
     // Audit + UI surfacing for tokenised attachments.
     await auditScanSummaries(summaries, auditCtx);
     if (summaries.length > 0) surfaceScanSummaries(summaries, { send, shield, contentParts, modelId, convId });

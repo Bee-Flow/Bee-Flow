@@ -19,13 +19,13 @@
     {
       "type": "tour",
       "id": "where",
-      "target": "[data-tour=\"nav-studio\"]",
-      "navigateTo": "studio/meetingNotes",
+      "target": "[data-tour=\"nav-meetings\"]",
+      "navigateTo": "meetings",
       "placement": "right",
       "optional": true,
       "timeoutMs": 7000,
-      "title": "Meeting Notes lives in Studio",
-      "body": "Meeting Notes is a Studio section — \"Transcripts, speakers and actions\". The left rail lists your meetings and carries the Record button. From anywhere in the app, Ctrl+Shift+M opens a small palette with quick capture actions — \"Start recording\", \"Upload audio file\" — and your five most recent meetings."
+      "title": "Meetings is a place of its own",
+      "body": "**Meetings** in the sidebar is where every meeting lives. **New meeting** at the top starts a capture — record, upload, or import a call — and two tabs, **Past** and **Upcoming**, hold the rest. From anywhere in the app, Ctrl+Shift+M opens a small palette with quick capture actions — \"Start recording\", \"Upload audio file\" — and your five most recent meetings."
     },
     {
       "type": "slide",
@@ -188,7 +188,7 @@
       "id": "upcoming",
       "icon": "📅",
       "title": "Decide before the meeting, in Upcoming",
-      "bodyMd": "Sandra does not want to remember to press Record at all. Beside **Library** in the rail sits **Upcoming**: the meetings in her calendar for the next 48 hours that have a Nextcloud Talk conversation or a Google Meet link, each with its own record toggle — so the decision is per meeting, not once for everything.\n\nChips say where each one stands: **\"Will record\"**, **\"Recording\"**, **\"Note created\"** (click it to open the note), or **\"Decides at start\"** — Bee Flow counts who is in the call when it begins, because the invite does not say.\n\nAuto-record, auto-transcribe and auto-import are all **off** until someone switches them on. Only Talk and Meet appear here; no other meeting platform is wired in."
+      "bodyMd": "Sandra does not want to remember to press Record at all. Beside **Past** sits the **Upcoming** tab: the meetings in her calendar for the next 48 hours that have a Nextcloud Talk conversation or a Google Meet link, each with its own record toggle — so the decision is per meeting, not once for everything.\n\nChips say where each one stands: **\"Will record\"**, **\"Recording\"**, **\"Note created\"** (click it to open the note), or **\"Decides at start\"** — Bee Flow counts who is in the call when it begins, because the invite does not say.\n\nAuto-record, auto-transcribe and auto-import are all **off** until someone switches them on. Only Talk and Meet appear here; no other meeting platform is wired in."
     },
     {
       "type": "action",
@@ -196,10 +196,10 @@
       "icon": "🏗️",
       "checkId": "meeting-captured",
       "title": "Capture one real meeting",
-      "instruction": "Open Meeting Notes and press Record. Fill in who is present, check the language behind Advanced, then either record a short live item or upload an existing audio file. Wait for the row to stop reading \"transcribing…\" — then come back here and we will check it landed.",
+      "instruction": "Open Meetings and click New meeting. Choose Record audio, fill in who is present, check the language behind Advanced, then either record a short live item or upload an existing audio file. Wait for the row to stop reading \"transcribing…\" — then come back here and we will check it landed.",
       "launch": {
-        "navigateTo": "studio/meetingNotes",
-        "label": "Open Meeting Notes"
+        "navigateTo": "meetings",
+        "label": "Open Meetings"
       }
     },
     {
@@ -207,7 +207,7 @@
       "id": "finding",
       "icon": "🔎",
       "title": "Two searches, and they look for different things",
-      "bodyMd": "A month later Sandra remembers a sentence, not a title. There are two search fields, and picking the wrong one is why people say \"it is not in there\".\n\n- **In the library rail**: **\"Search title, tag or text…\"**. It looks across your list of meetings — titles, file names, tags and the short transcript snippet a row carries. It is how you find *which* meeting, not every word ever spoken.\n- **Inside a note, on the Transcript tab**: **\"Search transcript…\"**. This one walks that meeting's own turns; nothing matching gives you **\"No matching segments.\"**\n\nOn the Transcript tab every timestamp is a seek button: click it and the player jumps to that moment, so you can hear the sentence rather than trust the text."
+      "bodyMd": "A month later Sandra remembers a sentence, not a title. There are two search fields, and picking the wrong one is why people say \"it is not in there\".\n\n- **On the Past tab**: **\"Filter by title, tag or what was said…\"**. It looks across your list of meetings — titles, file names, tags and the short transcript snippet a row carries. It is how you find *which* meeting, not every word ever spoken.\n- **Inside a note, on the Transcript tab**: **\"Search transcript…\"**. This one walks that meeting's own turns; nothing matching gives you **\"No matching segments.\"**\n\nOn the Transcript tab every timestamp is a seek button: click it and the player jumps to that moment, so you can hear the sentence rather than trust the text."
     },
     {
       "type": "sim",
@@ -267,18 +267,18 @@
       "choices": [
         {
           "id": "a",
-          "label": "\"AI report\" in the library rail: click the four meetings, then \"Ask AI\" and type the question — the report cites the meetings it used.",
+          "label": "\"Report across meetings\" in the ⋯ menu of Meetings: pick the four meetings, press \"Write report\" and type the question — the report cites the meetings it used.",
           "correct": true
         },
         {
           "id": "b",
-          "label": "Open each note in turn and use its \"Ask AI\" toggle, then stitch the four answers together herself.",
+          "label": "Open each meeting in turn and use its \"Ask Bee\" button, then stitch the four answers together herself.",
           "correct": false,
-          "feedback": "That works, but it is the long way round. \"Ask AI\" in the note header is scoped to that one transcript — for a question across meetings the rail's \"AI report\" reads them together and answers once."
+          "feedback": "That works, but it is the long way round. \"Ask Bee\" in a meeting's header is scoped to that one transcript — for a question across meetings, \"Report across meetings\" reads them together and answers once."
         },
         {
           "id": "c",
-          "label": "Type the question into the library's \"Search title, tag or text…\" field.",
+          "label": "Type the question into the \"Filter by title, tag or what was said…\" field on the Past tab.",
           "correct": false,
           "feedback": "That field filters your list of meetings by title, file name, tag and snippet. It matches words, it does not answer questions."
         },
@@ -286,10 +286,10 @@
           "id": "d",
           "label": "Select all her sales meetings — however many there are — and ask across the lot in one go.",
           "correct": false,
-          "feedback": "A report takes at most ten notes; the counter reads \"{selected}/10 selected\" as you click. Notes that are still transcribing or failed cannot be picked at all — they are greyed with \"This meeting is not ready yet\"."
+          "feedback": "A report takes at most ten notes; the line above the list reads \"Pick up to 10 meetings for the report ({selected} picked).\" as you click. Notes that are still transcribing or failed cannot be picked at all."
         }
       ],
-      "explanation": "Two different tools with almost the same name: \"Ask AI\" in a note's header questions that transcript only, while \"AI report\" in the rail puts up to ten selected meetings in front of the AI at once and gives back a report that cites which notes it drew on."
+      "explanation": "Two different tools that sound alike: **Ask Bee** in a meeting's header questions that transcript only, while **Report across meetings**, in the ⋯ menu of Meetings, puts up to ten picked meetings in front of Bee at once and gives back a report that cites which notes it drew on."
     },
     {
       "type": "slide",
@@ -385,20 +385,20 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Start a capture through any of the four doors** — record, upload, Talk or Meet — and know they all end in the same note.\n- **Set the two fields that decide quality before you press the microphone**: who is in the meeting, and the language behind Advanced (Dutch unless you change it).\n- **Read the status honestly**: \"transcribing…\" keeps running after you close the tab, a red row carries its own reason, and a retry is offered whenever the audio survived.\n- **Get back into a finished note**: the rail search finds which meeting, \"Search transcript…\" finds the line, \"What is this line?\" files it, Insights reads the conversation, and \"Ask AI\" or \"AI report\" answers questions about one meeting or up to ten.\n- **Say the caveat out loud**: the transcript, summary, speakers and attendees are stored encrypted (titles, file names, action items and decisions stay readable text), but the key belongs to the organisation — so even on Zero-knowledge a transcript stays readable by whoever runs the server. If that is not acceptable for a meeting, do not record it.\n\nNext chapter: repairing a note that already exists — right names, right shape."
+      "bodyMd": "- **Start a capture through any of the four doors** — record, upload, Talk or Meet — and know they all end in the same note.\n- **Set the two fields that decide quality before you press the microphone**: who is in the meeting, and the language behind Advanced (Dutch unless you change it).\n- **Read the status honestly**: \"transcribing…\" keeps running after you close the tab, a red row carries its own reason, and a retry is offered whenever the audio survived.\n- **Get back into a finished note**: the filter on Past finds which meeting, \"Search transcript…\" finds the line, \"What is this line?\" files it, Insights reads the conversation, and \"Ask Bee\" or \"Report across meetings\" answers questions about one meeting or up to ten.\n- **Say the caveat out loud**: the transcript, summary, speakers and attendees are stored encrypted (titles, file names, action items and decisions stay readable text), but the key belongs to the organisation — so even on Zero-knowledge a transcript stays readable by whoever runs the server. If that is not acceptable for a meeting, do not record it.\n\nNext chapter: repairing a note that already exists — right names, right shape."
     }
   ],
   "practiceTopic": {
     "title": "Capturing a meeting",
-    "summary": "The four capture sources in Meeting Notes, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
+    "summary": "The four capture sources in Meetings, the settings that decide whether the note has correct names and language, and how a finished note is searched, read and questioned.",
     "facts": [
       "The capture screen is called \"New transcription\" and offers four tiles: Record audio, Upload a file, Nextcloud Talk and Google Meet; the last two only appear when that connection exists.",
       "\"Who's in the meeting? (improves speaker names)\" is the strongest input to speaker naming; leave it empty and unnamed voices stay Speaker 1 / Speaker 2 (Spreker 1 / Spreker 2 in a Dutch note). \"Number of speakers\" accepts 1 to 50 and means Auto when blank.",
       "Language and Glossary sit behind the collapsed Advanced row, which shows the active language; the default is Dutch, fourteen languages are offered with Dutch first, and there is no engine picker for users — an administrator chooses one transcription engine for the whole workspace.",
       "Transcription runs in the background: the note exists as soon as the audio is uploaded, the library row reads \"transcribing…\", closing the tab does not stop it, and a failed note shows its reason on the row and offers \"Retry transcription\" only while the recording is still available.",
-      "The rail's \"Search title, tag or text…\" finds which meeting; the Transcript tab's \"Search transcript…\" finds the line and says \"No matching segments.\" when nothing matches; each line's \"What is this line?\" menu offers Action, Decision, To a knowledge base, Row in a table and Copy quote.",
+      "\"Filter by title, tag or what was said…\" on Past finds which meeting; the Transcript tab's \"Search transcript…\" finds the line and says \"No matching segments.\" when nothing matches; each line's \"What is this line?\" menu offers Action, Decision, To a knowledge base, Row in a table and Copy quote.",
       "A finished note has the tabs Summary, Transcript, Insights and Used by; Insights has the sub-tabs Overview, People, Flow, Topics and Follow-up, and reads \"Per-person statistics are disabled by your organization.\" when an administrator switched that off.",
-      "\"Ask AI\" in a note header questions that one transcript; \"AI report\" in the library rail asks across up to 10 selected meetings and cites the notes it used.",
+      "\"Ask Bee\" on a meeting questions that one transcript; \"Report across meetings\" (⋯ on Meetings) asks across up to 10 picked meetings and cites the notes it used.",
       "A meeting note's transcript, summary, segments, speakers and attendees are stored encrypted, while its title, file name, action items, decisions and questions stay readable text; the transcript key is held by the organisation, so even on Zero-knowledge the server operator can read one."
     ]
   },
@@ -407,7 +407,7 @@
       "checkId": "meeting-captured",
       "existing": false,
       "label": "Capture a meeting note",
-      "hint": "In Studio → Meeting Notes, press Record and either record live or upload an audio file; wait until the row no longer reads \"transcribing…\".",
+      "hint": "In Meetings, click New meeting and either record live or upload an audio file.",
       "endpoints": [
         {
           "method": "GET",
@@ -419,7 +419,7 @@
         {
           "id": "owned",
           "label": "A meeting note of your own exists",
-          "hint": "Press Record in Meeting Notes and record or upload some audio.",
+          "hint": "In Meetings, click New meeting and record or upload some audio.",
           "rule": "transcriptions.some(t => t.isOwner === true)",
           "endpoint": "/api/transcriptions",
           "expect": {

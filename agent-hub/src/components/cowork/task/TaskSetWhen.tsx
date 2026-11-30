@@ -28,7 +28,7 @@ type Set = (patch: Partial<TaskDraft>) => void;
 const KINDS: Array<[StartChoiceKind, string, string]> = [
     ['schedule', 'cowork_task.when.schedule', 'On a schedule'],
     ['email', 'cowork_task.when.email', 'When a new e-mail arrives'],
-    ['after', 'cowork_task.when.after', 'After another task finishes'],
+    ['after', 'cowork_task.when.after', 'After another assignment finishes'],
     ['row', 'cowork_task.when.row', 'When a table gets a new row'],
     ['file', 'cowork_task.when.file', 'When a new file lands in a folder'],
     ['webhook', 'cowork_task.when.webhook', 'When another system calls it (webhook)'],
@@ -59,7 +59,7 @@ const kindWords = (kind: StartChoiceKind, t: TranslateFn): string => {
 /** When the task starts, in plain words, as the When row shows it while closed. */
 export function whenWords(item: CoworkItem, start: StartState | null | undefined, t: TranslateFn): string {
     switch (start?.kind) {
-        case 'after_cowork': return t('cowork_task.head.after', "After '{title}' finishes", { title: start.after?.title || t('cowork_task.head.untitled', 'Untitled task') });
+        case 'after_cowork': return t('cowork_task.head.after', "After '{title}' finishes", { title: start.after?.title || t('cowork_task.head.untitled', 'Untitled assignment') });
         case 'row': return kindWords('row', t);
         case 'webhook': return kindWords('webhook', t);
         case 'file': return start.inFolder ? t('cowork_task.when.file_in', 'When a new file lands in {folder}', { folder: start.inFolder }) : kindWords('file', t);
@@ -126,13 +126,13 @@ function AfterTask({ draft, set, id, itemId, onOpenTask, t }: TargetProps) {
     const others = (useOwnCoworks(true).data ?? []).filter((o) => o.id !== itemId);
     const chosen = others.find((o) => o.id === draft.afterId);
     return (
-        <Field id={`${id}-after`} label={t('cowork_task.when.after_which', 'After this task finishes')} hint={t('cowork_task.when.after_hint', 'It starts once the other task ends as Done.')}>
+        <Field id={`${id}-after`} label={t('cowork_task.when.after_which', 'After this assignment finishes')} hint={t('cowork_task.when.after_hint', 'It starts once the other assignment ends as Done.')}>
             <select id={`${id}-after`} className={FIELD} value={draft.afterId} onChange={(e) => set({ afterId: e.target.value })}>
                 <option value="">{t('cowork_task.when.choose', 'Choose…')}</option>
-                {others.map((o) => <option key={o.id} value={o.id}>{o.title || t('cowork_task.head.untitled', 'Untitled task')}</option>)}
+                {others.map((o) => <option key={o.id} value={o.id}>{o.title || t('cowork_task.head.untitled', 'Untitled assignment')}</option>)}
             </select>
             {chosen && (
-                <div><button type="button" className={BTN_LINK} onClick={() => onOpenTask(chosen.id)}>{t('cowork_task.when.open_after', "Open '{title}'", { title: chosen.title || t('cowork_task.head.untitled', 'Untitled task') })}</button></div>
+                <div><button type="button" className={BTN_LINK} onClick={() => onOpenTask(chosen.id)}>{t('cowork_task.when.open_after', "Open '{title}'", { title: chosen.title || t('cowork_task.head.untitled', 'Untitled assignment') })}</button></div>
             )}
         </Field>
     );
@@ -172,7 +172,7 @@ function HookAddressCard({ address, onDone, t }: { address: HookAddress; onDone:
             <strong className="font-semibold" role="status">{t('cowork_task.edit.saved', 'Saved')}</strong>
             <span className={LABEL}>{t('cowork_task.when.address', 'Its address')}</span>
             <code className="block break-all rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-[13px]">POST {address.url}<br />Authorization: Bearer {address.token}</code>
-            <p className={META}>{t('cowork_task.when.address_hint', 'Copy it now: the token is shown only once. Whoever has it can start the task, but cannot read anything.')}</p>
+            <p className={META}>{t('cowork_task.when.address_hint', 'Copy it now: the token is shown only once. Whoever has it can start the assignment, but cannot read anything.')}</p>
             <div className={ROW_ACTIONS}>
                 <button type="button" className={BTN_PRIMARY} onClick={copy}>{t('cowork_task.when.copy', 'Copy address')}</button>
                 <button type="button" className={BTN_QUIET} onClick={onDone}>{t('cowork_task.when.done', 'Done')}</button>
@@ -209,11 +209,11 @@ function Kind({ draft, set, id, itemId, onOpenTask, t }: TargetProps) {
             {draft.kind === 'email' && (
                 <>
                     <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-card)]"><MailTriggerPanel value={draft.mail} onChange={(mail) => set({ mail })} /></div>
-                    <p className={`${META} rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2`}>{t('cowork_task.when.mail_note', 'A task that starts from a mail only drafts its reply, and the draft goes only to the person who sent that mail. It runs as one of your agents.')}</p>
+                    <p className={`${META} rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2`}>{t('cowork_task.when.mail_note', 'An assignment that starts from a mail only drafts its reply, and the draft goes only to the person who sent that mail. It runs as one of your agents.')}</p>
                 </>
             )}
             {onEvent && <div className={FIELD_ROW}><Target draft={draft} set={set} id={id} itemId={itemId} onOpenTask={onOpenTask} t={t} /></div>}
-            {draft.kind === 'webhook' && <p className={META}>{t('cowork_task.when.webhook_hint', 'Any system that calls its address starts the task. The address is made when you save, and shown once.')}</p>}
+            {draft.kind === 'webhook' && <p className={META}>{t('cowork_task.when.webhook_hint', 'Any system that calls its address starts the assignment. The address is made when you save, and shown once.')}</p>}
         </>
     );
 }

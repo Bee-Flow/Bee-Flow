@@ -172,8 +172,8 @@
       "title": "Route one action and tag the note",
       "instruction": "Open one of your own finished meeting notes. On the Summary tab, pick an action item, click its destination control and send it somewhere real — a table you may add rows to, an automation you can start by hand, or a knowledge base. Then add a tag to the note with \"Add tag\", using a word you would genuinely filter on later, and glance at \"What happens to this meeting\" underneath.",
       "launch": {
-        "navigateTo": "studio/meetingNotes",
-        "label": "Open Meeting Notes"
+        "navigateTo": "meetings",
+        "label": "Open Meetings"
       }
     },
     {
@@ -267,13 +267,13 @@
         {
           "id": "tagged",
           "label": "A meeting note you own carries at least one tag",
-          "hint": "Open the note in Meeting Notes and use \"Add tag\" under the summary.",
+          "hint": "Open the meeting in Meetings and use \"Add tag\" under the summary.",
           "rule": "GET /api/transcriptions has a row with isOwner true and a non-empty tags array"
         },
         {
           "id": "vocabulary",
           "label": "That tag appears in the library's tag list",
-          "hint": "The filter chips read the same list — reopen Meeting Notes if you do not see the chip yet.",
+          "hint": "The Tag filter on the Past tab reads the same list — reopen Meetings if you do not see the tag yet.",
           "rule": "GET /api/transcriptions/tags contains a tag equal to one on that row"
         }
       ]

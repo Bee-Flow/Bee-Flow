@@ -12,7 +12,6 @@ import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
-import { useHasPermission } from '@/core/access';
 import { describeError } from '@/core/api/errors';
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
@@ -23,6 +22,7 @@ import { CreateWithAi } from '../components/CreateWithAi';
 import { EditorForm } from '../components/editor/EditorForm';
 import { useCreateAgent } from '../hooks/editor';
 import { useAgentForm } from '../hooks/useAgentForm';
+import { useBuildsAgents } from '../hooks/useBuildsAgents';
 import { emptyDraft } from '../model/draft';
 import { canCreateAgents } from '../model/permissions';
 
@@ -65,7 +65,7 @@ function ManualCreate() {
 
 export function NewAgentScreen({ ai }: { ai: boolean }) {
     const t = useTranslation();
-    const allowed = canCreateAgents(useHasPermission('manage_agents'));
+    const allowed = canCreateAgents(useBuildsAgents());
     const title = ai ? t('agent_studio.create_with_ai', 'Create with AI') : t('agent_studio.new_agent', 'New agent');
     let body = ai ? <CreateWithAi /> : <ManualCreate />;
     if (!allowed) {

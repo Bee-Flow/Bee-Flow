@@ -195,7 +195,7 @@ export function recordReasonHint(reason: string | null | undefined, record: bool
  * The word under the toggle. "Skip" is a CLAIM that nothing happens; with a decision not yet taken, that is untrue.
  */
 export function toggleStateLabel(record: boolean, recordDecided: boolean | undefined, t: TranslateFn): string {
-    if (record) return t('meetings.upcoming_record', 'Record');
+    if (record) return t('meetings_page.make_notes', 'Make notes');
     // Dezelfde sleutel als de statuschip: één woord, één vertaling.
     if (recordDecided === false) return t('meetings.upcoming_decides', 'Decides at start');
     return t('meetings.upcoming_skip', 'Skip');

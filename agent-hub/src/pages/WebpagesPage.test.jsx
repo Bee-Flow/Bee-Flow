@@ -228,18 +228,25 @@ async function flush(ms = 0) {
 }
 
 async function renderPage() {
-    const utils = renderWithClient(<WebpagesPage user={USER} embedded />);
+    const utils = renderWithClient(<WebpagesPage user={USER} />);
     await flush();
     expect(screen.getByText('Page A')).toBeInTheDocument();
     return utils;
 }
 
 function cardOf(name) {
-    return screen.getByText(name).closest('[aria-busy]');
+    return screen.getByText(name).closest('[data-testid="webpage-card"]');
 }
 
+/** A card's ⋯ menu, then one of its items. */
+function cardAction(name, label) {
+    fireEvent.click(within(cardOf(name)).getByRole('button', { name: `More for ${name}` }));
+    fireEvent.click(screen.getByRole('menuitem', { name: label }));
+}
+
+/** The builder's way in: the card's ⋯ → Advanced → Edit code. */
 async function openInEditor(name) {
-    fireEvent.click(within(cardOf(name)).getByTitle('Edit in IDE'));
+    cardAction(name, 'Edit code');
     await flush();
     expect(screen.getByTestId('ide')).toBeInTheDocument();
 }
@@ -248,8 +255,9 @@ function typeHtml(value) {
     fireEvent.change(screen.getByTestId('html'), { target: { value } });
 }
 
+/** The breadcrumb's "Webpages": back to the gallery. */
 function backToList() {
-    fireEvent.click(screen.getByTitle('Back to list'));
+    fireEvent.click(screen.getByRole('button', { name: 'Webpages' }));
 }
 
 beforeEach(() => {
@@ -573,10 +581,11 @@ describe('WebpagesPage — versions', () => {
         expect(callsTo('POST', /\/api\/webpages\/A\/versions\/v1\/restore$/)).toHaveLength(1);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-        // History has been a TAB since W4, not an overlay: you stay there after restoring,
-        // exactly as with every other section. The code comes back into view via the Code
-        // tab, not because something closes.
-        fireEvent.click(screen.getByRole('radio', { name: /Code/ }));
+        // History is a TAB, not an overlay: you stay there after restoring, exactly as
+        // with every other section. The code comes back into view through ⋯ → Edit code,
+        // not because something closes.
+        fireEvent.click(screen.getByRole('button', { name: 'More' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Edit code' }));
         await flush();
         expect(screen.getByTestId('html')).toHaveValue('<p>restored</p>');
 
@@ -611,7 +620,7 @@ describe('WebpagesPage — list', () => {
         // `container` excludes the dialog's portal, so that "the card is still there" does
         // not accidentally read the name in the dialog heading.
         const { container } = await renderPage();
-        fireEvent.click(within(cardOf('Page B')).getByTitle('Delete'));
+        cardAction('Page B', 'Delete');
         await flush();
 
         expect(window.confirm).not.toHaveBeenCalled();
@@ -656,7 +665,7 @@ describe('WebpagesPage — list', () => {
         // `container` excludes the dialog's portal, so that "the card is still there" does
         // not accidentally read the name in the dialog heading.
         const { container } = await renderPage();
-        fireEvent.click(within(cardOf('Page B')).getByTitle('Delete'));
+        cardAction('Page B', 'Delete');
         await flush();
 
         const dialog = screen.getByRole('dialog');
@@ -675,7 +684,7 @@ describe('WebpagesPage — list', () => {
 
     it('cancelling the dialog leaves the page alone', async () => {
         await renderPage();
-        fireEvent.click(within(cardOf('Page B')).getByTitle('Delete'));
+        cardAction('Page B', 'Delete');
         await flush();
 
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
@@ -687,25 +696,53 @@ describe('WebpagesPage — list', () => {
     });
 
 
-    it('creates a page by name and opens it', async () => {
-        override('POST', /\/api\/webpages$/, (opts) => ({ webpage: { ...row('C', JSON.parse(opts.body).name) } }));
+    it('builds a page from a description, then opens it beside Bee\'s chat, which sends the brief', async () => {
+        override('POST', /\/api\/webpages$/, () => ({ webpage: row('C', 'Quote status'), prompt: 'A page where customers see their quote' }));
         override('GET', /\/api\/webpages\/C$/, () => ({
-            webpage: row('C', 'Page C'), sources: [], files: { html: '', css: '', js: '' }, chatMessages: [], extraFiles: [],
+            webpage: row('C', 'Quote status'), sources: [], files: { html: '', css: '', js: '' }, chatMessages: [], extraFiles: [],
         }));
         await renderPage();
 
-        fireEvent.change(screen.getByPlaceholderText('New webpage name…'), { target: { value: '  Page C ' } });
-        fireEvent.click(screen.getByText('Create'));
+        fireEvent.change(screen.getByRole('textbox', { name: 'Describe the page you want' }), { target: { value: '  A page where customers see their quote ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Build' }));
         await flush();
 
         const posts = callsTo('POST', /\/api\/webpages$/);
         expect(posts).toHaveLength(1);
-        expect(jsonBody(posts[0])).toEqual({ name: 'Page C' });
-        // Opened in view mode: the header shows the page, the IDE is not mounted.
-        expect(screen.getByTitle('Back to list')).toBeInTheDocument();
-        expect(screen.queryByTestId('ide')).not.toBeInTheDocument();
+        // A brief and the sources, never a bare name: the server names the page.
+        expect(jsonBody(posts[0])).toEqual({ prompt: 'A page where customers see their quote', sources: [] });
+        // Opened beside Bee's chat, and the brief is the chat's first message.
+        expect(screen.getByTestId('ide')).toBeInTheDocument();
+        expect(screen.getByTestId('chat')).toHaveTextContent('A page where customers see their quote');
+        expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
         await flush(2000);
         expect(callsTo('PUT', /\/api\/webpages\/C$/)).toHaveLength(0);
+    });
+
+    it('a failed build keeps the brief in the box and says why', async () => {
+        override('POST', /\/api\/webpages$/, () => respond({ error: 'No AI provider configured' }, 503));
+        await renderPage();
+        const box = screen.getByRole('textbox', { name: 'Describe the page you want' });
+        fireEvent.change(box, { target: { value: 'A status page' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Build' }));
+        await flush();
+        expect(box).toHaveValue('A status page');
+        expect(screen.getByRole('alert')).toHaveTextContent('No AI provider configured');
+        expect(screen.queryByTestId('ide')).not.toBeInTheDocument();
+    });
+
+    it('has no blank page to make: no "New webpage", no name to type', async () => {
+        await renderPage();
+        expect(screen.queryByText('New webpage')).not.toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('New webpage name…')).not.toBeInTheDocument();
+        expect(screen.queryByText('All options')).not.toBeInTheDocument();
+    });
+
+    it('someone who may not make webpages sees the shared ones and no describe box', async () => {
+        renderWithClient(<WebpagesPage user={USER} canCreate={false} />);
+        await flush();
+        expect(screen.getByText('Page A')).toBeInTheDocument();
+        expect(screen.queryByTestId('webpages-build-bar')).not.toBeInTheDocument();
     });
 });
 
@@ -714,22 +751,47 @@ describe('WebpagesPage — list', () => {
 describe('WebpagesPage — deep link', () => {
     it('opens the page named in the URL, even one absent from the list (BFSF-187)', async () => {
         override('GET', /\/api\/webpages$/, () => ({ webpages: [] }));
-        renderWithClient(<WebpagesPage user={USER} embedded initialWebpageId="A" />);
+        renderWithClient(<WebpagesPage user={USER} initialWebpageId="A" />);
         await flush();
 
         expect(callsTo('GET', /\/api\/webpages\/A$/)).toHaveLength(1);
-        expect(screen.getByTitle('Back to list')).toBeInTheDocument();
+        // The page's own view: Toolbox / Webpages / its name.
+        expect(screen.getByRole('button', { name: 'Webpages' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Page A' })).toBeInTheDocument();
     });
 
-    it('treats studio/webpages/new as "show the create form", not as an id to fetch', async () => {
-        renderWithClient(<WebpagesPage user={USER} embedded initialWebpageId="new" />);
+    it('an answer without a page keeps the gallery and says the page could not be opened', async () => {
+        override('GET', /\/api\/webpages\/gone$/, () => ({}));
+        renderWithClient(<WebpagesPage user={USER} initialWebpageId="gone" />);
+        await flush();
+        expect(screen.getByTestId('webpages-gallery')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('This webpage could not be opened.');
+    });
+
+    it('follows the address: Back to the list closes the open page, a new id opens that one', async () => {
+        const { rerender } = renderWithClient(<WebpagesPage user={USER} initialWebpageId="A" />);
+        await flush();
+        expect(screen.getByRole('heading', { name: 'Page A' })).toBeInTheDocument();
+
+        rerender(<WebpagesPage user={USER} initialWebpageId={null} />);
+        await flush();
+        expect(screen.queryByRole('heading', { name: 'Page A' })).not.toBeInTheDocument();
+        expect(screen.getByTestId('webpages-gallery')).toBeInTheDocument();
+
+        rerender(<WebpagesPage user={USER} initialWebpageId="B" />);
+        await flush();
+        expect(screen.getByRole('heading', { name: 'Page B' })).toBeInTheDocument();
+    });
+
+    it('treats …/webpages/new as "describe a new page", not as an id to fetch', async () => {
+        renderWithClient(<WebpagesPage user={USER} initialWebpageId="new" />);
         await flush();
 
         // No GET /api/webpages/new — that 404s and used to paint an error
-        // banner over the create form the launcher sent the user to.
+        // banner over the box the link sent the person to.
         expect(callsTo('GET', /\/api\/webpages\/new$/)).toHaveLength(0);
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-        expect(screen.getByPlaceholderText('New webpage name…')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Describe the page you want' })).toHaveFocus();
         expect(screen.getByText('Page A')).toBeInTheDocument();
     });
 });

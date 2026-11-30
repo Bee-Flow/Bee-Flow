@@ -23,6 +23,9 @@ import { useMutation } from '@tanstack/react-query';
 import { useOrgSettingRead } from '@/components/admin/org/useOrgSettingRead';
 
 import EncryptExistingData from './EncryptExistingData';
+import { EncryptionStatusLine, KeyLocationNote, RecommendManaged, type EncryptionTier } from './EncryptionStatus';
+import { useStartBackfill } from '@/api/queries/encryptionBackfill';
+import { useDeploymentMode } from '@/hooks/useDeploymentMode';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import ChoiceCards from '@/components/shared/ChoiceCards';
@@ -32,8 +35,6 @@ import SaveFooter from '@/components/shared/SaveFooter';
 import { ALERT_ERROR, ALERT_WARNING } from '@/components/shared/adminUi';
 import { errorBody, RefusedError } from '@/api/mutate';
 import { apiRequest } from '@/api/typedRequest';
-
-type EncryptionTier = 'none' | 'managed' | 'zk';
 
 /** One entry of `tierOptions` (server stores/encryptionAvailability.js). */
 interface TierOption {
@@ -88,7 +89,9 @@ function tierChoiceOptions(server: EncryptionSettings | null, t: TranslateFn) {
             description: m.description,
             Icon: TIER_ICON[opt.tier],
             disabled: !opt.selectable,
-            badge: blockedByPlan ? t('license.enterprise', 'Enterprise') : undefined,
+            badge: blockedByPlan
+                ? t('license.enterprise', 'Enterprise')
+                : opt.tier === 'managed' && opt.selectable ? t('admin_encryption.recommended', 'Recommended') : undefined,
             lockedNotice: !opt.selectable ? (
                 <>
                     {opt.reason}
@@ -125,9 +128,9 @@ function useEncryptionForm(orgId: string, t: TranslateFn) {
     const [saveFailed, setSaveFailed] = useState(false);
 
     const save = useMutation({
-        mutationFn: async () => {
+        mutationFn: async (next: EncryptionTier) => {
             try {
-                const res = await apiRequest('PUT /auth/organizations/{id}/encryption', { params: { id: orgId }, body: { tier: tier as EncryptionTier } });
+                const res = await apiRequest('PUT /auth/organizations/{id}/encryption', { params: { id: orgId }, body: { tier: next } });
                 return { refused: null as string | null, body: await res.json().catch(() => ({})) };
             } catch (err) {
                 if (!(err instanceof RefusedError)) throw err;
@@ -159,13 +162,72 @@ function useEncryptionForm(orgId: string, t: TranslateFn) {
             toast.error(messageOf(err, t('admin.encryption.save_failed', 'Could not save encryption settings')));
         },
     });
-    const handleSave = () => { if (server && isDirty) save.mutate(); };
-    return { server, loading, loadError, tier, setTier, isDirty, saving: save.isPending, savedAt, saveFailed, handleSave };
+    const handleSave = () => { if (server && isDirty && tier) save.mutate(tier); };
+    /** Save `next` at once (the one-action switch); true when it was saved. */
+    const saveTier = async (next: EncryptionTier) => {
+        setTier(next);
+        try { return (await save.mutateAsync(next)).refused === null; } catch { return false; }
+    };
+    return { server, loading, loadError, tier, setTier, isDirty, saving: save.isPending, savedAt, saveFailed, handleSave, saveTier };
+}
+
+/** Starts encrypting what was stored before, with a toast when it cannot start. */
+function useEncryptExisting(orgId: string, t: TranslateFn) {
+    const start = useStartBackfill(orgId);
+    return async () => {
+        try { await start.mutateAsync({ dryRun: false }); } catch (err) {
+            toast.error(messageOf(err, t('admin.encryption.backfill_start_failed', 'Could not start the run')));
+        }
+    };
+}
+
+/**
+ * Zero-knowledge is behind "More options": it cannot recover anyone's data, so it is not offered next to the
+ * recommended level by default. It shows when it is the stored or the selected tier.
+ */
+function visibleOptions(options: ChoiceCardOption<EncryptionTier>[], showAll: boolean) {
+    return showAll ? options : options.filter((o) => o.value !== 'zk');
+}
+
+/** The page title is the dashboard frame's (AdminPage); this is the tier block's own heading, in the sizes of SettingsGroup. */
+function TierHeading() {
+    const { t } = useTranslation();
+    return (
+        <div>
+            <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)]">
+                {t('admin.encryption.choose_tier', 'Encryption level')}
+            </h3>
+            <p className="m-0 mt-0.5 text-xs text-[var(--text-secondary)]">
+                {t(
+                    'admin.encryption.intro',
+                    'Choose how your organisation’s conversation content is stored. This affects new messages; existing messages are left exactly as they are and stay readable either way.',
+                )}
+            </p>
+        </div>
+    );
+}
+
+function ZkSignOutWarning() {
+    const { t } = useTranslation();
+    return (
+        <div className={ALERT_ERROR} role="alert">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+                {t(
+                    'admin.encryption.warn_zk_signout',
+                    'Saving this will sign out everyone in the organisation, including you. Each person must sign in again so their encryption key can be created. Data can no longer be recovered by an administrator.',
+                )}
+            </span>
+        </div>
+    );
 }
 
 export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
     const { t } = useTranslation();
-    const { server, loading, loadError, tier, setTier, isDirty, saving, savedAt, saveFailed, handleSave } = useEncryptionForm(orgId, t);
+    const { server, loading, loadError, tier, setTier, isDirty, saving, savedAt, saveFailed, handleSave, saveTier } = useEncryptionForm(orgId, t);
+    const encryptExisting = useEncryptExisting(orgId, t);
+    const { isSelfHosted } = useDeploymentMode();
+    const [moreOptions, setMoreOptions] = useState(false);
 
     // Note: this component owns its save bar rather than reporting up through
     // the shell's onStateChange — OrgInfoPanel already drives that for the org
@@ -187,31 +249,35 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
     }
 
     const selected = (server?.tierOptions || []).find(o => o.tier === tier);
+    const showAll = moreOptions || server?.tier === 'zk' || tier === 'zk';
+    const shown = visibleOptions(options, showAll);
+    const hasZk = options.some((o) => o.value === 'zk');
+    const managedSelectable = (server?.tierOptions || []).some((o) => o.tier === 'managed' && o.selectable);
 
     return (
         <div className="space-y-5">
-            {/* The page title is the dashboard frame's (AdminPage); this is the tier block's own heading. */}
-            <div>
-                {/* The section heading and description sizes of the other dashboard pages (SettingsGroup). */}
-                <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)]">
-                    {t('admin.encryption.choose_tier', 'Encryption level')}
-                </h3>
-                <p className="m-0 mt-0.5 text-xs text-[var(--text-secondary)]">
-                    {t(
-                        'admin.encryption.intro',
-                        'Choose how your organisation’s conversation content is stored. This affects new messages; existing messages are left exactly as they are and stay readable either way.',
-                    )}
-                </p>
-            </div>
+            {server && <EncryptionStatusLine tier={server.tier} />}
+            {server?.tier === 'none' && managedSelectable && (
+                <RecommendManaged onSwitch={() => saveTier('managed')} onEncryptExisting={encryptExisting} busy={saving} />
+            )}
+            <TierHeading />
 
             <ChoiceCards
                 value={tier}
                 onChange={setTier}
-                options={options}
+                options={shown}
                 columns={1}
                 ariaLabel={t('admin.encryption.choose_tier', 'Encryption level')}
                 disabled={saving}
             />
+
+            {hasZk && !showAll && (
+                <button type="button" onClick={() => setMoreOptions(true)} className="text-xs font-medium text-[var(--accent-primary)] underline">
+                    {t('admin_encryption.more_options', 'More options: Zero-knowledge (no password recovery)')}
+                </button>
+            )}
+
+            {isSelfHosted && (server?.tier === 'managed' || tier === 'managed') && <KeyLocationNote />}
 
             {/* Advisory, not a blocker — e.g. OPAQUE not configured for zk. */}
             {selected?.warningReason && (
@@ -222,17 +288,7 @@ export default function OrgEncryptionEditor({ orgId }: { orgId: string }) {
             )}
 
             {/* Switching into zk signs everyone out — say so before they save. */}
-            {isDirty && tier === 'zk' && (
-                <div className={ALERT_ERROR} role="alert">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>
-                        {t(
-                            'admin.encryption.warn_zk_signout',
-                            'Saving this will sign out everyone in the organisation, including you. Each person must sign in again so their encryption key can be created. Data can no longer be recovered by an administrator.',
-                        )}
-                    </span>
-                </div>
-            )}
+            {isDirty && tier === 'zk' && <ZkSignOutWarning />}
 
             <SaveFooter
                 onSave={handleSave}

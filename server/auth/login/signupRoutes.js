@@ -16,6 +16,7 @@ const router = express.Router();
 const userStore = require('../../stores/userStore');
 const { getOrCreateUserDEKCompat } = require('../encryption');
 const { establishSession } = require('../establishSession');
+const { enrolmentAnswer } = require('../secondFactorDuty.mts');
 const accountProvisioning = require('../accountProvisioning');
 const { validatePasswordAsync } = require('../passwordPolicy');
 const { sanitizePlainText } = require('../../utils/htmlSanitizer');
@@ -230,7 +231,7 @@ router.post('/signup', signupIpLimiter, signupTargetLimiter, validate({ body: Si
         } catch (err) {
             log.error('Session save error:', err);
         }
-        res.json({ success: true, pendingApproval: true, user: sessionUser });
+        res.json({ success: true, pendingApproval: true, user: sessionUser, ...enrolmentAnswer(req.session) });
         return;
     }
 
@@ -250,8 +251,8 @@ router.post('/signup', signupIpLimiter, signupTargetLimiter, validate({ body: Si
         extra: { encryptionKey: result?.encryptionKey || null },
         audit: { method: 'signup', organizationId: orgId || null },
     });
-    /** @type {{ success: boolean, user: typeof sessionUser, recoveryKey?: string }} */
-    const response = { success: true, user: sessionUser };
+    /** @type {{ success: boolean, user: typeof sessionUser, recoveryKey?: string, mfaSetupRequired?: true }} */
+    const response = { success: true, user: sessionUser, ...enrolmentAnswer(req.session) };
     if (result?.recoveryKey) {
         response.recoveryKey = result.recoveryKey;
     }

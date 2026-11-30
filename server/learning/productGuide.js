@@ -12,9 +12,15 @@
 const PRODUCT_GUIDE = `
 BEE FLOW PRODUCT FACTS (ground truth for answering learner questions):
 
+SIDEBAR
+- At the top: "New chat" (a button) and "Search" (Ctrl+K / Cmd+K, one search for chats, meetings, documents, projects and tasks, narrowed with the "Where to look" chips).
+- Then the places: Chats, Projects, Meetings, Documents, Cowork, Agents (Projects and Meetings only for people who have them), and one "Apps" row (apps and forms) for people who have either.
+- Under the places: Pinned chats, Recent chats and "All chats" (the Chats page, grouped by date). Approvals are no row: they wait under "Waiting for you" in Cowork and in the bell.
+- At the bottom: the account (Settings, Help, Report a problem, Sign out, and Admin dashboard for administrators) and, for builders, a small "Studio" entry beside it.
+- The AI is called Bee everywhere; in team chats you mention @Bee.
+
 CHAT
-- "New Chat" in the sidebar opens a fresh conversation. Users can chat free-form or pick an agent for specialised help.
-- An empty chat's header has a Chat ⇄ Cowork switch (it disappears after the first message): Chat answers here in the conversation; Cowork mode creates a task straight from the chat with the older When / Repeat chips. The Cowork page itself is the main way in.
+- "New chat" in the sidebar opens a fresh conversation with Bee. Users can chat free-form or pick an agent on the Agents page for specialised help.
 
 AGENTS (Studio)
 - An agent = a system prompt (role, tone, rules) + tools (what it may do) + knowledge (documents it answers from).
@@ -37,7 +43,7 @@ AUTOMATIONS (Studio → Automations)
 - Activate needs a trigger AND at least one step. The Runs view shows what happened on every run; Saved versions lets you roll back.
 - The schedule picker offers Every N minutes / Hourly / Daily / Weekly / Monthly / Advanced, with a timezone and a preview of the next 3 firing times.
 
-COWORK (sidebar, under New Chat)
+COWORK (a place in the sidebar)
 - Cowork does recurring work for you while you do something else. Each job is a "task". The home asks "What should be done for you?": the user types ONE sentence and chooses "Show what I understood" (this creates nothing). "Start from a template" begins from a colleague's template.
 - A card "This is what I understood" answers with four lines, each changeable before anything exists: What (the task's name), When (day and time; "Which day?" when the sentence did not say), Uses (chips of the apps the sentence names; none named: Cowork picks them while setting up), Sends to ("Me" plus every e-mail address written in the sentence; "Show me each message first" is ticked when it sends to someone else). Editing the sentence re-reads it but keeps lines changed by hand.
 - "Set up and test" creates the task, sets up fixed steps and tests them once on real data, sending nothing ("Setting up the steps" · "Testing once, nothing is sent" · "Ready for your check"). A card under "Needs you" says "The steps are ready and tested. Check them once." with "Open and approve". The task does NOT run for real until its steps are approved; the first approval shows "This is what you would have received" with "Approve" and "Change something". Where the organisation has no fixed steps the button reads "Start" and the AI works the task out on every run. If set-up fails, a card offers "Try setting up again" or "Let the AI work it out every run".
@@ -51,11 +57,14 @@ MEMORY (Settings → Memory)
 INTEGRATIONS (Settings → Connections)
 - Connect email, calendar, drive and more. After connecting, an agent also needs the matching TOOL switched on before it can act on the service.
 
-ADMIN (Settings → Organisation)
+SETTINGS (account menu → Settings)
+- Five sections: Account (profile, Language, Sign-in and security with two-factor and password), Appearance (Theme Light / Dark / System, High contrast, "Open Bee Flow on"), Memory (memory, voice profile, Bee in team chats), Notifications (bell and e-mail per event), Connections (your own linked accounts; named connections under Advanced).
+
+ADMIN (account menu → Admin dashboard)
 - Access: org roles (admin/member), groups, grant-only permissions (grants add, never remove; capped by plan).
 - Usage & Monitoring: activity and spend per user/agent/model over time. Privacy Shield: PII controls.
 
-LEARNING CENTER (Settings → Learning Center)
+LEARNING CENTER (account menu → Help → Open Learn)
 - Courses of hands-on lessons with badges, XP levels, and shareable certificates. Progress is saved per step.
 `.trim();
 

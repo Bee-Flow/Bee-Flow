@@ -42,8 +42,14 @@ const OWNED_ELSEWHERE = new Map([
     ['studio.locked_training', './add-nl-learning-center-translations'],
 ]);
 
+// A key added to an owned namespace after this catalogue shipped has its Dutch
+// in the namespace data file (server/i18n/defaults/nl/<namespace>.json), seeded
+// by add-nl-namespace-files. nlCatalogues.test.js checks that no key is in both.
+const NAMESPACE_FILES = require('./add-nl-namespace-files');
+const IN_NAMESPACE_FILE = new Set([...Object.keys(NAMESPACE_FILES.NL_TRANSLATIONS), ...NAMESPACE_FILES.SAME_AS_ENGLISH]);
+
 function owned(key) {
-    if (RETIRED.has(key) || OWNED_ELSEWHERE.has(key)) return false;
+    if (RETIRED.has(key) || OWNED_ELSEWHERE.has(key) || IN_NAMESPACE_FILE.has(key)) return false;
     return OWNED_PREFIXES.some(p => key.startsWith(p)) || OWNED_USAGE.test(key);
 }
 

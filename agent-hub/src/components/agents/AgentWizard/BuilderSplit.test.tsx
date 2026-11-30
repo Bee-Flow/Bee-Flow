@@ -129,9 +129,10 @@ describe('BuilderSplit (decomposed layout smoke)', () => {
  */
 describe('BuilderSplit — kop, hero en tabs', () => {
     it('zet de verfijn-rail rechts van de inhoud', async () => {
-        const { container } = render(<BuilderSplit {...baseProps} />);
-        const main = container.querySelector('main');
-        const row = main!.parentElement;
+        render(<BuilderSplit {...baseProps} />);
+        // The content column: a div, not a second <main> (the shell has the one landmark).
+        const main = screen.getByTestId('builder-main');
+        const row = main.parentElement;
         const kids = Array.from(row!.children);
         expect(kids[0]).toBe(main);
         const rail = kids[kids.length - 1];

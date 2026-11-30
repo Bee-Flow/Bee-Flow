@@ -38,7 +38,7 @@
       "id": "skills",
       "icon": "⚡",
       "title": "Skills: a way of working, for one chat",
-      "bodyMd": "A **skill** is a written method someone saved once — steps, always-and-never rules, and the fields it delivers.\n\nBeside the **+** in the composer sits a pill labelled **Skills**, with a count on it. Its tooltip: *Reusable instruction packs for this chat*. Open it and you can switch a skill on for the conversation you are in, up to **five active at once**; beyond that the rest grey out and their tooltip reads *Maximum 5 skills active*.\n\nNo Skills pill? Either Simple Mode is on, which strips the composer back to the basics, or your organisation has not switched Skills on. The second is a feature an admin grants; in Studio the row is then disabled with the hint *Not switched on for your organisation — ask an admin*."
+      "bodyMd": "A **skill** is a written method someone saved once — steps, always-and-never rules, and the fields it delivers.\n\nIn the composer, **Tools** holds **Skills** — *Reusable instruction packs for this chat*. Open it and you can switch a skill on for the conversation you are in, up to **five active at once**; beyond that the rest grey out and their tooltip reads *Maximum 5 skills active*.\n\nNo Skills under Tools? Then your organisation has not switched Skills on. That is a feature an admin grants; in Studio the row is then disabled with the hint *Not switched on for your organisation — ask an admin*."
     },
     {
       "type": "quiz",
@@ -155,7 +155,7 @@
           "id": "d",
           "label": "Conversations with an agent are cleared after a day, so the history behind the tab is gone.",
           "correct": false,
-          "feedback": "Nothing is cleared. Your threads stay in the sidebar under Today, Yesterday, Last 30 Days and Older until you delete them."
+          "feedback": "Nothing is cleared. Your threads stay on the Chats page under Today, Yesterday, Last 30 Days and Older until you delete them yourself."
         }
       ],
       "explanation": "Add an agent to favourites and it is stored with your account, so it follows you to every machine you sign in from. Last Used is a convenience of the browser in front of you. And when you want to start clean with the same agent, use the ⋮ menu in the agent's chat header: **New Chat** there keeps the agent and empties the thread, while **New Chat** in the sidebar takes you back to the bare assistant."
@@ -201,9 +201,9 @@
       "The Agents store is headed \"Agents\" with a count like \"12 of 40 agents\", a \"Search agents...\" box and the fixed chips Popular, Last Used, Favorites and All, with any categories the organisation made sitting between Last Used and Favorites.",
       "The composer box reads \"Message AI...\" in a direct chat and \"Message {agent name}...\" in an agent chat.",
       "In an agent chat the depth pill is read-only, with the tooltip \"The depth this agent runs at\"; only a direct chat lets you set the depth per message.",
-      "The Skills pill, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\".",
+      "Skills under Tools, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\".",
       "A skill attached by the agent shows a link badge and the tooltip \"Attached by this agent — always on\"; it counts towards the five and cannot be switched off from the chat.",
-      "The Skills pill only appears when the organisation has Skills switched on and Simple Mode is off; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
+      "Skills, under Tools in the composer, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
       "The Apps panel is headed \"Apps\" with an \"{active}/{total} active\" chip and the line \"Click to use · Toggle to enable/disable\"; its switches are a personal preference that carries to your next chat.",
       "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New Chat, Add to favorites and Remove from favorites."
     ]

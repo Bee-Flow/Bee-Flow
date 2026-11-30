@@ -113,6 +113,56 @@ test('direct search, encrypted title only: A2 scans every row of the user, C rea
     assert.deepStrictEqual(msgReads, []);
 });
 
+test('direct search, messages AND titles encrypted: a chat not yet migrated is still found by its title', async () => {
+    await reset();
+    cryptoCtx = { encryptMessages: true, encryptTitle: true };
+    // A chat whose turn failed has a sealed title and no stored messages.
+    await directConv({ id: 'd6', title: `ENC:${Buffer.from('Hello Bee').toString('base64')}`, messages_migrated: false, updated_at: '2026-01-01' });
+    await directConv({ id: 'd7', title: `ENC:${Buffer.from('Unrelated').toString('base64')}`, messages_migrated: false, updated_at: '2026-01-02' });
+    const out = await directSearch('u1', 'hello', {}, 'key');
+    assert.deepStrictEqual(out.map((r) => r.id), ['d6']);
+    assert.strictEqual(out[0].title, 'Hello Bee');
+});
+
+test('a hit inside a message carries an excerpt of that message; a title hit says it matched the title', async () => {
+    await reset();
+    await agentConv({ id: 's1', title: 'Quarterly figures', messages_migrated: true, updated_at: '2026-01-02' });
+    await message({ conversation_id: 's1', conversation_type: 'agent', role: 'user', content: 'Hello there', seq: 1 });
+    await message({ conversation_id: 's1', conversation_type: 'agent', role: 'assistant', content: `${'x '.repeat(60)}the zebra crossed ${'y '.repeat(80)}`, seq: 2 });
+    await agentConv({ id: 's2', title: 'Zebra notes', messages_migrated: true, updated_at: '2026-01-01' });
+    await message({ conversation_id: 's2', conversation_type: 'agent', content: 'nothing here', seq: 1 });
+    await agentConv({ id: 's3', title: 'Legacy', messages_json: '[{"role":"user","content":"a zebra in the blob"}]', updated_at: '2026-01-03' });
+    const out = await agentSearch('u1', 'zebra', {});
+    const byId = Object.fromEntries(out.map((r) => [r.id, r]));
+    assert.match(byId.s1.snippet, /the zebra crossed/);
+    assert.ok(byId.s1.snippet.startsWith('…') && byId.s1.snippet.endsWith('…'), 'cut on both sides');
+    assert.ok(byId.s1.snippet.length <= 124, `about 120 characters: ${byId.s1.snippet.length}`);
+    assert.strictEqual(byId.s1.match_role, 'assistant');
+    assert.strictEqual(byId.s2.snippet, null);
+    assert.strictEqual(byId.s2.match_role, 'title');
+    assert.strictEqual(byId.s3.snippet, 'a zebra in the blob');
+    assert.ok(!('messages_json' in byId.s3), 'the blob itself stays on the server');
+});
+
+test('encrypted: the matching message gives the excerpt, and a full window of 200 says older chats were not read', async () => {
+    await reset();
+    cryptoCtx = { encryptMessages: true, encryptTitle: false };
+    for (let i = 0; i < 201; i++) {
+        await agentConv({ id: `e${String(i).padStart(3, '0')}`, title: 't', messages_migrated: true, updated_at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString() });
+    }
+    // m1 answers 'secret needle' (deps.getMessages), and it is not in the 200 most recent.
+    await agentConv({ id: 'm1', title: 't', messages_migrated: true, updated_at: '2025-01-01' });
+    const scope = {};
+    const first = await agentSearch('u1', 'needle', { scope }, 'key');
+    assert.deepStrictEqual(first, []);
+    assert.deepStrictEqual(scope, { encrypted: true, scanned: 200, truncated: true, nextOffset: 200 });
+    const older = {};
+    const next = await agentSearch('u1', 'needle', { scope: older, scanOffset: 200 }, 'key');
+    assert.deepStrictEqual(next.map((r) => r.id), ['m1']);
+    assert.strictEqual(next[0].snippet, 'secret needle');
+    assert.strictEqual(older.truncated, false);
+});
+
 test('byUpdatedDesc sorts newest first', () => {
     const rows = [{ updated_at: '2026-01-01' }, { updated_at: '2026-03-01' }, { updated_at: '2026-02-01' }];
     assert.deepStrictEqual(rows.sort(byUpdatedDesc).map((r) => r.updated_at), ['2026-03-01', '2026-02-01', '2026-01-01']);

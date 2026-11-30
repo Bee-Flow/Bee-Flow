@@ -25,7 +25,7 @@ export default {
     "cowork_proposals.offer.line": "One step can run without AI: the same in {same} of {full}.",
     "cowork_proposals.offer.made_fixed": "Made fixed on {date}",
     "cowork_proposals.offer.proof": "See the proof",
-    "cowork_proposals.offer.step": "'{step}' becomes a fixed step. It hands on what the AI handed on, without asking a model.",
+    "cowork_proposals.offer.step": "'{step}' becomes a fixed step. It hands on what Bee handed on, without asking a model.",
     "cowork_proposals.offer.undo": "Undo",
     "cowork_proposals.offer.undoing": "Undoing…",
     "cowork_proposals.replay.heading": "On the past runs",

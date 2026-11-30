@@ -1,20 +1,20 @@
 import scopedStorage from '@/utils/scopedStorage';
 
 /* ─── Design tokens ─── */
-export const ROW = 'w-full flex items-center gap-2.5 px-3 h-9 rounded-lg transition-all duration-150 text-left relative';
-export const ROW_ACTIVE = 'bg-[var(--item-active-bg)]';
-export const ROW_IDLE = 'hover:bg-[var(--item-hover-bg)]';
-export const ACCENT_BAR = 'absolute left-0 top-1 bottom-1 w-[3px] rounded-r-full bg-[var(--accent-primary)]';
-export const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-pointer select-none';
-// Uppercase micro-heading — same voice as the marketing header's mega-menu
-// column headings (BUILD / WORK).
-export const SECTION_LBL = 'text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]';
-export const CONV_ROW = 'w-full flex items-center px-4 py-1 text-left relative cursor-pointer gap-1.5';
+// The sidebar draws on the redesign tokens (src/ui/tokens.css): rounded 34 px rows at 14 px, the selected
+// one a fill and nothing else (GUI review 2026-11-30: no bar, no bold, no lines between the parts).
+export const ROW = 'w-full flex items-center gap-2.5 px-2.5 h-[34px] pointer-coarse:h-10 rounded-[var(--ui-radius-md)] transition-colors duration-[var(--ui-motion-fast)] text-left relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+export const ROW_ACTIVE = 'bg-[var(--ui-bg-selected)]';
+/** A row under the pointer: a veil of the ink, so it shows on the menu's tone and on a white page alike. */
+export const ROW_IDLE = 'hover:bg-[var(--ui-bg-hover)]';
+const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-pointer select-none';
+// A quiet label over a group of rows, in sentence case.
+export const SECTION_LBL = 'text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]';
+export const CONV_ROW = 'w-full h-8 pointer-coarse:h-10 flex items-center px-2.5 rounded-[var(--ui-radius-md)] text-left relative cursor-pointer gap-1.5 transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
 export const ICON_ACTIVE = 'text-[var(--accent-primary)]';
 export const ICON_IDLE = 'text-[var(--text-tertiary)]';
-export const TEXT_ACTIVE = 'font-bold text-[var(--text-primary)]';
-export const TEXT_IDLE = 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors';
-export const ACCENT_BAR_CONV = 'absolute left-0 top-0 bottom-0 w-[3px] bg-gray-400 rounded-r-sm';
+const TEXT_ACTIVE = 'font-medium text-[var(--text-primary)]';
+const TEXT_IDLE = 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors';
 
 /* How long a Studio section's item list stays fresh. Short, because the things
    that invalidate it (rename, create, delete) all happen inside Studio — the
@@ -23,7 +23,8 @@ export const SECTION_TTL_MS = 60_000;
 
 /* ─── Scoped-storage helpers for sidebar collapse state (per-user).
 
-   Section keys ('agents', 'chats', 'projects') are part of the browser-state
+   Section keys ('agents', 'chats', 'projects'; since the one-shell redesign
+   'pinned' and 'recent') are part of the browser-state
    contract: the storageMigrations v1 pass moves their pre-scoping bare forms
    into the user scope, so a saved collapse choice survives the upgrade. If a
    redesign ever gives a group a new meaning, give it a NEW key and retire
@@ -63,4 +64,4 @@ export const writeNavHas = (k: string, v: boolean): void => {
 /* ─── Published-app icon colour — the app's accent (validated hex), same
    default as AppList / AppsHomePage. No tile behind it, just the glyph. */
 const APP_DEFAULT_ACCENT = '#0F766E';
-export const appAccent = (accentColor?: string | null): string => (/^#[0-9a-fA-F]{6}$/.test(accentColor || '') ? (accentColor as string) : APP_DEFAULT_ACCENT);
+const appAccent = (accentColor?: string | null): string => (/^#[0-9a-fA-F]{6}$/.test(accentColor || '') ? (accentColor as string) : APP_DEFAULT_ACCENT);

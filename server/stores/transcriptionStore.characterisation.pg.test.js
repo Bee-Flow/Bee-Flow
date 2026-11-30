@@ -81,11 +81,11 @@ const EXPECTED = {
 
 test('the exported surface is exactly this', () => {
     assert.deepStrictEqual(Object.keys(store), [
-        'createTranscription', 'getTranscriptions', 'getTranscription', 'listByTag',
+        'createTranscription', 'getTranscriptions', 'getTranscription', 'searchTranscriptions', 'listByTag',
         'canReadTranscription', 'getTranscriptionsByAudioPaths', 'getTranscriptionBySourceUri',
         'getTranscriptionByTalkRoomToken', 'getTranscriptionByMeetMeetingCode', 'getSeriesPrevious',
         'updateTranscription', 'claimForProcessing', 'finishProcessing', 'timeoutStuckTranscriptions',
-        'heartbeatProcessing', 'failInterruptedRuns', 'setPublished', 'deleteTranscription', 'setTranscriptionProject', 'detachTranscriptionFromProject',
+        'heartbeatProcessing', 'failInterruptedRuns', 'setPublished', 'setSharedWith', 'deleteTranscription', 'setTranscriptionProject', 'detachTranscriptionFromProject',
         'listProjectMeetings', 'countProjectMeetings', 'clearProjectFromTranscriptions', 'initDB',
     ]);
     for (const k of Object.keys(store)) assert.strictEqual(typeof store[k], 'function', k);

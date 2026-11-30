@@ -7,10 +7,10 @@ import React, { useState } from 'react';
 import { useProjectMembersQuery, type ProjectMembers } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
 import ProjectMembersPanel from './ProjectMembersPanel';
-import TransferOwnerDialog from './TransferOwnerDialog';
+import { AdminTransferCard } from './SettingsCollab';
 import { StudioSectionHeader } from './studioParts';
 import type { WorkspaceTabProps } from './types';
-import { PrimaryButton, SecondaryButton } from './workspaceUi';
+import { PrimaryButton } from './workspaceUi';
 
 function RolesExplainer() {
     const { t } = useTranslation();
@@ -45,23 +45,6 @@ function accessCountLabel(data: ProjectMembers | undefined, t: TFn): string | nu
         ? t('project_counts.groups_one', '{count} group', { count: groupsCount })
         : t('project_counts.groups', '{count} groups', { count: groupsCount });
     return `${people} · ${groups}`;
-}
-
-/** An organisation admin who is not the owner can name a new owner. */
-function AdminTransfer({ projectId, ownerId, currentUserId }: { projectId: string; ownerId: string | undefined; currentUserId: string | null | undefined }) {
-    const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    return (
-        <div className="flex items-center justify-between gap-3 flex-wrap" data-testid="members-admin-transfer">
-            <p className="m-0 text-[12.5px] text-[var(--text-tertiary)]">
-                {t('project_home.members.admin_transfer', 'As an organisation admin you can name a new owner for this project.')}
-            </p>
-            <SecondaryButton onClick={() => setOpen(true)} data-testid="members-admin-transfer-open">
-                {t('project_home.transfer.open', 'Transfer ownership…')}
-            </SecondaryButton>
-            <TransferOwnerDialog open={open} onClose={() => setOpen(false)} projectId={projectId} ownerId={ownerId} currentUserId={currentUserId} />
-        </div>
-    );
 }
 
 export default function MembersTab({ projectId, project, role, currentUser, intent, readOnly, onLeft }: WorkspaceTabProps & {
@@ -102,7 +85,7 @@ export default function MembersTab({ projectId, project, role, currentUser, inte
                         readOnly={readOnly}
                         onLeft={onLeft}
                     />
-                    {adminRescue && <AdminTransfer projectId={projectId} ownerId={project.ownerId ?? members.data?.ownerId} currentUserId={currentUser?.id} />}
+                    {adminRescue && <AdminTransferCard projectId={projectId} ownerId={project.ownerId ?? members.data?.ownerId} currentUserId={currentUser?.id} />}
                     <section className="space-y-3">
                         <h2 className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">
                             {t('project_home.members.roles_title', 'What each role can do')}

@@ -1755,6 +1755,18 @@ declare namespace DbRow {
         updated_at: string | null;
         user_id: string;
     }
+    /** Row of `image_assets`. */
+    interface ImageAssets {
+        conversation_id: string | null;
+        created_at: Date;
+        id: string;
+        mime_type: string | null;
+        organization_id: string | null;
+        origin: string;
+        rights: string;
+        storage_key: string;
+        user_id: string;
+    }
     /** Row of `integration_activity_log`. */
     interface IntegrationActivityLog {
         acting_user_id: string | null;
@@ -2717,6 +2729,28 @@ declare namespace DbRow {
         user_id: string;
         version: number;
     }
+    /** Row of `privacy_check_timings`. */
+    interface PrivacyCheckTimings {
+        created_at: Date;
+        duration_ms: number;
+        id: string;
+        kind: string;
+        organization_id: string;
+    }
+    /** Row of `problem_reports`. */
+    interface ProblemReports {
+        comment: string;
+        context_json: string;
+        conversation_id: string | null;
+        created_at: Date;
+        id: string;
+        organization_id: string;
+        snapshot: string | null;
+        solved_at: Date | null;
+        status: string;
+        updated_at: Date;
+        user_id: string | null;
+    }
     /** Row of `project_activity`. */
     interface ProjectActivity {
         action: string;
@@ -2991,6 +3025,12 @@ declare namespace DbRow {
         shared_with_id: string;
         shared_with_type: string;
     }
+    /** Row of `project_sidebar_pins`. */
+    interface ProjectSidebarPins {
+        created_at: Date;
+        project_id: string;
+        user_id: string;
+    }
     /** Row of `project_solution_entities`. */
     interface ProjectSolutionEntities {
         created_at: Date;
@@ -3067,6 +3107,7 @@ declare namespace DbRow {
     }
     /** Row of `projects`. */
     interface Projects {
+        advanced_planning: boolean | null;
         archived_at: Date | null;
         archived_by: string | null;
         color: string | null;
@@ -4224,6 +4265,7 @@ declare namespace DbRow {
         password_changed_at: Date | null;
         password_reset_expires_at: Date | null;
         password_reset_token_hash: string | null;
+        password_signin_allowed: number | null;
         passwordHash: string | null;
         passwordResetRequired: number | null;
         phone: string | null;

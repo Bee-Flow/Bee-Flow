@@ -43,7 +43,7 @@ const ComposerFooter = ({ compact, warningText, footerLine, isTouchDevice, chatS
             {kbNoticeIds && kbNoticeIds.length > 0 && <KbQueryLogNotice kbIds={kbNoticeIds} className="mb-0.5" />}
             <p
                 data-testid="composer-footer"
-                className={`text-[var(--text-tertiary)] ${compact ? 'text-[9px] leading-tight' : 'text-[10px]'}`}
+                className={`text-[var(--ui-text-subtle)] text-[length:var(--ui-text-xs)] ${compact ? 'leading-tight' : ''}`}
             >
                 {warningText || footerLine}
                 {/* The keyboard hint is the first thing to go in a

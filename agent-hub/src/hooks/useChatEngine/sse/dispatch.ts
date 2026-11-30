@@ -1,4 +1,5 @@
 import { answerPartHandlers } from './handlers/answerParts';
+import { attachmentHandlers } from './handlers/attachments';
 import { contentHandlers } from './handlers/content';
 import { coworkHandlers } from './handlers/cowork';
 import { draftHandlers } from './handlers/drafts';
@@ -44,6 +45,7 @@ export const SSE_HANDLERS = buildHandlerTable([
     webpageHandlers,
     privacyHandlers,
     coworkHandlers,
+    attachmentHandlers,
 ]);
 
 /**

@@ -60,7 +60,7 @@ export default function StudioShell({
                 )}
                 <div className={responsive ? 'md:flex-1 md:overflow-y-auto' : 'flex-1 overflow-y-auto'}>{sidebar}</div>
             </aside>
-            <main className={`flex-1 overflow-y-auto ${responsive ? 'min-h-0' : ''}`}>{children}</main>
+            <div className={`flex-1 overflow-y-auto ${responsive ? 'min-h-0' : ''}`}>{children}</div>
         </div>
     );
 }

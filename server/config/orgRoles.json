@@ -2,7 +2,7 @@
     "org_admin": {
         "label": "Organisation Admin",
         "permissions": [
-            "org_admin", "manage_users", "manage_agents", "manage_skills", "manage_knowledge", "manage_apps", "manage_components", "manage_automations", "page_settings",
+            "org_admin", "manage_users", "create_agents", "manage_agents", "manage_skills", "manage_knowledge", "manage_apps", "manage_components", "manage_automations", "page_settings",
             "use_notebooks", "modify_n8n_workflows", "support_inbox",
             "admin_agents", "admin_agents_chat", "admin_agents_system",
             "admin_agents_pipeline", "admin_components", "admin_ai_config",
@@ -29,7 +29,7 @@
     "agent_admin": {
         "label": "Agent Admin",
         "permissions": [
-            "agent_admin", "manage_agents", "manage_skills", "manage_knowledge", "manage_apps", "use_notebooks",
+            "agent_admin", "create_agents", "manage_agents", "manage_skills", "manage_knowledge", "manage_apps", "use_notebooks",
             "admin_agents", "admin_agents_chat",
             "admin_agents_pipeline",
             "use_datatables", "manage_datatables",
@@ -40,7 +40,7 @@
     "agent_editor": {
         "label": "Agent Editor",
         "permissions": [
-            "agent_editor", "manage_agents", "manage_skills", "manage_knowledge", "manage_apps", "use_notebooks",
+            "agent_editor", "create_agents", "manage_agents", "manage_skills", "manage_knowledge", "manage_apps", "use_notebooks",
             "admin_agents", "admin_agents_chat",
             "use_datatables",
             "use_webpages", "use_automations", "use_approvals", "use_apps", "manage_apps",

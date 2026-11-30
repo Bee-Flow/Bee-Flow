@@ -23,7 +23,7 @@ export function commentErrorText(t: TranslateFn, source: unknown, fallback: stri
         case 'not_thread_creator':
             return t('comments.error_not_creator', 'Only the person who started this thread or the project owner can delete it.');
         case 'ai_mode_not_allowed':
-            return t('comments.error_ai_mode_not_allowed', 'Your organisation does not let the AI join comment threads by itself. Choose another AI mode.');
+            return t('comments.error_ai_mode_not_allowed', 'Your organisation does not let Bee join comment threads by itself. Choose another AI mode.');
         case 'SOLUTION_HOLDS_NO_COMMENTS':
             return t('comments.error_solution', 'A Studio Solution holds no comments. Comment on items in a project instead.');
         default:

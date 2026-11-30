@@ -99,7 +99,7 @@ The Teams meetings you **organise** become Meeting Notes: transcript, summary an
 
 ### How it works
 
-1. **Outlook calendar** (`/me/calendarView`): upcoming and recently ended events with a Teams link appear in **Meeting Notes → Upcoming**, next to Nextcloud Talk and Google Meet.
+1. **Outlook calendar** (`/me/calendarView`): upcoming and recently ended events with a Teams link appear in **Meetings → Upcoming**, next to Nextcloud Talk and Google Meet.
 2. **onlineMeetings**: after the meeting, Bee Flow looks the meeting up by its join link (`/me/onlineMeetings?$filter=JoinWebUrl eq '…'`) and lists its recordings.
 3. **Recording download**: the MP4 is streamed to disk, the audio track is extracted and the video deleted at once. The audio goes through your configured transcription engine, diarisation and speaker naming (calendar attendees anchor the names), exactly like an upload.
 4. **Teams transcript**: a meeting that was transcribed but not recorded is imported from its Teams transcript (WebVTT) with the speakers' Teams names. Such a note has no audio. An organisation or member can also make the Teams transcript the source for every meeting, so Bee Flow does no transcription: see [Who turns speech into text](./teams-meeting-notes.md#who-turns-speech-into-text).
@@ -122,13 +122,13 @@ OneDrive), is listed under [What each member needs](./teams-meeting-notes.md#wha
 
 ### Re-authorizing
 
-Connections made before this feature have only the old `OnlineMeetings.Read` scope. Affected users see a reconnect banner in the Upcoming tab and in **Settings → Preferences**; **Reconnect Microsoft 365** runs the consent again and keeps the existing Outlook and OneDrive access.
+Connections made before this feature have only the old `OnlineMeetings.Read` scope. Affected users see a reconnect banner in the Upcoming tab and in **Settings → Connections**; **Reconnect Microsoft 365** runs the consent again and keeps the existing Outlook and OneDrive access.
 
 ### Upcoming tab & automatic recording
 
 - Each Teams meeting you organise has a **record / skip** toggle, per occurrence, or for the whole series.
 - With **Also switch on Teams recording** enabled, turning a meeting on sets `recordAutomatically` on it (`OnlineMeetings.ReadWrite`). Teams shows everyone in the call that it is being recorded. Without it the row says **Record in Teams**.
-- Auto-import (off by default) and the default language live in **Settings → Preferences**; org admins set them for everyone under **Admin dashboard → AI & agents → Meeting notes**.
+- Auto-import (off by default) and the default language live in **Settings → Connections**; org admins set them for everyone under **Admin dashboard → AI & agents → Meeting notes**.
 - Manual import: **New transcription → Microsoft Teams** lists the meetings you organised in the last week.
 - Invited colleagues in your own organisation get read access to the note. Bee Flow does not notify them.
 

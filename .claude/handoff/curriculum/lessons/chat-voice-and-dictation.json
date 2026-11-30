@@ -119,18 +119,18 @@
       "type": "slide",
       "id": "gates",
       "icon": "🚦",
-      "title": "Four reasons a mic is not there",
-      "bodyMd": "**Voice mode is not switched on for you.** It is a beta feature: it has to be switched on for your account, the licence has to include it, and an administrator has to have set a Mistral API key on the server. Miss any one and the row is simply absent from the **+** menu and Send stays an arrow.\n\n**You are on an insecure page.** Browsers only hand a microphone to a page served over HTTPS or on localhost. Opened over a plain address on the office network, the mic button does not render — it is not a permission you can grant.\n\n**Simple Mode is on.** It strips the composer back to attachments and web search, and hides the mic and voice with it.\n\n**You are on a phone.** Simple Mode is forced on every screen narrower than 768 pixels, whatever your setting says."
+      "title": "Three reasons a mic is not there",
+      "bodyMd": "**Voice mode is not switched on for you.** It is a beta feature: it has to be switched on for your account, the licence has to include it, and an administrator has to have set a Mistral API key on the server. Miss any one and **Voice mode** is simply absent from the composer's **Tools** menu and Send stays an arrow.\n\n**You are on an insecure page.** Browsers only hand a microphone to a page served over HTTPS or on localhost. Opened over a plain address on the office network, the mic button does not render — it is not a permission you can grant.\n\n**You are in a chat that cannot hold it.** An incognito chat and a team chat in a project have no voice mode: voice runs a session of its own, which those chats do not keep."
     },
     {
       "type": "quiz",
       "id": "q-nomic",
-      "question": "In the van, Ruben opens Bee Flow on his phone and there is no microphone in the composer. On his laptop at the office it is there every time, same account, same address. What is going on?",
+      "question": "In the van, Ruben opens Bee Flow on the tablet from an old bookmark, and there is no microphone in the composer. On his laptop at the office it is there every time, same account. The bookmark starts with http://, his laptop opens the https:// address. What is going on?",
       "multi": false,
       "choices": [
         {
           "id": "a",
-          "label": "His phone screen is narrower than 768 pixels, so Simple Mode is forced on — and Simple Mode hides the mic",
+          "label": "The bookmark opens a plain http:// address, and a browser only gives a microphone to a page served over HTTPS",
           "correct": true
         },
         {
@@ -152,14 +152,14 @@
           "feedback": "The Shield inspects the text of a message before it is sent. It has no say over which buttons the composer draws."
         }
       ],
-      "explanation": "Under 768 pixels Simple Mode is forced regardless of the stored preference, and it deliberately hides the tier gauge, the pills, apps and voice. On a phone, plan to type — or dictate from a laptop or tablet."
+      "explanation": "Browsers only hand a microphone to a page served over HTTPS (or on localhost). On the plain http:// address the mic button is not drawn at all, so there is nothing to allow. Open the https:// address on the tablet too, and update the bookmark."
     },
     {
       "type": "slide",
       "id": "trouble",
       "icon": "🩺",
       "title": "When dictation says no",
-      "bodyMd": "A failure shows up as a small line of text beside the mic. Click it to dismiss it. The wording tells you who has to fix it:\n\n- **\"No speech detected.\"** — the recording held nothing recognisable. Muted input, or too far from the microphone.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — you refused the browser's prompt once. Bee Flow cannot ask again; change it in the browser's settings for this site.\n- **\"Speech recognition is not available on this server right now.\"** — your server's speech model is not answering. One for whoever runs your Bee Flow.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — split it into takes.\n\nAnd if there is no microphone to click at all, that is not a failure message but one of the four reasons on the previous card — the address, Simple Mode, the screen width, or the beta."
+      "bodyMd": "A failure shows up as a small line of text beside the mic. Click it to dismiss it. The wording tells you who has to fix it:\n\n- **\"No speech detected.\"** — the recording held nothing recognisable. Muted input, or too far from the microphone.\n- **\"Microphone access was blocked. Allow it in your browser settings.\"** — you refused the browser's prompt once. Bee Flow cannot ask again; change it in the browser's settings for this site.\n- **\"Speech recognition is not available on this server right now.\"** — your server's speech model is not answering. One for whoever runs your Bee Flow.\n- **\"That recording is too large (max 25 MB). Dictate in shorter bursts.\"** — split it into takes.\n\nAnd if there is no microphone to click at all, that is not a failure message but one of the three reasons on the previous card — the beta, the address, or the kind of chat."
     },
     {
       "type": "quiz",
@@ -249,7 +249,7 @@
       "With an empty box and no attachment, the Send button becomes a microphone titled 'Voice Chat (Beta) — talk with your assistant'; typing turns it back into Send.",
       "The voice panel shows Beta, 'Voice mode', '· live · using chat history', status lines such as 'Hearing you…' and 'Speaking — just start talking to interrupt.', and an Exit voice mode button.",
       "Voice mode needs the voice chat beta feature, a licence that includes it, and a Mistral API key configured on the server; otherwise the row is absent.",
-      "Simple Mode hides the mic and voice, and Simple Mode is forced on every screen narrower than 768 pixels."
+      "An incognito chat and a team chat in a project have no voice mode."
     ]
   },
   "actionChecks": [
@@ -269,7 +269,7 @@
         {
           "id": "conversation",
           "label": "You have a direct conversation of your own",
-          "hint": "Click New Chat in the sidebar; the conversation appears once the first message goes out. Whether you typed or dictated it is not visible here — the words that landed in the box are your proof.",
+          "hint": "Click New chat in the sidebar; the conversation appears once the first message goes out. Whether you typed or dictated it is not visible here — the words that landed in the box are your proof.",
           "rule": "GET /ai/direct/conversations → the list is non-empty (it is already scoped to the session user)",
           "endpoint": "/ai/direct/conversations",
           "expect": {

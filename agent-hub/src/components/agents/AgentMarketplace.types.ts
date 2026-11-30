@@ -36,5 +36,6 @@ export interface AgentMarketplaceProps {
     onUnpublish?: (id: string) => void;
     onEditAgent?: (agent?: MarketAgent | null) => void;
     user?: AppUserLike | null;
-    onClose: React.MouseEventHandler<HTMLButtonElement>;
+    /** The close X of the old overlay. Without it the store is a page in the shell (the Agents page): its frame has the title and the actions. */
+    onClose?: React.MouseEventHandler<HTMLButtonElement>;
 }

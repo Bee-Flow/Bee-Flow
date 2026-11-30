@@ -25,8 +25,8 @@
    variants use a translucent tile so they sit on the wallpaper naturally
    instead of breaking the liquid-glass aesthetic. EmbedChat's `userColor`
    URL param still wins because it writes to :root with !important. */
-:root                          { --user-bubble-bg: #2a2a36;                 --user-bubble-fg: #f8fafc; }
-[data-theme="light"]           { --user-bubble-bg: #e8e8ee;                 --user-bubble-fg: #0f172a; }
+:root                          { --user-bubble-bg: var(--ui-bg-selected);   --user-bubble-fg: var(--ui-text); }
+[data-theme="light"]           { --user-bubble-bg: var(--ui-bg-subtle);     --user-bubble-fg: var(--ui-text); }
 [data-theme="glass"]           { --user-bubble-bg: rgba(255,255,255,0.55);  --user-bubble-fg: #0f172a; }
 [data-theme="glass-dark"]      { --user-bubble-bg: rgba(15,23,42,0.55);     --user-bubble-fg: #f8fafc; }
 [data-theme="high-contrast"]   { --user-bubble-bg: #ffffff;                 --user-bubble-fg: #000000; }

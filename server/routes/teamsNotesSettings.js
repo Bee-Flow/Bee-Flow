@@ -46,8 +46,31 @@ router.get('/user/me', requireAuth, async (req, res) => {
     try {
         orgImport = { active: await require('../core/meetingNotes/teamsAppImport/coverage.mts').orgImportActive(userId) };
     } catch (err) { fallback('routes/teamsNotesSettings:orgImport', err); }
-    res.json({ ...config, connection: teamsNotes.deriveConnectionStatus({ session: req.session, credential }), orgImport });
+    res.json({
+        ...config,
+        connection: { ...teamsNotes.deriveConnectionStatus({ session: req.session, credential }), microsoftConfigured: await microsoftConfigured() },
+        orgImport,
+        adminName: await adminNameFor(sessionUser(req).organizationId),
+    });
 });
+
+/** Whether this installation has a Microsoft app, so a member can connect their own calendar. */
+async function microsoftConfigured() {
+    try {
+        const config = await require('../auth/permissions').loadConfig();
+        return !!(config.providers?.microsoft?.clientId && config.providers?.microsoft?.clientSecret);
+    } catch (err) { return fallback('routes/teamsNotesSettings:microsoftConfigured', err, false); }
+}
+
+/**
+ * The administrator a member without a way to connect a calendar is told to ask (Meetings > Upcoming).
+ * @param {string | null | undefined} orgId
+ */
+async function adminNameFor(orgId) {
+    try {
+        return await require('../stores/user/orgAdminContact.mts').orgAdminDisplayName(orgId);
+    } catch (err) { return fallback('routes/teamsNotesSettings:adminName', err, null); }
+}
 
 router.put('/user/me', requireAuth, validate({ body: SettingsBody }), async (req, res) => {
     const config = await teamsNotes.saveUserSettings(sessionUser(req).id, req.body);

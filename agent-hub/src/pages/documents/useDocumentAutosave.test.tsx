@@ -47,6 +47,16 @@ describe('useDocumentAutosave', () => {
         expect(readDraft('d1')).toBeNull();
     });
 
+    it('typing handed over while the page is being left is saved at once, not by a timer', async () => {
+        api.updateDocument.mockResolvedValue({ ...DOC, bodyHtml: '<p>abc</p>', versionId: 'v2' });
+        const { hook } = setup();
+        const { markDirty } = hook.result.current;
+        hook.unmount();
+        act(() => markDirty('<p>abc</p>'));
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledTimes(1));
+        expect(api.updateDocument.mock.calls[0][1].bodyHtml).toBe('<p>abc</p>');
+    });
+
     it('an undo back to the saved text while a save is out is saved after it', async () => {
         let answer!: (doc: unknown) => void;
         api.updateDocument

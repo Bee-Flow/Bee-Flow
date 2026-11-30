@@ -15,7 +15,7 @@
       "id": "why",
       "icon": "🧭",
       "title": "A notebook is three things at once",
-      "bodyMd": "Bart does purchasing at **Van Dijk Groep**. On his desk: a quote from a new steel supplier (PDF), the supplier's terms and conditions (a web page), and the note from last week's site visit. His manager wants one page: *where does this quote differ from our standard terms?*\n\nOpen **Notebooks** in the sidebar — *\"Upload sources, chat with your documents, and generate content\"* — and a notebook gives him all three parts of that job in one screen:\n\n- **Sources** (left) — the material, parsed and indexed\n- the **document** (middle) — what he will actually hand over\n- **AI Chat** (right) — questions answered from those sources, with citations\n\nThe two side panels fold away with **Toggle Sources** and **Toggle AI Chat**. Beside them sits **Command palette (⌘K)** — placeholder **\"Type a command…\"** — so you can type for a command instead of hunting for its button; it answers **\"No matching commands\"** when nothing fits."
+      "bodyMd": "Bart does purchasing at **Van Dijk Groep**. On his desk: a quote from a new steel supplier (PDF), the supplier's terms and conditions (a web page), and the note from last week's site visit. His manager wants one page: *where does this quote differ from our standard terms?*\n\nA **notebook** is a kind of document: open **Documents**, click **New document** and choose **Notebook** — *\"Add files, websites and notes as sources; Bee answers from them and helps you write.\"* — and a notebook gives him all three parts of that job in one screen:\n\n- **Sources** (left) — the material, parsed and indexed\n- the **document** (middle) — what he will actually hand over\n- **AI Chat** (right) — questions answered from those sources, with citations\n\nThe two side panels fold away with **Toggle Sources** and **Toggle AI Chat**. Beside them sits **Command palette (⌘K)** — placeholder **\"Type a command…\"** — so you can type for a command instead of hunting for its button; it answers **\"No matching commands\"** when nothing fits."
     },
     {
       "type": "slide",
@@ -171,8 +171,8 @@
       "type": "slide",
       "id": "project-tabs",
       "icon": "👥",
-      "title": "Members, Activity, Settings — the three sections that decide the rest",
-      "bodyMd": "Once the notebook is filed, the project governs who reads it. A project has a rail down its left side — Overview, Chats, Tasks, Meetings, Documents, Notebooks, Knowledge, Members, Activity, Settings — and the section is part of the address, so \"look at Members\" is a link, not instructions.\n\n- **Members** — only the project **Owner** sees **Invite people**: choose **Person** or **Group**, then **Editor** or **Viewer**. For the filed notebook the rule is short: *\"Everyone in the project can read it; editors can write in it.\"*\n- **Activity** — the ledger: *\"Bart invited Nadia as editor\"*, *\"Bart changed the role of Joost to editor\"*, *\"Joost left the project\"*.\n- **Settings** — at the bottom, the owner's **Delete this project**, which warns: *\"Documents, notebooks, meetings and private chats stay with the people who made them.\"* Your filed notebook comes back to you, not deleted."
+      "title": "Share, Activity, Project settings — the three places that decide the rest",
+      "bodyMd": "Once the notebook is filed, the project governs who reads it. A project has six tabs — Overview, Chats, Tasks, Meetings, Documents (where the notebook now sits), Knowledge — and three things that decide who reads it:\n\n- **Share** — only the project **Owner** invites: a person or a group, as **Editor** or **Viewer**. For the filed notebook the rule is short: *\"Everyone in the project can read it; editors can write in it.\"*\n- **Activity**, under the project's ⋯ menu — the ledger: *\"Bart invited Nadia as editor\"*, *\"Bart changed the role of Joost to editor\"*, *\"Joost left the project\"*.\n- **Project settings**, under the same ⋯ — at the bottom, the owner's **Delete this project**, which warns: *\"Documents, notebooks, meetings and private chats stay with the people who made them.\"* Your filed notebook comes back to you, not deleted."
     },
     {
       "type": "sim",
@@ -186,19 +186,19 @@
           {
             "id": "viewer",
             "left": "Nadia must be able to read the briefing while Bart is away, but change nothing",
-            "right": "Members → Invite people → Viewer",
+            "right": "Share → invite as Viewer",
             "note": "A Viewer \"reads everything in the project, changes nothing.\" An Editor could also write in the notebook; a Viewer cannot."
           },
           {
             "id": "audit",
             "left": "Find out who gave Joost editor rights last month, and when",
-            "right": "Activity, in the project's rail",
+            "right": "Activity, in the project's ⋯ menu",
             "note": "Every membership change is logged there — invited, removed, and \"changed Joost's role from viewer to editor\"."
           },
           {
             "id": "winddown",
             "left": "Wind the project up now that the supplier is chosen, but keep the notebook",
-            "right": "Settings → Delete this project",
+            "right": "Project settings → Delete this project",
             "note": "Owner-only. Conversations are unassigned, members and activity history are removed, and filed items like your notebook are handed back detached."
           },
           {
@@ -300,10 +300,10 @@
       "icon": "🏗️",
       "checkId": "notebook-with-source",
       "title": "Build a two-source notebook — we'll verify it",
-      "instruction": "Open Notebooks in the sidebar and click New notebook (name it something like \"Leverancierscheck Staal BV\"). Add two sources: one File, and one URL or Text. Wait until the Sources footer says all of them are ready, then ask your question in AI Chat and Insert the answer you trust.",
+      "instruction": "Open Documents, click New document and choose Notebook (name it something like \"Leverancierscheck Staal BV\"). Add two sources: one File, and one URL or Text. Wait until the Sources footer says all of them are ready, then ask your question in AI Chat and Insert the answer you trust.",
       "launch": {
-        "navigateTo": "agents",
-        "label": "Open Bee Flow"
+        "navigateTo": "documents",
+        "label": "Open Documents"
       }
     },
     {
@@ -339,7 +339,7 @@
       "AI fill fills every {{parameter}} in the document from the notebook's sources, answering \"No {{parameters}} found in the document to fill.\" or \"AI Fill returned no content. Please try again.\"; Templates hold .docx layouts with {{parameters}}, filled via Fill with AI and Generate Document.",
       "Export offers Download as PDF and Download as Word, plus Send for signing and Save to Nextcloud once configured; version history keeps the newest 200 auto-snapshots; deleting a notebook also deletes its sources, its version history and its chat.",
       "A standalone notebook is owner-only — the list returns only your own and a stranger's link answers \"Notebook not found\". Filing it into a Project widens it: Notebooks → Add existing, which picks only from your own notebooks.",
-      "A project's rail runs Overview, Chats, Tasks, Meetings, Documents, Notebooks, Knowledge, Members, Activity and Settings. Only the Owner invites people (a person or a group, as Editor or Viewer) and deletes the project; deleting it leaves filed notebooks with their owners."
+      "A project's tabs run Overview, Chats, Tasks, Meetings, Documents (with the notebooks), Knowledge, Members, Activity and Settings. Only the Owner invites people (a person or a group, as Editor or Viewer) and deletes the project; deleting it leaves filed notebooks with their owners."
     ]
   },
   "actionChecks": [

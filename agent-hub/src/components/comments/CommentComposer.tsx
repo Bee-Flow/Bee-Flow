@@ -150,8 +150,8 @@ function ComposerActions({ props, empty, submit }: { props: CommentComposerProps
             <PrimaryButton onClick={() => void submit(false)} disabled={empty} busy={props.busy}>{props.submitLabel}</PrimaryButton>
             {props.aiEnabled && (
                 <SecondaryButton onClick={() => void submit(true)} disabled={empty || props.busy}
-                    title={t('comments.ask_ai_hint', 'Send and ask the AI to answer in this thread')}>
-                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />{t('comments.ask_ai', 'Ask AI')}
+                    title={t('comments.ask_ai_hint', 'Send and ask Bee to answer in this thread')}>
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />{t('comments.ask_ai', 'Ask Bee')}
                 </SecondaryButton>
             )}
             {props.onCancel && (

@@ -12,7 +12,7 @@
  * Running: cd agent-hub && npx vitest run src/pages/meeting-notes/detail/SummaryActionsLayout.transcript.test.jsx
  */
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/hooks/useTranslation', () => import('@/test/useTranslationParamsMock'));
 
@@ -26,7 +26,7 @@ vi.mock('@/components/admin/Studio/KnowledgeStudio/knowledgeApi', () => {
     return { default: api, knowledgeApi: api };
 });
 
-import { TABS } from './MeetingHeader';
+import { TABS } from './meetingTabs';
 import SummaryActionsLayout from './SummaryActionsLayout';
 import { omitted } from '@/test/mocks';
 import type { ComponentProps } from 'react';
@@ -60,7 +60,52 @@ describe('the transcript tab', () => {
     });
 
     it('keeps the panel off the summary tab — it belongs to the transcript', () => {
-        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.SUMMARY} usage={[]} />);
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.NOTES} usage={[]} />);
         expect(screen.queryByTestId('extracted-panel')).toBeNull();
+    });
+});
+
+// The Notes tab opens with the summary; the meeting statistics have their own
+// Insights tab again (parity with the page before the redesign).
+describe('meeting statistics', () => {
+    it('are not on the Notes tab', () => {
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={{ ...meeting, summary: 'Short summary.' }} tab={TABS.NOTES} />);
+        expect(screen.queryByTestId('meeting-statistics')).toBeNull();
+    });
+
+    it('are not folded under the transcript any more', () => {
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.TRANSCRIPT} usage={[]} />);
+        expect(screen.queryByTestId('meeting-statistics')).toBeNull();
+    });
+
+    it('fill the Insights tab, unfolded', () => {
+        render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={meeting} tab={TABS.INSIGHTS} usage={[]} />);
+        const block = screen.getByTestId('meeting-statistics');
+        expect(block.textContent).toMatch(/Balance/);
+        expect(screen.queryByTestId('transcript-row')).toBeNull();
+    });
+});
+
+// The notes tab stacks by the width of its PANE, not of the window: with Ask
+// Bee open, or inside a project, the content is far narrower than the window,
+// and the 380px actions track then left the summary one letter wide.
+describe('summary tab width', () => {
+    afterEach(() => vi.restoreAllMocks());
+    const paneWidth = (width: number) =>
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width } as DOMRect);
+    const layoutOf = () => {
+        const { container } = render(<SummaryActionsLayout {...omitted<ComponentProps<typeof SummaryActionsLayout>>()} meeting={{ ...meeting, summary: 'Short summary.' }} tab={TABS.NOTES} />);
+        return container.querySelector('[data-layout]')?.getAttribute('data-layout');
+    };
+
+    it('stacks the summary above the actions in a 460px pane', () => {
+        paneWidth(460);
+        expect(layoutOf()).toBe('stacked');
+        expect(screen.getByText('Short summary.')).toBeInTheDocument();
+    });
+
+    it('puts them side by side in a wide pane', () => {
+        paneWidth(1100);
+        expect(layoutOf()).toBe('split');
     });
 });

@@ -14,6 +14,7 @@ import { useProjectChangeLogQuery } from '@/api/queries/projectChanges';
 import {
     useProjectActivityQuery, useProjectMembersQuery, type ProjectMembers,
 } from '@/api/queries/projects';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import {
@@ -50,6 +51,7 @@ function namesFrom(data: ProjectMembers | undefined, currentUserId: string | nul
 function ActivityRow({ item, names, onOpen }: { item: ActivityEntry; names: ActivityNames; onOpen?: () => void }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
+    const fmt = useLocaleFormat();
     const actorName = item.actorId ? names.person(item.actorId) : null;
     const meta = changeMeta(item, t);
     const withAi = item.action === 'content.edited' && (item.details as Record<string, unknown> | undefined)?.aiAssisted === true;
@@ -67,7 +69,7 @@ function ActivityRow({ item, names, onOpen }: { item: ActivityEntry; names: Acti
             </div>
             <time
                 dateTime={item.createdAt}
-                title={item.createdAt ? new Date(item.createdAt).toLocaleString() : undefined}
+                title={item.createdAt ? fmt.dateTime(item.createdAt) : undefined}
                 className="flex-shrink-0 text-[11px] text-[var(--text-tertiary)] tabular-nums"
             >
                 {rel(item.createdAt)}
@@ -132,7 +134,11 @@ function ActivityBody({ items, names, filter, feed, openItem }: {
     );
 }
 
-export default function ActivityTab({ projectId, currentUser, onOpenTab, onOpenThread }: WorkspaceTabProps & { onOpenThread?: (thread: OpenThreadTarget) => void }) {
+export default function ActivityTab({ projectId, currentUser, onOpenTab, onOpenThread, bare = false }: WorkspaceTabProps & {
+    onOpenThread?: (thread: OpenThreadTarget) => void;
+    /** Inside the frame's Activity drawer: no section header and no page column of its own. */
+    bare?: boolean;
+}) {
     const { t } = useTranslation();
     const catalogue = useProjectSearch(projectId, '', '', true);
     const runCatalogueEffect = useEffectEvent(() => { if (catalogue.hasNextPage && !catalogue.isFetchingNextPage) void catalogue.fetchNextPage(); });
@@ -155,20 +161,24 @@ export default function ActivityTab({ projectId, currentUser, onOpenTab, onOpenT
     const names = useMemo(() => namesFrom(members.data, currentUser?.id), [members.data, currentUser?.id]);
     const items: ActivityEntry[] = useMemo(() => (feed.data?.pages || []).flatMap((p) => p.items), [feed.data]);
 
+    const body = (
+        <>
+            <FilterPills
+                value={filter}
+                onChange={setFilter}
+                options={options}
+                ariaLabel={t('project_home.activity.filter', 'Show activity about')}
+                testId="activity-filter"
+            />
+            <ActivityBody openItem={openItem} items={items} names={names} filter={filter} feed={feed} />
+        </>
+    );
+    if (bare) return <div className="space-y-4" data-testid="project-activity-tab">{body}</div>;
     return (
         <div className="h-full flex flex-col min-h-0" data-testid="project-activity-tab">
             <StudioSectionHeader icon={Activity} title={t('project_home.tab.activity', 'Activity')} />
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                <div className="max-w-3xl mx-auto px-6 py-6 space-y-4">
-                    <FilterPills
-                        value={filter}
-                        onChange={setFilter}
-                        options={options}
-                        ariaLabel={t('project_home.activity.filter', 'Show activity about')}
-                        testId="activity-filter"
-                    />
-                    <ActivityBody openItem={openItem} items={items} names={names} filter={filter} feed={feed} />
-                </div>
+                <div className="max-w-3xl mx-auto px-6 py-6 space-y-4">{body}</div>
             </div>
         </div>
     );

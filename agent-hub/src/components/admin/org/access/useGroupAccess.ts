@@ -99,5 +99,20 @@ export function useGroupAccess(orgIdProp: string | null) {
         }
     };
 
-    return { loading, data, message, everyone, groupGrants, ceiling, groups, betaReadOnly, toggle };
+    /**
+     * "Only this group": take `cap` away from All members and give it to `scope`, in one step. Not for a row the
+     * subscription governs (betaReadOnly) or one outside the ceiling.
+     */
+    const onlyFor = (scope: string, cap: AccessCapability) => {
+        if (scope === EVERYONE || !ceiling.has(cap.id) || betaReadOnly(cap)) return;
+        setEveryone(prev => { const n = new Set(prev); n.delete(cap.id); save(EVERYONE, n); return n; });
+        setGroupGrants(prev => {
+            const cur = new Set(prev[scope] || []);
+            cur.add(cap.id);
+            save(scope, cur);
+            return { ...prev, [scope]: cur };
+        });
+    };
+
+    return { loading, data, message, everyone, groupGrants, ceiling, groups, betaReadOnly, toggle, onlyFor };
 }

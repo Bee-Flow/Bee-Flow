@@ -485,7 +485,7 @@ describe('`permission` — the gate\'s role leg, declared', () => {
     // open, or be refused a section the sidebar lists.
     const licensed = { features: ALL_FEATURES, canUseIds: ALL_FEATURES, canIds: [...ALL_FEATURES, 'skills'] };
 
-    it.each(STUDIO_APPS.map((a) => [a.id, a]))('%s: declares exactly the permissions its gate asks for', (_id, a) => {
+    it.each(STUDIO_APPS.filter((a) => !a.permission?.anyOf).map((a) => [a.id, a]))('%s: declares exactly the permissions its gate asks for', (_id, a) => {
         const declared = a.permission == null ? [] : [].concat(a.permission);
         const open = a.gate(ctx({ ...licensed, perms: ALL_PERMS }));
         expect(open).toBe(true);
@@ -497,6 +497,22 @@ describe('`permission` — the gate\'s role leg, declared', () => {
         expect(a.gate(ctx({ ...licensed, perms: declared }))).toBe(true);
     });
 
+    it.each(STUDIO_APPS.filter((a) => a.permission?.anyOf).map((a) => [a.id, a]))('%s: any one of its declared permissions opens it, none closes it', (_id, a) => {
+        const { anyOf } = a.permission;
+        const rest = [...ALL_PERMS, ...anyOf].filter((x) => !anyOf.includes(x));
+        expect(a.gate(ctx({ ...licensed, perms: rest }))).toBe(false);
+        for (const p of anyOf) {
+            expect(a.gate(ctx({ ...licensed, perms: [p] })), p).toBe(true);
+            expect(studioPermissionHeld(a, (x) => x === p), p).toBe(true);
+        }
+        expect(studioPermissionHeld(a, (x) => rest.includes(x))).toBe(false);
+    });
+
+    it('agents: a member who may create agents reaches the builder', () => {
+        expect(app('agents').permission).toEqual({ anyOf: ['create_agents', 'manage_agents'] });
+        expect(app('agents').gate(ctx({ ...licensed, perms: ['create_agents'] }))).toBe(true);
+    });
+
     it('studioPermissionHeld: no declaration or no resolver is a yes, a throwing resolver a no', () => {
         expect(studioPermissionHeld({ id: 'd' }, () => false)).toBe(true);
         expect(studioPermissionHeld({ id: 'x', permission: 'use_x' }, undefined)).toBe(true);
@@ -505,8 +521,8 @@ describe('`permission` — the gate\'s role leg, declared', () => {
         expect(studioPermissionHeld({ id: 'x', permission: 'use_x' }, () => { throw new Error('boom'); })).toBe(false);
     });
 
-    it('only Documents opts out of earning a Studio row (topLevelEntrance)', () => {
-        expect(STUDIO_APPS.filter((a) => a.topLevelEntrance).map((a) => a.id)).toEqual(['documents']);
+    it('only Documents and Meetings opt out of earning a Studio row (topLevelEntrance)', () => {
+        expect(STUDIO_APPS.filter((a) => a.topLevelEntrance).map((a) => a.id)).toEqual(['documents', 'meetingNotes']);
     });
 });
 
@@ -554,6 +570,7 @@ describe('create — the universal "New" menu contract', () => {
         expect(onNavigate).toHaveBeenLastCalledWith('studio/knowledge/new');
         app('datatables').create.onCreate(c);
         expect(onNavigate).toHaveBeenLastCalledWith('studio/datatables/new');
+        // Webpages are made in Studio again (Apps only opens them), by describing them.
         app('webpages').create.onCreate(c);
         expect(onNavigate).toHaveBeenLastCalledWith('studio/webpages/new');
         app('apps').create.onCreate(c);
@@ -621,11 +638,13 @@ describe('create — the universal "New" menu contract', () => {
 });
 
 describe('hiddenFromNav', () => {
-    it('approvals is the only section kept out of the Studio panel', () => {
-        // It has its own top-level sidebar row. The descriptor stays so the
-        // route, the deep link and the shell rendering are unchanged — see
-        // Sidebar.studioNav.test.jsx for the nav side.
-        expect(STUDIO_APPS.filter((a) => a.hiddenFromNav).map((a) => a.id)).toEqual(['approvals']);
+    it('approvals and meetings are the sections kept out of the Studio panel', () => {
+        // Each has its own place outside Studio (Webpages is a Studio section again). Approvals' descriptor stays
+        // so the route, the deep link and the shell rendering are unchanged;
+        // Meetings' stays as the gate its row and page read (its Studio
+        // addresses forward to /app/meetings) — see Sidebar.studioNav.test.jsx
+        // for the nav side.
+        expect(STUDIO_APPS.filter((a) => a.hiddenFromNav).map((a) => a.id).sort()).toEqual(['approvals', 'meetingNotes']);
     });
 });
 

@@ -1,4 +1,4 @@
-import { EyeOff, Menu, MoreVertical, Pencil, PenLine } from 'lucide-react';
+import { EyeOff, Menu, MessagesSquare, MoreVertical, Pencil, PenLine } from 'lucide-react';
 import DocumentsHeaderButton from './DocumentsHeaderButton';
 import EmptyChatState from './EmptyChatState';
 import { useLeaveOnUnmount } from './useIncognitoSession';
@@ -6,11 +6,11 @@ import InputArea from '../components/chat/InputArea';
 import MessageItem from '../components/chat/MessageItem';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
-import CoworkModeToggle from '../components/cowork/CoworkModeToggle';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
 import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
 import WelcomeScreen from '../components/shell/WelcomeScreen';
+import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import { isImageAvatar, pickAgentAvatar, resolveAvatarSrc } from '../utils/agentAvatar';
 import { lazy } from '../utils/lazyWithReload';
 import { useTranslation } from '../hooks/useTranslation';
@@ -23,10 +23,11 @@ import type { ProjectContextPillProject } from '../components/chat/ProjectContex
 import type { CoworkMode } from '../components/cowork/CoworkModeSwitch';
 import type { AgentLike, HubUser, IdRef } from './useAgentHubData';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import { setChatListAgent } from '../components/shell/sidebar/chatListFilter';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
-// The agent-chat pane: header (avatar, agent menu, Cowork switch, documents /
+// The agent-chat pane: header (avatar, agent menu, incognito switch, documents /
 // webpage buttons) plus the chat pane and side panels. Moved verbatim from
 // the `selectedAgent` branch of AgentHub.jsx's main ternary; all state stays
 // in AgentHub and arrives via props.
@@ -146,7 +147,7 @@ const AgentChatView = ({
     return (
                     <>
                         {/* New Inline Header for Agent */}
-                        <div className={`relative h-14 flex items-center justify-between ${isMobile ? 'px-3' : 'px-6'} bg-[var(--bg-primary)]/80 backdrop-blur-md sticky top-0 z-20 border-b border-[var(--border-subtle)]/50`}>
+                        <div className={`relative h-12 shrink-0 flex items-center justify-between ${isMobile ? 'px-3' : 'px-4'} bg-[var(--bg-primary)]`}>
                             {/* min-w-0 + the max width keep a long agent name
                                 truncated left of the centred Chat/Cowork group
                                 (about 220px wide) instead of running under it. */}
@@ -154,6 +155,7 @@ const AgentChatView = ({
                                 {isMobile && (
                                     <button
                                         onClick={() => setSidebarOpen(true)}
+                                        aria-label={t('trust_ui.phone.open_menu', 'Open the menu')}
                                         className="p-1.5 rounded-lg hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] transition-colors"
                                     >
                                         <Menu className="w-5 h-5" />
@@ -191,13 +193,22 @@ const AgentChatView = ({
                                                     className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--bg-secondary)] transition-colors text-left [color:var(--text-primary)]!"
                                                 >
                                                     <PenLine className="w-4 h-4" />
-                                                    {t('sidebar.new_chat', 'New Chat')}
+                                                    {t('sidebar.new_chat', 'New chat')}
                                                 </button>
                                                 <button
                                                     onClick={() => { handleToggleFavorite(selectedAgent.id); setShowAgentMenu(false); }}
                                                     className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--bg-secondary)] transition-colors text-left [color:var(--text-primary)]!"
                                                 >
-                                                    {favorites.includes(selectedAgent.id) ? 'Remove from favorites' : 'Add to favorites'}
+                                                    {favorites.includes(selectedAgent.id) ? t('shell_nav.agent_unfavourite', 'Remove from favourite agents') : t('shell_nav.agent_favourite', 'Add to favourite agents')}
+                                                </button>
+                                                {/* Every chat with this agent: the sidebar's chat list, filtered on it (and opened if it was collapsed). */}
+                                                <button
+                                                    onClick={() => { setShowAgentMenu(false); setChatListAgent(selectedAgent.id); setSidebarOpen(true); }}
+                                                    className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-[var(--bg-secondary)] transition-colors text-left [color:var(--text-primary)]!"
+                                                    data-testid="agent-menu-past-chats"
+                                                >
+                                                    <MessagesSquare className="w-4 h-4" />
+                                                    {t('shell.chats.with_agent', 'Chats with this agent')}
                                                 </button>
                                                 {(selectedAgent.owner_id === user?.id || user?.isAdmin || (user?.permissions || []).includes('all')) && (
                                                     <>
@@ -232,25 +243,17 @@ const AgentChatView = ({
                                     />
                                 )}
                             </div>
-                            {/* Centred on the pane, not tucked in with Notebook and
-                                Webpage: those open a panel beside the conversation,
-                                while this decides what the composer below it even
-                                does. Absolutely positioned so it stays on the
-                                header's centre line however wide the two groups
-                                either side of it grow. */}
-                            <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
-                                {/* Cowork produces a stored run: not offered in incognito. */}
-                                <CoworkModeToggle
-                                    enabled
-                                    value={coworkMode}
-                                    onChange={(mode) => setCoworkModeForAgent(mode, selectedAgent?.id)}
-                                    locked={conversationStarted || incognito}
-                                />
-                                {onIncognitoChange && (
+                            {/* Centred on the pane. Cowork is not a switch here any
+                                more: like a chat with Bee, the composer's Tools menu
+                                has "Hand it to Cowork" (not offered in incognito,
+                                which stores nothing). */}
+                            {onIncognitoChange && (
+                                <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
                                     <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
-                                )}
-                            </div>
+                                </div>
+                            )}
                             <div className="flex items-center gap-2 relative shrink-0 whitespace-nowrap">
+                                {isMobile && <PhoneSearchButton />}
                                 {!isMobile && !inCoworkMode && !incognito && (
                                     <DocumentsHeaderButton
                                         sidePanelDocumentId={sidePanelDocumentId}
@@ -267,9 +270,9 @@ const AgentChatView = ({
                                                 else setWebpagePickerOpen(v => !v);
                                             }}
                                             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors border text-xs font-medium ${sidePanelWebpageId ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] border-[var(--accent-primary)]/30' : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)]'}`}
-                                            title={sidePanelWebpageId ? 'Close Webpage' : 'Open Webpage'}
+                                            title={sidePanelWebpageId ? t('chat.webpage_close_hint', 'Close the webpage') : t('chat.webpage_open_hint', 'Open a webpage')}
                                         >
-                                            🌐 {sidePanelWebpageId ? 'Close' : 'Webpage'}
+                                            🌐 {sidePanelWebpageId ? t('chat.documents_close', 'Close') : t('chat.webpage_button', 'Webpage')}
                                         </button>
                                         <WebpagePickerPopover
                                             anchorRef={webpageButtonRef}
@@ -285,7 +288,7 @@ const AgentChatView = ({
                         {/* Split Panes if Workspace Enabled */}
                         <div className="flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
-                            <div className={`flex-1 flex flex-col min-w-0 border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
+                            <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
                                     {incognito && <IncognitoBanner />}
                                     {messages.length === 0 ? (

@@ -9,7 +9,6 @@
 import React, { useMemo, useState } from 'react';
 import { FlatList, RefreshControl } from 'react-native';
 
-import { useHasPermission } from '@/core/access';
 import { useTranslation } from '@/core/i18n';
 import { useTheme, useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
 import { useUserRefresh } from '@/shared/patterns';
@@ -20,6 +19,7 @@ import { AgentRow } from './AgentRow';
 import { NewAgentMenu } from './NewAgentButton';
 import { useToggleFavorite } from '../hooks/mutations';
 import { useAgents, useFavoriteAgents } from '../hooks/queries';
+import { useBuildsAgents } from '../hooks/useBuildsAgents';
 import { ALL, filterAgents } from '../model/format';
 import { canCreateAgents } from '../model/permissions';
 import type { Agent } from '../model/types';
@@ -36,7 +36,7 @@ const makeStyles = (theme: Theme) => ({
 function NoAgents() {
     const t = useTranslation();
     const [menu, setMenu] = useState(false);
-    const canCreate = canCreateAgents(useHasPermission('manage_agents'));
+    const canCreate = canCreateAgents(useBuildsAgents());
     return (
         <>
             <EmptyState

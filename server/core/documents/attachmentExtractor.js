@@ -503,7 +503,7 @@ function formatImagesHeader(att, result) {
 }
 
 function formatFailureNote(att, result) {
-    return `[${att.name} — could not extract text: ${result.reason}. The document may be scanned or image-based and no OCR provider is configured for this environment.]`;
+    return `[${att.name} — could not extract text: ${result.reason}. It may be a scan without readable text. If the person asks about it, say that you cannot read this file.]`;
 }
 
 module.exports = {

@@ -234,8 +234,9 @@ describe('SettingsForm — Authentication section (HttpAuthPicker)', () => {
         await openAuthSection();
         const link = screen.getByText('Manage credentials in Settings');
         // Top-level integrations tab — that's where IntegrationsSection hosts
-        // ConnectionsManager; /organisation/integrations is the org-admin panel.
-        expect(link.getAttribute('href')).toBe('/app/settings/integrations');
+        // ConnectionsManager (behind Advanced, which #named-connections opens);
+        // /organisation/integrations is the org-admin panel.
+        expect(link.getAttribute('href')).toBe('/app/settings/integrations#named-connections');
     });
 });
 

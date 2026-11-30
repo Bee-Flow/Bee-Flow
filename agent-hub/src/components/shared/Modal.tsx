@@ -73,6 +73,8 @@ export interface ModalProps {
      * a fixed number: a dialog opened on top of a higher one goes above it.
      */
     zIndex?: number;
+    /** false leaves the page behind undimmed (a click on it still closes): for a panel that stands beside the menu as its extension. */
+    veil?: boolean;
     /** Disables backdrop-click-to-close (use for destructive confirmations). */
     disableBackdropClose?: boolean;
     /**
@@ -111,28 +113,32 @@ const SIZE: Record<ModalSize, string> = {
     auto: '',
 };
 
-// Overlay layout per placement. 'center' keeps its exact original classes
-// (identity); the edge placements drop the p-4 so the panel touches its edge.
+// Overlay layout per placement; the edge placements drop the p-4 so the panel
+// touches its edge. The veil is the token's scrim, with no blur: the page
+// stays readable behind a dialog (GUI review 2026-11-30).
 const OVERLAY: Record<ModalPlacement, string> = {
-    center: 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4',
-    top: 'fixed inset-0 z-50 flex items-start justify-center bg-black/60 backdrop-blur-sm p-4 pt-[15vh]',
-    left: 'fixed inset-0 z-50 flex items-stretch justify-start bg-black/60 backdrop-blur-sm',
-    right: 'fixed inset-0 z-50 flex items-stretch justify-end bg-black/60 backdrop-blur-sm',
-    bottom: 'fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm',
+    center: 'fixed inset-0 z-50 flex items-center justify-center bg-[var(--ui-scrim)] modal-scrim-in p-4',
+    top: 'fixed inset-0 z-50 flex items-start justify-center bg-[var(--ui-scrim)] modal-scrim-in p-4 pt-[15vh]',
+    left: 'fixed inset-0 z-50 flex items-stretch justify-start bg-[var(--ui-scrim)] modal-scrim-in',
+    right: 'fixed inset-0 z-50 flex items-stretch justify-end bg-[var(--ui-scrim)] modal-scrim-in',
+    bottom: 'fixed inset-0 z-50 flex flex-col justify-end bg-[var(--ui-scrim)] modal-scrim-in',
 };
 
-// Panel shape per placement: corners rounded away from the attached edge, the
-// slide-in classes live in index.css (and are zeroed under reduced motion).
+const VEIL = ' bg-[var(--ui-scrim)] modal-scrim-in';
+
+// Panel shape per placement: corners rounded away from the attached edge. A
+// centred dialog comes up softly, an edge panel slides in; the classes live
+// in app.css (and are zeroed under reduced motion).
 const PANEL_SHAPE: Record<ModalPlacement, string> = {
-    center: 'rounded-xl max-h-[90vh]',
-    top: 'rounded-xl max-h-[70vh]',
+    center: 'rounded-2xl max-h-[90vh] modal-pop-in',
+    top: 'rounded-2xl max-h-[70vh] modal-pop-in',
     left: 'h-full max-h-full rounded-r-xl modal-slide-in-left',
     right: 'h-full max-h-full rounded-l-xl modal-slide-in-right',
     bottom: 'mx-auto rounded-t-2xl max-h-[85vh] modal-slide-in-up',
 };
 
 const PANEL_CHROME: Record<ModalVariant, string> = {
-    panel: 'border border-[var(--border-subtle)] bg-[var(--bg-secondary)] text-[var(--text-primary)] shadow-2xl',
+    panel: 'border border-[var(--border-subtle)] bg-[var(--ui-bg-surface)] text-[var(--text-primary)] shadow-[var(--ui-shadow-float)]',
     bare: '',
 };
 
@@ -140,6 +146,16 @@ const BODY_CHROME: Record<ModalVariant, string> = {
     panel: 'flex-1 overflow-y-auto px-5 py-4',
     bare: 'flex-1 min-h-0 flex flex-col',
 };
+
+/**
+ * The caller's className names a width of its own (w-[480px]). Then the panel
+ * leaves out its w-full: two width utilities on one element are a coin toss
+ * decided by stylesheet order, and w-full won it, so a 480 px side panel
+ * covered the whole screen.
+ */
+function ownWidth(className: string): boolean {
+    return className.split(/\s+/).some((c) => c.startsWith('w-'));
+}
 
 const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -202,6 +218,49 @@ function focusInitial(panel: HTMLElement, initialFocus: React.RefObject<HTMLElem
     (panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? panel).focus();
 }
 
+/** How long restoreFocus waits for a remounted opener: 20 tries, 50 ms apart. */
+const STAND_IN_RETRIES = 20;
+const STAND_IN_RETRY_MS = 50;
+
+/** An attribute selector that finds an element again by an id or test id it carries, or null when it has neither. */
+function standInSelector(el: HTMLElement): string | null {
+    const quote = (v: string) => `"${v.replace(/["\\]/g, '\\$&')}"`;
+    const testId = el.getAttribute('data-testid');
+    if (testId) return `[data-testid=${quote(testId)}]`;
+    if (el.id) return `[id=${quote(el.id)}]`;
+    return null;
+}
+
+/**
+ * Give the focus back to the opener. A route change behind the dialog (New
+ * project opens at /projects/new) can remount the page, so the opener may be
+ * gone by the time the dialog closes: then the element that took its place
+ * (same test id or id) gets the focus, once it has mounted, as long as
+ * nothing else took the focus meanwhile. Otherwise the focus fell to <body>
+ * and a keyboard user started over at the top of the page.
+ */
+function restoreFocus(opener: HTMLElement | null): void {
+    if (!opener) return;
+    if (opener.isConnected) {
+        opener.focus?.();
+        return;
+    }
+    const selector = standInSelector(opener);
+    const doc = opener.ownerDocument;
+    if (!selector || !doc) return;
+    const view = doc.defaultView ?? window;
+    // The page behind may still be loading (a lazy route): look again for a short while.
+    const attempt = (left: number) => {
+        const active = doc.activeElement;
+        if (active && active !== doc.body) return;
+        const standIn = doc.querySelector<HTMLElement>(selector);
+        if (standIn) standIn.focus?.();
+        else if (left > 0) view.setTimeout(() => attempt(left - 1), STAND_IN_RETRY_MS);
+    };
+    view.setTimeout(() => attempt(STAND_IN_RETRIES), 0);
+}
+
+
 /** Place the focus on open, and give it back to the opener on close. */
 function useDialogFocus(
     open: boolean,
@@ -213,9 +272,7 @@ function useDialogFocus(
     useEffect(() => {
         if (!open) return undefined;
         if (panelRef.current) focusInitial(panelRef.current, initialFocus);
-        return () => {
-            opener?.focus?.();
-        };
+        return () => restoreFocus(opener);
     }, [open, opener, panelRef, initialFocus]);
 }
 
@@ -231,6 +288,7 @@ export default function Modal({
     variant = 'panel',
     role = 'dialog',
     zIndex,
+    veil = true,
     disableBackdropClose = false,
     disableEscapeClose = false,
     initialFocus,
@@ -290,7 +348,7 @@ export default function Modal({
             <div
                 role="presentation"
                 onMouseDown={onBackdropClick}
-                className={OVERLAY[placement] ?? OVERLAY.center}
+                className={veil ? (OVERLAY[placement] ?? OVERLAY.center) : (OVERLAY[placement] ?? OVERLAY.center).replace(VEIL, '')}
                 style={zIndex == null && level === DEFAULT_Z_INDEX ? undefined : { zIndex: level }}
             >
                 <div
@@ -303,7 +361,7 @@ export default function Modal({
                     tabIndex={-1}
                     onKeyDown={onPanelKeyDown}
                     className={
-                        `relative w-full ${SIZE[size]} ${PANEL_CHROME[variant]} outline-none ` +
+                        `relative ${ownWidth(className) ? '' : 'w-full '}${SIZE[size]} ${PANEL_CHROME[variant]} outline-none ` +
                         `flex flex-col ${PANEL_SHAPE[placement] ?? PANEL_SHAPE.center} ` +
                         className
                     }

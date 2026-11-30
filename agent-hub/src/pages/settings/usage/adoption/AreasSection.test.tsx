@@ -18,6 +18,14 @@ describe('foldAreas', () => {
         expect(rows.reduce((s, r) => s + r.cost, 0)).toBe(1284);
     });
 
+    it('keeps an area the organisation uses without AI, such as Projects, at zero instead of dropping it', () => {
+        const withProjects = [...areas().areas.filter(a => a.area !== 'projects'), { area: 'projects', kind: null, calls: 0, cost: 0, people: 0, objects: 0, sources: [] }];
+        expect(foldAreas(withProjects).map(r => r.id)).not.toContain('projects');
+        const rows = foldAreas(withProjects, ['projects']);
+        expect(rows.map(r => r.id)).toEqual(['agents', 'chat', 'automations', 'apps', 'cowork', 'meetings', 'projects', 'other']);
+        expect(rows.find(r => r.id === 'projects')?.cost).toBe(0);
+    });
+
     it('counts no calls when the server sent none (cloud customers)', () => {
         const noCalls = areas().areas.map(({ calls: _calls, ...a }) => a);
         expect(foldAreas(noCalls).every(r => r.calls === null)).toBe(true);

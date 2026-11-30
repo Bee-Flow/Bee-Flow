@@ -1,12 +1,15 @@
 import React from 'react';
+import { buttonClass } from './buttonClasses';
 import Illustration, { type IllustrationName } from './illustrations';
 
 /**
  * EmptyState — the one "nothing here yet" placard: optional glyph or
  * illustration, bold title, muted help text and a primary action, centred in
  * its container. The action is either a labelled callback, rendered as the
- * standard pill button, or a ready-made element for surfaces whose call to
- * action is more than one button (an inline form, two buttons side by side).
+ * one Button (the same shape and fill as a page's primary action; it was a
+ * pill in white on the accent, which read grey in dark), or a ready-made
+ * element for surfaces whose call to action is more than one button (an inline
+ * form, two buttons side by side).
  */
 
 interface EmptyStateAction {
@@ -48,11 +51,11 @@ export default function EmptyState({
                     {art}
                 </div>
             )}
-            <div className="text-lg font-semibold text-[var(--text-primary)] mb-2 text-center">
+            <div className="text-[length:var(--ui-text-lg)] font-semibold text-[var(--text-primary)] mb-1.5 text-center">
                 {title}
             </div>
             {description && (
-                <div className="text-sm text-[var(--text-tertiary)] mb-6 max-w-md text-center leading-relaxed">
+                <div className="text-sm text-[var(--text-secondary)] mb-5 max-w-[420px] text-center leading-relaxed">
                     {description}
                 </div>
             )}
@@ -60,17 +63,7 @@ export default function EmptyState({
                 <button
                     type="button"
                     onClick={action.onClick}
-                    className={
-                        'inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold transition-opacity hover:opacity-90 ' +
-                        (action.variant === 'secondary'
-                            ? 'bg-white/10 text-[var(--text-primary)]'
-                            : 'text-white')
-                    }
-                    style={
-                        action.variant === 'secondary'
-                            ? undefined
-                            : { background: 'var(--accent-primary)' }
-                    }
+                    className={buttonClass(action.variant === 'secondary' ? 'secondary' : 'primary', 'md')}
                 >
                     {action.icon}
                     {action.label}

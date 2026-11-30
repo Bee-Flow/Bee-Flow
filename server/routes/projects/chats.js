@@ -133,6 +133,7 @@ function makeProjectChatsRouter(deps = {}) {
     router.patch('/:id/chats/:chatId/messages/:messageId', requireRole('editor'), validate({ body: S.EditMessageBody }), h(M.editMessage));
     router.delete('/:id/chats/:chatId/messages/:messageId', requireRole('editor'), h(M.deleteMessage));
     router.get('/:id/chats/:chatId/messages/:messageId/trace', requireRole('viewer'), h(M.messageTrace));
+    router.post('/:id/chats/:chatId/messages/:messageId/ask', requireRole('editor'), postLimiter, validate({ body: S.AskAboutMessageBody }), h(M.askAboutMessage));
     router.post('/:id/chats/:chatId/messages/:messageId/feedback', requireRole('editor'), validate({ body: S.FeedbackBody }), h(M.messageFeedback));
     router.post('/:id/chats/:chatId/read', requireRole('viewer'), validate({ body: S.ReadBody }), h(M.markRead));
 

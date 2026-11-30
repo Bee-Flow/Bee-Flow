@@ -45,7 +45,7 @@ const BUTTON_SIZES: Readonly<Record<ButtonSize, string>> = Object.freeze({
     lg: 'px-4 py-2.5 text-sm gap-2 rounded-lg',
 });
 
-const BASE = `inline-flex items-center justify-center font-semibold border transition-colors duration-150 whitespace-nowrap ${DISABLED} ${FOCUS_RING}`;
+const BASE = `inline-flex items-center justify-center font-medium border transition-colors duration-150 whitespace-nowrap ${DISABLED} ${FOCUS_RING}`;
 
 /** The full class string of a Button of this variant and size. */
 export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md'): string {

@@ -11,6 +11,7 @@ vi.mock('@dnd-kit/core', async original => ({
     DndContext: ({ onDragEnd, children }: { onDragEnd: (e: DragEndEvent) => void; children: React.ReactNode }) => { dnd.end = onDragEnd; return <>{children}</>; },
     DragOverlay: () => null,
 }));
+import { AdvancedPlanning } from './advancedPlanning';
 import TaskBoard from './TaskBoard';
 
 const people = { nameOf: (id: string) => (id === 'u1' ? 'Eddie Editor' : ''), avatarOf: () => undefined, colorOf: () => '#888888' } as never;
@@ -81,17 +82,33 @@ describe('board cards and lanes', () => {
         expect(within(screen.getByTestId('board-column-done')).getByText('No tasks here yet')).toBeInTheDocument();
     });
 
-    it('puts the people, the type and the facts on the card, and nobody as a silent "Not assigned"', () => {
-        const tasks = [make('a', { assigneeIds: ['u1'], itemType: 'epic', labels: ['x', 'y', 'z'], checklist: [{ id: '1', text: 'a', done: true }] } as Partial<ProjectTask>), make('b')];
-        render(<TaskBoard tasks={tasks} canEdit people={people} onOpen={vi.fn()} onMove={vi.fn()} />);
+    it('puts the people and the facts on the card, and nobody as a silent "Not assigned"; the type only under advanced planning', () => {
+        const tasks = [make('a', { assigneeIds: ['u1'], itemType: 'epic', storyPoints: 5, labels: ['x', 'y', 'z'], checklist: [{ id: '1', text: 'a', done: true }] } as Partial<ProjectTask>), make('b')];
+        const plain = render(<TaskBoard tasks={tasks} canEdit people={people} onOpen={vi.fn()} onMove={vi.fn()} />);
+        expect(within(screen.getByTestId('board-task-a')).queryByText('Epic')).not.toBeInTheDocument();
+        expect(within(screen.getByTestId('board-task-a')).queryByText('5 pts')).not.toBeInTheDocument();
+        plain.unmount();
+        render(<AdvancedPlanning.Provider value><TaskBoard tasks={tasks} canEdit people={people} onOpen={vi.fn()} onMove={vi.fn()} /></AdvancedPlanning.Provider>);
         const a = within(screen.getByTestId('board-task-a'));
         expect(a.getByTestId('task-assignees')).toHaveTextContent('Eddie Editor');
         expect(a.getByText('Epic')).toBeInTheDocument();
+        expect(a.getByText('5 pts')).toBeInTheDocument();
         expect(a.getByText('+1')).toBeInTheDocument();
         expect(a.getByText('1/1')).toBeInTheDocument();
         expect(within(screen.getByTestId('board-task-b')).getByTestId('task-unassigned')).toHaveClass('sr-only');
     });
 
+    it('shows the due date in the danger colour when it has passed, a microphone for a task from a meeting, and strikes a finished task through', () => {
+        const tasks = [
+            make('late', { dueDate: '2020-01-05', source: { kind: 'meeting', id: 'mt-1', itemId: 'ai-1' } } as Partial<ProjectTask>),
+            make('done', { status: 'done' } as Partial<ProjectTask>),
+        ];
+        render(<TaskBoard tasks={tasks} canEdit people={people} onOpen={vi.fn()} onMove={vi.fn()} />);
+        const late = within(screen.getByTestId('board-task-late'));
+        expect(late.getByTitle('Due date').className).toContain('--error-ink');
+        expect(late.getByTestId('task-from-meeting')).toHaveTextContent('From a meeting');
+        expect(within(screen.getByTestId('board-task-done')).getByText('DONE').className).toContain('line-through');
+    });
 });
 
 describe('board lane controls', () => {

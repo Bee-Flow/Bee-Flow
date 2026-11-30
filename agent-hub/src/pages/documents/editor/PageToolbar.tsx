@@ -1,16 +1,22 @@
-// The toolbar of a page: back, name, live presence (or the save status of a
-// page saved by revision), and the side panels, print and download.
+// The bar of a page: the one editor bar (EditorBar) with its five controls.
+// Ask Bee opens the page beside a new chat (askBeeBeside); Download holds the
+// PDF and Print; the three-dot menu holds rename, outline, find, Bee's
+// suggestions, comments, history, filing and, beside a chat, the full screen.
+// Between the name and the controls: live presence, or the save state of a
+// page saved by revision, and, while Bee has open suggestions on the page
+// (also ones left from an earlier chat), a chip with their count that opens
+// and closes the suggestions panel.
 
-import { useEffect, useRef } from 'react';
-import { ArrowLeft, Download, History, ListTree, Loader2, Maximize2, MessageSquare, Printer, Search, Sparkles, X } from 'lucide-react';
+import { FileDown, History, ListTree, Maximize2, MessageSquare, Printer, Search, Sparkles } from 'lucide-react';
 import CollabPresence from '@/editor/react/CollabPresence';
 import type { CollabHandle } from '@/editor/collab/useCollab';
 import useTranslation from '@/hooks/useTranslation';
 import type { StudioDocument } from '../documentQueries';
 import type { SaveState } from '../useDocumentAutosave';
 import type { SidePanel } from './DesignedToolbar';
+import EditorBar, { type EditorMenuItem } from './EditorBar';
+import { useEditorShare, useFilingItem, useRenameItem } from './editorBarParts';
 import SaveStatusChip from './SaveStatusChip';
-import { ICON_BUTTON, PRIMARY_BUTTON, TOOL_BUTTON, TOOL_BUTTON_ACTIVE } from './ui';
 
 export interface PageToolbarProps {
     doc: StudioDocument;
@@ -31,60 +37,67 @@ export interface PageToolbarProps {
     onPrint: () => void;
     onDownload: () => void;
     onOpenInStudio?: () => void;
+    /** The reader: the owner shares the page from here. */
+    currentUserId?: string | null;
+    /** Ask Bee about this page (beside a chat). */
+    onAskBee?: () => void;
+}
+
+function useMoreItems(props: PageToolbarProps): EditorMenuItem[] {
+    const { t } = useTranslation();
+    const { side, isPanel } = props;
+    const toggle = (panel: SidePanel) => props.onSide(side === panel ? null : panel);
+    const open = props.openSuggestions ?? 0;
+    const items: Array<EditorMenuItem | false> = [
+        { id: 'outline', label: t('documents.outline.title', 'Outline'), icon: ListTree, onSelect: () => toggle('outline') },
+        { id: 'find', label: t('documents.find.label', 'Find in document'), icon: Search, onSelect: props.onFind },
+        (open > 0 || side === 'suggestions') && { id: 'suggestions', label: t('suggestions.open_count', 'Suggestions ({count})', { count: open }), icon: Sparkles, onSelect: () => toggle('suggestions') },
+        props.canComment && { id: 'comments', label: t('documents.comments', 'Comments'), icon: MessageSquare, onSelect: () => toggle('comments') },
+        { id: 'history', label: t('documents.history', 'History'), icon: History, onSelect: () => toggle('history') },
+        isPanel && !!props.onOpenInStudio && { id: 'full-screen', label: t('doc_redesign.menu.full_screen', 'Open full screen'), icon: Maximize2, onSelect: props.onOpenInStudio },
+    ];
+    return items.filter((x): x is EditorMenuItem => !!x);
+}
+
+/** "Suggestions (3)": status beside the save state, so waiting suggestions are seen without the menu. */
+function SuggestionsChip({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+    const { t } = useTranslation();
+    if (count <= 0) return null;
+    return (
+        <button type="button" onClick={onToggle} aria-pressed={open} data-testid="document-suggestions-toggle"
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-[var(--ui-accent-soft)] px-2 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-accent-ink)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ui-accent)]">
+            <Sparkles size={12} aria-hidden="true" />{t('suggestions.open_count', 'Suggestions ({count})', { count })}
+        </button>
+    );
 }
 
 export default function PageToolbar(props: PageToolbarProps) {
     const { t } = useTranslation();
-    const { doc, isPanel, side } = props;
-    const toggle = (panel: SidePanel) => props.onSide(side === panel ? null : panel);
-    const cls = (on: boolean) => (on ? TOOL_BUTTON_ACTIVE : TOOL_BUTTON);
-    // The saved name, for the field to show again after an empty or refused rename (a saved one remounts it).
-    const savedName = useRef(doc.name);
-    useEffect(() => { savedName.current = doc.name; }, [doc.name]);
-    const rename = (input: HTMLInputElement) => {
-        void Promise.resolve(props.onRename(input.value)).then(() => { if (input.value.trim() !== savedName.current) input.value = savedName.current; });
-    };
-    const backLabel = isPanel ? t('documents.close', 'Close') : t('documents.back', 'Back to Documents');
-    return (
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]" data-testid="page-toolbar">
-            <button type="button" onClick={props.onLeave} className={ICON_BUTTON} aria-label={backLabel}>{isPanel ? <X size={17} /> : <ArrowLeft size={17} />}</button>
-            <input key={doc.name} disabled={props.readOnly} defaultValue={doc.name} aria-label={t('documents.name', 'Document name')}
-                onBlur={(e) => rename(e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                className="flex-1 min-w-[8rem] bg-transparent text-sm font-semibold px-1.5 py-1 rounded outline-none focus:ring-1 focus:ring-[var(--accent-primary)] text-[var(--text-primary)]" />
+    const { doc, isPanel } = props;
+    const filing = useFilingItem(doc, props.currentUserId ?? null);
+    const share = useEditorShare(doc, props.currentUserId ?? null, filing.open);
+    const rename = useRenameItem(doc.name, !props.readOnly, props.onRename);
+    const downloads: EditorMenuItem[] = [
+        { id: 'pdf', label: t('documents.download_pdf', 'Download PDF'), icon: FileDown, disabled: props.downloading, onSelect: props.onDownload },
+        { id: 'print', label: t('documents.print', 'Print'), icon: Printer, disabled: props.downloading, onSelect: props.onPrint },
+    ];
+    const more = [...(rename.item ? [rename.item] : []), ...useMoreItems(props), ...(filing.item ? [filing.item] : [])];
+    const status = (
+        <>
             {props.live
                 ? <CollabPresence handle={props.live} />
                 : <SaveStatusChip state={props.save.state} lastSavedAt={props.save.lastSavedAt} onRetry={props.save.onRetry} onResolve={props.save.onResolve} />}
-            <button type="button" className={cls(side === 'outline')} aria-pressed={side === 'outline'} onClick={() => toggle('outline')} title={t('documents.outline.title', 'Outline')} data-testid="document-outline-toggle">
-                <ListTree size={14} aria-hidden="true" /><span className="sr-only">{t('documents.outline.title', 'Outline')}</span>
-            </button>
-            <button type="button" className={TOOL_BUTTON} onClick={props.onFind} title={t('documents.find.label', 'Find in document')}>
-                <Search size={14} aria-hidden="true" /><span className="sr-only">{t('documents.find.label', 'Find in document')}</span>
-            </button>
-            {(props.openSuggestions ?? 0) > 0 || side === 'suggestions' ? (
-                <button type="button" className={cls(side === 'suggestions')} aria-pressed={side === 'suggestions'} onClick={() => toggle('suggestions')} data-testid="document-suggestions-toggle">
-                    <Sparkles size={14} aria-hidden="true" />{t('suggestions.open_count', 'Suggestions ({count})', { count: props.openSuggestions ?? 0 })}
-                </button>
-            ) : null}
-            {props.canComment && (
-                <button type="button" className={cls(side === 'comments')} aria-pressed={side === 'comments'} onClick={() => toggle('comments')} data-testid="document-comments-toggle">
-                    <MessageSquare size={14} aria-hidden="true" />{t('documents.comments', 'Comments')}
-                </button>
-            )}
-            <button type="button" className={cls(side === 'history')} aria-pressed={side === 'history'} onClick={() => toggle('history')} data-testid="document-history-toggle">
-                <History size={14} aria-hidden="true" />{t('documents.history', 'History')}
-            </button>
-            {isPanel && props.onOpenInStudio && (
-                <button type="button" onClick={props.onOpenInStudio} className={ICON_BUTTON} aria-label={t('documents.open_in_studio', 'Open in Studio')} title={t('documents.open_in_studio', 'Open in Studio')}>
-                    <Maximize2 size={15} />
-                </button>
-            )}
-            <button type="button" className={TOOL_BUTTON} onClick={props.onPrint} disabled={props.downloading} data-testid="document-print">
-                <Printer size={14} aria-hidden="true" />{t('documents.print', 'Print')}
-            </button>
-            <button type="button" className={PRIMARY_BUTTON} onClick={props.onDownload} disabled={props.downloading} data-testid="document-download-pdf">
-                {props.downloading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
-                {t('documents.download_pdf', 'Download PDF')}
-            </button>
+            <SuggestionsChip count={props.openSuggestions ?? 0} open={props.side === 'suggestions'}
+                onToggle={() => props.onSide(props.side === 'suggestions' ? null : 'suggestions')} />
+        </>
+    );
+    return (
+        <div className="shrink-0" data-testid="page-toolbar">
+            <EditorBar name={doc.name} isPanel={isPanel} onLeave={props.onLeave} status={status} {...share.bar}
+                askBee={{ onClick: () => props.onAskBee?.(), disabled: !props.onAskBee }} downloads={downloads} more={more} />
+            {share.dialog}
+            {rename.dialog}
+            {filing.dialog}
         </div>
     );
 }

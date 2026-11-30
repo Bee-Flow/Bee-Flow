@@ -1,6 +1,7 @@
 import { AlertCircle, Check, Loader2, Lock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { editablePermissionsForRole, permissionsForRole } from '@/config/orgRoles';
+import { translatePermission } from '@/config/permissionCopy';
 import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 import type { OrgRolePermissions } from './useOrgDirectory';
@@ -41,8 +42,8 @@ const RolePermissionEditor = ({ role, mapping, editablePermissions, canEdit, onS
     const [error, setError] = useState<string | undefined>('');
 
     const rows = useMemo(
-        () => editablePermissionsForRole(role.id, mapping, editablePermissions),
-        [role.id, mapping, editablePermissions],
+        () => editablePermissionsForRole(role.id, mapping, editablePermissions).map((p) => translatePermission(t, p)),
+        [role.id, mapping, editablePermissions, t],
     );
     // Is the top half rendered at all? Decided before the bottom half, because
     // it changes what the bottom half is FOR.
@@ -53,11 +54,11 @@ const RolePermissionEditor = ({ role, mapping, editablePermissions, canEdit, onS
     // showing them the leftovers would under-report the role exactly the way
     // the old hand-written list did.
     const fixed = useMemo(() => {
-        const all = permissionsForRole(role.id, mapping);
+        const all = permissionsForRole(role.id, mapping).map((p) => translatePermission(t, p));
         if (!editorRows) return all;
         const editable = new Set(editablePermissions || []);
         return all.filter((p) => !editable.has(p.id));
-    }, [role.id, mapping, editablePermissions, editorRows]);
+    }, [role.id, mapping, editablePermissions, editorRows, t]);
 
     const current = draft ?? rows.filter((r) => r.granted).map((r) => r.id);
     const granted = new Set(current);

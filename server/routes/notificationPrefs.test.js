@@ -12,10 +12,12 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const touched = [];
-const EVENTS = ['chat_mention', 'comment_mention', 'added', 'role_changed', 'removed', 'left', 'owner_changed', 'task_assigned'];
+const EMAIL_EVENTS = ['chat_mention', 'comment_mention', 'added', 'role_changed', 'removed', 'left', 'owner_changed', 'task_assigned'];
+const EVENTS = [...EMAIL_EVENTS, 'cowork_done', 'cowork_needs_input', 'approval_requested', 'meeting_ready'];
 const MOCKS = {
     '../stores/notificationPrefsStore': {
         EVENTS,
+        EMAIL_EVENTS,
         getPrefs: async (userId) => { touched.push({ what: 'getPrefs', args: [userId] }); return { bell: {}, email: {} }; },
         setPrefs: async (userId, partial) => { touched.push({ what: 'setPrefs', args: [userId, partial] }); },
     },
@@ -84,9 +86,16 @@ test('unknown channels and events, and non-booleans, are refused before the stor
         { bell: { fireworks: true } },
         { bell: { added: 'yes' } },
         { userId: 'someone-else', bell: {} },
+        // Cowork, approvals and meetings ring the bell only: no e-mail switch.
+        { email: { cowork_done: true } },
     ]) {
         const res = await dispatch({ method: 'PUT', body });
         assert.strictEqual(res.statusCode, 400, JSON.stringify(body));
     }
     assert.deepStrictEqual(touched, []);
+});
+
+test('the bell-only events can be switched in the bell', async () => {
+    const res = await dispatch({ method: 'PUT', body: { bell: { cowork_done: false, meeting_ready: false } } });
+    assert.strictEqual(res.statusCode, 200);
 });

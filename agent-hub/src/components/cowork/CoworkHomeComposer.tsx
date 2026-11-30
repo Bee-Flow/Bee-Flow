@@ -16,7 +16,8 @@ import CoworkStepPicker from './CoworkStepPicker';
 import CoworkExistingTasks, { ExistingSubmit, useExistingTaskAction } from './CoworkExistingTasks';
 import { type ExampleId, useExampleAccess } from './coworkExampleAccess';
 import CoworkExamples from './CoworkExamples';
-import CoworkConfirmCard, { useMayHaveSteps } from './CoworkConfirmCard';
+import CoworkConfirmCard from './CoworkConfirmCard';
+import { useMayHaveSteps } from './useMayHaveSteps';
 import CoworkSurface from './CoworkSurface';
 import CoworkActivity, { setupActivity } from './CoworkActivity';
 import { canTestDraft, confirmView, isClockPayload, missingDestination, needsScheduleAnswer, startPayload, type ConfirmChoices } from './coworkConfirmModel';
@@ -180,7 +181,7 @@ function useTaskBrief({ guided, atLimit, seed = null, onCreated }: CoworkHomeCom
 function BriefEditor({ review, children, t }: { review: boolean; children: ReactNode; t: TranslateFn }) {
     return <details open={!review} className={review ? 'rounded-lg border border-[var(--border-subtle)]' : ''}>
         <summary className={review ? 'cursor-pointer px-4 py-2.5 text-[13px] font-medium' : 'hidden'}>
-            {t('cowork_home.activity.edit_brief', 'Edit task instructions')}
+            {t('cowork_home.activity.edit_brief', 'Edit assignment instructions')}
         </summary>
         {children}
     </details>;
@@ -194,7 +195,7 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
     const submit = action.editing ? action.submit : () => go();
     return <BriefEditor review={!!cowork.draft} t={t}>
         <form className={`${CARD} overflow-hidden flex flex-col focus-within:ring-2 focus-within:ring-[var(--focus-ring)]`} data-tour="cowork-composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-            <label htmlFor="cowork-brief" className="px-4 pt-4 sm:px-5 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.brief_label', 'Task instructions')}</label>
+            <label htmlFor="cowork-brief" className="px-4 pt-4 sm:px-5 text-[13px] font-semibold text-[var(--text-secondary)]">{t('cowork_home.brief_label', 'Assignment instructions')}</label>
             <textarea
                 id="cowork-brief"
                 ref={box}
@@ -203,8 +204,9 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
                 data-testid="cowork-brief-input"
                 onChange={(e) => edit(e.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); } }}
-                placeholder={t('cowork_home.brief_placeholder', 'Every Monday at 09:00, summarise last week’s meetings and send it to me')}
-                className="w-full px-4 pt-2 pb-4 sm:px-5 min-h-32 max-h-[50vh] [field-sizing:content] overflow-y-auto resize-y border-0 bg-transparent text-[16px] leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                // An example, said as one and in the faint ink, so an empty box never reads as filled in.
+                placeholder={t('cowork_clarity.for_example', 'For example: {example}', { example: t('cowork_home.brief_placeholder', 'Every Monday at 09:00, summarise last week’s meetings and send it to me') })}
+                className="w-full px-4 pt-2 pb-4 sm:px-5 min-h-32 max-h-[50vh] [field-sizing:content] overflow-y-auto resize-y border-0 bg-transparent text-[16px] leading-6 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
             />
             <div className="grid grid-cols-[1fr_auto] items-start gap-2 border-t border-[var(--border-subtle)] px-4 py-2">
                 <details className="min-w-0" open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>
@@ -216,10 +218,10 @@ function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief
                     {Object.keys(modelTiers).length > 0 && <CoworkModelPicker tiers={modelTiers} value={selectedTier} onChange={setSelectedTier} t={t} />}
                 </details>
                 {action.editing && <div className="flex flex-wrap justify-end items-center gap-2">
-                    <button type="button" className={LINK_BUTTON} disabled={!ready} onClick={() => go()}>{t('cowork_home.existing.create_new', 'Create a new task')}</button>
+                    <button type="button" className={LINK_BUTTON} disabled={!ready} onClick={() => go()}>{t('cowork_home.existing.create_new', 'Create a new assignment')}</button>
                     <ExistingSubmit action={action} />
                 </div>}
-                {!action.editing && !cowork.draft && <button type="submit" className={BUTTON_PRIMARY} data-testid="cowork-continue" disabled={!ready}>{quick ? t('cowork_home.confirm.set_up', 'Set up and test') : t('cowork_home.show_understood', 'Preview task')}</button>}
+                {!action.editing && !cowork.draft && <button type="submit" className={BUTTON_PRIMARY} data-testid="cowork-continue" disabled={!ready}>{quick ? t('cowork_home.confirm.set_up', 'Set up and test') : t('cowork_home.show_understood', 'Preview assignment')}</button>}
             </div>
         </form>
         <CoworkExistingTasks action={action} />
@@ -256,10 +258,10 @@ function TaskReviewEditor({ props, brief, t }: EditorProps) {
                 <CoworkExamples key={JSON.stringify([Array.from(access.ids), access.mail.map(app => app.id), access.tables.map(table => table.id)])} access={access} selected={example} select={selectExample} onPick={(brief) => { setText(brief); setChoices({}); box.current?.focus(); }} t={t} />
                 {!askingExample && <button className={LINK_BUTTON} onClick={onTemplates}>{t('cowork_home.activity.all_templates', 'All templates')}</button>}
             </details>}
-            {atLimit && <p role="status" className={META}>{t('cowork_home.at_limit', 'You have {count} tasks, the most you can have. Delete one to add another.', { count: maxItems })}</p>}
+            {atLimit && <p role="status" className={META}>{t('cowork_home.at_limit', 'You have {count} assignments, the most you can have. Delete one to add another.', { count: maxItems })}</p>}
             {cowork.draft && (
                 <CoworkConfirmCard
-                    guided={props.guided} advanced={advanced} onAdvanced={() => setAdvanced(!advanced)} cowork={cowork} sentence={brief.text} choices={choices} rereading={reread.waiting || cowork.submitting}
+                    guided={props.guided} model={{ tiers: brief.modelTiers, value: brief.selectedTier, onChange: brief.setSelectedTier }} advanced={advanced} onAdvanced={() => setAdvanced(!advanced)} cowork={cowork} sentence={brief.text} choices={choices} rereading={reread.waiting || cowork.submitting}
                     onChoose={(change) => setChoices((was) => ({ ...was, ...change }))}
                     onClarify={clarify}
                     onStart={(payload) => { void start(payload); }} onCancel={close}
@@ -281,8 +283,8 @@ function useHomeMessage(text: string, seed: CoworkHomeComposerProps['seed']) {
 
 function homeActivity({ props: { setup }, brief, t }: EditorProps): ComponentProps<typeof CoworkActivity> | null {
     if (setup) return { ...setupActivity(setup.phase, t, setup.step, setup.apps, setup.flow), title: setup.title, testId: 'cowork-setup' };
-    if (brief.starting) return { work: { action: 'creating', apps: brief.cowork.draft?.payload.enabledApps }, message: t('cowork_home.activity.creating', 'I’m putting your task together.') };
-    if (brief.cowork.submitting) return { tone: 'thinking', message: brief.quick ? t('cowork_home.activity.thinking', 'I’m working out what your task needs.') : t('cowork_home.activity.preview', 'I’m preparing an outline for you to review.') };
+    if (brief.starting) return { work: { action: 'creating', apps: brief.cowork.draft?.payload.enabledApps }, message: t('cowork_home.activity.creating', 'I’m putting your assignment together.') };
+    if (brief.cowork.submitting) return { tone: 'thinking', message: brief.quick ? t('cowork_home.activity.thinking', 'I’m working out what your assignment needs.') : t('cowork_home.activity.preview', 'I’m preparing an outline for you to review.') };
     return null;
 }
 
@@ -312,6 +314,25 @@ function useOpenAfterTyping({readyTask, openTask}: CoworkHomeComposerProps, inpu
     }, [readyTask, openTask, input, message]);
 }
 
+/** One input per surface: the home, or the embedded page Bee opened. */
+function inputKey(props: CoworkHomeComposerProps): string {
+    return (props.destinations?.embedded ? props.destinations.context : undefined) ?? 'home';
+}
+
+/** The assignment the input talks about: the one being set up, or the one just made. */
+function openTaskId(props: CoworkHomeComposerProps) {
+    return props.setup?.id ?? props.readyTask?.id;
+}
+
+/** Under the orb: what Bee is working on or showing; while writing, the page's own content. */
+function ComposerScene({ scene, details, children }: { scene: string; details: ReactNode; children?: ReactNode }) {
+    const write = scene === 'write';
+    return <>
+        {details && <div data-cowork-engaged={!write}><CoworkSurface scene={scene}>{details}</CoworkSurface></div>}
+        {write && children}
+    </>;
+}
+
 export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     const { t } = useTranslation();
     const brief = useTaskBrief(props);
@@ -323,12 +344,11 @@ export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     const activity = homeActivity(editor);
     const details = homeDetails(editor, activity);
     const scene = activity ? 'working' : draft ? 'review' : 'write';
-    return <CoworkBeeInput key={props.destinations?.embedded ? props.destinations.context : 'home'} advanced={!props.guided} seed={props.seed} text={message} edit={setMessage} go={brief.go}
-        inputRef={input} orb={activityOrb(activity, draft)} preparing={!props.setup && submitting} taskId={props.setup?.id ?? props.readyTask?.id}
+    return <CoworkBeeInput key={inputKey(props)} advanced={!props.guided} seed={props.seed} text={message} edit={setMessage} go={brief.go}
+        inputRef={input} orb={activityOrb(activity, draft)} preparing={!props.setup && submitting} taskId={openTaskId(props)}
         pendingDraft={draftContext(draft, brief.text)} onRefine={draft ? brief.clarify : undefined}
         destinations={props.destinations} tier={brief.selectedTier} items={props.items ?? []}
-        ask={props.onAskTask} open={props.openTask} error={error} atLimit={props.atLimit}>
-        {details && <div data-cowork-engaged={scene !== 'write'}><CoworkSurface scene={scene}>{details}</CoworkSurface></div>}
-        {scene === 'write' && props.children}
+        ask={props.onAskTask} open={props.openTask} error={error} atLimit={props.atLimit} maxItems={props.maxItems}>
+        <ComposerScene scene={scene} details={details}>{props.children}</ComposerScene>
     </CoworkBeeInput>;
 }

@@ -104,3 +104,13 @@ export function tierLabel(tierKey: string | null | undefined, tiers: Record<stri
     if (tierKey.startsWith('custom:')) return customTierMeta(tierKey, tiers[tierKey]).label;
     return tierKey.charAt(0).toUpperCase() + tierKey.slice(1);
 }
+
+// The translation key for a built-in tier's one-line description.
+export function tierDescKey(tierKey: string) {
+    return `chat_state.tier_desc_${tierKey === 'pro' ? 'deep_thinking' : tierKey}`;
+}
+
+/** A tier's description in the UI language; custom tiers carry their own text. */
+export function tierDesc(t: (key: string, fallback: string) => string, tierKey: string, meta: { desc: string }): string {
+    return TIER_META[tierKey] ? t(tierDescKey(tierKey), meta.desc) : meta.desc;
+}

@@ -128,4 +128,4 @@ export default function OrgFeedbackPanel({ rangeParams, reveal = false }: OrgFee
     );
 }
 
-const PAGER = 'cursor-pointer rounded-md border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] disabled:cursor-not-allowed disabled:opacity-40';
+const PAGER = 'cursor-pointer rounded-md border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] disabled:cursor-not-allowed disabled:opacity-40';

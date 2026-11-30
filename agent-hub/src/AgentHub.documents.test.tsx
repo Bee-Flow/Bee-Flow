@@ -42,7 +42,7 @@ describe('AgentHub — member documents', () => {
         render(withQueryClient(<Hub user={MEMBER} currentPage="documents" initialDocumentId="notebook/n1" onNavigate={onNavigate} />));
         expect(await screen.findByTestId('documents-page-stub')).toHaveTextContent('workspace notebook/n1');
         expect(screen.getByTestId('nav-documents')).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByTestId('nav-new-chat')).toBeInTheDocument();
+        expect(screen.getByTestId('sidebar-new-chat')).toBeInTheDocument();
         expect(screen.queryByTestId('nav-studio')).not.toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'open notebook' }));
         expect(onNavigate).toHaveBeenCalledWith('documents/notebook/n2');
@@ -54,7 +54,7 @@ describe('AgentHub — member documents', () => {
         const onNavigate = vi.fn();
         render(withQueryClient(<Hub user={MEMBER} currentPage="documents" onNavigate={onNavigate} />));
         await screen.findByTestId('documents-page-stub');
-        await userEvent.click(screen.getByTestId('nav-new-chat'));
+        await userEvent.click(screen.getByTestId('sidebar-new-chat'));
         await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('agents'));
     });
 

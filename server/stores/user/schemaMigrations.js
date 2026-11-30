@@ -42,6 +42,10 @@ const ACCOUNT_MIGRATIONS = [
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS "image_limits" TEXT`,
     `ALTER TABLE groups ADD COLUMN IF NOT EXISTS "per_user_image_limits" TEXT`,
     `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS "image_limits" TEXT`,
+    // Whether an account an identity provider created may also sign in with a
+    // password (always with a second factor; auth/secondFactorDuty.mts). Set
+    // per person by an administrator, off unless set.
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS "password_signin_allowed" INTEGER DEFAULT 0`,
     // Org lifecycle state. 'active' is the default; 'suspended' blocks all
     // mutations (read-only) and is used for payment disputes / ToS holds;
     // 'archived' hides the org from listings and locks reads to owners.

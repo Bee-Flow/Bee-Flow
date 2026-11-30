@@ -218,13 +218,33 @@ describe('Studio by section access', () => {
         hasPermission: ctxFor(user).hasPermission, sections: sectionsFor(user),
     });
 
-    it('a member with use_meeting_notes gets Studio, holding Meeting Notes (and Documents, which is everyone\'s)', () => {
+    it('a member with use_meeting_notes gets no Studio: Meetings is a row of its own', () => {
         const user = member(['use_meeting_notes']);
         const sections = sectionsFor(user);
-        expect(ids(sections)).toEqual(['documents', 'meetingNotes']);
-        expect(ids(studioEntrySections(sections))).toEqual(['meetingNotes']);
+        expect(ids(sections)).toEqual(['documents']);
+        expect(ids(studioEntrySections(sections))).toEqual([]);
+        expect(canSeeStudio({ user, sections })).toBe(false);
+        expect(studioLanding({ user, sections })).toBeNull();
+    });
+
+    it('a member with use_webpages gets Studio holding Webpages: pages are made and changed there, Apps only opens them', () => {
+        const user = member(['use_webpages']);
+        const sections = sectionsFor(user);
+        expect(ids(sections)).toContain('webpages');
         expect(canSeeStudio({ user, sections })).toBe(true);
-        expect(studioLanding({ user, sections }).id).toBe('meetingNotes');
+        expect(studioLanding({ user, sections })?.id).toBe('webpages');
+    });
+
+    it('a member with manage_apps gets Studio holding Apps', () => {
+        const user = member(['manage_apps']);
+        const sections = sectionsFor(user);
+        expect(canSeeStudio({ user, sections })).toBe(true);
+        expect(studioLanding({ user, sections }).id).toBe('apps');
+    });
+
+    it('Datatables is for someone who builds automations, not for every member with use_datatables', () => {
+        expect(ids(sectionsFor(member(['use_datatables'])))).toEqual(['documents']);
+        expect(ids(sectionsFor(member(['use_datatables', 'use_automations'])))).toContain('datatables');
     });
 
     it('a member with only use_notebooks gets no Studio — notebooks live in Documents, which has its own row', () => {
@@ -265,20 +285,20 @@ describe('Studio by section access', () => {
 
     describe('a direct URL (studioSectionAccess)', () => {
         it('opens a section the role opens', () => {
-            expect(accessFor(member(['use_meeting_notes']), 'meetingNotes')).toEqual({ allowed: true, redirectTo: null });
+            expect(accessFor(member(['manage_apps']), 'apps')).toEqual({ allowed: true, redirectTo: null });
         });
 
         it('refuses one the role does not, and sends them to their own first section', () => {
-            expect(accessFor(member(['use_meeting_notes']), 'webpages')).toEqual({ allowed: false, redirectTo: 'meeting-notes' });
-            expect(accessFor(member(['use_meeting_notes']), 'agents')).toEqual({ allowed: false, redirectTo: 'meeting-notes' });
+            expect(accessFor(member(['manage_apps']), 'skills')).toEqual({ allowed: false, redirectTo: 'apps' });
+            expect(accessFor(member(['manage_apps']), 'agents')).toEqual({ allowed: false, redirectTo: 'apps' });
         });
 
         it('refuses with nowhere to go when nothing in Studio is theirs', () => {
-            expect(accessFor(member([]), 'meetingNotes')).toEqual({ allowed: false, redirectTo: null });
+            expect(accessFor(member([]), 'apps')).toEqual({ allowed: false, redirectTo: null });
         });
 
         it('sends a non-builder from Start to their first section — Start is a builder\'s dashboard', () => {
-            expect(accessFor(member(['use_meeting_notes']), 'start')).toEqual({ allowed: false, redirectTo: 'meeting-notes' });
+            expect(accessFor(member(['manage_apps']), 'start')).toEqual({ allowed: false, redirectTo: 'apps' });
         });
 
         it('leaves Documents, Approvals (own entrance, e-mail links) and unknown ids alone', () => {

@@ -9,7 +9,7 @@
 export type MediaKind = 'image' | 'music' | 'elevenlabs' | 'video';
 
 /** The section of the settings blob each panel writes (mediaGenSettingsStore). */
-export type MediaSection = 'image' | 'video' | 'lyria' | 'elevenlabs' | 'sfx';
+export type MediaSection = 'video' | 'lyria' | 'elevenlabs' | 'sfx';
 
 /**
  * One choice. `name` is how the vendor spells it — a model or a voice is a
@@ -70,19 +70,6 @@ export function mediaGatesFor(flags: MediaGateFlags | null | undefined): Record<
         out[kind] = Boolean(flags) && orgOn && has[gate.key];
     }
     return out;
-}
-
-export const IMAGE_ASPECT_RATIOS: readonly MediaOption[] = ['1:1', '16:9', '9:16', '4:3', '3:4'].map((v) => ({ name: v, value: v }));
-/** Google's two image models: the choices when the server does not list its own (an older server). */
-export const IMAGE_MODELS: readonly MediaOption[] = [
-    { name: 'Flash Image (Fast)', value: 'gemini-3.1-flash-image-preview' },
-    { name: 'Pro Image (Quality)', value: 'gemini-3-pro-image-preview' },
-];
-
-/** The image model choices: the server's list (Google and Azure deployments) when it sends one, else IMAGE_MODELS. */
-export function imageModelOptions(serverModels: readonly { id: string; label: string }[] | null | undefined): readonly MediaOption[] {
-    if (!serverModels || serverModels.length === 0) return IMAGE_MODELS;
-    return serverModels.map((m) => ({ name: m.label || m.id, value: m.id }));
 }
 
 export const VIDEO_MODELS: readonly MediaOption[] = [

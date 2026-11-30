@@ -64,6 +64,9 @@ export function buildCurriculumColumns<C extends HasId>(courses: C[] | null | un
     });
     const rest = (courses || []).filter((c) => !claimed.has(c.id) && c.id !== CAPSTONE_COURSE_ID);
     if (rest.length) columns.push({ pathId: null, courses: rest });
+    // A path whose courses the viewer cannot see (a member and the admin track) is left out, not shown as "0 of 0".
+    const shown = columns.filter((c) => c.courses.length > 0);
+    columns.splice(0, columns.length, ...shown);
     if (activePathId) {
         const i = columns.findIndex((c) => c.pathId === activePathId);
         if (i > 0) columns.unshift(...columns.splice(i, 1));

@@ -85,6 +85,8 @@ const UpdateBody = bodyOf({
     version: wholeNumber('version is the whole number the project was loaded with.').nullish(),
     // Owner only (the route refuses anyone else with 403 owner_only_setting).
     editorsCanInvite: flag('editorsCanInvite is true or false.').optional(),
+    // Owner only as well: advanced planning in the Tasks tab (work item types, story points, parents, sprints).
+    advancedPlanning: flag('advancedPlanning is true or false.').optional(),
 }, 'Updating a project');
 
 const ROLE_TEXT = 'role must be viewer or editor';

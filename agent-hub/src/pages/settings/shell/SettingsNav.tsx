@@ -38,13 +38,15 @@ interface NavItemProps {
     rightSlot?: ReactNode;
     ariaExpanded?: boolean;
     ariaControls?: string;
+    /** 'lg' on a phone: a 44 px row, easy to tap. */
+    size?: 'md' | 'lg';
 }
 
-export const NavItem = ({ id, label, icon, isActive, onClick, rightSlot, ariaExpanded, ariaControls }: NavItemProps) => (
+export const NavItem = ({ id, label, icon, isActive, onClick, rightSlot, ariaExpanded, ariaControls, size = 'md' }: NavItemProps) => (
     <button
         type="button"
         onClick={() => onClick(id)}
-        className={`w-full flex items-center gap-2.5 h-8 px-3 rounded-md text-left transition-colors duration-100 ${isActive ? ROW_ACTIVE : ROW_IDLE}`}
+        className={`w-full flex items-center gap-2.5 ${size === 'lg' ? 'h-11' : 'h-8'} px-3 rounded-md text-left transition-colors duration-100 ${isActive ? ROW_ACTIVE : ROW_IDLE}`}
         aria-current={isActive ? 'page' : undefined}
         aria-expanded={ariaExpanded}
         aria-controls={ariaControls}
@@ -52,7 +54,7 @@ export const NavItem = ({ id, label, icon, isActive, onClick, rightSlot, ariaExp
         data-testid={`settings-nav-${id}`}
     >
         <span className={`flex flex-shrink-0 ${isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{icon}</span>
-        <span className={`min-w-0 flex-1 text-[13px] truncate text-[var(--text-primary)] ${isActive ? 'font-semibold' : 'font-normal'}`}>
+        <span className={`min-w-0 flex-1 ${size === 'lg' ? 'text-[15px]' : 'text-[13px]'} truncate text-[var(--text-primary)] ${isActive ? 'font-semibold' : 'font-normal'}`}>
             {label}
         </span>
         {rightSlot}

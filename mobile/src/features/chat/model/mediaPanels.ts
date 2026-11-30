@@ -1,7 +1,8 @@
 /**
  * The media panel's controls as data: which setting each one writes, its
- * words and its choices — the web's ImageGenSettings, VideoGenSettings and
- * MusicGenSettings, laid out for a phone (tabs of rows instead of popovers).
+ * words and its choices — the web's VideoGenSettings, MusicGenSettings and
+ * ElevenLabsSettings, laid out for a phone (tabs of rows instead of popovers).
+ * Images have no tab: the AI picks the model and the shape per request, as on the web.
  * Pinned against those files by mediaPanels.lockstep.test.ts.
  */
 
@@ -9,8 +10,6 @@ import {
     DEFAULT_TTS_MODEL,
     DEFAULT_TTS_VOICE,
     ELEVENLABS_MUSIC_DURATION,
-    IMAGE_ASPECT_RATIOS,
-    IMAGE_MODELS,
     LYRIA_MODES,
     LYRIA_NUMBERS,
     SFX_NUMBERS,
@@ -36,7 +35,7 @@ export type MediaControl =
     | { kind: 'switch'; section: MediaSection; key: string; label: Words; hint?: Words };
 
 export interface MediaPanel {
-    id: 'image' | 'video' | 'music' | 'sfx';
+    id: 'video' | 'music' | 'sfx';
     tab: Words;
     intro: Words;
     /** The generators this tab configures; it shows when any of them is allowed. */
@@ -55,16 +54,6 @@ const LYRIA_LABELS: Readonly<Record<string, Words>> = {
 };
 
 export const MEDIA_PANELS: readonly MediaPanel[] = [
-    {
-        id: 'image',
-        tab: w('chat.media.tab_image', 'Image'),
-        intro: w('chat.media.image_intro', 'Ask AI to generate an image. These settings apply automatically.'),
-        kinds: ['image'],
-        controls: [
-            { kind: 'options', section: 'image', key: 'aspectRatio', label: w('chat.media.aspect_ratio', 'Aspect Ratio'), options: IMAGE_ASPECT_RATIOS, fallback: '1:1' },
-            { kind: 'options', section: 'image', key: 'model', label: w('chat.media.model', 'Model'), options: IMAGE_MODELS, fallback: 'gemini-3.1-flash-image-preview' },
-        ],
-    },
     {
         id: 'video',
         tab: w('mobile.chat.media_tab_video', 'Video'),
@@ -123,26 +112,14 @@ export const MEDIA_KIND_WORDS: Readonly<Record<MediaKind, Words>> = {
     elevenlabs: w('mobile.chat.media_elevenlabs', 'ElevenLabs audio'),
 };
 
-/** The image tab's model row with the given choices, its default the first of them. */
-function withImageModels(control: MediaControl, imageModels: readonly MediaOption[] | undefined): MediaControl {
-    if (!imageModels?.length || control.kind !== 'options' || control.section !== 'image' || control.key !== 'model') return control;
-    return { ...control, options: imageModels, fallback: imageModels[0]!.value };
-}
-
-/**
- * The tabs this person gets: those with at least one allowed generator. The
- * image models, when given (the server's list), replace the built-in ones.
- */
-export function panelsFor(gates: Readonly<Record<MediaKind, boolean>>, imageModels?: readonly MediaOption[]): MediaPanel[] {
-    return MEDIA_PANELS.filter((panel) => panel.kinds.some((kind) => gates[kind])).map((panel) =>
-        panel.id === 'image' && imageModels?.length ? { ...panel, controls: panel.controls.map((c) => withImageModels(c, imageModels)) } : panel,
-    );
+/** The tabs this person gets: those with at least one allowed generator. */
+export function panelsFor(gates: Readonly<Record<MediaKind, boolean>>): MediaPanel[] {
+    return MEDIA_PANELS.filter((panel) => panel.kinds.some((kind) => gates[kind]));
 }
 
 /**
  * A control's shown value: what was set, else the web's default. A choice
- * that is no longer offered (an image deployment the admin removed) shows the
- * default instead.
+ * that is no longer offered shows the default instead.
  */
 export function controlValue(control: MediaControl, set: string | number | boolean | undefined): string | number | boolean {
     if (control.kind === 'options') return control.options.some((o) => o.value === set) ? (set as string | number) : control.fallback;

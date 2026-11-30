@@ -34,7 +34,8 @@ const { deps: d, init } = lazyDeps({
     core: () => require('./ingestRecordingCore'),
     artifacts: () => require('./teamsArtifacts'),
     scratchDir: () => require('./savedAudioStore').AUDIO_SCRATCH_DIR,
-    getUserByEmail: () => require('../../stores/userStore').getUserByEmail,
+    findOrgMembersByIdentity: () => require('../../stores/userStore').findOrgMembersByIdentity,
+    graphFetch: () => require('../integrations/integrationClients').integrationClient('msGraph').graphFetch,
 });
 
 /** @param {string} message @param {{ code: string, status: number }} meta */
@@ -44,7 +45,6 @@ function ingestError(message, meta) {
 
 // Same ceiling as a manual upload, applied to the extracted AUDIO.
 const MAX_AUDIO_BYTES = 500 * 1024 * 1024;
-const MAX_SHARED_WITH = 50;
 
 /**
  * @typedef {{
@@ -67,7 +67,7 @@ function teamsSourceUri({ orgId, userId, meetingId, artifactKind, artifactId }) 
  * @param {{ userId: string, session: import('../../integrations/msGraphClient').MsSession, orgId?: string|null, meetingId: string,
  *   artifact: { kind: 'recording'|'transcript', id: string, extraRecordings?: number }, title?: string|null, language?: string,
  *   meetingStart?: string|Date|null,
- *   contextTerms?: string, attendees?: Array<{email?: string|null, displayName?: string|null}>,
+ *   contextTerms?: string, attendees?: Array<{email?: string|null, displayName?: string|null, objectId?: string|null}>,
  *   accessCtx?: import('../../stores/transcription/acl').ReadAclCtx }} opts `session`: Microsoft session or shim; `meetingId`: Graph onlineMeeting
  *   id; `title`: calendar subject (title hint); `accessCtx`: for a dedup hit the caller must be able to
  *   read; `meetingStart`: when the meeting took place (anchors relative deadlines)
@@ -91,7 +91,7 @@ async function ingestTeamsMeeting(opts) {
     }
 
     const participantNames = rosterOf(attendees);
-    const sharedWith = await resolveSharedWith(userId, orgId, attendees);
+    const sharedWith = await resolveSharedWith(userId, orgId, attendees, session);
     const common = {
         userId, orgId, language, contextTerms,
         titleHint: title, participantNames,
@@ -167,29 +167,22 @@ function rosterOf(attendees) {
 }
 
 /**
- * Attendees who are users of this instance IN THE OWNER'S ORGANISATION get read
- * access to the note, matched on their account e-mail. Best-effort: [] on error.
+ * The invited colleagues in the owner's organisation get read access to the
+ * note: matched on their Entra object id, their account e-mail, and through
+ * Microsoft Graph on a distribution list's members or an alias
+ * (core/meetingNotes/attendeeAccess.mts). Best-effort: [] on error.
  * @param {string} ownerId
  * @param {string | null} orgId
- * @param {{ email?: string | null; displayName?: string | null; }[]} attendees
+ * @param {{ email?: string | null; displayName?: string | null; objectId?: string | null }[]} attendees
+ * @param {import('../../integrations/msGraphClient').MsSession | null} [session]
  */
-async function resolveSharedWith(ownerId, orgId, attendees) {
+async function resolveSharedWith(ownerId, orgId, attendees, session = null) {
     try {
-        const emails = new Set();
-        for (const a of Array.isArray(attendees) ? attendees : []) {
-            const email = String(a?.email || '').trim().toLowerCase();
-            if (email) emails.add(email);
-        }
-        if (!emails.size || !orgId) return [];
-        /** @type {string[]} */
-        const ids = [];
-        for (const email of emails) {
-            const u = await d.getUserByEmail(email);
-            if (!u || String(u.id) === String(ownerId) || u.organizationId !== orgId || ids.includes(u.id)) continue;
-            ids.push(u.id);
-            if (ids.length >= MAX_SHARED_WITH) break;
-        }
-        return ids;
+        const access = require('./attendeeAccess.mts');
+        return await access.resolveAttendeeUsers({ ownerId, orgId, attendees }, {
+            findOrgMembersByIdentity: (/** @type {string} */ org, /** @type {{ objectIds?: string[], emails?: string[] }} */ who) => d.findOrgMembersByIdentity(org, who),
+            ...(session ? { graphGet: (/** @type {string} */ p) => d.graphFetch(p, session) } : {}),
+        });
     } catch (err) {
         log.warn(`[IngestTeams] sharedWith resolution failed: ${/** @type {Error} */ (err).message}`);
         return [];

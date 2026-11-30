@@ -160,7 +160,18 @@
    the wallpaper colours pass through but the form still has clear bounds. */
 .chat-composer {
     background: var(--bg-card);
-    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+    /* The one object on the page: a hairline and a soft shadow, the line a step darker while it has the
+       focus (GUI review 2026-11-30: flat white on white, it vanished in dark). */
+    border: 1px solid var(--ui-border);
+    box-shadow: 0 1px 2px rgba(27, 26, 23, 0.04), 0 8px 24px rgba(27, 26, 23, 0.07);
+    transition: border-color var(--ui-motion-fast, 120ms) ease;
+}
+.chat-composer:focus-within {
+    border-color: var(--ui-border-strong);
+}
+[data-theme="dark"] .chat-composer {
+    background: var(--ui-bg-subtle);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 /* Composer toolbar toggles (web search, memory-write, KB picker).
@@ -184,10 +195,10 @@
    theme's own ink over its own page so it stays grey on Light, warm on Paper,
    and pale-on-dark under Obsidian, where a flat #b0b0b0 would look pasted on. */
 .composer-send-quiet {
-    background: color-mix(in srgb, var(--text-primary) 30%, var(--bg-primary));
+    background: color-mix(in srgb, var(--text-primary) 22%, var(--bg-primary));
 }
 .composer-send-quiet:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-primary) 45%, var(--bg-primary));
+    background: color-mix(in srgb, var(--text-primary) 38%, var(--bg-primary));
 }
 
 /* ComposerToolsMenu rows. The "+" panel replaced the composer's icon row, so
@@ -1415,13 +1426,13 @@ html:not([data-theme="glass"]):not([data-theme="glass-dark"]) .wallpaper-layer::
 }
 
 .markdown-content .inline-code {
-    background: rgba(220, 38, 38, 0.08);
-    color: #dc2626;
+    /* A neutral chip (GUI review 2026-11-30): red on pink read as an error. */
+    background: var(--ui-bg-subtle);
+    color: var(--ui-text);
     padding: 0.1rem 0.35rem;
-    border-radius: 4px;
-    font-family: 'Fira Code', 'Monaco', monospace;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
     font-size: 0.85em;
-    border: 1px solid rgba(220, 38, 38, 0.12);
     /* BFSF-273: compact snippets rendered inside a bare <pre> (short
        no-language fenced blocks) inherit white-space:pre, which disables
        every soft-wrap opportunity — the chat bubble's overflow-hidden then
@@ -1442,11 +1453,6 @@ html:not([data-theme="glass"]):not([data-theme="glass-dark"]) .wallpaper-layer::
     margin: 0.25rem 0;
 }
 
-[data-theme="light"] .markdown-content .inline-code {
-    background: rgba(220, 38, 38, 0.06);
-    color: #b91c1c;
-    border-color: rgba(220, 38, 38, 0.1);
-}
 
 .markdown-content .code-block {
     background: #1e1e2e;
@@ -1469,6 +1475,130 @@ html:not([data-theme="glass"]):not([data-theme="glass-dark"]) .wallpaper-layer::
     color: #e2e8f0;
 }
 
+/* ── A fenced code block (renderers/CollapsibleCodeBlock.tsx). It follows the theme (GUI review
+   2026-11-30): a pale surface with a hairline on a light theme, a dark one on a dark theme. The bundled
+   highlight colours are github-dark; a light theme gets github's light set, inside this block only. ── */
+.code-surface {
+    margin: 0.75rem 0;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--ui-radius-lg);
+    background: #22211f;
+    color: #e6e4de;
+}
+.code-surface-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px 6px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: #a9a79f;
+    user-select: none;
+}
+.code-surface-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: background var(--ui-motion-fast, 120ms) ease;
+}
+.code-surface-copy:hover { background: rgba(255, 255, 255, 0.08); }
+.code-surface-copy[data-copied] { color: #4ade80; }
+.code-surface-pre.hljs {
+    margin: 0;
+    padding: 0.8rem 0.9rem;
+    overflow: auto;
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    transition: max-height 0.25s ease;
+}
+.code-surface-fade {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 56px;
+    background: linear-gradient(transparent, #22211f);
+    pointer-events: none;
+}
+.code-surface-more {
+    display: block;
+    width: 100%;
+    padding: 6px 0;
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    background: none;
+    color: #c9c6be;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.code-surface-more:hover { background: rgba(255, 255, 255, 0.05); }
+
+:is([data-theme="light"], [data-theme="paper"], [data-theme="sepia"], [data-theme="glass"]) .code-surface {
+    border-color: var(--ui-border);
+    background: var(--ui-bg-subtle);
+    color: #24292e;
+}
+:is([data-theme="light"], [data-theme="paper"], [data-theme="sepia"], [data-theme="glass"]) .code-surface :is(.code-surface-head, .code-surface-more) {
+    border-color: var(--ui-border);
+    color: var(--ui-text-muted);
+}
+:is([data-theme="light"], [data-theme="paper"], [data-theme="sepia"], [data-theme="glass"]) .code-surface :is(.code-surface-copy, .code-surface-more):hover { background: var(--ui-bg-hover); }
+:is([data-theme="light"], [data-theme="paper"], [data-theme="sepia"], [data-theme="glass"]) .code-surface .code-surface-copy[data-copied] { color: var(--ui-success); }
+:is([data-theme="light"], [data-theme="paper"], [data-theme="sepia"], [data-theme="glass"]) .code-surface .code-surface-fade { background: linear-gradient(transparent, var(--ui-bg-subtle)); }
+:is([data-theme="light"], [data-theme="paper"], [data-theme="sepia"], [data-theme="glass"]) .code-surface {
+    & :is(.hljs-doctag, .hljs-keyword, .hljs-template-tag, .hljs-template-variable, .hljs-type, .hljs-variable.language_) { color: #d73a49; }
+    & :is(.hljs-title, .hljs-title.class_, .hljs-title.function_) { color: #6f42c1; }
+    & :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable) { color: #005cc5; }
+    & :is(.hljs-regexp, .hljs-string) { color: #032f62; }
+    & :is(.hljs-built_in, .hljs-symbol) { color: #b54708; }
+    & :is(.hljs-code, .hljs-comment, .hljs-formula) { color: #6a737d; }
+    & :is(.hljs-name, .hljs-quote, .hljs-selector-pseudo, .hljs-selector-tag) { color: #22863a; }
+    & .hljs-subst { color: #24292e; }
+    & .hljs-section { color: #005cc5; font-weight: 700; }
+    & .hljs-bullet { color: #735c0f; }
+    & .hljs-addition { color: #22863a; background-color: #f0fff4; }
+    & .hljs-deletion { color: #b31d28; background-color: #ffeef0; }
+}
+
+/* ── An answer in a chat reads like a page (GUI review 2026-11-30): 16 px with room between the
+   paragraphs. Only the answer (MessageItem's .chat-answer); a side panel's prose stays compact. ── */
+.prose.prose-sm.chat-answer {
+    font-size: 1rem;
+    line-height: 1.65;
+}
+.prose.prose-sm.chat-answer .markdown-content { line-height: 1.65; }
+.prose.prose-sm.chat-answer p { margin: 0.75rem 0; }
+.prose.prose-sm.chat-answer :is(ul, ol) { margin: 0.75rem 0; }
+.prose.prose-sm.chat-answer li { margin: 0.375rem 0; }
+.prose.prose-sm.chat-answer :is(h1, h2, h3, h4) { line-height: 1.3; letter-spacing: -0.01em; }
+.prose.prose-sm.chat-answer h1 { font-size: 1.375rem; margin: 1.75rem 0 0.5rem; }
+.prose.prose-sm.chat-answer h2 { font-size: 1.25rem; margin: 1.75rem 0 0.5rem; }
+.prose.prose-sm.chat-answer h3 { font-size: 1.0625rem; margin: 1.25rem 0 0.375rem; }
+.prose.prose-sm.chat-answer h4 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.prose.prose-sm.chat-answer :is(blockquote, pre, .table-wrapper) { margin: 0.875rem 0; }
+.prose.prose-sm.chat-answer hr { margin: 1.25rem 0; }
+/* The <pre> of a code block sits flush in its own frame. */
+.prose.prose-sm.chat-answer .code-surface-pre { margin: 0; }
+.prose.prose-sm.chat-answer > :first-child,
+.prose.prose-sm.chat-answer .markdown-content > :first-child { margin-top: 0; }
+.prose.prose-sm.chat-answer > :last-child,
+.prose.prose-sm.chat-answer .markdown-content > :last-child { margin-bottom: 0; }
+/* What the person wrote: a step larger than the interface, in its bubble. */
+.prose.prose-sm.bubble-user-prose { font-size: 0.9375rem; line-height: 1.5; }
+
 /* Override highlight.js background to use our container bg */
 .markdown-content pre.hljs,
 pre.hljs {
@@ -1476,21 +1606,22 @@ pre.hljs {
 }
 
 .markdown-content blockquote {
-    border-left: 3px solid var(--accent-primary);
+    border-left: 3px solid var(--ui-border-strong);
     margin: 0.4rem 0;
     padding-left: 0.75rem;
     color: var(--text-secondary);
 }
 
 .markdown-content a {
-    color: #60a5fa;
-    text-decoration: none;
-    font-weight: 500;
+    /* The theme's own link ink, underlined: the pale blue it was failed contrast on a white page. */
+    color: var(--ui-info);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--ui-info) 40%, transparent);
+    text-underline-offset: 3px;
 }
 
 .markdown-content a:hover {
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration-color: currentColor;
 }
 
 .markdown-content hr {
@@ -1507,19 +1638,22 @@ pre.hljs {
 .markdown-content table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.85rem;
+    font-size: 0.9em;
 }
 
+/* Rows divided by one line, no grid and no filled header (GUI review 2026-11-30). */
 .markdown-content th,
 .markdown-content td {
-    padding: 0.35rem 0.6rem;
-    border: 1px solid var(--border-default);
+    padding: 0.5rem 0.75rem 0.5rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
     text-align: left;
+    vertical-align: top;
 }
 
 .markdown-content th {
-    background: var(--bg-tertiary);
     font-weight: 600;
+    border-bottom-color: var(--ui-border-strong);
 }
 
 .markdown-content img {
@@ -1603,10 +1737,29 @@ pre.hljs {
 .modal-slide-in-left { animation: modalSlideInLeft var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-right { animation: modalSlideInRight var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-up { animation: modalSlideInUp var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
+/* A document card's miniature (pages/documents/library/DocThumbnail.tsx): the picture fades in when it
+   arrives, and white paper is dimmed a little on a dark theme so it does not glare. */
+@keyframes thumbIn { from { opacity: 0; } to { opacity: 1; } }
+.thumb-sheet { animation: thumbIn var(--ui-motion-slow, 260ms) ease-out both; }
+[data-theme="dark"] .thumb-sheet { filter: brightness(0.88); }
+@media (prefers-reduced-motion: reduce) { .thumb-sheet { animation: none !important; } }
+
+/* The menu, opened from its collapsed state, slides in from the rail (shell/Sidebar.tsx). */
+@keyframes sidebarPanelIn { from { margin-left: -260px; opacity: 0; } to { margin-left: 0; opacity: 1; } }
+.sidebar-panel-in { animation: sidebarPanelIn var(--ui-motion-slow, 260ms) var(--ui-ease, ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .sidebar-panel-in { animation: none !important; } }
+
+/* A centred dialog fades up a few pixels, its veil fades in. */
+@keyframes modalPopIn { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes modalScrimIn { from { background-color: transparent; } }
+.modal-pop-in { animation: modalPopIn var(--ui-motion-base, 180ms) var(--ui-ease, ease-out) both; }
+.modal-scrim-in { animation: modalScrimIn var(--ui-motion-base, 180ms) ease-out both; }
 @media (prefers-reduced-motion: reduce) {
     .modal-slide-in-left,
     .modal-slide-in-right,
-    .modal-slide-in-up { animation: none !important; }
+    .modal-slide-in-up,
+    .modal-pop-in,
+    .modal-scrim-in { animation: none !important; }
 }
 
 /* ── Cowork motion (components/cowork/coworkMotion.ts) ─────────────────────

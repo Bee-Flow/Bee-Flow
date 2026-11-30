@@ -14,6 +14,7 @@ const log = require('../../telemetry/log');
 // Called through the module object, so a test can swap it (testUtils/swaps).
 const sessionEstablishment = require('../establishSession');
 const { isLoginBlockedAccount, isHeldForApproval, REFUSAL } = require('../accountStatusGate');
+const { enrolmentAnswer } = require('../secondFactorDuty.mts');
 
 /**
  * @param {import('express').Request} req
@@ -53,7 +54,7 @@ async function finalizeOpaqueLogin(req, res, { user, encryptionKey = null, sessi
     } catch (err) {
         log.error('Session save error:', err);
     }
-    return res.json({ success: true, user: sessionUser, ...response, ...(held ? { pendingApproval: true } : {}) });
+    return res.json({ success: true, user: sessionUser, ...response, ...(held ? { pendingApproval: true } : {}), ...enrolmentAnswer(req.session) });
 }
 
 module.exports = { finalizeOpaqueLogin };

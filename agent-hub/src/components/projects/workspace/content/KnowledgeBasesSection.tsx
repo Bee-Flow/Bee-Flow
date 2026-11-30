@@ -2,11 +2,12 @@
 // every member. Linking needs read access to the base (the server checks);
 // unlinking only takes it off the project's list and never touches the base.
 
-import { AlertTriangle, BookOpen, Link2 } from 'lucide-react';
+import { AlertTriangle, BookOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useProjectSection, type ProjectKnowledgeBase } from '@/api/queries/projectContent';
 import useTranslation from '@/hooks/useTranslation';
-import { Card, GhostButton, Notice, RemoveButton, SecondaryButton } from '../workspaceUi';
+import { GhostButton, Notice, RemoveButton } from '../workspaceUi';
+import { KnowledgeSection } from './KnowledgeSections';
 import { KnowledgeBasePicker } from './pickers';
 import { useRemoveFromProject } from './useContentActions';
 
@@ -17,7 +18,7 @@ function KbList({ status, bases, emptyText, onRetry, canEdit, removingId, onUnli
     const { t } = useTranslation();
     if (status === 'loading') return <p role="status" className="px-2 py-3 text-sm text-[var(--text-tertiary)]">{t('project_content.kbs_loading', 'Loading knowledge bases…')}</p>;
     if (status === 'error') return <Notice tone="error" role="alert" icon={AlertTriangle} action={onRetry && <GhostButton onClick={onRetry}>{t('project_content.retry', 'Try again')}</GhostButton>}>{t('project_content.kbs_error', 'The knowledge bases of this project could not be loaded.')}</Notice>;
-    if (!bases.length) return <p className="px-2 py-4 text-center text-sm text-[var(--text-tertiary)]">{emptyText}</p>;
+    if (!bases.length) return emptyText ? <p className="m-0 py-1 text-sm text-[var(--text-tertiary)]">{emptyText}</p> : null;
     return (
         <ul data-testid="project-kbs-list">
             {bases.map(kb => (
@@ -40,14 +41,17 @@ function KbList({ status, bases, emptyText, onRetry, canEdit, removingId, onUnli
     );
 }
 
-export default function KnowledgeBasesSection({ projectId, canEdit, organizationId, filesKbIds, openPicker = false }: {
+export default function KnowledgeBasesSection({ projectId, canEdit, organizationId, filesKbIds, pickerRequest = 0 }: {
     projectId: string; canEdit: boolean; organizationId: string | null | undefined;
     /** The project's own files base: listed as its files, never as a linked base. */
     filesKbIds: ReadonlyArray<string | null | undefined>;
-    openPicker?: boolean;
+    /** "Link a knowledge base" was chosen: every new number opens the picker. */
+    pickerRequest?: number;
 }) {
     const { t } = useTranslation();
-    const [pickerOpen, setPickerOpen] = useState(() => canEdit && openPicker);
+    const [answered, setAnswered] = useState(0);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    if (pickerRequest !== answered) { setAnswered(pickerRequest); setPickerOpen(canEdit); }
     const section = useProjectSection<ProjectKnowledgeBase>(projectId, 'knowledgeBases');
     const removal = useRemoveFromProject(projectId, 'knowledge_base');
     const hidden = useMemo(() => new Set(filesKbIds.filter(Boolean) as string[]), [filesKbIds]);
@@ -59,20 +63,16 @@ export default function KnowledgeBasesSection({ projectId, canEdit, organization
     });
 
     return (
-        <Card as="h3"
-            title={t('project_content.kbs_title', 'Knowledge bases')}
-            description={t('project_content.kbs_desc', 'Linked knowledge bases are searched by every chat in this project.')}
-            action={canEdit ? <SecondaryButton icon={Link2} onClick={() => setPickerOpen(true)} testId="project-kb-link">{t('project_content.kb_link', 'Link knowledge base')}</SecondaryButton> : null}
-            testId="project-kbs-section"
-        >
+        <KnowledgeSection testId="project-kbs-section"
+            title={section.status === 'ok' ? t('project_work.knowledge.kbs_title_count', 'Knowledge bases ({count})', { count: bases.length }) : t('project_content.kbs_title', 'Knowledge bases')}
+            description={t('project_work.knowledge.kbs_desc', 'Collections your organisation maintains. Link one to search it here.')}>
             <KbList
                 status={section.status} bases={bases} onRetry={section.refetch} canEdit={canEdit}
-                removingId={removal.pendingId} onUnlink={onUnlink}
-                emptyText={t('project_content.kbs_empty', 'No knowledge bases linked yet.')}
+                removingId={removal.pendingId} onUnlink={onUnlink} emptyText=""
             />
             {pickerOpen && (
                 <KnowledgeBasePicker projectId={projectId} open onClose={() => setPickerOpen(false)} inProject={linked} organizationId={organizationId} />
             )}
-        </Card>
+        </KnowledgeSection>
     );
 }

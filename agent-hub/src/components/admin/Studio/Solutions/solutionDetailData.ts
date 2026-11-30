@@ -106,7 +106,7 @@ export const OPEN_PATH = {
     notebook: (id: string) => `/app/studio/documents/notebook/${id}`,
     app: (id: string) => `/app/apps/${id}`,
     automation: (id: string) => `/app/automations/${id}`,
-    webpage: (id: string) => `/app/studio/webpages/${id}`,
+    webpage: (id: string) => `/app/toolbox/webpages/${id}`,
     approval: (id: string) => `/app/studio/approvals/${id}`,
 };
 

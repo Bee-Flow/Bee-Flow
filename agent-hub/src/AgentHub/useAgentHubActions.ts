@@ -7,13 +7,16 @@ import type { AgentLike } from './useAgentHubData';
 import type { UseAgentHubActionsArgs } from './useAgentHubActions.types';
 import { ApiError, RefusedError } from '../api/mutate';
 import { apiFetch, apiRequest, apiUrl } from '@/api/typedRequest';
+import useHubHistory from './useHubHistory';
 
 // Navigation-level handlers of the hub: selecting agents and conversations,
 // entering direct chat, new chat / delete, search-result routing, favourites,
-// unpublish and the notebook save/open-in-notebook paths. Plain closures (no
-// hooks) moved verbatim from AgentHub.jsx; they are recreated per render
-// exactly as before. `closeAllOverlays` stays in AgentHub.jsx (it is pinned
-// by AgentHub.overlayOrder.test.js) and is passed in.
+// unpublish and the notebook save/open-in-notebook paths. Plain closures
+// moved verbatim from AgentHub.jsx; they are recreated per render exactly as
+// before. The one hook here, useHubHistory, opens the screen of an address the
+// browser's Back or Forward steps to with these same handlers.
+// `closeAllOverlays` stays in AgentHub.jsx (it is pinned by
+// AgentHub.overlayOrder.test.js) and is passed in.
 const useAgentHubActions = ({
     agents, conversations, favorites, setFavorites,
     selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
@@ -37,7 +40,8 @@ const useAgentHubActions = ({
 }: UseAgentHubActionsArgs) => {
     // --- Actions ---
 
-    const handleSelectAgent = (agent: AgentLike | null) => {
+    // `writeUrl: false` is Back or Forward to a conversation of this agent: that address is already there.
+    const selectAgentScreen = (agent: AgentLike | null, writeUrl: boolean) => {
         closeAllOverlays();
         setSelectedAgent(agent);
         setDesignMode(false);
@@ -61,13 +65,15 @@ const useAgentHubActions = ({
         if (agent) {
             scopedStorage.setItem('lastUsedAgentId', agent.id);
             scopedStorage.setItem('lastUsedMode', 'agent');
-            updateAgentUrl(agent.id, null);
-        } else {
+            if (writeUrl) updateAgentUrl(agent.id, null);
+        } else if (writeUrl) {
             updateAgentUrl(null, null);
         }
     };
+    const handleSelectAgent = (agent: AgentLike | null) => selectAgentScreen(agent, true);
 
-    const handleDirectChat = () => {
+    // `writeUrl: false` is Back or Forward to a direct conversation: that address is already there.
+    const openDirectChatScreen = (writeUrl: boolean) => {
         setDirectChatMode(true);
         setSelectedAgent(null);
         setCurrentConversation(null);
@@ -96,8 +102,9 @@ const useAgentHubActions = ({
         scopedStorage.setItem('lastUsedMode', 'direct-chat');
         loadDirectConversations();
         loadModelTiers();
-        updateDirectChatUrl(null);
+        if (writeUrl) updateDirectChatUrl(null);
     };
+    const handleDirectChat = () => openDirectChatScreen(true);
 
     const handleSelectDirectConversation = async (conv: { id: string }) => {
         try {
@@ -119,8 +126,10 @@ const useAgentHubActions = ({
                 // normalizeLoadedMessages handles both the deleted-placeholder
                 // marking AND lifting legacy string thinking into the canonical
                 // thinkingParts shape the UI expects. A picked chat opens at
-                // its latest message (BFSF-453).
-                openAtLatest();
+                // its latest message (BFSF-453). A chat without messages has no
+                // latest one: scrolling there hid the notice that says so
+                // behind the bar above it.
+                if ((data.messages || []).length > 0) openAtLatest();
                 setMessages(normalizeLoadedMessages(data.messages || []));
                 if (data.model_tier) setSelectedTier(data.model_tier);
                 updateDirectChatUrl(conv.id);
@@ -350,6 +359,22 @@ const useAgentHubActions = ({
             console.error('[AgentHub] Failed to open in notebook:', err);
         }
     };
+
+    useHubHistory({
+        agents,
+        selectedAgentId: selectedAgent?.id ?? null,
+        directChatMode: !!directChatMode,
+        currentConversationId: currentConversation?.id ?? null,
+        currentDirectConversationId: currentDirectConversation?.id ?? null,
+        selectAgentKeepingUrl: (agent) => selectAgentScreen(agent, false),
+        selectAgent: handleSelectAgent,
+        clearChat: () => handleSelectAgent(null),
+        newAgentChat: handleNewChat,
+        selectConversation,
+        openDirectChatKeepingUrl: () => openDirectChatScreen(false),
+        openDirectChat: handleDirectChat,
+        selectDirectConversation: handleSelectDirectConversation,
+    });
 
     return {
         handleSelectAgent, handleDirectChat,

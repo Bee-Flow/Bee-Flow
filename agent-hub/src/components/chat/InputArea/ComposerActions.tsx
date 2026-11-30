@@ -17,12 +17,12 @@
  * comes back seconds after the button was pressed and the composer may have
  * changed shape in the meantime.
  */
+import { Tooltip } from '@/ui/Tooltip';
 import { ArrowUp, Loader2, Mic, ShieldAlert, ShieldCheck, Square, StopCircle } from 'lucide-react';
 
 import useTranslation from '@/hooks/useTranslation';
 import TierSlider from '../../licensing/TierSlider';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
-import type { MemoryLock, MemoryMode } from '@/utils/memoryMode';
 import type { ShieldLine } from '../composerClaims';
 import type useDictation from '../useDictation';
 
@@ -32,17 +32,12 @@ interface ComposerActionsProps {
     modelTiers?: ModelTierMap;
     selectedTier?: string;
     onTierChange?: (key: string) => void;
-    memoryMode: MemoryMode;
-    onMemoryModeChange: (next: MemoryMode) => void;
-    memoryLock?: MemoryLock;
     dictation: ReturnType<typeof useDictation>;
     simpleMode?: boolean;
     compact: boolean;
     isLoading?: boolean;
     onStopGenerating?: () => void;
     nothingToSend: boolean;
-    voiceReady: boolean;
-    onStartVoiceMode: () => void;
     onSend: () => void;
 }
 
@@ -52,22 +47,18 @@ const ComposerActions = ({
     modelTiers,
     selectedTier,
     onTierChange,
-    memoryMode,
-    onMemoryModeChange,
-    memoryLock,
     dictation,
     simpleMode,
     compact,
     isLoading,
     onStopGenerating,
     nothingToSend,
-    voiceReady,
-    onStartVoiceMode,
     onSend,
 }: ComposerActionsProps) => {
     const { t } = useTranslation();
     const ShieldIcon = shieldClaim?.tone === 'warn' ? ShieldAlert : ShieldCheck;
 
+    const shieldWords = shieldClaim ? t(shieldClaim.key, shieldClaim.en) : '';
     return (
         // Grows into whatever the pills leave over, never takes room from
         // them: the shield text has width 0 (it counts for nothing in the
@@ -81,32 +72,29 @@ const ComposerActions = ({
                 all, and a shield that is on while nothing
                 can be scanned says so in a warning tone
                 rather than wearing the green lock. */}
+            {/* An icon only (the sentence ran long, in Dutch most of all): the colour says ok or warn, the words come on
+                hover and focus, and a screen reader reads them as the icon's name. */}
             {shieldClaim && (
-                <span
-                    data-testid="composer-shield-line"
-                    data-shield-tone={shieldClaim.tone}
-                    title={t(shieldClaim.key, shieldClaim.en)}
-                    className={`hidden sm:flex flex-1 justify-end items-center gap-1 min-w-0 [font-size:11px] [line-height:1.2] ${shieldClaim.tone === 'warn' ? '[color:var(--warning)]' : '[color:var(--text-tertiary)]'}`}
-                >
-                    <ShieldIcon
-                        aria-hidden="true"
-                        className="w-3.5 h-3.5"
-                        style={{
-                            flexShrink: 0,
-                            color: shieldClaim.tone === 'warn' ? 'var(--warning)' : 'var(--success)',
-                        }}
-                    />
-                    <span className="w-0 grow max-w-max truncate">
-                        {t(shieldClaim.key, shieldClaim.en)}
-                    </span>
+                <span className="ml-auto flex items-center">
+                    <Tooltip content={shieldWords} describes={false}>
+                        <button
+                            type="button"
+                            data-testid="composer-shield-line"
+                            data-shield-tone={shieldClaim.tone}
+                            className={`inline-flex cursor-default items-center justify-center rounded-full p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${shieldClaim.tone === 'warn' ? 'text-[var(--warning)]' : 'text-[var(--success)]'}`}
+                        >
+                            <ShieldIcon aria-hidden="true" className="h-4 w-4" />
+                            <span className="sr-only">{shieldWords}</span>
+                        </button>
+                    </Tooltip>
                 </span>
             )}
 
             {/* Response depth (Direct Mode). One control: each tier
                 carries its own reasoningEffort server-side, so the
                 slider position IS the thinking effort. The separate
-                effort dropdown that used to sit beside this is gone,
-                and the memory switch rides in its panel. */}
+                effort dropdown that used to sit beside this is gone;
+                memory is a row of the "+" menu. */}
             {showTierSlider && (
                 <div className="mr-1">
                     <TierSlider
@@ -114,7 +102,6 @@ const ComposerActions = ({
                         value={selectedTier}
                         onChange={onTierChange}
                         variant="input"
-                        memory={{ mode: memoryMode, onChange: onMemoryModeChange, lock: memoryLock }}
                     />
                 </div>
             )}
@@ -179,26 +166,11 @@ const ComposerActions = ({
                 >
                     <StopCircle className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
                 </button>
-            ) : nothingToSend && voiceReady && !simpleMode ? (
-                /* An empty box has nothing to send, so the
-                   button offers the other way to say something
-                   instead of sitting there inert. It stays in
-                   the quiet grey an empty composer wears —
-                   start typing and it turns back into Send. */
-                <button
-                    onClick={onStartVoiceMode}
-                    className={`${compact ? 'p-1.5' : 'p-2'} composer-send-quiet text-[var(--text-on-ink)] rounded-full transition-all shadow-sm active:scale-95 transform duration-100`}
-                    title={t('chat.composer.voice_send_hint', 'Voice Chat (Beta) — talk with your assistant')}
-                    aria-label={t('chat.composer.voice_send_label', 'Start voice chat')}
-                    data-testid="voice-send-button"
-                >
-                    <Mic className={compact ? 'w-4 h-4' : 'w-6 h-6'} />
-                </button>
             ) : (
                 <button
                     onClick={onSend}
                     disabled={nothingToSend}
-                    className={`${compact ? 'p-1.5' : 'p-2'} text-[var(--text-on-ink)] rounded-full transition-all shadow-sm active:scale-95 transform duration-100 ${
+                    className={`${compact ? 'p-1.5' : 'p-2'} text-[var(--text-on-ink)] rounded-full transition-colors active:scale-95 transform duration-100 ${
                         nothingToSend
                             ? 'composer-send-quiet cursor-not-allowed'
                             : 'bg-[var(--text-primary)] hover:opacity-90'
@@ -207,7 +179,7 @@ const ComposerActions = ({
                     aria-label={t('chat.composer.send_label', 'Send message')}
                     data-testid="send-message-button"
                 >
-                    <ArrowUp className={compact ? 'w-4 h-4' : 'w-6 h-6'} />
+                    <ArrowUp className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
                 </button>
             )}
         </div>

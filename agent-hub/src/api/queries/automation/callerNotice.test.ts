@@ -33,6 +33,12 @@ describe('acknowledgeCallerNotice', () => {
         expect(authFetch).toHaveBeenCalledWith('/api/automation/a1/caller-notice/seen', expect.objectContaining({ method: 'POST', body: '{"items":["app:google"]}' }));
     });
 
+    it('names the agent when the person confirms in a chat with it', async () => {
+        authFetch.mockResolvedValue({ ok: true, status: 200 });
+        await acknowledgeCallerNotice('a1', ['app:microsoft'], 'agt1');
+        expect(authFetch).toHaveBeenCalledWith('/api/automation/a1/caller-notice/seen', expect.objectContaining({ body: '{"items":["app:microsoft"],"agentId":"agt1"}' }));
+    });
+
     it('fails loudly when the server refuses', async () => {
         authFetch.mockResolvedValue({ ok: false, status: 403 });
         await expect(acknowledgeCallerNotice('a1', [])).rejects.toThrow('Caller notice 403');

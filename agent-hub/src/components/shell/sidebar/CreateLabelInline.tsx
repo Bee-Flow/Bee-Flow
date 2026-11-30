@@ -67,7 +67,7 @@ const CreateLabelInline = ({ onCreateLabel, t }: CreateLabelInlineProps) => {
                 <button
                     onClick={handleCreate}
                     disabled={!name.trim()}
-                    className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--accent-primary)] text-[var(--accent-primary-fg,#fff)] font-medium hover:opacity-90 disabled:opacity-40 transition-opacity"
+                    className="text-[length:var(--ui-text-xs)] px-2 py-0.5 rounded-md bg-[var(--accent-primary)] text-[var(--accent-primary-fg,#fff)] font-medium hover:opacity-90 disabled:opacity-40 transition-opacity"
                 >
                     {t ? t('common.add') : 'Add'}
                 </button>

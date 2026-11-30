@@ -55,10 +55,10 @@ const EditLabelInline = ({ label, onSave, onCancel, t }: EditLabelInlineProps) =
                     }}
                     className="flex-1 text-[12px] bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded px-2 py-1 outline-none focus:border-[var(--accent-primary)] text-[var(--text-primary)] min-w-0"
                 />
-                <button onClick={handleSave} className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--accent-primary)] text-[var(--accent-primary-fg,#fff)] font-medium hover:opacity-90">
+                <button onClick={handleSave} className="text-[length:var(--ui-text-xs)] px-2 py-0.5 rounded-md bg-[var(--accent-primary)] text-[var(--accent-primary-fg,#fff)] font-medium hover:opacity-90">
                     {t ? t('common.save') : 'Save'}
                 </button>
-                <button onClick={onCancel} className="text-[11px] p-0.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
+                <button onClick={onCancel} className="text-[length:var(--ui-text-xs)] p-0.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
                     <X className="w-3.5 h-3.5" />
                 </button>
             </div>

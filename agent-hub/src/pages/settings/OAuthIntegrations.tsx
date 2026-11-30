@@ -69,7 +69,7 @@ export const GoogleWorkspaceIntegration = ({ onSaved, last }: GoogleWorkspaceInt
                     ? (status?.email ? t('integ.google_connected_as', { email: status.email }) : t('integ.google_connected'))
                     : needsReauth
                         ? t('integ.google_needs_reauth')
-                        : t('integ.google_desc')}
+                        : t('member_settings.enables_google', 'Lets Bee read your Google calendar and mail and the Drive files you choose.')}
             loading={loading}
             configured={!!status?.configured}
             connected={connected}

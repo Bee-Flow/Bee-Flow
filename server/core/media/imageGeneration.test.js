@@ -18,7 +18,13 @@ const AZURE = { provider: 'azure', model: 'gpt-image-1.5', deployment: 'img-prod
 function stub({ backend = GOOGLE, limit = null, azureResult = { imageBase64: 'QVo=', mimeType: 'image/png', usage: null }, googleResult = { imageBase64: 'R08=', mimeType: 'image/png', text: 'done' } } = {}) {
     const seen = { limitFor: [], azure: [], google: [], usage: [] };
     seams.imageModels = () => ({ resolveImageBackend: async () => backend, IMAGE_PRICE_CURRENCY: 'EUR' });
-    seams.imageQuota = () => ({ checkImageLimit: async (userId) => { seen.limitFor.push(userId); return limit; } });
+    seams.allowedModels = () => ({ allowedImageModels: async () => (backend ? [{ key: 'm', id: backend.provider === 'azure' ? `azure/${backend.deployment}` : backend.model }] : []) });
+    seams.imageQuota = () => ({
+        reserveImages: async (userId, n) => {
+            seen.limitFor.push(userId);
+            return limit ? { reached: limit } : { reservation: { granted: n, remaining: null, release() {} } };
+        },
+    });
     seams.azureImages = () => ({
         generateAzureImage: async (input) => {
             seen.azure.push(input);
@@ -49,7 +55,10 @@ test('a Google image is generated and logged as before', async () => {
     const image = await generateImage({ prompt: 'a bee', aspectRatio: '16:9', who: WHO });
     assert.deepEqual(image, { imageBase64: 'R08=', mimeType: 'image/png', text: 'done', model: 'gemini-3.1-flash-image-preview', provider: 'google' });
     assert.deepEqual(seen.google, [{ apiKey: 'g-key', prompt: 'a bee', options: { aspectRatio: '16:9', model: 'gemini-3.1-flash-image-preview' } }]);
-    assert.deepEqual(seen.usage, [{ ...WHO, model: 'gemini-3.1-flash-image-preview', source: 'image_generation', prompt_tokens: 5, completion_tokens: 0, total_tokens: 5 }]);
+    assert.deepEqual(seen.usage, [{
+        ...WHO, model: 'gemini-3.1-flash-image-preview', source: 'image_generation', provider_type: 'google',
+        prompt_tokens: 5, completion_tokens: 0, total_tokens: 5, unit_cost: { amount: 0.067, currency: 'USD' },
+    }]);
 });
 
 test('an Azure image goes to its deployment and is logged at the price of one image', async () => {

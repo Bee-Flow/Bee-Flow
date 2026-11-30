@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, Copy, ExternalLink, Heart, Layers, Search, X, Zap } from 'lucide-react';
+import { Bot, Copy, ExternalLink, Heart, Layers, X, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import SkillCard from '@/components/skills/SkillCard';
+import StoreToolbar from '@/components/shared/StoreToolbar';
 import type { SkillRecord } from '@/components/skills/SkillCard';
 import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
@@ -13,7 +14,7 @@ import { categoryTab, isDynamic, storeSkills, type StoreSkill } from './skillSto
 
 /**
  * The Skill store, the Agent store's neighbour (reached through the "Skills"
- * tab above the Agent store, StoreSwitch.tsx).
+ * tab of the Agents page, pages/agents/AgentsPage.tsx).
  *
  * It shows the skills this account may SEE (`GET /api/skills`: its own, and
  * those shared with the organisation or one of its groups) with the Agent
@@ -28,11 +29,12 @@ import { categoryTab, isDynamic, storeSkills, type StoreSkill } from './skillSto
  *
  * No new rights: what is shown is what the list already returns, a copy is
  * `POST /api/skills/:id/copy` behind `manage_skills`, and attaching is
- * `PUT /agents/:id` behind `manage_agents` and the agent's edit grade.
+ * `PUT /agents/:id` behind an agent right (`create_agents` or `manage_agents`) and the agent's edit grade.
  */
 export interface SkillStoreProps {
     user: { id?: string; isAdmin?: boolean; permissions?: string[] | null } | null | undefined;
-    onClose: () => void;
+    /** The close X of the old overlay. Without it the store is a tab of the Agents page, whose frame has the title. */
+    onClose?: (() => void) | null;
     onNavigate?: ((to: string) => void) | null;
 }
 
@@ -62,8 +64,9 @@ export default function SkillStore({ user, onClose, onNavigate = null }: SkillSt
     const shown = useMemo(() => storeSkills(skills, { tab, query, stats: stats.data, favorites }), [skills, tab, query, stats.data, favorites]);
 
     const canManageSkills = holds(user, 'manage_skills');
-    const canManageAgents = holds(user, 'manage_agents');
-    const open = (id: string) => { onClose(); onNavigate?.(`studio/skills/${id}`); };
+    // Either agent right: the save is PUT /agents/:id, and its edit grade decides per agent.
+    const canManageAgents = holds(user, 'create_agents') || holds(user, 'manage_agents');
+    const open = (id: string) => { onClose?.(); onNavigate?.(`studio/skills/${id}`); };
 
     const toggleFavorite = (id: string) => {
         const next = favorites.includes(id) ? favorites.filter((x) => x !== id) : [...favorites, id];
@@ -93,7 +96,7 @@ export default function SkillStore({ user, onClose, onNavigate = null }: SkillSt
                 {list.isError && <p role="status" className="text-xs text-[var(--warning)]">{t('skillStore.err_list', 'The skills could not be read.')}</p>}
                 {list.isSuccess && shown.length === 0 && (
                     <p className="py-12 text-center text-sm text-[var(--text-secondary)]" data-testid="skill-store-empty">
-                        {query.trim() ? t('skillStore.none_match', 'No skill matches your search.') : t('skillStore.none_here', 'Nothing here yet.')}
+                        {query.trim() ? t('skillStore.none_match', 'No skill matches your search.') : t('agents_page.skills_empty', 'No skills yet. A skill is a set of instructions Bee can reuse; agents and chats pick them up when they fit.')}
                     </p>
                 )}
                 <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
@@ -102,7 +105,7 @@ export default function SkillStore({ user, onClose, onNavigate = null }: SkillSt
                             key={s.id}
                             skill={s as SkillRecord}
                             badges={<StoreBadges skill={s} t={t} />}
-                            actions={(
+                            footer={(
                                 <CardActions
                                     skill={s}
                                     t={t}
@@ -164,52 +167,26 @@ interface StoreHeaderProps {
     tabs: { key: string; label: string }[];
     tab: string;
     setTab: (k: string) => void;
-    onClose: () => void;
+    onClose?: (() => void) | null;
 }
 
 function StoreHeader({ t, shown, total, query, setQuery, tabs, tab, setTab, onClose }: StoreHeaderProps) {
     return (
         <div className="px-6 pt-5 pb-4 border-b bg-[var(--bg-primary)] border-[var(--border-subtle)]">
+            {onClose && (
             <div className="flex items-center justify-between mb-3">
-                <div>
-                    <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('skillStore.title', 'Skill store')}</h1>
-                    <p className="text-xs mt-0.5 text-[var(--text-muted)]">
-                        {t('skillStore.count', '{visible} of {total} skills', { visible: shown, total })}
-                    </p>
-                </div>
+                <h1 className="text-xl font-bold text-[var(--text-primary)]">{t('skillStore.title', 'Skill store')}</h1>
                 <button type="button" onClick={onClose} aria-label={t('skillStore.close', 'Close')} className="p-2 rounded-lg text-[var(--text-muted)]">
                     <X className="w-5 h-5" />
                 </button>
             </div>
-            <div className="relative mb-3">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                <input
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t('skillStore.search', 'Search skills…')}
-                    aria-label={t('skillStore.search', 'Search skills…')}
-                    data-testid="skill-store-search"
-                    className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm focus:outline-none [background:var(--bg-secondary)] [border-color:var(--border-subtle)] [color:var(--text-primary)]!"
-                />
-            </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]" role="tablist">
-                {tabs.map((x) => (
-                    <button
-                        key={x.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === x.key}
-                        onClick={() => setTab(x.key)}
-                        data-testid={`skill-store-tab-${x.key}`}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium shrink-0 border transition-all ${tab === x.key
-                            ? 'bg-[var(--text-primary)] text-[var(--text-on-ink)] border-[var(--text-primary)]'
-                            : 'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)]'}`}
-                    >
-                        {x.label}
-                    </button>
-                ))}
-            </div>
+            )}
+            <StoreToolbar
+                search={{ value: query, onChange: setQuery, label: t('skillStore.search', 'Search skills…'), placeholder: t('skillStore.search', 'Search skills…'), testId: 'skill-store-search' }}
+                chips={tabs} chip={tab} onChip={setTab} chipsLabel={t('shell_nav.store_show', 'Show')}
+                chipTestId={(key) => `skill-store-tab-${key}`}
+                count={{ text: t('skillStore.count', '{visible} of {total} skills', { visible: shown, total }), testId: 'skill-store-count' }}
+            />
         </div>
     );
 }

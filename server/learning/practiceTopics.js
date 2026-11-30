@@ -168,7 +168,7 @@ const LEGACY_PRACTICE_TOPICS = {
         title: 'Cowork basics',
         summary: 'Cowork turns one sentence into a task that is tested, approved and then runs on its own.',
         facts: [
-            'Cowork sits in the sidebar under New Chat; the home asks "What should be done for you?".',
+            'Cowork is one of the places in the sidebar; the home asks "What should be done for you?".',
             'Show what I understood answers with four lines, What, When, Uses and Sends to, and creates nothing.',
             'Set up and test creates the task and tests its steps once without sending; it runs for real only after its steps are approved.',
             'There is a per-person limit of 10 tasks.',

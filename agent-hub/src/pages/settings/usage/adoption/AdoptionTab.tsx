@@ -91,6 +91,11 @@ function isPartial(d: Data): boolean {
 
 interface BodyProps { sub: SubId; setSub: (s: SubId) => void; d: Data; props: AdoptionTabProps; qs: string; scopeLabel: string; reveal: boolean; setReveal: (v: boolean) => void }
 
+/** Projects stay in "Where the AI goes" while the organisation has projects, also without AI use. */
+function keptAreas(studio: AdoptionStudio | null | undefined): string[] {
+    return (studio?.kinds || []).some(k => k.kind === 'project' && k.total > 0) ? ['projects'] : [];
+}
+
 const SUB_IDS = ['studio', 'people', 'groups', 'areas'] as const;
 type SubId = (typeof SUB_IDS)[number];
 
@@ -120,7 +125,7 @@ interface ViewProps extends BodyProps { currency: string; showCalls: boolean; co
 function AdoptionView({ sub, d, qs, scopeLabel, reveal, setReveal, currency, showCalls, compare }: ViewProps) {
     if (sub === 'studio') return d.studio.data ? <StudioTable kinds={d.studio.data.kinds} currency={currency} qs={qs} scopeLabel={scopeLabel} compare={compare} /> : null;
     if (sub === 'groups') return d.groups.data ? <GroupsTable data={d.groups.data} currency={currency} /> : null;
-    if (sub === 'areas') return d.areas.data ? <AreasSection data={d.areas.data} currency={currency} showCalls={showCalls} /> : null;
+    if (sub === 'areas') return d.areas.data ? <AreasSection data={d.areas.data} currency={currency} showCalls={showCalls} keep={keptAreas(d.studio.data)} /> : null;
     return (
         <PeopleTable
             view={d.view} loading={d.people.isFetching} revealed={reveal} auditFailed={d.auditFailed}

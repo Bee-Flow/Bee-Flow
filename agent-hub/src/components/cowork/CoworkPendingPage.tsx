@@ -23,7 +23,7 @@ export default function CoworkPendingPage({message, ask, retry, waitForTask, chi
         <p role={retry ? 'alert' : 'status'}>{message}</p>
         {retry && <button type="button" className={LINK_INLINE} onClick={retry}>{t('cowork_task.retry', 'Try again')}</button>}
         {children}
-        {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your task in a moment.')}</p>}
+        {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your assignment in a moment.')}</p>}
         {ask && <div className="cowork-conversation" onFocusCapture={() => { draft?.update({focused: true}); }}
             onBlurCapture={() => { draft?.update({focused: false}); }}>
             <PendingBeeDraft.Provider value={null}>

@@ -26,7 +26,7 @@ function ListHeader({ onBack, searchQuery, setSearchQuery, uploading, skipAiDete
             </button>
             <div className="flex-1">
                 <h1 className="text-lg font-bold text-[var(--text-primary)]">{t('templates.word_templates', 'Word Templates')}</h1>
-                <p className="text-xs text-[var(--text-muted)]">{t('templates.upload_hint_before', 'Upload .docx templates with')} {'{{parameters}}'} {t('templates.upload_hint_after', 'for AI to fill')}</p>
+                <p className="text-xs text-[var(--text-muted)]">{t('templates.upload_hint_before', 'Upload .docx templates with')} {'{{parameters}}'} {t('templates.upload_hint_after', 'for Bee to fill')}</p>
             </div>
             <div className="flex items-center gap-2">
                 {/* Search */}

@@ -32,7 +32,8 @@ const SERVED = [
     '/app', '/app/a/s1', '/app/agent/a1', '/app/d/c1', '/app/settings', '/app/settings/appearance', '/app/apps', '/app/apps/p1',
     '/app/forms', '/app/forms/tok1', '/app/cowork', '/app/cowork/c1', '/app/work', '/app/work/c1', '/app/studio/cowork',
     '/app/studio/cowork/c1', '/app/studio/approvals', '/app/studio/approvals/ap1', '/app/projects', '/app/projects/p1',
-    '/app/projects/p1/tasks',
+    '/app/projects/p1/tasks', '/app/search', '/app/documents', '/app/documents/d1', '/app/meetings', '/app/meetings/m1',
+    '/app/meeting-notes/m1', '/app/studio/meeting-notes', '/app/studio/meeting-notes/m1',
 ];
 
 /** Addresses the web sends a phone away from. */
@@ -46,7 +47,7 @@ const BOUNCED = [
  * Settings sections the web routes to an allowed page ('settings') but whose
  * settings screen hides them on a phone, showing Preferences instead.
  */
-const HIDDEN = ['/app/settings/learning', '/app/settings/learning?course=c1', '/app/settings/integrations'];
+const HIDDEN = ['/app/settings/learning', '/app/settings/learning?course=c1'];
 
 /** The web's `/app/*` catch-all: it answers `agents`, which draws the chat — not the page the address names. */
 const CATCH_ALL = ['/app/some/future/screen', '/app/a', '/app/settingsx', '/app/workbench'];

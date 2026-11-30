@@ -1,14 +1,15 @@
-import { type LazyExoticComponent, Suspense } from 'react';
+import { type ComponentProps, type LazyExoticComponent, Suspense } from 'react';
 import { useProjectsQuery, type Project } from '../api/queries/projects';
 import type ProjectsHomePage from '../components/projects/ProjectsHome';
 import type { AppUserLike, OpenThreadTarget, StartChat } from '../components/projects/workspace/types';
 import type WorkspacePage from '../components/projects/workspace/ProjectWorkspacePage';
-import { lazy } from '../utils/lazyWithReload';
+import { lazy, preloadableLazy, type PreloadableComponent } from '../utils/lazyWithReload';
 
 // Both pages are lazy: most sessions never open a project, and the workspace
 // pulls in the team chat, the document editor and the meeting views. The casts
 // only restore the prop types the untyped reload-safe `lazy` drops.
-const ProjectsHome = lazy(() => import('../components/projects/ProjectsHome')) as LazyExoticComponent<typeof ProjectsHomePage>;
+/** The projects list; preloaded with the other places (hubLazySlots.preloadPlacePages). */
+export const ProjectsHome = preloadableLazy(() => import('../components/projects/ProjectsHome')) as PreloadableComponent<ComponentProps<typeof ProjectsHomePage>>;
 const ProjectWorkspacePage = lazy(
     () => import('../components/projects/workspace/ProjectWorkspacePage'),
 ) as LazyExoticComponent<typeof WorkspacePage>;
@@ -38,9 +39,6 @@ export interface ProjectsViewProps {
     onStartChat: StartChat;
     /** Whether this person may use notebooks (plan, switch, permission). Absent: true. */
     notebooksEnabled?: boolean;
-    /** The project search dialog; the hub owns the flag because the sidebar rail opens it. */
-    searchOpen?: boolean;
-    onSearchOpenChange?: (open: boolean) => void;
 }
 
 function PageFallback() {
@@ -58,49 +56,53 @@ function PageFallback() {
  */
 export default function ProjectsView({
     route, projects, loading, error, user,
-    onGoToProject, onClose, onSaved, onDeleted, onOpenThread, onNavigate, onStartChat, notebooksEnabled, searchOpen, onSearchOpenChange,
+    onGoToProject, onClose, onSaved, onDeleted, onOpenThread, onNavigate, onStartChat, notebooksEnabled,
 }: ProjectsViewProps) {
     const projectId = route.projectId;
     // Archived projects are not in the hub's list; the list page reads them for its "Archived" pill.
-    const archived = useProjectsQuery('workspace', { enabled: projectId === null, includeArchived: true });
+    const archived = useProjectsQuery('workspace', { enabled: projectId === null || projectId === '', includeArchived: true });
+    const workspace = projectId !== null ? (
+        <ProjectWorkspacePage
+            projectId={projectId}
+            initialTab={route.tab || undefined}
+            initialSub={route.sub ?? null}
+            onRouteChange={(tab, sub) => {
+                if (projectId) onGoToProject(projectId, tab, sub);
+            }}
+            user={user}
+            onClose={() => onGoToProject(null)}
+            onSwitchProject={(id) => onGoToProject(id)}
+            onSaved={(saved) => {
+                onSaved(saved);
+                // A project that was just created leaves the create
+                // dialog for its own page.
+                if (projectId === '' && saved?.id) onGoToProject(saved.id);
+            }}
+            onDeleted={onDeleted}
+            onOpenThread={onOpenThread}
+            onNavigate={onNavigate}
+            onStartChat={onStartChat}
+            notebooksEnabled={notebooksEnabled}
+        />
+    ) : null;
+    // New project is a dialog over the list (`projectId === ''`), not a page of its own.
+    const list = projectId === null || projectId === '' ? (
+        <ProjectsHome
+            projects={projects}
+            archivedProjects={archived.data}
+            loading={loading}
+            error={error}
+            user={user}
+            onSelectProject={(p) => onGoToProject(p.id)}
+            onCreateProject={() => onGoToProject('')}
+            onClose={onClose}
+            onOpenProjectTab={(p, tab, sub) => onGoToProject(p.id, tab, sub)}
+        />
+    ) : null;
     return (
         <Suspense fallback={<PageFallback />}>
-            {projectId !== null ? (
-                <ProjectWorkspacePage
-                    projectId={projectId}
-                    initialTab={route.tab || undefined}
-                    initialSub={route.sub ?? null}
-                    onRouteChange={(tab, sub) => {
-                        if (projectId) onGoToProject(projectId, tab, sub);
-                    }}
-                    user={user}
-                    onClose={() => onGoToProject(null)}
-                    onSaved={(saved) => {
-                        onSaved(saved);
-                        // A project that was just created leaves the create
-                        // form for its own page.
-                        if (projectId === '' && saved?.id) onGoToProject(saved.id);
-                    }}
-                    onDeleted={onDeleted}
-                    onOpenThread={onOpenThread}
-                    onNavigate={onNavigate}
-                    onStartChat={onStartChat}
-                    notebooksEnabled={notebooksEnabled}
-                    searchOpen={searchOpen}
-                    onSearchOpenChange={onSearchOpenChange}
-                />
-            ) : (
-                <ProjectsHome
-                    projects={projects}
-                    archivedProjects={archived.data}
-                    loading={loading}
-                    error={error}
-                    user={user}
-                    onSelectProject={(p) => onGoToProject(p.id)}
-                    onCreateProject={() => onGoToProject('')}
-                    onClose={onClose}
-                />
-            )}
+            {list}
+            {workspace}
         </Suspense>
     );
 }

@@ -35,13 +35,23 @@ export const PAGE_ROUTES: Record<string, string> = {
     // detail page of its own — its public address IS the page — so rows here
     // open /f/<token> rather than a /app/forms/:id.
     forms: '/app/forms',
+    // The Toolbox: the member place that holds the published apps, the forms
+    // and the webpages, one tab each. /app/toolbox opens the first tab this
+    // person has; the Apps and Forms tabs keep their own addresses
+    // (/app/apps, /app/forms), the Webpages tab is /app/toolbox/webpages.
+    toolbox: '/app/toolbox',
     // The member library keeps the normal sidebar and omits Studio management.
     documents: '/app/documents',
     reports: '/app/reports',
-    // Kept for /app/meeting-notes backward-compat — the page now renders
-    // inside Studio so /app/meeting-notes redirects to /app/studio/meeting-notes.
+    // Meetings: a place of its own in the hub shell (the sidebar stays), not
+    // a Studio section. /app/meeting-notes and /app/studio/meeting-notes*
+    // forward here (APP_ROUTES below).
+    meetings: '/app/meetings',
+    // The old page key, kept so an older call site still lands: it forwards.
     meetingNotes: '/app/meeting-notes',
     templates: '/app/templates',
+    // The search's result page ("See all results"): /app/search?q=…[&project=…][&scope=…].
+    search: '/app/search',
     // A notebook is a document type now: the library and every notebook live
     // in Studio → Documents, and /app/notebooks[/<id>] parses into it
     // (pageFromPath → studio, studioRoutes.parseStudioUrl → documents).
@@ -51,7 +61,11 @@ export const PAGE_ROUTES: Record<string, string> = {
     // the back button, or survive a reload. For a feature whose entire point is
     // "send this to a colleague", that was the sharpest edge in it.
     projects: '/app/projects',
-    webpages: '/app/webpages',
+    // The Toolbox's Webpages tab; one page opens at /app/toolbox/webpages/<id>.
+    webpages: '/app/toolbox/webpages',
+    // Every building block of src/ui/ in Light, Dark and High contrast: for
+    // platform administrators and a development build (the page refuses others).
+    uiGallery: '/app/ui-gallery',
 };
 
 // ── Mobile access control ──────────────────────────────────────
@@ -67,18 +81,25 @@ export const PAGE_ROUTES: Record<string, string> = {
 // reading the result later is the case Cowork exists for. The page collapses
 // to the list, with a selected item taking the whole screen.
 // 'approvals' is the /app/studio/approvals slice only (see mobilePageKey and
-// MobileRouteGuard): deciding an approval from the phone the notification
-// landed on is the point of assignable approvals.
+// MobileRouteGuard), and /app/approvals, which forwards to it: deciding an
+// approval from the phone the notification landed on is the point of
+// assignable approvals.
+//
+// 'documents' and 'meetings' are two of the six places a member uses every
+// week, and a bounce to the chat home reads as "this does not exist here".
+// The library and the meeting list stack to one column below 768px and
+// Meetings has its own list/detail layout there; the shell gives both a top
+// bar with the menu (PhoneTopBar).
 //
 // Adding a page here is not a nav decision, it is a promise that the screen
 // works on a phone. Note the asymmetry with the native app while you are in
 // here: Expo HAS /notebooks, /projects, /knowledge and /recordings screens, so
 // a notification tapped on the phone opens them — while this list keeps the
 // same pages off mobile WEB, where they would render a desktop layout. A new
-// top-level sidebar row for one of them (Notebooks, Meetings) therefore needs
-// either a phone-shaped page and an entry here, or the row hidden below 768px;
-// without one of the two, tapping it bounces to /app via MobileRouteGuard.
-export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals']);
+// top-level sidebar row therefore needs either a phone-shaped page and an
+// entry here, or the row hidden below 768px; without one of the two, tapping
+// it bounces to /app via MobileRouteGuard.
+export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings', 'search']);
 export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(page);
 
 // ── The approvals slice of Studio (B2) ─────────────────────────────────
@@ -129,17 +150,6 @@ export function usesStudioRail(page: string, section: string | null = null): boo
     return true;
 }
 
-// Inside one project (/app/projects/:id*) the workspace swaps its global
-// sidebar for the project's own 240px rail
-// (components/projects/workspace/ProjectRail.tsx), exactly as Studio does above.
-// The page key is only ever the bare 'projects' for every /app/projects* URL;
-// WHICH project (if any) is open lives in the project route, so the caller
-// passes its id. The list (no id) and the create form ('new') keep the
-// ordinary sidebar: there is no project to show.
-export function usesProjectRail(page: string, projectId: unknown): boolean {
-    return page === 'projects' && typeof projectId === 'string' && projectId !== '' && projectId !== 'new';
-}
-
 // Reduce a navigateToPage() argument (which may be a bare key, a 'studio/agents'
 // path form, or an 'agentDesigner:<id>' form) to the canonical page key used by
 // MOBILE_ALLOWED_PAGES. Mirrors the alias handling inside navigateToPage().
@@ -150,7 +160,10 @@ export function mobilePageKey(page: string | null | undefined): string {
     // admit it without opening the rest of Studio.
     if (isApprovalsPageArg(page)) return 'approvals';
     const head = String(page).split(/[/:]/)[0];
-    if (head === 'webpages' || head === 'meetingNotes' || head === 'meeting-notes') return 'studio';
+    // Webpages are a laptop surface (the builder chat, the code editor): a
+    // phone keeps them out like Studio.
+    if (head === 'webpages') return 'studio';
+    if (head === 'meetingNotes' || head === 'meeting-notes') return 'meetings';
     return head;
 }
 
@@ -197,9 +210,21 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/agent-wizard/*', page: 'agentWizard', access: 'manageAgents' },
     // Cowork's previous life as a Studio tab, matched before the Studio rule.
     { pattern: '/app/studio/cowork/:coworkId?', page: 'cowork' },
+    // Meetings' previous life as a Studio section (server mails and bell
+    // notifications still carry these addresses): forwarded to Meetings.
+    { pattern: '/app/studio/meeting-notes', page: 'meetings', redirect: '/app/meetings' },
+    { pattern: '/app/studio/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
+    // /app/studio/webpages[/<id>] is Studio's Webpages section again (making and changing a page); the page to open
+    // is /app/toolbox/webpages[/<id>] (and /app/webpages/<id>, below).
     // Studio's sections are not routes: /app/studio/<segment> is read by
     // components/admin/Studio/studioRoutes.ts from the Studio app registry.
     { pattern: '/app/studio/*', page: 'studio' },
+    // Approvals by its short name: there is no Approvals row in the sidebar
+    // any more, so this is the address people type and pass on. It forwards
+    // to the one every notification carries (/app/studio/approvals[/<id>]).
+    // Its page key is the phone allow-list's own, so a phone is let through.
+    { pattern: '/app/approvals', page: 'approvals', redirect: '/app/studio/approvals' },
+    { pattern: '/app/approvals/:approvalId/*', page: 'approvals', redirect: '/app/studio/approvals/:approvalId' },
     // The old standalone automations page, under its three names. Kept for
     // good: a link in someone's mailbox does not expire when we ship.
     { pattern: '/app/automations/*', page: 'studio' },
@@ -207,14 +232,24 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/ai-tasks/*', page: 'studio' },
     { pattern: '/app/cowork/:coworkId?', page: 'cowork' },
     { pattern: '/app/work/:coworkId?', page: 'cowork' },
+    // There is no Chats page: the sidebar's list is every chat. The old address forwards home
+    // (an ?agent=<id> on it becomes the list's agent filter, see navigationTargets / AuthedApp).
+    { pattern: '/app/chats', page: 'agents', redirect: '/app' },
     { pattern: '/app/documents/*', page: 'documents' },
     // A notebook is a document type: the library and every notebook live in
     // Studio → Documents.
     { pattern: '/app/notebooks', page: 'notebooks', redirect: '/app/studio/documents' },
     { pattern: '/app/notebooks/:id/*', page: 'studio' },
     { pattern: '/app/projects/*', page: 'projects' },
-    { pattern: '/app/webpages', page: 'webpages', redirect: '/app/studio/webpages' },
-    { pattern: '/app/webpages/:id/*', page: 'studio' },
+    // The address the webpage tools still mint (core/appPaths.webpagePath).
+    { pattern: '/app/webpages', page: 'webpages', redirect: '/app/toolbox/webpages' },
+    { pattern: '/app/webpages/:webpageId/*', page: 'webpages', redirect: '/app/toolbox/webpages/:webpageId' },
+    // The Toolbox: its own address opens the first tab this person has; the
+    // Apps and Forms tabs answer at their own addresses too.
+    { pattern: '/app/toolbox', page: 'toolbox' },
+    { pattern: '/app/toolbox/apps', page: 'apps', redirect: '/app/apps' },
+    { pattern: '/app/toolbox/forms', page: 'forms', redirect: '/app/forms' },
+    { pattern: '/app/toolbox/webpages/:webpageId?', page: 'webpages' },
     // The directory of published apps, then the run view of one app. The run
     // view is the standalone end-user surface; the directory keeps the sidebar.
     { pattern: '/app/apps', page: 'apps' },
@@ -223,10 +258,15 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // same page answers anonymously at /f/:token).
     { pattern: '/app/forms', page: 'forms' },
     { pattern: '/app/forms/:token/*', page: 'formView' },
-    { pattern: '/app/meeting-notes', page: 'meetingNotes', redirect: '/app/studio/meeting-notes' },
-    { pattern: '/app/meeting-notes/*', page: 'studio' },
+    // The meeting library and one meeting (or `new`, the cue to record or
+    // upload one), in the hub shell.
+    { pattern: '/app/meetings/:meetingId?', page: 'meetings' },
+    { pattern: '/app/meeting-notes', page: 'meetingNotes', redirect: '/app/meetings' },
+    { pattern: '/app/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
     { pattern: '/app/reports', page: 'reports' },
     { pattern: '/app/templates', page: 'templates' },
+    { pattern: '/app/search', page: 'search' },
+    { pattern: '/app/ui-gallery', page: 'uiGallery' },
     // The desktop client's hand-over addresses.
     { pattern: '/app/knowledge', page: 'studio', redirect: '/app/studio/knowledge' },
     { pattern: '/app/knowledge/:id/*', page: 'studio', redirect: '/app/studio/knowledge/:id' },

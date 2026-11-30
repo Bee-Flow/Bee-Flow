@@ -1,0 +1,461 @@
+import { act, render as rtlRender, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { resetChatListFilter, setChatListAgent } from './sidebar/chatListFilter';
+import type { ComponentProps } from 'react';
+afterEach(() => { resetChatListFilter(); });
+
+// The shell around the nav rows: how menus close, what stays pinned, what the
+// collapsed rail offers, which rows a member gets and where Studio, Apps and
+// approvals went when the menu became compact. Licence, entitlements and
+// polls are stubbed the way Sidebar.studioNav.test.jsx stubs them.
+
+const { licenseMock, storeMock, fetchMock, appsMock } = vi.hoisted(() => ({
+    licenseMock: { hasFeature: (_f: string): boolean => true },
+    // The published apps; the menu-closing cases publish one so the Toolbox row has a panel to open.
+    appsMock: { apps: [] as Array<{ id: string; name: string; isPublished: boolean }> },
+    storeMock: { data: {} as Record<string, string> },
+    // What the server answers per path; nothing by default (every read misses).
+    fetchMock: { answers: {} as Record<string, unknown> },
+}));
+
+vi.mock('../../hooks/useTranslation', () => import('@/test/useTranslationMock'));
+vi.mock('../appearance/ThemeContext', () => ({ useTheme: () => ({}) }));
+vi.mock('../licensing/LicenseContext', () => ({
+    useLicenseContext: () => ({ hasFeature: (f: string) => licenseMock.hasFeature(f), deploymentMode: 'cloud' }),
+}));
+vi.mock('../licensing/EntitlementsContext', () => ({
+    useEntitlements: () => ({ can: () => true, lockReason: () => null, loading: false, error: null }),
+}));
+vi.mock('../../utils/helpers', () => ({
+    API_BASE: '',
+    authFetch: async (url: string) => {
+        const answer = fetchMock.answers[String(url).split('?')[0]];
+        return answer === undefined ? { ok: false } : { ok: true, status: 200, json: async () => answer };
+    },
+}));
+vi.mock('../../utils/scopedStorage', () => ({
+    default: {
+        getItem: (k: string) => storeMock.data[k] ?? null,
+        setItem: (k: string, v: string) => { storeMock.data[k] = v; },
+    },
+    getCurrentUser: () => null,
+}));
+vi.mock('./NotificationCenter', () => ({ default: () => <span data-testid="bell" /> }));
+vi.mock('../icons/AppIcon', () => ({ default: () => <span /> }));
+vi.mock('../../moduleRuntime/registry', () => ({ useRuntimeStudioApps: () => [] }));
+vi.mock('../admin/Studio/AppStudio/studioAppsApi', () => ({
+    studioAppsApi: { listAccessible: async () => ({ apps: appsMock.apps }), listMine: async () => ({ apps: [] }) },
+}));
+
+import Sidebar from './Sidebar';
+import { queryWrapper } from '../../test/queryWrapper';
+
+type Props = Partial<ComponentProps<typeof Sidebar>>;
+const ADMIN = { id: 'u1', isAdmin: true, permissions: ['all'] };
+const baseProps = (props: Props): ComponentProps<typeof Sidebar> => ({
+    isOpen: true,
+    toggleSidebar: () => {},
+    user: ADMIN,
+    hasPermission: () => true,
+    onNavigate: vi.fn(),
+    currentPage: 'agents',
+    onDirectChat: () => {},
+    onOpenMarketplace: () => {},
+    onOpenSearch: () => {},
+    onLogout: () => {},
+    ...props,
+} as ComponentProps<typeof Sidebar>);
+const renderSidebar = (props: Props = {}) => {
+    const wrapper = queryWrapper();
+    const view = rtlRender(<Sidebar {...baseProps(props)} />, { wrapper });
+    return { ...view, rerenderWith: (next: Props) => view.rerender(<Sidebar {...baseProps(next)} />) };
+};
+
+
+beforeEach(() => {
+    cleanup();
+    // Without the webpages licence: someone who may make webpages gets the Toolbox row for that alone.
+    licenseMock.hasFeature = (f) => f !== 'webpages';
+    storeMock.data = {};
+    fetchMock.answers = {};
+    appsMock.apps = [];
+});
+
+describe('Sidebar — menus close like menus', () => {
+    it('Escape closes the profile menu', async () => {
+        const user = userEvent.setup();
+        renderSidebar();
+        await user.click(screen.getByTestId('sidebar-profile'));
+        expect(screen.getByTestId('profile-menu')).toBeTruthy();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByTestId('profile-menu')).toBeNull();
+    });
+});
+
+// Agents, Cowork, Documents, Projects; Meetings is on the Apps side.
+const PLACES = ['agents', 'cowork', 'documents', 'projects'];
+
+describe('Sidebar — one shell: New chat, Search, the places', () => {
+    const navRows = () => [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-"]')].map(el => el.getAttribute('data-testid'));
+
+    it('has the four places as its only rows, even for someone with every right; nothing of it scrolls', () => {
+        renderSidebar({ chatHistoryMode: 'all-chats', allAgentConversations: [] });
+        const lists = screen.getByTestId('sidebar-lists');
+        expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
+        for (const gone of ['approvals', 'forms']) expect(screen.queryByTestId(`nav-${gone}`), gone).toBeNull();
+        for (const key of PLACES) expect(lists.contains(screen.getByTestId(`nav-${key}`)), key).toBe(false);
+        expect(lists.contains(screen.getByTestId('sidebar-recent-chats'))).toBe(true);
+    });
+
+    it('has no Apps row: Apps is a side of the switch for someone with an app or a form to open', () => {
+        storeMock.data.sidebar_has_apps = '1';
+        storeMock.data.sidebar_has_forms = '1';
+        renderSidebar();
+        expect(navRows()).toEqual(PLACES.map(k => `nav-${k}`));
+        expect(screen.getByTestId('workspace-switch-apps')).not.toHaveAttribute('aria-current');
+    });
+
+    it('shows the sections of Apps on an Apps page (not its items: the page shows them), and no chats', async () => {
+        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
+        renderSidebar({ currentPage: 'apps' });
+        expect(screen.getByTestId('main-navigation')).toHaveAttribute('data-workspace', 'apps');
+        expect(await screen.findByTestId('nav-toolbox-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('nav-app-a1')).toBeNull();
+        expect(screen.queryByTestId('sidebar-recent-chats')).toBeNull();
+        expect(screen.queryByTestId('sidebar-new-chat')).toBeNull();
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('keeps Studio out of the places: it is a side of the switch in the header, and the menu is headed by the side it shows', () => {
+        renderSidebar();
+        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        // Open, the menu is one column: no icon rail beside it.
+        expect(screen.queryByTestId('shell-rail')).toBeNull();
+        const header = screen.getByTestId('sidebar-panel-title').parentElement!;
+        const sides = within(header).getByTestId('workspace-switch');
+        expect(sides).toHaveAttribute('data-layout', 'header');
+        expect(within(sides).getByRole('button', { name: 'Studio' })).not.toHaveAttribute('aria-current');
+        expect(within(sides).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('sidebar-panel-title')).toHaveTextContent('Chat');
+    });
+
+    it('orders the header as collapse, the name of the side, the switch', () => {
+        renderSidebar();
+        const header = screen.getByTestId('sidebar-panel-title').parentElement!;
+        expect([...header.children].map(el => el.getAttribute('data-testid'))).toEqual(['toggle-sidebar', 'sidebar-panel-title', 'workspace-switch']);
+    });
+
+    it('collapsed, the switch stands upright in the rail and opens Studio', async () => {
+        const user = userEvent.setup();
+        const onNavigate = vi.fn();
+        renderSidebar({ isOpen: false, onNavigate });
+        await user.click(screen.getByTestId('workspace-switch-studio'));
+        expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^studio\//));
+    });
+
+    it('counts on Cowork everything that waits: the assignments and the approvals, as the bell does', async () => {
+        const running = { id: 'w2', title: 'Inbox sorting', isActive: true, lastStatus: 'running', currentRunStartedAt: new Date().toISOString() };
+        fetchMock.answers = {
+            '/api/cowork': { schedules: [{ id: 'w1', title: 'Weekly digest', isActive: true, lastStatus: 'success' }, running] },
+            '/api/cowork/needs-you': { needs: [{ kind: 'review', itemId: 'w1', title: 'Weekly digest', runId: 'run-1', since: null, reason: 'Which week?', plan: null }] },
+            '/api/automation/approvals/facets': { facets: { status: { pending: 2 } } },
+        };
+        renderSidebar();
+        await waitFor(() => expect(screen.getByTestId('nav-cowork')).toHaveAccessibleName('Cowork (3)'));
+        // One of the two runs now: the running line is there (RunningLine.test.tsx has its words).
+        expect(screen.getByTestId('sidebar-running')).toBeTruthy();
+    });
+
+    it('"New chat" is a button that is never the selected row, and Search opens the one search', async () => {
+        const user = userEvent.setup();
+        const onDirectChat = vi.fn();
+        const onOpenSearch = vi.fn();
+        renderSidebar({ onDirectChat, onOpenSearch, directChatMode: true, directConversations: [] });
+        expect(screen.getByTestId('sidebar-new-chat')).not.toHaveAttribute('aria-current');
+        await user.click(screen.getByTestId('sidebar-new-chat'));
+        expect(onDirectChat).toHaveBeenCalled();
+        expect(screen.getByTestId('sidebar-search')).toHaveTextContent(/Ctrl K|⌘K/);
+        await user.click(screen.getByTestId('sidebar-search'));
+        expect(onOpenSearch).toHaveBeenCalled();
+    });
+
+    it('collapsed, is the icon rail alone: the sides, the bell and the account, each named', () => {
+        renderSidebar({ isOpen: false });
+        expect(screen.queryByTestId('sidebar')).toBeNull();
+        const rail = screen.getByTestId('shell-rail');
+        expect(rail).toHaveClass('w-14');
+        expect(within(rail).getByRole('button', { name: 'Chat' })).toBeTruthy();
+        expect(within(rail).getByTestId('bell')).toBeTruthy();
+        expect(within(rail).getByTestId('sidebar-profile')).toBeTruthy();
+    });
+
+    it('collapsed, offers an expand control on the rail and names every side in a tooltip', async () => {
+        const toggleSidebar = vi.fn();
+        renderSidebar({ isOpen: false, toggleSidebar });
+        await userEvent.click(screen.getByTestId('expand-sidebar-control'));
+        expect(toggleSidebar).toHaveBeenCalledTimes(1);
+        const chat = screen.getByTestId('workspace-switch-chats');
+        expect(within(chat).getByTestId('rail-tooltip').textContent).toBe(chat.getAttribute('aria-label'));
+    });
+
+    it('collapses from the keyboard too', async () => {
+        const user = userEvent.setup();
+        const toggleSidebar = vi.fn();
+        renderSidebar({ toggleSidebar });
+        screen.getByTestId('toggle-sidebar').focus();
+        await user.keyboard('{Enter}');
+        expect(toggleSidebar).toHaveBeenCalledTimes(1);
+    });
+
+    it('selects a place by the home of what is on screen: a chat in a project selects Projects', () => {
+        renderSidebar({ directChatMode: true, currentDirectConversation: { id: 'c1' }, activeProject: { id: 'p1' } });
+        expect(screen.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('nav-chats')).toBeNull();
+    });
+
+    it('selects nothing on Settings', () => {
+        renderSidebar({ showSettings: true, currentPage: 'settings' });
+        for (const key of PLACES) expect(screen.getByTestId(`nav-${key}`), key).not.toHaveAttribute('aria-current');
+    });
+});
+
+describe('Sidebar — the bell in every menu', () => {
+    it('in Studio the menu has the same header and keeps the bell and the account at its foot', () => {
+        renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents' } });
+        const studio = screen.getByTestId('studio-rail');
+        expect(screen.queryByTestId('shell-rail')).toBeNull();
+        const header = within(studio).getByTestId('sidebar-panel-title').parentElement!;
+        expect([...header.children].map(el => el.getAttribute('data-testid'))).toEqual(['toggle-sidebar', 'sidebar-panel-title', 'workspace-switch']);
+        expect(within(studio).getByTestId('sidebar-panel-title')).toHaveTextContent('Studio');
+        expect(within(studio).getByTestId('workspace-switch-studio')).toHaveAttribute('aria-current', 'page');
+        expect(within(studio).getByTestId('bell')).toBeTruthy();
+        expect(within(studio).getByTestId('sidebar-profile')).toBeTruthy();
+    });
+
+    it('shut, Studio leaves the icon rail with the switch, the bell and the account', () => {
+        renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents' }, isOpen: false });
+        expect(screen.queryByTestId('studio-rail')).toBeNull();
+        const rail = within(screen.getByTestId('shell-rail'));
+        expect(rail.getByTestId('workspace-switch')).toHaveAttribute('data-layout', 'rail');
+        expect(rail.getByTestId('bell')).toBeTruthy();
+        expect(rail.getByTestId('sidebar-profile')).toBeTruthy();
+    });
+});
+
+describe('Sidebar — Meetings is on the Apps side', () => {
+    it('is not a place of the Chat side; on the Apps side it opens /app/meetings', async () => {
+        const user = userEvent.setup();
+        const onNavigate = vi.fn();
+        const { rerenderWith } = renderSidebar({ onNavigate });
+        expect(screen.queryByTestId('nav-meetings')).toBeNull();
+        rerenderWith({ onNavigate, currentPage: 'meetings' });
+        await user.click(screen.getByTestId('nav-meetings'));
+        expect(onNavigate).toHaveBeenCalledWith('meetings');
+    });
+
+    it('is lit on the Meetings page, with the Apps side on', () => {
+        renderSidebar({ currentPage: 'meetings' });
+        expect(screen.getByTestId('nav-meetings').getAttribute('aria-current')).toBe('page');
+        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('is not offered without the meeting notes licence', () => {
+        licenseMock.hasFeature = (f) => f !== 'meeting_notes' && f !== 'webpages';
+        renderSidebar({ currentPage: 'meetings' });
+        expect(screen.queryByTestId('nav-meetings')).toBeNull();
+    });
+
+    const MEMBER_PERMS = ['use_meeting_notes', 'use_datatables'];
+    const memberProps = (props: Props = {}): Props => ({
+        user: { id: 'm1', displayName: 'Sanne de Vries', orgRole: 'member', permissions: MEMBER_PERMS, canUseFeature: { meeting_notes: true, automations: true } },
+        hasPermission: (p: string) => MEMBER_PERMS.includes(p),
+        ...props,
+    });
+
+    it('a member who only takes meeting notes has one menu: Meetings among the places, no rail, no Studio', () => {
+        renderSidebar(memberProps());
+        expect(screen.queryByTestId('shell-rail')).toBeNull();
+        expect(screen.queryByTestId('workspace-switch')).toBeNull();
+        expect(document.querySelector('[data-tour="nav-studio"]')).toBeNull();
+        const places = within(screen.getByTestId('main-navigation'));
+        expect(places.getByTestId('nav-meetings')).toBeTruthy();
+        expect(places.getByTestId('nav-documents')).toBeTruthy();
+    });
+
+    it('lights Meetings in that one menu on the Meetings page, with the chats still under it', () => {
+        renderSidebar(memberProps({ currentPage: 'meetings' }));
+        expect(screen.getByTestId('nav-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('main-navigation')).toHaveAttribute('data-workspace', 'chats');
+        expect(screen.getByTestId('sidebar-recent-chats')).toBeTruthy();
+    });
+
+    it('the one menu is headed by the product, and carries the bell and the account itself, the account by name', () => {
+        renderSidebar(memberProps());
+        const menu = within(screen.getByTestId('sidebar'));
+        expect(menu.getByTestId('sidebar-panel-title').textContent).toBe('Bee Flow');
+        expect(menu.queryByTestId('workspace-switch')).toBeNull();
+        expect(menu.getByTestId('bell')).toBeTruthy();
+        expect(within(menu.getByTestId('sidebar-profile')).getByText('Sanne de Vries')).toBeTruthy();
+    });
+
+    it('shut, the one menu leaves a rail with expand, New chat, Search, the bell and the account, and no switch', async () => {
+        const onDirectChat = vi.fn();
+        const onOpenSearch = vi.fn();
+        renderSidebar(memberProps({ isOpen: false, onDirectChat, onOpenSearch }));
+        const rail = within(screen.getByTestId('shell-rail'));
+        expect(rail.queryByTestId('workspace-switch')).toBeNull();
+        expect(rail.getByTestId('expand-sidebar-control')).toBeTruthy();
+        await userEvent.click(rail.getByTestId('sidebar-new-chat'));
+        await userEvent.click(rail.getByTestId('sidebar-search'));
+        expect(onDirectChat).toHaveBeenCalledTimes(1);
+        expect(onOpenSearch).toHaveBeenCalledTimes(1);
+        expect(rail.getByTestId('bell')).toBeTruthy();
+        expect(rail.getByTestId('sidebar-profile')).toBeTruthy();
+    });
+});
+
+describe('Sidebar — Pinned and Recent chats', () => {
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    const convs = [
+        { id: 'c1', title: 'Contract review', agent_id: 'ag1', agent_name: 'Contracts', updated_at: at(1) },
+        { id: 'c2', title: 'Lunch plan', _source: 'direct', updated_at: at(2), pinned: true },
+        { id: 'c3', title: 'Tax question', agent_id: 'ag2', agent_name: 'Tax', updated_at: at(3), project_id: 'p1' },
+    ];
+    const agents = [{ id: 'ag1', name: 'Contracts' }, { id: 'ag2', name: 'Tax' }];
+
+    it('shows every chat, private and in a project, with the pinned ones under Pinned', () => {
+        renderSidebar({ allAgentConversations: convs, agents });
+        expect(within(screen.getByTestId('sidebar-pinned')).getByText('Lunch plan')).toBeTruthy();
+        const recent = screen.getByTestId('sidebar-recent-chats');
+        for (const title of ['Contract review', 'Tax question']) expect(within(recent).getByText(title)).toBeTruthy();
+        expect(within(recent).queryByText('Lunch plan')).toBeNull();
+    });
+
+    it('leaves Pinned out while nothing is pinned', () => {
+        renderSidebar({ allAgentConversations: convs.filter(c => !c.pinned), agents });
+        expect(screen.queryByTestId('sidebar-pinned')).toBeNull();
+        expect(screen.getByTestId('sidebar-recent-chats')).toBeTruthy();
+    });
+
+    it('gives the recent chats the height that is left: they alone scroll, under date headings that stay put', () => {
+        renderSidebar({ allAgentConversations: convs, agents });
+        const recent = screen.getByTestId('sidebar-recent-chats');
+        expect(screen.getByTestId('sidebar-history')).toHaveClass('flex-1', 'overflow-y-auto', 'overflow-x-hidden');
+        // The date groups are the only headings: no "Chats" bar over them.
+        const headings = within(recent).getAllByRole('heading');
+        expect(headings.map((h) => h.textContent)).not.toContain('Chats');
+        for (const h of headings) expect(h).toHaveClass('sticky');
+        for (const still of ['sidebar-lists', 'sidebar-pinned', 'main-navigation']) expect(screen.getByTestId(still), still).not.toHaveClass('overflow-y-auto');
+    });
+
+    it('has no Chats place: the list is the history, grouped by date, older chats loading as it scrolls', () => {
+        const many = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, title: `Chat ${i}`, _source: 'direct', updated_at: at(i) }));
+        renderSidebar({ allAgentConversations: many, agents });
+        expect(screen.queryByTestId('nav-chats')).toBeNull();
+        const history = screen.getByTestId('sidebar-history');
+        expect(within(history).getByRole('group', { name: 'Today' })).toBeTruthy();
+        expect(within(history).getByText('Chat 39')).toBeTruthy();
+        expect(within(history).queryByText('Chat 40')).toBeNull();
+        Object.defineProperty(history, 'scrollHeight', { configurable: true, value: 1000 });
+        Object.defineProperty(history, 'clientHeight', { configurable: true, value: 500 });
+        history.scrollTop = 450;
+        fireEvent.scroll(history);
+        expect(within(history).getByText('Chat 59')).toBeTruthy();
+    });
+
+    it('shows no filter row; "Chats with this agent" narrows the list with a chip that clears it', async () => {
+        const user = userEvent.setup();
+        renderSidebar({ allAgentConversations: convs, agents });
+        expect(screen.queryByTestId('chats-filter')).toBeNull();
+        expect(screen.queryByTestId('sidebar-chat-filter')).toBeNull();
+        act(() => { setChatListAgent('ag1'); });
+        const history = screen.getByTestId('sidebar-history');
+        expect(within(history).getByText('Contract review')).toBeTruthy();
+        expect(within(history).queryByText('Tax question')).toBeNull();
+        expect(screen.getByTestId('sidebar-chat-filter')).toHaveTextContent('Chats with');
+        await user.click(screen.getByTestId('sidebar-chat-filter-clear'));
+        expect(within(history).getByText('Tax question')).toBeTruthy();
+        expect(screen.queryByTestId('sidebar-chat-filter')).toBeNull();
+    });
+
+    it('lights no place on a private chat page and no row twice', () => {
+        renderSidebar({ allAgentConversations: convs, agents, currentPage: 'projects' });
+        // The switch in the header marks the side; among the places and the chats one row is lit.
+        expect(screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]:not([data-testid^="workspace-switch-"])')).toHaveLength(1);
+    });
+
+    it('opens a chat from the keyboard: the row takes the focus and Enter opens it', async () => {
+        const user = userEvent.setup();
+        const onSelectAllChatsConversation = vi.fn();
+        renderSidebar({ allAgentConversations: convs, agents, onSelectAllChatsConversation });
+        const row = screen.getByTestId('conv-row-c1');
+        expect(row).toHaveAttribute('role', 'link');
+        row.focus();
+        await user.keyboard('{Enter}');
+        expect(onSelectAllChatsConversation).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }));
+    });
+
+    it('gives a chat with Bee no avatar disc and shows its full title on hover; an agent chat wears its agent', () => {
+        const long = 'Draft a short moving plan for our office and the archive';
+        renderSidebar({ allAgentConversations: [{ id: 'd1', title: long, _source: 'direct', updated_at: at(1) }, ...convs], agents });
+        const row = screen.getByTestId('conv-row-d1');
+        expect(row.querySelector('img, .rounded-md')).toBeNull();
+        expect(row.getAttribute('title')).toContain(long);
+        expect(screen.getByTestId('conv-row-c1').querySelector('.rounded-md')).not.toBeNull();
+    });
+
+    it('keeps a per-agent choice someone made in Settings', () => {
+        renderSidebar({ chatHistoryMode: 'per-agent', allAgentConversations: convs, agents });
+        expect(within(screen.getByTestId('sidebar-lists')).queryByText('Tax question')).toBeNull();
+    });
+});
+
+describe('Sidebar — the running line', () => {
+    it('is not there while nothing runs', () => {
+        renderSidebar();
+        expect(screen.queryByTestId('sidebar-running')).toBeNull();
+    });
+});
+
+describe('Sidebar — pinned projects and favourite agents (LOSS-AUDIT 2.3, 2.5)', () => {
+    const PROJECTS = [{ id: 'p1', name: 'Kantoorverhuizing', icon: '🏢' }, { id: 'p2', name: 'Jaarplan', icon: '' }] as never[];
+    const AGENTS = [{ id: 'a1', name: 'Legal reviewer' }, { id: 'a2', name: 'Tax helper' }];
+
+    it('has no Pinned section while nothing is pinned', () => {
+        renderSidebar({ projects: PROJECTS, agents: AGENTS, favorites: [] });
+        expect(screen.queryByTestId('sidebar-pinned')).toBeNull();
+    });
+
+    it('lists the pinned projects and the favourite agents, one click away', async () => {
+        const user = userEvent.setup();
+        fetchMock.answers['/api/projects/sidebar-pins'] = { projectIds: ['p2'] };
+        const onOpenProject = vi.fn();
+        const onSelectAgent = vi.fn();
+        renderSidebar({ projects: PROJECTS, agents: AGENTS, favorites: ['a2'], onOpenProject, onSelectAgent });
+        const pinned = await screen.findByTestId('sidebar-pinned');
+        await waitFor(() => expect(within(pinned).getByText('Jaarplan')).toBeTruthy());
+        expect(within(pinned).queryByText('Kantoorverhuizing')).toBeNull();
+        expect(within(pinned).getByText('Tax helper')).toBeTruthy();
+        await user.click(within(pinned).getByRole('button', { name: /Jaarplan/ }));
+        expect(onOpenProject).toHaveBeenCalledWith(PROJECTS[1]);
+        await user.click(within(pinned).getByRole('button', { name: /^.?Tax helper\s*, Agent$/ }));
+        expect(onSelectAgent).toHaveBeenCalledWith(AGENTS[1]);
+    });
+
+    it('takes a favourite agent out from its row', async () => {
+        const user = userEvent.setup();
+        const onToggleFavorite = vi.fn();
+        renderSidebar({ agents: AGENTS, favorites: ['a1'], onToggleFavorite });
+        // The translation stub leaves {name} in place.
+        await user.click(screen.getByRole('button', { name: /from favourite agents/ }));
+        expect(onToggleFavorite).toHaveBeenCalledWith('a1');
+    });
+
+    it('reads no pins where Projects is not a place', () => {
+        licenseMock.hasFeature = (f) => f !== 'projects';
+        fetchMock.answers['/api/projects/sidebar-pins'] = { projectIds: ['p1'] };
+        renderSidebar({ projects: PROJECTS, agents: AGENTS, favorites: [] });
+        expect(screen.queryByTestId('sidebar-pinned')).toBeNull();
+    });
+});

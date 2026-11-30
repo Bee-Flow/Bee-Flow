@@ -71,11 +71,14 @@ test('rows, totals and org settings from stored state', async () => {
 
     const [amy, bob, cy, dee] = o.members;
     assert.deepEqual(amy, {
-        userId: 'u-amy', displayName: 'Amy', username: 'amy', meetingNotesAccess: true, microsoft: 'active', missingPermissions: [],
+        userId: 'u-amy', displayName: 'Amy', username: 'amy', meetingNotesAccess: true, microsoft: 'active', missingPermissions: [], missingPurposes: [],
         teamsReady: true, verifiedMicrosoftIdentity: true, autoImportSkip: null,
         failures: [{ code: 'graph_forbidden', count: 3 }, { code: 'failed', count: 1 }], appImportCovered: false,
     });
     assert.deepEqual(bob.missingPermissions, ['OnlineMeetingRecording.Read.All', 'OnlineMeetingTranscript.Read.All', 'OnlineMeetings.ReadWrite']);
+    assert.deepEqual(bob.missingPurposes, [
+        { purpose: 'recordings', required: true }, { purpose: 'transcripts', required: false }, { purpose: 'auto_record', required: false },
+    ]);
     assert.equal(bob.teamsReady, false);
     assert.deepEqual(bob.autoImportSkip, { reason: 'missing_scopes', missingPermissions: ['OnlineMeetingRecording.Read.All'], at: '2026-11-10T06:00:00.000Z' });
     assert.equal(cy.microsoft, 'needs_reauth');
@@ -126,7 +129,7 @@ test('the org checks: consent link and the recorded consent', async () => {
 test('the answer carries only the row type: no scope string, identity, e-mail or token', async () => {
     setup();
     const o = await overview.buildOrgOverview({ orgId: 'org-a', config, callerTenantId: null });
-    const keys = ['userId', 'displayName', 'username', 'meetingNotesAccess', 'microsoft', 'missingPermissions', 'teamsReady',
+    const keys = ['userId', 'displayName', 'username', 'meetingNotesAccess', 'microsoft', 'missingPermissions', 'missingPurposes', 'teamsReady',
         'verifiedMicrosoftIdentity', 'autoImportSkip', 'failures', 'appImportCovered'];
     for (const m of o.members) assert.deepEqual(Object.keys(m).sort(), [...keys].sort());
     const text = JSON.stringify(o.members);
@@ -159,4 +162,12 @@ test('appImportCovered: an unreadable coverage is false for everyone', async () 
     setup({ appImportCovered: async () => { throw new Error('down'); } });
     const o = await overview.buildOrgOverview({ orgId: 'org-a', config, callerTenantId: null });
     assert.ok(o.members.every((m) => m.appImportCovered === false));
+});
+
+test('a member covered by organisation-wide import is not counted as expired or missing permissions', async () => {
+    setup({ appImportCovered: async () => new Set(['u-bob', 'u-cy']) });
+    const o = await overview.buildOrgOverview({ orgId: 'org-a', config, callerTenantId: null });
+    assert.equal(o.totals.needsReauth, 0);
+    assert.equal(o.totals.missingPermissions, 0);
+    assert.equal(o.totals.connected, 2);
 });

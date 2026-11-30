@@ -1,11 +1,11 @@
 /**
  * What the Adoption report shows for a Studio kind: its icon, its colour and
  * its name, plus the noun of its usage signal. Icons and colours come from the
- * one kind register (components/shared/kindColors); cowork is not a Studio
- * kind there, so it carries its own glyph and a neutral ink.
+ * one kind register (components/shared/kindColors); cowork and project are
+ * not Studio kinds there, so they carry their own glyph and a neutral ink.
  */
 import type { LucideIcon } from 'lucide-react';
-import { Users } from 'lucide-react';
+import { FolderKanban, Users } from 'lucide-react';
 import { KIND_ICON, kindColorVar } from '@/components/shared/kindColors';
 import type { UsageLabel } from './adoption.types';
 
@@ -25,6 +25,7 @@ const KIND_TABLE: Readonly<Record<string, KindEntry>> = Object.freeze({
     document: { labelKey: 'adoption.kind_document', label: 'Documents' },
     meeting: { labelKey: 'adoption.kind_meeting', label: 'Meeting notes' },
     playbook: { labelKey: 'adoption.kind_playbook', label: 'Playbooks' },
+    project: { labelKey: 'adoption.kind_project', label: 'Projects' },
     solution: { labelKey: 'adoption.kind_solution', label: 'Solutions' },
     cowork: { labelKey: 'adoption.kind_cowork', label: 'Cowork' },
 });
@@ -41,12 +42,15 @@ const USAGE_TABLE: Readonly<Record<UsageLabel, KindEntry>> = Object.freeze({
     cowork_runs: { labelKey: 'adoption.usage_cowork_runs', label: 'runs' },
 });
 
+/** The glyphs of the kinds the Studio register does not hold. */
+const OWN_ICON: Readonly<Record<string, LucideIcon>> = Object.freeze({ cowork: Users, project: FolderKanban });
+
 export interface KindMeta { kind: string; icon: LucideIcon; color: string; label: string }
 
 /** Icon, colour and translated name of a kind; an unknown kind keeps its raw id. */
 export function kindMeta(kind: string, t: Translate): KindMeta {
     const entry = KIND_TABLE[kind];
-    const icon = kind === 'cowork' ? Users : (KIND_ICON[kind] ?? Users);
+    const icon = OWN_ICON[kind] ?? KIND_ICON[kind] ?? Users;
     return {
         kind,
         icon,

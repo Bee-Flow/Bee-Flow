@@ -58,7 +58,7 @@ export default function SecurityKeysCard({ mfaEnabled, totpEnabled, onRecoveryCo
     };
 
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 space-y-3" data-testid="security-keys-card">
+        <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-3" data-testid="security-keys-card">
             <div className="flex items-start gap-2">
                 <Usb className="w-5 h-5 mt-0.5 text-[var(--accent-primary)]" />
                 <div>

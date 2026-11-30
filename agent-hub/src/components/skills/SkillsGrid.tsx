@@ -165,7 +165,7 @@ export default function SkillsGrid({
                         <p className="m-0 mb-5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                             {search
                                 ? t('agent_skills.no_match_help', 'Try a different search term.')
-                                : t('skills.none_help', 'Create your first skill to teach the AI how to handle specific tasks consistently.')}
+                                : t('skills.none_help', 'Create your first skill to teach Bee how to handle specific tasks consistently.')}
                         </p>
                         {!search && (
                             <button

@@ -21,10 +21,10 @@ const personLabel = (p: HelperPerson, t: TranslateFn): string => (p.me ? t('cowo
 
 function whyNot(reason: NotReady, t: TranslateFn): string {
     switch (reason) {
-        case 'no_steps': return t('cowork_panels.team.not_ready.no_steps', 'Choose at least one task.');
-        case 'unchosen': return t('cowork_panels.team.not_ready.unchosen', 'Choose a task in every dropdown.');
-        case 'twice': return t('cowork_panels.team.not_ready.twice', 'Each task can come once.');
-        case 'crossings': return t('cowork_panels.team.not_ready.too_far', 'A result can go from one person to another 3 times at most. Leave a task out.');
+        case 'no_steps': return t('cowork_panels.team.not_ready.no_steps', 'Choose at least one assignment.');
+        case 'unchosen': return t('cowork_panels.team.not_ready.unchosen', 'Choose an assignment in every dropdown.');
+        case 'twice': return t('cowork_panels.team.not_ready.twice', 'Each assignment can come once.');
+        case 'crossings': return t('cowork_panels.team.not_ready.too_far', 'A result can go from one person to another 3 times at most. Leave an assignment out.');
         case 'holder': return t('cowork_panels.team.not_ready.holder', 'Choose who answers the questions, or leave that out.');
         case 'name': return t('cowork_panels.team.not_ready.name', 'Give it a name.');
     }
@@ -39,16 +39,16 @@ function StepFields({ draft, tasks, onChange }: { draft: EditDraft; tasks: Helpe
                 const asks = i > 0 ? agreesFirst(step, tasks) : null;
                 return (
                     <div key={i} className="flex flex-col gap-1" data-testid="cowork-team-step">
-                        {step.words && !step.scheduleId && <p className={`m-0 ${META}`}>{t('cowork_panels.team.no_task', 'I could not find a task for “{words}”. Choose one:', { words: step.words })}</p>}
+                        {step.words && !step.scheduleId && <p className={`m-0 ${META}`}>{t('cowork_panels.team.no_task', 'I could not find an assignment for “{words}”. Choose one:', { words: step.words })}</p>}
                         <div className="flex items-end gap-2">
-                            <LabeledField id={`cowork-team-step-${i}`} label={i === 0 ? t('cowork_panels.team.send_of', 'Send each result of') : t('cowork_panels.team.pass_to', 'To this task')}>
+                            <LabeledField id={`cowork-team-step-${i}`} label={i === 0 ? t('cowork_panels.team.send_of', 'Send each result of') : t('cowork_panels.team.pass_to', 'To this assignment')}>
                                 <select id={`cowork-team-step-${i}`} className={INPUT} value={step.scheduleId} onChange={(e) => setStep(i, e.target.value)}>
-                                    <option value="">{t('cowork_panels.team.choose_task', 'Choose a task')}</option>
+                                    <option value="">{t('cowork_panels.team.choose_task', 'Choose an assignment')}</option>
                                     {tasks.map((c) => <option key={c.scheduleId} value={c.scheduleId}>{taskLabel(c, t)}</option>)}
                                 </select>
                             </LabeledField>
                             {i > 0 && (
-                                <PanelButton look="icon" aria-label={t('cowork_panels.team.remove_task', 'Do not send it to task {n}', { n: i + 1 })} onClick={() => onChange({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })}>
+                                <PanelButton look="icon" aria-label={t('cowork_panels.team.remove_task', 'Do not send it to assignment {n}', { n: i + 1 })} onClick={() => onChange({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })}>
                                     <Minus aria-hidden="true" size={16} />
                                 </PanelButton>
                             )}
@@ -59,7 +59,7 @@ function StepFields({ draft, tasks, onChange }: { draft: EditDraft; tasks: Helpe
             })}
             {draft.steps.length < MAX_STEPS && (
                 <PanelButton look="link" className="self-start" onClick={() => onChange({ ...draft, steps: [...draft.steps, { scheduleId: '', words: '' }] })}>
-                    <Plus aria-hidden="true" size={16} />{t('cowork_panels.team.send_on', 'Send it on to another task')}
+                    <Plus aria-hidden="true" size={16} />{t('cowork_panels.team.send_on', 'Send it on to another assignment')}
                 </PanelButton>
             )}
         </>
@@ -150,7 +150,7 @@ export default function CoworkTeamworkSetup({ another }: { another: boolean }) {
     const [screen, setScreen] = useState<Screen>({ at: 'words' });
     const [text, setText] = useState('');
     return (
-        <PanelSection title={another ? t('cowork_panels.team.another_heading', 'Set up another') : t('cowork_panels.team.send_heading', 'Send each result to a colleague’s task')}>
+        <PanelSection title={another ? t('cowork_panels.team.another_heading', 'Set up another') : t('cowork_panels.team.send_heading', 'Send each result to a colleague’s assignment')}>
             <div className={CARD}>
                 {screen.at === 'words' && (
                     <>

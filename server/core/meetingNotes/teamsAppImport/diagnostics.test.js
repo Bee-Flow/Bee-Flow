@@ -47,7 +47,9 @@ function setup(over = {}) {
             getOnlineMeetingByJoinUrl: async (session) => { seen.sessions.push(session); if (fx.lookupError) throw fx.lookupError; return fx.meeting; },
             listRecordings: async () => [{ id: 'r1' }],
             listTranscripts: async () => [{ id: 't1' }, { id: 't2' }],
+            probeRecordingContent: async (session, a) => { seen.contentProbes = [...(seen.contentProbes || []), a]; if (fx.contentError) throw fx.contentError; return true; },
         },
+        teamsSettings: { getOrgSettings: async () => ({ autoImport: fx.orgAutoImport === undefined ? true : fx.orgAutoImport }) },
         log: { warn: (...args) => { seen.warnings.push(args.join(' ')); } },
     });
     return seen;
@@ -64,8 +66,8 @@ test('all good: catalogue order, every check passes, the probes use the app sess
     assert.equal(report.level, 'org_app');
     assert.deepEqual(report.checks.map((c) => c.id), [...diagnostics.APP_IMPORT_CHECK_IDS]);
     assert.deepEqual(report.checks.map((c) => c.id), ['b.instance', 'b.org_tenant', 'b.app_credentials', 'b.app_token', 'b.role_meetings',
-        'b.role_recordings', 'b.role_calendar', 'b.role_transcripts', 'b.role_unused', 'b.enabled', 'b.coverage', 'b.probe_user', 'b.calendar',
-        'b.access_policy', 'b.recordings', 'b.transcripts']);
+        'b.role_recordings', 'b.role_calendar', 'b.role_transcripts', 'b.role_unused', 'b.enabled', 'b.auto_import', 'b.coverage', 'b.probe_user', 'b.calendar',
+        'b.access_policy', 'b.recordings', 'b.recording_content', 'b.transcripts']);
     for (const c of report.checks) assert.equal(c.status, 'pass', `${c.id}: ${c.code}`);
     assert.equal(report.overall, 'pass');
     const c = byId(report);
@@ -223,4 +225,21 @@ test('a refused app token is reported by its AADSTS code', async () => {
     const c = byId(await run());
     assert.deepEqual([c['b.app_token'].status, c['b.app_token'].code, c['b.app_token'].params.aadsts], ['fail', 'secret_expired', 'AADSTS7000222']);
     assert.equal(c['b.role_meetings'].status, 'skipped');
+});
+
+test('organisation-wide import on but automatic import off fails b.auto_import: nothing would be imported', async () => {
+    setup({ orgAutoImport: false });
+    const report = await run();
+    const c = byId(report)['b.auto_import'];
+    assert.deepEqual([c.status, c.code, c.fixer], ['fail', 'auto_import_off', 'org_admin']);
+    assert.equal(report.overall, 'fail');
+});
+
+test('the newest recording is read too; a 404 is a recording Microsoft is still processing', async () => {
+    const seen = setup();
+    assert.equal(byId(await run())['b.recording_content'].status, 'pass');
+    assert.deepEqual(/** @type {any} */ (seen).contentProbes, [{ meetingId: 'MSo1', recordingId: 'r1' }]);
+    setup({ contentError: Object.assign(new Error('nf'), { code: 'not_found' }) });
+    const c = byId(await run())['b.recording_content'];
+    assert.deepEqual([c.status, c.code], ['warn', 'recording_not_ready']);
 });

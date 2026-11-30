@@ -8,7 +8,7 @@ custom_edit_url: null
 
 # Endpoint reference
 
-Every route the server mounts, 2040 in all, read from the running app rather than written by hand. 1270 of them declare a request schema (body, query or path parameters), shown below as fields; the other 770 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
+Every route the server mounts, 2060 in all, read from the running app rather than written by hand. 1286 of them declare a request schema (body, query or path parameters), shown below as fields; the other 774 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
 
 ## How to read it
 
@@ -23,13 +23,13 @@ Every route the server mounts, 2040 in all, read from the running app rather tha
 | Area | Routes | With a request schema |
 |------|-------:|----------------------:|
 | [`/agents`](./reference/agents.md) | 76 | 57 |
-| [`/ai`](./reference/ai.md) | 131 | 72 |
+| [`/ai`](./reference/ai.md) | 135 | 75 |
 | [`/api/admin`](./reference/api-admin.md) | 36 | 24 |
 | [`/api/automation`](./reference/api-automation.md) | 167 | 99 |
 | [`/api/branding`](./reference/api-branding.md) | 10 | 2 |
 | [`/api/cms`](./reference/api-cms.md) | 81 | 42 |
 | [`/api/compliance`](./reference/api-compliance.md) | 121 | 77 |
-| [`/api/cowork`](./reference/api-cowork.md) | 94 | 65 |
+| [`/api/cowork`](./reference/api-cowork.md) | 95 | 66 |
 | [`/api/datatables`](./reference/api-datatables.md) | 47 | 37 |
 | [`/api/dsr`](./reference/api-dsr.md) | 14 | 9 |
 | [`/api/icons`](./reference/api-icons.md) | 12 | 7 |
@@ -41,19 +41,19 @@ Every route the server mounts, 2040 in all, read from the running app rather tha
 | [`/api/org-privacy-shield`](./reference/api-org-privacy-shield.md) | 11 | 6 |
 | [`/api/organizations`](./reference/api-organizations.md) | 12 | 8 |
 | [`/api/playbooks`](./reference/api-playbooks.md) | 14 | 0 |
-| [`/api/projects`](./reference/api-projects.md) | 148 | 106 |
+| [`/api/projects`](./reference/api-projects.md) | 151 | 108 |
 | [`/api/skills`](./reference/api-skills.md) | 18 | 18 |
 | [`/api/step`](./reference/api-step.md) | 11 | 6 |
 | [`/api/stripe`](./reference/api-stripe.md) | 12 | 7 |
 | [`/api/studio-apps`](./reference/api-studio-apps.md) | 94 | 62 |
-| [`/api/studio-documents`](./reference/api-studio-documents.md) | 70 | 43 |
+| [`/api/studio-documents`](./reference/api-studio-documents.md) | 71 | 44 |
 | [`/api/subscriptions`](./reference/api-subscriptions.md) | 31 | 21 |
 | [`/api/support`](./reference/api-support.md) | 44 | 25 |
 | [`/api/support-inbox`](./reference/api-support-inbox.md) | 35 | 18 |
-| [`/api/transcriptions`](./reference/api-transcriptions.md) | 32 | 32 |
+| [`/api/transcriptions`](./reference/api-transcriptions.md) | 34 | 34 |
 | [`/api/usage`](./reference/api-usage.md) | 51 | 51 |
 | [`/api/webpages`](./reference/api-webpages.md) | 51 | 46 |
 | [`/api/webpages-preview`](./reference/api-webpages-preview.md) | 18 | 3 |
-| [`/auth`](./reference/auth.md) | 173 | 91 |
-| [Other endpoints](./reference/other.md) | 233 | 120 |
-| **Total** | **2040** | **1270** |
+| [`/auth`](./reference/auth.md) | 176 | 92 |
+| [Other endpoints](./reference/other.md) | 239 | 126 |
+| **Total** | **2060** | **1286** |

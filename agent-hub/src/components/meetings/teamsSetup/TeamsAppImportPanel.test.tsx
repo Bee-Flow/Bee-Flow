@@ -63,6 +63,8 @@ function serve(routes: Routes) {
         if (u.endsWith('/api/teams-setup/org/app-import/diagnostics') && method === 'POST') return answer(routes.diag?.body ?? REPORT, routes.diag?.status ?? 200);
         if (u.endsWith('/api/teams-setup/org/app-import') && method === 'PUT') return answer(routes.put?.body ?? appState(), routes.put?.status ?? 200);
         if (u.endsWith('/api/teams-setup/org/app-import')) return answer(routes.state ?? appState(), routes.stateStatus ?? 200);
+        if (u.includes('/api/teams-notes-settings/org-1') && method === 'PUT') return answer({ ok: true });
+        if (u.includes('/api/teams-notes-settings/org-1')) return answer({ source: null, autoImport: routes.autoImport ?? null, autoRecordConfig: null, language: 'nl', lookbackHours: null, updatedAt: '2026-11-01T00:00:00.000Z' });
         return answer({ error: 'unexpected' }, 404);
     });
 }
@@ -140,7 +142,7 @@ describe('TeamsAppImportPanel', () => {
         serve({ state: appState({ settings: { enabled: true, coverage: 'selected', selectedUserIds: ['u2'] } }) });
         renderWithClient(<TeamsAppImportPanel />);
         await screen.findByText('Choose members');
-        await user.click(screen.getByRole('radio', { name: 'All members with Meeting Notes' }));
+        await user.click(screen.getByRole('radio', { name: 'All members with Meetings' }));
         expect(screen.queryByText('Choose members')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Save' }));
         await vi.waitFor(() => expect(callsTo('/api/teams-setup/org/app-import', 'PUT')).toHaveLength(1));
@@ -163,7 +165,7 @@ describe('TeamsAppImportPanel', () => {
         serve({ state: appState({ settings: { enabled: true } }), autoImport: false });
         renderWithClient(<TeamsAppImportPanel />);
         expect((await screen.findByTestId('teams-app-import-counts')).textContent)
-            .toBe('1 covered. 1 not signed in with Microsoft, 0 from another tenant, 1 without Meeting Notes, 0 not selected.');
+            .toBe('1 covered. 1 not signed in with Microsoft, 0 from another tenant, 1 without Meetings, 0 not selected.');
         expect(await screen.findByText(/Automatic import is off, so only meetings that members mark for recording are imported/)).toBeTruthy();
     });
 
@@ -173,7 +175,7 @@ describe('TeamsAppImportPanel', () => {
         // they switch it on themselves.
         serve({ state: appState({ settings: { enabled: true } }), autoImport: null });
         const { unmount } = renderWithClient(<TeamsAppImportPanel />);
-        expect(await screen.findByText(/Automatic import is not switched on for everyone\. Covered members who did not connect get nothing imported unless they switch it on in their own settings\. Switch it on for everyone in the Microsoft Teams settings of Meeting notes\./)).toBeTruthy();
+        expect(await screen.findByText(/Automatic import is not switched on for everyone\. Covered members who did not connect get nothing imported unless they switch it on in their own settings\. Switch it on for everyone in the Microsoft Teams settings of Meetings\./)).toBeTruthy();
         unmount();
         serve({ state: appState({ settings: { enabled: true } }), autoImport: true });
         renderWithClient(<TeamsAppImportPanel />);
@@ -217,5 +219,23 @@ describe('TeamsAppImportPanel', () => {
         renderWithClient(<TeamsAppImportPanel />);
         expect(await screen.findByText('Not available yet.')).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    });
+
+    it('switching organisation-wide import on also proposes importing automatically, and saves both after the confirm', async () => {
+        const user = userEvent.setup();
+        serve({ put: { body: appState({ settings: { enabled: true, coverage: 'all' } }), status: 200 } });
+        renderWithClient(<TeamsAppImportPanel orgId="org-1" />);
+        await screen.findByText('Choose members');
+        await user.click(screen.getByRole('switch', { name: 'Import Teams meetings for the whole organisation' }));
+        const auto = await screen.findByRole('switch', { name: 'Import recorded meetings automatically' }) as HTMLInputElement;
+        expect(auto.checked).toBe(true);
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText(/also be imported automatically/)).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+        expect(await screen.findByText('Saved')).toBeTruthy();
+        const puts = callsTo('/api/teams-notes-settings/org-1', 'PUT');
+        expect(puts).toHaveLength(1);
+        expect(bodyOf(puts[0])).toMatchObject({ autoImport: true, language: 'nl' });
     });
 });

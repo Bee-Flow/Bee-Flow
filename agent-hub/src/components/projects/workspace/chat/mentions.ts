@@ -2,9 +2,10 @@
 // `@`, completing it, and working out afterwards who (or which AI) the sent
 // text still mentions. Pure functions, no React, no text of their own.
 
+import type { ComponentType } from 'react';
 import type { TeamChatRef } from '@/api/queries/projectChatTypes';
 
-type MentionKind = 'user' | 'ai' | 'agent' | 'document' | 'notebook' | 'meeting' | 'task';
+type MentionKind = 'user' | 'ai' | 'agent' | 'document' | 'notebook' | 'meeting' | 'task' | 'tool';
 
 export interface MentionCandidate {
     /** Unique per list: the user id, `ai`, or `agent:<id>`. */
@@ -14,11 +15,18 @@ export interface MentionCandidate {
     label: string;
     /** What goes into the text after the `@`. */
     token: string;
+    /** Older names the text may still use for the same candidate (`@ai` for Bee). */
+    aliases?: readonly string[];
     userId?: string;
     /** A user's own avatar. */
     picture?: { type: 'emoji' | 'image' | 'url'; value: string };
     /** A tagged document or notebook. */
     ref?: TeamChatRef;
+    /** kind 'tool' (the private chat's "@", InputArea/mentionTools): its own icon and the word beside its name. */
+    icon?: ComponentType<{ className?: string }>;
+    hint?: string;
+    /** Picking it does this and takes the `@word` out of the text, instead of writing a name there. */
+    run?: () => void;
 }
 
 export interface MentionQuery {
@@ -27,6 +35,11 @@ export interface MentionQuery {
     /** What follows the `@` up to the caret. */
     query: string;
 }
+
+/** What picking Bee writes after the `@`. */
+export const BEE_TOKEN = 'Bee';
+/** The names Bee had before: stored messages and old habits still use them. */
+export const BEE_ALIASES: readonly string[] = Object.freeze(['ai', 'assistant']);
 
 const QUERY_RX = /(^|\s)@([^\s@]{0,40})$/;
 const TRAIL = '(?=$|[\\s.,!?;:)\\]])';
@@ -50,7 +63,8 @@ export function matchCandidates(candidates: MentionCandidate[], query: string, l
     }
     return candidates.filter((c) => {
         const label = c.label.toLowerCase();
-        return label.startsWith(q) || c.token.toLowerCase().startsWith(q) || label.split(/\s+/).some(w => w.startsWith(q));
+        return label.startsWith(q) || c.token.toLowerCase().startsWith(q) || label.split(/\s+/).some(w => w.startsWith(q))
+            || (c.aliases || []).some(a => a.toLowerCase().startsWith(q));
     }).slice(0, limit);
 }
 
@@ -67,9 +81,19 @@ export function mentions(text: string, token: string): boolean {
     return new RegExp(`(^|\\s)@${escapeRx(token)}${TRAIL}`, 'i').test(text);
 }
 
+/** Does the text still name this candidate, by its token or one of its older names? */
+export function mentionsCandidate(text: string, candidate: MentionCandidate): boolean {
+    return [candidate.token, ...(candidate.aliases || [])].some(name => mentions(text, name));
+}
+
+/** Does the text ask Bee: `@Bee`, or the older `@ai` / `@assistant`? */
+export function mentionsBee(text: string): boolean {
+    return [BEE_TOKEN, ...BEE_ALIASES].some(name => mentions(text, name));
+}
+
 /** From the candidates picked while typing, the ones the final text still names. */
 export function resolveMentions(content: string, picked: MentionCandidate[]): { userIds: string[]; refs: TeamChatRef[]; asksAi: boolean } {
-    const kept = picked.filter(c => mentions(content, c.token));
+    const kept = picked.filter(c => mentionsCandidate(content, c));
     const userIds = [...new Set(kept.filter(c => c.kind === 'user' && c.userId).map(c => c.userId as string))];
     const refs: TeamChatRef[] = [];
     for (const c of kept) {

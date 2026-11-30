@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, useEffect, useEffectEvent, useRef, useCallback, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import ChatSidePanels from './AgentHub/ChatSidePanels';
-import { AgentDesignerPanel, LazyFallback, MemoryPanel } from './AgentHub/hubLazySlots';
+import { AgentDesignerPanel, LazyFallback, MemoryPanel, preloadPlacePages } from './AgentHub/hubLazySlots';
+import { ProjectsHome } from './AgentHub/ProjectsView';
 import HubMainContent from './AgentHub/HubMainContent';
 import { createHubNavigation } from './AgentHub/hubNavigation';
 import { createCloseAllOverlays } from './AgentHub/hubOverlays';
 import { themePreviewHints, updateAgentUrl, updateDirectChatUrl } from './AgentHub/hubUrl';
+import { useCollapseForRail, useRememberedSidebar } from './AgentHub/sidebarMemory';
 import useAgentCatalog from './AgentHub/useAgentCatalog';
 import useAgentFavorites from './AgentHub/useAgentFavorites';
 import useAgentHubActions from './AgentHub/useAgentHubActions';
@@ -17,16 +19,18 @@ import useDirectChatEvents from './AgentHub/useDirectChatEvents';
 import useHubKnowledgeBases from './AgentHub/useHubKnowledgeBases';
 import useHubOverlays from './AgentHub/useHubOverlays';
 import useHubPrefs from './AgentHub/useHubPrefs';
+import { useRememberLastChat } from './AgentHub/useHubStartup';
 import useProjectChatStart from './AgentHub/useProjectChatStart';
 import useSidePanelState from './AgentHub/useSidePanelState';
 import { useProjectsQuery, type Project } from './api/queries/projects';
-import { usesProjectRail } from './authedApp/appRoutes';
+import { canOpenMeetings } from './authedApp/meetingsAccess';
 import { useLicenseContext } from './components/licensing/LicenseContext';
 import { ProjectLiveProvider } from './components/projects/workspace/ProjectLiveContext';
 import useConfirm from './components/shared/useConfirm';
 import SearchOverlay from './components/shell/SearchOverlay';
 import Sidebar from './components/shell/Sidebar';
 import { useTranslation } from './hooks/useTranslation';
+import { useWorkFocused } from './hooks/useWorkFocus';
 import { useViewport } from './hooks/useViewport';
 import { rememberStudioItem } from './utils/studioRecents';
 import { whenMayNavigate } from './utils/unsavedNavigation';
@@ -34,6 +38,12 @@ import type { AgentLike, IdRef } from './AgentHub/useAgentHubData';
 import type { SessionSkill } from './components/skills/sessionSkillState';
 import type { AgentHubProps } from './AgentHub.types';
 import { logger } from './utils/logger';
+import { PhoneMenuContext } from './components/shell/phone/phoneMenuContext';
+import { sidebarConversations } from './components/shell/sidebar/sidebarConversations';
+import { ShellSearchContext } from './ui/shellChrome';
+import { MAIN_ID, SkipLink } from './ui/SkipLink';
+import { useHubPageTitle } from './authedApp/pageTitle';
+import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
 
 declare global {
     interface Window {
@@ -59,6 +69,7 @@ const AgentHub = ({
     showStudio = false, studioRoute = { section: 'agents', id: null }, onCloseStudio,
     initialCoworkId = null,
     initialDocumentId = null,
+    initialMeetingId = null,
     // Which published form /app/forms/:token is showing (page key 'formView').
     formViewToken = null,
     // Projects is URL-driven now. `initialProjectRoute` is null when we are not
@@ -105,6 +116,8 @@ const AgentHub = ({
     const notebookWrapperClass = isCompact
         ? "w-[min(420px,50%)] min-w-0 flex-shrink flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300"
         : "w-1/2 min-w-[min(400px,50%)] flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
+    // A document or webpage beside the chat: a column whose width the person sets (ResizableSidePanel; the chat gets 400 px by default).
+    const documentWrapperClass = "min-w-0 flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
     // Feature flags
     // Simple Mode also forces notebooks off — the toggle in /settings/simple-mode
     // hides the panel + buttons until the user turns Simple Mode back off.
@@ -119,48 +132,29 @@ const AgentHub = ({
     const canUseNotebooksPerm = !!(user?.permissions?.includes('all') || user?.permissions?.includes('use_notebooks'));
     const notebooksEnabled = !simpleMode && user?.featureFlags?.notebooks !== false && hasLicenseFeature('notebooks') && canUseNotebooksPerm;
     const projectsEnabled = user?.featureFlags?.projects !== false;
+    const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
+    // What of the Toolbox the search may find for this person: the Toolbox's own gates.
+    const toolboxSearch = useToolboxSearchAccess(user, hasPermission);
+    // The pages behind the sidebar, loaded once the app is idle: a first click opens them at once.
+    useEffect(() => preloadPlacePages([ProjectsHome]), []);
     // Core State
     const [selectedAgent, setSelectedAgent] = useState<AgentLike | null>(null);
     const [currentConversation, setCurrentConversation] = useState<IdRef | null>(null);
     // Sidebar defaults to its full-width state only on true desktops (>=1280).
     // Default to expanded on anything wider than a tablet; only small screens
     // start in icon-rail mode. The user can still toggle it.
-    const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768 && !themePreviewHints().collapseSidebar);
+    // A collapse the person chose is remembered per person (AgentHub/sidebarMemory).
+    const { sidebarOpen, setSidebarOpen, toggleSidebar } = useRememberedSidebar(user?.id, themePreviewHints().collapseSidebar);
+    // A phone screen's menu button opens the sidebar drawer (components/shell/phone).
+    const openPhoneMenu = useCallback(() => setSidebarOpen(true), [setSidebarOpen]);
     const [studioFullscreen, setStudioFullscreen] = useState(false);
     const [showProjectsStore, setShowProjectsStore] = useState(false);
     // null = closed, '' = create-new, otherwise an existing project id
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-    // Whether the project search panel is open: the rail's search pill sets it,
-    // the workspace page renders the panel.
-    const [projectSearchOpen, setProjectSearchOpen] = useState(false);
-    // Collapse the main sidebar to its icon-rail whenever Studio is open OR a
-    // child explicitly asks for fullscreen (legacy path used by AgentStudio's
-    // edit mode). Stash the prior expanded/collapsed state so we can restore
-    // it when the user navigates back out of Studio.
-    // A project page does the same: its own rail replaces the sidebar, so the
-    // sidebar's open state is stashed and restored exactly as for Studio.
-    const projectRailActive = usesProjectRail(currentPage, showProjectsStore ? activeProjectId : null);
-    // On a phone the sidebar is an overlay and the rail never replaces it, so
-    // there is nothing to stash there.
-    const collapseForRail = showStudio || studioFullscreen || (projectRailActive && !isMobile);
-    // A search panel left open (error page, browser Back) must not outlive its project.
-    useEffect(() => { setProjectSearchOpen(false); }, [activeProjectId]);
-    const sidebarOpenBeforeStudioRef = useRef<boolean>(null);
-    // An Effect Event: it snapshots `sidebarOpen` at the moment the flag flips,
-    // and must not run again when the user toggles the sidebar inside Studio.
-    const syncSidebarToStudio = useEffectEvent((collapse: boolean) => {
-        if (collapse) {
-            if (sidebarOpenBeforeStudioRef.current === null) {
-                sidebarOpenBeforeStudioRef.current = sidebarOpen;
-            }
-            if (sidebarOpen) setSidebarOpen(false);
-        } else if (sidebarOpenBeforeStudioRef.current !== null) {
-            const restore = sidebarOpenBeforeStudioRef.current;
-            sidebarOpenBeforeStudioRef.current = null;
-            if (restore) setSidebarOpen(true);
-        }
-    });
-    useEffect(() => { syncSidebarToStudio(collapseForRail); }, [collapseForRail]);
+    // Only the icon rail while a child asks for the whole screen (AgentHub/sidebarMemory). Studio itself keeps
+    // its panel: the Studio menu IS the panel beside the rail now (Sidebar.helpers studioPanel), so collapsing
+    // on the way in left Studio without its menu.
+    const workFocused = useWorkFocused();
     const {
         notebookContent, setNotebookContent,
         notebookSelection, setNotebookSelection,
@@ -179,6 +173,8 @@ const AgentHub = ({
         openWebpageInSidePanel, closeWebpagePanel, clearWebpageSelection,
         openDocumentInSidePanel, closeDocumentPanel,
     } = useSidePanelState();
+    // An open document or webpage (its editor, or beside the chat) folds the menu to its rail too.
+    useCollapseForRail(studioFullscreen || workFocused || !!sidePanelDocumentId || !!sidePanelWebpageId, sidebarOpen, setSidebarOpen);
     // Same unified entitlements snapshot as the /api/webpages gate (hasLicenseFeature
     // now delegates to EntitlementsContext.can) — mirrors the notebooks gate above.
     const canUseWebpagesSide = !simpleMode && hasLicenseFeature('webpages');
@@ -200,7 +196,7 @@ const AgentHub = ({
         const onEnsureSidebar = () => { if (!isMobile) setSidebarOpen(true); };
         window.addEventListener('beeflow:tour-ensure-sidebar-open', onEnsureSidebar);
         return () => window.removeEventListener('beeflow:tour-ensure-sidebar-open', onEnsureSidebar);
-    }, [isMobile]);
+    }, [isMobile, setSidebarOpen]);
 
     // When Simple Mode is turned ON, force-close any open side panels — the
     // panel buttons disappear in the same frame so we'd otherwise leave the
@@ -281,7 +277,6 @@ const AgentHub = ({
         // Ask first: a cancelled "unsaved settings" prompt must leave view and
         // URL where they are. The workspace clears its dirty flag when the
         // reader confirms, so the host's own check afterwards passes silently.
-        setProjectSearchOpen(false);
         setShowProjectsStore(true);
         setActiveProjectId(projectId ?? null);
         if (onProjectRouteChange) onProjectRouteChange(projectId, tab, sub);
@@ -291,7 +286,7 @@ const AgentHub = ({
         else { setShowProjectsStore(false); setActiveProjectId(null); }
     }, [onCloseProjects]);
 
-    // Chat History Mode — "per-agent" (default) or "all-chats" (unified timeline).
+    // Chat History Mode — "all-chats" (default: one timeline) or "per-agent" (chosen in Settings).
     // Initial value is null because scopedStorage isn't populated until App.jsx's
     // setCurrentUser fires. The useEffect below hydrates on first render.
     const { chatHistoryMode, setChatHistoryMode, activeSkillIds, handleToggleSkill } = useHubPrefs(user?.id);
@@ -351,12 +346,13 @@ const AgentHub = ({
         gamma: { setShowGammaPreview, setGammaPreview },
         webpage: {
             sidePanelWebpageId, sidePanelWebpage, sidePanelWebpageFiles, setSidePanelWebpageFiles,
-            setSidePanelReloadKey, sidePanelDocumentId, attachedWebpageSelection,
+            setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection,
         },
         lists: { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers },
     });
 
 
+    useRememberLastChat(selectedAgent?.id ?? null, directChatMode); // for the next device (server)
     // "All Chats" aggregation + window-event listeners (chat-history-mode
     // switch, NotificationCenter's "Open in Direct Chat"). Same hook order as
     // the inline effects it replaces.
@@ -408,7 +404,7 @@ const AgentHub = ({
     } = useConversationMeta({
         t, directChatMode, selectedAgent,
         loadDirectConversations, loadConversations,
-        setDirectConversations, setConversations, setConversationLabels,
+        setDirectConversations, setConversations, setConversationLabels, setAllAgentConversations,
         confirm,
     });
 
@@ -488,6 +484,11 @@ const AgentHub = ({
     });
 
 
+    // The one search: the sidebar field, Ctrl+K and the phone top bar's magnifier.
+    const openSearch = () => { closeAllOverlays({ keepPage: true }); setShowSearch(true); };
+    const shownPage = showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage;
+    useHubPageTitle({ currentPage: shownPage, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
+        chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }), openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);
     if (designMode) {
         return (
             <Suspense fallback={<LazyFallback />}>
@@ -515,52 +516,25 @@ const AgentHub = ({
     // The notebook / gamma-preview / webpage panels are mutually exclusive and
     // render identically in both modes apart from which conversation id the
     // notebook binds to (and the onAskAI debug log's mode tag).
-    const renderSidePanels = (mode: 'agent' | 'direct') => (
-        <ChatSidePanels
-            mode={mode}
-            isMobile={isMobile}
-            notebooksEnabled={notebooksEnabled}
-            notebookWrapperClass={notebookWrapperClass}
-            showNotebook={showNotebook}
-            setShowNotebook={setShowNotebook}
-            showGammaPreview={showGammaPreview}
-            setShowGammaPreview={setShowGammaPreview}
-            notebookContent={notebookContent}
-            setNotebookContent={setNotebookContent}
-            setNotebookSelection={setNotebookSelection}
-            saveNotebook={saveNotebook}
-            handleOpenInNotebook={handleOpenInNotebook}
-            isLoading={isLoading}
-            selectedAgent={selectedAgent}
-            sendMessage={sendMessage}
-            user={user}
-            currentConversation={currentConversation}
-            currentDirectConversation={currentDirectConversation}
-            notebookLinkedId={notebookLinkedId}
-            setNotebookLinkedId={setNotebookLinkedId}
-            gammaPreview={gammaPreview}
-            setGammaPreview={setGammaPreview}
-            sidePanelWebpageId={sidePanelWebpageId}
-            closeWebpagePanel={closeWebpagePanel}
-            setSidePanelWebpage={setSidePanelWebpage}
-            setSidePanelWebpageFiles={setSidePanelWebpageFiles}
-            setAttachedWebpageSelection={setAttachedWebpageSelection}
-            sidePanelReloadKey={sidePanelReloadKey}
-            onNavigate={onNavigate}
-            sidePanelDocumentId={sidePanelDocumentId}
-            closeDocumentPanel={closeDocumentPanel}
-        />
-    );
+    const sidePanelProps = {
+        isMobile, notebooksEnabled, notebookWrapperClass, documentWrapperClass, showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
+        notebookContent, setNotebookContent, setNotebookSelection, saveNotebook, handleOpenInNotebook, isLoading, selectedAgent,
+        sendMessage, user, currentConversation, currentDirectConversation, notebookLinkedId, setNotebookLinkedId, gammaPreview,
+        setGammaPreview, sidePanelWebpageId, closeWebpagePanel, setSidePanelWebpage, setSidePanelWebpageFiles,
+        setAttachedWebpageSelection, sidePanelReloadKey, onNavigate, sidePanelDocumentId, closeDocumentPanel,
+    };
+    const renderSidePanels = (mode: 'agent' | 'direct') => <ChatSidePanels mode={mode} {...sidePanelProps} />;
     return (
         <Suspense fallback={<LazyFallback />}>
         <ProjectLiveProvider projectId={showProjectsStore && activeProjectId ? activeProjectId : null} currentUserId={user?.id ?? null}>
         <div className="flex h-full bg-[var(--bg-primary)] overflow-hidden">
+            <SkipLink />
             <Sidebar
                 key={JSON.stringify([user?.id, user?.organizationId])}
                 isOpen={sidebarOpen}
                 isMobile={isMobile}
                 onClose={() => setSidebarOpen(false)}
-                toggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+                toggleSidebar={toggleSidebar}
                 onNewChat={handleNewChat}
                 selectedAgent={selectedAgent}
                 onClearSelection={() => setSelectedAgent(null)}
@@ -572,22 +546,15 @@ const AgentHub = ({
                 onDeleteConversation={handleDeleteConversation}
                 onSelectAgent={handleSelectAgent}
                 onOpenMarketplace={() => { closeAllOverlays(); setShowMarketplace(true); }}
-                onOpenSearch={() => { closeAllOverlays({ keepPage: true }); setShowSearch(true); }}
+                onOpenSearch={openSearch}
                 hasPermission={hasPermission}
                 user={user}
                 onLogout={onLogout}
                 onNavigate={(page: string) => { if (isMobile) setSidebarOpen(false); onNavigate(page); }}
-                currentPage={currentPage}
+                // The projects view is the page in the main column whenever it is shown,
+                // so the sidebar selects it (and not New chat) even before the address follows.
+                currentPage={shownPage}
                 studioRoute={studioRoute}
-                projectRail={projectRailActive && activeProjectId ? {
-                    projectId: activeProjectId,
-                    tab: initialProjectRoute?.tab ?? null,
-                    onSelectTab: (tab: string|null|undefined) => goToProject(activeProjectId, tab),
-                    onBack: () => goToProject(null),
-                    onOpenProject: (id: string|null) => goToProject(id),
-                    onOpenSearch: () => setProjectSearchOpen(true),
-                    notebooksEnabled,
-                } : null}
                 showSettings={showSettings}
                 showAgentDesigner={showAgentDesigner}
                 showSkillsPanel={showSkillsPanel}
@@ -618,8 +585,12 @@ const AgentHub = ({
                 allAgentConversations={allAgentConversations}
                 onSelectAllChatsConversation={onSelectAllChatsConversation}
             />
-            {/* Main Content Area */}
-            <div className="flex-1 flex flex-col min-w-0 relative">
+            {/* The page: the one main landmark, and where "Skip to content" lands. */}
+            <main id={MAIN_ID} tabIndex={-1} className="flex-1 flex flex-col min-w-0 relative outline-none">
+                <PhoneMenuContext.Provider value={openPhoneMenu}>
+                <ShellSearchContext.Provider value={openSearch}>
+                {/* The page's own boundary: a page still loading never takes the sidebar with it. */}
+                <Suspense fallback={<LazyFallback />}>
                 <HubMainContent
                     {...{
                         showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
@@ -627,12 +598,12 @@ const AgentHub = ({
                         user, t, isMobile, onNavigate, hasPermission,
                         onLogout, onUpdateUser, onCloseSettings, studioRoute, onCloseStudio, modelTiers, setStudioFullscreen,
                         initialDesignerAgentId, onCloseAgentDesigner, onCloseAgentWizard,
-                        initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
+                        initialCoworkId, initialDocumentId, initialMeetingId, meetingsAllowed, formViewToken, canUseWebpagesSide,
                         onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents, favorites, agentCategories,
                         handleToggleFavorite, handleSelectAgent, setShowMarketplace, handleUnpublishAgent,
                         activeProjectId, initialProjectRoute, projects, projectsQuery, projectsEnabled, goToProject, closeProjects,
                         queryClient, activeProject, setActiveProject, openProjectThread, startProjectChat, notebooksEnabled,
-                        projectSearchOpen, setProjectSearchOpen,
+                        handleSearchResultSelect, toolboxSearch,
                     }}
                     chat={{
                         selectedAgent, directChatMode, t, setActiveProject,
@@ -648,17 +619,23 @@ const AgentHub = ({
                         modelTiers, selectedTier, setSelectedTier, renderSidePanels, activeProjectLive, openActiveProject, chatSignals,
                         directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
                         currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,
+                        currentDirectConversationRow: directConversations.find(c => c.id === currentDirectConversation?.id) ?? null,
                         attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
                         onCloseSettings, onCloseAgentDesigner, setShowMarketplace, incognito, setIncognito, leaveIncognito,
+                        onStartDirectChat: handleDirectChat,
+                        chatHome: { projects, onRename: handleRenameConversation, onMove: handleMoveToProject },
                     }}
                 />
-            </div>
-            {/* Global Search Overlay */}
+                </Suspense>
+                </ShellSearchContext.Provider>
+                </PhoneMenuContext.Provider>
+            </main>
+            {/* The one search (Ctrl+K here, in a project and in Studio): chats, documents, projects, agents, … */}
             <SearchOverlay
-                isOpen={showSearch}
-                onClose={() => setShowSearch(false)}
-                onSelectResult={handleSearchResultSelect}
-                agents={agents}
+                isOpen={showSearch} onClose={() => setShowSearch(false)}
+                onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
+                onOpenThread={openProjectThread} onNavigate={onNavigate}
+                toolbox={toolboxSearch} meetings={meetingsAllowed}
             />
             {/* Memory Panel */}
             {

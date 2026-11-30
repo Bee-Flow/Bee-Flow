@@ -81,7 +81,7 @@ export default function Microsoft365Panel({ user, orgId: orgIdProp }: Microsoft3
                     title={t('azure.m365_teams_setup_title', 'Teams meeting notes setup')}
                     description={t('teams_setup.ui.setup_group_desc')}
                 >
-                    <TeamsSetupCards homeOrg={homeOrg} />
+                    <TeamsSetupCards homeOrg={homeOrg} orgId={orgId} />
                 </SettingsGroup>
             )}
         </div>

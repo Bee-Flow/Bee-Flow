@@ -56,7 +56,9 @@ beforeEach(() => {
     vi.mocked(authFetch).mockReset();
     vi.mocked(authFetch).mockImplementation((() => json([])) as never);
 });
-afterEach(() => { vi.restoreAllMocks(); });
+// A test that closes the Agents overlay steps back over its history entry; let
+// that step land before the next test mounts a hub of its own.
+afterEach(async () => { vi.restoreAllMocks(); await new Promise((resolve) => setTimeout(resolve, 0)); });
 
 function renderHub(props: Record<string, unknown> = {}) {
     const cb = {
@@ -113,7 +115,7 @@ describe('AgentHub main content — which slot wins', () => {
 
     it('refuses a direct directory link without use_apps', () => {
         renderHub({ currentPage: 'apps', user: MEMBER });
-        expect(screen.getByRole('alert')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Applications is not available to you' })).toBeInTheDocument();
         expect(screen.queryByTestId('slot-apps')).toBeNull();
     });
 
@@ -195,7 +197,8 @@ describe('AgentHub main content — Studio deep links', () => {
         expect(p.hasPermission('use_notebooks')).toBe(true);
         expect(p.hasPermission('manage_agents')).toBe(false);
         expect(typeof p.onEditingChange).toBe('function');
-        expect(p.modelTiers).toEqual({});
+        // The hub's own tiers object (the direct chat the hub opens on loads them).
+        expect(p.modelTiers).toBeDefined();
     });
 });
 
@@ -207,6 +210,11 @@ describe('AgentHub main content — the agent editor gate (BFSF-181)', () => {
         expect(seen.agentStudio.startInWizard).toBeUndefined();
         expect(seen.agentStudio.hasPermission('manage_agents')).toBe(true);
         expect(seen.agentStudio.hasPermission('all')).toBe(false);
+    });
+
+    it('opens the editor for someone who may create agents of their own', async () => {
+        renderHub({ showAgentDesigner: true, initialDesignerAgentId: null, user: { ...MEMBER, permissions: ['create_agents'] } });
+        expect(await screen.findByTestId('slot-agent-studio', {}, ARRIVES)).toBeInTheDocument();
     });
 
     it('opens the wizard deep link in wizard mode', async () => {
@@ -252,10 +260,18 @@ describe('AgentHub — closing overlays when navigating', () => {
     it('opening search keeps the page on screen', async () => {
         const cb = renderHub({ currentPage: 'cowork' });
         await screen.findByTestId('slot-cowork', {}, ARRIVES);
-        await userEvent.click(screen.getByTestId('nav-search'));
+        await userEvent.click(screen.getByTestId('sidebar-search'));
         expect(cb.onCloseStudio).toHaveBeenCalled();
         expect(cb.onNavigate).not.toHaveBeenCalled();
         expect(screen.getByTestId('slot-cowork')).toBeInTheDocument();
+    });
+
+    it('"New agent" on the Agents page starts a new agent, not the list of agents (LOSS-AUDIT 2.19)', async () => {
+        const cb = renderHub({ currentPage: 'agents' });
+        await userEvent.click(await screen.findByTestId('nav-agents', {}, ARRIVES));
+        await screen.findByTestId('slot-marketplace', {}, ARRIVES);
+        await userEvent.click(screen.getByRole('button', { name: 'New agent' }));
+        expect(cb.onNavigate).toHaveBeenCalledWith('agentWizard');
     });
 
     it('the marketplace hides the edit affordance from a member', async () => {

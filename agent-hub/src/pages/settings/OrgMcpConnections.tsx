@@ -84,10 +84,10 @@ export default function OrgMcpConnections() {
     if (servers.length === 0) return null;
     return (
         <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-widest px-1 mb-2 text-[var(--text-muted)]">
+            <p className="text-[length:var(--ui-text-xs)] font-medium px-1 mb-2 text-[var(--text-muted)]">
                 {t('mcp_library.me.title', 'MCP servers from your organisation')}
             </p>
-            <ul className="m-0 p-0 list-none rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-secondary)] divide-y divide-[var(--border-subtle)]">
+            <ul className="m-0 p-0 list-none rounded-xl overflow-hidden border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] divide-y divide-[var(--border-subtle)]">
                 {servers.map(s => <ServerKeyRow key={s.id} server={s} />)}
             </ul>
         </div>

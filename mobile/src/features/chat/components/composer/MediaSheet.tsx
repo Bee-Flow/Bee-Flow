@@ -1,9 +1,9 @@
 /**
  * Creating media from the chat (the web's media panel): a tab per kind this
- * person may use — image, video, music and speech, sound effects — each with
- * a switch per generator and the defaults the model uses when asked. The
- * settings are remembered on the phone and ride along with every turn
- * (imageGenSettings, nanoBananaSettings, disabledMedia).
+ * person may use — video, music and speech, sound effects — each with a switch
+ * per generator and the defaults the model uses when asked. Images need no tab:
+ * the AI picks the model and the shape. The settings are remembered on the
+ * phone and ride along with every turn (nanoBananaSettings, disabledMedia).
  */
 
 import React, { useState } from 'react';
@@ -11,7 +11,6 @@ import { View } from 'react-native';
 
 import { useTranslation } from '@/core/i18n';
 import { useThemedStyles, type Theme } from '@/core/theme/ThemeProvider';
-import { useImageModelOptions } from '@/features/chat/hooks/useComposerStatus';
 import type { MediaKind } from '@/features/chat/model/mediaCatalog';
 import { MEDIA_KIND_WORDS, panelsFor, type MediaPanel } from '@/features/chat/model/mediaPanels';
 import { useMediaSettings } from '@/features/chat/model/mediaSettings';
@@ -34,9 +33,8 @@ export function MediaSheet({
 }) {
     const t = useTranslation();
     const styles = useThemedStyles(makeStyles);
-    const imageModels = useImageModelOptions();
-    const panels = panelsFor(gates, imageModels);
-    const [tab, setTab] = useState<MediaPanel['id']>(panels[0]?.id ?? 'image');
+    const panels = panelsFor(gates);
+    const [tab, setTab] = useState<MediaPanel['id']>(panels[0]?.id ?? 'video');
     const sections = useMediaSettings((s) => s.sections);
     const disabled = useMediaSettings((s) => s.disabled);
     const set = useMediaSettings((s) => s.set);
@@ -44,7 +42,7 @@ export function MediaSheet({
     const panel = panels.find((p) => p.id === tab) ?? panels[0];
 
     return (
-        <Sheet visible={visible} onClose={onClose} title={t('chat.composer.tools_media', 'Create image, music, video')} tall>
+        <Sheet visible={visible} onClose={onClose} title={t('image_gen.media_menu', 'Create music or video')} tall>
             {panel ? (
                 <View style={styles.body}>
                     {panels.length > 1 ? (

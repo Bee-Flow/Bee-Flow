@@ -50,6 +50,8 @@ const ERASURE_COVERAGE = Object.freeze({
     direct_conversations: { mode: 'step', step: 'conversations' },
     execution_history: { mode: 'step', step: 'execution_history' },
     message_feedback: { mode: 'step', step: 'message_feedback' },
+    // The person's own problem reports (their description and the conversation they attached).
+    problem_reports: { mode: 'deleted', column: 'user_id' },
     ai_usage_log: { mode: 'step', step: 'ai_usage_log' },
     chat_signal_objections: { mode: 'step', step: 'chat_signal_objections' },
     kb_query_log: { mode: 'step', step: 'kb_query_log' },
@@ -85,6 +87,8 @@ const ERASURE_COVERAGE = Object.freeze({
     cowork_schedules: { mode: 'deleted', column: 'user_id' },
     cowork_runs: { mode: 'cascade', parent: 'cowork_schedules' },
     cowork_daily_mail: { mode: 'deleted', column: 'user_id' },
+    // The member's image assets (pointers to their own stored images): gone with the account.
+    image_assets: { mode: 'deleted', column: 'user_id' },
     cowork_habit_signals: { mode: 'deleted', column: 'user_id' },
     cowork_habit_offers: { mode: 'deleted', column: 'user_id' },
     // A replay of a plan and its per-run verdicts (counts and step ids): the owner's, gone with the account.
@@ -129,6 +133,7 @@ const ERASURE_COVERAGE = Object.freeze({
     project_chat_reads: { mode: 'deleted', column: 'user_id' },
     project_item_reads: { mode: 'deleted', column: 'user_id' },
     project_member_colors: { mode: 'deleted', column: 'user_id' },
+    project_sidebar_pins: { mode: 'deleted', column: 'user_id' },
     project_member_state: { mode: 'deleted', column: 'user_id' },
     project_notification_mutes: { mode: 'deleted', column: 'user_id' },
     project_ai_feedback: { mode: 'deleted', column: 'user_id' },

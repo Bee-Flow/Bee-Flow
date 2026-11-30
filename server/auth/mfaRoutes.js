@@ -21,8 +21,14 @@ const { bestEffort } = require('../utils/bestEffort');
 const { isPlatformOperator } = require('./platformOperator');
 const { HttpError } = require('../core/http/errors');
 const { requireRecentAuth } = require('./recentAuth');
+const { promoteEnrolledSession } = require('./secondFactorDuty.mts');
+const { enrolmentGateFor } = require('./enrolmentGate.mts');
+const { passwordRemovalAfterFactorReset } = require('./admin/passwordSignInAccess.mts');
+const { endOtherSessions } = require('./opaqueCredentialGuards');
 
 const router = express.Router();
+// Also serves a password sign-in parked until its first second factor exists.
+const requireAuthOrEnrolment = enrolmentGateFor({ requireAuth, getUser: (id) => userStore.getUser(id), actAs: (req, user) => actAsEnrollingUser(req, user) });
 
 // Brute-force protection on the code-verifying endpoints. Keyed by
 // the authenticated user (these routes sit behind requireAuth), IP fallback.
@@ -63,7 +69,7 @@ async function ensureUserRow(userId) {
 const { validate } = require('../core/http/validate');
 const { z, typeError } = require('../utils/zod');
 const { worded } = require('../core/http/schemaParts');
-const { sessionUser } = require('../core/http/sessionUser');
+const { sessionUser, actAsEnrollingUser } = require('../core/http/sessionUser');
 
 /**
  * `force` means "throw away the secret I am already showing and mint a new
@@ -122,7 +128,7 @@ const AssistBody = z.object({
     history: z.array(z.unknown(), { error: typeError({ invalid: 'history must be a list of messages.' }) }).optional(),
 }).strict();
 
-router.get('/status', requireAuth, async (req, res) => {
+router.get('/status', requireAuthOrEnrolment, async (req, res) => {
     const row = await userStore.getUser(sessionUser(req).id);
     const keys = row?.mfa_enabled ? await userStore.listSecurityKeys(sessionUser(req).id) : [];
     res.json({
@@ -159,7 +165,7 @@ function readSetupSecret(session) {
 // explicitly mints a fresh secret ("start over"). Returns serverTime so the
 // client can warn about device clock drift (a ±30s-window TOTP rejects
 // otherwise-valid codes when the phone clock is off).
-router.post('/setup', requireAuth, validate({ body: SetupBody }), async (req, res, next) => {
+router.post('/setup', requireAuthOrEnrolment, validate({ body: SetupBody }), async (req, res, next) => {
     const existing = readSetupSecret(req.session);
     const fresh = req.body.force !== true
         && existing
@@ -180,7 +186,7 @@ router.post('/setup', requireAuth, validate({ body: SetupBody }), async (req, re
 // While two-factor authentication is already on (an account that signs in
 // with security keys adding an app, or replacing its app), the caller must
 // also prove a factor it already has; see auth/securityKeys/proof.js.
-router.post('/enable', requireAuth, mfaCodeLimiter, validate({ body: EnableBody }), async (req, res) => {
+router.post('/enable', requireAuthOrEnrolment, mfaCodeLimiter, validate({ body: EnableBody }), async (req, res) => {
     const pendingSetup = readSetupSecret(req.session);
     const pending = pendingSetup?.secret;
     if (!pending) return res.status(400).json({ error: 'Start MFA setup first', code: 'setup_required' });
@@ -209,6 +215,8 @@ router.post('/enable', requireAuth, mfaCodeLimiter, validate({ body: EnableBody 
         mfaRecoveryCodesGeneratedAt: now,
     });
     delete req.session.mfaSetupSecret;
+    // A sign-in parked for this enrolment is signed in from here on.
+    promoteEnrolledSession(req.session);
     req.session.save((err) => {
         if (err) log.error('[MFA] session save:', err.message);
         res.json({ success: true, recoveryCodes: plain });
@@ -266,12 +274,17 @@ router.post('/disable', requireAuth, mfaCodeLimiter, validate({ body: ProofBody 
     const proven = await proof.verify(req.session, row, req.body);
     if (!proven.ok) return refuseProof(res, proven.code, userId);
 
+    // On an account an identity provider created the password goes with the
+    // second factor: it is only valid while one is enrolled.
+    const passwordRemoval = passwordRemovalAfterFactorReset(row);
     await userStore.updateUser(userId, {
         mfaEnabled: false, mfaSecret: null, mfaEnrolledAt: null,
         mfaRecoveryCodes: null, mfaRecoveryCodesGeneratedAt: null,
+        ...passwordRemoval,
     });
     await userStore.deleteAllSecurityKeys(userId);
-    res.json({ success: true });
+    if (passwordRemoval.passwordHash === null) await endOtherSessions(req, userId);
+    res.json({ success: true, ...(passwordRemoval.passwordHash === null ? { passwordSignInRemoved: true } : {}) });
 });
 
 // Re-issue recovery codes (invalidates the old set). Accepts the same proof as
@@ -355,7 +368,7 @@ async function askAssistant(conversationHistory) {
     }
 }
 
-router.post('/assist', requireAuth, MFA_ASSIST_LIMITER, validate({ body: AssistBody }), async (req, res) => {
+router.post('/assist', requireAuthOrEnrolment, MFA_ASSIST_LIMITER, validate({ body: AssistBody }), async (req, res) => {
     const question = redactMfaMaterial(req.body.question);
     if (!question.trim()) return res.status(400).json({ error: QUESTION_TEXT });
 
@@ -377,4 +390,5 @@ module.exports = Object.assign(router, {
     // factor, so it needs the same admin-row materialisation and the same proof.
     ensureUserRow,
     secondFactorProof: proof,
+    requireAuthOrEnrolment,
 });

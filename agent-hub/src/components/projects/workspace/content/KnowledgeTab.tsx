@@ -1,58 +1,57 @@
-import { FileContent } from '../ProjectDiscovery';
-import { InstructionsCard } from '../OverviewCards';
-// Knowledge tab of the project workspace: everything the AI in this
-// project's chats can draw on. Three parts: files uploaded into the project,
-// knowledge bases linked to it, and the project memory.
+// The Knowledge tab of a project (redesign 5.7.11) answers one question: what
+// does Bee know in this project? One column of plain sections: the
+// instructions (edited only here), the rule that Bee can read what is in the
+// project, the reference files only Bee reads, the linked knowledge bases, and
+// the project memory with its switch. "Add knowledge" adds to the last three.
+// Editors and owners change it; a viewer reads it.
 
-import { useMemo } from 'react';
+import { BookOpen, Brain, Plus, Upload } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useProjectFilesQuery } from '@/api/queries/projectContent';
 import useTranslation from '@/hooks/useTranslation';
-import { Card, ViewerNote, WorkspaceColumn } from '../workspaceUi';
-import SectionToolbar from '../SectionToolbar';
+import { Menu } from '@/ui/Menu';
+import { FileContent } from '../ProjectDiscovery';
+import { ViewerNote } from '../workspaceUi';
 import FilesSection from './FilesSection';
 import KnowledgeBasesSection from './KnowledgeBasesSection';
-import MemoryPanel from '@/components/knowledge/memory/MemoryPanel';
+import { EverythingSection, InstructionsSection, MemorySection } from './KnowledgeSections';
 import { canEditContent, type ContentTabProps } from './types';
 import { useMemberNames } from './useContentActions';
 
-function MemorySection({ projectId, canEdit, extractMemories }: { projectId: string; canEdit: boolean; extractMemories: boolean }) {
-    const { t } = useTranslation();
-    return (
-        <Card as="h3"
-            title={t('project_content.memory_title', 'Project memory')}
-            description={t('project_content.memory_desc', 'What the assistant remembers for this project, shared by every member. Editors can add, change and remove entries.')}
-            testId="project-memory-section"
-        >
-            <div className="rounded-lg border border-[var(--border-subtle)] overflow-hidden">
-                <MemoryPanel projectId={projectId} canEdit={canEdit} embedded extractMemories={extractMemories} />
-            </div>
-        </Card>
-    );
-}
+type Memories = 'closed' | 'manage' | 'add';
 
-export default function KnowledgeTab({ projectId, project, role, currentUser, intent, sub, onOpenSub, onOpenTab }: ContentTabProps) {
+export default function KnowledgeTab({ projectId, project, role, currentUser, intent, sub, onOpenSub }: ContentTabProps) {
     const { t } = useTranslation();
     const canEdit = canEditContent(role);
     const nameOf = useMemberNames(projectId, currentUser?.id);
+    // Each "Add knowledge" choice asks its section to open what it opens; a new number is a new request.
+    const [upload, setUpload] = useState(intent === 'upload' ? 1 : 0);
+    const [linkBase, setLinkBase] = useState(intent === 'add' ? 1 : 0);
+    const [memories, setMemories] = useState<Memories>('closed');
     // The files base can be created by the first upload after the project
     // was loaded, so the files listing's own answer counts too.
     const files = useProjectFilesQuery(projectId);
     const filesKbIds = useMemo(() => [project?.filesKbId, files.data?.kbId], [project?.filesKbId, files.data?.kbId]);
+    const add = [
+        { id: 'upload', label: t('project_work.knowledge.add_files', 'Upload reference files'), icon: Upload, onSelect: () => setUpload(n => n + 1) },
+        { id: 'kb', label: t('project_work.knowledge.add_kb', 'Link a knowledge base'), icon: BookOpen, onSelect: () => setLinkBase(n => n + 1) },
+        { id: 'memory', label: t('project_work.knowledge.add_memory', 'Add a memory'), icon: Brain, onSelect: () => setMemories('add') },
+    ];
     return (
-        <WorkspaceColumn testId="project-knowledge-tab">
-            <SectionToolbar kind="kb" title={t('project_content.knowledge_title', 'Knowledge')} />
-            <p className="-mt-2 text-[12px] text-[var(--text-tertiary)]">
-                {t('project_content.knowledge_desc', 'Everything the AI in this project\'s chats can draw on, for every member.')}
-            </p>
-            {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_content.knowledge_viewer_note', 'You can see what this project knows. Ask the owner for editor access to add files or knowledge bases.')}</ViewerNote>}
+        <div className="flex flex-col gap-8" data-testid="project-knowledge-tab">
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="m-0 flex-1 text-[length:var(--ui-text-xl)] font-semibold leading-[var(--ui-leading-xl)] text-[var(--ui-text)]">
+                    {t('project_work.knowledge.title', 'What Bee knows in this project')}
+                </p>
+                {canEdit && <Menu label={t('project_frame.add.knowledge', 'Add knowledge')} icon={Plus} items={add} button={{ variant: 'primary', size: 'sm' }} />}
+            </div>
+            {!canEdit && <ViewerNote archived={!!project?.archivedAt}>{t('project_work.knowledge.viewer_note', 'You can see what Bee knows in this project. Editors and owners can change it.')}</ViewerNote>}
             {sub && <FileContent projectId={projectId} fileId={sub} onClose={() => onOpenSub(null)} />}
-            <InstructionsCard project={project} role={role} onOpenTab={onOpenTab || (() => {})} />
-            <FilesSection onOpen={onOpenSub} projectId={projectId} canEdit={canEdit} uploaderName={nameOf} openPicker={intent === 'upload'} />
-            <KnowledgeBasesSection
-                projectId={projectId} canEdit={canEdit} organizationId={project?.organizationId}
-                filesKbIds={filesKbIds} openPicker={intent === 'add'}
-            />
-            <MemorySection projectId={projectId} canEdit={canEdit} extractMemories={project.extractMemories !== false} />
-        </WorkspaceColumn>
+            <InstructionsSection project={project} canEdit={canEdit} />
+            <EverythingSection projectId={projectId} />
+            <FilesSection onOpen={onOpenSub} projectId={projectId} canEdit={canEdit} uploaderName={nameOf} uploadRequest={upload} />
+            <KnowledgeBasesSection projectId={projectId} canEdit={canEdit} organizationId={project?.organizationId} filesKbIds={filesKbIds} pickerRequest={linkBase} />
+            <MemorySection project={project} canEdit={canEdit} managing={memories !== 'closed'} adding={memories === 'add'} onManage={() => setMemories('manage')} onClose={() => setMemories('closed')} />
+        </div>
     );
 }

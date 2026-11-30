@@ -1,11 +1,11 @@
-import { Loader2, Sparkles, Table, Workflow, X } from 'lucide-react';
-import React from 'react';
+import { Sparkles, Table, Workflow, X } from 'lucide-react';
+import type React from 'react';
 import SourcePicker from './SourcePicker';
 import type { BuildSource } from './SourcePicker';
-import { kindColorVar, kindTint } from '../../components/shared/kindColors';
-import { PRIMARY_ACTION_STYLE } from '../../components/shared/StudioSectionHeader';
 import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_XS } from '@/ui/cx';
 
 interface BuildBarProps {
     prompt: string;
@@ -14,29 +14,25 @@ interface BuildBarProps {
     onSourcesChange?: (sources: BuildSource[]) => void;
     onBuild?: () => void;
     building?: boolean;
-    inputRef?: React.Ref<HTMLInputElement> | null;
+    inputRef?: React.Ref<HTMLTextAreaElement> | null;
 }
 
 /**
- * The describe-to-build bar above the cards (Webpages artboard 1a, plan W1).
+ * The one way to make a webpage: describe it, optionally pick the table or
+ * automation it should read, and Bee builds it (the Toolbox's Webpages tab).
  *
- * The old overview asked for a NAME. A name is the one thing the AI could have
- * worked out for itself, and it told the builder nothing — every new page
- * opened on an empty chat with the user having to start over in prose. This
- * bar asks for the brief instead, plus the sources the page should read, and
- * hands both to `POST /api/webpages { name?, prompt, sources }`, which creates
- * the page and opens the editor with the chat already seeded.
- *
- * The name-only shortcut is not gone — it moved under "All options" in the
- * overview, where a shortcut belongs.
+ * There is no blank page and no name to type first: a name is the one thing
+ * Bee can work out for itself, and an empty page only left the person to start
+ * over in prose. The brief goes to `POST /api/webpages { prompt, sources }`,
+ * which names the page and keeps the brief as its instructions; the page then
+ * opens beside Bee's chat with the brief as its first message.
  *
  * Props
- *   prompt / onPromptChange   the brief (the caller owns it: the example card
- *                             writes into the same box)
+ *   prompt / onPromptChange   the brief (the caller owns it: an example fills the same box)
  *   sources / onSourcesChange [{ kind: 'datatable' | 'automation', id, name }]
  *   onBuild()                 build with the current prompt + sources
  *   building                  request in flight
- *   inputRef                  so a preset click can focus the box it filled
+ *   inputRef                  so a click on an example can focus the box it filled
  */
 export default function BuildBar({
     prompt,
@@ -50,95 +46,61 @@ export default function BuildBar({
     const { t } = useTranslation();
     const canBuild = !!onBuild && !!prompt.trim() && !building;
 
-    const submit = (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        if (!canBuild) return;
-        onBuild();
+    const submit = (e?: React.SyntheticEvent) => {
+        e?.preventDefault();
+        if (canBuild) onBuild();
     };
 
     return (
         <form
             onSubmit={submit}
             data-testid="webpages-build-bar"
-            className="flex flex-col gap-2 [padding:14px_16px] [border-radius:12px] [border:1px_solid_var(--border-default)] [background:var(--bg-card)] [box-shadow:var(--shadow-sm)]"
+            className="flex flex-col gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4"
         >
-            <div className="flex items-center gap-3">
-                <div
-                    aria-hidden="true"
-                    className="grid place-items-center shrink-0"
-                    style={{
-                        width: 36, height: 36, borderRadius: 10,
-                        background: kindTint('agent', 14),
-                        color: kindColorVar('agent'),
-                    }}
-                >
-                    <Sparkles size={17} />
-                </div>
-                <input
-                    ref={inputRef}
-                    type="text"
-                    value={prompt}
-                    onChange={(e) => onPromptChange(e.target.value)}
-                    disabled={building}
-                    aria-label={t('webpages.build.aria', 'Describe the page you want')}
-                    placeholder={t(
-                        'webpages.build.placeholder',
-                        'Describe the page — e.g. "a status page where customers enter their quote number and see the progress from table Quotes"',
-                    )}
-                    className="flex-1 min-w-0 text-[13px] outline-none focus:ring-2 focus:ring-[var(--accent-primary)] disabled:opacity-60 [padding:9px_12px] [border-radius:8px] [border:1px_solid_var(--border-default)] [background:transparent] [color:var(--text-primary)]!"
-                />
+            <textarea
+                ref={inputRef}
+                rows={2}
+                value={prompt}
+                onChange={(e) => onPromptChange(e.target.value)}
+                // Enter builds, Shift+Enter is a new line: the composer's rule everywhere else.
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}
+                disabled={building}
+                aria-label={t('webpages.build.aria', 'Describe the page you want')}
+                placeholder={t('toolbox.webpages.build.describe_placeholder', 'Describe the page… For example: a status page where customers enter their quote number and see how far along it is')}
+                className={cx('w-full resize-none bg-transparent text-[var(--ui-text)] placeholder:text-[var(--ui-text-subtle)] outline-none disabled:opacity-60', TEXT_MD)}
+            />
+            <div className="flex flex-wrap items-center gap-2">
                 <SourcePicker value={sources} onChange={onSourcesChange} disabled={building} />
-                <button
-                    type="submit"
-                    disabled={!canBuild}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
-                    style={{ ...PRIMARY_ACTION_STYLE, height: 34, padding: '0 14px', borderRadius: 10 }}
-                >
-                    {building && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+                {sources.map(s => (
+                    <SourceChip
+                        key={`${s.kind}:${s.id}`}
+                        source={s}
+                        onRemove={() => onSourcesChange?.(sources.filter(x => !(x.kind === s.kind && x.id === s.id)))}
+                        t={t}
+                    />
+                ))}
+                <Button type="submit" variant="primary" size="sm" icon={Sparkles} busy={building} disabled={!canBuild} className="ml-auto">
                     {building ? t('webpages.build.building', 'Building…') : t('webpages.build.build', 'Build')}
-                </button>
+                </Button>
             </div>
-
-            {/* What was picked, said out loud. The artboard draws the chooser
-                but never what came out of it, and a source you cannot see is a
-                source you cannot take back. */}
-            {sources.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pl-[48px]" data-testid="webpages-build-sources">
-                    {sources.map(s => (
-                        <SourceChip
-                            key={`${s.kind}:${s.id}`}
-                            source={s}
-                            onRemove={() => onSourcesChange?.(sources.filter(x => !(x.kind === s.kind && x.id === s.id)))}
-                            t={t}
-                        />
-                    ))}
-                </div>
-            )}
         </form>
     );
 }
 
+/** A picked source, said out loud: a source you cannot see is a source you cannot take back. */
 function SourceChip({ source, onRemove, t }: { source: BuildSource; onRemove: () => void; t: TranslateFn }) {
     const Icon = source.kind === 'automation' ? Workflow : Table;
     return (
-        <span
-            className="inline-flex items-center gap-1 text-[11px] font-semibold"
-            style={{
-                padding: '1px 7px',
-                borderRadius: 999,
-                background: kindTint(source.kind, 14),
-                color: kindColorVar(source.kind),
-            }}
-        >
-            <Icon size={10} aria-hidden="true" />
+        <span data-testid="webpages-build-source" className={cx('inline-flex items-center gap-1 rounded-full border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] py-0.5 pl-2 pr-1 text-[var(--ui-text)]', TEXT_XS)}>
+            <Icon className="size-3 text-[var(--ui-text-muted)]" aria-hidden="true" />
             {source.name || source.id}
             <button
                 type="button"
                 onClick={onRemove}
                 aria-label={t('webpages.build.remove_source', 'Remove {name}', { name: source.name || source.id })}
-                className="ml-0.5 opacity-70 hover:opacity-100"
+                className={cx('grid size-4 place-items-center rounded-full text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]', FOCUS_RING)}
             >
-                <X size={10} aria-hidden="true" />
+                <X className="size-3" aria-hidden="true" />
             </button>
         </span>
     );

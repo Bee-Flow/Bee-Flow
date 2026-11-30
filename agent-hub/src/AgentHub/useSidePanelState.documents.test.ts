@@ -1,7 +1,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach } from 'vitest';
 
-import useSidePanelState from './useSidePanelState';
+import useSidePanelState, { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 
 // jsdom ships no matchMedia. The hook reads it to decide whether there is room
 // for a panel at all, so the tests own it and default to desktop.
@@ -139,5 +139,27 @@ describe('useSidePanelState — the document panel joins the shared slot', () =>
         const evt = new CustomEvent('beeflow:open-document-side', { detail: { id: 'd1' }, cancelable: true });
         expect(window.dispatchEvent(evt)).toBe(true); // nobody claimed it
         expect(before).toBeNull();
+    });
+});
+
+describe('the document beside the chat belongs to its chat', () => {
+    const run = (first: string | null) => {
+        let closed = 0;
+        const hook = renderHook(({ chatId }: { chatId: string | null }) => useCloseDocumentOnChatSwitch(chatId, true, () => { closed += 1; }), { initialProps: { chatId: first } });
+        return { rerender: (chatId: string | null) => hook.rerender({ chatId }), closed: () => closed };
+    };
+
+    it('closes when another chat is opened from the history, and when a new chat starts', () => {
+        const a = run('chat-a');
+        a.rerender('chat-b');
+        expect(a.closed()).toBe(1);
+        a.rerender(null);
+        expect(a.closed()).toBe(2);
+    });
+
+    it('stays when a new chat only now gets its id', () => {
+        const fresh = run(null);
+        fresh.rerender('chat-new');
+        expect(fresh.closed()).toBe(0);
     });
 });

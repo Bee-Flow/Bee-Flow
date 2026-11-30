@@ -49,21 +49,21 @@ export function choiceDetail(task: CoworkItem, matches: CoworkItem[], t: Transla
     if (preview && peers.every(other => other.id === task.id || excerpt(other) !== preview)) return preview;
     const suffix = task.id.slice(-6);
     const id = peers.some(other => other.id !== task.id && other.id.endsWith(suffix)) ? task.id : suffix;
-    return [preview, t('cowork_home.existing.reference', 'Task {id}', { id })].filter(Boolean).join(' · ');
+    return [preview, t('cowork_home.existing.reference', 'Assignment {id}', { id })].filter(Boolean).join(' · ');
 }
 
 export function ExistingSubmit({ action }: { action: ExistingAction }) {
     const { t } = useTranslation();
     return <button type="submit" className={BUTTON_PRIMARY}>{action.direct
         ? t('cowork_home.existing.ask_task', 'Ask Bee about {title}', { title: action.direct.title })
-        : t('cowork_home.existing.choose', 'Choose a task')}</button>;
+        : t('cowork_home.existing.choose', 'Choose an assignment')}</button>;
 }
 
 export default function CoworkExistingTasks({ action }: { action: ExistingAction }) {
     const { t } = useTranslation();
     if (!action.matches.length || action.direct) return null;
     return <div className="flex flex-wrap items-center gap-2 pt-2">
-        <span className="text-[13px] text-[var(--text-secondary)]">{t('cowork_home.existing.ask', 'Ask Bee about an existing task')}</span>
+        <span className="text-[13px] text-[var(--text-secondary)]">{t('cowork_home.existing.ask', 'Ask Bee about an existing assignment')}</span>
         {action.matches.map((task, index) => {
             const detail = choiceDetail(task, action.matches, t);
             return <button ref={index === 0 ? action.firstChoice : undefined} key={task.id} type="button"

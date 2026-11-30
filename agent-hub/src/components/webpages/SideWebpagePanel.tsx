@@ -1,11 +1,14 @@
 import { useEffect, useEffectEvent } from 'react';
-import { Loader2, X, Pencil, Globe } from 'lucide-react';
+import { Loader2, Pencil, Globe } from 'lucide-react';
+import { PageHeader } from '@/ui/PageHeader';
+import { Button } from '@/ui/Button';
 import { useWebpageBundleQuery } from '../../api/queries/webpagesPanels';
 import WebpagePreview from '../../pages/webpages/WebpagePreview';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { ExtraFileMeta, PrimaryContent, WebpageRow } from '../../api/webpageEditorTypes';
 import type { PreviewSelection } from '../../pages/webpages/preview/usePreviewToken';
 import { errorMessage } from '../../utils/caughtError';
+import { navigate } from '@/router/history';
 
 interface SideWebpagePanelProps {
     webpageId: string;
@@ -21,7 +24,7 @@ interface SideWebpagePanelProps {
 /**
  * Read-only webpage view for the right-hand chat slot. Fetches the webpage
  * once and reuses WebpagePreview for the sandboxed iframe body. Editing
- * lives in Studio › Webpages — the pencil here jumps there.
+ * lives in the Toolbox (Toolbox › Webpages) — the pencil here jumps there.
  */
 export default function SideWebpagePanel({
     webpageId,
@@ -65,13 +68,12 @@ export default function SideWebpagePanel({
 
     const openInEditor = () => {
         if (typeof onNavigate === 'function') {
-            onNavigate(`studio/webpages/${webpageId}`);
+            onNavigate(`webpages/${webpageId}`);
             return;
         }
-        // Defensive fallback — route through the app shell rather than a
-        // synthetic popstate. The new URL still triggers App's popstate
-        // listener via the browser navigation it implies.
-        window.location.assign(`/app/studio/webpages/${webpageId}`);
+        // Without the shell's callback: a move of the router itself (no page load, which inside Nextcloud is a page
+        // Nextcloud does not have).
+        navigate(`/app/toolbox/webpages/${webpageId}`);
     };
 
     const wp = state.data?.webpage;
@@ -80,30 +82,17 @@ export default function SideWebpagePanel({
 
     return (
         <div className="flex flex-col h-full bg-[var(--bg-primary)]">
-            <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-[var(--border-subtle)]">
-                <Globe className="w-4 h-4 shrink-0 text-[var(--accent-primary)]" />
-                <span className="text-sm font-semibold truncate flex-1 text-[var(--text-primary)]">
-                    {wp?.name || (state.loading ? 'Loading…' : 'Webpage')}
-                </span>
-                {isOwner && (
-                    <button
-                        onClick={openInEditor}
-                        title={t('webpages.side_panel.open_in_editor', 'Open in editor')}
-                        aria-label={t('webpages.side_panel.open_in_editor', 'Open in editor')}
-                        className="p-1 rounded hover:bg-[var(--bg-secondary)]"
-                    >
-                        <Pencil className="w-4 h-4 text-[var(--text-secondary)]" />
-                    </button>
-                )}
-                <button
-                    onClick={onClose}
-                    title={t('common.close', 'Close')}
-                    aria-label={t('common.close', 'Close')}
-                    className="p-1 rounded hover:bg-[var(--bg-secondary)]"
-                >
-                    <X className="w-4 h-4 text-[var(--text-secondary)]" />
-                </button>
-            </div>
+            {/* The header of a document beside the chat (EditorBar): "Close / name", the actions at the right. */}
+            <PageHeader
+                title={wp?.name || (state.loading ? t('chat_state.side_webpage_loading', 'Loading…') : t('chat_state.side_webpage', 'Webpage'))}
+                crumbs={[{ label: t('doc_redesign.bar.close', 'Close'), onClick: onClose }]}
+                secondary={isOwner ? (
+                    <Button size="sm" variant="secondary" icon={Pencil} onClick={openInEditor} data-testid="side-webpage-edit"
+                        aria-label={t('webpages.side_panel.open_in_editor', 'Open in editor')} title={t('webpages.side_panel.open_in_editor', 'Open in editor')}>
+                        <span className="max-md:hidden">{t('chat_state.side_webpage_edit', 'Edit')}</span>
+                    </Button>
+                ) : undefined}
+            />
 
             <div className="flex-1 min-h-0">
                 {state.loading && (

@@ -31,12 +31,8 @@ const RECENT_WINDOW = 8;         // Default: keep this many recent messages verb
 
 // The synthetic priming turns injected below; the stores' read path recognises the same constants.
 const { COMPACTION_MARKERS } = require('../../stores/agent/compactionMarkers');
+const { summaryFileBlocks } = require('./compactionFileBlocks');
 const TOOL_RESULT_MAX_LEN = 500; // Truncate tool results beyond this in recent window
-// Per-file cap when carrying extracted text forward into the summary block.
-// Sized to fit a typical script/spreadsheet without truncation (was 8k, which
-// chopped the middle out of most uploads and broke BFSF-162). Anything larger
-// still gets head-truncated with a marker pointing at the RustFS storage key.
-const SUMMARY_FILE_TEXT_MAX_CHARS = 40_000;
 
 /**
  * Resolve the persisted watermark against the current conversation.
@@ -202,7 +198,7 @@ function _foldReason(convMessages, watermark, settings) {
  *
  * @param {Array} messages - Full message array (system + user/assistant/tool messages)
  * @param {{ existingSummary?: string|null, summaryUpTo?: number|null, summaryModelId?: string,
- *   userOrgId?: string|null }} [options] `existingSummary`: Previous compaction summary (from
+ *   userOrgId?: string|null, filesOnDemand?: boolean }} [options] `existingSummary`: Previous compaction summary (from
  *   meta_json); `summaryUpTo`: Watermark: how many non-system messages are already folded into
  *   existingSummary; `summaryModelId`: Model to use for summary generation (tier:fast); `userOrgId`:
  *   Org ID for EU-mode tier overrides
@@ -361,22 +357,8 @@ ${effectiveSummary}`
 
         // Build the summary content: narrative + extracted text per hoisted
         // file (so the model can still answer detail questions about earlier
-        // attachments) + the actual image_url blocks for hoisted images.
-        const fileBlocks = hoistedAttachments
-            .map(att => {
-                const raw = typeof att.extractedText === 'string' ? att.extractedText : '';
-                if (!raw) return null;
-                if (raw.length <= SUMMARY_FILE_TEXT_MAX_CHARS) {
-                    return { type: 'text', text: raw };
-                }
-                const head = raw.slice(0, SUMMARY_FILE_TEXT_MAX_CHARS - 200);
-                const ref = att.storageKey ? ` storageKey=${att.storageKey}` : '';
-                return {
-                    type: 'text',
-                    text: `${head}\n\n[…${att.name || 'file'} truncated for summary; full text available on demand${ref}]`,
-                };
-            })
-            .filter(Boolean);
+        // attachments) + the image_url blocks of hoisted images; no file text when files are read on demand (read_file).
+        const fileBlocks = summaryFileBlocks(hoistedAttachments, !!options.filesOnDemand);
 
         const hasMultimodalParts = hoistedImages.length > 0 || fileBlocks.length > 0;
         const summaryContent = hasMultimodalParts
@@ -555,7 +537,7 @@ module.exports = {
  * non-system messages are already folded into existingSummary. `summaryModelId`: Model to use for
  * summary generation (tier:fast). `userOrgId`: Org ID for EU-mode tier overrides.
  * @typedef {{ enabled?: boolean, threshold?: number, recentWindow?: number, overflowTokens?: number,
- *   existingSummary?: string, summaryUpTo?: number, summaryModelId?: string, userOrgId?: string | null }} CompactionOptions
+ *   existingSummary?: string, summaryUpTo?: number, summaryModelId?: string, userOrgId?: string | null, filesOnDemand?: boolean }} CompactionOptions
  */
 
 /** @typedef {ReturnType<typeof _resolveSettings>} CompactionSettings */

@@ -302,6 +302,17 @@ export function useTeamChatFeedback(projectId: string, chatId: string) {
     });
 }
 
+/** "Ask AI about this": the AI answers a message that was posted without asking it. */
+export function useAskAiAboutMessage(projectId: string, chatId: string) {
+    return useMutation<TeamChatAiResult, Error, { messageId: string; modelTier?: string | null }>({
+        mutationFn: async ({ messageId, modelTier }) => {
+            const body = await write('Could not ask the AI', () => apiClient.post<{ ai?: TeamChatAiResult }>(
+                `${chatPath(projectId, chatId)}/messages/${enc(messageId)}/ask`, modelTier ? { modelTier } : {}));
+            return body?.ai ?? { status: 'skipped', reason: 'unavailable' };
+        },
+    });
+}
+
 /** What the organisation lets this project's chats choose; null while unknown. */
 export function useTeamChatAiPolicy(projectId: string): TeamChatAiPolicy | null {
     return useProjectChatsQuery(projectId).data?.aiPolicy ?? null;

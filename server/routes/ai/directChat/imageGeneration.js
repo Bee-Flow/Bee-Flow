@@ -4,11 +4,11 @@
  *
  * Moved verbatim out of routes/ai/directChat.js when the router was split.
  *
- * The aspect ratio is checked for its SHAPE only ('16:9'), not against a
- * list: Google decides which ratios a model draws, and a list here would
- * refuse one it has since added. What the shape check buys is a 400 naming
- * the field for '16x9' or 'wide', which Google answered with an error that
- * surfaced here as a 500.
+ * The aspect ratio is checked for its SHAPE here ('16:9'): a 400 naming the
+ * field for '16x9' or 'wide', which Google answered with an error that
+ * surfaced here as a 500. Which ratios are drawn is decided in one place for
+ * every backend (IMAGE_ASPECT_RATIOS in core/media/imageGeneration.mts); a
+ * well-formed ratio outside that list becomes square.
  */
 
 const express = require('express');

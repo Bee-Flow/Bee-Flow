@@ -29,7 +29,7 @@ on.
 
 ## Creating a token
 
-Open **Settings → Security → MCP tokens**, give the token a name and tick the `cms` server:
+Open **Settings → Account → Sign-in and security → Advanced → MCP tokens**, give the token a name and tick the `cms` server:
 
 | Level | What the token can do |
 | --- | --- |
@@ -39,7 +39,7 @@ Open **Settings → Security → MCP tokens**, give the token a name and tick th
 
 Publishing is a separate switch and is off unless you tick it. A legacy
 `bfmcp.…` token can edit but never publish, and gets no upload URLs: create a
-named token in Settings → Security for that. The token can also be limited to a
+named token in Settings → Account → Sign-in and security for that. The token can also be limited to a
 list of tools, a list of IP ranges and an expiry; the token is shown once.
 
 The user the token belongs to must be a CMS administrator — the same test the

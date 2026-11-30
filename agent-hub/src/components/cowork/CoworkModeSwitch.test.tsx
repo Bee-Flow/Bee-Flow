@@ -5,16 +5,15 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import CoworkModeSwitch from './CoworkModeSwitch';
-import CoworkModeToggle from './CoworkModeToggle';
 import type { ComponentProps } from 'react';
 
 /**
- * CHARACTERISATION — the Chat ⇄ Cowork switch and the rule that decides
- * whether it is shown at all, exactly as they behave today.
+ * CHARACTERISATION — the Chat ⇄ Cowork switch, exactly as it behaves today.
  *
- * CoworkModeToggle is pinned here on purpose (it has no test file of its own):
- * PLAN-APP C14 keeps it deliberately, against the artboard, so a later cleanup
- * that quietly deletes it has to walk past a red test first.
+ * The agent chat's header no longer shows it (CoworkModeToggle is gone): since
+ * the redesign a chat with Bee and a chat with an agent both hand a brief to
+ * Cowork from the composer's Tools menu ("Hand it to Cowork"), and the Cowork
+ * box has "Back to chat" (composerTools.ts, CoworkComposer.tsx).
  *
  * Nothing in this file is a recommendation. Tests named "wrat" pin something
  * that is plainly wrong and must fail loudly the day it is fixed.
@@ -177,59 +176,5 @@ describe('CoworkModeSwitch — sizes', () => {
         // without a warning.
         renderSwitch({ size: 'lg' });
         expect(chatTab().className).toContain('px-3.5');
-    });
-});
-
-describe('CoworkModeToggle — whether the switch is shown at all', () => {
-    it('renders nothing when the surface has not enabled Cowork', () => {
-        const { container } = render(<CoworkModeToggle enabled={false} value="chat" onChange={vi.fn()} />);
-        expect(container.firstChild).toBeNull();
-        expect(screen.queryByTestId('cowork-mode-switch')).not.toBeInTheDocument();
-    });
-
-    it('renders nothing by default — `enabled` has to be asked for', () => {
-        const { container } = render(<CoworkModeToggle onChange={vi.fn()} />);
-        expect(container.firstChild).toBeNull();
-    });
-
-    it('disappears once the thread is locked, even while enabled', () => {
-        // A thread with a message in it settles the mode: chat and cowork
-        // produce different things and there is no halfway conversion.
-        const { container } = render(
-            <CoworkModeToggle enabled locked value="cowork" onChange={vi.fn()} />,
-        );
-        expect(container.firstChild).toBeNull();
-    });
-
-    it('C14: still exists — enabled and unlocked, it renders the real switch', () => {
-        // Deliberate deviation from the artboard. If this test starts failing
-        // because the component was "cleaned up", that was not agreed.
-        render(<CoworkModeToggle enabled value="cowork" onChange={vi.fn()} />);
-        expect(screen.getByTestId('cowork-mode-switch')).toBeInTheDocument();
-        expect(coworkTab()).toHaveAttribute('aria-selected', 'true');
-    });
-
-    it('always hands the switch the compact size, whatever the caller wants', () => {
-        render(<CoworkModeToggle enabled value="chat" onChange={vi.fn()} />);
-        expect(chatTab().className).toContain('px-2.5');
-        expect(chatTab().className).toContain('text-[11.5px]');
-    });
-
-    it('passes the click straight through to the caller', async () => {
-        const user = userEvent.setup();
-        const onChange = vi.fn();
-        render(<CoworkModeToggle enabled value="chat" onChange={onChange} />);
-        await user.click(coworkTab());
-        expect(onChange).toHaveBeenCalledWith('cowork');
-    });
-
-    it('wrat: `locked` wins over `value`, so a locked cowork thread shows no mode anywhere', () => {
-        // The toggle is the only thing that states the mode. Locked, the
-        // screen stops saying whether the composer answers you or goes away
-        // and does the work.
-        const { container } = render(
-            <CoworkModeToggle enabled locked value="cowork" onChange={vi.fn()} />,
-        );
-        expect(container.textContent).toBe('');
     });
 });

@@ -16,8 +16,8 @@ const titleOf = (id: string) => TITLES[id] ?? null;
 
 describe('triedLines', () => {
     it('a passing try-out says what it read and did, and that nothing left', () => {
-        expect(triedLines(tried(), englishT)).toEqual({ line: "Tried once: 'List meetings' read 5 items, the AI wrote its answer. Nothing was changed or sent.", problems: [], tone: 'ok' });
-        expect(triedLines(tried({ rounds: 2 }), englishT)?.line).toBe("Tried 2 times until it worked: 'List meetings' read 5 items, the AI wrote its answer. Nothing was changed or sent.");
+        expect(triedLines(tried(), englishT)).toEqual({ line: "Tried once: 'List meetings' read 5 items, Bee wrote its answer. Nothing was changed or sent.", problems: [], tone: 'ok' });
+        expect(triedLines(tried({ rounds: 2 }), englishT)?.line).toBe("Tried 2 times until it worked: 'List meetings' read 5 items, Bee wrote its answer. Nothing was changed or sent.");
     });
 
     it('a failed try-out says honestly what still fails', () => {

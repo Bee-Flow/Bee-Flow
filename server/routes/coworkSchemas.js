@@ -132,7 +132,8 @@ const CreateBody = z.object({
     const issue = (/** @type {string} */ path, /** @type {string} */ message) => ctx.addIssue({ code: 'custom', path: [path], message });
     if (b.triggerKind === 'app_event') {
         if (!b.trigger) issue('trigger', 'An event-triggered item needs a trigger: ' + TRIGGER_TEXT);
-        if (!b.agentId) issue('agentId', 'An event-triggered item runs an agent: agentId is required.');
+        // It runs as an agent, or as its own fixed steps once approved (core/cowork/mailTriggerRun.mts).
+        if (!b.agentId && b.setup?.steps !== true) issue('agentId', 'An event-triggered item runs an agent or its own fixed steps: agentId is required, unless setup.steps is true.');
         if (b.startNow === true) issue('startNow', 'An event-triggered item starts on its event, not on startNow.');
     } else {
         if (!b.nextRunAt) issue('nextRunAt', NEXT_RUN_TEXT);

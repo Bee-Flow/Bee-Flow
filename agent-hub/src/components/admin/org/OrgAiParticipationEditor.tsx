@@ -54,7 +54,7 @@ function Limits({ values, ranges, disabled, onChange }: {
         <fieldset className="m-0 min-w-0 space-y-3 border-0 px-4 py-3" disabled={disabled}>
             <legend className="float-left m-0 w-full p-0 text-[13px] font-medium text-[var(--text-primary)]">{t('project_participation.org_limits', 'Limits')}</legend>
             <p className="clear-both m-0 text-xs text-[var(--text-tertiary)]">
-                {t('project_participation.org_limits_hint', 'The AI stays within these even when it could say more. An answer somebody asks for with @ai does not count, but it does start the quiet time.')}
+                {t('project_participation.org_limits_hint', 'Bee stays within these even when it could say more. An answer somebody asks for with @Bee does not count, but it does start the quiet time.')}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {LIMITS.map((key) => {

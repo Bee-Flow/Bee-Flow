@@ -153,7 +153,7 @@ async function detectPii(g, existingTokenMap) {
     log.info(`[DirectChat] PII calling validateInputForPii: orgPiiEnabled=${orgPiiEnabled} msgCount=${messages.length} lastChars=${messageText(messages[messages.length - 1]).length}`);
     // A multi-window scan reports the part it is on, so minutes of scanning
     // never look like a hang.
-    const ps = startPrivacyScanPhase(send, messageText(messages[messages.length - 1]));
+    const ps = startPrivacyScanPhase(send, messageText(messages[messages.length - 1]), { orgId: g.userOrgId });
     try {
         const piiResult = await validateInputForPii(messages.slice(-3), orgPiiEnabled, orgShield, null, existingTokenMap, { vaultUserId: userId, onProgress: ps.onProgress, report: chatSignal ? chatSignal.pii : undefined });
         log.info(`[DirectChat] PII validateInputForPii returned: ${piiResult ? `entities=${piiResult.entities?.length ?? 'n/a'} tokenized=${!!piiResult.tokenizedText}` : 'null'}`);

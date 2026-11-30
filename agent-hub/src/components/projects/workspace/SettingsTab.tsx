@@ -1,4 +1,6 @@
-// Settings: what the project is called and how the AI behaves in it.
+// Settings: what the project is called and looks like, who may invite, how
+// its tasks are planned, and who owns it. What Bee is told and remembers is
+// not here: that is the Knowledge tab.
 //
 // Saving echoes the version the form was loaded from. When someone else saved
 // first the server answers 409; the form then shows THEIR version (never a
@@ -12,13 +14,16 @@ import {
     ProjectConflictError, projectKeys, useUpdateProject, type Project, type ProjectRole,
 } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
+import Modal from '../../shared/Modal';
 import Toggle from '../../shared/Toggle';
+import { useProjectTasksQuery } from '@/api/queries/projectTasks';
 import {
-    ColorSwatches, DescriptionField, IconPicker, InstructionsField, NameField,
+    ColorSwatches, DescriptionField, IconPicker, NameField,
 } from './ProjectIdentityFields';
+import { advancedPlanningOf } from './tasks/advancedPlanning';
 import { projectErrorText } from './projectErrorText';
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON } from './projectVisuals';
-import { ArchiveCard, EditorsInviteToggle, MuteCard, OwnershipCard } from './SettingsCollab';
+import { AdminTransferCard, ArchiveCard, EditorsInviteToggle, MuteCard, OwnershipCard } from './SettingsCollab';
 import SettingsDanger from './SettingsDanger';
 import { StudioSectionHeader } from './studioParts';
 import { canEditProject, type WorkspaceTabProps } from './types';
@@ -29,9 +34,9 @@ interface SettingsDraft {
     description: string;
     icon: string;
     color: string;
-    customInstructions: string;
-    extractMemories: boolean;
     editorsCanInvite: boolean;
+    /** The owner's choice for advanced planning; null while nobody chose (the switch then shows what the tasks say). */
+    advancedPlanning: boolean | null;
 }
 
 const draftOf = (p: Project): SettingsDraft => ({
@@ -39,10 +44,9 @@ const draftOf = (p: Project): SettingsDraft => ({
     description: p.description || '',
     icon: p.icon || DEFAULT_PROJECT_ICON,
     color: p.color || DEFAULT_PROJECT_COLOR,
-    customInstructions: p.customInstructions || '',
-    extractMemories: !!p.extractMemories,
     // The server's default is true; an older server sends nothing and then the field is never written back.
     editorsCanInvite: p.editorsCanInvite !== false,
+    advancedPlanning: typeof p.advancedPlanning === 'boolean' ? p.advancedPlanning : null,
 });
 
 const sameDraft = (a: SettingsDraft, b: SettingsDraft) => (Object.keys(a) as Array<keyof SettingsDraft>).every((k) => a[k] === b[k]);
@@ -115,10 +119,11 @@ function useSettingsForm(projectId: string, project: Project, role: ProjectRole)
         setConflictDraft(null);
         const mine = draft;
         try {
-            const { editorsCanInvite, ...rest } = draft;
+            const { editorsCanInvite, advancedPlanning, ...rest } = draft;
             const result = await update.mutateAsync({
                 ...rest,
                 ...(role === 'owner' && project.editorsCanInvite !== undefined ? { editorsCanInvite } : {}),
+                ...(role === 'owner' && advancedPlanning !== null ? { advancedPlanning } : {}),
                 name: draft.name.trim(),
                 description: draft.description.trim(),
                 ...(base.version === null ? {} : { version: base.version }),
@@ -139,17 +144,25 @@ function useSettingsForm(projectId: string, project: Project, role: ProjectRole)
     return { draft, edit, save, dirty, saved, error, conflict: !!conflictDraft, restoreMine, saving: update.isPending };
 }
 
-function MemoryToggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled: boolean }) {
+/**
+ * Work item types, story points, parents, the hierarchy, sprints and poker in the Tasks tab: the owner's switch.
+ * Its explanation names none of them: while it is off, those words appear nowhere in the project.
+ */
+function AdvancedPlanningToggle({ project, value, onChange, disabled }: { project: Project; value: boolean | null; onChange: (v: boolean) => void; disabled: boolean }) {
     const { t } = useTranslation();
+    const tasks = useProjectTasksQuery(project.id).data?.tasks;
+    // Nobody chose yet: on exactly when the project already plans this way.
+    const checked = value ?? advancedPlanningOf(project, tasks);
+    const label = t('project_work.settings.advanced_planning', 'Advanced planning');
     return (
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4" data-testid="settings-advanced-planning">
             <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--text-primary)] m-0">{t('project_home.settings.memory', 'Remember useful facts from chats')}</p>
+                <p className="text-sm font-medium text-[var(--text-primary)] m-0">{label}</p>
                 <p className="text-xs text-[var(--text-tertiary)] m-0 mt-0.5">
-                    {t('project_home.settings.memory_help', 'The AI saves facts from chats in this project as project memory, so later chats can use them. Review them under Knowledge.')}
+                    {t('project_work.settings.advanced_planning_help', 'For teams that plan the way software teams do: larger and smaller kinds of work, estimates, tasks grouped under other tasks, and work planned in fixed periods. Off, a task is simply what, who and when. Turning it off hides those fields; nothing is deleted.')}
                 </p>
             </div>
-            <Toggle checked={checked} onChange={onChange} disabled={disabled} ariaLabel={t('project_home.settings.memory', 'Remember useful facts from chats')} />
+            <Toggle checked={checked} onChange={onChange} disabled={disabled} ariaLabel={label} />
         </div>
     );
 }
@@ -176,8 +189,9 @@ function statusChipFor(form: ReturnType<typeof useSettingsForm>, t: ReturnType<t
 }
 
 /** The owner's cards: who may invite, who owns the project, archiving. */
-function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, locked, readOnly, currentUserId }: {
+function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, advancedPlanning, onAdvancedPlanning, locked, readOnly, currentUserId }: {
     project: Project; editorsCanInvite: boolean; onEditorsCanInvite: (v: boolean) => void;
+    advancedPlanning: boolean | null; onAdvancedPlanning: (v: boolean) => void;
     locked: boolean; readOnly: boolean; currentUserId: string | null | undefined;
 }) {
     const { t } = useTranslation();
@@ -186,18 +200,72 @@ function OwnerCards({ project, editorsCanInvite, onEditorsCanInvite, locked, rea
             <Card title={t('project_home.settings.collab', 'Collaboration')}>
                 <EditorsInviteToggle checked={editorsCanInvite} onChange={onEditorsCanInvite} disabled={locked || project.editorsCanInvite === undefined} />
             </Card>
+            {project.kind !== 'solution' && (
+                <Card title={t('project_home.tab.tasks', 'Tasks')}>
+                    <AdvancedPlanningToggle project={project} value={advancedPlanning} onChange={onAdvancedPlanning} disabled={locked} />
+                </Card>
+            )}
             {!readOnly && <OwnershipCard project={project} currentUserId={currentUserId} />}
             <ArchiveCard project={project} />
         </>
     );
 }
 
-export default function SettingsTab({ projectId, project, role, currentUser, readOnly, onDeleted, onLeft, onDirtyChange }: WorkspaceTabProps & {
+interface SettingsTabProps extends WorkspaceTabProps {
     onDeleted?: (id: string) => void;
     onLeft?: () => void;
     /** Tells the shell whether there are unsaved edits, so it can ask before leaving the tab. */
     onDirtyChange?: (dirty: boolean) => void;
+    /** 'dialog': the project frame's "Project settings" dialog (Cancel and Save in its footer). */
+    variant?: 'page' | 'dialog';
+    /** The dialog's close (Cancel, Escape); the frame asks about unsaved edits first. */
+    onClose?: () => void;
+}
+
+/** The sections of the settings, the same in the page and in the dialog. */
+function SettingsSections({ form, project, role, currentUser, readOnly, canEdit, locked, dialog, onDeleted, onLeft }: {
+    form: ReturnType<typeof useSettingsForm>; project: Project; role: ProjectRole; currentUser: WorkspaceTabProps['currentUser'];
+    readOnly: boolean; canEdit: boolean; locked: boolean; dialog: boolean;
+    onDeleted?: (id: string) => void; onLeft?: () => void;
 }) {
+    const { t } = useTranslation();
+    const { draft, edit } = form;
+    return (
+        <>
+            {!canEdit && (
+                <Notice testId="settings-readonly">
+                    {readOnly
+                        ? t('project_home.archived.read_only', 'This project is archived and read-only. Restore it to change anything.')
+                        : t('project_home.settings.readonly', 'Only editors and the owner can change these settings.')}
+                </Notice>
+            )}
+            {form.conflict && <ConflictNotice onRestore={form.restoreMine} />}
+            <ErrorText testId="settings-error">{form.error}</ErrorText>
+            <Card title={t('project_home.settings.about', 'About this project')}>
+                <div className="space-y-4">
+                    <NameField value={draft.name} onChange={edit('name')} disabled={locked} />
+                    <DescriptionField value={draft.description} onChange={edit('description')} disabled={locked} />
+                    <div className="grid gap-5 sm:grid-cols-2">
+                        <IconPicker value={draft.icon} onChange={edit('icon')} disabled={locked} />
+                        <ColorSwatches value={draft.color} onChange={edit('color')} disabled={locked} />
+                    </div>
+                </div>
+            </Card>
+            {/* In the frame, muting is "Mute notifications" in the project's menu. */}
+            {!dialog && <MuteCard project={project} />}
+            {role === 'owner' && (
+                <OwnerCards project={project} editorsCanInvite={draft.editorsCanInvite} onEditorsCanInvite={edit('editorsCanInvite')}
+                    advancedPlanning={draft.advancedPlanning} onAdvancedPlanning={edit('advancedPlanning')} locked={locked} readOnly={readOnly} currentUserId={currentUser?.id} />
+            )}
+            {role !== 'owner' && !!currentUser?.isOrgAdmin && !readOnly && (
+                <AdminTransferCard projectId={project.id} ownerId={project.ownerId} currentUserId={currentUser.id} />
+            )}
+            <SettingsDanger project={project} role={role} currentUserId={currentUser?.id} onDeleted={onDeleted} onLeft={onLeft} />
+        </>
+    );
+}
+
+export default function SettingsTab({ projectId, project, role, currentUser, readOnly, onDeleted, onLeft, onDirtyChange, variant = 'page', onClose }: SettingsTabProps) {
     const { t } = useTranslation();
     const form = useSettingsForm(projectId, project, role);
     const { dirty } = form;
@@ -207,7 +275,32 @@ export default function SettingsTab({ projectId, project, role, currentUser, rea
     }, [dirty, onDirtyChange]);
     const canEdit = canEditProject(role) && !readOnly;
     const locked = !canEdit || form.saving;
-    const { draft, edit } = form;
+    const save = () => form.save(t('project_home.create.name_required', 'Give the project a name.'));
+    const sections = (
+        <SettingsSections form={form} project={project} role={role} currentUser={currentUser} readOnly={!!readOnly}
+            canEdit={canEdit} locked={locked} dialog={variant === 'dialog'} onDeleted={onDeleted} onLeft={onLeft} />
+    );
+
+    if (variant === 'dialog') {
+        const status = statusChipFor(form, t);
+        return (
+            <Modal open onClose={() => onClose?.()} size="lg" title={t('project_frame.settings.title', 'Project settings')}
+                data-testid="project-settings-dialog"
+                footer={(
+                    <div className="flex items-center justify-end gap-2 w-full">
+                        {status && <span className="mr-auto text-xs text-[var(--text-tertiary)]" role="status">{status}</span>}
+                        <SecondaryButton onClick={() => onClose?.()}>{canEdit ? t('ui_kit.cancel', 'Cancel') : t('ui_kit.close', 'Close')}</SecondaryButton>
+                        {canEdit && (
+                            <PrimaryButton onClick={save} disabled={!form.dirty} busy={form.saving} data-testid="settings-save">
+                                {t('project_home.settings.save', 'Save')}
+                            </PrimaryButton>
+                        )}
+                    </div>
+                )}>
+                <div className="space-y-5" data-testid="project-settings-tab">{sections}</div>
+            </Modal>
+        );
+    }
 
     return (
         <div className="h-full flex flex-col min-h-0" data-testid="project-settings-tab">
@@ -217,7 +310,7 @@ export default function SettingsTab({ projectId, project, role, currentUser, rea
                 statusChip={statusChipFor(form, t)}
                 primary={canEdit ? (
                     <PrimaryButton
-                        onClick={() => form.save(t('project_home.create.name_required', 'Give the project a name.'))}
+                        onClick={save}
                         disabled={!form.dirty}
                         busy={form.saving}
                         data-testid="settings-save"
@@ -228,38 +321,7 @@ export default function SettingsTab({ projectId, project, role, currentUser, rea
                 ) : undefined}
             />
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                <div className="max-w-3xl mx-auto px-6 py-6 space-y-5">
-                    {!canEdit && (
-                        <Notice testId="settings-readonly">
-                            {readOnly
-                                ? t('project_home.archived.read_only', 'This project is archived and read-only. Restore it to change anything.')
-                                : t('project_home.settings.readonly', 'Only editors and the owner can change these settings.')}
-                        </Notice>
-                    )}
-                    {form.conflict && <ConflictNotice onRestore={form.restoreMine} />}
-                    <ErrorText testId="settings-error">{form.error}</ErrorText>
-                    <Card title={t('project_home.settings.about', 'About this project')}>
-                        <div className="space-y-4">
-                            <NameField value={draft.name} onChange={edit('name')} disabled={locked} />
-                            <DescriptionField value={draft.description} onChange={edit('description')} disabled={locked} />
-                            <div className="grid gap-5 sm:grid-cols-2">
-                                <IconPicker value={draft.icon} onChange={edit('icon')} disabled={locked} />
-                                <ColorSwatches value={draft.color} onChange={edit('color')} disabled={locked} />
-                            </div>
-                        </div>
-                    </Card>
-                    <Card title={t('project_home.settings.ai', 'AI in this project')}>
-                        <div className="space-y-4">
-                            <InstructionsField value={draft.customInstructions} onChange={edit('customInstructions')} disabled={locked} rows={8} />
-                            <MemoryToggle checked={draft.extractMemories} onChange={edit('extractMemories')} disabled={locked} />
-                        </div>
-                    </Card>
-                    <MuteCard project={project} />
-                    {role === 'owner' && (
-                        <OwnerCards project={project} editorsCanInvite={draft.editorsCanInvite} onEditorsCanInvite={edit('editorsCanInvite')} locked={locked} readOnly={!!readOnly} currentUserId={currentUser?.id} />
-                    )}
-                    <SettingsDanger project={project} role={role} currentUserId={currentUser?.id} onDeleted={onDeleted} onLeft={onLeft} />
-                </div>
+                <div className="max-w-3xl mx-auto px-6 py-6 space-y-5">{sections}</div>
             </div>
         </div>
     );

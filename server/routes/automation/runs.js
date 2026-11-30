@@ -20,7 +20,7 @@ const automationAccess = makeAutomationAccess({ store: automationStore });
 
 const { startCapped, pendingRunBody } = require('../../core/automationRunner/startCapped.mts');
 const { refuseUnpublished, sampleTriggerPayload, eventIsFor } = require('../../usecases/automation/runStart.mts');
-const { SeenBody, RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
+const { RunBody, DryRunBody, PartialRunBody, RerunPlanQuery, RunsQuery, FacetsQuery, StreamQuery, SchedulePreviewBody } = require('./runSchemas');
 const { answersFromRun } = require('./dryRunAnswers.mts');
 const { dryRunWarnings } = require('../../automation/testing/dryRunWarnings.mts');
 const { envInt } = require('../../utils/envNumber.mts');
@@ -103,32 +103,8 @@ async function sendCappedRun(res, outcome) {
 // keeps its place in the route table (between /:id/run and /:id/dry-run).
 router.use(require('./diagnoseTrigger'));
 
-// The one-time "this runs with your own connections" notice (callerNotice.js).
-router.get('/:id/caller-notice', async (req, res) => {
-    const a = await automationStore.getAutomation(req.params.id);
-    if (!a) return res.status(404).json({ error: 'Not found' });
-    const access = await automationAccess.guard(req, res, a, 'run');
-    if (!access) return;
-    res.json(await describeNoticeFor({ automation: a, userId: req.session.user.id, store: automationStore, canEdit: roleSatisfies(access.role, 'edit') }));
-});
-
-// Body { items }: the items the person was SHOWN. Only what is still part of the notice is recorded, and a
-// notice that changed since it was shown is refused (409), so nothing is ever acknowledged unseen.
-router.post('/:id/caller-notice/seen', validate({ body: SeenBody }), async (req, res) => {
-    const a = await automationStore.getAutomation(req.params.id);
-    if (!a) return res.status(404).json({ error: 'Not found' });
-    const access = await automationAccess.guard(req, res, a, 'run');
-    if (!access) return;
-    const userId = req.session.user.id;
-    const notice = await describeNoticeFor({ automation: a, userId, store: automationStore, canEdit: roleSatisfies(access.role, 'edit') });
-    const shown = new Set(req.body.items);
-    const recorded = notice.items.filter((i) => shown.has(i));
-    if (recorded.length !== notice.items.length) {
-        throw new HttpError(409, 'caller_notice_changed', 'This automation changed since you read the notice. Read it again.', { items: notice.items });
-    }
-    await automationStore.markCallerNoticeSeen(userId, a.id, recorded);
-    res.json({ ok: true });
-});
+// The one-time "this runs with your own connections" notice: callerNoticeRoutes.mts.
+router.use(require('./callerNoticeRoutes.mts').makeCallerNoticeRouter());
 
 /**
  * A dry run of the working copy: reads run, writes are simulated.

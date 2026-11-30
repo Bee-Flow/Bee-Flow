@@ -53,7 +53,9 @@ function world(over = {}) {
             listRecordings: async (s, id) => { log('recordings')(id); return [{ id: 'r1' }, { id: 'r2' }]; },
             listTranscripts: async (s, id) => { log('transcripts')(id); return [{ id: 't1', createdDateTime: '2026-11-09T09:00:00Z' }, { id: 't2', createdDateTime: '2026-11-09T09:30:00Z' }]; },
             fetchTranscriptVtt: async (s, a) => { log('transcript.content')(a); return TRANSCRIPT_TEXT; },
+            probeRecordingContent: async (s, a) => { log('recording.content')(a); return true; },
         },
+        coverage: { coverageForUser: async () => ({ covered: false }) },
         log: { warn: () => {} },
     };
     for (const [k, v] of Object.entries(over)) deps[k] = typeof v === 'object' && !Array.isArray(v) && deps[k] && typeof deps[k] === 'object' ? { ...deps[k], ...v } : v;
@@ -258,7 +260,7 @@ test('a skip stored before auto-import was switched off no longer wins once the 
     const off = { resolveTeamsNotesSettings: async () => ({ autoImport: false, autoRecordConfig: false }), getOrgSettings: async () => ({ autoImport: false }) };
     world({ ...staleSkip, settings: off });
     let c = byId(await diag.runUserDiagnostics(input()))['a.auto_import'];
-    assert.deepEqual([c.status, c.code, c.remediation, c.fixer], ['warn', 'auto_import_off', 'teams_setup.fix.turn_on_auto_import_org', 'org_admin']);
+    assert.deepEqual([c.status, c.code, c.remediation, c.fixer], ['fail', 'auto_import_off', 'teams_setup.fix.turn_on_auto_import_org', 'org_admin']);
 
     // Still visited through a live record mark: the skip is what the poller says.
     world({ ...staleSkip, settings: off, candidate: { isAutoImportCandidate: async () => true } });
@@ -325,4 +327,36 @@ test('with the Teams transcript as the source, a healthy setup still passes ever
     world(transcriptSource);
     const report = await diag.runUserDiagnostics(input());
     assert.equal(report.overall, 'pass');
+});
+
+// ── Automatic import: green only when it really runs ──────────────────────
+
+test('automatic import off fails the test, however green the rest is', async () => {
+    world({ settings: { resolveTeamsNotesSettings: async () => ({ autoImport: false, autoRecordConfig: false }) } });
+    const report = await diag.runUserDiagnostics(input());
+    const c = byId(report)['a.auto_import'];
+    assert.deepEqual([c.status, c.code], ['fail', 'auto_import_off']);
+    assert.equal(report.overall, 'fail');
+});
+
+test('with automatic import on, a missing stored connection fails; organisation-wide import covers it', async () => {
+    world();
+    let c = byId(await diag.runUserDiagnostics(input({ credential: null })))['a.background_access'];
+    assert.deepEqual([c.status, c.code], ['fail', 'no_stored_connection']);
+    world({ coverage: { coverageForUser: async () => ({ covered: true }) } });
+    c = byId(await diag.runUserDiagnostics(input({ credential: null })))['a.background_access'];
+    assert.deepEqual([c.status, c.code], ['pass', 'covered_by_org_import']);
+    world({ settings: { resolveTeamsNotesSettings: async () => ({ autoImport: false, autoRecordConfig: false }) } });
+    c = byId(await diag.runUserDiagnostics(input({ credential: null })))['a.background_access'];
+    assert.equal(c.status, 'warn', 'only a warning while nothing is imported by itself');
+});
+
+test('the newest recording is read (its first kilobyte); a 404 says Microsoft is still processing it', async () => {
+    const { graphCalls } = world();
+    let c = byId(await diag.runUserDiagnostics(input()))['a.recording_content'];
+    assert.equal(c.status, 'pass');
+    assert.deepEqual(graphCalls.find((g) => g.what === 'recording.content').args[0], { meetingId: 'meeting-1', recordingId: 'r1' });
+    world({ artifacts: { probeRecordingContent: async () => { throw Object.assign(new Error('not found'), { code: 'not_found' }); } } });
+    c = byId(await diag.runUserDiagnostics(input()))['a.recording_content'];
+    assert.deepEqual([c.status, c.code], ['warn', 'recording_not_ready']);
 });

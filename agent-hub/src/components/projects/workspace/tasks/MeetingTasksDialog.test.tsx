@@ -109,11 +109,10 @@ describe('MeetingTasksDialog', () => {
         expect(screen.getByRole('button', { name: 'Make 0 tasks' })).toBeDisabled();
     });
 
-    it('asks which meeting when none is given', async () => {
-        const user = userEvent.setup();
+    it('shows the action items at once when the project has one meeting', async () => {
         renderDialog({ meetingId: null });
-        await user.click(await screen.findByTestId('pick-meeting-mt-1'));
         expect(await screen.findByTestId('suggestion-ai-1')).toBeInTheDocument();
+        expect(screen.queryByTestId('pick-meeting-mt-1')).not.toBeInTheDocument();
     });
 
     it('says when a meeting has no action items', async () => {
@@ -126,7 +125,7 @@ describe('MeetingTasksDialog', () => {
     });
 });
 
-describe('MeetingTasksDialog: the AI expands the items', () => {
+describe('MeetingTasksDialog: Bee expands the items', () => {
     it('fills in description, labels and steps by itself, and picks a person only for an item the notes left open', async () => {
         renderDialog();
         const user = userEvent.setup();
@@ -158,7 +157,7 @@ describe('MeetingTasksDialog: the AI expands the items', () => {
         await waitFor(() => expect(improveCalls()).toBe(2));
     });
 
-    it('says so when the AI cannot, and the plain items can still be made', async () => {
+    it('says so when Bee cannot, and the plain items can still be made', async () => {
         const user = userEvent.setup();
         client.post.mockImplementation(async (path: string, body: { items: unknown[] }) => {
             if (path.endsWith('/improve')) throw new Error('503');
@@ -170,7 +169,7 @@ describe('MeetingTasksDialog: the AI expands the items', () => {
         await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/projects/p1/tasks/batch', expect.anything()));
     });
 
-    it('leaves out the AI part of a row that was unticked', async () => {
+    it('leaves out Bee part of a row that was unticked', async () => {
         const user = userEvent.setup();
         renderDialog();
         const second = await screen.findByTestId('suggestion-ai-2');
@@ -199,16 +198,16 @@ describe('MeetingTasksDialog: items that are already tasks', () => {
         client.patch.mockImplementation(async (_p: string, body: object) => ({ task: { ...EXISTING[0], ...body } }));
     });
 
-    it('says plainly that everything is already a task, and still lets the AI improve them', async () => {
+    it('says plainly that everything is already a task, and still lets Bee improve them', async () => {
         renderDialog();
         expect(await screen.findByTestId('all-already-tasks')).toBeInTheDocument();
         const first = screen.getByTestId('suggestion-ai-1');
         await waitFor(() => expect(within(first).getByRole('checkbox')).toBeEnabled());
-        expect(within(first).getByText('Already a task: tick to let the AI improve it')).toBeInTheDocument();
+        expect(within(first).getByText('Already a task: tick to let Bee improve it')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Improve with AI' })).toBeEnabled();
     });
 
-    it('improves the existing tasks: the AI text goes in front, what the person set stays, and nothing is made twice', async () => {
+    it('improves the existing tasks: Bee text goes in front, what the person set stays, and nothing is made twice', async () => {
         const user = userEvent.setup();
         const { onClose } = renderDialog();
         const first = await screen.findByTestId('suggestion-ai-1');
@@ -238,7 +237,7 @@ describe('MeetingTasksDialog: a refetch keeps the work in the rows', () => {
         { itemId: 'ai-4', text: 'Old news', assigneeName: '', suggestedAssigneeId: null, dueDate: null, at: '', done: false, createdTaskId: 't-9' as string | null },
     ];
 
-    it('keeps the AI expansions and ticks when a task PATCH fails after the batch create refetched the suggestions', async () => {
+    it('keeps Bee expansions and ticks when a task PATCH fails after the batch create refetched the suggestions', async () => {
         let suggestions = fresh();
         let suggestionReads = 0;
         client.get.mockImplementation(getRouter({

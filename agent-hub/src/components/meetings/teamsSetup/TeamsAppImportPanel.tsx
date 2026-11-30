@@ -11,6 +11,7 @@ import { errorMessage } from '@/utils/caughtError';
 import DiagnosticsChecklist from './DiagnosticsChecklist';
 import { codeText, fixText, fixerText } from './checkText';
 import type { AppImportBody, TeamsAppImportState, TeamsMemberRow } from './types';
+import { useOrgAutoImport } from './useOrgAutoImport';
 
 /** The members list comes with the overview; the same window as its default shares the cache. */
 const OVERVIEW_DAYS = 7;
@@ -142,6 +143,8 @@ interface AppImportFormProps {
      * decide, undefined = not loaded yet (no hint then).
      */
     orgAutoImport: boolean | null | undefined;
+    /** The organisation whose "Import automatically" choice is shown next to the switch (the caller's own). */
+    orgId?: string | null;
 }
 
 /**
@@ -158,29 +161,40 @@ function AutoImportHint({ orgAutoImport }: { orgAutoImport: boolean | null | und
 }
 
 /** The settings: on/off, who is covered, the counts; switching on asks first. */
-function AppImportForm({ state, members, orgAutoImport }: AppImportFormProps) {
+function AppImportForm({ state, members, orgAutoImport, orgId = null }: AppImportFormProps) {
     const { t } = useTranslation();
     const save = useSaveTeamsAppImport();
+    const auto = useOrgAutoImport(orgId);
     const { confirm, confirmDialog } = useConfirm();
     const [draft, setDraft] = useState<AppImportBody | null>(null);
     const [message, setMessage] = useState<SaveMessage>(null);
     const { settings, availability, counts } = state;
     const form: AppImportBody = draft ?? { enabled: settings.enabled, coverage: settings.coverage, selectedUserIds: settings.selectedUserIds };
-    const update = (patch: Partial<AppImportBody>) => { setMessage(null); setDraft({ ...form, ...patch }); };
+    const update = (patch: Partial<AppImportBody>) => {
+        setMessage(null);
+        // Switching organisation-wide import on proposes importing automatically too (the admin confirms on save).
+        if (patch.enabled && !form.enabled && auto.available && !auto.stored) auto.set(true);
+        setDraft({ ...form, ...patch });
+    };
     const available = availability.reason === 'ok';
-    const busy = save.isPending;
+    const busy = save.isPending || auto.saving;
 
     const onSave = async () => {
         setMessage(null);
         if (form.enabled && !settings.enabled) {
+            const withAuto = auto.available && auto.value && !auto.stored;
             const ok = await confirm({
-                title: t('teams_setup.app_import.title'), description: t('teams_setup.app_import.confirm_enable'),
+                title: t('teams_setup.app_import.title'),
+                description: withAuto
+                    ? `${t('teams_setup.app_import.confirm_enable')} ${t('teams_setup.app_import.confirm_auto_import')}`
+                    : t('teams_setup.app_import.confirm_enable'),
                 confirmLabel: t('common.confirm'), cancelLabel: t('common.cancel'),
             });
             if (!ok) return;
         }
         try {
             await save.mutateAsync(form);
+            await auto.save();
             setDraft(null);
             setMessage({ type: 'success', text: t('teams_setup.app_import.saved') });
         } catch (e) {
@@ -200,7 +214,13 @@ function AppImportForm({ state, members, orgAutoImport }: AppImportFormProps) {
                 disabled={busy || (!available && !form.enabled)}
                 label={t('teams_setup.app_import.enable')} description={t('teams_setup.app_import.audit_note')}
             />
-            {form.enabled && <AutoImportHint orgAutoImport={orgAutoImport} />}
+            {form.enabled && auto.available && (
+                <Toggle
+                    checked={auto.value} onChange={(v) => { setMessage(null); auto.set(v); }} disabled={busy}
+                    label={t('teams_setup.app_import.auto_import_toggle')} description={t('teams_setup.app_import.auto_import_toggle_desc')}
+                />
+            )}
+            {form.enabled && !auto.available && <AutoImportHint orgAutoImport={orgAutoImport} />}
             <CoverageChoice value={form.coverage} disabled={busy} onChange={(v) => update({ coverage: v })} />
             {form.coverage === 'selected' && (
                 <MemberPicker members={members} selected={form.selectedUserIds} disabled={busy} onChange={(ids) => update({ selectedUserIds: ids })} />
@@ -262,9 +282,11 @@ function AppImportTest({ members }: { members: TeamsMemberRow[] }) {
 interface TeamsAppImportPanelProps {
     /** Drawn inside the organisation-wide card of the setup guide, which already names and explains it: no heading of its own. */
     embedded?: boolean;
+    /** The caller's own organisation: shows its "Import automatically" switch next to organisation-wide import. */
+    orgId?: string | null;
 }
 
-export default function TeamsAppImportPanel({ embedded = false }: TeamsAppImportPanelProps) {
+export default function TeamsAppImportPanel({ embedded = false, orgId = null }: TeamsAppImportPanelProps) {
     const { t } = useTranslation();
     const state = useTeamsAppImport();
     const overview = useTeamsOrgOverview(OVERVIEW_DAYS);
@@ -290,7 +312,7 @@ export default function TeamsAppImportPanel({ embedded = false }: TeamsAppImport
             {state.isError && <p className={`px-4 py-3 text-[13px] text-[var(--text-muted)] ${BOX}`}>{t('teams_setup.app_import.unavailable')}</p>}
             {state.data && (
                 <>
-                    <AppImportForm state={state.data} members={members} orgAutoImport={overview.data ? (overview.data.settings?.autoImport ?? null) : undefined} />
+                    <AppImportForm state={state.data} members={members} orgId={orgId} orgAutoImport={overview.data ? (overview.data.settings?.autoImport ?? null) : undefined} />
                     <AppImportTest members={members} />
                 </>
             )}

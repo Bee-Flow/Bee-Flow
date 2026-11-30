@@ -84,7 +84,7 @@ test('writes a short answer through the shield and stores it as a reply', async 
     assert.match(out.text, /\[Ann\]: Is this number still right for Q3\?/);
     assert.strictEqual(out.conversationId, 'project-comment-auto-thread-1-run-1');
     const [{ messages, options }] = w.log.llm;
-    assert.match(messages[0].content, /comment thread on a document or notebook/);
+    assert.match(messages[0].content, /^You are Bee, the AI assistant taking part in a comment thread on a document or notebook/);
     assert.match(messages[0].content, /because a question has gone unanswered for a while/);
     assert.match(messages[0].content, /Never claim to have changed the document/);
     assert.match(messages[0].content, /Q3 revenue was restated/);
@@ -97,6 +97,21 @@ test('writes a short answer through the shield and stores it as a reply', async 
     }]);
     assert.deepStrictEqual(w.log.released, [{ conversationId: 'thread-1', runId: 'run-1' }]);
     assert.deepStrictEqual(w.log.releasedScopes, ['project-comment-auto-thread-1-run-1']);
+});
+
+test('its own earlier answers are under [Bee] in the discussion the model reads', async () => {
+    const w = world();
+    const ctx = {
+        projectId: 'p1', orgId: 'org1', aiMode: 'auto', closed: false, extraContext: '',
+        messages: [
+            { id: 'c0', seq: 1, authorKind: 'assistant', authorUserId: null, text: 'The Q2 figure was 1.1M.', createdAt: '2026-09-29T09:00:00Z' },
+            { id: 'c1', seq: 2, authorKind: 'user', authorUserId: 'ann', text: 'Is this number still right for Q3?', createdAt: '2026-09-29T10:00:00Z' },
+        ],
+    };
+    w.setCtx(ctx);
+    assert.strictEqual((await w.writer.write({ ...w.job, ctx, trigger: ctx.messages[1], gateLastSeq: 2 })).status, 'answered');
+    assert.match(w.log.protect[0].text, /\[Bee\]: The Q2 figure was 1\.1M\./);
+    assert.doesNotMatch(w.log.protect[0].text, /\[AI assistant\]/);
 });
 
 test('nothing is stored for [[SKIP]], a stale thread, a busy turn, no model, a block or a failure', async () => {

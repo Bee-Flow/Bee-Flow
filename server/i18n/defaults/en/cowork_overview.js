@@ -28,7 +28,7 @@ module.exports = {
     "cowork_overview.step.details": "Details",
     "cowork_overview.step.fixed": "A fixed step",
     "cowork_overview.what.agent": "{agent} works on: “{brief}”",
-    "cowork_overview.what.ai": "the AI works on: “{brief}”",
+    "cowork_overview.what.ai": "Bee works on: “{brief}”",
     "cowork_overview.what.plan": "it follows its approved plan of {count} steps",
     "cowork_overview.what.plan_one": "it follows its approved plan of one step",
     "cowork_overview.what.plan_waiting": "it will follow a fixed plan",

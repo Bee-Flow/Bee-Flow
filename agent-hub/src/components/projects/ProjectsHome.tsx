@@ -1,23 +1,36 @@
-// Projects: the list of collaborative workspaces the user is in.
-//
-// Studio's list-page look — one section header (title, count, primary
-// action), a toolbar, a card grid — and an empty state that explains what a
-// project is for, because a blank page with a "New" button does not.
+// Projects (proposal 5.7.3): the standard Library page. Two tabs, Projects
+// and My tasks. A card shows what helps choose: name, one line of
+// description, who is in it, my role there (Owner, Editor, Viewer), my open
+// tasks there and the last activity. The filter chips say how many projects
+// each holds. Archived projects are an option of the filter, not a view of
+// their own.
 
-import { Archive, FolderOpen, Plus, Search, Users } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import { Archive, Folder, FolderOpen, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { Project, ProjectRole } from '../../api/queries/projects';
 import useRelativeTime from '../../hooks/useRelativeTime';
 import useTranslation from '../../hooks/useTranslation';
-import SegmentedControl from '../shared/SegmentedControl';
+import { Button } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { IconButton } from '@/ui/IconButton';
+import { useProjectPinItem } from '@/components/shell/sidebar/useProjectPinItem';
+import { EmptyState } from '@/ui/EmptyState';
+import { FilterChip } from '@/ui/FilterChip';
+import { PageHeader } from '@/ui/PageHeader';
+import { LibraryPage } from '@/ui/PageTemplates';
+import { Tabs } from '@/ui/Tabs';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { SearchField, Select } from '@/ui/fields';
+import MyTasksTab from './frame/MyTasksTab';
+import { useProjectFacts, type ProjectFacts } from './frame/projectFacts';
 import { projectIcon, projectTileStyle } from './workspace/projectVisuals';
-import { FilterPills, RequireTier, StudioSectionHeader } from './workspace/studioParts';
+import { RequireTier } from './workspace/studioParts';
 import type { AppUserLike } from './workspace/types';
-import { ErrorText, INPUT_CLASS, PrimaryButton, SecondaryButton, Skeleton } from './workspace/workspaceUi';
+import { Avatar, ErrorText, Skeleton } from './workspace/workspaceUi';
 
 export interface ProjectsHomeProps {
     projects: Project[];
-    /** Archived projects (`archivedAt` set), for the "Archived" pill. The main list never holds them. */
+    /** Archived projects (`archivedAt` set), for the "Archived" filter. The main list never holds them. */
     archivedProjects?: Project[];
     loading?: boolean;
     error?: string | null;
@@ -25,10 +38,13 @@ export interface ProjectsHomeProps {
     onSelectProject: (project: Project) => void;
     onCreateProject: () => void;
     onClose: () => void;
+    /** Opens a project on one of its tabs, e.g. a task from "My tasks". Absent: the project's overview. */
+    onOpenProjectTab?: (project: Project, tab: string, sub: string | null) => void;
 }
 
 type Filter = 'all' | 'mine' | 'shared' | 'archived';
 type Sort = 'recent' | 'az';
+type Place = 'projects' | 'tasks';
 
 /** The caller's role in a list row. Unknown stays unknown: it is neither "mine" nor "shared". */
 export function listRole(project: Project, userId: string | undefined): ProjectRole | null {
@@ -47,7 +63,6 @@ function useVisibleProjects(projects: Project[], userId: string | undefined, que
         const q = query.trim().toLowerCase();
         const rows = projects.filter((p) => {
             const role = listRole(p, userId);
-            if (filter === 'archived') return !q || `${p.name || ''} ${p.description || ''}`.toLowerCase().includes(q);
             if (filter === 'mine' && role !== 'owner') return false;
             if (filter === 'shared' && (role === null || role === 'owner')) return false;
             return !q || `${p.name || ''} ${p.description || ''}`.toLowerCase().includes(q);
@@ -58,127 +73,117 @@ function useVisibleProjects(projects: Project[], userId: string | undefined, que
     }, [projects, userId, query, filter, sort]);
 }
 
-function RoleBadge({ role }: { role: ProjectRole | null }) {
-    const { t } = useTranslation();
-    if (!role) return null;
-    if (role === 'owner') {
-        return <span className="text-[11px] text-[var(--text-tertiary)]">{t('project_home.role.owner', 'Owner')}</span>;
-    }
+function Faces({ people }: { people: NonNullable<ProjectFacts['people']> }) {
+    const shown = people.slice(0, 4);
+    const extra = people.length - shown.length;
     return (
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--item-active-bg)] text-[var(--text-primary)]">
-            <Users className="w-3 h-3" aria-hidden="true" />
-            {role === 'editor' ? t('project_home.list.shared_editor', 'Shared · can edit') : t('project_home.list.shared_viewer', 'Shared · can view')}
+        <span className="inline-flex items-center -space-x-1.5" aria-hidden="true">
+            {shown.map((p) => <Avatar key={p.id} size="sm" name={p.name} color={p.color} />)}
+            {extra > 0 && <span className={cx('pl-2.5 text-[var(--ui-text-muted)]', TEXT_XS)}>+{extra}</span>}
         </span>
     );
 }
 
-function ProjectCard({ project, role, onOpen }: { project: Project; role: ProjectRole | null; onOpen: () => void }) {
-    const { t } = useTranslation();
-    const rel = useRelativeTime();
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+/** My role by name, the same three words as everywhere (Owner, Editor, Viewer); unknown stays unsaid. */
+function roleName(t: Translate, role: ProjectRole | null): string {
+    if (role === 'owner') return t('project_home.role.owner', 'Owner');
+    if (role === 'editor') return t('project_home.role.editor', 'Editor');
+    if (role === 'viewer') return t('project_home.role.viewer', 'Viewer');
+    return '';
+}
+
+/** Pin to the sidebar: the person's own shortcut (LOSS-AUDIT 2.5). Shown on hover, on focus, and while pinned. */
+function CardPin({ projectId }: { projectId: string }) {
+    const pin = useProjectPinItem(projectId);
     return (
-        <button
-            type="button"
-            onClick={onOpen}
-            data-testid={`project-card-${project.id}`}
-            className="flex flex-col gap-2.5 p-3.5 rounded-xl text-left border border-[var(--border-default)] bg-[var(--bg-card)] w-full transition-colors hover:border-[var(--accent-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
-        >
-            <div className="flex items-center gap-2.5 min-w-0 w-full">
-                <span style={projectTileStyle(project.color, 36)} aria-hidden="true">{projectIcon(project.icon)}</span>
-                <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[var(--text-primary)] truncate">{project.name || t('project_home.untitled', 'Untitled')}</span>
-                    {project.updatedAt && (
-                        <span className="block text-[11px] text-[var(--text-tertiary)]">
-                            {t('project_home.list.updated', 'Updated {when}', { when: rel(project.updatedAt) })}
-                        </span>
-                    )}
-                </span>
-            </div>
-            <span className={`line-clamp-2 text-[12.5px] leading-snug min-h-[2.5em] ${project.description ? 'text-[var(--text-secondary)]' : 'text-[var(--text-tertiary)] italic'}`}>
-                {project.description || t('project_home.list.no_description', 'No description')}
-            </span>
-            <span className="flex items-center gap-2 flex-wrap">
-                <RoleBadge role={role} />
-                {project.archivedAt && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-medium border border-[var(--border-default)] text-[var(--text-secondary)]" data-testid={`project-archived-chip-${project.id}`}>
-                        <Archive className="w-3 h-3" aria-hidden="true" />
-                        {t('project_home.archived.chip', 'Archived')}
-                    </span>
-                )}
-            </span>
-        </button>
+        <IconButton icon={pin.icon} label={pin.label} size="sm" pressed={pin.pinned} onClick={pin.onSelect}
+            className={cx('absolute right-2 top-2 z-10', pin.pinned ? '' : 'opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100')}
+            data-testid={`project-pin-${projectId}`} />
     );
 }
 
-function FirstProject({ onCreate }: { onCreate: () => void }) {
-    const { t } = useTranslation();
-    const points = [
-        t('project_home.list.point_chat', 'Chat with the AI and with each other, in chats everyone in the project can follow.'),
-        t('project_home.list.point_content', 'Keep documents, notebooks and meeting notes together.'),
-        t('project_home.list.point_knowledge', 'Give the AI instructions and files that apply to every chat in the project.'),
-    ];
+/** The project's coloured tile. One without an icon of its own wears the folder line icon: the folder emoji drew differently on every system. */
+function ProjectTile({ project }: { project: Project }) {
     return (
-        <div className="flex flex-col items-center text-center gap-3 py-12 max-w-md mx-auto" data-testid="projects-empty">
-            <span className="w-12 h-12 grid place-items-center rounded-xl bg-[var(--bg-tertiary)] text-[var(--text-secondary)]">
-                <FolderOpen className="w-6 h-6" aria-hidden="true" />
-            </span>
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)] m-0">{t('project_home.list.empty_title', 'Work together in a project')}</h2>
-            <ul className="text-[13px] text-[var(--text-secondary)] text-left space-y-1.5 list-disc pl-5 m-0">
-                {points.map((p) => <li key={p}>{p}</li>)}
-            </ul>
-            <PrimaryButton onClick={onCreate} data-testid="projects-empty-create">
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                {t('project_home.list.create_first', 'Create your first project')}
-            </PrimaryButton>
+        <span className="grid place-items-center self-start" style={projectTileStyle(project.color, 32)} aria-hidden="true">
+            {project.icon?.trim() ? projectIcon(project.icon) : <Folder className="size-4" strokeWidth={1.75} />}
+        </span>
+    );
+}
+
+function ProjectCard({ project, role, facts, onOpen }: { project: Project; role: ProjectRole | null; facts: ProjectFacts | undefined; onOpen: () => void }) {
+    const { t } = useTranslation();
+    const rel = useRelativeTime();
+    const open = facts?.myOpenTasks?.length ?? null;
+    const when = project.updatedAt ? rel(project.updatedAt) : '';
+    const tasks = open === null ? '' : open === 1
+        ? t('project_frame.card.tasks_one', '1 open task for you')
+        : t('project_frame.card.tasks_other', '{count} open tasks for you', { count: open });
+    const people = facts?.people ?? null;
+    return (
+        <div data-testid={`project-card-${project.id}`} className="group/card relative flex">
+            {!project.archivedAt && <CardPin projectId={project.id} />}
+            <Card
+                title={project.name || t('project_home.untitled', 'Untitled')}
+                description={project.description || undefined}
+                onSelect={onOpen}
+                media={<ProjectTile project={project} />}
+                footer={(
+                    <>
+                        {people && people.length > 0 && <Faces people={people} />}
+                        <span className={cx('text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`project-meta-${project.id}`}>{[roleName(t, role), tasks, when].filter(Boolean).join(' · ')}</span>
+                        {project.archivedAt && (
+                            <span className={cx('inline-flex items-center gap-1 text-[var(--ui-text-muted)]', TEXT_XS)} data-testid={`project-archived-chip-${project.id}`}>
+                                <Archive className="size-3" aria-hidden="true" />
+                                {t('project_home.archived.chip', 'Archived')}
+                            </span>
+                        )}
+                    </>
+                )}
+            />
         </div>
     );
+}
+
+/** How many projects each chip holds: the same rule as the filter itself. */
+function useFilterCounts(list: Project[], archivedList: Project[], userId: string | undefined): Record<Exclude<Filter, 'all'>, number> {
+    return useMemo(() => {
+        const roles = list.map((p) => listRole(p, userId));
+        return {
+            mine: roles.filter((r) => r === 'owner').length,
+            shared: roles.filter((r) => r !== null && r !== 'owner').length,
+            archived: archivedList.length,
+        };
+    }, [list, archivedList, userId]);
 }
 
 function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, counts }: {
     query: string; setQuery: (v: string) => void;
     filter: Filter; setFilter: (v: Filter) => void;
     sort: Sort; setSort: (v: Sort) => void;
-    counts: Record<Filter, number>;
+    counts: Record<Exclude<Filter, 'all'>, number>;
 }) {
     const { t } = useTranslation();
+    // A chip that would show nothing is left out (GUI review 2026-11-30: "Shared with me 0"), unless it is the one chosen.
+    const all: Array<{ id: Exclude<Filter, 'all'>; label: string }> = [
+        { id: 'mine', label: `${t('project_frame.list.owned', 'Owned by me')} ${counts.mine}` },
+        { id: 'shared', label: `${t('project_home.list.filter_shared', 'Shared with me')} ${counts.shared}` },
+        { id: 'archived', label: `${t('project_home.list.filter_archived', 'Archived')} ${counts.archived}` },
+    ];
+    const chips = all.filter((c) => counts[c.id] > 0 || filter === c.id);
     return (
-        <div className="flex items-center gap-3 flex-wrap">
-            <label className="relative block w-64 max-w-full">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />
-                <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t('project_home.list.search', 'Search projects')}
-                    aria-label={t('project_home.list.search', 'Search projects')}
-                    className={`${INPUT_CLASS} pl-8 py-1.5 text-xs`}
-                    data-testid="projects-search"
-                />
-            </label>
-            <FilterPills
-                value={filter}
-                onChange={setFilter}
-                ariaLabel={t('project_home.list.filter', 'Show')}
-                testId="projects-filter"
-                options={[
-                    { value: 'all', label: t('project_home.list.filter_all', 'All'), count: counts.all },
-                    { value: 'mine', label: t('project_home.list.filter_mine', 'Mine'), count: counts.mine },
-                    { value: 'shared', label: t('project_home.list.filter_shared', 'Shared with me'), count: counts.shared },
-                    ...(counts.archived > 0 || filter === 'archived'
-                        ? [{ value: 'archived' as const, label: t('project_home.list.filter_archived', 'Archived'), count: counts.archived }]
-                        : []),
-                ]}
-            />
-            <div className="flex-1" />
-            <SegmentedControl
-                size="sm"
-                value={sort}
-                onChange={setSort}
-                ariaLabel={t('project_home.list.sort', 'Sort')}
-                options={[
-                    { value: 'recent', label: t('project_home.list.sort_recent', 'Recent') },
-                    { value: 'az', label: t('project_home.list.sort_az', 'A–Z') },
-                ]}
-            />
-        </div>
+        <>
+            <SearchField value={query} onChange={setQuery} label={t('project_frame.list.filter', 'Filter projects…')} wrapperClassName="w-64 max-w-full" data-testid="projects-search" />
+            <div className="flex flex-wrap gap-1" role="group" aria-label={t('project_home.list.filter', 'Show')} data-testid="projects-filter">
+                {chips.map((c) => <FilterChip key={c.id} label={c.label} selected={filter === c.id} onChange={(on) => setFilter(on ? c.id : 'all')} />)}
+            </div>
+            <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t('project_home.list.sort', 'Sort')} wrapperClassName="ml-auto">
+                <option value="recent">{t('project_home.list.sort_recent', 'Recent')}</option>
+                <option value="az">{t('project_home.list.sort_az', 'A–Z')}</option>
+            </Select>
+        </>
     );
 }
 
@@ -193,56 +198,76 @@ function NoMatches({ filter, query, onClear }: { filter: Filter; query: string; 
             : t('project_home.list.none_mine', 'You do not own any projects yet.');
     }
     return (
-        <div className="px-3 py-2.5 rounded-lg text-sm bg-[var(--bg-secondary)] text-[var(--text-tertiary)] flex items-center justify-between gap-3" data-testid="projects-no-match">
+        <div className={cx('flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="projects-no-match">
             <span>{text}</span>
-            <SecondaryButton onClick={onClear}>{t('project_home.list.show_all', 'Show all projects')}</SecondaryButton>
+            <Button size="sm" onClick={onClear}>{t('project_home.list.show_all', 'Show all projects')}</Button>
         </div>
     );
 }
 
-function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, onSelectProject, onCreateProject, onClose }: ProjectsHomeProps) {
+function ProjectsList({ list, archivedList, loading, error, user, filter, query, sort, onClear, onSelectProject, onCreateProject }: {
+    list: Project[]; archivedList: Project[]; loading?: boolean; error?: string | null; user: AppUserLike | null;
+    filter: Filter; query: string; sort: Sort; onClear: () => void; onSelectProject: (p: Project) => void; onCreateProject: () => void;
+}) {
     const { t } = useTranslation();
+    const visible = useVisibleProjects(filter === 'archived' ? archivedList : list, user?.id, query, filter, sort);
+    const facts = useProjectFacts(visible, user?.id);
+    if (loading && list.length === 0) return <Skeleton rows={3} variant="cards" label={t('project_home.loading', 'Loading…')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" barClassName="!h-32" />;
+    if (error && list.length === 0) return <ErrorText testId="projects-error">{t('project_home.list.load_failed', 'Could not load your projects: {error}', { error })}</ErrorText>;
+    if (list.length === 0 && archivedList.length === 0) {
+        return (
+            <div data-testid="projects-empty">
+                <EmptyState icon={FolderOpen}
+                    message={t('project_frame.list.empty', 'A project keeps the chats, tasks, meetings and documents of one piece of work together, and lets you work on it with colleagues.')}
+                    action={<Button variant="primary" icon={Plus} onClick={onCreateProject} data-testid="projects-empty-create">{t('project_home.list.new', 'New project')}</Button>} />
+            </div>
+        );
+    }
+    if (visible.length === 0) return <NoMatches filter={filter} query={query} onClear={onClear} />;
+    return (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {visible.map((p) => <ProjectCard key={p.id} project={p} role={listRole(p, user?.id)} facts={facts[p.id]} onOpen={() => onSelectProject(p)} />)}
+        </div>
+    );
+}
+
+function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, onSelectProject, onCreateProject, onOpenProjectTab }: ProjectsHomeProps) {
+    const { t } = useTranslation();
+    const [place, setPlace] = useState<Place>('projects');
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState<Filter>('all');
     const [sort, setSort] = useState<Sort>('recent');
-    const list = useMemo(() => Array.isArray(projects) ? projects : [], [projects]);
+    const list = useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
     const archivedList = useMemo(() => (Array.isArray(archivedProjects) ? archivedProjects : []).filter((p) => !!p.archivedAt), [archivedProjects]);
-    const visible = useVisibleProjects(filter === 'archived' ? archivedList : list, user?.id, query, filter, sort);
-    const counts = useMemo(() => ({
-        all: list.length,
-        archived: archivedList.length,
-        mine: list.filter((p) => listRole(p, user?.id) === 'owner').length,
-        shared: list.filter((p) => { const r = listRole(p, user?.id); return r !== null && r !== 'owner'; }).length,
-    }), [list, archivedList, user?.id]);
+    const facts = useProjectFacts(list, user?.id);
+    const myTaskCount = Object.values(facts).reduce((n, f) => n + (f.myOpenTasks?.length ?? 0), 0);
+    const counts = useFilterCounts(list, archivedList, user?.id);
 
-    let body: React.ReactNode;
-    if (loading && list.length === 0) body = <Skeleton rows={3} variant="cards" label={t('project_home.loading', 'Loading…')} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" barClassName="!h-32" />;
-    else if (error && list.length === 0) body = <ErrorText testId="projects-error">{t('project_home.list.load_failed', 'Could not load your projects: {error}', { error })}</ErrorText>;
-    else if (list.length === 0) body = <FirstProject onCreate={onCreateProject} />;
-    else if (visible.length === 0) body = <NoMatches filter={filter} query={query} onClear={() => { setQuery(''); setFilter('all'); }} />;
-    else body = <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{visible.map((p) => <ProjectCard key={p.id} project={p} role={listRole(p, user?.id)} onOpen={() => onSelectProject(p)} />)}</div>;
-
+    const header = (
+        <PageHeader title={t('project_home.list.title', 'Projects')}
+            primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
+    );
+    const tabs = (
+        <Tabs idPrefix="projects-place" label={t('project_home.list.title', 'Projects')} value={place} onChange={setPlace}
+            items={[
+                { id: 'projects', label: t('project_home.list.title', 'Projects') },
+                { id: 'tasks', label: t('project_frame.list.my_tasks', 'My tasks'), count: myTaskCount },
+            ]} />
+    );
     return (
-        <div className="h-full flex flex-col min-h-0 bg-[var(--bg-primary)]" data-testid="projects-home">
-            <StudioSectionHeader
-                icon={FolderOpen}
-                title={t('project_home.list.title', 'Projects')}
-                statusChip={loading && list.length === 0 ? null : String(list.length)}
-                onBack={onClose}
-                backLabel={t('project_home.list.back', 'Back to chat')}
-                primary={(
-                    <PrimaryButton onClick={onCreateProject} data-testid="projects-create">
-                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                        {t('project_home.list.new', 'New project')}
-                    </PrimaryButton>
+        <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">
+            <LibraryPage header={header} tabs={tabs}
+                toolbar={place === 'projects' && (list.length > 0 || archivedList.length > 0) ? (
+                    <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} counts={counts} />
+                ) : undefined}>
+                {place === 'projects' ? (
+                    <ProjectsList list={list} archivedList={archivedList} loading={loading} error={error} user={user} filter={filter} query={query} sort={sort}
+                        onClear={() => { setQuery(''); setFilter('all'); }} onSelectProject={onSelectProject} onCreateProject={onCreateProject} />
+                ) : (
+                    <MyTasksTab projects={list} facts={facts}
+                        onOpenTask={(project, taskId) => (onOpenProjectTab ? onOpenProjectTab(project, 'tasks', taskId) : onSelectProject(project))} />
                 )}
-            />
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                <div className="max-w-5xl mx-auto px-6 py-6 space-y-5">
-                    {list.length > 0 && <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} counts={counts} />}
-                    {body}
-                </div>
-            </div>
+            </LibraryPage>
         </div>
     );
 }

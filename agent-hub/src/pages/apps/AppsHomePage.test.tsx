@@ -270,6 +270,8 @@ describe('AppsHomePage recently used', () => {
         { id: 'a2', name: 'Ticket Tracker', isPublished: true, category: 'service' },
         { id: 'a3', name: 'Leave Requests', isPublished: true, category: 'hr' },
         { id: 'a4', name: 'Expense Claims', isPublished: true },
+        // "Recently used" shows only above RECENTS_MIN_LIST apps (with a few it repeats the list).
+        ...Array.from({ length: 6 }, (_, i) => ({ id: `z${i}`, name: `Zz filler ${i}`, isPublished: true })),
     ];
 
     const signIn = (userId = 'u1') => scopedStorage.setCurrentUser(userId);
@@ -308,6 +310,15 @@ describe('AppsHomePage recently used', () => {
         // The shortcut does not move the app out of the place you look for it.
         expect(within(screen.getByTestId('apps-recent')).getByText('CRM Pipeline')).toBeInTheDocument();
         expect(within(screen.getByTestId('apps-all')).getByText('CRM Pipeline')).toBeInTheDocument();
+    });
+
+    it('shows no recents section with a short directory: the whole list is on screen already', async () => {
+        signIn();
+        rememberAppOpened('a1', 1_000);
+        withDirectory(DIRECTORY.slice(0, 4));
+        render(<AppsHomePage />);
+        await screen.findByText('Expense Claims');
+        expect(screen.queryByTestId('apps-recent')).not.toBeInTheDocument();
     });
 
     it('shows no recents section, and no section labels, before anything is opened', async () => {

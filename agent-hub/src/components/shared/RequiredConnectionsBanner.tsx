@@ -37,7 +37,7 @@ const RequiredConnectionsBanner = ({ resourceType, resourceId, providers, purpos
             <AlertCircle size={14} className="[color:#d97706] [flex-shrink:0] [margin-top:1px]" />
             <span>
                 {t('connections.required_connect_in', 'Connect {providers} in', { providers: required.map(r => r.provider).join(', ') })}{' '}
-                <a href={settingsPathForTab('integrations')} className="underline text-[var(--accent-primary)]">{t('connections.required_settings_link', 'Settings → Connections')}</a>{' '}
+                <a href={`${settingsPathForTab('integrations')}#named-connections`} className="underline text-[var(--accent-primary)]">{t('connections.required_settings_link', 'Settings → Connections')}</a>{' '}
                 {purpose}.
             </span>
         </div>

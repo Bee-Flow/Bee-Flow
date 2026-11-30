@@ -14,6 +14,7 @@
  */
 
 import type { SendsTo, SetupCause, TaskSetup } from '../../stores/coworkSetup.mts';
+import { isAiUnavailable } from './aiUnavailable.mts';
 
 interface SetupItem { planId?: string | null; planAutomationId?: string | null; setup?: Pick<TaskSetup, 'steps' | 'cause' | 'since'> | null }
 
@@ -102,5 +103,7 @@ export function causeOf(err: unknown, left = false): SetupCause {
     if (e.name === 'AbortError') return 'left';
     const known = typeof e.code === 'string' ? CAUSE_OF_CODE[e.code] : undefined;
     if (known) return known;
+    // No model or provider for it: the same class as no model at all, which asks the administrator.
+    if (isAiUnavailable(err)) return 'no_model';
     return e.status === 403 ? 'not_available' : 'failed';
 }

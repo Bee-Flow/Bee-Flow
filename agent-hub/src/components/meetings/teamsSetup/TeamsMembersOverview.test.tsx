@@ -52,8 +52,14 @@ describe('TeamsMembersOverview', () => {
         expect(await screen.findByText('Member One')).toBeTruthy();
         expect(screen.getByText('An admin consent link can be made')).toBeTruthy();
         expect(screen.getByText('Admin consent was recorded')).toBeTruthy();
-        expect(screen.getByTestId('teams-members-totals').textContent)
-            .toBe('2 of 3 connected, 1 missing permissions, 1 expired, 1 skipped, 3 failed imports');
+        // One line per problem that has a fix, not a row of raw counts.
+        const lines = [...screen.getByTestId('teams-members-totals').querySelectorAll('li')].map((li) => li.textContent);
+        expect(lines).toEqual([
+            '1 must connect Microsoft 365 again themselves, under Settings › Connections. Until then Bee Flow cannot read their meetings.',
+            '1 connected Microsoft 365 without the Teams permissions. They connect again under Settings › Connections and accept them.',
+            'In this period: 1 skipped and 3 failed imports. The table shows why.',
+        ]);
+        expect(screen.getByText('The checks above are for the whole organisation. The table below shows each member.')).toBeTruthy();
 
         const one = rowOf('u1');
         expect(within(one).getByText('Connected')).toBeTruthy();
@@ -71,12 +77,13 @@ describe('TeamsMembersOverview', () => {
         const three = rowOf('u3');
         expect(within(three).getByText('Expired')).toBeTruthy();
         expect(within(three).getByText('Skipped: the stored Microsoft 365 connection has expired.')).toBeTruthy();
-        expect(within(three).getByText('No Meeting Notes access')).toBeTruthy();
+        expect(within(three).getByText('No access to Meetings')).toBeTruthy();
         expect(within(three).getByText('Not signed in with Microsoft')).toBeTruthy();
     });
 
     it('says per member whether they can get notes now, and otherwise what is missing first', async () => {
         fetchMock.mockResolvedValue(answer(overview({
+            settings: { autoImport: true, autoRecordConfig: null },
             members: [
                 member({ userId: 'ready' }),
                 member({ userId: 'covered', microsoft: 'none', teamsReady: false, appImportCovered: true }),
@@ -93,13 +100,26 @@ describe('TeamsMembersOverview', () => {
         expect(ready('ready')).toBe('Ready');
         expect(ready('covered')).toBe('Ready');
         // Access comes first: without it a connection changes nothing.
-        expect(ready('no-access')).toBe('Needs Meeting Notes access');
+        expect(ready('no-access')).toBe('Needs access to Meetings');
         expect(ready('not-connected')).toBe('Has not connected Microsoft 365');
         expect(ready('expired')).toBe('Must reconnect Microsoft 365');
         expect(ready('revoked')).toBe('Must connect Microsoft 365 again');
         expect(ready('missing')).toBe('Connected, but Teams permissions are missing');
         expect(screen.getByTestId('teams-members-ready').textContent).toBe('2 of 7 members can get Teams meeting notes now.');
         expect(screen.getByRole('heading', { name: 'Who is ready' })).toBeTruthy();
+    });
+
+    it('is not Ready while automatic import is off: reachable alone imports nothing', async () => {
+        fetchMock.mockResolvedValue(answer(overview({
+            settings: { autoImport: null, autoRecordConfig: null },
+            members: [member({ userId: 'ready' }), member({ userId: 'covered', microsoft: 'none', teamsReady: false, appImportCovered: true })],
+        })));
+        renderWithClient(<TeamsMembersOverview />);
+        await vi.waitFor(() => expect(rowOf('ready')).toBeTruthy());
+        const ready = (userId: string) => rowOf(userId).querySelector('td[data-cell="ready"]')?.textContent;
+        expect(ready('ready')).toBe('Reachable, but automatic import is off');
+        expect(ready('covered')).toBe('Reachable, but automatic import is off');
+        expect(screen.getByTestId('teams-members-ready').textContent).toBe('0 of 2 members can get Teams meeting notes now.');
     });
 
     it('leaves the ready count out when the list was cut short', async () => {
@@ -179,6 +199,29 @@ describe('TeamsMembersOverview', () => {
         fetchMock.mockResolvedValue(answer(overview({ members: [], totals: { members: 0, connected: 0, missingPermissions: 0, needsReauth: 0, skipped: 0, failedImports: 0 } })));
         renderWithClient(<TeamsMembersOverview />);
         expect(await screen.findByText('No members yet.')).toBeTruthy();
+    });
+
+    it('a covered member\'s own connection reads "not needed", and optional permissions are named as what the member goes without', async () => {
+        fetchMock.mockResolvedValue(answer(overview({
+            totals: { members: 2, connected: 1, missingPermissions: 0, needsReauth: 0, skipped: 0, failedImports: 0 },
+            members: [
+                member({ userId: 'covered', microsoft: 'needs_reauth', teamsReady: false, appImportCovered: true, missingPermissions: ['OnlineMeetingRecording.Read.All'] }),
+                member({
+                    userId: 'optional', missingPermissions: ['OnlineMeetingTranscript.Read.All', 'OnlineMeetings.ReadWrite'],
+                    missingPurposes: [{ purpose: 'transcripts', required: false }, { purpose: 'auto_record', required: false }],
+                }),
+            ],
+        })));
+        renderWithClient(<TeamsMembersOverview />);
+        await vi.waitFor(() => expect(rowOf('covered')).toBeTruthy());
+        const covered = rowOf('covered');
+        expect(within(covered).getByText('Not needed (organisation-wide import)')).toBeTruthy();
+        expect(within(covered).queryByText('Expired')).toBeNull();
+        expect(within(covered).getByText('Not needed')).toBeTruthy();
+        const optional = rowOf('optional');
+        expect(within(optional).getByText('Without: Meeting transcripts, Switch on Teams recording')).toBeTruthy();
+        expect(within(optional).queryByText(/OnlineMeetingTranscript/)).toBeNull();
+        expect(screen.queryByTestId('teams-members-totals')).toBeNull();
     });
 
     it('a failed load says so', async () => {

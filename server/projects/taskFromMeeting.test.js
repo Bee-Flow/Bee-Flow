@@ -30,7 +30,6 @@ test('suggestions carry text, member, due date and where in the meeting; created
             { id: 'ai-1', text: ' Send the offer ', assignee: 'Bram', due: '2026-11-03', timestamp: 125, done: false },
             { id: 'ai-2', text: 'Book a room', assignee: 'Niet toegewezen', due: 'next week', done: true },
             { id: 'ai-3', text: '' },
-            { text: 'no id' },
         ],
     };
     const out = suggestionsFromNote(note, PEOPLE, new Map([['ai-2', 't-9']]));
@@ -87,4 +86,10 @@ test('a stored action item\'s clock string is where in the meeting it was said',
     assert.strictEqual(atOf('  7:30 '), '7:30');
     assert.strictEqual(atOf('7:75'), '');
     assert.strictEqual(atOf(null), '');
+});
+
+test('an action item stored before ids existed is still offered, under the id the screen gives it', () => {
+    const note = { id: 'n1', actionItems: [{ text: 'Netwerkkabels bestellen' }, { id: 'ai-1', text: 'Offerte sturen' }, 'stray'] };
+    const out = suggestionsFromNote(note, [], new Map());
+    assert.deepStrictEqual(out.map((s) => [s.itemId, s.text]), [['legacy-index:0', 'Netwerkkabels bestellen'], ['ai-1', 'Offerte sturen']]);
 });

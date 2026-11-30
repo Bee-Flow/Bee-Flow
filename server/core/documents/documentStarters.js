@@ -15,7 +15,7 @@ const DUTCH = {
     'Customer and document summary':'Samenvatting van klant en document', 'Uses remote access':'Gebruikt externe toegang',
     'Uses cloud services':'Gebruikt clouddiensten', 'Verified remote-access controls':'Geverifieerde maatregelen voor externe toegang',
     'Verified cloud controls':'Geverifieerde cloudmaatregelen', 'Remote access':'Externe toegang', 'Cloud services':'Clouddiensten',
-    'Line items':'Factuurregels', Description:'Omschrijving', Amount:'Bedrag', 'Verified total':'Geverifieerd totaal', Total:'Totaal',
+    'Invoice lines':'Factuurregels', 'Quote lines':'Offerteregels', Description:'Omschrijving', Amount:'Bedrag', Total:'Totaal',
 };
 /** @type {Record<string, string>} */
 const DUTCH_INSTRUCTIONS = {
@@ -25,20 +25,46 @@ const DUTCH_INSTRUCTIONS = {
     letter:'Gebruik een duidelijke aanhef, een beknopt doel, de inhoud en een afsluiting.',
     report:'Begin met een managementsamenvatting, gevolgd door bevindingen, bewijs en aanbevelingen.',
 };
+// The help line under each field, for the person filling it in: [English, Dutch], by field key. What the
+// assistant must not do (invent customer facts) is said once, in the template's own instructions (NO_INVENTING).
+/** @type {Record<string, [string, string]>} */
+const PAGE_HELP = {
+    'customer.name': ['Who this is for: a company or a person.', 'Voor wie dit is: een bedrijf of een persoon.'],
+    date: ['The date printed on the document.', 'De datum die op het document staat.'],
+    summary: ['A few sentences about what this document is about.', 'Een paar zinnen over waar dit document over gaat.'],
+    remoteAccess: ['Does the customer work remotely, for example through a VPN?', 'Werkt de klant op afstand, bijvoorbeeld via een VPN?'],
+    cloudServices: ['Does the customer use online services such as Microsoft 365?', 'Gebruikt de klant online diensten zoals Microsoft 365?'],
+    remoteControls: ['The measures that protect working remotely, as the customer confirmed them.', 'De maatregelen die werken op afstand beschermen, zoals de klant ze bevestigde.'],
+    cloudControls: ['The measures that protect the online services, as the customer confirmed them.', 'De maatregelen die de online diensten beschermen, zoals de klant ze bevestigde.'],
+    lines: ['One row per product or service, with its price.', 'Eén regel per product of dienst, met de prijs.'],
+    description: ['What is delivered.', 'Wat er geleverd wordt.'],
+    amount: ['The price of this row.', 'De prijs van deze regel.'],
+    total: ['Added up from the line items: you do not fill this in.', 'Opgeteld uit de regels: dit vul je niet zelf in.'],
+};
+/** @type {Record<string, [string, string]>} */
+const DECK_HELP = {
+    title: ['The title on the first slide.', 'De titel op de eerste slide.'],
+    subtitle: ['A short line under the title.', 'Een korte regel onder de titel.'],
+    'customer.name': ['Who the presentation is for.', 'Voor wie de presentatie is.'],
+    date: ['The date shown on the slides.', 'De datum op de slides.'],
+    revenue: ['The revenue as you want it shown, for example €1.2M.', 'De omzet zoals je die wilt tonen, bijvoorbeeld € 1,2 mln.'],
+    revenueDelta: ['How the revenue changed, for example +12%.', 'Hoe de omzet veranderde, bijvoorbeeld +12%.'],
+    customers: ['The number of customers.', 'Het aantal klanten.'],
+    satisfaction: ['A satisfaction score, for example 8.4.', 'Een tevredenheidscijfer, bijvoorbeeld 8,4.'],
+    accounts: ['The biggest accounts, one per row.', 'De grootste accounts, één per regel.'],
+    name: ['The name of the account.', 'De naam van het account.'],
+    amount: ['The revenue from this account.', 'De omzet van dit account.'],
+    change: ['How it changed, for example +5%.', 'Hoe het veranderde, bijvoorbeeld +5%.'],
+    summary: ['Why this project starts, in a few sentences.', 'Waarom dit project start, in een paar zinnen.'],
+};
+const NO_INVENTING = [' Use only facts the user supplied; never invent customer details.', ' Gebruik alleen gegevens die de gebruiker gaf; verzin nooit klantgegevens.'];
 /**
- * @param {string} [locale]
+ * A starter field: its label in the starter's language and the help line people read.
+ * @param {Record<string, [string, string]>} help @param {(text: string) => string} t @param {boolean} nl
  */
-
-/**
- * What the assistant is told about a starter field. A label that already
- * says "Verified" is not prefixed again ("the verified verified total").
- * @param {string} label  in the starter's language
- * @param {boolean} nl
- */
-function fieldInstructions(label, nl) {
-    const what = label.toLowerCase().replace(/^(verified|geverifieerde?)\s+/, '');
-    return nl ? `Geef de geverifieerde waarde voor ${what}. Verzin geen klantgegevens.` : `Supply the verified ${what}. Do not invent customer facts.`;
-}
+const fieldMaker = (help, t, nl) =>
+    /** @param {string} key @param {string} label @param {string} [type] @param {boolean} [required] */
+    (key, label, type = 'text', required = true) => ({ key, label: t(label), type, required, summary: help[key]?.[nl ? 1 : 0] || '' });
 function starters(locale = 'en') {
     return [...pageStarters(locale), ...deckStarters(locale)];
 }
@@ -51,17 +77,9 @@ function pageStarters(locale = 'en') {
      * @param {string} text
      */
     const t = text => nl ? DUTCH[text] || text : text;
-    /**
-     * @param {string} key
-     * @param {string} label
-     * @param {string} [type]
-     * @param {boolean} [required]
-     */
-    // No summary: one that repeats the label printed as a help line saying nothing; the form takes the instructions' first sentence.
-    const p = (key, label, type = 'text', required = true) => ({ key, label:t(label), type, required,
-        instructions: fieldInstructions(nl ? t(label) : label, nl) });
+    const p = fieldMaker(PAGE_HELP, t, nl);
     return TYPES.map(([id, englishName, docType, englishInstructions]) => {
-        const name = t(englishName), instructions = nl ? DUTCH_INSTRUCTIONS[id] : englishInstructions;
+        const name = t(englishName), instructions = (nl ? DUTCH_INSTRUCTIONS[id] : englishInstructions) + NO_INVENTING[nl ? 1 : 0];
         const parameters = [p('customer.name', 'Customer name'), p('date', 'Document date', 'date'), p('summary', 'Summary')];
         const sections = [{ id: 'overview', title: t('Overview'), summary: t('Customer and document summary'), condition: null }];
         let bodyHtml = `<header class="doc-header"><div class="doc-logo"></div><p>${name} · {{date}}</p></header><h1>${name}</h1><section data-doc-section="overview"><h2>{{customer.name}}</h2><p>{{summary}}</p></section>`;
@@ -72,13 +90,17 @@ function pageStarters(locale = 'en') {
                 bodyHtml += `<section data-doc-section="${sid}"><h2>${t(title)}</h2><p>{{${text}}}</p></section>`;
             }
         } else if (id === 'invoice' || id === 'proposal') {
-            parameters.push({ ...p('lines', 'Line items', 'list'), fields: [p('description', 'Description'), p('amount', 'Amount', 'number')] }, p('total', 'Verified total', 'number'));
+            // In English both read "Line items"; in Dutch a quote has offerteregels, never factuurregels.
+            const linesLabel = nl ? (id === 'invoice' ? 'Invoice lines' : 'Quote lines') : 'Line items';
+            parameters.push({ ...p('lines', linesLabel, 'list'), fields: [p('description', 'Description'), p('amount', 'Amount', 'number')] },
+                // The total is worked out from the rows (documentContract.js applyCalculations), never typed.
+                { ...p('total', 'Total', 'number', false), calculate: { op: 'sum', list: 'lines', field: 'amount' } });
             bodyHtml += `<table><thead><tr><th>${t('Description')}</th><th>${t('Amount')}</th></tr></thead><tbody>{{#each lines}}<tr><td>{{description}}</td><td>{{amount}}</td></tr>{{/each}}</tbody></table><p class="doc-total">${t('Total')}: {{total}}</p>`;
         }
         bodyHtml += '<footer class="doc-footer">{{customer.name}} · {{date}}</footer>';
         return { id, name, docType, description: instructions, kind: 'template', bodyHtml,
             css: 'h1 { font-size: 28pt; border-bottom: 3px solid var(--doc-accent); padding-bottom: 12pt; } section { margin: 20pt 0; } table { width: 100%; border-collapse: collapse; margin: 12pt 0; } th,td { padding: 8pt; text-align:left; border-bottom:1px solid #ddd; } .doc-total { margin-top: 12pt; text-align: right; font-weight: 600; } .doc-footer { margin-top:24pt; font-size:9pt; color:var(--doc-muted); }',
-            settings: { locale:nl?'nl':'en', contract: { schemaVersion: 1, instructions, parameters, sections }, design: { preset: 'neutral' } } };
+            settings: { locale:nl?'nl':'en', contract: { schemaVersion: 1, instructions, parameters, sections }, design: { preset: 'neutral' }, autoName: { base: name } } };
     });
 }
 // ── Presentations ──────────────────────────────────────────────────────
@@ -120,14 +142,7 @@ function deckStarters(locale = 'en') {
      * @param {string} text
      */
     const t = (text) => (nl ? DECK_DUTCH[text] || text : text);
-    /**
-     * @param {string} key
-     * @param {string} label
-     * @param {string} [type]
-     * @param {boolean} [required]
-     */
-    const p = (key, label, type = 'text', required = true) => ({ key, label: t(label), type, required,
-        instructions: fieldInstructions(nl ? t(label) : label, nl) });
+    const p = fieldMaker(DECK_HELP, t, nl);
     const cover = `# {{title}}\n\n{{subtitle}}\n\n`;
     const closing = `## ${t('Thank you')}\n<!-- layout: closing -->\n{{customer.name}} \u00b7 {{date}}\n`;
     const decks = [
@@ -142,9 +157,9 @@ function deckStarters(locale = 'en') {
                 { ...p('accounts', 'Top accounts', 'list', false), fields: [p('name', 'Account'), p('amount', 'Amount'), p('change', 'Change', 'text', false)] });
         }
         if (key === 'kickoff') parameters.push(p('summary', 'Why'));
-        const instructions = DECK_INSTRUCTIONS[key][nl ? 1 : 0];
+        const instructions = DECK_INSTRUCTIONS[key][nl ? 1 : 0] + NO_INVENTING[nl ? 1 : 0];
         return { id, name: t(englishName), docType: 'presentation', description: instructions, kind: 'template', bodyHtml: outline, css: '',
-            settings: { locale: nl ? 'nl' : 'en', contract: { schemaVersion: 1, instructions, parameters, sections: [] }, deck: {} } };
+            settings: { locale: nl ? 'nl' : 'en', contract: { schemaVersion: 1, instructions, parameters, sections: [] }, deck: {}, autoName: { base: t(englishName) } } };
     });
 }
 

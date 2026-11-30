@@ -447,7 +447,7 @@ describe('MeetingDetail — a reader of a shared note', () => {
         const user = userEvent.setup();
         H.state.meeting = { ...note([AI_ITEM]), isOwner: false };
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
-        await user.click(screen.getByTestId('meeting-more'));
+        await user.click(screen.getByRole('button', { name: 'More for this meeting' }));
         expect(screen.queryByText('Re-transcribe')).toBeNull();
         expect(screen.getByText('Copy transcript')).toBeTruthy();
     });
@@ -455,7 +455,7 @@ describe('MeetingDetail — a reader of a shared note', () => {
     it('is not offered Re-transcribe on a failed note either', () => {
         H.state.meeting = { ...note([]), isOwner: false, status: 'failed', failureReason: 'boom' };
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
-        expect(screen.queryByTestId('meeting-more')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'More for this meeting' })).toBeNull();
     });
 });
 
@@ -483,7 +483,7 @@ describe('MeetingDetail — re-transcribe keeps the library row current (MN-116)
         const onChanged = vi.fn();
         H.state.meeting = { ...note([AI_ITEM]), status: 'failed', failureReason: 'boom' };
         renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" onChanged={onChanged} />);
-        await user.click(screen.getByTestId('meeting-more'));
+        await user.click(screen.getByRole('button', { name: 'More for this meeting' }));
         await user.click(screen.getByText('Re-transcribe'));
         const dialog = await screen.findByRole('dialog');
         await user.click(within(dialog).getByRole('button', { name: 'Re-transcribe' }));

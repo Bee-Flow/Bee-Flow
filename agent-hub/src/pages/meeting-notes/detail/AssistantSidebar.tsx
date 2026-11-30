@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useTranslation from '@/hooks/useTranslation';
-import { MessageSquare, Send, X, Square, Loader2 } from 'lucide-react';
+import { ArrowUp, Gavel, HelpCircle, Mail, Sparkles, X, Square, Loader2 } from 'lucide-react';
 import IconButton from '@/components/shared/IconButton';
 import MessageItem from '@/components/chat/MessageItem';
 import useChatEngine from '@/hooks/useChatEngine';
 import { formatDuration } from '../lib/format';
+import { isUnnamedSpeaker } from '../lib/meetingPeople';
 import type { MeetingNote } from './meetingDetailTypes';
 
 /** The note as the assistant reads it: attendees, speakers and the language beside the base fields. */
@@ -31,8 +32,9 @@ export default function AssistantSidebar({ meeting, open, onClose }: AssistantSi
     // attendee names (falling back to the identified speakers) — we keep no
     // attendee emails by design, so the draft stays copy-out, never auto-send.
     const suggestions = useMemo(() => {
+        // Never "S1, S2, S3": a voice nobody named is not someone to write to.
         const names = (meeting?.attendees?.length ? meeting.attendees : (meeting?.speakers || []).map((s: { id: string }) => s.id))
-            .filter(Boolean).join(', ');
+            .filter((n) => n && !isUnnamedSpeaker(n)).join(', ');
         return [
             t('meeting_notes.assistant_prompt_decisions', 'Summarize the key decisions made'),
             t('meeting_notes.assistant_prompt_questions', 'List open questions'),
@@ -112,34 +114,14 @@ Answer in the same language as the transcript unless the user asks otherwise.`;
 
     return (
         <aside
-            className="flex flex-col h-full border-l bg-[var(--bg-secondary)] border-[var(--border-subtle)]"
+            className="flex h-full flex-col bg-[var(--ui-bg-surface)]"
+            aria-label={t('meetings_v2.ask_bee_title', 'Ask Bee about this meeting')}
+            data-testid="meeting-ask-bee-panel"
         >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]">
-                <div className="flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4 text-[var(--accent-primary)]" />
-                    <span className="text-sm font-semibold text-[var(--text-primary)]">{t('meeting_notes.assistant_title', 'Ask about this meeting')}</span>
-                </div>
-                <IconButton ariaLabel="Close" onClick={onClose} size="sm"><X /></IconButton>
-            </div>
+            <PanelHead title={meeting?.title} onClose={onClose} />
 
-            <div ref={scrollerRef} className="flex-1 overflow-auto px-3 py-3">
-                {messages.length === 0 && (
-                    <div className="flex flex-col gap-2">
-                        <div className="text-xs mb-1 text-[var(--text-muted)]">
-                            {t('meeting_notes.assistant_starter', 'Try a starter prompt:')}
-                        </div>
-                        {suggestions.map((s) => (
-                            <button
-                                key={s}
-                                type="button"
-                                onClick={() => submit(s)}
-                                className="text-left text-xs px-3 py-2 rounded-xl border transition-colors hover:bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-primary)]"
-                            >
-                                {s}
-                            </button>
-                        ))}
-                    </div>
-                )}
+            <div ref={scrollerRef} className="flex-1 overflow-auto px-4 py-4">
+                {messages.length === 0 && <StarterPrompts prompts={suggestions} onPick={submit} />}
                 {messages.map((msg, idx) => (
                     <MessageItem
                         key={msg.id || idx}
@@ -153,8 +135,8 @@ Answer in the same language as the transcript unless the user asks otherwise.`;
                 <div ref={endRef} />
             </div>
 
-            <div className="px-3 py-2 border-t border-[var(--border-subtle)]">
-                <div className="flex items-end gap-2">
+            <div className="px-3 pb-3 pt-2">
+                <div className="flex items-end gap-2 rounded-[var(--ui-radius-xl)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] p-1.5 pl-3 focus-within:border-[var(--ui-text-muted)]">
                     <textarea
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
@@ -166,14 +148,15 @@ Answer in the same language as the transcript unless the user asks otherwise.`;
                         }}
                         placeholder={t('meeting_notes.assistant_placeholder', 'Ask anything about this meeting…')}
                         rows={1}
-                        className="flex-1 resize-none px-3 py-2 rounded-xl text-sm border outline-none min-h-[40px] max-h-32 [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
+                        aria-label={t('meeting_notes.assistant_placeholder', 'Ask anything about this meeting…')}
+                        className="min-h-[36px] max-h-32 flex-1 resize-none bg-transparent py-2 text-[length:var(--ui-text-md)] text-[var(--ui-text)] outline-none placeholder:text-[var(--ui-text-subtle)]"
                     />
                     {isLoading ? (
                         <button
                             type="button"
                             onClick={stopGenerating}
                             aria-label={t('chat.stop', 'Stop')}
-                            className="w-10 h-10 rounded-full flex items-center justify-center text-white [background:#ef4444]"
+                            className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--ui-danger)] text-[var(--ui-on-danger)]"
                         >
                             <Square className="w-4 h-4" fill="currentColor" />
                         </button>
@@ -183,19 +166,64 @@ Answer in the same language as the transcript unless the user asks otherwise.`;
                             onClick={() => submit()}
                             disabled={!input.trim()}
                             aria-label={t('chat.send', 'Send')}
-                            className="w-10 h-10 rounded-full flex items-center justify-center text-white disabled:opacity-40 bg-[var(--accent-primary)]"
+                            className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--ui-primary)] text-[var(--ui-on-primary)] disabled:opacity-30"
                         >
-                            <Send className="w-4 h-4" />
+                            <ArrowUp className="size-4" />
                         </button>
                     )}
                 </div>
                 {isLoading && (
-                    <div className="flex items-center gap-1.5 text-[11px] mt-1.5 text-[var(--text-muted)]">
+                    <div className="mt-1.5 flex items-center gap-1.5 px-1 text-[length:var(--ui-text-xs)] text-[var(--ui-text-muted)]">
                         <Loader2 className="w-3 h-3 animate-spin" />
                         {t('meeting_notes.assistant_thinking', 'Thinking…')}
                     </div>
                 )}
             </div>
         </aside>
+    );
+}
+
+/** Before the first question: what Bee has read, and three ways to start. */
+function StarterPrompts({ prompts, onPick }: { prompts: string[]; onPick: (text: string) => void }) {
+    const { t } = useTranslation();
+    return (
+        <div className="flex flex-col gap-2">
+            <p className="m-0 mb-1 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]">
+                {t('meetings_v2.ask_bee_intro', 'Bee has read the whole transcript. Ask anything, or start with:')}
+            </p>
+            {prompts.map((s, i) => {
+                const Icon = [Gavel, HelpCircle, Mail][i] || Sparkles;
+                return (
+                    <button
+                        key={s}
+                        type="button"
+                        onClick={() => onPick(s)}
+                        className="flex items-start gap-2.5 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] px-3 py-2.5 text-left text-[length:var(--ui-text-sm)] text-[var(--ui-text)] transition-colors hover:border-[var(--ui-border-strong)] hover:bg-[var(--ui-bg-subtle)]"
+                    >
+                        <Icon className="mt-0.5 size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
+                        {s}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/** "Ask Bee about this meeting", the meeting's title under it, and Close. */
+function PanelHead({ title, onClose }: { title?: string; onClose: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <div className="flex items-start justify-between gap-2 border-b border-[var(--ui-border)] px-4 py-3">
+            <div className="flex min-w-0 items-start gap-2.5">
+                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]" aria-hidden="true">
+                    <Sparkles className="size-4" />
+                </span>
+                <div className="min-w-0">
+                    <p className="m-0 text-[length:var(--ui-text-md)] font-semibold text-[var(--ui-text)]">{t('meetings_v2.ask_bee_title', 'Ask Bee about this meeting')}</p>
+                    {title && <p className="m-0 truncate text-[length:var(--ui-text-xs)] text-[var(--ui-text-muted)]">{title}</p>}
+                </div>
+            </div>
+            <IconButton ariaLabel={t('meetings_v2.close_ask_bee', 'Close Ask Bee')} onClick={onClose} size="sm"><X /></IconButton>
+        </div>
     );
 }

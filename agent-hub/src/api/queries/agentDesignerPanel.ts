@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '../../utils/helpers';
 import { filterVisibleModels, type ModelEntry } from '../modelMeta';
+import { fetchPickerGroups } from './orgGroups';
 
 export const agentDesignerCategoriesKey = ['agentDesignerPanel', 'categories'] as const;
 
@@ -27,7 +28,7 @@ export function useDesignerOrgsAndGroups<TOrg, TGroup>() {
         queryFn: async () => {
             const [orgsRes, groupsRes] = await Promise.all([
                 authFetch(`${API_BASE}/auth/organizations`),
-                authFetch(`${API_BASE}/auth/groups`),
+                fetchPickerGroups(),
             ]);
             const orgsData = orgsRes.ok ? await orgsRes.json() : null;
             const groupsData = groupsRes.ok ? await groupsRes.json() : null;

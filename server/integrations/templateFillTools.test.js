@@ -71,7 +71,7 @@ function scope() {
 
 function setup(conversationId = 'conv-1') {
     const store = fakeStore();
-    return { store, handlers: makeTemplateFillHandlers({ store }), ctx: { documentScope: scope(), conversationId } };
+    return { store, handlers: makeTemplateFillHandlers({ store, starters: async () => [] }), ctx: { documentScope: scope(), conversationId } };
 }
 
 /** A later turn of the same conversation: a new scope that knows nothing of earlier tool results. */

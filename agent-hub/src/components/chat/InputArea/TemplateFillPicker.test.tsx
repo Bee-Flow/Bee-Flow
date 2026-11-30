@@ -28,15 +28,14 @@ function rows(canFillTemplate: boolean): ComposerTool[] {
         t, onAttachClick: vi.fn(), canCreateMedia: false, canPickApps: false,
         canWebSearch: false, webSearchEnabled: false, webSearchBlocked: false, setWebSearchEnabled: vi.fn(),
         showTierSlider: true, memoryMode: 'on', changeMemoryMode: vi.fn(),
-        voiceReady: false, voiceMode: false, setVoiceMode: vi.fn(),
         canFillTemplate, templatesOpen: false, setTemplatesOpen: vi.fn(),
     }).filter(Boolean) as ComposerTool[];
 }
 
 describe('the "Fill in a template" row', () => {
-    it('is a panel row in the add group, only when the composer may offer it', () => {
+    it('is a panel row in the Create group, only when the composer may offer it', () => {
         const row = rows(true).find((r) => r.id === 'fill-template');
-        expect(row).toMatchObject({ group: 'add', kind: 'panel', label: 'Fill in a template' });
+        expect(row).toMatchObject({ group: 'create', kind: 'panel', label: 'Fill in a template' });
         expect(rows(false).some((r) => r.id === 'fill-template')).toBe(false);
     });
 });

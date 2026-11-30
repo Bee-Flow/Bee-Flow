@@ -1,10 +1,9 @@
 // Which tasks the list and the board show, and in what order. Pure.
 
 import type { ProjectTask, TaskPriority } from '@/api/queries/projectTasks';
-import { isOverdue, priorityRank } from './taskText';
+import { isOverdue } from './taskText';
 
 type TaskWho = 'all' | 'me' | 'unassigned' | string;
-export type TaskSort = 'due' | 'priority' | 'newest';
 
 export interface TaskFilters {
     search?: string;
@@ -43,11 +42,4 @@ export function applyFilters(tasks: ProjectTask[], f: TaskFilters, me: string | 
 /** Every label in use, alphabetically. */
 export function allLabels(tasks: ProjectTask[]): string[] {
     return [...new Set(tasks.flatMap(t => t.labels))].sort((a, b) => a.localeCompare(b));
-}
-
-export function sortTasks(tasks: ProjectTask[], sort: TaskSort): ProjectTask[] {
-    const list = [...tasks];
-    if (sort === 'due') return list.sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || priorityRank(a.priority) - priorityRank(b.priority));
-    if (sort === 'priority') return list.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
-    return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

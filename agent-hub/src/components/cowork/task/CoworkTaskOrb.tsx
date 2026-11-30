@@ -26,39 +26,49 @@ function labels(t: TranslateFn): Record<OrbView, string> {
         run: t('cowork_task.action.run_for_real', 'Run for real now'),
         pause: t('cowork_task.action.pause', 'Pause'),
         resume: t('cowork_task.action.resume', 'Resume'),
-        delete: t('cowork_task.more.delete', 'Delete this task'),
-        review: t('cowork_task.orb.review_result', 'Review task'),
+        delete: t('cowork_task.more.delete', 'Delete this assignment'),
+        review: t('cowork_task.orb.review_result', 'Review assignment'),
         overview: t('cowork_task.orb.back', 'Back to the orb'),
         result: t('cowork_task.tabs.result', 'Result'),
-        edit: t('cowork_task.edit.task', 'Adjust this task'),
+        edit: t('cowork_task.edit.task', 'Adjust this assignment'),
         when: t('cowork_task.orb.schedule', 'Schedule'),
-        what: t('cowork_home.activity.edit_brief', 'Edit task instructions'),
+        what: t('cowork_home.activity.edit_brief', 'Edit assignment instructions'),
         uses: t('cowork_task.set.uses', 'Uses'),
         sends: t('cowork_task.set.sends', 'Sends to'),
         steps: t('cowork_task.orb.tests', 'Tests and permissions'),
         people: t('cowork_task.people.heading', 'People'),
         history: t('cowork_task.history.heading', 'History'),
-        actions: t('cowork_home.activity.task_actions', 'Task actions'),
+        actions: t('cowork_home.activity.task_actions', 'Assignment actions'),
     };
 }
 
 interface Props {
-    back: ReactNode; status: TaskStatus; coworkId: string; view: OrbView; select: (view: OrbView) => void; onAdvanced: () => void;
+    /** The way back to the home, and the way to the task's tabs, where the page around Bee does not offer them itself. */
+    back?: ReactNode; onAdvanced?: () => void;
+    status: TaskStatus; coworkId: string; view: OrbView; select: (view: OrbView) => void;
     work: OrbWork; composer: ReactNode; live: boolean; thinking: boolean; saved: boolean; heading: ReactNode;
     children: ReactNode; t: TranslateFn;
 }
 
-/** Detailed results, forms and Advanced can grow independently of Bee and the conversation. */
-export function TaskAnchor({ heading, work, tone = 'rest' }: {heading: ReactNode; work: OrbWork; tone?: ActivityTone}) {
+/** Detailed results and forms can grow independently of Bee and the conversation. */
+function TaskAnchor({ heading, work, tone = 'rest' }: {heading: ReactNode; work: OrbWork; tone?: ActivityTone}) {
     return <div className="cowork-task-anchor">
         <div className="cowork-task-identity">{heading}</div>
         <CoworkOrb work={work} tone={tone} />
     </div>;
 }
 
+/** Under the conversation: the way back (to the home, or from a detail to the orb), and the way to the task's tabs. */
+function OrbFooter({ back, toOrb, onAdvanced, coworkId, t }: Pick<Props, 'back' | 'onAdvanced' | 'coworkId' | 't'> & { toOrb: ReactNode }) {
+    const busy = useTaskInteractionBusy(coworkId);
+    return <footer className="cowork-task-footer">
+        {toOrb ?? back}
+        {onAdvanced && <button type="button" className={LINK_INLINE} disabled={busy} onClick={onAdvanced}>{t('cowork_overview.advanced', 'Advanced')}</button>}
+    </footer>;
+}
+
 export default function CoworkTaskOrb({ back, status, coworkId, view, select, onAdvanced, work, composer, live, thinking, saved, heading, children, t }: Props) {
     const names = labels(t);
-    const busy = useTaskInteractionBusy(coworkId);
     const workspace = live || view === 'edit' || view === 'overview';
     const hasCancel = ['run', 'pause', 'resume', 'delete'].includes(view);
     return <div className={'cowork-task-guided flex flex-col gap-4' + (workspace ? '' : ' is-detail')} data-testid="cowork-task-view" data-status={status} data-view={view}>
@@ -72,9 +82,7 @@ export default function CoworkTaskOrb({ back, status, coworkId, view, select, on
             </section>
         </div>
         {composer}
-        <footer className="cowork-task-footer">
-            {workspace || hasCancel ? back : <button type="button" className={LINK_INLINE} onClick={() => select('overview')}><ArrowLeft size={14}/>{names.overview}</button>}
-            <button type="button" className={LINK_INLINE} disabled={busy} onClick={onAdvanced}>{t('cowork_overview.advanced', 'Advanced')}</button>
-        </footer>
+        <OrbFooter back={back} onAdvanced={onAdvanced} coworkId={coworkId} t={t}
+            toOrb={workspace || hasCancel ? undefined : <button type="button" className={LINK_INLINE} onClick={() => select('overview')}><ArrowLeft size={14}/>{names.overview}</button>} />
     </div>;
 }

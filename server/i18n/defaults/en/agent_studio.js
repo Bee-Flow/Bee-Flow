@@ -596,4 +596,8 @@ module.exports = {
     'agent_studio.agent_designer_sections': 'Agent settings',
     'agent_studio.card.no_tools': 'No tools',
     'agent_studio.card.no_own_tools': 'No tools of its own',
+    'agent_studio.card.restricted_owner': 'Made by {owner}',
+    'agent_studio.card.restricted_owner_unknown': 'Made by a colleague',
+    'agent_studio.card.restricted_not_shared': 'Not shared with you.',
+    'agent_studio.card.restricted_draft': 'Still a draft. Only its maker or an admin can open it.',
 };

@@ -136,10 +136,6 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
             },
         });
 
-        // Simple Mode strips the agent's toolbelt — same set we hide in the
-        // shared integration tools loader. Notebooks + webpages must not be
-        // injected here either since direct chat wires them up separately.
-        const userSimpleMode = !!(await configStore.getConfig(`simple_mode_user_${userId}`));
 
         // ─── Built-in: workspace tools ────────────────────────────────
         // Only inject notebook tools if the feature is enabled AND the user
@@ -153,7 +149,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         const canUseNotebooks = notebooksEnabled
             && await hasCapability('notebooks', { userId, orgId: req.session?.user?.organizationId || req.session?.user?.orgId || null, session: req.session, req })
             && await hasPermission(userId, 'use_notebooks', req.session);
-        if (!userSimpleMode && canUseNotebooks) {
+        if (canUseNotebooks) {
             for (const wsTool of WORKSPACE_TOOLS) {
                 if (!directChatTools.find(t => t.function.name === wsTool.function.name)) {
                     directChatTools.push(wsTool);
@@ -165,13 +161,10 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         // Deliberately NOT behind the webpages beta. A rendered document is
         // the replacement for the old ```quote``` block every chat could emit,
         // so putting it behind a beta gate would take a capability away from
-        // the people who already had it. Simple mode still opts out: it exists
-        // to keep the tool list short.
-        if (!userSimpleMode) {
-            for (const tool of DOCUMENT_TOOLS) {
-                if (!directChatTools.find(t => t.function.name === tool.function.name)) {
-                    directChatTools.push(tool);
-                }
+        // the people who already had it.
+        for (const tool of DOCUMENT_TOOLS) {
+            if (!directChatTools.find(t => t.function.name === tool.function.name)) {
+                directChatTools.push(tool);
             }
         }
 
@@ -179,7 +172,7 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         let webpageBetaEnabled = false;
         try {
             const { userHasBetaFeature: userHasWebpagesBetaForBuilder } = require('../../../core/entitlements/betaFeatures');
-            webpageBetaEnabled = !userSimpleMode && await userHasWebpagesBetaForBuilder(userId, 'webpages', req.session);
+            webpageBetaEnabled = await userHasWebpagesBetaForBuilder(userId, 'webpages', req.session);
             if (webpageBetaEnabled) {
                 for (const tool of BUILDER_TOOLS) {
                     if (!directChatTools.find(t => t.function.name === tool.function.name)) {

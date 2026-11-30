@@ -8,7 +8,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.chat-first.conversation.label",
                 "labelFallback": "You have a direct conversation of your own",
                 "hintKey": "learn.check.chat-first.conversation.hint",
-                "hintFallback": "Click New Chat in the sidebar and send a message; the chat then appears under Today.",
+                "hintFallback": "Click New chat in the sidebar and send a message; the chat then appears under Recent chats.",
                 "endpoint": "/ai/direct/conversations",
                 "expect": {
                     "kind": "rows"
@@ -63,7 +63,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.chat-organised.pinned.label",
                 "labelFallback": "At least one conversation is pinned",
                 "hintKey": "learn.check.chat-organised.pinned.hint",
-                "hintFallback": "Hover a direct chat (one started from New Chat), open ⋯ and choose Pin to top — it jumps into the Pinned group",
+                "hintFallback": "Hover a chat in the sidebar (one started from New chat), open ⋯ and choose Pin to top — it jumps into Pinned",
                 "endpoint": "/ai/direct/conversations"
             },
             {
@@ -109,7 +109,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.chat-spoken.conversation.label",
                 "labelFallback": "You have a direct conversation of your own",
                 "hintKey": "learn.check.chat-spoken.conversation.hint",
-                "hintFallback": "Click New Chat in the sidebar; the conversation appears once the first message goes out. Whether you typed or dictated it is not visible here — the words that landed in the box are your proof.",
+                "hintFallback": "Click New chat in the sidebar; the conversation appears once the first message goes out. Whether you typed or dictated it is not visible here — the words that landed in the box are your proof.",
                 "endpoint": "/ai/direct/conversations",
                 "expect": {
                     "kind": "rows"
@@ -124,7 +124,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.direct-chat-sent.exists.label",
                 "labelFallback": "A chat of your own exists",
                 "hintKey": "learn.check.direct-chat-sent.exists.hint",
-                "hintFallback": "Click New Chat in the sidebar and send your prompt — the chat is saved to your history once the answer comes back.",
+                "hintFallback": "Click New chat in the sidebar and send your prompt — the chat is saved to your history once the answer comes back.",
                 "endpoint": "/ai/direct/conversations",
                 "expect": {
                     "kind": "rows"
@@ -147,7 +147,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.chat-followup.thread.label",
                 "labelFallback": "You have at least one chat of your own",
                 "hintKey": "learn.check.chat-followup.thread.hint",
-                "hintFallback": "Click New Chat in the sidebar and ask something real from your own work.",
+                "hintFallback": "Click New chat in the sidebar and ask something real from your own work.",
                 "endpoint": "/ai/direct/conversations",
                 "expect": {
                     "kind": "rows"
@@ -197,7 +197,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.appearance-personalised.own-theme.label",
                 "labelFallback": "Your account has a theme of its own",
                 "hintKey": "learn.check.appearance-personalised.own-theme.hint",
-                "hintFallback": "Open Settings → Appearance and click a theme card — it saves against your account immediately, no save button. If you see a padlock instead of the cards, your administrator has switched personal themes off and this step cannot be completed.",
+                "hintFallback": "In Settings → Appearance pick Light, Dark or System, or switch High contrast on — it saves to your account at once. If the page says your organisation locked the appearance, this step cannot be completed.",
                 "endpoint": "/api/branding/effective",
                 "expect": {
                     "kind": "equals",
@@ -214,7 +214,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.connection-created.exists.label",
                 "labelFallback": "You own at least one connection",
                 "hintKey": "learn.check.connection-created.exists.hint",
-                "hintFallback": "Use Add a connection at the top of Settings → Connections, pick a provider, name it, fill the credential fields and press Create connection.",
+                "hintFallback": "Open Advanced at the bottom of Settings → Connections, use Add a connection, pick a provider, name it, fill the credential fields and press Create connection.",
                 "endpoint": "/api/integrations/connections",
                 "expect": {
                     "kind": "rows",
@@ -253,7 +253,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.project-created.owned.label",
                 "labelFallback": "A project you own exists",
                 "hintKey": "learn.check.project-created.owned.hint",
-                "hintFallback": "Click New Project in the sidebar, give it a name and click Create project — the project you create is yours. The instructions you type on Settings are stored inside the project, where this check cannot look.",
+                "hintFallback": "Open Projects in the sidebar, click New project, give it a name and click Create project — the project you create is yours. The instructions you type in Project settings are stored inside the project, where this check cannot look.",
                 "endpoint": "/api/projects",
                 "expect": {
                     "kind": "rows"
@@ -372,7 +372,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.meeting-captured.owned.label",
                 "labelFallback": "A meeting note of your own exists",
                 "hintKey": "learn.check.meeting-captured.owned.hint",
-                "hintFallback": "Press Record in Meeting Notes and record or upload some audio.",
+                "hintFallback": "In Meetings, click New meeting and record or upload some audio.",
                 "endpoint": "/api/transcriptions",
                 "expect": {
                     "kind": "rows",
@@ -412,7 +412,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.meeting-tagged.tagged.label",
                 "labelFallback": "A meeting note you own carries at least one tag",
                 "hintKey": "learn.check.meeting-tagged.tagged.hint",
-                "hintFallback": "Open the note in Meeting Notes and use \"Add tag\" under the summary.",
+                "hintFallback": "Open the meeting in Meetings and use \"Add tag\" under the summary.",
                 "endpoint": "/api/transcriptions"
             },
             {
@@ -420,7 +420,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.meeting-tagged.vocabulary.label",
                 "labelFallback": "That tag appears in the library's tag list",
                 "hintKey": "learn.check.meeting-tagged.vocabulary.hint",
-                "hintFallback": "The filter chips read the same list — reopen Meeting Notes if you do not see the chip yet.",
+                "hintFallback": "The Tag filter on the Past tab reads the same list — reopen Meetings if you do not see the tag yet.",
                 "endpoint": "/api/transcriptions/tags"
             }
         ]
@@ -1006,7 +1006,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-created.page.label",
                 "labelFallback": "A webpage you own exists",
                 "hintKey": "learn.check.webpage-created.page.hint",
-                "hintFallback": "Studio → Webpages → \"All options\" → type a name → \"Create\".",
+                "hintFallback": "Apps → Webpages → describe the page → \"Build\".",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1018,7 +1018,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-created.bound.label",
                 "labelFallback": "That page is bound to a datatable",
                 "hintKey": "learn.check.webpage-created.bound.hint",
-                "hintFallback": "In the page's Code tab, ask the chat to show the rows of one of your datatables.",
+                "hintFallback": "Open the page, press \"Ask Bee to change it\" and ask Bee to show the rows of one of your datatables.",
                 "endpoint": "/api/webpages"
             }
         ]
@@ -1030,7 +1030,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-published.owned.hint",
-                "hintFallback": "Create one in Studio → Webpages if the list is empty.",
+                "hintFallback": "Make one in Apps (the Webpages tab) if the list is empty.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",
@@ -1042,7 +1042,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.published.label",
                 "labelFallback": "One of your pages is published",
                 "hintKey": "learn.check.webpage-published.published.hint",
-                "hintFallback": "Press Publish in the editor header and pick an audience in 'Publish to…'.",
+                "hintFallback": "Press Share in the page's header and choose Whole organisation or a group.",
                 "endpoint": "/api/webpages"
             },
             {
@@ -1050,7 +1050,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-published.pinned.label",
                 "labelFallback": "A version is really pinned for readers",
                 "hintKey": "learn.check.webpage-published.pinned.hint",
-                "hintFallback": "If this stays red, press Republish — the publish could not freeze a snapshot.",
+                "hintFallback": "If this stays red, press Publish changes — the publish could not freeze a snapshot.",
                 "endpoint": "/api/webpages"
             }
         ]
@@ -1078,7 +1078,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.webpage-external-link.owned.label",
                 "labelFallback": "You own at least one webpage",
                 "hintKey": "learn.check.webpage-external-link.owned.hint",
-                "hintFallback": "Create one in Studio → Webpages first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
+                "hintFallback": "Make one in Apps (the Webpages tab) first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
                 "endpoint": "/api/webpages",
                 "expect": {
                     "kind": "rows",

@@ -10,12 +10,13 @@ import { StyleSheet, type TextStyle } from 'react-native';
 
 /** The panel, from CollapsibleCodeBlock's inline styles. */
 export const CODE_PANEL = {
-    background: '#1e1e2e',
+    background: '#22211f',
     border: 'rgba(255, 255, 255, 0.08)',
-    headerBackground: 'rgba(255,255,255,0.05)',
-    headerBorder: 'rgba(255,255,255,0.06)',
-    headerText: '#94a3b8',
-    copied: '#10b981',
+    /** The web's header has no fill of its own: the panel shows through. */
+    headerBackground: 'transparent',
+    headerBorder: 'rgba(255, 255, 255, 0.07)',
+    headerText: '#a9a79f',
+    copied: '#4ade80',
     /** `.hljs` — GitHub Dark's base text colour. */
     text: '#c9d1d9',
 } as const;

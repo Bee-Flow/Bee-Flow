@@ -41,7 +41,7 @@ it('can read finished work and return to live progress during another run', asyn
     expect(await screen.findByTestId('cowork-task-result-text')).toHaveTextContent(RUN.result);
     await user.type(input, 'Open history{Enter}');
     expect(await screen.findByTestId('cowork-task-runs')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Delete this task' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete this assignment' })).toBeNull();
     await user.click(await screen.findByRole('button', {name: 'Back to the orb'}));
     expect(await screen.findByRole('complementary', {name: 'Steps'})).toBeVisible();
 });
@@ -54,7 +54,7 @@ it('only deletes the named task after explicit approval at the orb', async () =>
     await user.click(screen.getByRole('button', {name: 'Keep it'}));
     expect(all('DELETE', '/api/cowork/w1')).toHaveLength(0);
     await ask();
-    await user.click(await screen.findByRole('button', {name: 'Delete task'}));
+    await user.click(await screen.findByRole('button', {name: 'Delete assignment'}));
     expect(all('DELETE', '/api/cowork/w1')).toHaveLength(1);
 });
 
@@ -79,6 +79,6 @@ it('uses a short answer as a reply, then opens just the requested proof of runs'
     await user.type(await readyTaskInput(), 'Show the evidence{Enter}');
     await user.click(await screen.findByRole('button', {name: 'Signed receipts'}));
     expect(await screen.findByRole('link', {name: 'Export receipts'})).toBeVisible();
-    expect(screen.queryByRole('button', {name: 'Delete this task'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Delete this assignment'})).toBeNull();
     expect(all('POST', '/api/cowork/w1/conversation')[1].body).toMatchObject({message: 'Signed receipts'});
 });

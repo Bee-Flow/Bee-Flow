@@ -9,7 +9,6 @@ function rowsWith(over: Record<string, unknown>, setWebSearchEnabled = vi.fn()) 
         t, onAttachClick: () => {}, canCreateMedia: false, canPickApps: false,
         canWebSearch: true, webSearchEnabled: true, webSearchBlocked: false, setWebSearchEnabled,
         simpleMode: true, showTierSlider: true, memoryWriteEnabled: true, toggleMemoryWrite: () => {},
-        voiceReady: false, voiceMode: false, setVoiceMode: () => {},
         memoryMode: 'on', changeMemoryMode: () => {},
         ...over,
     } as Parameters<typeof buildComposerTools>[0]).filter(Boolean) as ComposerTool[];

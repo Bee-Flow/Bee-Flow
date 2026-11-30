@@ -60,6 +60,8 @@ const ROLES = {
     sol: { olga: 'owner', ed: 'editor' },
     nokey: { olga: 'owner', ed: 'editor', vic: 'viewer' },
     strict: { olga: 'owner', ed: 'editor' },
+    solo: { olga: 'owner' },
+    solostrict: { olga: 'owner' },
 };
 const PROJECTS = {
     p1: { id: 'p1', name: 'Launch', organizationId: 'org1', kind: 'workspace' },
@@ -67,6 +69,8 @@ const PROJECTS = {
     sol: { id: 'sol', name: 'Bundle', organizationId: 'org1', kind: 'solution' },
     nokey: { id: 'nokey', name: 'Broken vault', organizationId: 'org1', kind: 'workspace' },
     strict: { id: 'strict', name: 'Careful', organizationId: 'org-strict', kind: 'workspace' },
+    solo: { id: 'solo', name: 'Just me', organizationId: 'org1', kind: 'workspace' },
+    solostrict: { id: 'solostrict', name: 'Just me, careful', organizationId: 'org-strict', kind: 'workspace' },
 };
 const AGENTS = {
     'agent-shared': { agentId: 'agent-shared', name: 'Sales Coach', users: ['olga', 'ed', 'eve'] },
@@ -133,6 +137,7 @@ const api = serve('/api/projects', makeProjectChatsRouter({
     isChatAgentAllowed: async () => true,
     filedIds: async (_projectId, kind) => (kind === 'meeting' ? new Set(['mt-1']) : new Set()),
     listChatAgents: async () => [],
+    listAudience: async (project) => Object.keys(ROLES[project.id] || {}),
     resolveOrgs: async () => {
         if (orgLookupFails) throw new Error('db gone');
         return { orgId: 'org1', limitOrgId: 'org1' };
@@ -822,3 +827,38 @@ test('a chat started with a first message that cannot be stored is taken back, n
     assert.strictEqual(await countRows('project_chats'), before, 'no orphan chat is left');
     assert.deepStrictEqual(events.map((e) => e.kind), ['chat.created', 'chat.deleted'], 'the team is told it is gone again');
 });
+
+// ── Members alone, and "Ask AI about this" ──────────────────────────────
+
+test('a chat started without a mode: auto while the member is alone (when allowed), mention otherwise', async () => {
+    const alone = await startChat({ message: 'what is the plan?' }, OWNER, 'solo');
+    assert.strictEqual(alone.chat.aiMode, 'auto');
+    const page = (await call('GET', `/api/projects/solo/chats/${alone.chat.id}/messages`, { user: OWNER })).body.messages;
+    assert.deepStrictEqual(page.map((m) => m.notice || m.authorKind), ['ai_auto_on', 'user'], 'the member is told the AI joins by itself');
+    assert.strictEqual((await startChat({}, OWNER, 'solostrict')).chat.aiMode, 'mention', 'the organisation does not allow auto');
+    assert.strictEqual((await startChat({})).chat.aiMode, 'mention', 'with colleagues it waits to be asked');
+    assert.strictEqual((await startChat({ aiMode: 'off' }, OWNER, 'solo')).chat.aiMode, 'off', 'a chosen mode stands');
+});
+
+test('Ask AI about this: the AI answers a message posted without asking it', async () => {
+    const { chat, message, ai } = await startChat({ message: 'Who is the key user?' });
+    assert.deepStrictEqual(ai, { status: 'skipped', reason: 'not_mentioned' });
+    const url = `/api/projects/p1/chats/${chat.id}/messages/${message.id}/ask`;
+    const asked = await call('POST', url, { body: {}, user: EDITOR2 });
+    assert.strictEqual(asked.status, 200, asked.text);
+    assert.deepStrictEqual(asked.body.ai, { status: 'queued' });
+    assert.strictEqual(replies.length, 1);
+    assert.strictEqual(replies[0].aiTrigger, 'ask');
+    assert.strictEqual(replies[0].triggerText, 'Who is the key user?');
+    assert.strictEqual(replies[0].trigger.id, message.id);
+    assert.strictEqual(replies[0].userId, 'eve');
+    assert.strictEqual(countMessages(await call('GET', `/api/projects/p1/chats/${chat.id}/messages`)), 1, 'nothing is posted twice');
+
+    assert.strictEqual((await call('POST', url, { body: {}, user: VIEWER })).status, 403, 'a reader cannot ask');
+    assertRefused(assert, await call('POST', url, { body: { askAi: true } }), 'body', /does not take "askAi"/);
+    assert.strictEqual((await call('POST', `/api/projects/p1/chats/${chat.id}/messages/nope/ask`, { body: {} })).status, 404);
+    await call('PATCH', `/api/projects/p1/chats/${chat.id}`, { body: { aiMode: 'off' } });
+    assert.deepStrictEqual((await call('POST', url, { body: {} })).body.ai, { status: 'skipped', reason: 'ai_off' });
+});
+
+function countMessages(res) { return res.body.messages.length; }

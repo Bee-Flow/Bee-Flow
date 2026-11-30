@@ -51,10 +51,24 @@ describe('OverviewTab — the shared project composer', () => {
         expect(screen.queryByRole('radiogroup', { name: 'Chat type' })).not.toBeInTheDocument();
         await user.type(screen.getByTestId('composer-input'), 'Draft the agenda{Enter}');
         await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith('chats', 'c-new'));
-        expect(api.callsTo('POST', '/api/projects/p1/chats')[0].body).toMatchObject({ aiMode: 'mention', message: 'Draft the agenda' });
+        expect(api.callsTo('POST', '/api/projects/p1/chats')[0].body).toEqual({ message: 'Draft the agenda' });
         expect(onStartChat).not.toHaveBeenCalled();
         expect(screen.getByTestId('composer-input')).toHaveValue('');
     });
+    it('asks Bee privately with the same words: a private chat that uses the project, no team chat', async () => {
+        const { user, api, onStartChat } = renderOverview('editor');
+        await user.type(screen.getByTestId('composer-input'), 'Summarise the risks');
+        await user.click(screen.getByTestId('composer-private'));
+        expect(onStartChat).toHaveBeenCalledWith(expect.objectContaining({ message: 'Summarise the risks', share: false }));
+        expect(api.callsTo('POST', '/api/projects/p1/chats')).toHaveLength(0);
+        expect(screen.getByTestId('composer-input')).toHaveValue('');
+    });
+
+    it('tells an editor with nothing pinned where pinning lives now: the ⋯ menu of an item', async () => {
+        renderOverview('editor', { 'GET /api/projects/p1/pins': { items: [] } });
+        expect(await within(screen.getByTestId('overview-pins')).findByText(/from its ⋯ menu/)).toBeInTheDocument();
+    });
+
     it('keeps the draft if creating the shared chat fails', async () => {
         const { user, onOpenTab } = renderOverview('editor', { 'POST /api/projects/p1/chats': reply(403, { error: 'You need editor access to start a chat' }) });
         await user.type(screen.getByTestId('composer-input'), 'Hello team');
@@ -68,11 +82,6 @@ describe('OverviewTab — the shared project composer', () => {
         await user.type(screen.getByTestId('composer-input'), 'Hello team{Enter}');
         expect(await screen.findByTestId('composer-error')).toHaveTextContent(/a Solution holds no chats/);
     });
-    it('opens the AI context from the header', async () => {
-        const { user, onOpenTab } = renderOverview('editor');
-        await user.click(screen.getByRole('button', { name: 'AI context' }));
-        expect(onOpenTab).toHaveBeenCalledWith('knowledge');
-    });
     it('does not offer a composer to viewers', () => {
         renderOverview('viewer');
         expect(screen.getByTestId('composer-readonly')).toBeInTheDocument();
@@ -85,85 +94,135 @@ describe('OverviewTab — the shared project composer', () => {
     });
 });
 
-describe('OverviewTab — quick actions and cards', () => {
-    it('routes each quick action to its tab with an intent; invite is the owner’s', async () => {
-        const editor = renderOverview('editor');
-        expect(screen.queryByTestId('quick-invite')).toBeNull();
-        await editor.user.click(screen.getByTestId('quick-files'));
-        expect(editor.onOpenTab).toHaveBeenCalledWith('knowledge', null, 'upload');
-        await editor.user.click(screen.getByTestId('quick-meeting'));
-        expect(editor.onOpenTab).toHaveBeenCalledWith('meetings', null, 'capture');
-    });
-
-    it('offers the owner an invite, and shows counts only once known', async () => {
+describe('OverviewTab — the Add menu and the right column', () => {
+    it('adds through one menu: the five things a tab makes, and inviting people', async () => {
         const { user, onOpenTab } = renderOverview('owner');
-        await user.click(screen.getByTestId('quick-invite'));
-        expect(onOpenTab).toHaveBeenCalledWith('members', null, 'invite');
-        const knowledge = screen.getByTestId('overview-knowledge');
-        await waitFor(() => expect(within(knowledge).getByText('Files').nextSibling).toHaveTextContent('1'));
-        expect(within(screen.getByTestId('overview-instructions')).getByText('Answer briefly.')).toBeInTheDocument();
-        expect(await within(screen.getByTestId('overview-members')).findByText(/3 people · 1 group\b/)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Add' }));
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['New chat', 'Private chat with Bee', 'New task', 'New meeting', 'New document', 'Add knowledge', 'Invite people']);
+        await user.click(screen.getByRole('menuitem', { name: 'Private chat with Bee' }));
+        expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'private');
+        await user.click(screen.getByRole('button', { name: 'Add' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Add knowledge' }));
+        expect(onOpenTab).toHaveBeenCalledWith('knowledge', null, 'upload');
+        await user.click(screen.getByRole('button', { name: 'Add' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Invite people' }));
+        expect(onOpenTab).toHaveBeenCalledWith('members');
     });
 
-    it('leaves out a zero group count', async () => {
-        renderOverview('owner', { 'GET /api/projects/p1/members': { ...makeMembers(), members: makeMembers().members.filter((m: { sharedWithType: string }) => m.sharedWithType !== 'group') } });
-        const line = await within(screen.getByTestId('overview-members')).findByText(/people/);
-        expect(line).not.toHaveTextContent(/group/);
+    it('offers a viewer no Add menu', () => {
+        renderOverview('viewer');
+        expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
     });
 
-    it('lists my open tasks with a readable due date, overdue ones marked', async () => {
+    it('says what Bee knows here in one line each, once known', async () => {
+        const { user, onOpenTab } = renderOverview('owner');
+        const knows = screen.getByTestId('overview-knowledge');
+        expect(within(knows).getByText('Instructions: set')).toBeInTheDocument();
+        expect(await within(knows).findByText('Bee can read 1 document and 1 meeting')).toBeInTheDocument();
+        expect(await within(knows).findByText('1 reference file')).toBeInTheDocument();
+        await user.click(within(knows).getByRole('button', { name: 'Open Knowledge' }));
+        expect(onOpenTab).toHaveBeenCalledWith('knowledge');
+    });
+
+    it('changes the instructions and adds files from the overview card', async () => {
+        const { user, onOpenTab } = renderOverview('owner');
+        const knows = screen.getByTestId('overview-knowledge');
+        await user.click(await within(knows).findByTestId('knows-files-add'));
+        expect(onOpenTab).toHaveBeenCalledWith('knowledge', null, 'upload');
+        await user.click(within(knows).getByTestId('knows-instructions-edit'));
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('gives a viewer the status lines without the change buttons', () => {
+        renderOverview('viewer');
+        const knows = screen.getByTestId('overview-knowledge');
+        expect(within(knows).queryByTestId('knows-instructions-edit')).toBeNull();
+        expect(within(knows).queryByTestId('knows-files-add')).toBeNull();
+    });
+
+    it('lists my open tasks with a readable due date, overdue ones marked, and ticks one off', async () => {
         const task = (id: string, title: string, dueDate: string | null, status = 'todo') => ({ id, title, dueDate, status, assigneeIds: [EDITOR_ID] });
-        const { user, onOpenTab } = renderOverview('editor', {
+        const { user, onOpenTab, api } = renderOverview('editor', {
             'GET /api/projects/p1/tasks': { tasks: [task('t1', 'Later', '2999-10-30'), task('t2', 'Late', '2000-01-02'), task('t3', 'Finished', '2000-01-01', 'done')] },
+            'PATCH /api/projects/p1/tasks/t2': { task: task('t2', 'Late', '2000-01-02', 'done') },
         });
         const card = screen.getByTestId('overview-my-tasks');
         await within(card).findByText('Late');
+        expect(within(card).getByText('My open tasks (2)')).toBeInTheDocument();
         expect(within(card).queryByText('Finished')).toBeNull();
         expect(within(card).queryByText(/2999-10-30/)).toBeNull();
         expect(screen.getByTestId('my-task-t2')).toHaveTextContent(/Overdue/);
         expect(screen.getByTestId('my-task-t1')).toHaveTextContent(/Due /);
-        await user.click(screen.getByTestId('my-task-t1'));
+        await user.click(within(screen.getByTestId('my-task-t1')).getByText('Later'));
         expect(onOpenTab).toHaveBeenCalledWith('tasks', 't1');
+        await user.click(screen.getByRole('checkbox', { name: 'Mark "Late" as done' }));
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/p1/tasks/t2')[0]?.body).toEqual({ status: 'done' }));
     });
 
     it('does not tell a viewer to pin, which only editors can', async () => {
         renderOverview('viewer', { 'GET /api/projects/p1/pins': { items: [] } });
         expect(await within(screen.getByTestId('overview-pins')).findByText('Nothing is pinned yet.')).toBeInTheDocument();
     });
+
+    it('opens the Activity drawer from "See all activity"', async () => {
+        const { user, onOpenTab } = renderOverview('viewer');
+        await user.click(screen.getByTestId('overview-all-activity'));
+        expect(onOpenTab).toHaveBeenCalledWith('activity');
+    });
+});
+
+describe('OverviewTab — the start checklist of a new project', () => {
+    it('lists three steps that tick themselves off, and links each one', async () => {
+        localStorage.clear();
+        const { user, onOpenTab } = renderOverview('owner', { 'GET /api/projects/p1/chats': { chats: [] }, 'GET /api/projects/p1/threads': { threads: [] } },
+            { createdAt: ago(5), customInstructions: '' });
+        const list = await screen.findByTestId('start-checklist');
+        // The members fixture already has people in it: step 1 is done.
+        expect(within(list).getByTestId('checklist-invite')).toHaveAttribute('data-done', 'true');
+        expect(within(list).getByTestId('checklist-instructions')).not.toHaveAttribute('data-done');
+        await user.click(within(list).getByRole('button', { name: /Tell Bee what this project is about/ }));
+        expect(onOpenTab).toHaveBeenCalledWith('knowledge');
+        await user.click(within(list).getByRole('button', { name: /Start the first chat/ }));
+        expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'create');
+        await user.click(within(list).getByRole('button', { name: 'Hide this list' }));
+        expect(screen.queryByTestId('start-checklist')).toBeNull();
+    });
+
+    it('is not shown on an older project', async () => {
+        renderOverview('owner', {}, { createdAt: ago(60 * 24 * 90) });
+        await screen.findByTestId('overview-recent');
+        expect(screen.queryByTestId('start-checklist')).toBeNull();
+    });
 });
 
 describe('OverviewTab — recent in this project', () => {
     it('merges chats and content newest first, and opens each where it lives', async () => {
-        const { user, onOpenTab, onOpenThread, onNavigate } = renderOverview('editor');
+        const { user, onOpenTab, onOpenThread } = renderOverview('editor');
         const recent = screen.getByTestId('overview-recent');
-        await waitFor(() => expect(within(recent).getAllByRole('button')).toHaveLength(5));
-        expect(within(recent).getAllByRole('button').map((b) => b.dataset.testid)).toEqual([
+        await waitFor(() => expect(within(recent).getAllByTestId(/^recent-[a-z_]+-/)).toHaveLength(5));
+        expect(within(recent).getAllByTestId(/^recent-[a-z_]+-/).map((b) => b.dataset.testid)).toEqual([
             'recent-team_chat-c1', 'recent-ai_chat-t1', 'recent-document-d1', 'recent-notebook-n1', 'recent-meeting-m1',
         ]);
-        await user.click(screen.getByTestId('recent-team_chat-c1'));
+        const open = (id: string) => user.click(within(screen.getByTestId(id)).getByRole('button'));
+        await open('recent-team_chat-c1');
         expect(onOpenTab).toHaveBeenCalledWith('chats', 'c1');
-        await user.click(screen.getByTestId('recent-ai_chat-t1'));
+        await open('recent-ai_chat-t1');
         expect(onOpenThread).toHaveBeenCalledWith({ id: 't1', type: 'agent', agentId: 'ag1' });
-        await user.click(screen.getByTestId('recent-notebook-n1'));
+        await open('recent-notebook-n1');
         expect(onOpenTab).toHaveBeenCalledWith('notebooks', 'n1');
-        await user.click(screen.getByTestId('recent-meeting-m1'));
+        await open('recent-meeting-m1');
         expect(onOpenTab).toHaveBeenCalledWith('meetings', 'm1');
     });
 
-    it('without notebooks: a notebook is listed but not a way in, and no quick action makes one', async () => {
+    it('without notebooks: a notebook is listed but not a way in', async () => {
         // Plan, role or operator switch: the notebook editor would refuse it,
         // so the overview never sends the reader there.
-        const { user, onNavigate } = renderOverview('editor', {}, {}, { notebooksEnabled: false });
+        const { user, onOpenTab } = renderOverview('editor', {}, {}, { notebooksEnabled: false });
         const recent = screen.getByTestId('overview-recent');
-        await waitFor(() => expect(within(recent).getAllByRole('button')).toHaveLength(4));
-        const notebook = within(recent).getByTestId('recent-notebook-n1');
-        expect(notebook.tagName).not.toBe('BUTTON');
+        const notebook = await within(recent).findByTestId('recent-notebook-n1');
         expect(notebook).toHaveTextContent('Interview notes');
-        expect(notebook).toHaveTextContent('You cannot open notebooks');
-        await user.click(notebook);
-        expect(onNavigate).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('quick-notebook')).toBeNull();
-        expect(screen.getByTestId('quick-document')).toBeInTheDocument();
+        await user.click(within(notebook).getByRole('button'));
+        expect(onOpenTab).not.toHaveBeenCalled();
     });
 
     it('says the list may be incomplete when a source failed', async () => {

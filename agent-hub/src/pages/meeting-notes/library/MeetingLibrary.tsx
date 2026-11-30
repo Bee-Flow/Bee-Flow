@@ -1,57 +1,50 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Loader2, Sparkles, X } from 'lucide-react';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
+import { Button } from '@/ui/Button';
+import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import useTranslation from '@/hooks/useTranslation';
 import MeetingRow from './MeetingRow';
-import LibraryFilters from './LibraryFilters';
+import PastToolbar, { TagChips, type OwnerFilter, type SortKey, type TagCount } from './PastToolbar';
 import LibraryEmptyState from './LibraryEmptyState';
+import { groupByDate } from '../lib/meetingGroups';
 import ReportModal from './ReportModal';
 import { messageOf } from '@/utils/caughtError';
-import type { TranslateParams } from '@/hooks/useTranslation';
 import type { MeetingNote } from '../detail/meetingDetailTypes';
 
 const REPORT_MAX_NOTES = 10;
 
 /**
- * The library half of the rail: filters on top, one compact `MeetingRow` per
- * note below (Meeting Notes artboard 1a). The grid of waveform cards went
- * with the 300px rail — a rail is a list. Multi-note "AI report" selection
- * stays: select mode turns row clicks into selection.
- *
- * `tags` is the counted vocabulary (useMeetingTags); `viewSwitch` is the
- * Library | Upcoming control the page owns, rendered between the search
- * field and the chips where the artboard puts it.
+ * The Past tab of Meetings (redesign 5.6): one toolbar row (filter, whose,
+ * sort, "Select for report"), the tags as chips with counts, then one row per
+ * meeting. "Select for report" (or "Report across meetings" in the header's
+ * menu) turns the rows into a selection of up to ten, with one button that
+ * writes the report.
  */
-interface TagCount {
-    tag: string;
-    count: number;
-}
-
 interface MeetingLibraryProps {
     meetings: MeetingNote[];
     loading: boolean;
     error: Error | null;
-    onRetry: () => Promise<void>;
+    onRetry: () => Promise<void> | void;
     currentUserId?: string | null;
-    selectedId: string | null;
-    onSelect: React.Dispatch<React.SetStateAction<string | null>>;
-    onCapture: () => number;
+    onOpen: (id: string) => void;
+    onCapture: () => void;
     tags?: TagCount[];
-    viewSwitch?: React.JSX.Element | null;
+    /** Report mode: rows are picked instead of opened. */
+    selectMode?: boolean;
+    onExitSelectMode?: () => void;
+    /** Starts report mode from the toolbar ("Select for report"). */
+    onStartReport?: () => void;
 }
 
 export default function MeetingLibrary({
-    meetings, loading, error, onRetry, currentUserId, selectedId, onSelect, onCapture,
-    tags = [], viewSwitch = null,
+    meetings, loading, error, onRetry, currentUserId, onOpen, onCapture, tags = [], selectMode = false, onExitSelectMode, onStartReport,
 }: MeetingLibraryProps) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
-    const [sort, setSort] = useState('recent');
-    const [owner, setOwner] = useState<'all' | 'mine' | 'shared'>('all');
+    const [sort, setSort] = useState<SortKey>('recent');
+    const [owner, setOwner] = useState<OwnerFilter>('all');
     const [tag, setTag] = useState<string | null>(null);
-    // Multi-meeting AI report: select mode turns row clicks into selection.
-    const [selectMode, setSelectMode] = useState(false);
-    const [selectedIds, setSelectedIds] = useState(() => new Set());
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
     const [reportOpen, setReportOpen] = useState(false);
 
     const toggleSelected = (m: MeetingNote) => {
@@ -63,167 +56,137 @@ export default function MeetingLibrary({
             return next;
         });
     };
-    const exitSelectMode = () => { setSelectMode(false); setSelectedIds(new Set()); };
-    const clickMeeting = (m: MeetingNote) => (selectMode ? toggleSelected(m) : onSelect(m.id));
-    const isActive = (m: MeetingNote) => (selectMode ? selectedIds.has(m.id) : m.id === selectedId);
+    const exitSelectMode = () => { setSelectedIds(new Set()); onExitSelectMode?.(); };
     const selectedMeetings = meetings.filter((m) => selectedIds.has(m.id));
-
-    const filtered = useMemo(() => {
-        let arr = meetings.slice();
-        if (query) {
-            const q = query.toLowerCase();
-            arr = arr.filter((m) =>
-                (m.title || '').toLowerCase().includes(q) ||
-                ((m.fileName as string | undefined) || '').toLowerCase().includes(q) ||
-                (m.tags || []).some((x) => String(x).toLowerCase().includes(q)) ||
-                ((m.transcriptSnippet || m.fullText || m.transcript || '') as string).toLowerCase().includes(q),
-            );
-        }
-        if (owner === 'mine') arr = arr.filter((m) => m.isOwner !== false && m.ownerId === currentUserId);
-        if (owner === 'shared') arr = arr.filter((m) => m.ownerId && m.ownerId !== currentUserId);
-        if (tag) arr = arr.filter((m) => (m.tags || []).includes(tag));
-        switch (sort) {
-            case 'oldest':
-                arr.sort((a, b) => new Date(a.createdAt as string).getTime() - new Date(b.createdAt as string).getTime());
-                break;
-            case 'longest':
-                arr.sort((a, b) => (b.durationSeconds || 0) - (a.durationSeconds || 0));
-                break;
-            case 'title':
-                arr.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-                break;
-            case 'recent':
-            default:
-                arr.sort((a, b) => new Date(b.createdAt as string).getTime() - new Date(a.createdAt as string).getTime());
-        }
-        return arr;
-    }, [meetings, query, owner, tag, sort, currentUserId]);
+    const filtered = useFiltered(meetings, { query, owner, tag, sort, currentUserId });
 
     return (
-        <div className="h-full flex flex-col">
-            <div className="px-3 pt-2.5 pb-2 flex flex-col gap-2">
-                <LibraryFilters
+        <div className="flex flex-col gap-4">
+            {meetings.length > 0 && (
+                <PastToolbar
                     query={query} onQueryChange={setQuery}
-                    sort={sort} onSortChange={setSort}
                     owner={owner} onOwnerChange={setOwner}
-                    tag={tag} onTagChange={setTag}
-                    tags={tags}
-                    currentUserId={currentUserId}
-                    viewSwitch={viewSwitch}
+                    sort={sort} onSortChange={setSort}
+                    showOwner={!!currentUserId}
+                    onStartReport={meetings.length > 1 && !selectMode ? onStartReport : undefined}
                 />
-                {/* Stay mounted while select mode is on: the Cancel control
-                    lives here, and deleting notes down to one would otherwise
-                    strand the user in a mode with no way out. */}
-                {(meetings.length > 1 || selectMode) && (
-                    <div className="flex items-center gap-2 text-[11px]">
-                        {!selectMode ? (
-                            <button
-                                type="button"
-                                onClick={() => setSelectMode(true)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border transition-colors hover:bg-[var(--bg-tertiary)] border-[var(--border-default)] text-[var(--text-secondary)]"
-                            >
-                                <Sparkles className="w-3 h-3" aria-hidden="true" />
-                                {t('meetings.ai_report', 'AI report')}
-                            </button>
-                        ) : (
-                            <>
-                                <span className="text-[var(--text-tertiary)]">
-                                    {t('meetings.report_selected', '{selected}/{max} selected — click meetings to select', { selected: selectedIds.size, max: REPORT_MAX_NOTES })}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setReportOpen(true)}
-                                    disabled={selectedIds.size === 0}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium disabled:opacity-40"
-                                    style={PRIMARY_ACTION_STYLE}
-                                >
-                                    <Sparkles className="w-3 h-3" aria-hidden="true" />
-                                    {t('meetings.ask_ai', 'Ask AI')}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={exitSelectMode}
-                                    aria-label={t('meetings.cancel_selection', 'Cancel selection')}
-                                    className="p-1 rounded-full transition-colors hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]"
-                                >
-                                    <X className="w-3 h-3" aria-hidden="true" />
-                                </button>
-                            </>
-                        )}
-                    </div>
-                )}
-            </div>
-            <div className="flex-1 overflow-auto px-3 pb-3">
-                {loading && meetings.length === 0 && (
-                    <div className="h-full flex items-center justify-center py-8">
-                        <Loader2 className="w-5 h-5 animate-spin text-[var(--text-tertiary)]" aria-hidden="true" />
-                    </div>
-                )}
-                {/* A failed list load is not an empty library. Without this the
-                    only signal of a 500 was "No meetings yet — record your
-                    first", which reads as "your recordings are gone". */}
-                {!loading && error && meetings.length === 0 && (
-                    <div className="h-full flex flex-col items-center justify-center gap-3 text-center px-4 py-8" role="alert">
-                        <AlertTriangle className="w-7 h-7 [color:var(--error)]" aria-hidden="true" />
-                        <p className="text-sm font-semibold text-[var(--text-primary)]">
-                            {t('meetings.list_failed', 'Couldn’t load your meetings')}
-                        </p>
-                        <p className="text-xs max-w-xs text-[var(--text-tertiary)]">
-                            {messageOf(error, t('meetings.something_wrong', 'Something went wrong.'))}
-                        </p>
-                        {onRetry && (
-                            <button
-                                type="button"
-                                onClick={onRetry}
-                                className="mt-1 px-3 py-1.5 rounded-lg text-xs font-medium"
-                                style={PRIMARY_ACTION_STYLE}
-                            >
-                                {t('meetings.try_again', 'Try again')}
-                            </button>
-                        )}
-                    </div>
-                )}
-                {!loading && !error && meetings.length === 0 && (
-                    <LibraryEmptyState onCapture={onCapture} />
-                )}
-                {!loading && meetings.length > 0 && filtered.length === 0 && (
-                    <div className="text-center text-xs py-10 text-[var(--text-tertiary)]">
-                        {t('meetings.no_match', 'No meetings match your filters.')}
-                    </div>
-                )}
-                {filtered.length > 0 && (
-                    <div className="flex flex-col gap-1" role="list" aria-label={t('meetings.library', 'Library')}>
-                        {filtered.map((m) => (
-                            <Selectable key={m.id} meeting={m} selectMode={selectMode} t={t}>
-                                <MeetingRow meeting={m} active={isActive(m)} onClick={() => clickMeeting(m)} />
-                            </Selectable>
-                        ))}
-                    </div>
-                )}
-            </div>
+            )}
+            {meetings.length > 0 && <TagChips tags={tags} tag={tag} onTagChange={setTag} />}
+            {meetings.length > 0 && <TotalLine total={meetings.length} shown={filtered.length} />}
+            {selectMode && (
+                // Stays in view while picking down a long list.
+                <div className={cx('sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-2 text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]', TEXT_SM)} role="status" data-testid="meetings-report-bar">
+                    <span className="min-w-0 flex-1">
+                        {t('meetings_page.report_pick', 'Pick up to {max} meetings for the report ({selected} picked).', { selected: selectedIds.size, max: REPORT_MAX_NOTES })}
+                    </span>
+                    <Button size="sm" variant="primary" icon={Sparkles} disabled={selectedIds.size === 0} onClick={() => setReportOpen(true)}>
+                        {t('meetings_page.report_write', 'Write report')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={exitSelectMode}>{t('meetings_page.cancel', 'Cancel')}</Button>
+                </div>
+            )}
+            <LibraryBody
+                t={t} meetings={meetings} filtered={filtered} loading={loading} error={error} onRetry={onRetry} onCapture={onCapture}
+                isActive={(m) => selectMode && selectedIds.has(m.id)}
+                onClickRow={(m) => (selectMode ? toggleSelected(m) : onOpen(m.id))}
+                selectMode={selectMode}
+                grouped={sort === 'recent' || sort === 'oldest'}
+            />
             <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} meetings={selectedMeetings} />
         </div>
     );
 }
 
-/**
- * In select mode a still-transcribing or failed note has no content to report
- * on, so its click is a no-op. Say so visually rather than letting the row
- * look selectable and swallow the click.
- */
-interface SelectableProps {
-    meeting: MeetingNote;
-    t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
-    selectMode: boolean;
-    children?: React.ReactNode;
+type T = ReturnType<typeof useTranslation>['t'];
+
+/** The total, in the muted line under the toolbar (the page header carries no counts): "13 meetings", or "4 of 13 meetings" while filtering. */
+function TotalLine({ total, shown }: { total: number; shown: number }) {
+    const { t } = useTranslation();
+    let text = total === 1 ? t('meetings_reach.total_one', '1 meeting') : t('meetings_reach.total_other', '{count} meetings', { count: total });
+    if (shown !== total) text = t('meetings_reach.total_filtered', '{shown} of {total} meetings', { shown, total });
+    // `meetings-count` is the ready marker the lesson runner waits for (it named the old rail's count).
+    return <p className={cx('m-0 -mt-2 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="meetings-total"><span data-testid="meetings-count">{text}</span></p>;
 }
 
-function Selectable({ meeting, selectMode, children, t }: SelectableProps) {
-    const unusable = selectMode && (meeting.status === 'processing' || meeting.status === 'failed');
-    if (!unusable) return <div role="listitem">{children}</div>;
+function LibraryBody({ t, meetings, filtered, loading, error, onRetry, onCapture, isActive, onClickRow, selectMode, grouped }: {
+    t: T; meetings: MeetingNote[]; filtered: MeetingNote[]; loading: boolean; error: Error | null;
+    onRetry: () => Promise<void> | void; onCapture: () => void;
+    isActive: (m: MeetingNote) => boolean; onClickRow: (m: MeetingNote) => void; selectMode: boolean;
+    /** Newest or oldest first: the rows in date groups. */
+    grouped: boolean;
+}) {
+    const { resolvedLocale } = useTranslation();
+    if (loading && meetings.length === 0) {
+        return (
+            <div className="flex items-center justify-center py-12" role="status" aria-label={t('meetings_page.loading', 'Loading meetings…')}>
+                <Loader2 className="size-5 animate-spin text-[var(--ui-text-subtle)]" aria-hidden="true" />
+            </div>
+        );
+    }
+    // A failed list load is not an empty library: "No meetings yet" would read as "your recordings are gone".
+    if (error && meetings.length === 0) {
+        return (
+            <div className="flex flex-col items-center gap-3 px-4 py-12 text-center" role="alert">
+                <AlertTriangle className="size-7 text-[var(--ui-danger)]" aria-hidden="true" />
+                <p className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_MD)}>{t('meetings.list_failed', 'Couldn’t load your meetings')}</p>
+                <p className={cx('m-0 max-w-xs text-[var(--ui-text-muted)]', TEXT_SM)}>{messageOf(error, t('meetings.something_wrong', 'Something went wrong.'))}</p>
+                <Button size="sm" onClick={() => { void onRetry(); }}>{t('meetings.try_again', 'Try again')}</Button>
+            </div>
+        );
+    }
+    if (meetings.length === 0) return <LibraryEmptyState onCapture={onCapture} />;
+    if (filtered.length === 0) {
+        return <p className={cx('m-0 py-10 text-center text-[var(--ui-text-muted)]', TEXT_SM)}>{t('meetings.no_match', 'No meetings match your filters.')}</p>;
+    }
+    const row = (m: MeetingNote) => {
+        const unusable = selectMode && (m.status === 'processing' || m.status === 'failed');
+        return (
+            <li key={m.id} className={unusable ? 'opacity-40' : undefined} title={unusable ? t('meetings.not_ready', 'This meeting is not ready yet') : undefined}>
+                <MeetingRow meeting={m} active={isActive(m)} onClick={() => onClickRow(m)} selectMode={selectMode && !unusable} />
+            </li>
+        );
+    };
+    // Newest or oldest first: in date groups (Today, Yesterday, Earlier this week, then per month). Sorted by
+    // length or title the dates would interleave, so the list is one run.
+    if (!grouped) {
+        return <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t('meetings_page.past', 'Past')}>{filtered.map(row)}</ul>;
+    }
     return (
-        <div role="listitem" className="opacity-40 cursor-not-allowed" title={t('meetings.not_ready', 'This meeting is not ready yet')}>
-            {children}
+        <div className="flex flex-col gap-6" data-testid="meetings-groups">
+            {groupByDate(filtered, t, resolvedLocale).map((group) => (
+                <section key={group.key} aria-labelledby={`meetings-group-${group.key}`}>
+                    <h2 id={`meetings-group-${group.key}`} className={cx('m-0 mb-1 flex items-center gap-2 px-3 font-semibold text-[var(--ui-text-muted)]', TEXT_SM)}>
+                        {group.label}
+                        <span className="font-normal tabular-nums text-[var(--ui-text-subtle)]">{group.items.length}</span>
+                    </h2>
+                    <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={group.label}>{group.items.map(row)}</ul>
+                </section>
+            ))}
         </div>
     );
+}
+
+function useFiltered(meetings: MeetingNote[], f: { query: string; owner: OwnerFilter; tag: string | null; sort: SortKey; currentUserId?: string | null }) {
+    const { query, owner, tag, sort, currentUserId } = f;
+    return useMemo(() => {
+        let arr = meetings.slice();
+        if (query) {
+            const q = query.toLowerCase();
+            arr = arr.filter((m) =>
+                (m.title || '').toLowerCase().includes(q) ||
+                String(m.fileName || '').toLowerCase().includes(q) ||
+                (m.tags || []).some((x) => String(x).toLowerCase().includes(q)) ||
+                String(m.transcriptSnippet || m.fullText || m.transcript || '').toLowerCase().includes(q),
+            );
+        }
+        if (owner === 'mine') arr = arr.filter((m) => m.isOwner !== false && m.ownerId === currentUserId);
+        if (owner === 'shared') arr = arr.filter((m) => m.ownerId && m.ownerId !== currentUserId);
+        if (tag) arr = arr.filter((m) => (m.tags || []).includes(tag));
+        const time = (m: MeetingNote) => new Date(String(m.createdAt)).getTime();
+        if (sort === 'oldest') arr.sort((a, b) => time(a) - time(b));
+        else if (sort === 'longest') arr.sort((a, b) => (b.durationSeconds || 0) - (a.durationSeconds || 0));
+        else if (sort === 'title') arr.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+        else arr.sort((a, b) => time(b) - time(a));
+        return arr;
+    }, [meetings, query, owner, tag, sort, currentUserId]);
 }

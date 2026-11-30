@@ -35,6 +35,22 @@ describe('toHistory', () => {
     });
 });
 
+describe('toHistory after a failed turn', () => {
+    it('leaves out the error bubble and the files of the turn that failed', () => {
+        const failed: ChatMessage[] = [
+            { id: '1', role: 'user', content: 'read these', attachments: [{ name: 'scan.pdf', type: 'application/pdf', content: 'B64' }] },
+            { id: '2', role: 'assistant', content: 'No AI provider is available for this model.', isError: true },
+            { id: '3', role: 'user', content: 'and now?' },
+            { id: '4', role: 'assistant', content: 'fine' },
+        ];
+        expect(toHistory(failed)).toEqual([
+            { role: 'user', content: 'read these' },
+            { role: 'user', content: 'and now?' },
+            { role: 'assistant', content: 'fine' },
+        ]);
+    });
+});
+
 describe('buildTurnRequest: agent chat', () => {
     it('posts to the agent endpoint without history for a persisted conversation', () => {
         const { url, payload } = buildTurnRequest(base({ conversationId: 'c1', messages: convo }));

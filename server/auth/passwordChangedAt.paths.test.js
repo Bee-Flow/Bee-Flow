@@ -72,6 +72,11 @@ const HASH_SITES = new Map([
         why: 'admin creates an account; admin edits a password (self-change with '
             + 'oldPassword, destructive reset without); self-service change-password.',
     }],
+    ['auth/login/altPasswordRoutes.js', {
+        count: 1, kind: 'credential',
+        why: 'the password next to a work account, chosen on the Security page while '
+            + 'signed in with the identity provider; written through updateUser.',
+    }],
     ['auth/login/passwordResetRoutes.js', {
         count: 1, kind: 'credential',
         why: 'the e-mailed reset link — the mailbox owner sets a new password.',

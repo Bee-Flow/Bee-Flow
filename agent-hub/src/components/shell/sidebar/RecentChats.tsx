@@ -1,16 +1,39 @@
-// The sidebar's "Chats" section: the conversations, grouped by date. Split out
-// of Sidebar.jsx without a change in behaviour.
-import { Pin } from 'lucide-react';
+// The lists in the sidebar's middle: Pinned (what the person pinned:
+// projects, favourite agents, then chats; absent while nothing is) and the
+// chat history, which is every chat the person has (there is no Chats page):
+// grouped by date, with sticky group headers, older chats loading as the list
+// scrolls to its end. The date groups are the only headings over the chats
+// (GUI review 2026-11-30: a "Chats" bar over "Previous 7 days" was two labels
+// for one list); Pinned folds, and the choice is remembered per person
+// ('pinned').
+//
+// The history takes all the height the places leave and is the one part of
+// the sidebar that scrolls, under a heading and a filter that stay put. Pinned
+// is as tall as its rows; only someone who pinned more than PINNED_FREE gets a
+// capped, scrolling Pinned, so the history never loses its room.
+import { ChevronDown, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type React from 'react';
 import ConvRowJs from './ConvRow';
 import type { ConvRowProps } from './ConvRow';
-import { agentBadgeFor, conversationActions, groupConversationsByDate } from './sidebarConversations';
+import { agentOptions, filterChats, ALL_AGENTS, type ChatRow } from './chatFilters';
+import { groupChatHistory } from './chatHistoryGroups';
+import { setChatListAgent, useChatListFilter } from './chatListFilter';
+import { agentBadgeFor, conversationActions } from './sidebarConversations';
+import { useTranslation } from '@/hooks/useTranslation';
 import type { SidebarAgent, SidebarConversation } from './sidebarConversations';
-import { SECTION_LBL } from './sidebarTokens';
+import { SECTION_LBL, readExpanded, writeExpanded } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
 
 // ConvRow is TypeScript now; the alias keeps the compiled text.
 const ConvRow = ConvRowJs;
+
+/** How many chats the history draws at first, and how many more each time its end is reached. */
+const HISTORY_PAGE = 40;
+
+/** Up to this many pinned rows the Pinned section never scrolls. */
+const PINNED_FREE = 5;
 
 /** What ConvRow's menu does with a conversation (rename, pin, label, file). */
 export type ConvRowHandlers = Required<Pick<ConvRowProps, 'conversationLabels' | 'projects'>>
@@ -18,55 +41,167 @@ export type ConvRowHandlers = Required<Pick<ConvRowProps, 'conversationLabels' |
 
 export interface RecentChatsProps {
     t: Translate;
-    isOpen: boolean;
     convs: SidebarConversation[];
-    /** Whether an agent or direct chat is chosen: the empty list says "no chats yet", not "pick one". */
-    hasChatTarget: boolean;
     actions: ReturnType<typeof conversationActions>;
     agents: SidebarAgent[];
     rowHandlers: ConvRowHandlers;
+    /** The element that scrolls (the recent chats): an open nav panel closes when it does. */
+    scrollRef?: React.RefObject<HTMLDivElement | null>;
+    /** The pinned projects and favourite agents (PinnedPlaces), above the pinned chats, and how many rows they are. */
+    pinnedPlaces?: { rows: React.ReactNode; count: number } | null;
 }
 
-export default function RecentChats({ t, isOpen, convs, hasChatTarget, actions, agents, rowHandlers }: RecentChatsProps) {
-    return (
-        <div className={`flex flex-col ${isOpen ? '' : 'hidden'}`}>
-            <div className="flex items-center justify-between px-3 h-9 select-none">
-                <span className={SECTION_LBL}>{t('sidebar.chats')}</span>
-                {convs.length > 0 && (
-                    <span className="text-[10px] text-[var(--text-tertiary)] font-medium tabular-nums">{convs.length}</span>
-                )}
-            </div>
+const stamp = (c: SidebarConversation) => {
+    const raw = c.updated_at || c.created_at;
+    return raw ? new Date(raw).getTime() : 0;
+};
 
-            <div className="px-1.5 pb-1">
-                {isOpen ? (convs.length === 0 ? (
-                    <p className="px-3 py-2 text-[12px] text-[var(--text-tertiary)]">
-                        {hasChatTarget ? t('sidebar.no_chats_yet') : t('sidebar.select_agent_to_begin')}
-                    </p>
-                ) : (
-                    groupConversationsByDate(convs, t).map(group => (
-                        <div key={group.label} className="mt-3 first:mt-0">
-                            <h3 className={`px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${group.isPinned ? 'text-[var(--accent-primary)]' : 'text-gray-500'}`}>
-                                {group.isPinned && <Pin className="w-2.5 h-2.5 inline mr-1 -mt-0.5 -rotate-45" />}
-                                {group.label}
-                            </h3>
-                            <div className="space-y-px">
-                                {group.items.map(c => (
-                                    <ConvRow
-                                        key={c.id}
-                                        conv={c}
-                                        t={t}
-                                        active={actions.convIsActive(c)}
-                                        selectConv={actions.selectConv}
-                                        deleteConv={actions.deleteConv}
-                                        {...rowHandlers}
-                                        agentBadge={actions.isAllChats ? agentBadgeFor(c, agents) : null}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    ))
-                )) : null}
-            </div>
+/** The pinned chats, and the rest newest first. */
+function splitSidebarChats(convs: readonly SidebarConversation[]): { pinned: SidebarConversation[]; recent: SidebarConversation[] } {
+    const pinned = convs.filter(c => !!c.pinned);
+    const recent = convs.filter(c => !c.pinned).sort((a, b) => stamp(b) - stamp(a));
+    return { pinned, recent };
+}
+
+function useFold(key: string): [boolean, () => void] {
+    const [open, setOpen] = useState(() => readExpanded(key, true));
+    return [open, () => setOpen(v => { writeExpanded(key, !v); return !v; })];
+}
+
+function SectionHeading({ id, label, open, onToggle }: { id: string; label: string; open: boolean; onToggle: () => void }) {
+    return (
+        <h2 className="m-0 sticky top-0 [z-index:1] bg-[var(--ui-bg-app)]">
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                aria-controls={id}
+                className="w-full flex items-center justify-between px-2.5 h-8 rounded-[var(--ui-radius-md)] select-none hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
+            >
+                <span className={SECTION_LBL}>{label}</span>
+                <ChevronDown aria-hidden="true" className={`w-3.5 h-3.5 text-[var(--ui-text-subtle)] transition-transform ${open ? '' : '-rotate-90'}`} />
+            </button>
+        </h2>
+    );
+}
+
+/**
+ * No filter row above the history (everything can be found with Search). Only when an agent chat's
+ * "Chats with this agent" narrowed the list does a small chip say so, with × to show every chat again.
+ */
+function AgentFilterChip({ t, chats, agents }: { t: Translate; chats: readonly SidebarConversation[]; agents: SidebarAgent[] }) {
+    const filter = useChatListFilter();
+    const options = useMemo(() => agentOptions(chats as ChatRow[], agents, filter.agent, t), [chats, agents, filter.agent, t]);
+    if (filter.agent === ALL_AGENTS) return null;
+    const name = options.find((o) => o.value === filter.agent)?.label ?? '';
+    return (
+        <div className="px-2 pb-1" data-testid="sidebar-chat-filter">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--ui-bg-subtle)] py-0.5 pl-2.5 pr-1 text-[length:var(--ui-text-xs)] text-[var(--ui-text-muted)]">
+                <span className="truncate">{t('shell.chats.with_agent_named', 'Chats with {name}').replace('{name}', name)}</span>
+                <button type="button" onClick={() => setChatListAgent(ALL_AGENTS)} aria-label={t('shell.chats.show_all', 'Show all chats')}
+                    className="grid size-5 shrink-0 place-items-center rounded-full hover:bg-[var(--ui-border)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]" data-testid="sidebar-chat-filter-clear">
+                    <X className="size-3" aria-hidden="true" />
+                </button>
+            </span>
+        </div>
+    );
+}
+
+interface HistoryListProps {
+    t: Translate;
+    groups: ReturnType<typeof groupChatHistory>;
+    /** Every chat, and how many are left after the filter. */
+    total: number;
+    shown: number;
+    scrollRef?: React.RefObject<HTMLDivElement | null>;
+    onScroll: (e: React.UIEvent<HTMLDivElement>) => void;
+    row: (c: SidebarConversation) => React.ReactNode;
+}
+
+/** The scrolling list: date groups under sticky headers, or why it is empty. */
+function HistoryList({ t, groups, total, shown, scrollRef, onScroll, row }: HistoryListProps) {
+    const note = (text: string) => <p className="px-2.5 py-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)]">{text}</p>;
+    return (
+        <div
+            id="sidebar-recent-list"
+            ref={scrollRef}
+            onScroll={onScroll}
+            data-testid="sidebar-history"
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar pb-2"
+        >
+            {total === 0 && note(t('shell.no_chats_yet', 'No chats yet. Start one with New chat.'))}
+            {total > 0 && shown === 0 && note(t('shell.chats.no_match', 'No chats match this filter.'))}
+            {groups.map(grp => (
+                <div key={grp.id} role="group" aria-label={grp.label} className="space-y-px">
+                    <h3 className={`m-0 sticky top-0 [z-index:1] bg-[var(--ui-bg-app)] px-2.5 pt-3 pb-1.5 ${SECTION_LBL}`}>{grp.label}</h3>
+                    {grp.items.map(row)}
+                </div>
+            ))}
+        </div>
+    );
+}
+
+export default function RecentChats({ t, convs, actions, agents, rowHandlers, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
+    const { locale } = useTranslation();
+    const [pinnedOpen, togglePinned] = useFold('pinned');
+    const filter = useChatListFilter();
+    const filtering = !!filter.text.trim() || filter.agent !== ALL_AGENTS;
+    const filtered = useMemo(
+        () => (filtering ? filterChats(convs as ChatRow[], filter, agents, t) : convs),
+        [convs, filter, filtering, agents, t],
+    );
+    const { pinned, recent } = splitSidebarChats(filtered);
+    // Older chats are drawn as the list is scrolled to its end; a new filter starts from the top again.
+    const filterKey = `${filter.text}\u0000${filter.agent}`;
+    const [more, setMore] = useState({ filterKey, n: HISTORY_PAGE });
+    const drawn = more.filterKey === filterKey ? more.n : HISTORY_PAGE;
+    const groups = groupChatHistory(recent.slice(0, drawn), t, locale);
+    const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+        const el = e.currentTarget;
+        if (drawn < recent.length && el.scrollHeight - el.scrollTop - el.clientHeight < 240) setMore({ filterKey, n: drawn + HISTORY_PAGE });
+    };
+    const pinnedCount = pinned.length + (pinnedPlaces?.count ?? 0);
+    const row = (c: SidebarConversation) => (
+        <ConvRow
+            key={c.id}
+            conv={c}
+            t={t}
+            active={actions.convIsActive(c)}
+            selectConv={actions.selectConv}
+            deleteConv={actions.deleteConv}
+            {...rowHandlers}
+            agentBadge={actions.isAllChats ? agentBadgeFor(c, agents) : null}
+        />
+    );
+    return (
+        <div className="flex-1 min-h-0 flex flex-col gap-1 px-2">
+            {pinnedCount > 0 && (
+                <section
+                    aria-label={t('shell.pinned', 'Pinned')}
+                    data-testid="sidebar-pinned"
+                    className={`flex-shrink-0 ${pinnedCount > PINNED_FREE ? 'max-h-[40%] overflow-y-auto custom-scrollbar' : ''}`}
+                >
+                    <SectionHeading id="sidebar-pinned-list" label={t('shell.pinned', 'Pinned')} open={pinnedOpen} onToggle={togglePinned} />
+                    {pinnedOpen && <div id="sidebar-pinned-list" className="space-y-px">{pinnedPlaces?.rows}{pinned.map(row)}</div>}
+                </section>
+            )}
+            <section
+                aria-label={t('shell.history.title', 'Chats')}
+                data-testid="sidebar-recent-chats"
+                data-tour="sidebar-chats"
+                className="flex-1 min-h-0 flex flex-col"
+            >
+                <AgentFilterChip t={t} chats={convs} agents={agents} />
+                <HistoryList
+                    t={t}
+                    groups={groups}
+                    total={convs.length}
+                    shown={filtered.length}
+                    scrollRef={scrollRef}
+                    onScroll={onScroll}
+                    row={row}
+                />
+            </section>
         </div>
     );
 }

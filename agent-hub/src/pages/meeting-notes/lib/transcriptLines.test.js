@@ -1,4 +1,3 @@
-// @vitest-environment node
 /**
  * What a transcript line produces (plan M4, artboard 1b).
  *

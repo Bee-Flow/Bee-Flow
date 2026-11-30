@@ -68,6 +68,9 @@ function resolveChatsDeps(deps) {
             }
             return defaultLimiter(req, res, next);
         },
+        // Who is on the project (owner, members, group members), or null when unknown.
+        listAudience: deps.listAudience
+            || ((/** @type {{ id: string, ownerId?: string | null }} */ project) => require('../../projects/chatAudience').listProjectAudience(project)),
         participation: () => deps.participation || require('../../projects/participation'),
         policy: () => deps.policy || require('../../projects/participation/policy').defaultPolicy(),
         participationStore: () => deps.participationStore || require('../../stores/projectAiParticipationStore'),
@@ -95,6 +98,22 @@ function makeChatsContext(deps = {}) {
     async function aiPolicyFor(project) {
         const p = await ctx.policy().resolveOrgPolicy(project.organizationId || null);
         return { autoAllowed: !!p.autoAllowed, alwaysAllowed: !!p.alwaysAllowed };
+    }
+
+    /**
+     * The mode of a chat started without one: `auto` while the member is
+     * alone in the project and the organisation allows it (nobody else will
+     * answer), otherwise `mention`. An unknown audience counts as not alone.
+     */
+    async function defaultAiMode(project, userId) {
+        if (!(await aiPolicyFor(project)).autoAllowed) return 'mention';
+        let audience = null;
+        try {
+            audience = await ctx.listAudience(project);
+        } catch (err) {
+            log.warn(`[ProjectChat] audience of project ${project.id} unknown: ${err && /** @type {Error} */ (err).message}`);
+        }
+        return Array.isArray(audience) && audience.length === 1 && audience[0] === userId ? 'auto' : 'mention';
     }
 
     /** Refuse a mode the organisation does not allow. */
@@ -199,7 +218,7 @@ function makeChatsContext(deps = {}) {
     }
 
     return Object.assign(ctx, {
-        dropTaskLinks, aiPolicyFor, assertModeAllowed, postAutoNotice, rollBackNewChat, tellParticipation,
+        dropTaskLinks, aiPolicyFor, defaultAiMode, assertModeAllowed, postAutoNotice, rollBackNewChat, tellParticipation,
         loadProject, loadChat, audit, memberMentions, checkedRefs,
     });
 }
@@ -218,6 +237,7 @@ module.exports = { makeChatsContext };
  *   resolveAgent?: ChatAssistantModule['resolveUsableAgent'],
  *   isChatAgentAllowed?: ChatAssistantModule['isChatAgentAllowed'],
  *   listChatAgents?: ChatAssistantModule['listChatAgents'],
+ *   listAudience?: (project: { id: string, ownerId?: string | null }) => Promise<string[] | null>,
  *   filedIds?: (projectId: string, kind: string) => Promise<Set<string>>,
  *   resolveOrgs?: (req: import('express').Request) => Promise<{ orgId: string | null, limitOrgId: string | null }>,
  *   emit?: (projectId: string, event: Parameters<typeof import('../../core/projectFeed').emitProjectEvent>[1]) => Promise<unknown>,

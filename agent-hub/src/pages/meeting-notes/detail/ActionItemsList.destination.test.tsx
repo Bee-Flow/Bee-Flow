@@ -23,10 +23,12 @@ const items = [
 const row = (text: string) => screen.getByText(text).closest('li');
 
 describe('ActionItemsList — destination pill', () => {
-    it('invites the owner to pick one on an action that has none', () => {
+    it('offers the owner a quiet send button on an action that has none, never a "Pick a destination" chip', () => {
         render(<ActionItemsList items={items} meeting={meeting} onSetDestination={vi.fn()} />);
         const chip = within((row('Morgen contact over de voortgang') as HTMLElement)).getByTestId('action-destination-chip');
-        expect(chip.textContent).toContain('Pick a destination');
+        expect(chip.getAttribute('aria-label')).toMatch(/automation, a table or a knowledge base/);
+        expect(chip.textContent).toBe('');
+        expect(screen.queryByText('Pick a destination')).toBeNull();
     });
 
     it('names the destination an action already has', () => {
@@ -69,7 +71,7 @@ describe('ActionItemsList — destination pill', () => {
         const li = row('Testen');
         expect(within((li as HTMLElement)).getByText('Tom')).toBeTruthy();
         expect(within((li as HTMLElement)).getByText('18:23')).toBeTruthy();
-        expect(within((li as HTMLElement)).getByText('2026-07-28')).toBeTruthy();
+        expect((li as HTMLElement).querySelector('time[datetime="2026-07-28"]')).toBeTruthy();
         expect(within((li as HTMLElement)).getByTestId('action-destination-chip')).toBeTruthy();
     });
 });

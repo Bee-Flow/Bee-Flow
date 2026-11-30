@@ -28,6 +28,15 @@ describe('buildCurriculumColumns', () => {
         expect(cols.slice(1)).toEqual(base.filter((p) => p !== 'admin'));
     });
 
+    it('leaves out a path none of whose courses the viewer can see, so a member sees no empty admin track', () => {
+        const adminOnly = new Set(LEARNING_PATHS.find((p) => p.id === 'admin')!.courseOrder);
+        const claimedElsewhere = new Set(LEARNING_PATHS.filter((p) => p.id !== 'admin').flatMap((p) => p.courseOrder));
+        const visible = COURSES.filter((c) => !adminOnly.has(c.id) || claimedElsewhere.has(c.id));
+        const cols = buildCurriculumColumns(visible, 'admin');
+        expect(cols.map((c) => c.pathId)).not.toContain('admin');
+        expect(cols.every((c) => c.courses.length > 0)).toBe(true);
+    });
+
     it('collects courses no path claims in a trailing column', () => {
         const org = { id: 'org-course-x', lessonIds: [] };
         const cols = buildCurriculumColumns([...COURSES, org]);

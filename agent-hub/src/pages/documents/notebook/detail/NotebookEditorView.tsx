@@ -113,7 +113,7 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
     // Beside the main chat: what an editor AI action came to, in the notice bar.
     const onPanelRunEnd = useCallback(({ docUpdated, answer, failed }: EditorRunOutcome) => {
         if (failed) {
-            showError(answer || t('doc_notebook_panel.failed', 'The AI could not finish this. Try again.'));
+            showError(answer || t('doc_notebook_panel.failed', 'Bee could not finish this. Try again.'));
             return;
         }
         if (docUpdated || !answer) return;

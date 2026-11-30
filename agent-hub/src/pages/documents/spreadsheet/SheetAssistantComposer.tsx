@@ -35,7 +35,7 @@ export default function SheetAssistantComposer({ selection, tier, busy, readOnly
                 <textarea
                     value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
                     rows={2} maxLength={4000}
-                    aria-label={t('spreadsheet.assistant.input_label', 'Message to the assistant')}
+                    aria-label={t('spreadsheet.assistant.input_label', 'Message to Bee')}
                     placeholder={readOnly
                         ? t('spreadsheet.assistant.placeholder_read_only', 'Ask a question about this sheet')
                         : t('spreadsheet.assistant.placeholder', 'Ask a question or describe a change')}

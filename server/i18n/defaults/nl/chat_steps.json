@@ -1,0 +1,20 @@
+{
+  "translations": {
+    "chat_steps.and_more": "en nog {count}",
+    "chat_steps.arg.file": "Bestand",
+    "chat_steps.arg.max_results": "Aantal resultaten",
+    "chat_steps.arg.pages": "Pagina's",
+    "chat_steps.arg.prompt": "Verzoek",
+    "chat_steps.arg.query": "Zoektermen",
+    "chat_steps.arg.subject": "Onderwerp",
+    "chat_steps.arg.title": "Titel",
+    "chat_steps.arg.to": "Aan",
+    "chat_steps.arg.url": "Adres",
+    "chat_steps.came_back": "Wat er terugkwam",
+    "chat_steps.count_one": "1 stap",
+    "chat_steps.count_other": "{count} stappen",
+    "chat_steps.technical": "Technische details",
+    "chat_steps.title": "Genomen stappen"
+  },
+  "sameAsEnglish": []
+}

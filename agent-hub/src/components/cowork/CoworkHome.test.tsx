@@ -96,8 +96,8 @@ describe('CoworkHome', () => {
         const { onOpenPanel } = home();
         expect(screen.getByRole('heading', { name: 'Teamwork' })).toBeInTheDocument();
         const entry = screen.getByTestId('cowork-teamwork');
-        expect(entry).toHaveTextContent('Let your tasks work together with colleagues’ tasks');
-        expect(entry).toHaveTextContent('Nothing is set up yet. Everyone keeps their own task and their own apps.');
+        expect(entry).toHaveTextContent('Let your assignments work together with colleagues’ assignments');
+        expect(entry).toHaveTextContent('Nothing is set up yet. Everyone keeps their own assignment and their own apps.');
         await userEvent.setup().click(entry);
         expect(onOpenPanel).toHaveBeenCalledWith({ kind: 'teamwork' });
     });

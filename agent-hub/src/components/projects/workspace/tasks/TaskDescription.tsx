@@ -21,8 +21,8 @@ export interface ImproveTargets {
 }
 
 /**
- * The AI's suggestion fills the form; nothing is saved until the person saves. What they wrote stays:
- * a description they changed is not replaced, the suggestion is offered next to it.
+ * Bee's suggestion fills the fields (the drawer saves them, as it saves any change). What the person
+ * wrote stays: a description they changed is not replaced, the suggestion is offered next to it.
  */
 export function useImproveIntoForm(projectId: string, task: ProjectTask | null | undefined, description: string, targets: ImproveTargets) {
     const { t } = useTranslation();
@@ -50,51 +50,51 @@ export function useImproveIntoForm(projectId: string, task: ProjectTask | null |
                 targets.setLabels(prev => [...prev, ...s.labels.filter(l => !prev.some(p => p.toLowerCase() === l))].slice(0, 20));
                 targets.setChecklist(prev => (prev.length ? prev : s.checklist));
                 if (s.assigneeId) targets.setAssigneeIds(prev => (prev.length ? prev : [s.assigneeId as string]));
-                setNote(t('project_tasks.ai_suggested', 'The AI filled in suggestions. Read them, change what you like, and save.'));
+                setNote(t('project_work.tasks.bee_filled', 'Bee filled in suggestions. Change what you like; it saves by itself.'));
             },
         });
     };
     return { run, pending: improve.isPending, failed: improve.isError, note, suggested, dismiss: () => setSuggested(null) };
 }
 
-export default function TaskDescription({ id, value, onChange, locked, busy, ai }: {
+export default function TaskDescription({ id, value, onChange, onBlur, locked, busy, ai }: {
     id: string;
     value: string;
     onChange: (value: string) => void;
+    /** The field was left: the drawer saves what was typed. */
+    onBlur?: () => void;
     locked: boolean;
     busy: boolean;
-    /** Absent where the AI may not be asked (a new task, a reader). */
+    /** Absent where Bee may not be asked (a reader). */
     ai?: ReturnType<typeof useImproveIntoForm>;
 }) {
     const { t } = useTranslation();
     const ref = useAutoGrow(value);
     return (
         <section className="space-y-1.5">
-            <div className="flex items-center gap-2 min-h-7">
-                <label htmlFor={id} className="flex-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">{t('project_tasks.description_label', 'Description')}</label>
-                {ai && (
-                    <button type="button" onClick={ai.run} disabled={ai.pending || busy} data-testid="task-improve-ai" className={GHOST_ACTION}>
-                        {ai.pending ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
-                        {ai.pending ? t('project_tasks.ai_working', 'Improving…') : t('project_tasks.improve_with_ai', 'Improve with AI')}
-                    </button>
-                )}
-            </div>
+            <label htmlFor={id} className="block text-[length:var(--ui-text-sm)] font-semibold text-[var(--ui-text)]">{t('project_tasks.description_label', 'Description')}</label>
             <textarea id={id} ref={ref} value={value} maxLength={MAX_DESCRIPTION} disabled={locked}
                 placeholder={t('project_tasks.description_placeholder', 'Context, steps, what done looks like…')}
-                onChange={e => onChange(e.target.value)}
-                className="block w-[calc(100%+1rem)] min-h-[120px] -mx-2 px-2 py-1.5 resize-none overflow-hidden rounded-lg border-0 bg-transparent text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none hover:bg-[var(--item-hover-bg)] focus:bg-transparent focus:ring-1 focus:ring-[var(--border-default)] transition-colors disabled:opacity-100 disabled:hover:bg-transparent" />
+                onChange={e => onChange(e.target.value)} onBlur={onBlur}
+                className="block w-full min-h-[96px] px-3 py-2 resize-none overflow-hidden rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[length:var(--ui-text-md)] leading-relaxed text-[var(--ui-text)] placeholder:text-[var(--ui-text-subtle)] outline-none focus:border-[var(--ui-border-strong)] disabled:opacity-100" />
+            {ai && (
+                <button type="button" onClick={ai.run} disabled={ai.pending || busy} data-testid="task-improve-ai" className={`${GHOST_ACTION} -ml-1.5`}>
+                    {ai.pending ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
+                    {ai.pending ? t('project_work.tasks.bee_writing', 'Bee is writing…') : t('project_work.tasks.ask_bee', 'Ask Bee to write this')}
+                </button>
+            )}
             {ai?.note && (
                 <p className="m-0 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]" role="status" data-testid="task-ai-note">
                     <Sparkles className="w-3.5 h-3.5 flex-none text-[var(--accent-primary)]" aria-hidden="true" />{ai.note}
                 </p>
             )}
-            {ai?.failed && <p className="m-0 text-[12px] text-[var(--text-tertiary)]" role="status">{t('project_tasks.ai_failed_one', 'The AI could not improve this task right now.')}</p>}
+            {ai?.failed && <p className="m-0 text-[12px] text-[var(--text-tertiary)]" role="status">{t('project_tasks.ai_failed_one', 'Bee could not improve this task right now.')}</p>}
             {ai?.suggested && (
                 <div className="rounded-lg bg-[var(--bg-secondary)] p-3 space-y-2" data-testid="task-ai-description">
                     <p className="m-0 text-[11.5px] font-medium text-[var(--text-tertiary)]">{t('project_tasks.ai_description_suggestion', 'Suggested description (yours is kept)')}</p>
                     <p className="m-0 text-[13px] leading-relaxed whitespace-pre-wrap text-[var(--text-primary)]">{ai.suggested}</p>
                     <div className="flex items-center gap-1">
-                        <SecondaryButton onClick={() => { onChange(ai.suggested as string); ai.dismiss(); }} disabled={locked}>{t('project_tasks.ai_use_description', 'Use this description')}</SecondaryButton>
+                        <SecondaryButton onClick={() => { onChange(ai.suggested as string); ai.dismiss(); onBlur?.(); }} disabled={locked}>{t('project_tasks.ai_use_description', 'Use this description')}</SecondaryButton>
                         <button type="button" onClick={ai.dismiss} className={GHOST_ACTION}>{t('project_tasks.ai_dismiss_description', 'Dismiss')}</button>
                     </div>
                 </div>

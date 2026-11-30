@@ -45,8 +45,8 @@ describe('buildNewMenu', () => {
     it('lists every section with a create entry and no other', () => {
         const items = menu.filter((e) => e.type === 'item').map((e) => e.id);
         expect(items).toContain('aiTasks');
-        expect(items).toContain('meetingNotes');
-        // Runs has nothing to create; Approvals is not in the Studio group.
+        // Runs has nothing to create; Approvals and Meetings are not in the Studio group (each has a place of its own).
+        expect(items).not.toContain('meetingNotes');
         expect(items).not.toContain('runs');
         expect(items).not.toContain('approvals');
     });
@@ -62,7 +62,6 @@ describe('buildNewMenu', () => {
             return entry && entry.type === 'item' ? entry.target : null;
         };
         expect(target('skills')).toEqual({ kind: 'route', href: '/skills?new=1' });
-        expect(target('meetingNotes')).toEqual({ kind: 'route', href: '/record' });
         expect(target('datatables')).toEqual({ kind: 'route', href: '/datatables?new=1' });
         expect(target('solutions')).toEqual({ kind: 'route', href: '/projects?create=1' });
     });

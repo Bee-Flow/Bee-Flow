@@ -62,7 +62,7 @@ describe('Modal', () => {
         render(<Modal open onClose={() => {}} title="X"><p>body</p></Modal>);
         const dialog = screen.getByRole('dialog');
         expect(dialog.parentElement!.className).toContain('items-center justify-center');
-        expect(dialog.className).toContain('rounded-xl');
+        expect(dialog.className).toContain('rounded-2xl');
         expect(dialog.className).toContain('max-h-[90vh]');
         expect(dialog.className).not.toContain('modal-slide-in');
     });
@@ -113,7 +113,7 @@ describe('Modal', () => {
         const dialog = screen.getByRole('dialog');
         expect(dialog.parentElement!.className).toContain('items-start justify-center');
         expect(dialog.parentElement!.className).toContain('pt-[15vh]');
-        expect(dialog.className).toContain('rounded-xl');
+        expect(dialog.className).toContain('rounded-2xl');
     });
 
     it("variant 'bare' drops the surface but keeps the dialog", () => {
@@ -162,6 +162,12 @@ describe('Modal', () => {
         expect(dialog.className).not.toContain('max-w-md');
     });
 
+    it('drops its own w-full when the caller names a width, so the panel is not the whole screen', () => {
+        render(<Modal open onClose={() => {}} title="Task" size="auto" placement="right" className="w-[480px] max-w-full"><p>body</p></Modal>);
+        const widths = screen.getByRole('dialog').className.split(/\s+/).filter((c) => /^w-/.test(c));
+        expect(widths).toEqual(['w-[480px]']);
+    });
+
     it('prefers a visible title over the label prop for the accessible name', () => {
         render(<Modal open onClose={() => {}} title="Visible" label="Fallback"><p>body</p></Modal>);
         const dialog = screen.getByRole('dialog');
@@ -196,6 +202,27 @@ describe('Modal focus', () => {
         expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(opener).toHaveFocus();
+    });
+
+    // A route change behind the dialog (New project opens at /projects/new) remounts the page, so the button that
+    // opened it is a new element by the time the dialog closes: the focus goes to its stand-in, not to <body>.
+    it('gives the focus to the stand-in of an opener that was remounted while the dialog was open', async () => {
+        function Remounting() {
+            const [open, setOpen] = useState(false);
+            return (
+                <>
+                    <button key={open ? 'a' : 'b'} type="button" data-testid="create" onClick={() => setOpen(true)}>Create</button>
+                    <Modal open={open} onClose={() => setOpen(false)} title="Create">
+                        <input aria-label="Name" autoFocus />
+                    </Modal>
+                </>
+            );
+        }
+        const user = userEvent.setup();
+        render(<Remounting />);
+        await user.click(screen.getByRole('button', { name: 'Create' }));
+        await user.keyboard('{Escape}');
+        await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).toHaveFocus());
     });
 
     it('does the same for a dialog that mounts already open', async () => {

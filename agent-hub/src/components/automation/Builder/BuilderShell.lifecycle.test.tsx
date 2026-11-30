@@ -79,7 +79,7 @@ function server(url: string, opts: RequestInit = {}) {
     if (url === '/api/automation/a1/diagnose-trigger') return Promise.resolve(json({ ok: true, checks: ['subscribed'] }));
     if (url === '/api/step/st1' && method === 'GET') return Promise.resolve(json({ step: { ...row } }));
     if (url === '/api/step/st1/publish') return Promise.resolve(json({ step: { ...row, publishedVersion: 1 } }));
-    if (url === '/auth/groups') return Promise.resolve(json([{ id: 'g1', name: 'Sales' }]));
+    if (url === '/api/groups/picker') return Promise.resolve(json([{ id: 'g1', name: 'Sales' }]));
     if (url === '/api/automation/_runs/active') return Promise.resolve(json({ active: [] }));
     if (url.startsWith('/api/automation/builder/session/')) return Promise.resolve(json({}, { ok: false, status: 404 }));
     if (url.startsWith('/ai/config/tiers-for-user')) return Promise.resolve(json({ auto: { label: 'Auto' } }));
@@ -210,6 +210,6 @@ describe('BuilderShell lifecycle (characterisation)', () => {
     it('an automation never reads the org groups', async () => {
         await mountAutomation();
         expect(header.orgGroups).toEqual([]);
-        expect(calls.some(c => c.url === '/auth/groups')).toBe(false);
+        expect(calls.some(c => c.url === '/api/groups/picker')).toBe(false);
     });
 });

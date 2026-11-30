@@ -123,7 +123,7 @@ const MOCKS = {
     // routes/cowork.js requires this lazily inside the handler.
     './coworkCompose': mockCompose,
     '../stores/agentStore': {
-        async getAgent(id) { return { id, owner_id: 'u1', name: 'A' }; },
+        async getAgent(id) { return { id, owner_id: 'u1', name: 'A' }; }, async getPublishedAgentsForUser() { return []; },
         async getAgents() {
             return [
                 { id: 'a-mine', owner_id: 'u1', name: 'Mine', description: 'd' },
@@ -131,7 +131,7 @@ const MOCKS = {
             ];
         },
     },
-    '../stores/configStore': { async getConfig() { return null; } },
+    '../stores/configStore': { async getConfig() { return null; } }, '../auth/audience': { async resolveUserGroups() { return []; } },
     '../core/cowork/coworkRunner': {
         async executeCowork(schedule, opts) {
             state.executed.push({ id: schedule.id, isActive: schedule.isActive, opts });
@@ -529,9 +529,9 @@ test('compose rejects an empty brief', async () => {
 test('compose only offers agents the create call would accept', async () => {
     reset();
     composeCalls.length = 0;
-    await call('/compose', { method: 'POST', body: { brief: 'iets' } });
+    const r = await call('/compose', { method: 'POST', body: { brief: 'iets' } });
     const ids = composeCalls[0].agents.map(a => a.id);
-    assert.deepStrictEqual(ids, ['a-mine'], 'system agents are not assignable and must not be offered');
+    assert.deepStrictEqual([ids, r.json.agentChoices], [['a-mine'], [{ id: 'a-mine', name: 'Mine' }]], 'system agents are not assignable and must not be offered; the confirm card may offer the rest');
 });
 
 test('compose falls back to a sane timezone rather than 400ing on a bad one', async () => {

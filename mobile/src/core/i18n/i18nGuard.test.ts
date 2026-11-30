@@ -242,9 +242,6 @@ const UNCONVERTED = new Map<string, number>([
  * a line that is no longer needed.
  */
 const PENDING_KEYS = new Map<string, string>([
-    ['starter.welcome_2', 'client only; the phone reads the SERVER catalogue, so this suggestion is always English'],
-    ['starter.welcome_3', 'client only; same'],
-    ['starter.welcome_7', 'client only; same'],
 ]);
 
 /**

@@ -168,3 +168,39 @@ describe('integrations', () => {
         for (const toggle of screen.getAllByRole('switch', { name: 'Calendar' })) expect(toggle).not.toBeDisabled();
     });
 });
+
+describe('in plain words: who has what, and how to limit it', () => {
+    it('on a group, a row everyone has says so and gives it to this group only in one confirmed step', async () => {
+        extra = { mode: 'self-hosted', betaGoverned: false };
+        everyone = ['webpages'];
+        const user = userEvent.setup();
+        renderWithClient(<GroupAccessMatrix heading={undefined} subtitle={undefined} />);
+        await user.click(await screen.findByRole('button', { name: /Finance/ }));
+        const row = document.querySelector('[data-capability="webpages"]') as HTMLElement;
+        expect(within(row).getByText('Everyone already has this.')).toBeInTheDocument();
+        await user.click(within(row).getByRole('button', { name: 'Only this group' }));
+        expect(screen.getByText('Members who are not in Finance lose Webpages. You can switch it back on for All members at any time.')).toBeInTheDocument();
+        await user.click(screen.getAllByRole('button', { name: 'Only this group' }).at(-1) as HTMLElement);
+        await waitFor(() => expect(puts).toHaveLength(2), { timeout: 2000 });
+        expect(puts.find(p => p.url === '/auth/me/org-access')?.body.granted).toEqual([]);
+        expect(puts.find(p => p.url === '/auth/groups/finance/access')?.body.granted).toEqual(['webpages']);
+    });
+
+    it('a beta the plan gives everyone says so on a group, with nothing to change', async () => {
+        const user = userEvent.setup();
+        renderWithClient(<GroupAccessMatrix heading={undefined} subtitle={undefined} />);
+        await user.click(await screen.findByRole('button', { name: /Finance/ }));
+        const row = document.querySelector('[data-capability="webpages"]') as HTMLElement;
+        expect(within(row).getByText('Included for everyone in your plan')).toBeInTheDocument();
+        expect(within(row).queryByRole('button', { name: 'Only this group' })).toBeNull();
+    });
+
+    it('a locked row says why, and All members says what a switch there means', async () => {
+        extra = { ceiling: ['meeting_notes'] };
+        renderWithClient(<GroupAccessMatrix heading={undefined} subtitle={undefined} />);
+        await screen.findByTitle('Meeting Notes');
+        const row = document.querySelector('[data-capability="webpages"]') as HTMLElement;
+        expect(within(row).getByTestId('access-locked-reason')).toHaveTextContent('Not in your subscription plan');
+        expect(screen.getByTestId('access-all-members-hint')).toHaveTextContent('Everything switched on here is on for every member');
+    });
+});

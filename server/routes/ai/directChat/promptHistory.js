@@ -71,11 +71,14 @@ async function resolveHistory({ req, userId, conversationId, history }) {
  * the hydrator can rebuild multimodal content (images stay visible across
  * turns). Stripping sidecar fields here would make the AI "lose"
  * uploaded images one turn after the upload.
+ * `filesOnDemand`: earlier files leave a stub and are read with read_file
+ * (core/agentRuntime/historyHydrator.js); false replays them as before.
  * @param {HistoryMessage[]} messages
  * @param {HistoryMessage[] | null} resolvedHistory
  * @param {string} userId
+ * @param {{ filesOnDemand?: boolean }} [opts]
  */
-async function appendHistory(messages, resolvedHistory, userId) {
+async function appendHistory(messages, resolvedHistory, userId, { filesOnDemand = false } = {}) {
     if (!(resolvedHistory && resolvedHistory.length > 0)) return;
     for (const msg of resolvedHistory) {
         if (msg.role === 'user' || msg.role === 'assistant') {
@@ -84,12 +87,16 @@ async function appendHistory(messages, resolvedHistory, userId) {
             if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
                 entry.attachments = msg.attachments;
             }
+            // Generated images: the hydrator turns them into reference lines the AI can reuse.
+            if (msg.role === 'assistant' && Array.isArray(msg.images) && msg.images.length > 0) {
+                entry.images = msg.images;
+            }
             messages.push(entry);
         }
     }
     try {
         const { hydrateHistoryAttachments } = require('../../../core/agentRuntime/historyHydrator');
-        await hydrateHistoryAttachments(messages, { userId, skipLast: false });
+        await hydrateHistoryAttachments(messages, { userId, skipLast: false, filesOnDemand });
     } catch (hydrateErr) {
         log.warn('[DirectChat] History hydration failed:', /** @type {Error} */ (hydrateErr).message);
     }

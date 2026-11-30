@@ -87,8 +87,10 @@ async function syncNewEventItem(schedule) {
 async function assertEventItemUsable({ existing, body, trigger, resolvedAgentId, userId, session, resolveAgentId }) {
     const effectiveAgent = resolvedAgentId !== undefined ? resolvedAgentId : existing.agentId;
     if (!trigger) throw new HttpError(400, 'trigger_required', 'An event-triggered item needs a trigger: ' + TRIGGER_TEXT);
-    if (!effectiveAgent) throw new HttpError(400, 'agent_required', 'An event-triggered item runs an agent: agentId is required.');
-    if (resolvedAgentId === undefined) await resolveAgentId(effectiveAgent, userId, session);
+    // Without an agent it runs as its own fixed steps (core/cowork/mailTriggerRun.mts): approved, or still being set up.
+    const asSteps = !!existing.planId || existing.setup?.steps === 'wanted' || existing.setup?.steps === 'failed';
+    if (!effectiveAgent && !asSteps) throw new HttpError(400, 'agent_required', 'An event-triggered item runs an agent or its own fixed steps: agentId is required.');
+    if (effectiveAgent && resolvedAgentId === undefined) await resolveAgentId(effectiveAgent, userId, session);
     if (body.isActive ?? existing.isActive) await assertTriggerUsable(userId, { ...trigger, filter: trigger.filter ?? null });
 }
 

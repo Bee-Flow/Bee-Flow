@@ -49,8 +49,8 @@ test('both providers: Google first, Azure deployments by azure/<deployment>, no 
     assert.deepEqual(await listImageModels(), [
         { id: 'gemini-3.1-flash-image-preview', label: 'Flash Image (Fast)', provider: 'google' },
         { id: 'gemini-3-pro-image-preview', label: 'Pro Image (Quality)', provider: 'google' },
-        { id: 'azure/img-prod', label: 'gpt-image-1.5 (img-prod)', provider: 'azure' },
-        { id: 'azure/MAI-Image-2.6', label: 'MAI-Image-2.6', provider: 'azure' },
+        { id: 'azure/img-prod', label: 'gpt-image-1.5 (img-prod)', provider: 'azure', model: 'gpt-image-1.5' },
+        { id: 'azure/MAI-Image-2.6', label: 'MAI-Image-2.6', provider: 'azure', model: 'MAI-Image-2.6' },
     ]);
 });
 
@@ -71,4 +71,15 @@ test('without a request the default is Google, and Azure when Google is not conf
     const backend = await resolveImageBackend('gemini-3-pro-image-preview');
     assert.equal(backend.provider, 'azure', 'a Google model without a Google key falls back to Azure');
     assert.equal(backend.deployment, 'img-prod');
+});
+
+test('an unknown model id never reaches Google: it falls back to the default model', async (t) => {
+    configure(t, { google: 'g-key' });
+    assert.equal((await resolveImageBackend('some-old-model')).model, 'gemini-3.1-flash-image-preview');
+    assert.equal((await resolveImageBackend('gemini-1-ultra-expensive')).model, 'gemini-3.1-flash-image-preview');
+});
+
+test('an Azure entry carries the model behind the deployment', async (t) => {
+    configure(t, AZURE);
+    assert.deepEqual((await listImageModels()).map((m) => m.model), ['gpt-image-1.5', 'MAI-Image-2.6']);
 });

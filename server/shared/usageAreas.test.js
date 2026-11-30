@@ -26,6 +26,8 @@ const WRITTEN_SOURCES = [
     // Added by the metering work (surfaces that logged nothing before).
     'chat_title', 'automation_builder', 'meeting_summary', 'meeting_actions', 'kb_summary', 'notebook_chat',
     'notebook_generate', 'voice', 'dictate', 'nextcloud_assistant', 'agent_persona', 'template_chat', 'playbook',
+    // A scanned chat file read once by the chat's vision model (core/documents/scanTranscript.mts).
+    'chat_file_read',
 ];
 
 test('every written source is in the table, and every table entry names a listed area', () => {

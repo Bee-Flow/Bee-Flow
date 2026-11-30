@@ -72,7 +72,7 @@ export default function VoiceprintSection() {
         <div>
             <div className="flex items-center gap-2 mb-2">
                 <Fingerprint className="w-4 h-4 text-[var(--accent-primary)]" />
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+                <p className="text-[length:var(--ui-text-xs)] font-medium text-[var(--text-muted)]">
                     {t('voiceprint.title', 'Voice profile')}
                 </p>
             </div>

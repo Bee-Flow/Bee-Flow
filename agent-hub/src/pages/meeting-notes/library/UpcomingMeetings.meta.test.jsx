@@ -78,7 +78,7 @@ describe('UpcomingMeetings — datumblok, meta en tags', () => {
         expect(meta).not.toContain('0 participants');
         expect(meta).not.toMatch(/\b0 /);
         // En de toggle vertelt waarom hij dan uit staat.
-        expect(screen.getByRole('button', { name: 'Record Talk standup' }))
+        expect(screen.getByRole('button', { name: 'Make notes of Talk standup' }))
             .toHaveAttribute('title', "Off by default: the calendar doesn't say who is coming.");
     });
 
@@ -194,7 +194,7 @@ describe('UpcomingMeetings — het scherm zegt niet het tegenovergestelde van de
         await screen.findByText('Talk standup');
         expect(screen.getAllByText('Decides at start').length).toBeGreaterThan(0);
         expect(screen.queryByText('Skip')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Record Talk standup/ }).getAttribute('title'))
+        expect(screen.getByRole('button', { name: /Make notes of Talk standup/ }).getAttribute('title'))
             .toContain('counts who is in the call when it starts');
     });
 
@@ -230,11 +230,11 @@ describe('UpcomingMeetings — het scherm zegt niet het tegenovergestelde van de
         renderWithClient(<UpcomingMeetings />);
 
         await screen.findByText('Talk standup');
-        const toggle = screen.getByRole('button', { name: /Record Talk standup/ });
+        const toggle = screen.getByRole('button', { name: /Make notes of Talk standup/ });
         await act(async () => { fireEvent.click(toggle); });
 
         expect(screen.getByText('Skip')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Record Talk standup/ }).getAttribute('title'))
+        expect(screen.getByRole('button', { name: /Make notes of Talk standup/ }).getAttribute('title'))
             .toContain('Kept off by a wider rule');
     });
 
