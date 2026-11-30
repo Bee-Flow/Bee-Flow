@@ -31,7 +31,7 @@ export default function CoworkActivity({ message, title, tone, work, testId, chi
 
 export function setupActivity(phase: PlanMakeProgress['phase'] | 'checking' | null, t: TranslateFn, step?: PlanningTestStep, apps?: string[] | null, flow?: OrbStep[]): ActivityProps {
     switch (phase) {
-        case 'checking': return { work: { action: 'testing', apps, flow }, message: t('cowork_home.activity.checking', 'I’m checking how your task is set up.') };
+        case 'checking': return { work: { action: 'testing', apps, flow }, message: t('cowork_home.activity.checking', 'I’m checking how your assignment is set up.') };
         case 'saving': return { work: { action: 'saving', apps, flow }, tone: 'executing', message: t('cowork_home.activity.saving', 'I’m saving these steps for the trial run.') };
         case 'trying': return step && step.total > 0 ? {
             work: { action: step.kind === 'ai' ? 'thinking' : 'testing', apps: step.app ? [step.app] : [], stepType: step.type, flow, focus: step.id ? flow?.findIndex(s => s.id === step.id) : step.number - 1 },

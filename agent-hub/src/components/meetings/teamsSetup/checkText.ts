@@ -31,6 +31,7 @@ const CHECK_TITLES: Record<string, Words> = {
     'a.transcript_content': (t) => t('teams_setup.check.a_transcript_content'),
     'a.background_access': (t) => t('teams_setup.check.a_background_access'),
     'a.auto_import': (t) => t('teams_setup.check.a_auto_import'),
+    'a.recording_content': (t) => t('teams_setup.check.a_recording_content'),
     'org.consent_link': (t) => t('teams_setup.check.org_consent_link'),
     'org.admin_consent': (t) => t('teams_setup.check.org_admin_consent'),
     'b.instance': (t) => t('teams_setup.check.b_instance'),
@@ -48,6 +49,8 @@ const CHECK_TITLES: Record<string, Words> = {
     'b.calendar': (t) => t('teams_setup.check.b_calendar'),
     'b.access_policy': (t) => t('teams_setup.check.b_access_policy'),
     'b.recordings': (t) => t('teams_setup.check.b_recordings'),
+    'b.recording_content': (t) => t('teams_setup.check.b_recording_content'),
+    'b.auto_import': (t) => t('teams_setup.check.b_auto_import'),
     'b.transcripts': (t) => t('teams_setup.check.b_transcripts'),
 };
 
@@ -125,6 +128,9 @@ const CODE_TEXT: Record<string, Words> = {
     nobody_covered: (t, p) => t('teams_setup.code.nobody_covered', p),
     no_probe_user: (t, p) => t('teams_setup.code.no_probe_user', p),
     probe_user_not_covered: (t, p) => t('teams_setup.code.probe_user_not_covered', p),
+    recording_not_ready: (t, p) => t('teams_setup.code.recording_not_ready', p),
+    no_recording_to_probe: (t, p) => t('teams_setup.code.no_recording_to_probe', p),
+    covered_by_org_import: (t, p) => t('teams_setup.code.covered_by_org_import', p),
 };
 
 /** Full remediation key to its text. */
@@ -243,6 +249,7 @@ const FAILURE_TEXT: Record<string, Words> = {
     graph_unavailable: (t) => t('meetings.import_error_graph_unavailable'),
     download_failed: (t) => t('meetings.import_error_download_failed'),
     too_many_imports: (t) => t('meetings.import_error_too_many'),
+    not_found: (t) => t('meetings.import_error_not_found'),
 };
 
 /** A date-time param ('at') in the reader's locale; anything unreadable stays as it came. */

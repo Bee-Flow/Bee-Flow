@@ -48,7 +48,7 @@ const {
 
 /** @param {DocView} doc */
 const readOnlyFor = (doc) => !!doc.projectRole && !canEditAs(doc.projectRole);
-const READ_ONLY = { error: 'Document is read-only.' };
+const READ_ONLY = { error: 'Document is read-only.' }, NEEDS_VERSION = { error: 'Pass expectedVersionId: the versionId from your last document_read, create_document, document_write or document_edit result for this document.' };
 // A spreadsheet's cells are in a datatable, not in the body slots.
 const sheetTools = () => require('./sheetDocumentTools');
 // What an AI edit is in the history: its own version, marked as the AI's,
@@ -301,7 +301,7 @@ async function writeDocument(args, ctx, userId) {
     if (!existing) return { error: 'Document not found.' };
     if (readOnlyFor(existing)) return READ_ONLY;
     if (existing.docType === 'spreadsheet') return sheetTools().writeSheetDocument(existing, args, { actorUserId: userId });
-    if (existing.versionId && (existing.bodyHtml || existing.css) && !args.expectedVersionId) return { error: 'Read document_read first and pass its versionId as expectedVersionId.' };
+    if (existing.versionId && (existing.bodyHtml || existing.css) && !args.expectedVersionId) return NEEDS_VERSION;
     const expected = parseExpected(args.expectedVersionId);
 
     const deck = existing.docType === 'presentation';
@@ -332,7 +332,7 @@ function editRefusal(doc, slot, args) {
     if (readOnlyFor(doc)) return READ_ONLY;
     if (doc.docType === 'spreadsheet') return sheetTools().SHEET_EDIT_REFUSAL;
     if (slot === 'css' && doc.docType === 'presentation') return { error: 'A presentation has no stylesheet — edit slot "body" (the slide outline); its look is settings.deck.' };
-    if (doc.versionId && !args.expectedVersionId) return { error: 'Read document_read first and pass its versionId as expectedVersionId.' };
+    if (doc.versionId && !args.expectedVersionId) return NEEDS_VERSION;
     return null;
 }
 
@@ -399,11 +399,8 @@ async function editDocument(args, ctx, userId) {
 
 /** @type {Record<string, DocumentHandler>} */
 const HANDLERS = {
-    create_document: createDocument,
-    document_download: downloadDocument,
-    document_read: readDocument,
-    document_write: writeDocument,
-    document_edit: editDocument, ...require('./templateFillTools.mts').TEMPLATE_FILL_HANDLERS,
+    create_document: createDocument, document_download: downloadDocument, document_read: readDocument,
+    document_write: writeDocument, document_edit: editDocument, ...require('./templateFillTools.mts').TEMPLATE_FILL_HANDLERS,
 };
 
 /**
@@ -420,7 +417,9 @@ async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     if (outsideScope(toolName, args, ctx.documentScope)) return { error: NOT_SHARED };
     const handler = Object.hasOwn(HANDLERS, toolName) ? HANDLERS[toolName] : null;
     if (!handler) return { error: `Unknown document tool: ${toolName}` };
-    return handler(args, ctx, userId);
+    // Image references become embedded pictures first: documents load nothing from the network.
+    const embedded = await require('../core/media/documentImageArgs.mts').embedDocumentToolImages(toolName, args, userId);
+    return 'error' in embedded ? { error: embedded.error } : handler(/** @type {DocumentToolArgs} */ (embedded.args), ctx, userId);
 }
 
 /**

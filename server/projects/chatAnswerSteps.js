@@ -257,6 +257,30 @@ async function storeAnswer(ctx, {
 }
 
 /**
+ * An explicit ask that ended without an answer leaves a notice in the chat
+ * (where the question was: the chat, or its thread), so the asker after a
+ * reload and the colleagues see it was not answered. A status code only, no
+ * text and no reason. Best effort.
+ * @param {AnswerCtx} ctx
+ * @param {{ project: ProjectRef, chat: ChatRef, trigger: TriggerRef, userId: string, status: 'failed'|'blocked' }} p
+ */
+async function storeUnansweredNotice(ctx, { project, chat, trigger, userId, status }) {
+    try {
+        const saved = await ctx.store().appendMessage({
+            id: ctx.newId(), projectId: project.id, chatId: chat.id, authorKind: 'system', authorUserId: userId, content: '',
+            notice: status === 'blocked' ? 'ai_blocked' : 'ai_failed', threadId: trigger.threadId || null,
+        });
+        if (!saved || !('message' in saved) || !saved.created) return;
+        await ctx.emit(project.id, {
+            kind: 'chat.message.created', actorId: userId, targetType: 'project_chat', targetId: chat.id,
+            payload: { chatId: chat.id, messageId: saved.message.id, seq: saved.message.seq, authorKind: 'system' },
+        });
+    } catch (err) {
+        log.warn(`[ProjectChat] unanswered notice not stored in chat ${chat.id}: ${err && /** @type {Error} */ (err).message}`);
+    }
+}
+
+/**
  * @returns {Promise<{ status: 'answered'|'failed'|'blocked'|'skipped'|'stale', messageId?: string, reason?: string }>}
  */
 async function writeAnswer(ctx, { project, chat, trigger, triggerText, userId, orgId, session, model, runId, aiTrigger, reasonCode, gateLastSeq }) {
@@ -307,6 +331,9 @@ async function writeAnswer(ctx, { project, chat, trigger, triggerText, userId, o
         }
         shield.release(dlpConversationId);
         // Automatic answers are silent: the answer appears, or nothing does.
+        if (!auto && (outcome.status === 'failed' || outcome.status === 'blocked')) {
+            await storeUnansweredNotice(ctx, { project, chat, trigger, userId, status: outcome.status });
+        }
         if (!auto) await ctx.announce(project.id, 'chat.ai.finished', userId, chat.id, outcome.status);
     }
     return outcome;

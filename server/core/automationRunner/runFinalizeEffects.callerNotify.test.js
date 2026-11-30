@@ -43,3 +43,30 @@ test('an ordinary run still carries them', async () => {
     const bad = await notified(end({ runStatus: 'error' }));
     assert.strictEqual(bad[0].payload.message, 'private error');
 });
+
+// ── The colleague who started the run hears how it ended, not only the owner ──
+
+async function starterBells(e) {
+    const bells = [];
+    await notifyRunEnd({
+        notifyRunEvent: async () => {}, engine: { ApprovalRequiredError: class {} },
+        createBell: async (n) => { bells.push(n); },
+    }, e);
+    return bells;
+}
+
+test('a failed run started by a colleague tells that colleague why', async () => {
+    const bells = await starterBells(end({ run: { id: 'r1', startedByUserId: 'colleague' }, automation: { id: 'a1', title: 'Escalate', userId: 'owner' }, runStatus: 'error' }));
+    assert.strictEqual(bells.length, 1);
+    assert.strictEqual(bells[0].userId, 'colleague');
+    assert.strictEqual(bells[0].message, 'private error');
+});
+
+test('a success is only announced to the starter when it finished later (after a wait); the owner\'s own runs never', async () => {
+    const colleagueRun = { id: 'r1', startedByUserId: 'colleague' };
+    const automation = { id: 'a1', title: 'Escalate', userId: 'owner' };
+    assert.strictEqual((await starterBells(end({ run: colleagueRun, automation }))).length, 0, 'the agent already said it was done');
+    assert.strictEqual((await starterBells(end({ run: colleagueRun, automation, resumed: true })))[0].userId, 'colleague');
+    assert.strictEqual((await starterBells(end({ run: { id: 'r1', startedByUserId: 'owner' }, automation, runStatus: 'error' }))).length, 0);
+    assert.strictEqual((await starterBells(end({ run: colleagueRun, automation, runStatus: 'error', testRun: true }))).length, 0);
+});

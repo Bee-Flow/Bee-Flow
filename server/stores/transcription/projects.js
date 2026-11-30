@@ -22,12 +22,14 @@ const { parseJsonArray } = require('./jsonArrays');
  * `updated_at` is left alone on purpose: filing is not an edit, and a
  * knowledge source that follows a meeting tag re-reads notes by it.
  *
- * A note in a project belongs to the project's members, all of them and only
- * them: it cannot also be shared another way. So a note that is already shared
- * (published to the organisation or to groups, or shared with people) is
- * refused with a 409 that says so, rather than quietly widening or replacing
- * who can read it. (The publish route refuses the other direction: a filed
- * note cannot be published.)
+ * A note in a project is open to the project's members. It cannot also be
+ * published to the organisation or to groups: such a note is refused with a
+ * 409 that says so, rather than quietly widening or replacing who can read
+ * it. (The publish route refuses the other direction: a filed note cannot be
+ * published.) The people it is shared with by name (`shared_with`: the
+ * colleagues invited to a Teams or Google Meet meeting, or chosen by the
+ * owner) keep their access next to the project: that is the normal state of
+ * every import, and taking it away silently is not filing.
  * @param {string | null | undefined} id
  * @param {string | null | undefined} userId
  * @param {string | null | undefined} projectId
@@ -36,10 +38,10 @@ const { parseJsonArray } = require('./jsonArrays');
 async function setTranscriptionProject(id, userId, projectId, callerOrgIds = []) {
     await initDB();
     if (!id || !userId || !projectId) return false;
-    const held = await getOne('SELECT is_published, shared_groups, shared_with FROM transcriptions WHERE id = $1 AND user_id = $2', [id, userId]);
-    if (held && (held.is_published === true || parseJsonArray(held.shared_groups).length > 0 || parseJsonArray(held.shared_with).length > 0)) {
+    const held = await getOne('SELECT is_published, shared_groups FROM transcriptions WHERE id = $1 AND user_id = $2', [id, userId]);
+    if (held && (held.is_published === true || parseJsonArray(held.shared_groups).length > 0)) {
         throw Object.assign(
-            new Error('This meeting note is already shared another way. Make it personal first, then add it to the project: a note in a project is open to the whole project, and to nobody else.'),
+            new Error('This meeting note is shared with your organisation or with groups. Share it with specific people or only yourself first, then add it to the project.'),
             { status: 409, code: 'MEETING_ALREADY_SHARED' },
         );
     }

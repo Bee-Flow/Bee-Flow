@@ -16,14 +16,30 @@ export interface HistoryEntry {
     attachments?: HistoryAttachment[];
 }
 
-/** The user and assistant messages with text, stripped to what history may carry. */
+/** Whether the answer to the user message at `index` is an error bubble. */
+function answeredWithError(messages: ChatMessage[], index: number): boolean {
+    for (let i = index + 1; i < messages.length; i++) {
+        const m = messages[i];
+        if (m.role === 'user') return false;
+        if (m.role === 'assistant') return !!m.isError;
+    }
+    return false;
+}
+
+/**
+ * The user and assistant messages with text, stripped to what history may
+ * carry. An error bubble is not something the AI said, so it stays out; and
+ * the files of the turn that failed never reached the server, so that turn
+ * goes without them (the server would otherwise announce files it cannot read).
+ */
 export function toHistory(messages: ChatMessage[]): HistoryEntry[] {
     return messages
-        .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content?.trim())
-        .map(m => ({
+        .map((m, index) => ({ m, failed: m.role === 'user' && answeredWithError(messages, index) }))
+        .filter(({ m }) => (m.role === 'user' || m.role === 'assistant') && !m.isError && m.content?.trim())
+        .map(({ m, failed }) => ({
             role: m.role,
             content: m.content,
-            ...(m.attachments && m.attachments.length > 0 ? { attachments: (m.attachments as ChatAttachment[]).map(toHistoryAttachment) } : {}),
+            ...(!failed && m.attachments && m.attachments.length > 0 ? { attachments: (m.attachments as ChatAttachment[]).map(toHistoryAttachment) } : {}),
         }));
 }
 
@@ -133,7 +149,6 @@ function directPayload(input: TurnRequestInput, reasoningEffort: string | null):
         ...(history !== undefined ? { history } : {}),
         ...sidePanelPayload(input),
         ...(directMode?.systemPrompt ? { systemPrompt: directMode.systemPrompt } : {}),
-        imageGenSettings: scopedStorage.getJSON('imageGenSettings', {}),
         nanoBananaSettings: scopedStorage.getJSON('nanoBananaSettings', {}),
         disabledMedia: scopedStorage.getJSON('disabledMedia', {}),
         webSearchEnabled: readWebSearchEnabled(),

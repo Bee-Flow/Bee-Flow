@@ -30,7 +30,7 @@ const facts = (over: Partial<OverviewFacts> = {}): OverviewFacts => ({ item: ite
 describe('overviewSentence', () => {
     it('a scheduled prompt item: when, and the first sentence of its brief, with no promise about sending', () => {
         const sentence = overviewSentence(facts(), t);
-        expect(sentence).toBe('Every weekday 16:30, the AI works on: “Read the new supplier mails and draft an answer to each”. It reports to you after each run.');
+        expect(sentence).toBe('Every weekday 16:30, Bee works on: “Read the new supplier mails and draft an answer to each”. It reports to you after each run.');
         expect(sentence).not.toMatch(/Nothing is sent/);
     });
 
@@ -53,14 +53,14 @@ describe('overviewSentence', () => {
 
     it('a paused item says first that nothing runs', () => {
         const sentence = overviewSentence(facts({ item: item({ isActive: false }) }), t);
-        expect(sentence).toMatch(/^Paused: nothing runs until you resume it\. Every weekday 16:30, the AI works on/);
+        expect(sentence).toMatch(/^Paused: nothing runs until you resume it\. Every weekday 16:30, Bee works on/);
         // A one-off that ran and was switched off is finished, not paused.
-        expect(overviewSentence(facts({ item: item({ isActive: false, repeatInterval: null, timeOfDay: null }) }), t)).toMatch(/^Once, the AI works on/);
+        expect(overviewSentence(facts({ item: item({ isActive: false, repeatInterval: null, timeOfDay: null }) }), t)).toMatch(/^Once, Bee works on/);
     });
 
     it('an item with no apps only writes an answer; a new one that starts now says so', () => {
         expect(overviewSentence(facts({ item: item({ enabledApps: [] }) }), t)).toMatch(/It only writes an answer for you\.$/);
-        expect(overviewSentence(facts({ item: item({ repeatInterval: null, timeOfDay: null }), startsNow: true }), t)).toMatch(/^Right away, the AI works on/);
+        expect(overviewSentence(facts({ item: item({ repeatInterval: null, timeOfDay: null }), startsNow: true }), t)).toMatch(/^Right away, Bee works on/);
     });
 });
 

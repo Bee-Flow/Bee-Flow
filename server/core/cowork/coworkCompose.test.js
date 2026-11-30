@@ -32,6 +32,7 @@ test('an agent named in the brief is accepted', () => {
     );
     assert.strictEqual(spec.agentId, 'a-bugs');
     assert.match(spec.agentReason, /Bugs & Feedback Agent/);
+    assert.strictEqual(spec.agentName, 'Bugs & Feedback Agent', 'the confirm card names the agent it picked');
 });
 
 test('an agent nobody asked for is dropped', () => {
@@ -229,4 +230,22 @@ test('malformed clarifications are ignored and a valid question may have no sugg
     assert.equal(normaliseSpec({ clarification: { question: {} } }).clarification, undefined);
     assert.deepEqual(normaliseSpec({ clarification: { question: 'Which source?', options: 'mail' } }).clarification,
         { question: 'Which source?', options: [] });
+});
+
+// ── A start on a new e-mail ──────────────────────────────────────────
+
+test('a brief about each new mail starts on a new mail, with no clock', () => {
+    const spec = normaliseSpec(
+        { title: 'Klantmail samenvatten', prompt: 'Vat de mail samen', startsOn: 'new_mail', repeatInterval: 'daily', timeOfDay: '09:00', daysOfWeek: ['mon'], firstRunDate: '2026-12-01' },
+        { brief: 'Als er een mail van een klant binnenkomt, vat die samen', agents: [] },
+    );
+    assert.strictEqual(spec.startsOn, 'new_mail');
+    assert.deepStrictEqual([spec.repeatInterval, spec.daysOfWeek, spec.timeOfDay, spec.runOnce, spec.firstRunDate], [null, null, null, false, undefined]);
+});
+
+test('only "new_mail" is a start the composer accepts', () => {
+    const spec = normaliseSpec({ title: 'T', prompt: 'P', startsOn: 'webhook', repeatInterval: 'daily' }, { brief: 'every day', agents: [] });
+    assert.strictEqual(spec.startsOn, undefined);
+    assert.strictEqual(spec.repeatInterval, 'daily');
+    assert.match(buildComposePrompt({ agents: [], nowLabel: 'now' }), /"startsOn": "new_mail"/);
 });

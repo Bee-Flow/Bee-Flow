@@ -106,6 +106,9 @@ export function useLoginActions(deps: LoginActionsDeps) {
                     setVerifyEmailSent(true);
                 } else if (res.ok && data.success) {
                     onLogin(data.user, data.recoveryKey);
+                } else if (data.code === 'sso_sign_in_required') {
+                    // A work account without an allowed password, or without two-step verification.
+                    setError(t('password_signin.login_use_work_account', 'Sign in with your work account (Microsoft or Google). Ask your administrator if you need to sign in with a password.'));
                 } else {
                     setError(data.error || t('login.login_failed'));
                 }

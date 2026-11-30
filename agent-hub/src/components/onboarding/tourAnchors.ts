@@ -18,8 +18,17 @@ import type { TourAnchor } from '../../api/lessons.types';
 export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     'nav-new-chat': { selector: '[data-tour="nav-new-chat"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'nav-cowork': { selector: '[data-tour="nav-cowork"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
-    'nav-studio': { selector: '[data-tour="nav-studio"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
+    // Studio is the right half of the Chats/Studio switch at the top of the sidebar (shell/sidebar/WorkspaceSwitch.tsx).
+    'nav-studio': { selector: '[data-tour="nav-studio"]', owner: 'shell/sidebar/WorkspaceSwitch.tsx', reveal: { sidebar: true } },
     'nav-agents': { selector: '[data-tour="nav-agents"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
+    // The places of the sidebar (shell/sidebar/sidebarNav.tsx buildPlaces, drawn by NavRow as data-tour="nav-<key>").
+    // Projects and Meetings only render for someone who has them; the lessons that point at them carry that gate.
+    // The chat list (the whole history) under the places: there is no Chats place any more.
+    'sidebar-chats': { selector: '[data-tour="sidebar-chats"]', owner: 'shell/sidebar/RecentChats.tsx', reveal: { sidebar: true } },
+    'nav-projects': { selector: '[data-tour="nav-projects"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
+    'nav-meetings': { selector: '[data-tour="nav-meetings"]', owner: 'shell/sidebar/NavRow.tsx (the Apps side)', reveal: { sidebar: true } },
+    // Apps (the Toolbox row until 2026-11-29): the Apps side of the Chat · Apps · Studio switch (shell/sidebar/WorkspaceSwitch.tsx).
+    'nav-toolbox': { selector: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/WorkspaceSwitch.tsx', reveal: { sidebar: true } },
     'account': { selector: '[data-tour="account"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'settings-nav-preferences': { selector: '[data-testid="settings-nav-preferences"]', owner: 'Settings nav', reveal: {} },
 
@@ -43,10 +52,12 @@ export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     // The "Building blocks" group in the automations list (sidebar), where reusable Steps live.
     'automation-building-blocks': { selector: '[data-tour="automation-building-blocks"]', owner: 'Studio/AutomationsStudio/BuildingBlocksGroup.tsx', reveal: {} },
 
-    // Cowork home (/app/cowork with no task open): the box with "Show what I understood", and the confirmation card
-    // with its four rows, which only renders after that button was pressed. The chat's Cowork mode carries the same
-    // two anchors on its older composer and its chips (cowork/CoworkComposer.tsx, cowork/CoworkOptionsBar.tsx).
-    'cowork-composer': { selector: '[data-tour="cowork-composer"]', owner: 'cowork/CoworkHomeComposer.tsx', reveal: {} },
+    // Cowork home (/app/cowork): Bee's input under the orb, where new work is described, and the confirmation Bee shows
+    // of what she understood, which only renders after a sentence was sent. "Set it up yourself" (/app/cowork/new)
+    // carries the same two anchors on its box and its review (cowork/assignments/NewAssignment.tsx,
+    // cowork/assignments/AssignmentReview.tsx), and so does the chat's Cowork mode on its older composer and its
+    // chips (cowork/CoworkComposer.tsx, cowork/CoworkOptionsBar.tsx).
+    'cowork-composer': { selector: '[data-tour="cowork-composer"]', owner: 'cowork/assignments/CoworkLibrary.tsx', reveal: {} },
     'cowork-options': { selector: '[data-tour="cowork-options"]', owner: 'cowork/CoworkConfirmCard.tsx', reveal: {}, ephemeral: true },
 };
 

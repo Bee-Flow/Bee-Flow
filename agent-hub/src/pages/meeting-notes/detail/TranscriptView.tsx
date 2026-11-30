@@ -106,28 +106,37 @@ export default function TranscriptView({
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[200px]">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                <label className="relative flex min-w-[220px] flex-1 items-center">
+                    <span className="sr-only">{t('meetings.transcript_search', 'Search transcript…')}</span>
+                    <Search className="pointer-events-none absolute left-3 size-4 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                     <input
+                        type="search"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder={t('meetings.transcript_search', 'Search transcript…')}
-                        className="w-full pl-9 pr-3 py-2 rounded-lg text-sm border outline-none [background:var(--bg-secondary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
+                        className="h-[var(--ui-height-control)] w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-subtle)] pl-9 pr-3 text-[length:var(--ui-text-md)] text-[var(--ui-text)] outline-none placeholder:text-[var(--ui-text-subtle)] focus:bg-[var(--ui-bg-surface)] focus-visible:outline-[length:var(--ui-focus-width)] focus-visible:outline-solid focus-visible:outline-[color:var(--ui-focus)]"
                     />
-                </div>
+                </label>
+                {query && (
+                    <span className="text-[length:var(--ui-text-sm)] tabular-nums text-[var(--ui-text-muted)]" role="status" data-testid="transcript-match-count">
+                        {t('meetings_v2.transcript_matches', '{count} of {total} lines', { count: filtered.length, total: segments.length })}
+                    </span>
+                )}
                 <SpeakerLegend speakers={speakers} colorMap={colorMap} activeId={speakerFilter} onSelect={setSpeakerFilter} onEdit={onEditSpeakers} />
             </div>
-            <div className="rounded-xl border overflow-hidden bg-[var(--bg-secondary)] border-[var(--border-default)]">
-                <ul className="divide-y max-h-[600px] overflow-auto border-[var(--border-subtle)]">
+            <div className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] py-2">
+                <ul className="m-0 list-none p-0">
                     {filtered.length === 0 && (
-                        <li className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">
+                        <li className="px-4 py-6 text-center text-[length:var(--ui-text-md)] text-[var(--ui-text-muted)]">
                             {t('meetings.transcript_no_matches', 'No matching segments.')}
                         </li>
                     )}
-                    {filtered.map(({ seg, index }) => (
+                    {filtered.map(({ seg, index }, at) => (
                         <TranscriptRow
                             key={index}
                             segment={seg}
+                            // A new speaker opens a block with their name; the same speaker carries on without it.
+                            sameSpeaker={at > 0 && segmentSpeakerId(filtered[at - 1].seg) === segmentSpeakerId(seg)}
                             index={index}
                             query={query}
                             color={speakerColor(colorMap, segmentSpeakerId(seg))}
@@ -152,7 +161,7 @@ export default function TranscriptView({
                     anchorRef={{ current: (menu as OpenMenu).el }}
                     segment={openSegment}
                     segmentIndex={(menu as OpenMenu).index}
-                    speakerLabel={formatSpeakerLabel(segmentSpeakerId(openSegment))}
+                    speakerLabel={formatSpeakerLabel(segmentSpeakerId(openSegment), t)}
                     meeting={meeting}
                     onAddAction={onAddLineAction}
                     onAddDecision={onAddLineDecision}
@@ -164,6 +173,8 @@ export default function TranscriptView({
 
 interface TranscriptRowProps {
     segment: PlayerSegment;
+    /** The line before it (as shown) is by the same speaker: no name above this one. */
+    sameSpeaker: boolean;
     index: number;
     query: string;
     color: string;
@@ -176,7 +187,7 @@ interface TranscriptRowProps {
     t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
 }
 
-function TranscriptRow({ segment, index, query, color, marks, selected, menuOpen, onSelect, onOpenMenu, onSeek, t }: TranscriptRowProps) {
+function TranscriptRow({ segment, sameSpeaker, index, query, color, marks, selected, menuOpen, onSelect, onOpenMenu, onSeek, t }: TranscriptRowProps) {
     // The line's tint follows its FIRST mark: a line that is both an action
     // and a decision is tinted once, by the first kind in LINE_KINDS order, so
     // two marks never mix into a colour that means neither.
@@ -186,7 +197,7 @@ function TranscriptRow({ segment, index, query, color, marks, selected, menuOpen
             data-testid="transcript-row"
             data-segment-index={index}
             onClick={onSelect}
-            className="grid grid-cols-[110px_1fr_150px] gap-3 px-4 py-2.5"
+            className={`group grid grid-cols-[64px_minmax(0,1fr)_auto] gap-x-3 px-4 ${sameSpeaker ? 'pt-1 pb-1' : 'pt-3 pb-1'}`}
             style={{
                 background: lead ? `color-mix(in srgb, ${lead.color} 7%, transparent)` : undefined,
                 // The canvas's "this one" outline (index.css @keyframes
@@ -195,31 +206,33 @@ function TranscriptRow({ segment, index, query, color, marks, selected, menuOpen
                 // --bf-pulse-color gets the same token the outline does; the
                 // keyframe overrides the shorthand's colour, and without it
                 // the pulse would breathe a different colour than the border.
-                outline: selected ? '2px solid var(--accent-primary)' : 'none',
+                outline: selected ? '2px solid var(--ui-focus)' : 'none',
                 outlineOffset: -2,
                 animation: selected ? 'bf-node-pulse 1.6s ease-in-out infinite' : undefined,
-                '--bf-pulse-color': 'var(--accent-primary)',
+                '--bf-pulse-color': 'var(--ui-focus)',
             } as React.CSSProperties}
         >
-            <div className="flex flex-col text-[11px] text-[var(--text-muted)]">
-                <button
-                    type="button"
-                    onClick={() => onSeek?.(segment.start || 0)}
-                    className="font-mono hover:text-[var(--accent-primary)] text-left transition-colors"
-                >
-                    {formatDuration(segment.start || 0)}
-                </button>
-                <span className="inline-flex items-center gap-1 mt-0.5">
-                    <span className="w-2 h-2 rounded-full" style={{ background: color }} />
-                    <span className="truncate text-[var(--text-secondary)]">
-                        {formatSpeakerLabel(segmentSpeakerId(segment))}
-                    </span>
-                </span>
+            {/* The time plays the recording from this line. */}
+            <button
+                type="button"
+                onClick={() => onSeek?.(segment.start || 0)}
+                title={t('meetings_v2.play_from_here', 'Play from here')}
+                className={`self-start rounded-[var(--ui-radius-sm)] text-left font-mono text-[length:var(--ui-text-xs)] leading-[var(--ui-leading-md)] tabular-nums text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:underline ${sameSpeaker ? '' : 'mt-[22px]'}`}
+            >
+                {formatDuration(segment.start || 0)}
+            </button>
+            <div className="min-w-0">
+                {!sameSpeaker && (
+                    <div className="mb-0.5 flex items-center gap-1.5 text-[length:var(--ui-text-sm)] font-semibold text-[var(--ui-text)]" data-testid="transcript-speaker">
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden="true" />
+                        <span className="truncate">{formatSpeakerLabel(segmentSpeakerId(segment), t)}</span>
+                    </div>
+                )}
+                <p className="m-0 max-w-[72ch] text-[length:var(--ui-text-md)] leading-relaxed text-[var(--ui-text)]">
+                    {highlight(segment.text || '', query)}
+                </p>
             </div>
-            <div className="text-sm leading-relaxed text-[var(--text-primary)]">
-                {highlight(segment.text || '', query)}
-            </div>
-            <div className="flex items-start justify-end gap-1 flex-wrap">
+            <div className={`flex flex-wrap items-start justify-end gap-1 ${sameSpeaker ? '' : 'mt-[22px]'}`}>
                 {(marks || []).map((mark) => <MarkChip key={`${mark.kind}-${mark.id}`} mark={mark} t={t} />)}
                 <button
                     type="button"
@@ -228,9 +241,9 @@ function TranscriptRow({ segment, index, query, color, marks, selected, menuOpen
                     aria-expanded={menuOpen}
                     data-testid="transcript-line-menu-trigger"
                     aria-label={t('meetings.line_menu', 'What is this line?')}
-                    className="p-0.5 rounded hover:bg-[var(--bg-tertiary)] transition-colors shrink-0 text-[var(--text-muted)]"
+                    className={`shrink-0 rounded-[var(--ui-radius-sm)] p-0.5 text-[var(--ui-text-subtle)] transition-opacity hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)] focus-visible:opacity-100 group-hover:opacity-100 ${menuOpen ? 'opacity-100' : 'opacity-0 pointer-coarse:opacity-100'}`}
                 >
-                    <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                    <MoreHorizontal className="size-4" aria-hidden="true" />
                 </button>
             </div>
         </li>

@@ -7,9 +7,10 @@
 
 'use strict';
 
+const { ASSISTANT_NAME, ASSISTANT_IDENTITY } = require('../../core/llm/assistantName.mts');
+
 const PER_COMMENT_CHARS = 4000;
 const THREAD_CHARS = 24000;
-const ASSISTANT_NAME = 'AI assistant';
 
 const clip = (/** @type {string} */ text, /** @type {number} */ max) => (text.length > max ? `${text.slice(0, max)} …` : text);
 
@@ -71,7 +72,7 @@ function buildThreadText(lines, askerName) {
 function buildCommentSystemPrompt({ project, knowledge, tokenAddendum }) {
     const instructions = typeof project.customInstructions === 'string' ? project.customInstructions.trim() : '';
     const parts = [
-        'You are the AI assistant in a comment thread on a page, notebook or document that a team works on together.',
+        `You are ${ASSISTANT_IDENTITY} in a comment thread on a page, notebook or document that a team works on together.`,
         `The item belongs to the project "${project.name}". Answer the latest comment addressed to you, helpfully and briefly `
         + '(a few sentences, or a short list), in the language it was written in. Use Markdown sparingly.',
         'You cannot change the document and you cannot resolve the thread. When someone asks for a change, propose the '

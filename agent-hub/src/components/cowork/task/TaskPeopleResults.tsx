@@ -19,8 +19,8 @@ function PassLine({ member, deskId, t }: { member: DeskMember; deskId: string; t
         <li className="flex flex-wrap items-center gap-2 py-2 border-t first:border-t-0 border-[var(--border-subtle)] text-[14px]">
             <span className="flex-1 min-w-[12rem]">
                 {member.handOff === 'allowed'
-                    ? t('cowork_task.pass.allowed', "Each result goes to {owner}'s task '{title}'.", { owner: member.ownerName, title: member.title })
-                    : t('cowork_task.pass.waiting', "{owner}'s task '{title}' asks for each result of this task.", { owner: member.ownerName, title: member.title })}
+                    ? t('cowork_task.pass.allowed', "Each result goes to {owner}'s assignment '{title}'.", { owner: member.ownerName, title: member.title })
+                    : t('cowork_task.pass.waiting', "{owner}'s assignment '{title}' asks for each result of this assignment.", { owner: member.ownerName, title: member.title })}
             </span>
             {member.handOff === 'allowed'
                 ? <button type="button" className={BTN_QUIET} disabled={busy} onClick={() => withdraw.mutate(member.scheduleId)}>{t('cowork_task.pass.stop_sending', 'Stop sending it')}</button>
@@ -42,7 +42,7 @@ export function PassBody({ coworkId, request, onTeamwork, t }: { coworkId: strin
     if (membership.error || detail.error) return <Failure error={membership.error ?? detail.error} t={t} />;
     if (membership.isPending || (desk?.accepted && detail.isPending)) return <p role="status" className={META}>{t('cowork_pages.loading', 'Loading…')}</p>;
     if (onTeamwork && !after.length) return <HandOffDesk desk={desk} request={request} open={onTeamwork} t={t} />;
-    if (!view) return <p className={META}>{t('cowork_task.pass.no_desk', "Put this task on a desk with your colleagues under Teamwork. A colleague's task that starts after it can then get each result.")}</p>;
+    if (!view) return <p className={META}>{t('cowork_task.pass.no_desk', "Put this assignment on a desk with your colleagues under Teamwork. A colleague's assignment that starts after it can then get each result.")}</p>;
     return <PassRecipients view={view} after={after} t={t} />;
 }
 
@@ -51,7 +51,7 @@ function PassRecipients({view, after, t}: {view: DeskView; after: DeskMember[]; 
         <>
             {after.length > 0
                 ? <ul className="list-none m-0 p-0">{after.map((m) => <PassLine key={m.scheduleId} member={m} deskId={view.desk.id} t={t} />)}</ul>
-                : <p className={META}>{t('cowork_task.pass.none', "On the desk '{desk}'. No colleague's task starts after this one yet.", { desk: view.desk.name })}</p>}
+                : <p className={META}>{t('cowork_task.pass.none', "On the desk '{desk}'. No colleague's assignment starts after this one yet.", { desk: view.desk.name })}</p>}
             <p className={META}>{t('cowork_task.pass.only_result', 'Only the result is sent, never access to your apps. You allow each colleague once.')}</p>
         </>
     );
@@ -59,11 +59,11 @@ function PassRecipients({view, after, t}: {view: DeskView; after: DeskMember[]; 
 
 function HandOffDesk({desk, request, open, t}: {desk?: {name: string; accepted: boolean} | null; request?: string; open: OpenHandOffDesk; t: TranslateFn}) {
     const waiting = desk && !desk.accepted;
-    const message = request ?? t('cowork_task.people.pass', "Send each result to a colleague's task");
+    const message = request ?? t('cowork_task.people.pass', "Send each result to a colleague's assignment");
     return <div className="grid gap-2">
         <p className={META}>{desk?.accepted
-            ? t('cowork_task.pass.none', "On the desk '{desk}'. No colleague's task starts after this one yet.", {desk:desk.name})
-            : t('cowork_task.pass.desk_first', 'Connect the two tasks on a team desk to pass results between them.')}</p>
+            ? t('cowork_task.pass.none', "On the desk '{desk}'. No colleague's assignment starts after this one yet.", {desk:desk.name})
+            : t('cowork_task.pass.desk_first', 'Connect the two assignments on a team desk to pass results between them.')}</p>
         <button type="button" className={BTN_QUIET + ' justify-self-start'} onClick={() => open(waiting ? 'join' : 'setup', desk ? message + ' · ' + desk.name : message)}>
             {waiting ? t('cowork_task.pass.review_invite', 'Review the desk invitation') : t('cowork_panels.team.propose', 'Propose a setup')}
         </button>

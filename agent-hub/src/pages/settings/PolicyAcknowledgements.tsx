@@ -84,7 +84,7 @@ export default function PolicyAcknowledgements() {
     };
 
     return (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 space-y-3">
+        <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-3">
             <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-[var(--accent-primary)]" />
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t('settings.policy_ack_title')}</h3>

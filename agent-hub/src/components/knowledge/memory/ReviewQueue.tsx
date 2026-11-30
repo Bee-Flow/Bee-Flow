@@ -27,7 +27,7 @@ export default function ReviewQueue({ items, total, hasMore, loadingMore, onAppr
             {items.length === 0 ? (
                 <EmptyState
                     title={t('knowledge.memory_review_empty', 'Nothing to review')}
-                    description={t('knowledge.memory_review_empty_desc', 'When the assistant picks up something sensitive, it waits here for your decision.')}
+                    description={t('knowledge.memory_review_empty_desc', 'When Bee picks up something sensitive, it waits here for your decision.')}
                 />
             ) : (
                 <ul className="space-y-2" aria-label={t('knowledge.memory_review_list_label', 'Memories to review')}>

@@ -23,13 +23,13 @@ const groupHeadings = () => screen.getAllByRole('heading', { level: 3 }).map((h)
 const group = (name: string) => screen.getByRole('region', { name });
 
 describe('StarterGallery: groups by purpose', () => {
-    it('offers Write, Calculate, For customers and Present in the documents view', () => {
+    it('offers Write, Calculate, From a template and Present in the documents view', () => {
         render(withQueryClient(<StarterGallery {...base} notebooks spreadsheets onChoose={vi.fn()} />));
-        expect(groupHeadings()).toEqual(['Write', 'Calculate', 'For customers', 'Present']);
+        expect(groupHeadings()).toEqual(['Write', 'Calculate', 'From a template', 'Present']);
         expect(within(group('Write')).getByRole('button', { name: /Page/ })).toBeInTheDocument();
         expect(within(group('Write')).getByRole('button', { name: /Notebook/ })).toBeInTheDocument();
         expect(within(group('Calculate')).getByRole('button', { name: /Spreadsheet/ })).toBeInTheDocument();
-        const customers = within(group('For customers'));
+        const customers = within(group('From a template'));
         expect(customers.getByRole('button', { name: /Blank customer document/ })).toBeInTheDocument();
         expect(customers.getByRole('button', { name: /Invoice/ })).toBeInTheDocument();
         expect(customers.queryByRole('button', { name: /Quarterly review/ })).not.toBeInTheDocument();
@@ -40,7 +40,7 @@ describe('StarterGallery: groups by purpose', () => {
 
     it('leaves out Calculate and the notebook when the reader may not make them', () => {
         render(withQueryClient(<StarterGallery {...base} onChoose={vi.fn()} />));
-        expect(groupHeadings()).toEqual(['Write', 'For customers', 'Present']);
+        expect(groupHeadings()).toEqual(['Write', 'From a template', 'Present']);
         expect(screen.queryByRole('button', { name: /Notebook/ })).not.toBeInTheDocument();
     });
 
@@ -71,7 +71,7 @@ describe('StarterGallery: groups by purpose', () => {
 describe('StarterGallery: templates and reusable sections', () => {
     it('offers only customer documents and presentations in the templates view, and says why', () => {
         render(withQueryClient(<StarterGallery {...base} view="template" notebooks spreadsheets onChoose={vi.fn()} />));
-        expect(groupHeadings()).toEqual(['For customers', 'Present']);
+        expect(groupHeadings()).toEqual(['From a template', 'Present']);
         expect(screen.queryByTestId('documents-new-page')).not.toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-notebook')).not.toBeInTheDocument();
         expect(screen.queryByTestId('documents-new-spreadsheet')).not.toBeInTheDocument();
@@ -80,19 +80,19 @@ describe('StarterGallery: templates and reusable sections', () => {
 
     it('never offers a presentation as a reusable section', () => {
         render(withQueryClient(<StarterGallery {...base} view="section" notebooks spreadsheets onChoose={vi.fn()} />));
-        expect(groupHeadings()).toEqual(['For customers']);
+        expect(groupHeadings()).toEqual(['From a template']);
         expect(screen.queryByRole('button', { name: /presentation/i })).not.toBeInTheDocument();
         expect(screen.getByText(/Pages, notebooks and spreadsheets are made in Documents/)).toBeInTheDocument();
     });
 });
 
 describe('StarterGallery: own templates', () => {
-    it('lists them last and hands the chosen one back', async () => {
+    it('lists them before the built-in ones and hands the chosen one back', async () => {
         const user = userEvent.setup();
         const onChoose = vi.fn();
         const template = { id: 't1', name: 'Quarterly report', docType: 'report' };
         render(withQueryClient(<StarterGallery {...base} templates={[template, { id: 't2', name: 'Pitch', docType: 'presentation' }]} onChoose={onChoose} />));
-        expect(groupHeadings()).toEqual(['Write', 'For customers', 'Present', 'Your templates']);
+        expect(groupHeadings()).toEqual(['Write', 'Your templates', 'From a template', 'Present']);
         await user.click(screen.getByRole('button', { name: 'Quarterly report' }));
         expect(onChoose).toHaveBeenCalledWith({ type: 'template', template });
     });

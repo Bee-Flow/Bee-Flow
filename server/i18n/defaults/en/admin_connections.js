@@ -49,7 +49,7 @@ module.exports = {
     "admin_connections.loading": "Checking which integrations this organisation has…",
     "admin_connections.mcp_any_hint": "Add each server to your client as a remote (HTTP) MCP server, and send the token in the Authorization header.",
     "admin_connections.mcp_config_file": "Configuration file (JSON)",
-    "admin_connections.mcp_connect_org_desc": "Each member creates their own token in Settings › Security › MCP tokens and puts it where this shows <token>.",
+    "admin_connections.mcp_connect_org_desc": "Each member creates their own token in Settings › Account › Advanced › MCP tokens and puts it where this shows <token>.",
     "admin_connections.mcp_connect_title": "Connect an MCP client",
     "admin_connections.mcp_copy": "Copy: {what}",
     "admin_connections.mcp_header": "Header",

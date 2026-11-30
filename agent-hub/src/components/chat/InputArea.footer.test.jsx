@@ -1,6 +1,7 @@
 import { render as rtlRender, screen, cleanup } from '@testing-library/react';
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { CHAT_COLUMN } from './chatColumn';
 
 import { FOOTER_LINES, footerNotice } from './composerClaims';
 import InputArea from './InputArea';
@@ -33,7 +34,6 @@ const render = (ui, options) => rtlRender(ui, { wrapper: queryWrapper(), ...opti
 vi.mock('../skills/ActiveSkillChips', () => ({ default: () => null }));
 vi.mock('../skills/SkillsPopover', () => ({ default: () => null }));
 vi.mock('./Voice/VoiceInlinePanel', () => ({ default: () => null }));
-vi.mock('./Voice/useVoiceChatReady', () => ({ default: () => false }));
 
 /** Wat /auth/setup-status via LicenseContext zou hebben geantwoord. */
 let deployment = 'cloud';
@@ -46,7 +46,7 @@ vi.mock('../../hooks/useDeploymentMode', () => ({
 }));
 
 const OWN_SERVER = /runs on your own server/i;
-const MISTAKES = /AI can make mistakes/i;
+const MISTAKES = /Bee can make mistakes/i;
 /** De zin die niet te onderbouwen is, in de vormen waarin hij zou terugkeren. */
 const NEVER = [/leave your organi[sz]ation/i, /stays? (?:in|inside) your organi[sz]ation/i, /never leaves?/i];
 
@@ -98,7 +98,7 @@ describe('footerNotice — wat de voetregel mag beweren', () => {
         // this test.
         expect(FOOTER_LINES.ownServer.en).toBe('Bee Flow runs on your own server.');
         expect(FOOTER_LINES.mistakes.en)
-            .toBe('AI can make mistakes. Please verify important information.');
+            .toBe('Bee can make mistakes. Please verify important information.');
     });
 
     it('kent de onbewijsbare zin niet, in geen enkele stand', () => {
@@ -151,7 +151,7 @@ describe('InputArea — de voetregel op het scherm', () => {
         render(<Harness user={null} />);
         const footer = await screen.findByTestId('composer-footer');
         expect(footer.textContent).not.toMatch(/your own server/i);
-        expect(footer.textContent).toMatch(/AI can make mistakes/i);
+        expect(footer.textContent).toMatch(/Bee can make mistakes/i);
     });
 
     it('staat in dezelfde leeskolom als de berichten erboven (C9)', async () => {
@@ -160,7 +160,7 @@ describe('InputArea — de voetregel op het scherm', () => {
         // That is the kind of difference that nobody names and everyone sees.
         render(<Harness />);
         const column = await screen.findByTestId('composer-column');
-        expect(column.className).toContain('max-w-[760px]');
+        expect(column.className).toContain(CHAT_COLUMN);
         expect(column.className).not.toContain('max-w-3xl');
     });
 

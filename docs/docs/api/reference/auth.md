@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/auth`
 
-173 routes, 91 with a request schema. Back to the [endpoint reference](../reference.md).
+176 routes, 92 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `admin-login`
 
@@ -1246,6 +1246,31 @@ No request schema.
 ### `GET /auth/organizations/public`
 
 **Access:** no gate in the middleware chain: the handler decides (it checks the session itself, or the route is public)
+
+No request schema.
+
+## `password-signin`
+
+### `GET /auth/password-signin`
+
+**Access:** Signed-in user
+
+No request schema.
+
+### `PUT /auth/password-signin`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `password` | string | yes | min length 1; max length 1024 |
+| `code` | string |  | min length 1; max length 64 |
+
+### `DELETE /auth/password-signin`
+
+**Access:** Signed-in user
 
 No request schema.
 

@@ -16,6 +16,8 @@ import type { TocItem } from './toc';
 
 /** The result of an image upload: where the image lives, with its alt text. */
 export interface UploadedImage { src?: unknown; alt?: string }
+/** A picture that did not go in: none, too large even after scaling down, or any other failure. */
+export type ImageUploadError = false | 'too_large' | 'failed';
 
 export interface BeeEditorProps {
   content?: string | DocNode | null;
@@ -77,8 +79,9 @@ export interface EditorShared {
   setFindFocus: Dispatch<SetStateAction<number>>;
   shortcutsOpen: boolean;
   setShortcutsOpen: Dispatch<SetStateAction<boolean>>;
-  uploadError: boolean;
-  setUploadError: Dispatch<SetStateAction<boolean>>;
+  /** Why the last picture did not go in (stays until dismissed or the next one goes in). */
+  uploadError: ImageUploadError;
+  setUploadError: Dispatch<SetStateAction<ImageUploadError>>;
   onUploadImageRef: RefObject<BeeEditorProps['onUploadImage']>;
   runShortcutRef: RefObject<(action: string) => boolean>;
   facadeRef: RefObject<EditorFacade | null>;

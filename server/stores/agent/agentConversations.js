@@ -386,6 +386,9 @@ async function listAllConversations(userId) {
  */
 async function searchConversations(userId, query, filters = {}, encryptionKey) {
     await initDB();
+    // The message rows (and the parents' messages_migrated flag) exist once their store has run: on a fresh
+    // install that is not yet the case before the first conversation, and the search reads both.
+    await convMessages.initMessagesTable();
     // SQL-side search in four strategies (A, A2, B, C): see stores/lib/conversationSearch.js.
     const { results, searchCtx } = await searchConversationRows(AGENT_SEARCH, SEARCH_DEPS, userId, query, filters, encryptionKey);
     // Return unified results sorted by recency, capped at 50. openTitles is a

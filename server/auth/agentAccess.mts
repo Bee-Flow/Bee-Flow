@@ -11,9 +11,9 @@
  *           answers them the row, and GET /agents/all lists it to them.
  *   edit    the agent (PUT, DELETE, publish, tool params, tests, versions):
  *           the owner, the super admin, or manage_agents held IN the agent's
- *           organisation by one of its members; an agent editor not on
- *           somebody else's unpublished draft; an agent without an
- *           organisation is its owner's.
+ *           organisation by one of its members, on somebody else's
+ *           unpublished draft only as an organisation or agent admin; an
+ *           agent without an organisation is its owner's.
  *   manage  the agent's ownership (transfer): edit, and the owner, the super
  *           admin or an organisation admin whose home organisation is the
  *           agent's.
@@ -39,12 +39,9 @@
  *                                public page (so the two cannot be told
  *                                apart), 403 for a signed-in person outside
  *                                the audience.
- * Pure: every dependency comes in through `deps`; core/agentRuntime/agentAccess.js wires
- * the real stores and auth lazily (`defaultAgentAccess`), and
- * routes/agents/crud.js builds the router's instance from its own, mockable
- * imports. The per-request lookups (organisations, groups, permissions) are
- * memoised on the request, so a list endpoint asking about many agents pays
- * for them once.
+ * Pure: every dependency comes in through `deps` (core/agentRuntime/agentAccess.js wires the
+ * real stores lazily, routes/agents/crud.js its own mockable imports). Per-request lookups are
+ * memoised on the request, so a list endpoint asking about many agents pays for them once.
  */
 
 import { createRequire } from 'node:module';
@@ -162,6 +159,16 @@ function sharedGroupsOf(agent: AgentRow): string[] {
 }
 
 /**
+ * Organisation or agent admin for `orgId`: by home role when `orgId` is the home
+ * organisation (`admin` = pre-rename org admin), or by the role marker held there.
+ */
+function isAgentAdmin(c: EditContext, orgId: string): boolean {
+    const home = !!c.user?.organizationId && c.user.organizationId === orgId;
+    return (home && ['org_admin', 'admin', 'agent_admin'].includes(String(c.user?.orgRole)))
+        || ['org_admin', 'agent_admin'].some((marker) => c.permissions.holds(marker, orgId));
+}
+
+/**
  * The edit rule and its prefetch, on the deps it alone needs. The order of the
  * rules is the contract (routes/agents/crud.authz.test.js, core/agentRuntime/agentAccess.test.js):
  *   1. the owner, before any lookup (owners without manage_agents keep their flows);
@@ -169,7 +176,8 @@ function sharedGroupsOf(agent: AgentRow): string[] {
  *   3. an agent without an organisation is its owner's;
  *   4. membership of the agent's organisation, and manage_agents held IN it (a
  *      right held in another organisation of the caller does not count);
- *   5. an agent editor cannot edit another person's unpublished draft.
+ *   5. another person's unpublished draft only by an organisation or agent admin
+ *      (`isAgentAdmin`); create_agents never reaches past rule 1.
  */
 export function makeAgentEditRules(deps: AgentEditDeps) {
     const swallow = deps.fallback ?? ((_where: string, _err: unknown, value) => value);
@@ -210,16 +218,14 @@ export function makeAgentEditRules(deps: AgentEditDeps) {
 
     async function canModifyAgent(agent: AgentRow, userId: string, req: AgentRequest, ctx: EditContext | null = null): Promise<boolean> {
         if (agent.owner_id === userId) return true;
-        const { SystemRoles, OrgRoles } = deps.roles();
-        if (isSuperAdminSession(req, SystemRoles.SUPER_ADMIN)) return true;
+        if (isSuperAdminSession(req, deps.roles().SystemRoles.SUPER_ADMIN)) return true;
         if (!agent.organization_id) return false;
         const c = ctx || await contextOf(userId, req);
         // resolveUserOrgIds answers null for the super admin only (handled above);
         // the null guard keeps a degenerate context from widening access.
         if (c.orgIds === null || !c.orgIds.has(agent.organization_id)) return false;
         if (!c.permissions || !c.permissions.holds('manage_agents', agent.organization_id)) return false;
-        const orgRole = c.user ? c.user.orgRole : null;
-        if (orgRole === OrgRoles.AGENT_EDITOR && !agent.is_published) return false;
+        if (!agent.is_published && !isAgentAdmin(c, agent.organization_id)) return false;
         return true;
     }
 

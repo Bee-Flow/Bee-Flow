@@ -37,7 +37,7 @@ test('doc attachment with extractedText → real text re-injected, not a placeho
     assert.ok(!textOf(messages[0]).includes('previously attached'), 'no placeholder when text exists');
 });
 
-test('oversized extractedText is truncated with a replay marker + extractionKey ref', async () => {
+test('oversized inline text is cut with a note that names no storage key', async () => {
     const big = 'A'.repeat(REINJECT_MAX_CHARS + 5000);
     const messages = [
         {
@@ -47,24 +47,24 @@ test('oversized extractedText is truncated with a replay marker + extractionKey 
         },
         { role: 'user', content: 'current turn' },
     ];
-    await hydrateHistoryAttachments(messages, { skipLast: false });
+    await hydrateHistoryAttachments(messages, { skipLast: false, loadText: async () => null });
 
     const text = textOf(messages[0]);
-    assert.ok(text.includes('truncated for replay'));
-    assert.ok(text.includes('ek-42'), 'extractionKey referenced so full text stays recoverable');
     assert.ok(text.length < big.length, 'actually truncated');
+    assert.ok(!text.includes('ek-42'), 'no storage key in model-visible text');
+    assert.ok(!text.includes('on demand'), 'no promise the model cannot keep');
+    assert.ok(text.includes('was not kept'), 'a key this caller may not read is not offered as readable');
 });
 
-test('missing extractedText falls back to a typed placeholder (no store fetch)', async () => {
-    // Design decision (extractedTextStore.js): the hydrator replays only the
-    // inline head+tail snippet; it never fetches extractionKey from RustFS.
+test('a file that never reached the server is not announced; a stored one without text keeps its placeholder', async () => {
     const messages = [
         {
             role: 'user',
             content: 'about the files',
             attachments: [
-                { name: 'scan.pdf', type: 'application/pdf', extractionKey: 'ek-9' },
+                { name: 'scan.pdf', type: 'application/pdf', url: '/api/storage/proxy?key=users/u1/uploads/scan.pdf' },
                 { name: 'notes.txt', type: 'text/plain' },
+                { name: 'pic.png', type: 'image/png' },
             ],
         },
         { role: 'user', content: 'current turn' },
@@ -73,16 +73,8 @@ test('missing extractedText falls back to a typed placeholder (no store fetch)',
 
     const text = textOf(messages[0]);
     assert.ok(text.includes('[PDF previously attached: scan.pdf]'));
-    assert.ok(text.includes('[File previously attached: notes.txt]'));
-});
-
-test('image attachment with no url/storageKey/content degrades to a placeholder', async () => {
-    const messages = [
-        { role: 'user', content: 'look at this', attachments: [{ name: 'pic.png', type: 'image/png' }] },
-        { role: 'user', content: 'current turn' },
-    ];
-    await hydrateHistoryAttachments(messages, { skipLast: false });
-    assert.ok(textOf(messages[0]).includes('[Image previously attached: pic.png]'));
+    assert.ok(!text.includes('notes.txt'), 'bare {name,type}: the turn failed before the file was read');
+    assert.ok(!text.includes('pic.png'));
 });
 
 test('skipLast=true (default) leaves the final message untouched', async () => {

@@ -1,15 +1,12 @@
-// The one header every project content tab opens with: the Studio section
-// header (kind tile, title, count, the ONE primary action, extras) and, below
-// it, the search box. Below desktop width the actions move to a second row
-// so the primary action stays reachable.
+// The one toolbar every project content tab opens with: the search field, the tab's own filters, and at the right
+// its actions (the secondary ones, then the ONE primary action), in one row on the tab's own column. It wraps on a
+// narrow screen, the actions staying reachable.
 
-import { Search } from 'lucide-react';
 import React from 'react';
-import { useViewport } from '@/hooks/useViewport';
-import { StudioSectionHeader } from './studioParts';
+import { SearchField } from '@/ui/fields';
 
 export interface SectionToolbarProps {
-    /** One of the two: a kindColors key ('document' | 'meeting' | 'kb' | …) or a lucide glyph. */
+    /** Kept for the callers: the tab above already names the section, so no tile is drawn here. */
     kind?: string;
     icon?: React.ComponentType<Record<string, unknown>>;
     title: string;
@@ -18,6 +15,8 @@ export interface SectionToolbarProps {
     search?: string;
     onSearch?: (value: string) => void;
     searchLabel?: string;
+    /** What narrows the list beside the search (kind chips, a view switch). */
+    filters?: React.ReactNode;
     /** The ONE primary action (filled button). */
     primary?: React.ReactNode;
     /** Secondary actions (outlined buttons, menus). */
@@ -25,28 +24,19 @@ export interface SectionToolbarProps {
     testId?: string;
 }
 
-export default function SectionToolbar({ kind, icon, title, count, search, onSearch, searchLabel, primary, extras, testId }: SectionToolbarProps) {
-    const { isDesktop } = useViewport();
-    const hasActions = Boolean(primary || extras);
+export default function SectionToolbar({ title, count, search, onSearch, searchLabel, filters, primary, extras, testId }: SectionToolbarProps) {
     return (
-        <div>
-            <StudioSectionHeader
-                kind={kind} icon={icon} title={title} testId={testId}
-                statusChip={count == null ? undefined : (
-                    // The header's own chip, so a bare count reads like the other tabs' "2 open" pills.
-                    <span data-testid="content-count" className="text-[11px] whitespace-nowrap flex-shrink-0 px-2 py-[3px] rounded-full border border-[var(--border-default)] text-[var(--text-tertiary)]">{count}</span>
-                )}
-                primary={isDesktop ? primary : undefined}
-                extras={isDesktop ? extras : undefined}
-            />
-            {(onSearch || (!isDesktop && hasActions)) && <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-[var(--border-subtle)]">
-                {onSearch && <label className="relative block flex-1 min-w-40 max-w-sm">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />
-                    <input type="search" value={search || ''} onChange={e => onSearch(e.target.value)} aria-label={searchLabel} placeholder={searchLabel}
-                        className="w-full pl-8 pr-2 py-1.5 rounded-lg text-xs border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-primary)]" />
-                </label>}
-                {!isDesktop && hasActions && <div className="flex flex-wrap gap-2">{primary}{extras}</div>}
-            </div>}
+        <div className="flex flex-wrap items-center gap-2" data-testid={testId ?? 'studio-section-header'} role="group" aria-label={title}>
+            {/* The tab names the section on screen; a screen reader still gets its heading. */}
+            <h2 className="sr-only">{title}</h2>
+            {onSearch && <SearchField value={search || ''} onChange={onSearch} label={searchLabel || ''} wrapperClassName="w-full sm:w-56" />}
+            {filters}
+            {count != null && (
+                <span data-testid="content-count" className="shrink-0 whitespace-nowrap text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)]">{count}</span>
+            )}
+            <span className="flex-1" />
+            {extras}
+            {primary}
         </div>
     );
 }

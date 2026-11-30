@@ -315,7 +315,9 @@
     "cowork_home.status.testing": "Testen",
     "cowork_home.tasks.empty": "Nog geen taken. Schrijf hierboven één zin om te beginnen.",
     "cowork_home.tasks.heading": "Jouw taken",
-    "cowork_home.untitled": "Taak zonder naam"
+    "cowork_home.untitled": "Taak zonder naam",
+    "cowork_home.use_automation_step": "Een automatiseringsstap gebruiken",
+    "cowork_home.confirm.apps_and_model": "Apps en model"
   },
   "sameAsEnglish": [
     "cowork_home.next.on"

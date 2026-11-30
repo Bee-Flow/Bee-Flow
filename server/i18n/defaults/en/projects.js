@@ -16,7 +16,7 @@ module.exports = {
     'projects.no_shared_threads': 'No shared conversations yet. Share one to work on it together.',
     'projects.share_encryption_warning': 'Shared conversations are encrypted with an organisation key so every project member and background jobs can read them. Your private conversations are unchanged.',
     'projects.share_owner_only': 'Only a conversation\'s owner can share it.',
-    'projects.turn_busy': '{name} is asking the AI — your message is queued.',
+    'projects.turn_busy': "{name} is asking Bee — your message is queued.",
     'projects.someone_typing': '{name} is typing…',
     'projects.resources': 'In this project',
     'projects.notebooks': 'Notebooks',

@@ -226,6 +226,21 @@ const KINDS = [
         evidence: null, label: null, peopleKnown: false, itemCost: false,
     },
     {
+        // An ordinary project (not a Studio Solution): who works in it, from its activity log.
+        kind: 'project',
+        objects: objectsSql(
+            `o.id, o.name, o.owner_id AS owner, o.created_at,
+             EXISTS (SELECT 1 FROM project_shares ps WHERE ps.project_id = o.id) AS published,
+             CASE WHEN EXISTS (SELECT 1 FROM project_shares ps WHERE ps.project_id = o.id) THEN 'group' ELSE 'private' END AS audience,
+             NULL::timestamptz AS published_at`,
+            'FROM projects o LEFT JOIN users u ON u.id = o.owner_id',
+            `${inOrg('o.organization_id')} AND COALESCE(o.kind, '') <> 'solution' AND o.archived_at IS NULL`,
+        ),
+        evidence: (objects) => `SELECT pa.project_id AS object_id, pa.actor_id AS person, pa.created_at AS ts
+            FROM project_activity pa JOIN (${objects}) o ON o.id = pa.project_id`,
+        label: 'activities', peopleKnown: true, itemCost: false,
+    },
+    {
         kind: 'solution',
         objects: objectsSql(
             `o.id, o.name, o.owner_id AS owner, o.created_at,

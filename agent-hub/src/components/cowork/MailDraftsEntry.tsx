@@ -30,7 +30,7 @@ export default function MailDraftsEntry({ items, onOpenTask }: { items: CoworkIt
                 <span className="font-medium text-[var(--text-primary)]">{t('cowork.mail_drafts.entry', 'Prepare answers to customer mail')}</span>
                 <span className={META}>
                     {labels > 0
-                        ? t('cowork.mail_drafts.entry_some', '{count} mail tasks set up. Add one for another label.', { count: labels })
+                        ? t('cowork.mail_drafts.entry_some', '{count} mail assignments set up. Add one for another label.', { count: labels })
                         : t('cowork.mail_drafts.entry_none', 'Per label: a draft in Outlook for every mail you choose. You check and send it yourself.')}
                 </span>
             </span>

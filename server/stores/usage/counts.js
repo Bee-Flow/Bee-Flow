@@ -160,4 +160,34 @@ async function getUserImageCounts(userId, windowMs, { now = new Date(), db = nul
     return { hour: Number(row.hour || 0), day: Number(row.day || 0), week: Number(row.week || 0), month: Number(row.month || 0) };
 }
 
-module.exports = { IMAGE_GENERATION_SOURCE, getUserImageCounts, TEST_CHAT_SOURCE, STUDIO_APP_ACTION_SOURCE, RUN_COUNT_WINDOWS, getTestChatCounts, getStudioAppRunCounts };
+/**
+ * When the image `offset` places from the oldest inside one rolling window
+ * (0 = the oldest) was generated: that image leaving the window is when a
+ * used-up limit frees up again. null when there is no such image.
+ *
+ * @param {string} userId
+ * @param {number} windowMs  the length of the window
+ * @param {number} offset
+ * @param {{ now?: Date, db?: DbQueryable | null }} [opts]
+ * @returns {Promise<Date | null>}
+ */
+async function getImageWindowResetAt(userId, windowMs, offset, { now = new Date(), db = null } = {}) {
+    const sql = `
+        SELECT timestamp FROM ai_usage_log
+        WHERE user_id = $1 AND source = $2 AND timestamp >= $3
+        ORDER BY timestamp ASC OFFSET $4 LIMIT 1`;
+    const params = [userId, IMAGE_GENERATION_SOURCE, new Date(now.getTime() - windowMs).toISOString(), Math.max(0, Math.floor(offset))];
+    let rows;
+    if (db && typeof db.query === 'function') {
+        rows = (await db.query(sql, params)).rows || [];
+    } else {
+        await initDB();
+        rows = await getAll(sql, params);
+    }
+    const at = rows[0]?.timestamp;
+    if (!at) return null;
+    const date = at instanceof Date ? at : new Date(String(at));
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+module.exports = { IMAGE_GENERATION_SOURCE, getUserImageCounts, getImageWindowResetAt, TEST_CHAT_SOURCE, STUDIO_APP_ACTION_SOURCE, RUN_COUNT_WINDOWS, getTestChatCounts, getStudioAppRunCounts };

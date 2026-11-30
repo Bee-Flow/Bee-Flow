@@ -15,7 +15,7 @@ interface SeriesPreviousCardProps {
  * there is no earlier note (first meeting of a series, uploads).
  */
 export default function SeriesPreviousCard({ previous, onOpenNote }: SeriesPreviousCardProps) {
-    const { t } = useTranslation();
+    const { t, resolvedLocale } = useTranslation();
     if (!previous) return null;
 
     const openItems = (previous.openActionItems || []).slice(0, 5);
@@ -37,7 +37,7 @@ export default function SeriesPreviousCard({ previous, onOpenNote }: SeriesPrevi
                     <span className="truncate">
                         {t('meeting_notes.series_previous', 'Previously in this series')}
                         <span className="font-normal text-[var(--text-muted)]">
-                            {' — '}{previous.title}{previous.createdAt ? ` · ${formatRelativeDate(previous.createdAt)}` : ''}
+                            {' — '}{previous.title}{previous.createdAt ? ` · ${formatRelativeDate(previous.createdAt, resolvedLocale)}` : ''}
                         </span>
                     </span>
                 </h2>

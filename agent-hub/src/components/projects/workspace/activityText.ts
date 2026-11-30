@@ -44,7 +44,7 @@ export function isContentChange(action: string): boolean {
 
 function actorOf(item: ActivityEntry, names: ActivityNames, t: TFn): string {
     if (item.actorId && item.actorId === names.currentUserId) return t('project_home.activity.you', 'You');
-    if (!item.actorId && item.actorKind === 'ai') return t('project_home.activity.the_ai', 'The AI');
+    if (!item.actorId && item.actorKind === 'ai') return t('project_home.activity.the_ai', 'Bee');
     const name = names.person(item.actorId);
     if (name) return name;
     return item.actorId && names.rosterKnown ? t('project_home.activity.former_member', 'A former member') : t('project_home.activity.someone', 'Someone');
@@ -121,7 +121,7 @@ function automationSentence({ item, d, t }: Ctx): string {
 const SENTENCES: Record<string, (c: Ctx) => string> = {
     project_created: ({ actor, t }) => t('project_home.activity.project_created', '{actor} created the project', { actor }),
     project_updated: ({ actor, t }) => t('project_home.activity.project_updated', '{actor} updated the project settings', { actor }),
-    instructions_updated: ({ actor, t }) => t('project_home.activity.instructions_updated', '{actor} updated the instructions for the AI', { actor }),
+    instructions_updated: ({ actor, t }) => t('project_home.activity.instructions_updated', '{actor} updated the instructions for Bee', { actor }),
     kind_set: ({ actor, d, t }) => (d.kind === 'solution'
         ? t('project_home.activity.kind_solution', '{actor} marked this as a Studio Solution', { actor })
         : t('project_home.activity.kind_workspace', '{actor} kept this as a project', { actor })),
@@ -178,7 +178,7 @@ const SENTENCES: Record<string, (c: Ctx) => string> = {
     'comment.resolved': commentSentence('project_home.activity.comment_resolved', '{actor} resolved a comment thread on {thing}'),
     'comment.reopened': commentSentence('project_home.activity.comment_reopened', '{actor} reopened a comment thread on {thing}'),
     'comment.thread.deleted': commentSentence('project_home.activity.comment_thread_deleted', '{actor} deleted a comment thread on {thing}'),
-    'comment.thread.updated': commentSentence('project_home.activity.comment_thread_updated', '{actor} changed how the AI takes part in a comment thread on {thing}'),
+    'comment.thread.updated': commentSentence('project_home.activity.comment_thread_updated', '{actor} changed how Bee takes part in a comment thread on {thing}'),
     'comment.mention': commentSentence('project_home.activity.comment_mention', '{actor} mentioned someone in a comment on {thing}'),
     'sprint.created': ({ actor, t }) => t('project_activity.sprint_created', '{actor} planned a sprint', { actor }),
     'sprint.deleted': ({ actor, t }) => t('project_activity.sprint_deleted', '{actor} deleted a sprint', { actor }),

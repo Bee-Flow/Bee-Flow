@@ -905,7 +905,7 @@ module.exports = {
 
     // Check titles / descriptions / fixes
     'compliance.checks.gdpr_art32_ear.title': 'Encryption at rest',
-    'compliance.checks.gdpr_art32_ear.desc': 'GDPR Art. 32 requires appropriate technical measures. Bee-Flow encrypts message bodies at rest with AES-256-GCM envelope encryption when the organisation’s encryption level is Managed or Zero-knowledge, using key material from MASTER_ENCRYPTION_KEY and SESSION_SECRET. At the default level, Off, message bodies are stored in plaintext.',
+    'compliance.checks.gdpr_art32_ear.desc': 'GDPR Art. 32 requires appropriate technical measures. Bee-Flow encrypts message bodies at rest with AES-256-GCM envelope encryption when the organisation’s encryption level is Managed or Zero-knowledge, using key material from MASTER_ENCRYPTION_KEY and SESSION_SECRET. New organisations start on Managed, unless the server administrator set another default. An organisation still on Off stores message bodies in plaintext.',
     'compliance.checks.gdpr_art32_ear.fix': 'Set the MASTER_ENCRYPTION_KEY and SESSION_SECRET environment variables on your server and restart. Then choose the Managed or Zero-knowledge encryption level in the organisation’s admin settings, under Encryption.',
 
     'compliance.checks.gdpr_art32_eit.title': 'Encryption in transit (TLS)',
@@ -1179,7 +1179,7 @@ module.exports = {
     'compliance.pf_kind_app_templates': 'App templates',
     'compliance.pf_kind_cms_sites': 'Websites (CMS)',
     'compliance.pf_kind_solutions': 'Solution packages',
-    'compliance.pf_kind_meeting_notes': 'Meeting notes',
+    'compliance.pf_kind_meeting_notes': "Meetings",
     'compliance.pf_kind_notebooks': 'Notebooks',
     'compliance.pf_kind_dsr_requests': 'Data subject requests',
     'compliance.pf_kind_access_audit': 'Access audit log',

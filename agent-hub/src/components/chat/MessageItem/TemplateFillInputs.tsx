@@ -9,6 +9,7 @@ import { Plus } from 'lucide-react';
 import { FILL_SMALL } from '@/components/documents/fill/fillStyles';
 import useTranslation from '@/hooks/useTranslation';
 import type { TemplateFillField } from './templateFillTypes';
+import ImageFieldInput from '@/components/shared/ImageFieldInput';
 
 export type OnChange = (key: string, value: unknown) => void;
 type Row = Record<string, unknown>;
@@ -164,6 +165,11 @@ function ListInput({ id, field, value, aria, onChange }: InputProps) {
     );
 }
 
+/** A picture (server/core/documents/documentContract.js `image`): chosen here, or filled in by the assistant. */
+function ImageInput({ id, field, value, aria, onChange }: InputProps) {
+    return <ImageFieldInput id={id} value={value} onChange={(next) => onChange(field.key, next)} {...aria} />;
+}
+
 export const INPUTS = {
-    text: TextLikeInput, number: TextLikeInput, date: DateInput, boolean: SwitchInput, choice: ChoiceInput, list: ListInput,
+    text: TextLikeInput, number: TextLikeInput, date: DateInput, boolean: SwitchInput, choice: ChoiceInput, list: ListInput, image: ImageInput,
 } as const;

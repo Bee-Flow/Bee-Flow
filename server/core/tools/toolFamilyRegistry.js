@@ -110,9 +110,9 @@ module.exports = {
  *   timezone?: string,
  *   send?: (type: string, data?: unknown) => void,
  *   req?: import('express').Request,
- *   imageGenSettings?: { aspectRatio?: string, model?: string },
  *   nanoBananaSettings?: NanoBananaSettings,
- *   onImageGenerated?: (image: { data: string, mimeType: string | null, url?: string }) => void,
+ *   onImageGenerated?: (image: { data: string, mimeType: string | null, url?: string, ref?: string }) => void,
+ *   incognito?: boolean,
  *   onSkillsActivated?: (skillIds: string[]) => Promise<{ addedTools?: string[], unavailableApps?: string[] } | null | undefined>,
  *   sessionSkills?: import('./sessionSkillRuntime').SessionSkill[],
  *   activatedSessionSkillIds?: string[],
@@ -121,6 +121,8 @@ module.exports = {
  *   runScope?: { runId: string, rootRunId?: string } | null,
  *   userGroupIds?: string[],
  *   userOrgIds?: string[],
+ *   chatFiles?: import('../documents/chatFiles.mts').ChatFile[],
+ *   onViewImage?: ((part: import('../documents/chatFiles.mts').ImagePart, name: string) => void) | null,
  *   [key: string]: unknown,
  * }} ToolContext
  */

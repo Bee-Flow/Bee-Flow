@@ -5,7 +5,7 @@ import type { AppCardProps, SectionLabelProps, DirectoryProps } from '../AppsHom
 import { CATEGORY_LABELS, CARD_CLASSES, CARD_STYLE, GRID_CLASSES, DESC_CLASSES } from './AppsHomePage.constants';
 import { accentTile, appCategory, isNewlyPublished } from './AppsHomePage.helpers';
 
-function AppCard({ app, now }: AppCardProps) {
+export function AppCard({ app, now }: AppCardProps) {
     const { t } = useTranslation();
     const category = appCategory(app);
     return (

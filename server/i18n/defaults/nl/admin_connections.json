@@ -44,7 +44,7 @@
     "admin_connections.loading": "Controleren welke integraties deze organisatie heeft…",
     "admin_connections.mcp_any_hint": "Voeg elke server in je client toe als externe (HTTP-)MCP-server en stuur de token mee in de Authorization-header.",
     "admin_connections.mcp_config_file": "Configuratiebestand (JSON)",
-    "admin_connections.mcp_connect_org_desc": "Elk lid maakt een eigen token aan bij Instellingen › Beveiliging › MCP-tokens en zet die op de plek van <token>.",
+    "admin_connections.mcp_connect_org_desc": "Elk lid maakt een eigen token aan bij Instellingen › Account › Geavanceerd › MCP-tokens en zet die op de plek van <token>.",
     "admin_connections.mcp_connect_title": "Een MCP-client verbinden",
     "admin_connections.mcp_copy": "Kopiëren: {what}",
     "admin_connections.mcp_tab_any": "Elke MCP-client",

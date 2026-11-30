@@ -16,7 +16,7 @@ import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 
 
 import useTranslation from '@/hooks/useTranslation';
 import { toast } from '@/components/shared/Toast';
-import { buildAttachments, MAX_ATTACHMENT_MB } from './attachmentFiles';
+import { buildAttachments, encodedSize, MAX_ATTACHMENT_MB, MAX_TURN_ATTACHMENT_MB } from './attachmentFiles';
 
 export type ComposerAttachment = {
     name: string;
@@ -27,6 +27,8 @@ export type ComposerAttachment = {
 };
 
 interface UseFileIntakeArgs {
+    /** The files already in the composer: what they weigh counts against the message total. */
+    attachments?: ComposerAttachment[];
     setAttachments: Dispatch<SetStateAction<ComposerAttachment[]>>;
     setIsDragOver: (value: boolean) => void;
     fileInputRef: RefObject<HTMLInputElement | null>;
@@ -35,19 +37,24 @@ interface UseFileIntakeArgs {
     refuse?: boolean;
 }
 
-export default function useFileIntake({ setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse = false }: UseFileIntakeArgs) {
+export default function useFileIntake({ attachments = [], setAttachments, setIsDragOver, fileInputRef, dropZoneRef, refuse = false }: UseFileIntakeArgs) {
     const { t } = useTranslation();
+    const alreadyUsed = attachments.reduce((sum, a) => sum + encodedSize(a), 0);
     // Process files (shared between file input, drop, and paste)
     const processFiles = useCallback(async (files: File[]) => {
         if (refuse || files.length === 0) return;
         const newAttachments = await buildAttachments(files, file => {
             toast.error(t('chat.attachment_too_large', { name: file.name, limit: MAX_ATTACHMENT_MB }));
+        }, {
+            alreadyUsed,
+            onOverTotal: file => toast.error(t('chat_files.too_large_together', { name: file.name, limit: MAX_TURN_ATTACHMENT_MB })),
+            onUnreadable: file => toast.info(t('chat_files.cannot_read_type', { name: file.name })),
         });
 
         if (newAttachments.length > 0) {
             setAttachments((prev: ComposerAttachment[]) => [...prev, ...newAttachments]);
         }
-    }, [setAttachments, t, refuse]);
+    }, [setAttachments, t, refuse, alreadyUsed]);
 
     const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files || []);

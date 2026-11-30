@@ -44,11 +44,11 @@ export function aiFinishedNote(status: unknown): CommentAiNote | null {
 
 export function aiNoteText(note: CommentAiNote, t: TranslateFn): string {
     switch (note) {
-        case 'busy': return t('comments.ai_busy', 'The AI is still answering in this thread. Ask again when it is done.');
-        case 'limit': return t('comments.ai_limit', 'The AI did not answer: the AI usage limit has been reached.');
-        case 'unavailable': return t('comments.ai_unavailable', 'The AI is not available right now, so it did not answer.');
-        case 'ai_off': return t('comments.ai_off_notice', 'The AI is off in this thread, so it did not answer. Change when the AI answers to ask it.');
-        case 'blocked': return t('comments.ai_blocked', 'Privacy protection stopped the AI from answering in this thread.');
-        default: return t('comments.ai_failed', 'The AI could not answer. Try asking again.');
+        case 'busy': return t('comments.ai_busy', 'Bee is still answering in this thread. Ask again when it is done.');
+        case 'limit': return t('comments.ai_limit', 'Bee did not answer: the AI usage limit has been reached.');
+        case 'unavailable': return t('comments.ai_unavailable', 'Bee is not available right now, so it did not answer.');
+        case 'ai_off': return t('comments.ai_off_notice', 'Bee is off in this thread, so it did not answer. Change when Bee answers to ask it.');
+        case 'blocked': return t('comments.ai_blocked', 'Privacy protection stopped Bee from answering in this thread.');
+        default: return t('comments.ai_failed', 'Bee could not answer. Try asking again.');
     }
 }

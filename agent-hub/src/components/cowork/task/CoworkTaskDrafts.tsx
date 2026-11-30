@@ -98,7 +98,7 @@ function CopyForLabel({ item, t }: { item: CopySource; t: TranslateFn }) {
             <button type="button" className={BTN_LINK} onClick={() => setOpen(true)} data-testid="cowork-task-drafts-copy">
                 {t('cowork_task.drafts.copy', 'Copy for another label')}
             </button>
-            {made && <p role="status" className={META}>{t('cowork_task.drafts.copied', '“{title}” is set up. You find it among your tasks.', { title: made })}</p>}
+            {made && <p role="status" className={META}>{t('cowork_task.drafts.copied', '“{title}” is set up. You find it among your assignments.', { title: made })}</p>}
         </div>
     );
 }
@@ -110,7 +110,7 @@ export default function CoworkTaskDrafts({ item, t }: { item: CopySource; t: Tra
     const { drafts: rows, totals } = drafts.data;
     if (rows.length === 0) {
         return <>
-            <p className={META}>{t('cowork_task.drafts.empty', 'No drafts yet. They appear here once a mail has started this task.')}</p>
+            <p className={META}>{t('cowork_task.drafts.empty', 'No drafts yet. They appear here once a mail has started this assignment.')}</p>
             <MailDraftTry coworkId={item.id} t={t} />
             <CopyForLabel item={item} t={t} />
         </>;

@@ -30,7 +30,8 @@
  *       label    string   the row's name; the only text a row ever shows
  *       icon     Component | string   lucide icon, or an emoji
  *       group    'add' | 'reach' | 'mode'   dividers are drawn between groups
- *       kind     'action' | 'toggle' | 'panel'
+ *       kind     'action' | 'toggle' | 'panel' | 'menu'
+ *       rows     row[]    (kind: 'menu') a small menu of rows beside this one
  *       on       bool     toggle state (kind: 'toggle')
  *       open     bool     flyout state (kind: 'panel'), owned by the caller
  *       onOpenChange fn   (kind: 'panel') open/close the caller's picker
@@ -49,16 +50,19 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Plus, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import useTranslation from '../../hooks/useTranslation';
+import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest, type MenuTriggerLabel } from './ComposerMenuParts';
 import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
+import { FLYOUT_GAP, SUB_WIDTH, ownerRow, useFlyoutNudge, useMenuPlacement, useSubMenu } from './composerMenuState';
 
-const GROUP_ORDER = ['add', 'reach', 'mode'];
+export { placeMenu,  } from './composerMenuState';
+
+const GROUP_ORDER = ['add', 'create', 'reach', 'mode'];
 
 const MENU_WIDTH = 236;
-const FLYOUT_GAP = 8;
 // Long enough that sweeping the pointer down the list doesn't fire four
 // pickers' worth of fetches on the way past.
 const HOVER_DELAY_MS = 140;
@@ -86,7 +90,7 @@ function Switch({ on }: SwitchProps) {
     );
 }
 
-type ToolRow = Omit<ComposerTool, 'icon'> & { icon: React.ComponentType<{ className?: string; size?: number }> | string; badge?: number };
+export type ToolRow = Omit<ComposerTool, 'icon'> & { icon: React.ComponentType<{ className?: string; size?: number }> | string; badge?: number };
 
 interface RowProps {
     item: ToolRow;
@@ -97,7 +101,7 @@ interface RowProps {
 
 function Row({ item, onPick, onHover, t }: RowProps) {
     const Icon = item.icon;
-    const isPanel = item.kind === 'panel';
+    const isPanel = item.kind === 'panel' || item.kind === 'menu';
     const active = item.kind === 'toggle' ? !!item.on : (isPanel ? !!item.open : false);
     const tinted = active || !!item.badge;
     return (
@@ -105,7 +109,7 @@ function Row({ item, onPick, onHover, t }: RowProps) {
             type="button"
             role={item.kind === 'toggle' ? 'menuitemcheckbox' : 'menuitem'}
             aria-checked={item.kind === 'toggle' ? !!item.on : undefined}
-            aria-haspopup={isPanel ? 'dialog' : undefined}
+            aria-haspopup={item.kind === 'menu' ? 'menu' : isPanel ? 'dialog' : undefined}
             aria-expanded={isPanel ? !!item.open : undefined}
             disabled={!!item.disabled}
             title={item.hint || item.label}
@@ -132,8 +136,9 @@ function Row({ item, onPick, onHover, t }: RowProps) {
                 {typeof Icon === 'string' ? Icon : Icon ? <Icon className="w-4 h-4" /> : null}
             </span>
 
-            <span className="[flex:1] min-w-[0] [white-space:nowrap] [overflow:hidden] [text-overflow:ellipsis]">
-                {item.label}
+            <span className="[flex:1] min-w-[0]">
+                <span className="block [white-space:nowrap] [overflow:hidden] [text-overflow:ellipsis]">{item.label}</span>
+                {item.note && <span className="block text-[length:var(--ui-text-xs)] leading-snug text-[var(--text-secondary)]" data-testid={`composer-tool-${item.id}-note`}>{item.note}</span>}
             </span>
 
             {item.beta && (
@@ -159,31 +164,77 @@ interface ComposerToolsMenuProps {
     items?: (boolean | ToolRow | null)[];
     className?: string;
     children?: React.ReactNode;
+    /**
+     * A labelled trigger ("Tools", "Tools · 2") instead of the "+". The count
+     * says how many settings differ from the default while the menu is shut.
+     */
+    trigger?: MenuTriggerLabel | null;
+    /** A heading above a group of rows ("Add", "Create"). */
+    headings?: Partial<Record<string, string>>;
+    /** The test id stem of the trigger and the panel (`<stem>-button`, `<stem>-panel`). */
+    testId?: string;
+    /** The accessible name of the menu; "Message tools" by default. */
+    menuLabel?: string;
+    /** Opens the menu from outside (a starter chip): every new value opens it once. */
+    openRequest?: number;
 }
 
-export default function ComposerToolsMenu({ items = [], className = '', children = null }: ComposerToolsMenuProps) {
-    const { t } = useTranslation();
-    const rows = items.filter(Boolean) as ToolRow[];
-    const [open, setOpen] = useState(false);
-    const rootRef = useRef<HTMLDivElement>(null);
-    const flyoutRef = useRef<HTMLDivElement>(null);
-    const hoverTimer = useRef<NodeJS.Timeout | undefined>(undefined);
-    // Correction applied when the flyout would run off an edge of the viewport.
-    // Mirrored in a ref so the next measurement can subtract the offset already
-    // applied — switching pickers measures the new one, not the old placement.
-    const [flyoutNudge, setFlyoutNudge] = useState({ x: 0, y: 0 });
-    const nudgeRef = useRef({ x: 0, y: 0 });
-    useLayoutEffect(() => {
-        nudgeRef.current = flyoutNudge;
-    });
+/** Inside a small menu the pointer opens nothing: its pickers open on a click. */
+const noHover = () => undefined;
 
-    const openPanelId = rows.find(r => r.kind === 'panel' && r.open)?.id || null;
+/**
+ * The rows of the open small menu. Shaped as the handed-off pickers are (a relative box around an absolute panel),
+ * so the same measurement keeps it inside the window.
+ */
+function SubMenu({ sub, testId, onPick, t }: { sub?: ToolRow; testId: string; onPick: (item: ToolRow) => void; t: RowProps['t'] }) {
+    if (!sub) return null;
+    return (
+        <div className="relative">
+            <div role="menu" aria-label={sub.label} data-testid={`${testId}-sub-${sub.id}`} data-solid-popover
+                className="absolute bottom-0 left-0 w-[220px] rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 shadow-[var(--ui-shadow-float)]">
+                {((sub.rows ?? []) as ToolRow[]).map((row) => <Row key={row.id} item={row} onPick={onPick} onHover={noHover} t={t} />)}
+            </div>
+        </div>
+    );
+}
+
+/**
+ * What stands beside the menu: the small menu, or a picker from a row of the menu, one gap to its right; a picker
+ * from a row of the small menu one more step to the right. useFlyoutNudge moves each level with its row.
+ */
+function Flyouts({ flyoutRef, pickerRef, sub, pickerInSub, testId, onPick, t, children }: {
+    flyoutRef: React.RefObject<HTMLDivElement | null>; pickerRef: React.RefObject<HTMLDivElement | null>; sub?: ToolRow; pickerInSub: boolean;
+    testId: string; onPick: (item: ToolRow) => void; t: RowProps['t']; children: React.ReactNode;
+}) {
+    // Above the composer's own controls (the model choice), as the menu itself is.
+    const box = (left: number) => ({ position: 'absolute' as const, left: `${left}px`, bottom: '100%', width: 0, height: 0, zIndex: 50 });
+    return (
+        <>
+            {(children || sub) && (
+                <div ref={flyoutRef} data-testid="composer-tools-flyout" style={box(MENU_WIDTH + FLYOUT_GAP)}>
+                    {!pickerInSub && children}
+                    <SubMenu sub={sub} testId={testId} onPick={onPick} t={t} />
+                </div>
+            )}
+            {pickerInSub && <div ref={pickerRef} data-testid="composer-tools-picker" style={box(MENU_WIDTH + FLYOUT_GAP + SUB_WIDTH + FLYOUT_GAP)}>{children}</div>}
+        </>
+    );
+}
+
+export default function ComposerToolsMenu({ items = [], className = '', children = null, trigger, headings, testId = 'composer-tools', menuLabel, openRequest }: ComposerToolsMenuProps) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const { rows, flat, openPanelId, panelId, pickerInSub, setSubId, sub } = useSubMenu(items, open);
+    const { rootRef, panelRef, placement } = useMenuPlacement(open, rows.length);
+    const flyoutRef = useRef<HTMLDivElement>(null);
+    const pickerRef = useRef<HTMLDivElement>(null);
+    const hoverTimer = useRef<NodeJS.Timeout | undefined>(undefined);
 
     // The open rows, in a ref, so the close-everything paths don't have to be
     // rebuilt (and re-bound) on every render of a fresh `items` array.
-    const rowsRef = useRef(rows);
+    const rowsRef = useRef(flat);
     useLayoutEffect(() => {
-        rowsRef.current = rows;
+        rowsRef.current = flat;
     });
 
     const closePanels = useCallback((except: ToolRow | null = null) => {
@@ -194,6 +245,8 @@ export default function ComposerToolsMenu({ items = [], className = '', children
 
     useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
+    useOpenRequest(openRequest, setOpen);
+
     useOutsideDismiss(rootRef, () => { setOpen(false); closePanels(); }, { enabled: open, defer: false });
 
     // Shutting the menu takes its flyout with it — a picker left floating over
@@ -202,39 +255,10 @@ export default function ComposerToolsMenu({ items = [], className = '', children
         if (!open) closePanels();
     }, [open, closePanels]);
 
-    // The pickers are ~320px wide and ~400px tall, opening to the right of a
-    // menu that is itself inset from the composer's left edge — and the
-    // composer is not always at the bottom of the window (the empty-chat
-    // welcome screen centres it). Either axis can run off, so measure the
-    // panel once per flyout and pull it back inside.
-    useLayoutEffect(() => {
-        if (!openPanelId) { setFlyoutNudge({ x: 0, y: 0 }); return; }
-        // Every picker here is `<div class="relative">` wrapping its own
-        // absolutely positioned panel — that inner div is the one with a size.
-        const panel = flyoutRef.current?.querySelector(':scope > div > div');
-        if (!panel) return;
-        const m = 8;
-        const r = panel.getBoundingClientRect();
-        // Undo the offset already on the wrapper to get the natural placement.
-        const applied = nudgeRef.current;
-        const left = r.left - applied.x;
-        const right = r.right - applied.x;
-        const top = r.top - applied.y;
-        const bottom = r.bottom - applied.y;
-
-        let x = 0;
-        if (right > window.innerWidth - m) x = (window.innerWidth - m) - right;
-        if (left + x < m) x = m - left;
-
-        let y = 0;
-        if (bottom > window.innerHeight - m) y = (window.innerHeight - m) - bottom;
-        // A panel taller than the space above the composer gets pinned to the
-        // top edge rather than pushed off it; overflowing downward over the
-        // composer is the lesser evil, and every picker scrolls internally.
-        if (top + y < m) y = m - top;
-
-        setFlyoutNudge({ x: Math.round(x), y: Math.round(y) });
-    }, [openPanelId]);
+    // What stands beside the menu (the small menu, or a picker from a row of the menu) is level with its row; a
+    // picker from a row of the small menu stands to the right of that, level with its own row. Both kept inside the window.
+    useFlyoutNudge(flyoutRef, openPanelId, () => ownerRow(panelRef.current, rowsRef.current, openPanelId));
+    useFlyoutNudge(pickerRef, pickerInSub ? panelId : null, () => flyoutRef.current?.querySelector(`[data-testid="composer-tool-${panelId}"]`) ?? null);
 
     // Hovering a picker row reveals it beside the menu; hovering anything else
     // puts it away again. Debounced so a pass down the list opens nothing.
@@ -242,51 +266,46 @@ export default function ComposerToolsMenu({ items = [], className = '', children
         clearTimeout(hoverTimer.current);
         if (item.disabled) return;
         hoverTimer.current = setTimeout(() => {
+            setSubId(item.kind === 'menu' ? item.id : null);
             if (item.kind !== 'panel') { closePanels(); return; }
             closePanels(item);
             if (!item.open) item.onOpenChange?.(true);
         }, HOVER_DELAY_MS);
-    }, [closePanels]);
+    }, [closePanels, setSubId]);
 
     // Toggles and pickers stay inside the menu so you can flip two in a row;
     // only an action that acts on the message closes behind itself.
     const pick = useCallback((item: ToolRow) => {
         clearTimeout(hoverTimer.current);
         if (item.disabled) return;
+        if (item.kind === 'menu') {
+            closePanels();
+            setSubId(item.open ? null : item.id);
+            return;
+        }
         if (item.kind === 'panel') {
+            // A picker from a row of the small menu opens to its right, and the small menu stays; any other closes it.
+            if (!sub?.rows?.some((r) => (r as ToolRow).id === item.id)) setSubId(null);
             closePanels(item);
             item.onOpenChange?.(!item.open);
             return;
         }
         if (item.kind !== 'toggle') setOpen(false);
         item.onSelect?.();
-    }, [closePanels]);
+    }, [closePanels, setSubId, sub]);
 
-    const flyout = children && (
-        <div
-            ref={flyoutRef}
-            data-testid="composer-tools-flyout"
-            style={{
-                position: 'absolute',
-                // Bottom edge level with the menu's, one gap to its right…
-                left: `${MENU_WIDTH + FLYOUT_GAP}px`,
-                bottom: '100%',
-                width: 0, height: 0,
-                // …then nudged back inside the viewport if it does not fit.
-                transform: `translate(${flyoutNudge.x}px, ${flyoutNudge.y}px)`,
-            }}
-        >
-            {children}
-        </div>
-    );
+
+    const flyout = <Flyouts flyoutRef={flyoutRef} pickerRef={pickerRef} sub={sub} pickerInSub={pickerInSub} testId={testId} onPick={pick} t={t}>{children}</Flyouts>;
 
     // No rows means no button — but the handed-off pickers still need their
     // positioning root, so they are never dropped along with it.
     if (rows.length === 0) return <div className={`relative ${className}`}>{flyout}</div>;
 
-    // Collapsed, the button still has to admit that something is switched on —
-    // otherwise hiding the row hides the state with it.
-    const showDot = rows.some(r => r.dot);
+    // Collapsed, the button still has to admit that something is switched on or
+    // differs from the default (a skill, memory off, a project) — otherwise
+    // hiding the row hides the state with it. A labelled trigger says it with
+    // its count instead.
+    const name = menuNameOf(t, menuLabel);
 
     const groups = GROUP_ORDER
         .map(g => rows.filter(r => (r.group || 'mode') === g))
@@ -294,65 +313,33 @@ export default function ComposerToolsMenu({ items = [], className = '', children
 
     return (
         <div className={`relative ${className}`} ref={rootRef}>
-            <button
-                type="button"
-                onClick={() => setOpen(v => !v)}
-                aria-haspopup="menu"
-                aria-expanded={open}
-                aria-label={t('chat.composer.tools_menu', 'Message tools')}
-                title={t('chat.composer.tools_menu', 'Message tools')}
-                data-testid="composer-tools-button"
-                style={{
-                    position: 'relative',
-                    // Block-level, not inline-flex: the root is this component's
-                    // positioning context for the menu and the flyout, and an
-                    // inline button would add line-box leading to its height,
-                    // dropping both of them onto the composer row.
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    width: '34px', height: '34px', borderRadius: '9999px',
-                    border: '1px solid var(--border-subtle)', padding: 0, cursor: 'pointer',
-                    background: open ? 'var(--bg-tertiary)' : 'transparent',
-                    color: open ? 'var(--text-primary)' : 'var(--text-tertiary)',
-                    transition: 'background 0.15s ease, color 0.15s ease',
-                }}
-            >
-                <Plus
-                    className={`w-[18px] h-[18px] [transition:transform_0.18s_cubic-bezier(0.22,_1,_0.36,_1)] ${open ? '[transform:rotate(45deg)]' : '[transform:none]'}`}
-                />
-                {showDot && !open && (
-                    <span
-                        aria-hidden="true"
-                        data-testid="composer-tools-dot"
-                        className="[position:absolute] [top:2px] [right:2px] w-[6px] h-[6px] [border-radius:9999px] [background:var(--accent-primary)] [box-shadow:0_0_0_2px_var(--bg-primary)]"
-                    />
-                )}
-            </button>
+            <MenuTrigger trigger={trigger} open={open} onToggle={() => { setSubId(null); setOpen(v => !v); }} name={name} testId={testId} showDot={rows.some(r => r.dot || r.changed)} />
 
             {open && (
                 <div
                     role="menu"
-                    aria-label={t('chat.composer.tools_menu', 'Message tools')}
-                    data-testid="composer-tools-panel"
+                    aria-label={name}
+                    ref={panelRef}
+                    data-testid={`${testId}-panel`}
+                    data-flip={placement.flip ? 'down' : 'up'}
                     data-solid-popover
                     onMouseLeave={() => clearTimeout(hoverTimer.current)}
                     style={{
-                        position: 'absolute', bottom: '100%', left: 0, marginBottom: `${FLYOUT_GAP}px`,
+                        position: 'absolute', left: 0,
+                        ...(placement.flip
+                            ? { top: '100%', marginTop: `${FLYOUT_GAP}px` }
+                            : { bottom: '100%', marginBottom: `${FLYOUT_GAP}px` }),
+                        maxHeight: placement.maxHeight ? `${placement.maxHeight}px` : undefined,
+                        overflowY: placement.maxHeight ? 'auto' : undefined,
                         width: `${MENU_WIDTH}px`, padding: '6px', borderRadius: '16px', zIndex: 50,
                         background: 'var(--bg-card)',
                         border: '1px solid var(--border-subtle)',
                         boxShadow: 'var(--shadow-popover, 0 12px 36px rgba(15,23,42,0.18))',
                         animation: 'modelTierPanelIn 140ms cubic-bezier(0.22, 1, 0.36, 1) both',
-                        transformOrigin: 'bottom left',
+                        transformOrigin: placement.flip ? 'top left' : 'bottom left',
                     }}
                 >
-                    {groups.map((group, gi) => (
-                        <React.Fragment key={group[0].id}>
-                            {gi > 0 && (
-                                <div className="h-[1px] [margin:5px_9px] [background:var(--border-subtle)]" />
-                            )}
-                            {group.map(item => <Row key={item.id} item={item} onPick={pick} onHover={hover} t={t} />)}
-                        </React.Fragment>
-                    ))}
+                    <MenuGroups groups={groups} headings={headings} renderRow={item => <Row item={item} onPick={pick} onHover={hover} t={t} />} />
                 </div>
             )}
 

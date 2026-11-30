@@ -130,7 +130,7 @@ describe('AppModal', () => {
         const { unmount } = render1(modalDef, { mode: 'run' });
         act(() => openAppModal('cmp_modal'));
         let dialog = screen.getByRole('dialog');
-        expect(dialog.className).toContain('rounded-xl');
+        expect(dialog.className).toContain('rounded-2xl');
         expect(dialog.className).not.toContain('modal-slide-in');
         unmount();
 

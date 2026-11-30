@@ -49,7 +49,7 @@ describe('CoworkOrgPanel', () => {
         const calls = serve();
         renderWithClient(<CoworkOrgPanel />);
         const user = userEvent.setup();
-        const box = await screen.findByLabelText('For all tasks together, in euros a month');
+        const box = await screen.findByLabelText('For all assignments together, in euros a month');
         expect(box).toHaveValue('500');
         await user.clear(box);
         await user.type(box, '750');
@@ -68,14 +68,14 @@ describe('CoworkOrgPanel', () => {
         await waitFor(() => expect(readOnly).toBeEnabled());
         await userEvent.setup().click(readOnly);
         await waitFor(() => expect(put(calls)?.body).toEqual({ readOnly: true }));
-        expect(screen.getByRole('switch', { name: 'Allow “Suggest a task when I repeat a question”' })).toBeChecked();
+        expect(screen.getByRole('switch', { name: 'Allow “Suggest an assignment when I repeat a question”' })).toBeChecked();
     });
 
     it('checks every receipt on "Check now" and offers the file', async () => {
         serve();
         renderWithClient(<CoworkOrgPanel />);
         await userEvent.setup().click(await screen.findByRole('button', { name: 'Check now' }));
-        expect(await screen.findByText('All 1,204 receipts of 12 tasks check out, checked just now.')).toBeInTheDocument();
+        expect(await screen.findByText('All 1,204 receipts of 12 assignments check out, checked just now.')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Export the audit file' })).toHaveAttribute('href', expect.stringContaining('/api/cowork/policy/mine/receipts-audit?download=true'));
     });
 
@@ -83,7 +83,7 @@ describe('CoworkOrgPanel', () => {
         serve({ audit: { ...AUDIT, ok: false, problems: [{ itemId: 'x', seq: 4, kind: 'content' }], missing: 2 } });
         renderWithClient(<CoworkOrgPanel />);
         await userEvent.setup().click(await screen.findByRole('button', { name: 'Check now' }));
-        expect(await screen.findByText('1 of 12 tasks have a receipt that does not check out, and 2 runs have no receipt.')).toBeInTheDocument();
+        expect(await screen.findByText('1 of 12 assignments have a receipt that does not check out, and 2 runs have no receipt.')).toBeInTheDocument();
     });
 
     it('is called Admin rules, with the names a user can guess for its sections', async () => {
@@ -91,7 +91,7 @@ describe('CoworkOrgPanel', () => {
         renderWithClient(<CoworkOrgPanel />);
         expect(await screen.findByRole('heading', { level: 1, name: 'Admin rules' })).toBeInTheDocument();
         await screen.findByRole('switch', { name: 'Read-only mode' });
-        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Monthly spending limit', 'Apps tasks may use without asking', 'For all tasks', 'Proof of each run']);
+        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Monthly spending limit', 'Apps assignments may use without asking', 'For all assignments', 'Proof of each run']);
     });
 
     it('shows someone who is no administrator nothing but that', async () => {

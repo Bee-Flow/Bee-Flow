@@ -7,6 +7,7 @@ import {
     mobilePageKey,
 } from './appRoutes';
 import { documentRoutePath } from './urlParsers';
+import { applyLegacyChatsAddress, isLegacyChatsAddress } from '../components/shell/sidebar/chatListFilter';
 import { isProjectsPage, projectRouteFromPage } from './projectNavigation';
 import { orgLicensePage } from './settingsRoutes';
 import { parseStudioQuery, sectionFromRaw, segmentForSection } from '../components/admin/Studio/studioRoutes';
@@ -70,8 +71,39 @@ type Resolver = (page: string, replace: boolean, ctx: NavigationContextInfo) => 
 const idOf = (page: string, head: string) => (page.startsWith(`${head}/`) ? page.slice(head.length + 1) : null);
 const isPage = (page: string, head: string) => page === head || page.startsWith(`${head}/`);
 
+/**
+ * Meetings, under every name the app has used for it: 'meetings[/<id>]', the
+ * old page keys, and the Studio form ('studio/meeting-notes/<id>',
+ * 'studio:meetingNotes:<id>') that older callers and the meeting page write.
+ */
+function meetingsTarget(page: string, replace: boolean): NavigationTarget | null {
+    const studioForm = /^studio[/:](meeting-notes|meetingNotes)(?=$|[/:])/.exec(page);
+    const head = studioForm ? studioForm[0] : ['meetings', 'meetingNotes', 'meeting-notes'].find((h) => isPage(page, h) || page.startsWith(`${h}:`));
+    if (!head) return null;
+    const id = page.slice(head.length).split(/[/:?]/).filter(Boolean)[0] || null;
+    return target(id ? `/app/meetings/${id}` : '/app/meetings', { page: 'meetings' }, replace);
+}
+
+/**
+ * Webpages to open, in Apps: 'webpages[/<id>]'. The Studio form ('studio/webpages/<id>') is Studio's own Webpages
+ * section, where pages are made and changed: studioTarget takes it.
+ */
+function webpagesTarget(page: string, replace: boolean): NavigationTarget | null {
+    const head = isPage(page, 'webpages') ? 'webpages' : null;
+    if (!head) return null;
+    const id = page.slice(head.length).split(/[/:?]/).filter(Boolean)[0] || null;
+    return target(id ? `/app/toolbox/webpages/${id}` : '/app/toolbox/webpages', { page: 'webpages' }, replace);
+}
+
 /** The page names, in the order the old navigateToPage tried them, so every alias keeps landing where it did. */
 const RESOLVERS: readonly Resolver[] = [
+    // The old Chats address: there is no such page. The chat list in the sidebar is the history, and an
+    // ?agent=<id> on the address becomes its agent filter ("Chats with this agent"); the move is to the home.
+    (page, replace) => {
+        if (page !== 'chats' && !isLegacyChatsAddress(page)) return null;
+        applyLegacyChatsAddress(page.includes('?') ? page.slice(page.indexOf('?')) : '');
+        return target('/app', {}, replace);
+    },
     // An address rather than a page name: go there as is.
     (page, replace) => (page.startsWith('/') ? target(page, { page: matchAppRoute(page).page }, replace) : null),
     (page, replace) => {
@@ -80,6 +112,8 @@ const RESOLVERS: readonly Resolver[] = [
         return target(projectRoutePath(route.projectId, route.tab, route.sub), { page: 'projects', projectId: route.projectId }, replace);
     },
     (page) => (page === '/' || page === 'home' ? target('/app', {}) : null),
+    meetingsTarget,
+    webpagesTarget,
     (page, replace) => {
         if (page !== 'agentDesignerAdvanced' && !page.startsWith('agentDesignerAdvanced:')) return null;
         const agentId = withId(page, 'agentDesignerAdvanced');
@@ -126,12 +160,6 @@ const RESOLVERS: readonly Resolver[] = [
     },
     (page, replace) => (page.startsWith('forms/') ? target(`/app/forms/${page.slice('forms/'.length)}`, { page: 'formView' }, replace) : null),
     (page, replace) => (page.startsWith('apps/') ? target(`/app/apps/${page.slice('apps/'.length)}`, { page: 'appRun' }, replace) : null),
-    // Webpages live inside Studio; the old page names keep landing there.
-    (page, replace) => {
-        if (!isPage(page, 'webpages')) return null;
-        const webpageId = idOf(page, 'webpages');
-        return target(webpageId ? `/app/studio/webpages/${webpageId}` : '/app/studio/webpages', { page: 'studio' }, replace);
-    },
 ];
 
 /** The move a page name asks for. */

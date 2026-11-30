@@ -103,7 +103,7 @@ function ShareBody({ coworkId, t }: { coworkId: string; t: TranslateFn }) {
             )}
             <AddShare free={free} busy={save.isPending} coworkId={coworkId} onAdd={(share) => write([...shares, share])} t={t} />
             {colleagues.isSuccess && list.length === 0 && <p className={META}>{t('cowork_task.share.nobody', 'There is nobody in your organisation to share it with yet.')}</p>}
-            <p className={META}>{t('cowork_task.share.hint', 'Can see: the task and its results. Can answer: also handles what it asks under Needs you. Only one colleague can answer. Nobody else can edit it.')}</p>
+            <p className={META}>{t('cowork_task.share.hint', 'Can see: the assignment and its results. Can answer: also handles what it asks under Needs you. Only one colleague can answer. Nobody else can edit it.')}</p>
             <ShareHistory coworkId={coworkId} t={t} />
             <Failure error={save.error} t={t} />
         </>
@@ -129,7 +129,7 @@ function GiveAwayBody({ coworkId, title, onGone, t }: { coworkId: string; title:
     if (confirming) {
         return (
             <div className="flex flex-col gap-2" role="group" aria-label={t('cowork_task.give.go', 'Give it away')} data-testid="cowork-task-give-confirm">
-                <p>{t('cowork_task.give.confirm', "Give '{title}' to {name}? {name} gets a paused copy and approves its steps first. The task leaves your list, with its runs.", { title, name })}</p>
+                <p>{t('cowork_task.give.confirm', "Give '{title}' to {name}? {name} gets a paused copy and approves its steps first. The assignment leaves your list, with its runs.", { title, name })}</p>
                 <div className={ROW_ACTIONS}>
                     <button type="button" className={BTN_PRIMARY} disabled={handOver.isPending} onClick={() => handOver.mutate(pick, { onSuccess: onGone })}>{t('cowork_task.give.go', 'Give it away')}</button>
                     <button type="button" className={BTN_QUIET} onClick={() => setConfirming(false)}>{t('cowork_task.keep_it', 'Keep it')}</button>
@@ -168,7 +168,7 @@ function GuidedHandover({coworkId, title, request, onGone, t}: Pick<CoworkTaskPe
             </select>
         </label>
         {selected && <>
-            <p>{t('cowork_task.give.confirm', "Give '{title}' to {name}? {name} gets a paused copy and approves its steps first. The task leaves your list, with its runs.", {title, name:selected.name})}</p>
+            <p>{t('cowork_task.give.confirm', "Give '{title}' to {name}? {name} gets a paused copy and approves its steps first. The assignment leaves your list, with its runs.", {title, name:selected.name})}</p>
             <button type="button" className={BTN_PRIMARY + ' justify-self-start'} disabled={transfer.isPending}
                 onClick={() => transfer.mutate(selected.id, {onSuccess: onGone})}>{t('cowork_task.give.go', 'Give it away')}</button>
         </>}
@@ -214,13 +214,13 @@ function PeopleRows({coworkId, title, open, onOpen, onGone, t}: CoworkTaskPeople
                 <FoldRow {...row('share')} label={t('cowork_task.more.share', 'Share')} value={sharedWith}>
                     <ShareBody coworkId={coworkId} t={t} />
                 </FoldRow>
-                <FoldRow {...row('pass')} label={t('cowork_task.people.pass', "Send each result to a colleague's task")}>
+                <FoldRow {...row('pass')} label={t('cowork_task.people.pass', "Send each result to a colleague's assignment")}>
                     <PassBody coworkId={coworkId} t={t} />
                 </FoldRow>
                 <FoldRow {...row('template')} label={t('cowork_task.people.template', 'Save as template / Export as file')}>
                     <TemplateBody coworkId={coworkId} title={title} t={t} />
                 </FoldRow>
-                <FoldRow {...row('give')} label={t('cowork_task.people.give', 'Give this task away')}>
+                <FoldRow {...row('give')} label={t('cowork_task.people.give', 'Give this assignment away')}>
                     <GiveAwayBody coworkId={coworkId} title={title} onGone={onGone} t={t} />
                 </FoldRow>
             </div>

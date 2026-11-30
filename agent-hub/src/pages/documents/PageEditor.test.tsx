@@ -3,6 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
 
+/** Choose an item from one of the editor bar's two menus ('Download' or 'More'). */
+async function choose(u: ReturnType<typeof userEvent.setup>, menu: 'Download' | 'More', item: string) {
+    await u.click(screen.getByRole('button', { name: menu }));
+    await u.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 /**
  * A page, in its two ways of being written:
  *   - filed in a project: live together (useCollab); the editor is bound to
@@ -78,7 +84,7 @@ describe('PageEditor: live together in a project', () => {
     it('a restore is not checked against a revision: checkpoints move it while people type', async () => {
         collab.useCollab.mockReturnValue(handle('synced'));
         open();
-        await userEvent.setup().click(screen.getByTestId('document-history-toggle'));
+        await choose(userEvent.setup(), 'More', 'History');
         expect(editorProps.history).toMatchObject({ baseUrl: '/api/studio-documents/pg1', expectedVersion: null, canEdit: true });
     });
 
@@ -145,7 +151,7 @@ describe('PageEditor: a page of one\'s own', () => {
     it('a restore is checked against the revision on screen', async () => {
         collab.useCollab.mockReturnValue(null);
         open({ projectId: null });
-        await userEvent.setup().click(screen.getByTestId('document-history-toggle'));
+        await choose(userEvent.setup(), 'More', 'History');
         expect(editorProps.history).toMatchObject({ expectedVersion: 'v1' });
     });
 
@@ -169,9 +175,9 @@ describe('PageEditor: a page of one\'s own', () => {
         open({ projectId: null });
         const u = userEvent.setup();
         await u.click(screen.getByRole('button', { name: 'headings' }));
-        await u.click(screen.getByTestId('document-outline-toggle'));
+        await choose(u, 'More', 'Outline');
         expect(screen.getByTestId('document-outline')).toHaveTextContent('Agenda');
-        await u.click(screen.getByTestId('document-print'));
+        await choose(u, 'Download', 'Print');
         expect(openSpy).toHaveBeenCalledWith('', '_blank');
         await waitFor(() => expect(tab.location.href).toBe('blob:pdf'));
         openSpy.mockRestore();
@@ -186,13 +192,14 @@ describe('PageEditor: a page of one\'s own', () => {
         open({ projectId: null });
         const u = userEvent.setup();
         await u.click(screen.getByRole('button', { name: 'save from editor' }));
-        const name = screen.getByLabelText('Document name') as HTMLInputElement;
+        await choose(u, 'More', 'Rename');
+        const name = screen.getByTestId('rename-input');
         await u.clear(name); await u.type(name, 'Agenda{Enter}');
         // The body save is still out: the rename has not read "newest" yet.
         expect(api.getDocument).not.toHaveBeenCalled();
         await act(async () => { answer({ ...PAGE, bodyHtml: '<p>typed</p>', versionId: 'v2' }); });
         await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('pg1', { name: 'Agenda', expectedVersionId: 'v2' }));
-        await waitFor(() => expect(name.value).toBe('Minutes'));
+        await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Minutes'));
     });
 
     it('a blocked print tab downloads the PDF instead of failing in silence', async () => {
@@ -200,7 +207,7 @@ describe('PageEditor: a page of one\'s own', () => {
         api.downloadPdf.mockResolvedValue({ degraded: false });
         const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
         open({ projectId: null });
-        await userEvent.setup().click(screen.getByTestId('document-print'));
+        await choose(userEvent.setup(), 'Download', 'Print');
         await waitFor(() => expect(api.downloadPdf).toHaveBeenCalledWith('pg1', 'Minutes', null));
         expect(api.fetchRendered).not.toHaveBeenCalled();
         openSpy.mockRestore();
@@ -241,5 +248,24 @@ describe('PageEditor: the assistant edited it', () => {
         // One undoable step that keeps the caret: Ctrl+Z takes the edit back.
         await waitFor(() => expect(editorProps.replaceDocument).toHaveBeenCalledWith('<p>by the assistant</p>'));
         expect(editorProps.setContent).not.toHaveBeenCalled();
+    });
+});
+
+describe('PageEditor: a new page gets a useful name', () => {
+    it('an untitled page is named after its first line once that line is done; a named page keeps its name', async () => {
+        collab.useCollab.mockReturnValue(null);
+        const UNTITLED = { ...PAGE, projectId: null, name: 'Untitled page' };
+        api.getDocument.mockResolvedValue(UNTITLED);
+        api.updateDocument.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...UNTITLED, ...patch, versionId: 'v2' }));
+        const view = open({ projectId: null, name: 'Untitled page' });
+        await act(async () => { editorProps.last?.onSave?.('<h1>Offer</h1>'); });
+        expect(api.updateDocument).not.toHaveBeenCalledWith('pg1', expect.objectContaining({ name: expect.anything() }));
+        await act(async () => { editorProps.last?.onSave?.('<h1>Offer for  Acme</h1><p>Dear</p>'); });
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('pg1', expect.objectContaining({ name: 'Offer for Acme' })));
+        view.unmount();
+        api.updateDocument.mockClear();
+        open({ projectId: null });
+        await act(async () => { editorProps.last?.onSave?.('<h1>Something else</h1><p>more</p>'); });
+        expect(api.updateDocument).not.toHaveBeenCalledWith('pg1', expect.objectContaining({ name: expect.anything() }));
     });
 });

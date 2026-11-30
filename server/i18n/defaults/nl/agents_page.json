@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "agents_page.explainer": "Een agent is een hulp voor één soort werk, met eigen instructies en kennis. Een vaardigheid is een herbruikbare set instructies die agents en chats kunnen gebruiken.",
+    "agents_page.empty_message": "Een agent is een kant-en-klare hulp voor één soort werk. Hij antwoordt in de woorden van je organisatie, met de kennis en tools die hij kreeg.",
+    "agents_page.empty_example": "Je organisatie heeft nog geen agents met je gedeeld.",
+    "agents_page.empty_note": "Vraag je beheerder om een agent met je te delen, of om zelf agents te mogen maken. Tot die tijd helpt Bee in de chat al met de meeste dingen.",
+    "agents_page.skills_empty": "Nog geen vaardigheden. Een vaardigheid is een set instructies die Bee kan hergebruiken; agents en chats gebruiken ze als ze passen."
+  },
+  "sameAsEnglish": []
+}

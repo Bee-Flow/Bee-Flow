@@ -17,16 +17,19 @@ const { sessionUser } = require('../core/http/sessionUser');
 
 const EVENT_TEXT = 'Each event is true or false.';
 /**
+ * @param {readonly string[]} events
  * @param {string} subject
  */
-const perEvent = (subject) => closedObject(
-    Object.fromEntries(notificationPrefsStore.EVENTS.map((e) => [e, z.boolean({ error: typeError({ invalid: EVENT_TEXT }) }).optional()])),
+const perEvent = (events, subject) => closedObject(
+    Object.fromEntries(events.map((e) => [e, z.boolean({ error: typeError({ invalid: EVENT_TEXT }) }).optional()])),
     subject,
 ).optional();
 
+// The bell covers every event; e-mail only the project ones (Cowork, approvals
+// and meetings ring the bell only).
 const PrefsBody = bodyOf({
-    bell: perEvent('The bell preferences'),
-    email: perEvent('The e-mail preferences'),
+    bell: perEvent(notificationPrefsStore.EVENTS, 'The bell preferences'),
+    email: perEvent(notificationPrefsStore.EMAIL_EVENTS, 'The e-mail preferences'),
 }, 'Notification preferences');
 
 /**

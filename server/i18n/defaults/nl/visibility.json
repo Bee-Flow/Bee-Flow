@@ -1,0 +1,10 @@
+{
+  "translations": {
+    "visibility.n_people": "{count} personen",
+    "visibility.personal_desc_person": "Alleen jij. {name} verliest de toegang.",
+    "visibility.personal_desc_people": "Alleen jij. De {count} personen hieronder verliezen de toegang."
+  },
+  "sameAsEnglish": [
+    "visibility.plus_people"
+  ]
+}

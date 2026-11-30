@@ -3,6 +3,7 @@
 
 import { Archive } from 'lucide-react';
 import { useProjectMembersQuery, useRestoreProject, type Project } from '@/api/queries/projects';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 import toast from '../../shared/Toast';
 import { projectErrorText } from './projectErrorText';
@@ -10,10 +11,11 @@ import { ErrorText, Notice, PrimaryButton } from './workspaceUi';
 
 export default function ArchivedBand({ project, isOwner }: { project: Project; isOwner: boolean }) {
     const { t } = useTranslation();
+    const fmt = useLocaleFormat();
     const members = useProjectMembersQuery(project.id);
     const restore = useRestoreProject(project.id);
     if (!project.archivedAt) return null;
-    const date = new Date(project.archivedAt).toLocaleDateString();
+    const date = fmt.day(project.archivedAt);
     const by = project.archivedBy ? members.data?.people?.[project.archivedBy]?.name : undefined;
     const text = by
         ? t('project_home.archived.band', 'Archived on {date} by {name}', { date, name: by })

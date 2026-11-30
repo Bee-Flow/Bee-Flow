@@ -184,10 +184,10 @@ const ConsumerPrivacySection = () => {
                                 <span className="flex-1">
                                     <span className="text-xs font-medium flex items-center gap-1.5 text-[var(--text-primary)]">
                                         <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                        {t('settings.consumer_privacy.raw_payload_title', 'Show me what was sent to the AI')}
+                                        {t('settings.consumer_privacy.raw_payload_title', 'Show me what was sent to Bee')}
                                     </span>
                                     <span className="text-[10px] block mt-1 leading-relaxed text-[var(--text-muted)]">
-                                        {t('settings.consumer_privacy.raw_payload_desc', 'Adds a section to the “How I got this answer” panel showing your original message, the version that went to the AI, and which placeholder stood for which value. Only you can see it, in your own conversation.')}
+                                        {t('settings.consumer_privacy.raw_payload_desc', 'Adds a section to the “How I got this answer” panel showing your original message, the version that went to Bee, and which placeholder stood for which value. Only you can see it, in your own conversation.')}
                                     </span>
                                 </span>
                             </label>
@@ -210,7 +210,7 @@ const ConsumerPrivacySection = () => {
                     <div>
                         <p className="text-sm font-medium text-[var(--text-primary)] mb-1">{t('settings.consumer_privacy.about_title', 'About Privacy Shield')}</p>
                         <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                            {t('settings.consumer_privacy.about_body', 'Privacy Shield gives you control over what happens to your data. With EU data residency on, every request to an AI model goes through European data centres only. The personal-data check reads your messages on this server and swaps sensitive details for placeholders — or stops the message — before it reaches the AI.')}
+                            {t('settings.consumer_privacy.about_body', 'Privacy Shield gives you control over what happens to your data. With EU data residency on, every request to an AI model goes through European data centres only. The personal-data check reads your messages on this server and swaps sensitive details for placeholders — or stops the message — before it reaches Bee.')}
                         </p>
                     </div>
                 </div>
@@ -340,7 +340,7 @@ function ConsumerPrivacySectionSection({ t, implicitDefault, config, update }: {
                         <div>
                             <p className="text-sm font-medium text-[var(--text-primary)]">{t('settings.consumer_privacy.pii_title', 'Look for personal data')}</p>
                             <p className="text-xs text-[var(--text-muted)]">
-                                {t('settings.consumer_privacy.pii_desc', 'Check your messages for personal details — names, email addresses, phone numbers, passwords — and hide them from the AI, or stop the message altogether')}
+                                {t('settings.consumer_privacy.pii_desc', 'Check your messages for personal details — names, email addresses, phone numbers, passwords — and hide them from Bee, or stop the message altogether')}
                             </p>
                         </div>
                     </div>

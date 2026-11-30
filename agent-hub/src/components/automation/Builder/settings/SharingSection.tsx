@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useAgentBindings } from '@/api/queries/automation/agentBindings';
 import { useAutomationShares, type AutomationShares, type Share, type ShareRole } from '@/api/queries/automation/people';
+import { isAgentCalled, storedConnections, wantsCallerDefault } from './agentCallFacts';
 import ConnectionsNote from './ConnectionsNote';
 import SharingDialog from './SharingDialog';
-import { SectionHeading, type SaveFn, type SettingsAutomation } from './settingsUi';
+import { SectionHeading, withDefinition, type SaveFn, type SettingsAutomation } from './settingsUi';
 import { useSharingLocked } from './useSharingLocked';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -60,9 +62,9 @@ function viewOf(data: AutomationShares | undefined, planLocked: boolean, isMine:
 }
 
 function automationFacts(a: SettingsAutomation | null) {
-    const policy = (a?.definition as { runPolicy?: { connections?: unknown } } | null | undefined)?.runPolicy;
     return {
-        callerMode: policy?.connections === 'caller',
+        callerMode: storedConnections(a?.definition) === 'caller',
+        agentCalled: isAgentCalled(a?.definition),
         id: a?.id || null,
         title: a?.title || '',
         // A row without `myRole` predates sharing: only its owner could load it.
@@ -72,13 +74,47 @@ function automationFacts(a: SettingsAutomation | null) {
     };
 }
 
+/** The names of the agents that may start it (bound to it), for the dialog's line. */
+function useAgentNames(id: string | null, agentCalled: boolean): string[] {
+    const bindings = useAgentBindings(id, { enabled: agentCalled });
+    return (bindings.data?.bindings || []).map(b => b.name).filter((n): n is string => !!n);
+}
+
+/** "Mail and files go out from" is the owner's choice (server: ownerOnlyFields); undefined for anyone else. */
+function useConnectionsSave(automation: SettingsAutomation | null, youOwn: boolean, onSave: SaveFn | undefined, setError: (e: string | null) => void) {
+    const { t } = useTranslation();
+    if (!youOwn || !onSave) return undefined;
+    return async (next: 'owner' | 'caller') => {
+        setError(null);
+        const policy = (automation?.definition as { runPolicy?: Record<string, unknown> } | null | undefined)?.runPolicy || {};
+        try { await onSave(withDefinition(automation, 'runPolicy', { ...policy, connections: next })); } catch { setError(t('automations.settings.save_failed', 'Could not save this change.')); }
+    };
+}
+
+/**
+ * A new automation that an agent starts and that sends mail goes out from the
+ * colleague who asks: written once, for the owner, while it never went live and
+ * nobody chose (agentCallFacts.wantsCallerDefault). The choice then shows, and
+ * stays changeable, in the sharing dialog.
+ */
+function useCallerDefault(automation: SettingsAutomation | null, youOwn: boolean, setConnections: ((v: 'caller') => Promise<void>) | undefined) {
+    const done = useRef<string | null>(null);
+    const wanted = !!automation?.id && youOwn && !!setConnections
+        && wantsCallerDefault(automation.definition, { neverLive: automation.liveVersion == null });
+    useEffect(() => {
+        if (!wanted || !setConnections || done.current === automation?.id) return;
+        done.current = automation?.id || null;
+        void setConnections('caller');
+    }, [wanted, setConnections, automation?.id]);
+}
+
 /**
  * Settings › Who can do what (artboard 5b): who owns the automation, who may edit
  * and who may start it, as pills; "Change" opens the sharing dialog (5e-5).
  * Sharing is a plan feature (`automation_sharing`); without it the section
  * shows the owner and says why there is nothing to change.
  */
-export default function SharingSection({ automation, onAutomationChange }: {
+export default function SharingSection({ automation, onSave, onAutomationChange }: {
     automation: SettingsAutomation | null;
     onSave?: SaveFn;
     /** The automation row changed outside `onSave` (an ownership transfer). */
@@ -87,8 +123,12 @@ export default function SharingSection({ automation, onAutomationChange }: {
     const { t } = useTranslation();
     const planLocked = useSharingLocked();
     const [open, setOpen] = useState(false);
-    const { id, title, isMine, youOwn, callerMode } = automationFacts(automation);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const { id, title, isMine, youOwn, callerMode, agentCalled } = automationFacts(automation);
     const shares = useAutomationShares(id);
+    const agentNames = useAgentNames(id, agentCalled);
+    const setConnections = useConnectionsSave(automation, youOwn, onSave, setSaveError);
+    useCallerDefault(automation, youOwn, setConnections);
     const { locked, canManage, ownerName } = viewOf(shares.data, planLocked, isMine, t);
     // Existing shares keep working after the plan lapses, and taking access
     // away is never gated: they stay visible and removable.
@@ -103,6 +143,7 @@ export default function SharingSection({ automation, onAutomationChange }: {
                 {showList && <RolePills list={existing} canChange={canManage} onChange={id ? () => setOpen(true) : undefined} />}
             </div>
             {showList && <ConnectionsNote callerMode={callerMode} />}
+            {saveError && <p role="alert" className="text-[var(--error)]">{saveError}</p>}
             {locked && (
                 <p className="flex items-center gap-1.5 text-[var(--text-tertiary)]" data-testid="sharing-locked">
                     <Lock className="w-3 h-3" aria-hidden />
@@ -120,6 +161,8 @@ export default function SharingSection({ automation, onAutomationChange }: {
                     isMine={canManage}
                     youOwn={youOwn}
                     callerMode={callerMode}
+                    onConnections={setConnections}
+                    agentNames={agentNames}
                     canAdd={!locked}
                     onTransferred={(result) => {
                         if (result.automation && automation) onAutomationChange?.({ ...automation, ...result.automation });

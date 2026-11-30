@@ -1,5 +1,6 @@
-// "You ask this every Monday": the chat's one offer shows when the stream says so, with the day in words, and "Make it a
-// task" opens Cowork with the message as its brief, never in the address; "Not now" closes it. No network, no module mocked.
+// "You ask this every Monday": the chat's one offer shows when the stream says so, with the day in words, and "Make this
+// an assignment" opens "New assignment" with the message as its description, never in the address; "Not now" closes it.
+// No network, no module mocked.
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -14,7 +15,7 @@ describe('CoworkHabitChip', () => {
         renderWithClient(<CoworkHabitChip />);
         expect(screen.queryByTestId('cowork-habit-chip')).toBeNull();
         offer({ weekday: 1, brief: 'Which supplier orders are open?' });
-        expect(screen.getByTestId('cowork-habit-chip')).toHaveTextContent('You ask this every Monday. Let it run as a task?');
+        expect(screen.getByTestId('cowork-habit-chip')).toHaveTextContent('You ask this every Monday. Make this an assignment?');
         await userEvent.setup().click(screen.getByRole('button', { name: 'Not now' }));
         expect(screen.queryByTestId('cowork-habit-chip')).toBeNull();
     });
@@ -33,11 +34,11 @@ describe('CoworkHabitChip', () => {
         expect(screen.queryByTestId('cowork-habit-chip')).toBeNull();
     });
 
-    it('opens Cowork with the message as its brief, which never goes into the address and is taken once', async () => {
+    it('opens New assignment with the message as its description, which never goes into the address and is taken once', async () => {
         renderWithClient(<CoworkHabitChip />);
         offer({ weekday: 1, brief: 'Which orders & invoices?' });
-        await userEvent.setup().click(screen.getByRole('button', { name: 'Make it a task' }));
-        expect(window.location.pathname).toBe('/app/cowork');
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Make this an assignment' }));
+        expect(window.location.pathname).toBe('/app/cowork/new');
         expect(window.location.search).not.toContain('brief');
         expect(takeHandedBrief()).toEqual({ brief: 'Which orders & invoices?', weekday: 1 });
         expect(takeHandedBrief()).toEqual({ brief: '', weekday: null });

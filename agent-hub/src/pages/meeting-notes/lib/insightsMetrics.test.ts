@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { buildActionsPerTopic, buildDeadAir, buildHandoffPairs, buildInsightsModel, buildMonologueRatio, buildTagMentions, buildTopicOwnership } from './insightsMetrics';
 import { buildAirtimeWindows, buildFollowUpStats, buildSilentAttendees, buildSpeakerMetrics, countWords, insightsWindowSeconds } from './insightsMetrics.helpers';

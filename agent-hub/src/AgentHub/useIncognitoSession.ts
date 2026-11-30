@@ -42,6 +42,8 @@ interface IncognitoControlsArgs {
     setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
     /** The engine's stop: an incognito answer still streaming has nowhere to land. */
     stopGenerating: () => void;
+    /** The engine lets go of a turn still streaming in the chat being replaced (useChatEngine). */
+    detachTurn?: () => void;
     setCoworkMode: (mode: CoworkMode) => void;
     selectedTier: string;
     setSelectedTier: (tier: string) => void;
@@ -57,8 +59,10 @@ interface IncognitoControlsArgs {
  * REPLACES the conversation on screen (a new chat, another conversation or
  * agent, a notification's "open in chat", the startup restore). The hub hands
  * those paths this setter, so leaving the incognito chat is what ends it and
- * the next new chat starts in normal mode. The engine's own appends, and the
- * voice turns, keep the raw setter.
+ * the next new chat starts in normal mode. A turn still streaming in the
+ * replaced chat lets go of it first (`detachTurn`), so its answer and its
+ * conversation id never land in the chat that replaced it. The engine's own
+ * appends, and the voice turns, keep the raw setter.
  *
  * `leaveIncognito`: the chat view unmounted (Settings, Studio, a project page
  * took its place). An incognito chat is gone, its messages with it; a normal
@@ -69,12 +73,13 @@ interface IncognitoControlsArgs {
  * plain chat and a tier incognito offers.
  */
 export function useIncognitoControls({
-    endIncognito, setIncognitoSession, setMessages, stopGenerating, setCoworkMode, selectedTier, setSelectedTier,
+    endIncognito, setIncognitoSession, setMessages, stopGenerating, detachTurn, setCoworkMode, selectedTier, setSelectedTier,
 }: IncognitoControlsArgs) {
     const replaceMessages = useCallback<Dispatch<SetStateAction<ChatMessage[]>>>((next) => {
+        detachTurn?.();
         if (endIncognito()) stopGenerating();
         setMessages(next);
-    }, [endIncognito, setMessages, stopGenerating]);
+    }, [detachTurn, endIncognito, setMessages, stopGenerating]);
     const leaveIncognito = useCallback(() => {
         if (!endIncognito()) return;
         stopGenerating();

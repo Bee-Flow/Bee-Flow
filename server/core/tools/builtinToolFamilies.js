@@ -99,23 +99,28 @@ async function executeSessionSkillTool(toolName, toolArgs, context) {
 }
 
 // ─── Image Generation ──────────────────────────────────────────
+// Each image goes to the client ONCE (the tool's own `image` event, with where
+// it is stored and its reference); onImageGenerated only keeps it for the
+// answer that is saved, it never sends it again.
 async function executeGenerateImage(toolName, toolArgs, context) {
     const { executeImageGenTool } = require('./imageGenTool');
     const { send, onImageGenerated } = context;
-    let capturedImageData = null;
     const imgSend = (type, data) => {
-        if (type === 'image' && data?.data) {
-            capturedImageData = data;
-        }
         if (send) send(type, data);
+        if (type === 'image' && data?.data && onImageGenerated) {
+            onImageGenerated({
+                data: data.data, mimeType: data.mimeType || null,
+                ...(data.url ? { url: data.url } : {}), ...(data.ref ? { ref: data.ref } : {}),
+            });
+        }
     };
-    const result = await executeImageGenTool(toolArgs, context.imageGenSettings, imgSend, context.req, context);
-    // Enrich captured image data with proxy URL for persistent storage
-    if (capturedImageData && onImageGenerated) {
-        if (result?.imageUrl) capturedImageData.url = result.imageUrl;
-        onImageGenerated(capturedImageData);
-    }
-    return result;
+    return await executeImageGenTool(toolArgs, imgSend, context.req, context);
+}
+
+// ─── Images to reuse (list_images) ─────────────────────────────
+async function executeListImagesTool(toolName, toolArgs, context) {
+    const { executeListImages } = require('./imageGenTool');
+    return await executeListImages(toolArgs, context);
 }
 
 // ─── Video Generation ──────────────────────────────────────────
@@ -217,16 +222,32 @@ async function executeDatatable(toolName, toolArgs, context) {
     });
 }
 
+// ─── read_file / view_image (an earlier file of this conversation) ────
+// The chat turn hands over the files of its own conversation as
+// `context.chatFiles` (core/documents/chatFiles.mts); without them there is
+// nothing to read. view_image puts the picture on the turn's own messages
+// through `context.onViewImage`. read_attachment is read_file's earlier name.
+async function executeChatFileTool(toolName, toolArgs, context) {
+    const { executeViewImage, VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
+    if (toolName === VIEW_IMAGE_TOOL_NAME) {
+        return executeViewImage(toolArgs, context?.chatFiles || [], { onViewImage: context?.onViewImage || null });
+    }
+    const { executeReadFile } = require('../documents/chatFileRead.mts');
+    return await executeReadFile(toolArgs, context?.chatFiles || []);
+}
+
 const BUILTIN_TOOL_FAMILIES = [
     { name: 'activate_skill', order: 10, isTool: n => n === require('./skillInjection').ACTIVATE_SKILL_TOOL_NAME, execute: executeActivateSkillTool },
     { name: 'cowork_review', order: 15, isTool: n => n === 'cowork_request_review', execute: executeCoworkReview },
     { name: 'cowork_outcome', order: 16, isTool: n => n === 'cowork_report_outcome', execute: executeCoworkOutcome },
     { name: 'session_skills', order: 20, isTool: isSessionSkillTool, execute: executeSessionSkillTool },
     { name: 'generate_image', order: 30, isTool: n => n === 'generate_image', execute: executeGenerateImage },
+    { name: 'list_images', order: 31, isTool: n => n === 'list_images', execute: executeListImagesTool },
     { name: 'generate_video', order: 60, isTool: n => n === 'generate_video', execute: executeGenerateVideo },
     { name: 'elevenlabs', order: 70, isTool: n => require('./elevenLabsTools').isElevenLabsTool(n), execute: executeElevenLabs },
     { name: 'set_reminder', order: 400, isTool: n => n === 'set_reminder', execute: executeSetReminder },
     { name: 'set_ai_task', order: 410, isTool: n => n === 'set_ai_task', execute: executeSetAiTask },
+    { name: 'chat_files', order: 415, isTool: n => require('../documents/chatFiles.mts').CHAT_FILE_TOOL_NAMES.has(n), execute: executeChatFileTool },
     { name: 'datatable', order: 460, isTool: n => require('./datatableTools').isDatatableTool(n), execute: executeDatatable },
 ];
 

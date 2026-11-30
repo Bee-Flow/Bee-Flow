@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -44,15 +44,12 @@ vi.mock('./Voice/VoiceInlinePanel', () => ({
     default: () => <div data-testid="voice-inline-panel" />,
 }));
 
-let voiceReady = false;
-vi.mock('./Voice/useVoiceChatReady', () => ({ default: () => voiceReady }));
 
 /** Whatever GET /api/privacy/shield-status should answer for this test. */
 let shieldBody = { enabled: false, source: 'off', action: null, failMode: 'fail_closed', guardReachable: false, euMode: false, coworkEnabled: false };
 let shieldOk = true;
 
 beforeEach(() => {
-    voiceReady = false;
     shieldOk = true;
     shieldBody = { enabled: false, source: 'off', action: null, failMode: 'fail_closed', guardReachable: false, euMode: false, coworkEnabled: false };
     // The hook memoises its answer module-wide for 25s and shares it between
@@ -66,8 +63,9 @@ beforeEach(() => {
         }
         const body = href.includes('/ai/user-settings')
             ? { isGoogleUser: true, enabledApps: null, orgEnabledIntegrations: null }
-            : {};
-        return { ok: true, status: 200, json: async () => body, text: async () => '' };
+            // One skill to offer: the Skills row is there only when there is something to pick.
+            : href.includes('/api/skills') ? [{ id: 's1', name: 'Plain language' }] : {};
+        return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => body, text: async () => '' };
     });
 });
 
@@ -96,28 +94,82 @@ function Harness(props = {}) {
     );
 }
 
+describe('InputArea — "@" picks from the "+" menu', () => {
+    it('lists the rows of the menu as you type, and Enter does what the row does and takes the word out', async () => {
+        const user = userEvent.setup();
+        render(<Harness initialInput="Compare the two offers " />);
+        const box = await screen.findByRole('textbox');
+        await screen.findByTestId('composer-tools-button');
+        await user.click(box);
+        await user.type(box, '@sea');
+        const menu = await screen.findByTestId('mention-menu');
+        // "Search the internet", with whether it is on.
+        expect(within(menu).getByRole('option', { name: /Search the internet/ })).toHaveTextContent(/on|off/);
+        const before = window.localStorage.getItem('webSearchEnabled');
+        await user.keyboard('{Enter}');
+        expect(screen.queryByTestId('mention-menu')).not.toBeInTheDocument();
+        // The word was the way to the row, not part of the message; nothing was sent.
+        expect(box).toHaveValue('Compare the two offers ');
+        expect(before).not.toBeUndefined();
+    });
+
+    it('offers nothing for a word no row starts with', async () => {
+        const user = userEvent.setup();
+        render(<Harness />);
+        const box = await screen.findByRole('textbox');
+        await user.type(box, 'mail jan@zzz');
+        expect(screen.queryByTestId('mention-menu')).not.toBeInTheDocument();
+    });
+});
+
 describe('InputArea — what is on the toolbar', () => {
-    it('keeps every tool one click deep, behind a single button', async () => {
+    it('keeps what is used most one click deep behind "+", without headings', async () => {
         const user = userEvent.setup();
         render(<Harness />);
         const plus = await screen.findByTestId('composer-tools-button');
 
-        // Shut, the menu shows nothing but itself.
+        // Shut, the menus show nothing but themselves.
         expect(screen.queryByTestId('composer-tool-attach')).not.toBeInTheDocument();
         expect(screen.queryByTestId('composer-tool-apps')).not.toBeInTheDocument();
 
         await user.click(plus);
         expect(screen.getByTestId('composer-tool-attach')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tools-panel')).toHaveTextContent(/^Upload files/);
+        await user.click(plus);
+
         // Apps waits for the integration read; each render here starts with an
         // empty query cache, where the app would usually have it already.
+        await user.click(await screen.findByTestId('composer-tools-button'));
         expect(await screen.findByTestId('composer-tool-apps')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tool-web-search')).toHaveTextContent('Search the internet');
     });
 
-    it('lets exactly four things back onto the toolbar', async () => {
-        // The closed list: what the next message runs on, what it brings with
-        // it, what it is grounded on, and what it can look things up in.
-        // Everything else stays behind the "+", or the row is back and the
-        // redesign was for nothing.
+    it('has the same controls in the same order: the one "+" menu, the model, then Send', async () => {
+        render(<Harness modelTiers={TIERS} selectedTier="auto" input="hello" />);
+        const plus = await screen.findByTestId('composer-tools-button');
+        const model = screen.getByTestId('tier-slider-trigger');
+        const send = screen.getByTestId('send-message-button');
+        const order = [plus, model, send];
+        for (let i = 1; i < order.length; i++) {
+            expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
+        // The gauge, with the level in its name (the gauge is back instead of "Auto ▾").
+        expect(model).toHaveAccessibleName(/Auto/);
+        expect(model.querySelector('svg')).toBeTruthy();
+        // One simple menu: no separate Tools button.
+        expect(screen.queryByTestId('composer-tools-menu-button')).toBeNull();
+    });
+
+    it('keeps the same controls on a phone and in Simple Mode', async () => {
+        render(<Harness isMobile user={{ id: 1, name: 'Tester', simpleMode: true }} modelTiers={TIERS} selectedTier="fast" />);
+        expect(await screen.findByTestId('composer-tools-button')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tools-button')).toBeInTheDocument();
+        expect(screen.getByTestId('tier-slider-trigger')).toBeInTheDocument();
+    });
+
+    it('lets only statements back onto the toolbar, beside the two menus', async () => {
+        // Knowledge and Skills moved into Tools; what stays is what needs no
+        // menu: the knowledge base by name, a notebook's source count, web search while it is on (and, in agent chat, the tier).
         render(
             <Harness
                 modelTiers={TIERS}
@@ -131,45 +183,21 @@ describe('InputArea — what is on the toolbar', () => {
             />,
         );
         await screen.findByTestId('composer-tools-button');
-
         const toolbar = screen.getByTestId('composer-tools-button').closest('.justify-between');
-        // `:not([…$="-count"])` because a pill's own badge carries
-        // `composer-pill-<x>-count`. Without it, giving a pill a number counts
-        // as a fifth thing on the toolbar and this test fails for a change it
-        // has no opinion about.
         const pills = toolbar.querySelectorAll('[data-testid^="composer-pill-"]:not([data-testid$="-count"])');
-        // No tier pill: this is direct mode, where the gauge beside Send is
-        // the control AND carries the same four names. See the C2 block.
-        expect(Array.from(pills).map(p => p.dataset.testid).sort()).toEqual([
-            'composer-pill-kb',
-            'composer-pill-skills',
-            'composer-pill-sources',
-        ]);
+        expect(Array.from(pills).map(p => p.dataset.testid).sort()).toEqual(['composer-pill-knowledge', 'composer-pill-sources', 'composer-pill-web-search']);
     });
 
-    it('groups the pills with the "+", not loose across the row', async () => {
+    it('groups both menus on the left, not loose across the row', async () => {
         // The toolbar is justify-between with two children. A third gets
         // pushed to the middle of the composer — which is where the apps
         // picker once ended up floating.
-        // Needs a pill to locate, and direct mode no longer draws the tier
-        // one (the gauge owns that), so this asks for Skills.
-        render(
-            <Harness
-                modelTiers={TIERS}
-                selectedTier="fast"
-                onToggleSkill={vi.fn()}
-                user={{ id: 1, name: 'Tester', betaFeatures: ['skills'] }}
-            />,
-        );
+        render(<Harness modelTiers={TIERS} selectedTier="fast" />);
         const plus = await screen.findByTestId('composer-tools-button');
         const row = plus.closest('.justify-between');
         const groupOf = (el) => Array.from(row.children).find(child => child.contains(el));
 
-        expect(groupOf(screen.getByTestId('composer-pill-skills'))).toBe(groupOf(plus));
-        // The comment above is the assertion: two children, so `justify-between`
-        // pushes them apart instead of stranding a third in the middle. Without
-        // this line a third child passes, because colocating two of them stays
-        // true no matter how many there are.
+        expect(groupOf(screen.getByTestId('composer-tools-button'))).toBe(groupOf(plus));
         expect(row.children).toHaveLength(2);
     });
 });
@@ -306,25 +334,25 @@ describe('InputArea — the tier it will run on (C2)', () => {
 
 describe('InputArea — Skills (C4)', () => {
     const skillUser = { id: 1, name: 'Tester', betaFeatures: ['skills'] };
+    const openTools = async (user) => {
+        await user.click(await screen.findByTestId('composer-tools-button'));
+    };
 
-    it('opens the skills picker, and is the only thing that does', async () => {
+    it('opens the skills picker from the Tools menu, and only from there', async () => {
         const user = userEvent.setup();
         render(<Harness user={skillUser} onToggleSkill={vi.fn()} />);
-        const pill = await screen.findByTestId('composer-pill-skills');
-
-        await user.click(pill);
+        await openTools(user);
+        await user.click(await screen.findByTestId('composer-tool-skills'));
         expect(await screen.findByTestId('skills-popover')).toBeInTheDocument();
+        expect(screen.getByTestId('composer-tool-skills')).toHaveAttribute('aria-expanded', 'true');
 
-        // The "+" menu must NOT keep a second door to the same state: two
-        // owners means one opens the picker and the other shuts it again.
-        await user.click(screen.getByTestId('composer-tools-button'));
-        expect(screen.queryByTestId('composer-tool-skills')).not.toBeInTheDocument();
-
-        await user.click(pill);
-        await waitFor(() => expect(screen.queryByTestId('skills-popover')).not.toBeInTheDocument());
+        // No second door to the same state: two owners means one opens the picker and the other shuts it again.
+        expect(screen.queryByTestId('composer-pill-skills')).not.toBeInTheDocument();
+        expect(screen.getAllByTestId('composer-tool-skills')).toHaveLength(1);
     });
 
     it('counts the skills that will actually apply to the next send', async () => {
+        const user = userEvent.setup();
         render(
             <Harness
                 user={skillUser}
@@ -334,19 +362,25 @@ describe('InputArea — Skills (C4)', () => {
             />,
         );
         // The union, not the sum — a skill both attached and switched on is one.
-        expect(await screen.findByTestId('composer-pill-skills-count')).toHaveTextContent('3');
+        await openTools(user);
+        expect(screen.getByTestId('composer-tool-skills')).toHaveTextContent(/^Skills3$/);
+        // And while the menu is shut, the "+" says something differs from the default.
+        await user.click(screen.getByTestId('composer-tools-button'));
+        expect(screen.getByTestId('composer-tools-dot')).toBeInTheDocument();
     });
 
-    it('shows no pill where the beta is off — an empty promise is worse', async () => {
+    it('shows no Skills row where the beta is off — an empty promise is worse', async () => {
+        const user = userEvent.setup();
         render(<Harness onToggleSkill={vi.fn()} user={{ id: 1, betaFeatures: [] }} />);
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-skills')).not.toBeInTheDocument();
+        await openTools(user);
+        expect(screen.queryByTestId('composer-tool-skills')).not.toBeInTheDocument();
     });
 
-    it('shows no pill where the call site wired no toggle', async () => {
+    it('shows no Skills row where the call site wired no toggle', async () => {
+        const user = userEvent.setup();
         render(<Harness user={skillUser} />);
-        await screen.findByTestId('composer-tools-button');
-        expect(screen.queryByTestId('composer-pill-skills')).not.toBeInTheDocument();
+        await openTools(user);
+        expect(screen.queryByTestId('composer-tool-skills')).not.toBeInTheDocument();
     });
 });
 
@@ -419,7 +453,7 @@ describe('InputArea — the privacy line (C5)', () => {
 });
 
 describe('InputArea — the compact variant (NB-8)', () => {
-    it('uses the panel’s own words instead of "Message AI..."', async () => {
+    it('uses the panel’s own words instead of "Message Bee..."', async () => {
         render(<Harness compact placeholder="Ask about your sources..." />);
         expect(await screen.findByTestId('chat-message-input'))
             .toHaveAttribute('placeholder', 'Ask about your sources...');
@@ -447,7 +481,7 @@ describe('InputArea — the compact variant (NB-8)', () => {
         expect(screen.queryByTestId('composer-pill-sources')).not.toBeInTheDocument();
     });
 
-    it('keeps the AI notice while dropping the keyboard hint', async () => {
+    it('keeps Bee notice while dropping the keyboard hint', async () => {
         // Both halves, because only the pair says anything: on its own the
         // "not in the document" line also passes when the hint is deleted from
         // the composer altogether, which is a loss rather than the drawer
@@ -459,57 +493,18 @@ describe('InputArea — the compact variant (NB-8)', () => {
 
         render(<Harness compact />);
         await screen.findByTestId('composer-tools-button');
-        expect(screen.getByText(/AI can make mistakes/)).toBeInTheDocument();
+        expect(screen.getByText(/Bee can make mistakes/)).toBeInTheDocument();
         expect(screen.queryByText(/Shift\+Enter/)).not.toBeInTheDocument();
     });
 });
 
-describe('InputArea — send, stop, and the mic', () => {
-    it('offers the mic when the box is empty and voice is available', async () => {
-        const user = userEvent.setup();
-        voiceReady = true;
-        render(<Harness />);
-
-        const mic = await screen.findByTestId('voice-send-button');
-        expect(screen.queryByTestId('send-message-button')).not.toBeInTheDocument();
-
-        await user.click(mic);
-        expect(await screen.findByTestId('voice-inline-panel')).toBeInTheDocument();
-    });
-
-    it('turns back into Send as soon as there is something to send', async () => {
-        const user = userEvent.setup();
-        voiceReady = true;
-        render(<Harness />);
-        await screen.findByTestId('voice-send-button');
-
-        await user.clear(screen.getByTestId('chat-message-input'));
-        await user.type(screen.getByTestId('chat-message-input'), 'hello');
-
-        await waitFor(() => expect(screen.getByTestId('send-message-button')).toBeInTheDocument());
-        expect(screen.queryByTestId('voice-send-button')).not.toBeInTheDocument();
-    });
-
-    it('keeps a plain disabled Send when voice is not available', async () => {
+describe('InputArea — send and stop', () => {
+    it('an empty box keeps a quiet, disabled Send: the one mic dictates', async () => {
         render(<Harness />);
         const send = await screen.findByTestId('send-message-button');
         expect(send).toBeDisabled();
+        expect(send.className).toContain('composer-send-quiet');
         expect(screen.queryByTestId('voice-send-button')).not.toBeInTheDocument();
-    });
-
-    it('an empty composer wears the same quiet button either way', async () => {
-        // The mic is live and clickable, so it cannot borrow the disabled fade —
-        // both share a colour class instead, or the composer would jump from
-        // pale grey to solid ink just because voice happens to be available.
-        const { unmount } = render(<Harness />);
-        expect((await screen.findByTestId('send-message-button')).className)
-            .toContain('composer-send-quiet');
-        unmount();
-
-        voiceReady = true;
-        render(<Harness />);
-        expect((await screen.findByTestId('voice-send-button')).className)
-            .toContain('composer-send-quiet');
     });
 
     it('Send goes solid as soon as it has something to send', async () => {

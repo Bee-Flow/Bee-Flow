@@ -1,24 +1,24 @@
 /**
- * The drafts of a mail task in its history: the counts, each draft's subject and fate, the figures to check, and the
- * Outlook link only while the draft waits.
+ * The drafts of a mail assignment in its history: the counts, each draft's subject and fate, the figures to check,
+ * and the Outlook link only while the draft waits. The API answers through a stubbed fetch.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { TranslateFn } from '@/hooks/useTranslation';
-
-vi.mock('@/api/typedRequest', () => ({
-    apiJson: vi.fn(async () => ({
-        drafts: [
-            { runId: 'r1', startedAt: '2026-11-30T10:00:00Z', subject: 'Vraag over factuur', webLink: 'https://outlook/D1', inThread: true, unverified: ['15'], status: 'waiting' },
-            { runId: 'r2', startedAt: '2026-11-29T10:00:00Z', subject: 'Offerte', webLink: 'https://outlook/D2', inThread: true, unverified: [], status: 'sent_edited' },
-        ],
-        totals: { drafts: 2, waiting: 1, sentUnchanged: 0, sentEdited: 1, gone: 0, withFiguresToCheck: 1 },
-    })),
-}));
-vi.mock('../useCoworkList', () => ({ default: () => ({ data: { items: [] } }) }));
-
 import CoworkTaskDrafts, { totalsLine } from './CoworkTaskDrafts';
+
+const OVERVIEW = {
+    drafts: [
+        { runId: 'r1', startedAt: '2026-11-30T10:00:00Z', subject: 'Vraag over factuur', webLink: 'https://outlook/D1', inThread: true, unverified: ['15'], status: 'waiting' },
+        { runId: 'r2', startedAt: '2026-11-29T10:00:00Z', subject: 'Offerte', webLink: 'https://outlook/D2', inThread: true, unverified: [], status: 'sent_edited' },
+    ],
+    totals: { drafts: 2, waiting: 1, sentUnchanged: 0, sentEdited: 1, gone: 0, withFiguresToCheck: 1 },
+};
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const t = ((key: string, fallback?: string, vars?: Record<string, unknown>) =>
     (fallback ?? key).replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? ''))) as TranslateFn;
@@ -29,6 +29,7 @@ describe('<CoworkTaskDrafts>', () => {
     });
 
     it('lists the drafts with their fate, the figures to check, and a link only for a waiting one', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => json(String(url).includes('/mail-drafts') ? OVERVIEW : { items: [] })));
         render(<QueryClientProvider client={new QueryClient()}><CoworkTaskDrafts item={{ id: 'c1', title: 'Brand A', agentId: 'A', prompt: 'p', trigger: null }} t={t} /></QueryClientProvider>);
         expect(await screen.findByText('Vraag over factuur')).toBeInTheDocument();
         expect(screen.getByTestId('cowork-task-drafts-totals')).toHaveTextContent('2 drafts · 1 sent after changes · 1 in Drafts');

@@ -1,0 +1,58 @@
+// What the Projects place shows about each project without opening it: who is
+// in it, my open tasks there, and every open task assigned to me across my
+// projects (the "My tasks" tab). Read from the same per-project lists the
+// project page uses (one cache), for the projects on screen only.
+
+import { useQueries } from '@tanstack/react-query';
+import { apiClient } from '@/api/client';
+import type { ProjectTask } from '@/api/queries/projectTasks';
+import { projectKeys, type Project, type ProjectMembers } from '@/api/queries/projects';
+
+/** At most this many projects are asked about at once; a longer list shows the rest without the facts. */
+const MAX_PROJECTS = 24;
+const enc = encodeURIComponent;
+
+export interface ProjectFacts {
+    /** User ids in the project (the owner first), when known. */
+    people: Array<{ id: string; name?: string; color?: string }> | null;
+    /** My open tasks in the project, when known. */
+    myOpenTasks: ProjectTask[] | null;
+}
+
+export function useProjectFacts(projects: Project[], me: string | null | undefined): Record<string, ProjectFacts> {
+    const asked = projects.filter((p) => !p.archivedAt).slice(0, MAX_PROJECTS);
+    const tasks = useQueries({
+        queries: asked.map((p) => ({
+            queryKey: projectKeys.tasks(p.id),
+            staleTime: 60_000,
+            queryFn: async ({ signal }: { signal: AbortSignal }) => {
+                const body = await apiClient.get<{ tasks?: ProjectTask[]; role?: string }>(`/api/projects/${enc(p.id)}/tasks`, { signal });
+                return { tasks: Array.isArray(body?.tasks) ? body!.tasks! : [], role: body?.role || null };
+            },
+        })),
+    });
+    const members = useQueries({
+        queries: asked.map((p) => ({
+            queryKey: projectKeys.members(p.id),
+            staleTime: 60_000,
+            queryFn: async ({ signal }: { signal: AbortSignal }) => {
+                const body = await apiClient.get<Partial<ProjectMembers>>(`/api/projects/${enc(p.id)}/members`, { signal });
+                return {
+                    ownerId: body?.ownerId || '', organizationId: body?.organizationId,
+                    members: body?.members || [], people: body?.people || {}, groups: body?.groups || {},
+                } as ProjectMembers;
+            },
+        })),
+    });
+    const out: Record<string, ProjectFacts> = {};
+    asked.forEach((p, i) => {
+        const m = members[i]?.data as ProjectMembers | undefined;
+        const tk = tasks[i]?.data as { tasks: ProjectTask[] } | undefined;
+        const ids = m ? [...new Set([m.ownerId, ...m.members.filter((x) => x.sharedWithType === 'user').map((x) => x.sharedWithId)].filter(Boolean))] : null;
+        out[p.id] = {
+            people: ids && m ? ids.map((id) => ({ id, name: m.people[id]?.name, color: m.people[id]?.color })) : null,
+            myOpenTasks: tk && me ? tk.tasks.filter((x) => x.status !== 'done' && x.assigneeIds.includes(me)) : null,
+        };
+    });
+    return out;
+}

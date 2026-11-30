@@ -28,6 +28,7 @@ import type { DataState } from '../../components/admin/Studio/AppStudio/runtime/
 import type { ShellDefinition, RuntimePayload, RuntimeLoadError, RunState, ConnectionsPreflightProps, RunBodyProps, RunSurfaceProps, AppRunPageProps } from './AppRunPage.types';
 import { useDataConnectors } from '../../api/queries/apps';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { navigate } from '@/router/history';
 export type { ShellDefinition } from './AppRunPage.types';
 
 const EMPTY_PROVIDERS: string[] = [];
@@ -130,13 +131,14 @@ export function RunSurface({
     const [forms, setForms] = useState<Record<string, Record<string, unknown>>>({});
 
     // "Alle apps" in the shell's user menu → the published-apps directory.
-    // Plain full navigation, the same mechanism as AppsHomePage's card links.
+    // A move of the router, as AppsHomePage's card links are (router/inAppLinks): inside Nextcloud a page load of
+    // /app/apps is a page Nextcloud does not have.
     // Suppressed (onExit=null hides the menu entry) when the app runs as its
     // own Nextcloud page: /app/apps is not a navigable URL inside that iframe,
     // and "leave the app" there means picking another icon in Nextcloud's own
     // top bar.
     const handleExit = useCallback(() => {
-        window.location.assign('/app/apps');
+        navigate('/app/apps');
     }, []);
 
     // mergeFormValues keeps `prev` when the values are unchanged, so a form

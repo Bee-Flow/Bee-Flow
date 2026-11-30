@@ -32,6 +32,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     SETTINGS_TOP_LEVEL_TAB_IDS,
+    SETTINGS_PAGE_TABS,
     SETTINGS_GROUP_SEGMENTS,
     SETTINGS_LEGACY_SEGMENT_ALIASES,
     SETTINGS_ACCOUNT_ID_TO_URL,
@@ -50,6 +51,7 @@ import {
     MOBILE_VISIBLE_TOP_TABS,
     SETTINGS_DESKTOP_ONLY_TABS,
     SETTINGS_NAV_ROW_IDS,
+    SETTINGS_SECTION_IDS,
 } from '../pages/settings/settingsNavItems';
 
 const MOVE_HINT = 'Renaming a settings segment = ONE commit across '
@@ -61,16 +63,17 @@ describe('the top-level tab segments are frozen', () => {
         // The freeze itself: a hand-written table, so a segment cannot change
         // quietly. What it does NOT do is compare anything to the nav — that
         // is the test below, and its absence was G1's actual cause.
+        // 'security' moved into Account (an alias below keeps its address).
         expect(SETTINGS_TOP_LEVEL_TAB_IDS, MOVE_HINT).toEqual([
             'preferences',
             'appearance',
-            'security',
             'memory',
             'notifications',
             'integrations',
             'learning',
             'help_support',
         ]);
+        expect(SETTINGS_PAGE_TABS).toEqual(['learning']);
     });
 
     it('is the list the settings nav is built from — same ids, same order (G1)', () => {
@@ -81,7 +84,9 @@ describe('the top-level tab segments are frozen', () => {
         // impossible, and this is what proves the derivation is still there —
         // add an eighth row by hand and it goes red instead of shipping G1
         // again.
-        expect(NAV_ITEMS.map(item => item.id), MOVE_HINT).toEqual(SETTINGS_TOP_LEVEL_TAB_IDS);
+        // Help and Learn are addressable here but are pages of their own, not rows.
+        expect(SETTINGS_SECTION_IDS).toEqual(SETTINGS_TOP_LEVEL_TAB_IDS.filter(id => !SETTINGS_PAGE_TABS.includes(id)));
+        expect(NAV_ITEMS.map(item => item.id), MOVE_HINT).toEqual(SETTINGS_SECTION_IDS);
         // Every row is renderable: a derived id with no presentation entry
         // falls back to a placeholder row, which must never reach a user.
         const unlabelled = NAV_ITEMS.filter(item => !item.labelKey || !item.icon).map(item => item.id);
@@ -90,7 +95,7 @@ describe('the top-level tab segments are frozen', () => {
         // addressable would simply never be built, which is a silent no-op
         // rather than a visible bug — so it fails here.
         expect([...SETTINGS_NAV_ROW_IDS].sort(), 'A nav row needs its segment in '
-            + 'SETTINGS_TOP_LEVEL_TAB_IDS, or it renders nowhere.').toEqual([...SETTINGS_TOP_LEVEL_TAB_IDS].sort());
+            + 'SETTINGS_TOP_LEVEL_TAB_IDS, or it renders nowhere.').toEqual([...SETTINGS_SECTION_IDS].sort());
         // Preferences stays first: Simple Mode renders NAV_ITEMS[0] alone, and
         // it is where every bounce (simple mode, self-hosted, phone, unknown
         // segment) lands.
@@ -103,11 +108,11 @@ describe('the top-level tab segments are frozen', () => {
         // subset' with nothing enforcing it. It is built by subtraction now;
         // this pins the result, so hiding a section on phones is one edit to
         // SETTINGS_DESKTOP_ONLY_TABS.
-        expect(SETTINGS_DESKTOP_ONLY_TABS, MOVE_HINT).toEqual(['integrations', 'learning']);
+        expect(SETTINGS_DESKTOP_ONLY_TABS, MOVE_HINT).toEqual(['learning']);
         expect(MOBILE_VISIBLE_TOP_TABS).toEqual(
             SETTINGS_TOP_LEVEL_TAB_IDS.filter(id => !SETTINGS_DESKTOP_ONLY_TABS.includes(id)),
         );
-        expect(MOBILE_VISIBLE_TOP_TABS).toEqual(['preferences', 'appearance', 'security', 'memory', 'notifications', 'help_support']);
+        expect(MOBILE_VISIBLE_TOP_TABS).toEqual(['preferences', 'appearance', 'memory', 'notifications', 'integrations', 'help_support']);
         // A phone-visible tab is a deep link a phone may follow: /app/settings
         // is on MOBILE_ALLOWED_PAGES, so each of these must still resolve.
         for (const id of MOBILE_VISIBLE_TOP_TABS) {
@@ -216,8 +221,10 @@ describe('FROZEN_LEGACY: settings paths the server has minted', () => {
     it('keeps the renamed segment alive: /app/settings/simple-mode', () => {
         // Simple Mode is a toggle inside Preferences now. The alias is not a
         // retention window — an old bookmark does not expire.
-        expect(SETTINGS_LEGACY_SEGMENT_ALIASES, MOVE_HINT).toEqual({ 'simple-mode': 'preferences' });
+        expect(SETTINGS_LEGACY_SEGMENT_ALIASES, MOVE_HINT).toEqual({ 'simple-mode': 'preferences', security: 'preferences' });
         expect(settingsTabFromPath('/app/settings/simple-mode')).toBe('preferences');
+        // Security is part of Account ("Sign-in and security") now.
+        expect(settingsTabFromPath('/app/settings/security')).toBe('preferences');
     });
 
     it('reads the two deep segments under an organisation sub-tab', () => {

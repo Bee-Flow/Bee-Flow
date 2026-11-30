@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/ai`
 
-131 routes, 72 with a request schema. Back to the [endpoint reference](../reference.md).
+135 routes, 75 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `agent-search`
 
@@ -497,6 +497,27 @@ No request schema.
 | `tiers` | array of any | yes |  |
 | `orgId` | string |  | max length 200 |
 
+### `GET /ai/config/org-image-generation`
+
+**Access:** Signed-in user
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | min length 1; max length 200 |
+
+### `PUT /ai/config/org-image-generation`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `orgId` | string |  | min length 1; max length 200 |
+| `allowedModels` | array of string | yes | max items 50 |
+
 ### `POST /ai/config/service-email/disconnect`
 
 **Access:** Signed-in user · Platform admin
@@ -712,6 +733,24 @@ No request schema.
 |-------|------|:--------:|-------|
 | `prompt` | string | yes | min length 1 |
 | `modelTier` | string |  |  |
+
+## `help-contact`
+
+### `GET /ai/help-contact`
+
+**Access:** Signed-in user · middleware `notebookChatGate`, `webpageChatGate`
+
+No request schema.
+
+### `PUT /ai/help-contact`
+
+**Access:** Signed-in user · Admin of their own organisation · middleware `notebookChatGate`, `webpageChatGate`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `contact` | string | yes | max length 300 |
 
 ## `labels`
 
@@ -1367,10 +1406,14 @@ No request schema.
 | `scalewayBillingOrgId` | string or null |  |  |
 | `enabledApps` | array of string or null |  |  |
 | `simpleMode` | boolean |  |  |
+| `retiredSettingsNoticeSeen` | boolean |  |  |
 | `memoryEnabled` | boolean |  |  |
 | `memorySensitiveOptIn` | boolean |  |  |
 | `hasSeenIntroTour` | boolean |  |  |
 | `coworkView` | one of `"orb"`, `"chat"`, `"advanced"` |  |  |
+| `lastUsedChat` | object |  | no other keys |
+| `lastUsedChat.mode` | one of `"direct-chat"`, `"agent"` | yes |  |
+| `lastUsedChat.agentId` | string or null |  |  |
 | `learningProgress` | object or null |  |  |
 | `learningProgressReset` | boolean |  |  |
 | `learningPath` | one of `"everyday"`, `"builder"`, `"admin"`, `"skipped"`, `""` |  |  |

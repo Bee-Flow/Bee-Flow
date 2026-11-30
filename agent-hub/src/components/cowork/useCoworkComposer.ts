@@ -13,7 +13,7 @@
  * the blanks, it does not overrule a decision the user already made.
  *
  * With `confirm`, nothing is created on send: what was worked out waits as a
- * `draft`, shown as one plain card (./CoworkConfirmCard.tsx). `start()`
+ * `draft`, shown as the review of "New assignment" (./assignments/AssignmentReview.tsx). `start()`
  * creates it, or what the card made of it (the Cowork home's card hands in the
  * draft with its owner's own choices: the name, the day, the apps, who it
  * sends to); `change()` puts it back into the chips to adjust, and the next
@@ -22,7 +22,8 @@
  */
 import { useCallback, useState } from 'react';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
-import { composeCowork, createCowork } from '../../api/coworkApi';
+import { composeCowork, createCowork, listCoworkMailProviders } from '../../api/coworkApi';
+import { mailStartOf } from './coworkMailStart';
 import type { CoworkRequestError } from '../../api/coworkApi';
 import { isMailTriggerReady, normaliseMailTrigger, describeMailTrigger } from './mailTrigger';
 import {
@@ -121,6 +122,28 @@ function createError(err: unknown, t: ReturnType<typeof useTranslation>['t']): s
         : messageOf(err, t('cowork.error.create_failed', 'Could not create this work'));
 }
 
+/** What this person may hand a task to: an agent (the beta the server gates POST on), and fixed steps. */
+function useComposerRights() {
+    const ent = useEntitlements() as { loading: boolean; can: (id: string) => boolean };
+    const may = (id: string) => !!ent && !ent.loading && typeof ent.can === 'function' && ent.can(id);
+    // Handing work to an agent is the same beta the server gates POST on — no
+    // point offering the picker if the create call would 403. Fixed steps answer a mail when no agent does.
+    return { canPickAgent: may('agent_routines'), hasSteps: may('automations') };
+}
+
+/**
+ * A brief about each new mail (./coworkMailStart.ts): the task that starts on one, or the spec with why it cannot
+ * (the owner then picks a time). Null for any other brief.
+ */
+async function mailStartFor(spec: CoworkSpec | null, o: { text: string; agentId: string; steps: boolean; modelTier?: string; enabledApps: string[] | null }) {
+    if (spec?.startsOn !== 'new_mail') return null;
+    const providers = await listCoworkMailProviders().catch((): string[] => []);
+    const mail = mailStartOf({ spec, providers, title: spec.title || titleFromBrief(o.text), prompt: spec.prompt || o.text,
+        agentId: o.agentId, steps: o.steps, modelTier: o.modelTier || 'auto', enabledApps: o.enabledApps });
+    if (!mail) return null;
+    return 'payload' in mail ? { payload: mail.payload } : { spec: { ...spec, mailStartGap: mail.gap } };
+}
+
 export default function useCoworkComposer({ enabled = true, weeklyOn = null, onCreated, confirm = false }: UseCoworkComposerOptions = {}): UseCoworkComposerReturn {
     // The two errors this hook raises itself are shown in the composer, so they
     // are copy like any other. A server-sent `err.message` is NOT translated
@@ -144,10 +167,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
     const [draft, setDraft] = useState<CoworkDraft | null>(null);
     const [carried, setCarried] = useState<Carried>(null);
 
-    const ent = useEntitlements() as { loading: boolean; can: (id: string) => boolean };
-    // Handing work to an agent is the same beta the server gates POST on — no
-    // point offering the picker if the create call would 403.
-    const canPickAgent = !!ent && !ent.loading && typeof ent.can === 'function' && ent.can('agent_routines');
+    const { canPickAgent, hasSteps } = useComposerRights();
 
     const agents = useCoworkAgents(enabled && canPickAgent);
 
@@ -240,6 +260,10 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
 
             const useRepeat = touched.repeat ? repeatInterval : (spec?.repeatInterval || '');
             const useAgent = touched.agent ? agentId : (spec?.agentId || '');
+            // "When a client mail arrives…": a start on each new mail, where that can work; otherwise the clock, and why.
+            const mail = touched.when || touched.repeat ? null : await mailStartFor(spec, { text, agentId: useAgent, steps: hasSteps, modelTier, enabledApps });
+            if (mail?.payload) return await finish(mail.payload, spec);
+            if (mail?.spec) spec = mail.spec;
             const useDays = carried?.daysOfWeek ?? (touched.when ? null : (spec?.daysOfWeek || null));
 
             // A composed time becomes a concrete first run: the next one that
@@ -282,7 +306,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
         } finally {
             setSubmitting(false);
         }
-    }, [when, repeatInterval, agentId, enabledApps, mailTrigger, touched, submitting, carried, finish, t]);
+    }, [when, repeatInterval, agentId, enabledApps, mailTrigger, touched, submitting, carried, finish, hasSteps, t]);
 
     const start = useCallback(async (payload?: CoworkPayload | CoworkTriggerPayload) => {
         if (!draft || submitting) return null;

@@ -8,7 +8,7 @@ it('opens the latest Markdown result on request, then returns to the step select
     const { user } = openTask();
     expect(await screen.findByRole('button', { name: 'Open result' })).toBeVisible();
     expect(screen.queryByTestId('cowork-task-result-text')).toBeNull();
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Open result' }));
     expect(await screen.findByTestId('cowork-task-result-text')).toHaveTextContent('3 invoices');
     await user.click(screen.getByRole('button', { name: 'Back to the orb' }));
@@ -42,7 +42,7 @@ it('keeps talking while reading the result and opens a requested setting in the 
             : { action: 'when', answer: 'Choose when to run it.' };
     } });
     const input = await readyTaskInput();
-    expect(screen.queryByRole('button', { name: 'Adjust this task' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Adjust this assignment' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Other task options' })).toBeNull();
     await user.type(input, 'Show the result{Enter}');
     expect(await screen.findByTestId('cowork-task-result-text')).toBeVisible();
@@ -95,14 +95,14 @@ it('keeps an explicit clock change in the conversation and saves it only after c
 
 it('places the sign-in notice above the orb and opens integrations from the same notice', async () => {
     openTask({needs: [{...NEEDS_APPROVAL, kind: 'sign_in', plan: null}], runs: []});
-    const notice = await screen.findByText(/The task is paused for sign-in/);
+    const notice = await screen.findByText(/The assignment is paused for sign-in/);
     const orb = notice.closest('.cowork-activity')?.querySelector('.cowork-orb');
     expect(orb).toBeTruthy();
     expect(notice.compareDocumentPosition(orb as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const action = screen.getByRole('link', {name: 'Sign in again'});
     expect(action.getAttribute('href')).toContain('integrations');
     expect(action.closest('.cowork-activity-caption')).toContainElement(notice);
-    expect(screen.queryByRole('button', {name: 'Review task'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Review assignment'})).toBeNull();
 });
 
 it('shows the requested settings beside Bee until the user chooses one', async () => {
@@ -135,11 +135,11 @@ it('shows other work in place and opens a chosen shared task in its own view', a
     const {user, open} = openTask({conversation: () => ({action:'answer', answer:'', tasks:[{id:'shared',title:'Meeting digest',detail:'Noor',shared:true}]})});
     await user.type(await readyTaskInput(), 'What other tasks are there?{Enter}');
     expect(open).not.toHaveBeenCalled();
-    await user.click(within(await screen.findByRole('navigation', {name:'Tasks'})).getByRole('button', {name:/Meeting digest/}));
+    await user.click(within(await screen.findByRole('navigation', {name:'Assignments'})).getByRole('button', {name:/Meeting digest/}));
     expect(open).toHaveBeenCalledWith({kind:'shared', id:'shared'});
 });
 
-it('keeps a single Bee and its composer outside the scrolling result and Advanced tabs', async () => {
+it('keeps a single Bee and its composer outside the scrolling result, and "Ask Bee" beside every other tab', async () => {
     const {user} = openTask({runs: [{ ...RUN, result: 'Long result. '.repeat(800) }]});
     await user.click(await screen.findByRole('button', {name: 'Open result'}));
     const assertAnchor = () => {
@@ -150,17 +150,23 @@ it('keeps a single Bee and its composer outside the scrolling result and Advance
         expect(screen.getByRole('textbox', {name: 'Ask Bee…'}).closest('.cowork-task-scroll')).toBeNull();
     };
     assertAnchor();
-    await user.click(screen.getByRole('button', {name: 'Advanced'}));
-    for (const tab of ['Result','Settings','Steps','People','History']) {
+    expect(screen.queryByRole('button', {name: 'Advanced'})).toBeNull();
+    for (const tab of ['Runs','Steps','Settings']) {
         await user.click(screen.getByRole('tab', {name: tab}));
-        assertAnchor();
+        expect(screen.getByRole('tabpanel', {name: tab})).toBeVisible();
+        expect(document.querySelector('.cowork-orb')).toBeNull();
+        for (const box of screen.getAllByRole('textbox', {name: 'Ask Bee…'})) expect(box.closest('[role="tabpanel"]')).toBeNull();
     }
+    // Back on Overview Bee still shows what she was asked to open.
+    await user.click(screen.getByRole('tab', {name: 'Overview'}));
+    assertAnchor();
+    expect(screen.getByTestId('cowork-task-result-text')).toBeVisible();
 });
 
 it('keeps Bee available when the task cannot load and restores the task on retry', async () => {
     let failed = true;
     const {user, fillComposer} = openTask({failItem: () => failed});
-    await screen.findByText('I couldn’t open this task.');
+    await screen.findByText('I couldn’t open this assignment.');
     const input = screen.getByRole('textbox', {name: 'Ask Bee…'});
     await user.type(input, 'Show my other tasks{Enter}');
     expect(fillComposer).toHaveBeenCalledWith('Show my other tasks', 'ask');

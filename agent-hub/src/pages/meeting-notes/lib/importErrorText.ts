@@ -33,6 +33,8 @@ const SENTENCES: Record<string, Sentence> = {
     graph_unavailable: (t) => t('meetings.import_error_graph_unavailable', 'Microsoft Graph did not answer properly. Try again in a few minutes.'),
     download_failed: (t) => t('meetings.import_error_download_failed', 'The recording could not be downloaded from Microsoft. Try again.'),
     too_many_imports: (t) => t('meetings.import_error_too_many', 'Too many imports are running. Wait for one to finish.'),
+    // A recording Microsoft lists but cannot hand over yet (a 404 on its content): usually still processing.
+    not_found: (t) => t('meetings.import_error_not_found', 'Microsoft cannot hand over this recording yet. It is usually still being processed: try again in a while.'),
 };
 
 /**

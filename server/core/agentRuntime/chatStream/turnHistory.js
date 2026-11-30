@@ -56,11 +56,13 @@ async function _serializeConversationWrite(convId, fn) {
 }
 
 /**
- * @param {{ agent: import('./turnState').AgentRow, userId: string, userMessage: string, userAuth: import('./turnState').UserAuth, messageMetadata: import('./turnState').MessageMetadata, modelToUse: string, conversation: import('./turnState').ConversationRow, isEphemeral: boolean, historyOverride: import('./turnState').ChatMessage[] | null, onEvent: import('./turnState').OnEvent, _sharedThread: Awaited<ReturnType<typeof import('../sharedThread').setupSharedThreadTurnLock>>['_sharedThread'] }} opts
+ * `filesOnDemand`: earlier files leave a stub and are read with read_file
+ * (core/documents/chatFiles.mts) instead of being replayed every turn.
+ * @param {{ agent: import('./turnState').AgentRow, userId: string, userMessage: string, userAuth: import('./turnState').UserAuth, messageMetadata: import('./turnState').MessageMetadata, modelToUse: string, conversation: import('./turnState').ConversationRow, isEphemeral: boolean, historyOverride: import('./turnState').ChatMessage[] | null, onEvent: import('./turnState').OnEvent, _sharedThread: Awaited<ReturnType<typeof import('../sharedThread').setupSharedThreadTurnLock>>['_sharedThread'], filesOnDemand?: boolean }} opts
  */
 async function assembleTurnHistory({
     agent, userId, userMessage, userAuth, messageMetadata, modelToUse,
-    conversation, isEphemeral, historyOverride, onEvent, _sharedThread,
+    conversation, isEphemeral, historyOverride, onEvent, _sharedThread, filesOnDemand = false,
 }) {
     // Use historyOverride if provided (for thread context isolation / edit-retry
     // truncation), otherwise use the conversation's full history. Either way the
@@ -173,7 +175,7 @@ async function assembleTurnHistory({
     // the LLM, and refreshes any stale RustFS temp URLs (900 s TTL).
     // The current (last) user message is skipped — processAttachments() below
     // handles it with live upload data.
-    await withPhase(onEvent, 'processed_history', null, () => hydrateHistoryAttachments(messages, { userId }));
+    await withPhase(onEvent, 'processed_history', null, () => hydrateHistoryAttachments(messages, { userId, filesOnDemand }));
 
     // ============ COMPACTION ============
     // OPT-IN, off by default — see core/llm/contextPolicy.js. When the org has
@@ -207,6 +209,8 @@ async function assembleTurnHistory({
             modelId: modelToUse,
             userOrgId: messageMetadata?.userOrgId || agent?.organization_id || null,
         });
+        // Earlier files are read on demand: compaction does not re-inline their text either.
+        if (filesOnDemand) Object.assign(compactionOpts, { filesOnDemand: true });
         // Only surface the user-visible "compacting" phase when a real
         // summarization LLM call is about to run — otherwise compactMessages is
         // a cheap local pass and the phase would just flicker on every turn.

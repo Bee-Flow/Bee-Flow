@@ -38,6 +38,7 @@ const {
 } = require('./orgAdminGuards');
 const { LAST_PLATFORM_ADMIN_REFUSAL } = require('./platformAdminCount.mts');
 const { roleValueRefusal, userSnapshot, userUpdatesFrom, orgAdminGuard, afterUserUpdate } = require('./userUpdateSupportRoutes');
+const { passwordSignInFieldRefusal, passwordSignInPlan, passwordRemovalAfterFactorReset, isSsoAccount } = require('./passwordSignInAccess.mts');
 
 /**
  * A new password on PUT /users/:id. Same policy as signup and password reset:
@@ -291,7 +292,7 @@ router.put('/users/:id', requireOrgAdminForUser, async (req, res) => {
     // a "success" for a change that did not happen is how a failed escalation
     // gets mistaken for a real one. Sibling refusals in this file already name
     // what they reject; this does the same.
-    const refusal = unknownFieldsRefusal(body) || costLimitRefusal(body) || imageLimitsRefusal(body);
+    const refusal = unknownFieldsRefusal(body) || costLimitRefusal(body) || imageLimitsRefusal(body) || passwordSignInFieldRefusal(body);
     if (refusal) return res.status(400).json(refusal);
 
     // Everything else is read through `updates` below.
@@ -300,8 +301,10 @@ router.put('/users/:id', requireOrgAdminForUser, async (req, res) => {
     if (roleRefusal) return res.status(400).json(roleRefusal);
 
     const prevUser = await userSnapshot(id);
+    const signIn = passwordSignInPlan(body, prevUser, password); // auth/admin/passwordSignInAccess.mts
+    if (signIn.refusal) return res.status(409).json(signIn.refusal);
     const isSuperAdmin = req.session?.isAdmin || req.session?.user?.role === 'admin';
-    const updates = userUpdatesFrom(body, prevUser, isSuperAdmin);
+    const updates = { ...userUpdatesFrom(body, prevUser, isSuperAdmin), ...signIn.updates };
     const callerId = req.session?.user?.id;
 
     // The last organisation admin stays, and one's own demotion is confirmed.
@@ -327,15 +330,16 @@ router.put('/users/:id', requireOrgAdminForUser, async (req, res) => {
         return refuseLastOrgAdmin(res, 'That change');
     }
 
-    const hint = await afterUserUpdate({ id, prevUser, updates, callerId, sessionID: req.sessionID, passwordChanged: !!password });
+    if (signIn.audit) await userStore.logAccessAudit('user.password_signin', 'user', id, callerId || null, signIn.audit.before, signIn.audit.after, prevUser?.organizationId || null);
+    const hint = await afterUserUpdate({ id, prevUser, updates, callerId, sessionID: req.sessionID, passwordChanged: !!password || signIn.removesPassword });
     res.json({ success: true, ...(hint ? { hint } : {}) });
 });
 
-// Reset a user's two-factor authentication. Org admins over their
-// own members (enforced by requireOrgAdminForUser) or super-admins. Clears
-// enrollment entirely; because `require_mfa_for_password_accounts` defaults
-// on, the user is forced to re-enroll at their next login — so this unlocks a
-// locked-out user without weakening the account long-term. Audited.
+// Reset a user's two-factor authentication. Org admins over their own members
+// (requireOrgAdminForUser) or super-admins. Clears enrollment entirely; the next
+// password sign-in is held at enrolment on the server (auth/secondFactorDuty.mts).
+// An account an identity provider created also loses its password, valid only
+// while a factor is enrolled (set again while signed in with it). Audited.
 router.post('/users/:id/mfa/reset', requireOrgAdminForUser, validate({ body: bodyOf({}, 'A two-factor reset') }), async (req, res) => {
     const { id } = req.params;
     const target = await userStore.getUser(id);
@@ -345,27 +349,20 @@ router.post('/users/:id/mfa/reset', requireOrgAdminForUser, validate({ body: bod
     // Before the early return: a reset must leave no security key behind,
     // whatever state the MFA columns are in.
     const removedKeys = await userStore.deleteAllSecurityKeys(id);
+    const passwordRemoval = passwordRemovalAfterFactorReset(target);
+    if (passwordRemoval.passwordHash === null && await userStore.updateUser(id, passwordRemoval)) await endSessionsFor(id);
     if (!target.mfa_enabled) return res.json({ success: true, wasEnabled: false });
 
     const ok = await userStore.updateUser(id, {
-        mfaEnabled: false,
-        mfaSecret: null,
-        mfaEnrolledAt: null,
-        mfaRecoveryCodes: null,
-        mfaRecoveryCodesGeneratedAt: null,
+        mfaEnabled: false, mfaSecret: null, mfaEnrolledAt: null, mfaRecoveryCodes: null, mfaRecoveryCodesGeneratedAt: null,
     });
     if (!ok) throw new Error(`MFA reset: updateUser wrote nothing for '${id}'`);
 
     log.warn(`[Audit] ${req.session.user?.id || 'system'} reset 2FA for user '${id}'`);
-    await userStore.logAccessAudit(
-        'user.mfa_reset',
-        'user',
-        id,
-        req.session.user?.id || null,
+    await userStore.logAccessAudit('user.mfa_reset', 'user', id, req.session.user?.id || null,
         { mfa_enabled: true, security_keys: removedKeys },
-        { mfa_enabled: false, security_keys: 0 },
-        target.organizationId || null,
-    );
+        { mfa_enabled: false, security_keys: 0, ...(passwordRemoval.passwordHash === null ? { password_signin: false } : {}) },
+        target.organizationId || null);
     await invalidatePermissionCache(id);
     res.json({ success: true, wasEnabled: true });
 });
@@ -460,6 +457,8 @@ router.post('/change-password', requireAuth, validate({ body: ChangePasswordBody
     if (!user || !user.passwordHash) {
         return res.status(404).json({ error: 'User not found' });
     }
+    // That password is set on the Security page, never wrapping the key (auth/login/altPasswordRoutes.mts).
+    if (isSsoAccount(user)) return res.status(409).json({ error: 'Change this password from Security while signed in with Microsoft or Google.', code: 'sso_account_password' });
 
     // This route enforced a FOUR character minimum while signup and password
     // reset both required eight — so the cheapest way to weaken any account on

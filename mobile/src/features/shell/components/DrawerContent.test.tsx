@@ -113,7 +113,7 @@ describe('DrawerContent', () => {
         signIn({ orgRole: 'org_admin' }, ['manage_agents', 'use_approvals', 'use_apps', 'use_forms', 'use_notebooks']);
         await draw();
         expect(await screen.findByLabelText('Approvals, 1')).toBeTruthy();
-        for (const label of ['New Chat', 'Search', 'Agents']) expect(screen.getByText(label)).toBeTruthy();
+        for (const label of ['New chat', 'Search', 'Agents']) expect(screen.getByText(label)).toBeTruthy();
     });
 
     it('leaves Cowork, Studio, Apps, Forms and Notebooks to the Studio tab', async () => {

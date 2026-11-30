@@ -1,7 +1,11 @@
 {
   "translations": {
     "agent_studio.card.no_tools": "Geen tools",
-    "agent_studio.card.no_own_tools": "Geen eigen tools"
+    "agent_studio.card.no_own_tools": "Geen eigen tools",
+    "agent_studio.card.restricted_owner": "Gemaakt door {owner}",
+    "agent_studio.card.restricted_owner_unknown": "Gemaakt door een collega",
+    "agent_studio.card.restricted_not_shared": "Niet met jou gedeeld.",
+    "agent_studio.card.restricted_draft": "Nog een concept. Alleen de maker of een beheerder kan het openen."
   },
   "sameAsEnglish": []
 }

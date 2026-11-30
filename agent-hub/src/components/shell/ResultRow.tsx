@@ -1,77 +1,86 @@
-import { MessageSquare, Calendar } from 'lucide-react';
 import { highlightSnippet } from './searchHighlight';
 import { isImageAvatar, resolveAvatarSrc } from '../../utils/agentAvatar';
 import { formatRelativeDate } from '../../utils/dateFormatters';
+import useTranslation from '../../hooks/useTranslation';
+import type { TranslateFn } from '../../hooks/useTranslation';
+import type { SearchHit } from '../../api/queries/shellSearch';
 import type { ResultRowProps } from './SearchOverlay.types';
 
 const formatDate = (dateStr: string | number | Date | null) => formatRelativeDate(dateStr, {
     fallbackOptions: { year: 'numeric', month: 'short', day: 'numeric' },
 });
 
-export const ResultRow = ({ result, query, idx, selected, onSelect, onHover }: ResultRowProps) => {
-    const isDirect = result.kind === 'direct';
-    const agentName = result.agent_name || (isDirect ? 'Direct Chat' : 'Agent');
-    const avatar = result.agent_avatar;
-    const hasImageAvatar = isImageAvatar(avatar);
+/**
+ * The meta line under the title: what it is when the section does not say
+ * it, where it lives (the project, once), and when it last changed.
+ */
+function metaOf(kind: string, hit: SearchHit, t: TranslateFn): string {
+    const parts: string[] = [];
+    if (kind === 'chats') parts.push(hit.agentName || t('search.chat', 'Chat'));
+    if (kind === 'projectChats') parts.push(t('find.team_chat', 'Team chat'));
+    if (kind === 'projectItems' && hit.itemType === 'file') parts.push(t('search.item.file', 'File'));
+    if (kind === 'meetingNotes' && hit.matchIn === 'transcript') parts.push(t('find.match.transcript', 'In the transcript'));
+    if (kind === 'meetingNotes' && hit.matchIn === 'notes') parts.push(t('find.match.notes', 'In the notes'));
+    if (hit.projectName) parts.push(hit.projectName);
+    if (hit.updatedAt) parts.push(formatDate(hit.updatedAt));
+    return parts.join(' · ');
+}
 
+/** The line under the title: the server's excerpt, or for a chat found by its title, that it was. */
+function snippetOf(kind: string, hit: SearchHit, t: TranslateFn): string {
+    if (hit.snippet) return hit.snippet;
+    if ((kind === 'chats' || kind === 'projectChats') && hit.matchRole === 'title') return t('search.title_match', 'Found in the title');
+    return '';
+}
+
+function RowIcon({ kind, hit, group }: Pick<ResultRowProps, 'kind' | 'hit' | 'group'>) {
+    const avatar = kind === 'agents' ? hit.avatar : (kind === 'chats' ? hit.agentAvatar : null);
+    if (avatar && isImageAvatar(avatar)) {
+        return (
+            <div className="w-8 h-8 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
+                <img src={resolveAvatarSrc(avatar)} alt="" className="w-full h-full object-contain" />
+            </div>
+        );
+    }
+    if (avatar) {
+        return <div className="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-base leading-none">{avatar}</div>;
+    }
+    const Icon = group.Icon;
+    return (
+        <div className="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
+            <Icon className="w-4 h-4" aria-hidden="true" />
+        </div>
+    );
+}
+
+export const ResultRow = ({ hit, kind, group, query, idx, selected, onSelect, onHover }: ResultRowProps) => {
+    const { t } = useTranslation();
+    const meta = metaOf(kind, hit, t);
+    const snippet = snippetOf(kind, hit, t);
     return (
         <button
-            id={`search-result-${result.id}`}
+            type="button"
+            id={`search-result-${idx}`}
             data-idx={idx}
-            data-testid={`search-result-${result.id}`}
+            data-testid={`search-result-${hit.id}`}
             role="option"
             aria-selected={selected}
-            onClick={() => onSelect(result)}
+            onClick={onSelect}
             onMouseEnter={onHover}
-            className={`w-full text-left p-3 rounded-lg transition-colors flex gap-3 ${
-                selected
-                    ? 'bg-[var(--bg-secondary)]'
-                    : 'hover:bg-[var(--bg-secondary)]/60'
-            }`}
+            className={`w-full text-left px-3 py-2.5 rounded-[var(--ui-radius-md)] transition-colors flex gap-3 focus-visible:outline-2 focus-visible:outline-[color:var(--ui-focus)] ${selected ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-subtle)]'}`}
         >
-            {/* Icon / Avatar */}
-            <div className="flex-shrink-0 mt-0.5">
-                {isDirect ? (
-                    <div className="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-                        <MessageSquare className="w-4 h-4" />
-                    </div>
-                ) : hasImageAvatar ? (
-                    <div className="w-8 h-8 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                        <img src={resolveAvatarSrc(avatar)} alt="" className="w-full h-full object-contain" />
-                    </div>
-                ) : avatar ? (
-                    <div className="w-8 h-8 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center text-base leading-none">
-                        {avatar}
-                    </div>
-                ) : (
-                    <div className="w-8 h-8 rounded-lg bg-[var(--accent-primary)]/10 border border-[var(--border-subtle)] flex items-center justify-center text-xs font-semibold text-[var(--accent-primary)]">
-                        {agentName[0]?.toUpperCase() || '?'}
-                    </div>
-                )}
-            </div>
-
-            {/* Content */}
+            <div className="flex-shrink-0 mt-0.5"><RowIcon kind={kind} hit={hit} group={group} /></div>
             <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                        {result.title || 'Untitled Conversation'}
-                    </span>
-                    <span className={`flex-shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded ${
-                        isDirect
-                            ? 'bg-[var(--bg-tertiary)] text-[var(--text-tertiary)] border border-[var(--border-subtle)]'
-                            : 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] border border-[var(--accent-primary)]/20'
-                    }`}>
-                        {isDirect ? (result.model_tier ? `Direct · ${result.model_tier}` : 'Direct') : agentName}
-                    </span>
+                <div className="flex items-baseline gap-2 min-w-0">
+                    <span className="min-w-0 truncate text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text)]">{hit.name || t('search.untitled', 'Untitled')}</span>
+                    {meta && <span className="ml-auto max-w-[55%] flex-shrink-0 truncate text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]" data-testid="search-result-meta">{meta}</span>}
                 </div>
-                <div
-                    className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: highlightSnippet(result.snippet || '', query) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml -- highlightSnippet escapes the snippet and the query before it adds <mark> (searchHighlight.ts)
-                />
-                <div className="flex items-center gap-1 mt-1 text-[10px] text-[var(--text-muted)]">
-                    <Calendar className="w-2.5 h-2.5" />
-                    {formatDate(result.updated_at)}
-                </div>
+                {snippet && (
+                    <div
+                        className="mt-0.5 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] line-clamp-2"
+                        dangerouslySetInnerHTML={{ __html: highlightSnippet(snippet, query) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml -- highlightSnippet escapes the snippet and the query before it adds <mark> (searchHighlight.ts)
+                    />
+                )}
             </div>
         </button>
     );

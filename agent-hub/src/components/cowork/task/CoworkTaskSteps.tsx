@@ -34,7 +34,7 @@ function MayList({ may, t }: { may: MayDo; t: TranslateFn }) {
         </>
     );
     return (
-        <dl aria-label={t('cowork_task.may.label', 'What this task may do')} className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 m-0 text-[14px] px-4 py-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]" data-testid="cowork-task-may">
+        <dl aria-label={t('cowork_task.may.label', 'What this assignment may do')} className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 m-0 text-[14px] px-4 py-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]" data-testid="cowork-task-may">
             {row(t('cowork_task.may.read', 'May read'), may.read)}
             {row(t('cowork_task.may.change', 'May change'), may.change)}
             {row(t('cowork_task.may.send', 'May send'), may.send)}
@@ -45,7 +45,7 @@ function MayList({ may, t }: { may: MayDo; t: TranslateFn }) {
 function leadOf(mode: TaskMode, agentName: string | null, t: TranslateFn): string {
     if (mode === 'steps') return t('cowork_task.steps.lead_steps', 'Fixed steps, the same on every run, top to bottom.');
     if (mode === 'agent') return t('cowork_task.steps.lead_agent', "Your agent '{agent}' does this. This is what it did last time.", { agent: agentName ?? t('cowork_task.steps.an_agent', 'an agent') });
-    return t('cowork_task.steps.lead_ai', 'The AI works out the steps on every run. This is what it did last time.');
+    return t('cowork_task.steps.lead_ai', 'Bee works out the steps on every run. This is what it did last time.');
 }
 
 interface Tested { line: string; ok: boolean; technical: string | null }
@@ -150,7 +150,7 @@ function testInProgress(tryOut: TryOut) {
 }
 
 function RequestedOperation({ requested, plan, readOnly, tryOut, coworkId, live, t }: CoworkTaskStepsProps) {
-    if (!plan?.draft || readOnly) return <p role="status">{t('cowork_task.steps.needs_plan', 'This requires a task with fixed steps.')}</p>;
+    if (!plan?.draft || readOnly) return <p role="status">{t('cowork_task.steps.needs_plan', 'This requires an assignment with fixed steps.')}</p>;
     if (requested === 'test' && testInProgress(tryOut)) return <CoworkTestProgress state={tryOut.state} runOrder={plan.draft.view.runOrder} t={t}/>;
     if (requested === 'test' && !canTry(plan)) return <p role="status">{plan.draft.findings[0]?.message ?? t('cowork_task.steps.not_tested', 'Not tested yet: the steps cannot run as they are.')}</p>;
     const tested = requested === 'test' ? testedOf('steps', plan, tryOut, t) : null;

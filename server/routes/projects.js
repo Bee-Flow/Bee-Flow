@@ -341,15 +341,15 @@ router.get('/summary', validate({ query: S.SummaryQuery }), async (req, res) => 
 
 // ── Shared threads, and taking one's own chat back out ───
 //
-// DELETE /conversations/:convId (self-detach, no project role, registered
-// here so it precedes every /:id route) and GET/POST/DELETE /:id/threads live
-// in routes/projects/threads.js. A chat's owner can always withdraw it, member
-// or not. Built over this router's own store and feed.
+// DELETE /conversations/:convId (self-detach, no project role) and GET/POST/DELETE
+// /:id/threads live in routes/projects/threads.js, the caller's own sidebar pins
+// (GET /sidebar-pins, PUT /:id/sidebar-pin) in sidebarPins.mts; registered here so
+// the one-segment paths precede every /:id route. A chat's owner can always withdraw it.
 router.use('/', require('./projects/threads').makeThreadsRouter({
     requireProjectRole: requireRole,
     store: projectStore,
     recordProjectChange,
-}));
+}), require('./projects/sidebarPins.mts').sidebarPinsRouter);
 
 // ── Read / update / delete ───────────────────────────────
 
@@ -369,12 +369,12 @@ router.put('/:id', requireRole('editor'), validate({ body: S.UpdateBody }), asyn
     const before = await projectStore.getProject(req.params.id);
     if (!before) return res.status(404).json({ error: 'Not found' });
 
-    const { name, description, customInstructions, color, icon, extractMemories, editorsCanInvite } = req.body;
+    const { name, description, customInstructions, color, icon, extractMemories, editorsCanInvite, advancedPlanning } = req.body;
     let { knowledgeBaseIds } = req.body;
 
-    // Who may invite is the owner's call, not an editor's.
-    if (editorsCanInvite !== undefined && req.projectRole !== 'owner') {
-        throw new HttpError(403, 'owner_only_setting', 'Only the owner can change who may invite people.');
+    // Who may invite, and how the project plans its work, are the owner's call, not an editor's.
+    if (req.projectRole !== 'owner' && (editorsCanInvite !== undefined || advancedPlanning !== undefined)) {
+        throw new HttpError(403, 'owner_only_setting', editorsCanInvite !== undefined ? 'Only the owner can change who may invite people.' : 'Only the owner can turn advanced planning on or off.');
     }
 
     const lenError = validateLengths({ name, description, customInstructions });
@@ -400,7 +400,7 @@ router.put('/:id', requireRole('editor'), validate({ body: S.UpdateBody }), asyn
     // version keep the old last-write-wins behaviour.
     const expectedVersion = req.body.version ?? req.get('If-Match');
     const updated = await projectStore.updateProject(req.params.id, {
-        name, description, customInstructions, color, icon, knowledgeBaseIds, extractMemories, editorsCanInvite,
+        name, description, customInstructions, color, icon, knowledgeBaseIds, extractMemories, editorsCanInvite, advancedPlanning,
     }, { expectedVersion: expectedVersion === undefined ? undefined : Number(expectedVersion) });
 
     if (updated && updated.conflict) {
@@ -415,7 +415,7 @@ router.put('/:id', requireRole('editor'), validate({ body: S.UpdateBody }), asyn
 
     // Log activity — diff what changed.
     const changes = {};
-    for (const key of ['name', 'description', 'color', 'icon', 'extractMemories', 'editorsCanInvite']) {
+    for (const key of ['name', 'description', 'color', 'icon', 'extractMemories', 'editorsCanInvite', 'advancedPlanning']) {
         if (req.body[key] !== undefined && before[key] !== updated[key]) {
             changes[key] = { from: before[key], to: updated[key] };
         }
@@ -520,8 +520,7 @@ router.delete('/:id', requireRole('owner', { allowArchived: true }), async (req,
 
 // ── Members: shares, member list, invite picker, roles, transfer, avatars ──
 //
-// routes/projects/members.js. Built over this router's own stores, role gate,
-// feed and bell, so the route tests' doubles see it.
+// routes/projects/members.js, over this router's own stores, role gate, feed and bell (the route tests' doubles see them).
 router.use('/', require('./projects/members').makeMembersRouter({
     requireProjectRole: requireRole,
     projectStore,
@@ -531,6 +530,7 @@ router.use('/', require('./projects/members').makeMembersRouter({
     recordProjectChange,
     collabNotifier,
     perUserRateLimit,
+    countGroupMembers: (orgId, groupIds) => require('../stores/automationStore').countGroupMembers(orgId, groupIds),
 }));
 
 // ── Mute, activity feed, live stream, typing ─────────────

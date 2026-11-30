@@ -6,6 +6,9 @@ const PERSONAL_PROVIDERS = Object.freeze(['google', 'microsoft', 'nextcloud', 'w
 
 const MAX_BLOCK_DEPTH = 20;
 
+/** Integration tools that send mail from the person's own mailbox. */
+const MAIL_SEND_TOOLS = Object.freeze(['outlook_compose', 'outlook_reply_in_thread', 'gmail_compose', 'gmail_reply_in_thread']);
+
 /** Step types that write somewhere the owner controls, and what the notice calls the place. */
 const DESTINATION_OF_STEP = Object.freeze({
     knowledge_write: 'knowledge_base',
@@ -25,10 +28,13 @@ const DESTINATION_OF_STEP = Object.freeze({
  * @param {{ providerForTool: (t: string) => string|null,
  *           loadBlockDefinition?: (id: string) => Promise<any|null>,
  *           stepProviders?: (aiStep: any) => Promise<string[]> }} lookups
- * @returns {Promise<{ providers: string[], httpConnections: Array<{stepId: string, connectionId: string}>, usesTools: boolean, destinations: string[] }>}
+ * `mailProviders`: the providers a step SENDS mail through, whose connection must be allowed to send.
+ *
+ * @returns {Promise<{ providers: string[], mailProviders: string[], httpConnections: Array<{stepId: string, connectionId: string}>, usesTools: boolean, destinations: string[] }>}
  */
 async function collectRequirements(definition, lookups) {
     const providers = new Set();
+    const mailProviders = new Set();
     const destinations = new Set();
     const httpConnections = [];
     let usesTools = false;
@@ -51,6 +57,7 @@ async function collectRequirements(definition, lookups) {
             let provider = null;
             try { provider = lookups.providerForTool(node.tool); } catch (_) { provider = null; }
             if (provider && PERSONAL_PROVIDERS.includes(provider)) providers.add(provider);
+            if (provider && MAIL_SEND_TOOLS.includes(node.tool)) mailProviders.add(provider);
         }
         if (node.type === 'ai_step' && (node.allowTools || node.agentId || Array.isArray(node.tools))) usesTools = true;
         if (Array.isArray(node.allowedTools) && node.allowedTools.length) usesTools = true;
@@ -71,7 +78,7 @@ async function collectRequirements(definition, lookups) {
         }
         queue.push(...Object.values(node));
     }
-    return { providers: [...providers], httpConnections, usesTools, destinations: [...destinations].sort() };
+    return { providers: [...providers], mailProviders: [...mailProviders], httpConnections, usesTools, destinations: [...destinations].sort() };
 }
 
-module.exports = { PERSONAL_PROVIDERS, collectRequirements };
+module.exports = { PERSONAL_PROVIDERS, MAIL_SEND_TOOLS, collectRequirements };

@@ -16,6 +16,14 @@ describe('visibleToolHistory', () => {
         expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['agent_search']);
         expect(visibleToolHistory({})).toEqual([]);
     });
+    it('shows a template-fill step while it runs, in plain words, and lets the form take over once it is done', () => {
+        const running = entry('template_fill_set_values', { status: 'running', endTime: undefined, args: { documentId: 'd1', values: { a: 1, b: 2, c: 3 } } });
+        const msg = { toolHistory: [entry('template_fill_start'), running] };
+        expect(visibleToolHistory(msg).map(e => e.name)).toEqual(['template_fill_set_values']);
+        const row = describeChatTool(running, { streaming: true });
+        expect(row).toMatchObject({ title: 'Filling in the form', detail: '3 fields', status: 'running' });
+        expect(describeChatTool(entry('document_templates_list', { status: 'running', args: { query: 'quote' } }), { streaming: true }).title).toBe('Looking up templates');
+    });
 });
 
 describe('detailOf', () => {
@@ -87,6 +95,17 @@ describe('describeChatTool', () => {
             t, sessionSkills: [{ id: 's2', name: 'Draft the reply', order: 2 }],
         });
         expect(row.title).toBe('⟦chat.msg.tool_skill_step⟧2:Draft the reply');
+    });
+    it('reading an earlier file says which file and which pages', () => {
+        const read = (args: Record<string, unknown>, name = 'read_file') => describeChatTool(entry(name, { args }));
+        expect(read({ name: 'Contract.pdf', pages: '3-5' })).toMatchObject({ title: 'Read pages 3–5 of Contract.pdf', detail: '', status: 'done' });
+        expect(read({ name: 'Contract.pdf', pages: '15' }).title).toBe('Read page 15 of Contract.pdf');
+        expect(read({ name: 'Contract.pdf', query: 'maintenance budget' })).toMatchObject({ title: 'Searched Contract.pdf', detail: 'maintenance budget' });
+        expect(read({ name: 'Contract.pdf' }).title).toBe('Read Contract.pdf');
+        expect(read({ name: 'plan.pdf', query: 'x' }, 'read_attachment').title).toBe('Searched plan.pdf');
+        expect(read({ name: 'photo.png' }, 'view_image').title).toBe('Looked at photo.png again');
+        const t = (key: string, en: string, p: TranslateParams) => `⟦${key}⟧${p.pages}:${p.name}`;
+        expect(describeChatTool(entry('read_file', { args: { name: 'a.pdf', pages: '2-4' } }), { t }).title).toBe('⟦chat_files.step_read_pages⟧2–4:a.pdf');
     });
 });
 

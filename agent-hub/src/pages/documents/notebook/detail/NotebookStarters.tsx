@@ -85,7 +85,7 @@ export default function NotebookStarters({ readySourceCount, onDraft, onImport, 
             </div>
             {!hasSources && (
                 <p className="m-0 mt-2 text-[12px] text-[var(--text-tertiary)]">
-                    {t('notebooks.starters_need_sources', 'Add a source on the left to let the AI draft from it.')}
+                    {t('notebooks.starters_need_sources', 'Add a source on the left to let Bee draft from it.')}
                 </p>
             )}
         </section>

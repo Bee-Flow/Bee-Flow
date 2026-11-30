@@ -4,12 +4,14 @@
 // without a change in behaviour.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import AutomationCallCard from './AutomationCallCard';
 import BrowserLivePreview from './BrowserLivePreview';
 import CalendarDraftCard from './CalendarDraftCard';
 import ContactsDraftCard from './ContactsDraftCard';
 import EmailDraftCard from './EmailDraftCard';
 import { GeneratedImages, GeneratedAudio, GeneratedVideos, GeneratedFiles } from './GeneratedMedia';
 import HowIGotThisAnswer from './HowIGotThisAnswer';
+import BasedOnLine from '../sources/BasedOnLine';
 import { AnswerChips, ChatActivity, ToolConfirmCard } from './jsChildren';
 import type { ToolDecisionHandler } from './ToolConfirmCard';
 import KeepDraftCard from './KeepDraftCard';
@@ -20,6 +22,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import SessionSkillsSection from './SessionSkillsSection';
 import SwarmTimeline from './SwarmTimeline';
 import TemplateFillCard from './TemplateFillCard';
+import ImageLimitCard from './ImageLimitCard';
 import TestChatNotice from './TestChatNotice';
 import { ThinkingPanel } from './ThinkingPanel';
 import { SequentialThinking } from './ThinkingSteps';
@@ -145,6 +148,10 @@ export function GeneratedMediaBlock({ msg, setLightboxImage }: { msg: ChatMessag
             {msg.files && msg.files.length > 0 && <GeneratedFiles msg={msg} />}
             {/* A template being filled in with the user: the form, then the download */}
             <TemplateFillCard toolResults={msg.toolResults} toolHistory={msg.toolHistory} />
+            {/* Asked for an image with the image limit used up: when images are possible again */}
+            <ImageLimitCard toolResults={msg.toolResults} />
+            {/* An automation the agent started needs the person's own app connected, or their yes */}
+            <AutomationCallCard toolResults={msg.toolResults} />
         </>
     );
 }
@@ -157,6 +164,8 @@ export interface AnswerFooterProps {
     onCitationClick: (source: unknown) => void;
     showSources: boolean;
     showAnswerChips: boolean;
+    /** Opens the chat's Sources drawer at a file of the "Based on" line. */
+    onOpenSource?: ((name: string) => void) | null;
     simpleMode: boolean;
     hasPrivacyInfo: boolean;
     t: Translate;
@@ -179,15 +188,24 @@ export interface AnswerFooterProps {
  * while the answer was still being written. Simple Mode does NOT fold the
  * chips away: they are the simple form of the same information.
  */
+/**
+ * Whether "How I got this answer" has anything to show. Sources only count
+ * when they may be shown at all — otherwise a turn whose ONLY extra is its
+ * sources opens an empty disclosure.
+ */
+function hasProcessOf(p: AnswerFooterProps): boolean {
+    const { msg } = p;
+    return !!(msg.thinking || (msg.toolHistory?.length || 0) > 0 || msg.autoSelectedTier || msg.modelId
+        || (p.showSources && (msg.kbSources?.length || 0) > 0) || p.hasPrivacyInfo);
+}
+
 export function AnswerFooter(p: AnswerFooterProps): ReactNode {
     const { msg, t } = p;
-    // Sources only count towards "is there anything to show" when they may be
-    // shown at all — otherwise a turn whose ONLY extra is its sources opens an
-    // empty disclosure.
-    const hasProcess = msg.thinking || (msg.toolHistory?.length || 0) > 0 || msg.autoSelectedTier || msg.modelId
-        || (p.showSources && (msg.kbSources?.length || 0) > 0) || p.hasPrivacyInfo;
+    const hasProcess = hasProcessOf(p);
     return (
         <>
+            {/* The chat's files Bee had in front of it for this answer (gated like the source chips). */}
+            {p.showSources && <BasedOnLine names={msg.basedOn ?? []} onOpen={p.onOpenSource ?? null} />}
             <AnswerChips
                 msg={msg}
                 sessionSkills={p.sessionSkills}
@@ -213,5 +231,24 @@ export function AnswerFooter(p: AnswerFooterProps): ReactNode {
                 />
             )}
         </>
+    );
+}
+
+/**
+ * Under a failed turn: only what was hidden from the model, as "How I got this answer" shows it. No tools, sources
+ * or model of an answer that never came, and no retry (the error card has it).
+ */
+export function ErrorPrivacyInfo({ msg, idx, allMessages, isAssistant, simpleMode, hasPrivacyInfo, t }: {
+    msg: ChatMessage; idx: number; allMessages: ChatMessage[]; isAssistant: boolean; simpleMode: boolean; hasPrivacyInfo: boolean; t: Translate;
+}): ReactNode {
+    if (!isAssistant || simpleMode || !msg.isError || msg.isStreaming || !hasPrivacyInfo) return null;
+    return (
+        <HowIGotThisAnswer
+            msg={{ ...msg, toolHistory: [], kbSources: [], thinkingSteps: [], autoSelectedTier: undefined, modelTier: undefined }}
+            idx={idx}
+            allMessages={allMessages}
+            hasPrivacyInfo
+            t={t}
+        />
     );
 }

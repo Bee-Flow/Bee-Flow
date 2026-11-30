@@ -8,6 +8,8 @@ import PrivacyLine from './PrivacyLine';
 import { findTurnTokenMap, messageTextOf, normaliseScanWarnings } from './privacyLine';
 import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import { TokenisedBadge } from './jsChildren';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
+import useTranslation from '@/hooks/useTranslation';
 
 type Translate = (key: string, fallback?: string | Record<string, unknown>, params?: Record<string, unknown>) => string;
 
@@ -21,8 +23,24 @@ type Translate = (key: string, fallback?: string | Record<string, unknown>, para
  * C9 that agent face sat in a second, smaller circle ABOVE the bubble — two
  * avatars for one speaker. The name does stay there, since a name is not an
  * avatar. User and tool messages get no tile: the bubble on the right and the
- * full-width card already say who is speaking.
+ * full-width card already say who is speaking. Neither does an answer of Bee
+ * itself (GUI review 2026-11-30: a robot tile on every answer cost 38 px of
+ * text width and said nothing): `hasAgentFace` keeps the tile for an agent
+ * that has a face of its own.
  */
+/** What a chat with Bee itself used to carry as its "avatar" while it streamed. */
+const BEE_CHAT_GLYPH = '💬';
+
+export function hasAgentFace(avatar?: string | null): boolean {
+    return !!avatar && avatar !== BEE_CHAT_GLYPH;
+}
+
+/** The reading type of a message's text: the person's own bubble, an answer (16 px, app.css .chat-answer), a tool's output. */
+export function proseClass(isUser: boolean, isTool: boolean): string {
+    if (isUser) return 'bubble-user-prose';
+    return isTool ? '' : 'chat-answer';
+}
+
 export function AssistantAvatar({ avatar }: { avatar?: string | null }) {
     return (
         <div
@@ -38,7 +56,7 @@ export function AssistantAvatar({ avatar }: { avatar?: string | null }) {
 }
 
 /** A message the guardrail is about to redact or delete. */
-export function GuardrailWarning({ msg, t }: { msg: ChatMessage; t: Translate }) {
+function GuardrailWarning({ msg, t }: { msg: ChatMessage; t: Translate }) {
     return (
         <div className="mb-3 px-4 py-3 rounded-xl bg-red-600 border-2 border-red-400 text-white text-sm font-semibold flex items-center gap-3 shadow-lg" data-testid="msg-guardrail-warning">
             <span className="text-xl">🛡️</span>
@@ -89,6 +107,11 @@ export interface FeedbackFormProps {
     canIncludeConversation?: boolean;
     handleFeedbackSubmit: () => void;
     handleFeedbackSkip: () => void;
+    /** The last send did not arrive. */
+    submitError?: boolean;
+    sending?: boolean;
+    /** After a thumbs down: report the problem to the organisation's administrator instead. */
+    onReport?: () => void;
 }
 
 /** The optional comment after a thumbs up/down. */
@@ -114,10 +137,26 @@ export function FeedbackForm(p: FeedbackFormProps) {
                     {t('chat.msg.feedback_include', 'Include conversation')} <span className="text-[var(--text-tertiary)]">{t('chat.msg.feedback_include_hint', '— helps us reproduce the issue')}</span>
                 </span>
             </label>}
+            {p.onReport && (
+                <button
+                    type="button"
+                    onClick={p.onReport}
+                    className="mt-2 block text-[11px] underline text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    data-testid="feedback-report-problem"
+                >
+                    {t('trust.feedback_report_link', 'Something not working? Report it to your administrator')}
+                </button>
+            )}
+            {p.submitError && (
+                <p role="alert" className="mt-2 text-[11px] text-[var(--error-ink)]" data-testid="feedback-not-sent">
+                    {t('trust.feedback_not_sent', 'Not sent. Check your connection and try again.')}
+                </p>
+            )}
             <div className="flex items-center gap-2 mt-2">
                 <button
                     onClick={p.handleFeedbackSubmit}
-                    className="px-3 py-1 text-[11px] font-semibold rounded-md bg-[var(--accent-primary)] text-white hover:brightness-110 transition-all"
+                    disabled={p.sending}
+                    className="px-3 py-1 text-[11px] font-semibold rounded-md bg-[var(--accent-primary)] text-white hover:brightness-110 transition-all disabled:opacity-60"
                 >
                     {t('chat.msg.feedback_submit', 'Submit')}
                 </button>
@@ -172,21 +211,40 @@ export function UserPrivacyRow({ msg, allMessages, idx, t }: { msg: ChatMessage;
 
 /** The edit pencil and the time under a user message. */
 export function UserMessageMeta({ msg, canEdit, onEdit, t }: { msg: ChatMessage; canEdit: boolean; onEdit: () => void; t: Translate }) {
+    const fmt = useLocaleFormat();
     return (
-        <div className="mt-1.5 text-[10px] text-[var(--text-tertiary)] flex items-center gap-1 mr-1 justify-end">
+        // Out of the way until the message is under the pointer or the pencil has the focus.
+        <div className="mt-1 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)] flex items-center gap-1 mr-1 justify-end opacity-0 transition-opacity duration-[var(--ui-motion-fast)] group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100" data-testid="user-message-meta">
             {canEdit && (
                 <button
                     onClick={onEdit}
-                    className="p-1 rounded hover:bg-white/10 text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] transition-colors"
+                    className="grid size-7 place-items-center rounded-[var(--ui-radius-sm)] hover:bg-[var(--ui-bg-hover)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] transition-colors"
                     title={t('chat.msg.edit_message', 'Edit message')}
                     aria-label={t('chat.msg.edit_message', 'Edit message')}
                 >
-                    <Pencil className="w-3 h-3" />
+                    <Pencil className="size-3.5" />
                 </button>
             )}
             {msg.timestamp && (
-                <span className="opacity-70">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span>{fmt.time(msg.timestamp)}</span>
             )}
         </div>
+    );
+}
+
+/** Above the bubble: the responding agent's name (multi-agent) and a guardrail warning. */
+export function MessageHeader({ msg, isAssistant }: { msg: ChatMessage; isAssistant: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            {/* Sender Info (multi-agent) — just the name; the face is in the tile. */}
+            {isAssistant && msg.respondingAgentName && (
+                <div className="flex items-center gap-1.5 ml-1 mb-1 text-xs text-[var(--text-secondary)] opacity-80">
+                    <span className="font-medium">{msg.respondingAgentName}</span>
+                </div>
+            )}
+
+            {msg.isGuardrailViolation && <GuardrailWarning msg={msg} t={t} />}
+        </>
     );
 }

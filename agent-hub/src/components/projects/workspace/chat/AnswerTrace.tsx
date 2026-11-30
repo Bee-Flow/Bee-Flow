@@ -49,9 +49,9 @@ function Body({ trace, redacted }: { trace: TeamChatTrace; redacted: number }) {
                 <p className="m-0 text-[12px] text-[var(--text-secondary)]">{t('project_chat.trace_detected', 'Detected: {kinds}', { kinds: trace.categories.join(', ') })}</p>
             )}
             <Block label={t('project_chat.trace_original', 'Original message')} note={t('project_chat.trace_original_note', 'as written in this chat')} text={trace.original} />
-            <Block label={t('project_chat.trace_sent', 'Sent to the AI')} note={trace.model || undefined} text={trace.sent} />
+            <Block label={t('project_chat.trace_sent', 'Sent to Bee')} note={trace.model || undefined} text={trace.sent} />
             <Block label={t('project_chat.trace_mapping', 'Placeholders')} note={t('project_chat.trace_mapping_note', '{count} items', { count: Object.keys(trace.tokenMap).length })} text={mapping} />
-            <Block label={t('project_chat.trace_returned', 'What the AI returned')} note={t('project_chat.trace_returned_note', 'placeholders intact')} text={trace.returned} />
+            <Block label={t('project_chat.trace_returned', 'What Bee returned')} note={t('project_chat.trace_returned_note', 'placeholders intact')} text={trace.returned} />
         </div>
     );
 }

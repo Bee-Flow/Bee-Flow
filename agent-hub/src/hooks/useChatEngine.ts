@@ -8,6 +8,7 @@ import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { noteServerClock, openTurn, turnTarget } from './useChatEngine/turnStart';
 import { readTurnStream } from './useChatEngine/turnStream';
+import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
 import useTranslation from './useTranslation';
 import { authFetch } from '../utils/helpers';
@@ -207,6 +208,7 @@ export default function useChatEngine({
         };
     }, []);
 
+    const { claimTurn, detachTurn } = useTurnOwner({ abortControllerRef, streamKeyRef, activeFlusherRef, setIsLoading });
     // --- SSE Event Handlers ---
 
     const handleSSEEvent = useCallback((event: string, data: SseEventData, ids: SseDispatchIds) => {
@@ -252,8 +254,7 @@ export default function useChatEngine({
     ) => {
         const isDirectMode = !!directMode?.enabled;
         if (!isDirectMode && !selectedAgent) return;
-        if (isLoading) return;
-        if (!text && attachments.length === 0) return;
+        if (isLoading || (!text && attachments.length === 0)) return;
 
         abortControllerRef.current?.abort();
         const controller = new AbortController();
@@ -263,6 +264,8 @@ export default function useChatEngine({
         streamKeyRef.current = streamKey;
         registerStream(streamKey, controller);
         setIsLoading(true);
+        const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
+        const owner = claimTurn(!incognitoTurn && !testChat);
 
         const turn = openTurn({
             text, attachments, isHidden, isDirectMode,
@@ -281,7 +284,6 @@ export default function useChatEngine({
         };
 
         try {
-            const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
             const { url, payload } = buildTurnRequest({
                 text, attachments, isHidden, historyOverride, overrideTier, isDirectMode, directMode, chatProjectId, activeSkillIds,
                 messages: messagesRef.current,
@@ -291,8 +293,7 @@ export default function useChatEngine({
                 testChat: testChat && { asGroup: testChat.asGroup, sessionId: testSessionIdRef.current, toolDecisions: toolDecisionsRef.current },
                 getChatSignalsPayload: getChatSignalsPayloadRef.current, incognito: incognitoTurn,
             });
-            // The outbox is now in the body. Empty it: sent is consumed. The
-            // LEDGER stays, so the card that was clicked keeps its colour.
+            // The outbox is in the body: sent is consumed. The LEDGER stays, so the clicked card keeps its colour.
             if (testChat && !isDirectMode) toolDecisionsRef.current = {};
 
             const response = await authFetch(url, {
@@ -305,32 +306,31 @@ export default function useChatEngine({
             if (skew !== null) serverSkewMsRef.current = skew;
 
             if (response.status === 403 || response.status === 401) {
-                finishPermissionDenied(turn, endDeps);
+                if (!owner.detached) finishPermissionDenied(turn, endDeps);
                 return;
             }
             if (!response.ok) throw await httpTurnErrorFrom(response);
 
             await readTurnStream(response, controller.signal, turn, {
-                dispatch: (event, data, ids) => handleSSEEventRef.current(event, data, ids),
+                dispatch: (event, data, ids) => { if (!owner.detached) handleSSEEventRef.current(event, data, ids); },
                 isDirectMode,
-                onDirectConversation: onDirectConversationCreated,
+                onDirectConversation: (info) => { if (!owner.detached) onDirectConversationCreated?.(info); },
                 incognito: !!incognitoTurn, // drops every conversation id before the callbacks see one
             });
-            finishStreamEnd(turn, endDeps, {
+            if (!owner.detached) finishStreamEnd(turn, endDeps, {
                 getMemoryLock: getMemoryLockRef.current,
                 isTestChat: !!testChatRef.current?.enabled, isIncognito: !!incognitoTurn,
                 customEndpoint: directMode?.customEndpoint,
                 memoryWriteEnabled: () => readStoredMemoryFlags().memoryWriteEnabled,
             });
         } catch (e) {
-            finishWithError(e, turn, endDeps);
+            if (!owner.detached) finishWithError(e, turn, endDeps);
         } finally {
             // Release the controller once the stream is done (success, error, or
             // abort). Leaving it set means the next send would needlessly call
             // .abort() on an already-finished controller.
             if (abortControllerRef.current === controller) abortControllerRef.current = null;
-            // The stream is over (success, error or abort), so it no longer
-            // needs to survive an unmount.
+            // The stream is over (success, error or abort): it no longer needs to survive an unmount.
             releaseStream(streamKey, controller);
             // Drop the flusher reference (guard against a newer concurrent stream
             // having replaced it) so stopGenerating can't act on a dead stream.
@@ -340,7 +340,7 @@ export default function useChatEngine({
         // Deliberately NOT in deps: `messages` (read via messagesRef), `handleSSEEvent`
         // (invoked via handleSSEEventRef). Keeping them here would recreate
         // `sendMessage` on every streamed token and break child memoization.
-    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds]);
+    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn]);
 
     const stopGenerating = useCallback(() => {
         if (abortControllerRef.current) {
@@ -427,9 +427,9 @@ export default function useChatEngine({
         isLoading,
         sendMessage,
         stopGenerating,
+        detachTurn,
         retryMessage,
         editAndRegenerate,
-        // Testchat: wat er geklikt is, en de klik zelf.
         toolDecisions,
         decideTool,
     };

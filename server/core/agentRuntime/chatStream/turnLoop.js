@@ -323,7 +323,7 @@ function dispatchRound(t, st, { currentToolCalls, signal }) {
         onSkillsActivated: t.onSkillsActivated, tools: t.tools, unattended: t.unattended,
         _failingToolCounts: st.failingToolCounts, MAX_TOOL_REPEAT, _toolHistory: st.toolHistory,
         _emailDrafts: st.emailDrafts, _calendarDrafts: st.calendarDrafts, _linkedInDrafts: st.linkedInDrafts,
-        _mapEmbeds: st.mapEmbeds, _audioFiles: st.audioFiles, _generatedFiles: st.generatedFiles,
+        _mapEmbeds: st.mapEmbeds, _audioFiles: st.audioFiles, _generatedFiles: st.generatedFiles, _images: st.images,
         _kbSources: t._kbSources, _seenChunkIds: t._seenChunkIds,
         _pendingToolCalls: st.pendingToolCalls, _pendingToolCounts: st.pendingToolCounts,
     });
@@ -334,7 +334,7 @@ function finalizeRound(t, st, { fullResponse, useNativeAdapter, guardrailViolati
     return finalizeStreamTurn({
         fullResponse, useNativeAdapter, onEvent: t.onEvent, messageMetadata: t.messageMetadata,
         _emailDrafts: st.emailDrafts, _calendarDrafts: st.calendarDrafts, _linkedInDrafts: st.linkedInDrafts,
-        _mapEmbeds: st.mapEmbeds, _audioFiles: st.audioFiles, _generatedFiles: st.generatedFiles,
+        _mapEmbeds: st.mapEmbeds, _audioFiles: st.audioFiles, _generatedFiles: st.generatedFiles, _images: st.images,
         _pendingToolCalls: st.pendingToolCalls,
         _toolHistory: st.toolHistory, _kbSources: t._kbSources, _thinkingParts: st.thinking.parts,
         _thinking: st.thinking.text, conversation: t.conversation,

@@ -98,7 +98,7 @@ describe('TeamsMeetingNotesSection', () => {
         vi.mocked(openMicrosoftOAuthPopup).mockResolvedValue({ success: true });
         state.query = settings({ microsoftConnected: false, teamsScopesGranted: true, hasMeetingWriteScope: false, hasTranscriptScope: false, needsReauth: true });
         renderWithClient(<TeamsMeetingNotesSection />);
-        expect(screen.getByText('Microsoft Teams Meeting Notes')).toBeTruthy();
+        expect(screen.getByText('Microsoft Teams in Meetings')).toBeTruthy();
         expect(screen.getByText(/connection has expired/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Reconnect Microsoft 365' }));
@@ -128,7 +128,7 @@ describe('TeamsMeetingNotesSection', () => {
             { orgImport: { active: true } },
         );
         renderWithClient(<TeamsMeetingNotesSection />);
-        expect(screen.getByText('Microsoft Teams Meeting Notes')).toBeTruthy();
+        expect(screen.getByText('Microsoft Teams in Meetings')).toBeTruthy();
         expect(screen.getByRole('status').textContent)
             .toBe('Your organisation imports the Teams meetings you organise. You do not need to connect Microsoft 365 for that.');
         // No reconnect prompt: the organisation's import does not need the person's connection.

@@ -5,6 +5,7 @@ import useChatScroll from './useChatScroll';
 import useHubStartup from './useHubStartup';
 import useIncognitoSession, { useIncognitoControls } from './useIncognitoSession';
 import useSelectConversation from './useSelectConversation';
+import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import useChatSignals from '../components/chat/chatSignals/useChatSignals';
 import useChatEngine from '../hooks/useChatEngine';
 import { chatSignalsSurfaceFor, resolveTurnEndpoint, type ChatSignalsTurnSurface } from '../hooks/useChatEngine/turnEndpoint';
@@ -29,7 +30,7 @@ export type { IdRef, AgentLike, HubUser } from './useAgentHubData.types';
 // through the query cache: useAgentFavorites, useAgentCatalog,
 // useHubKnowledgeBases, useConversationLists, useHubPrefs, useHubOverlays.
 const useAgentHubData = ({
-    user, route, chat, skills, notebook, gamma, webpage, lists,
+    user, route, chat, skills, notebook, gamma: { setShowGammaPreview, setGammaPreview }, webpage, lists,
 }: UseAgentHubDataArgs) => {
     const { initialAgentId, initialConversationId, initialDirectConvId } = route;
     const {
@@ -46,11 +47,11 @@ const useAgentHubData = ({
         notebooksEnabled, notebookContent, notebookSelection, showNotebook,
         setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
     } = notebook;
-    const { setShowGammaPreview, setGammaPreview } = gamma;
     const {
         sidePanelWebpageId, sidePanelWebpage, sidePanelWebpageFiles, setSidePanelWebpageFiles,
-        setSidePanelReloadKey, sidePanelDocumentId, attachedWebpageSelection,
+        setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection,
     } = webpage;
+    useCloseDocumentOnChatSwitch((directChatMode ? currentDirectConversation?.id : currentConversation?.id) ?? null, !!sidePanelDocumentId, closeDocumentPanel);
     const { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers } = lists;
 
     // Incognito chat (useIncognitoSession): while on, the engine stores
@@ -86,7 +87,7 @@ const useAgentHubData = ({
     const getMemoryLock = useCallback(() => memoryLockOf(user), [user]);
 
     // Chat engine hook — owns messages, isLoading, sendMessage, stopGenerating
-    const { messages, setMessages, isLoading, sendMessage, stopGenerating, retryMessage, editAndRegenerate } = useChatEngine({
+    const { messages, setMessages, isLoading, sendMessage, stopGenerating, detachTurn, retryMessage, editAndRegenerate } = useChatEngine({
         selectedAgent,
         currentConversation: directChatMode ? currentDirectConversation : currentConversation,
         onConversationCreated: useCallback((conversationId) => {
@@ -94,7 +95,8 @@ const useAgentHubData = ({
             setTurnConversation({ type: selectedAgent ? 'agent' : 'direct', id: conversationId });
             setCurrentConversation(prev => ({ ...prev, id: conversationId }));
             if (selectedAgent) {
-                updateAgentUrl(selectedAgent.id, conversationId);
+                // The same chat, now with its id: the entry is rewritten, not added.
+                updateAgentUrl(selectedAgent.id, conversationId, { replace: true });
                 loadConversations(selectedAgent.id);
             }
         }, [selectedAgent, setCurrentConversation, loadConversations]),
@@ -170,7 +172,7 @@ const useAgentHubData = ({
             if (conversationId) setTurnConversation({ type: 'direct', id: conversationId });
             if (conversationId && !currentDirectConversation?.id) {
                 setCurrentDirectConversation(prev => ({ ...prev, id: conversationId }));
-                updateDirectChatUrl(conversationId);
+                updateDirectChatUrl(conversationId, { replace: true });
             }
             if (title) {
                 setCurrentDirectConversation(prev => prev ? { ...prev, title } : prev);
@@ -221,13 +223,14 @@ const useAgentHubData = ({
     // Incognito ends when the chat stops being the active one: see
     // useIncognitoControls for which setter replaces and which one appends.
     const { replaceMessages, leaveIncognito, setIncognito } = useIncognitoControls({
-        endIncognito, setIncognitoSession, setMessages, stopGenerating, setCoworkMode, selectedTier, setSelectedTier,
+        endIncognito, setIncognitoSession, setMessages, stopGenerating, detachTurn, setCoworkMode, selectedTier, setSelectedTier,
     });
 
-    // Once a thread has a message in it the mode is settled — see
-    // CoworkModeToggle for why. `coworkMode` is hub-level state, so without this
-    // reset, flipping to Work and then opening an existing conversation would
-    // strand that chat in Cowork mode with the switch already hidden.
+    // Once a thread has a message in it the mode is settled: chat and Cowork
+    // produce different things (a conversation, a scheduled run) and there is
+    // no halfway conversion, so the Tools menu offers Cowork only before the
+    // first message. `coworkMode` is hub-level state, so without this reset,
+    // opening an existing conversation from Cowork mode would strand it there.
     const conversationStarted = messages.length > 0;
     useEffect(() => {
         if (conversationStarted && coworkMode === 'cowork') setCoworkMode('chat');
@@ -274,6 +277,7 @@ const useAgentHubData = ({
 
     const selectConversation = useSelectConversation({
         setCurrentConversation, setMessages: replaceMessages, setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest,
+        detachTurn,
     });
     useHubStartup({
         initialAgentId, initialConversationId, initialDirectConvId,

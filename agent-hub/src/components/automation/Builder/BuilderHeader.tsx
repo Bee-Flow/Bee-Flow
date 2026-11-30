@@ -11,6 +11,7 @@ import type { OrgGroup } from '../../shared/VisibilityCapsule.types';
 import type { BuilderTab } from './useBuilderTabUrl';
 import LiveActions, { SavingPill, type SavingState } from './header/LiveActions';
 import LiveStatusPill from './header/LiveStatusPill';
+import AgentLiveHint from './header/AgentLiveHint';
 import { liveStateOf, type LiveRow } from './header/liveState';
 import { mayStartRun } from '@/api/queries/automation/runAccess';
 import { CategoryField, StepActionCluster, type StepRow, type StepSharing } from './header/StepCluster';
@@ -265,6 +266,7 @@ export default function BuilderHeader(props: BuilderHeaderProps) {
                     )}
                 </div>
             </div>
+            {!isStepMode && <AgentLiveHint automationId={automation?.id} triggerKind={triggerKind} live={live} busy={busy} onPublish={onPublish} />}
             {breadcrumbSlot}
         </div>
     );

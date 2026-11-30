@@ -1,0 +1,43 @@
+{
+  "translations": {
+    "meetings_v2.whose_all": "Alle",
+    "meetings_v2.whose_mine": "Van mij",
+    "meetings_v2.sort_named": "Sorteren: {name}",
+    "meetings_v2.select_for_report": "Selecteren voor rapport",
+    "meetings_v2.more_tags": "+{count} meer",
+    "meetings_v2.fewer_tags": "Minder",
+    "meetings_v2.tab_insights": "Inzichten",
+    "meetings_v2.close_player": "Speler sluiten",
+    "meetings_v2.newer": "Nieuwere vergadering",
+    "meetings_v2.older": "Oudere vergadering",
+    "meetings_v2.source_auto": "Automatisch geïmporteerd",
+    "meetings_v2.source_recording": "Opname",
+    "meetings_v2.no_recording": "Geen opname",
+    "meetings_v2.play": "Opname afspelen",
+    "meetings_v2.names_two": "{a} en {b}",
+    "meetings_v2.names_three": "{a}, {b} en {c}",
+    "meetings_v2.names_more": "{a}, {b} en {count} anderen",
+    "meetings_v2.details": "Over deze vergadering",
+    "meetings_v2.people": "Deelnemers",
+    "meetings_v2.at_a_glance": "In één oogopslag",
+    "meetings_v2.all_insights": "Alle inzichten",
+    "meetings_v2.used_by": "Gebruikt door",
+    "meetings_v2.transcript_matches": "{count} van {total} regels",
+    "meetings_v2.play_from_here": "Vanaf hier afspelen",
+    "meetings_v2.ask_bee_title": "Vraag Bee over deze vergadering",
+    "meetings_v2.close_ask_bee": "Vraag Bee sluiten",
+    "meetings_v2.ask_bee_intro": "Bee heeft het hele transcript gelezen. Vraag wat je wilt, of begin met:",
+    "meetings_v2.group_today": "Vandaag",
+    "meetings_v2.group_yesterday": "Gisteren",
+    "meetings_v2.group_week": "Eerder deze week",
+    "meetings_v2.group_undated": "Zonder datum",
+    "meetings_v2.people_one": "1 persoon",
+    "meetings_v2.people_other": "{count} personen",
+    "meetings_v2.tags_show_all": "Alle {count} tags tonen",
+    "meetings_v2.tags_show_fewer": "Minder tags tonen"
+  },
+  "sameAsEnglish": [
+    "meetings_v2.source_upload",
+    "meetings_v2.open_count"
+  ]
+}

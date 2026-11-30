@@ -88,14 +88,34 @@ test('the schedulers actually use it — the gate is wired, not just available',
             `${fn} is not behind the automation module gate`,
         );
     }
-    for (const fn of ['processTalkAutoRecord', 'processGmeetAutoImport']) {
-        assert.ok(
-            new RegExp(`moduleGatedTick\\('meetingNotes', ${fn}`).test(ticks),
-            `${fn} is not behind the meetingNotes module gate`,
-        );
-    }
+    // The meeting-notes passes (Talk, Google Meet, Teams, the transcription
+    // reaper) start from their own boot phase since core/meetingNotes/
+    // backgroundTicks.mts; the next test proves their gate by behaviour.
     const nudge = fs.readFileSync(path.join(__dirname, '..', 'jobs', 'learningNudge.js'), 'utf8');
     assert.match(nudge, /isModuleActive\('learning'\)/, 'learningNudge does not check its module');
+});
+
+test('the meeting-notes background ticks each go through the meetingNotes gate', () => {
+    // backgroundTicks.start() looks moduleGatedTick up on the modules export at
+    // start time, so a recorder in its place sees every wrapping it does.
+    const background = require('../core/meetingNotes/backgroundTicks.mts');
+    const saved = Object.getOwnPropertyDescriptor(mods, 'moduleGatedTick');
+    /** @type {Array<[string, string]>} */
+    const wrapped = [];
+    Object.defineProperty(mods, 'moduleGatedTick', {
+        value: (/** @type {string} */ moduleId, /** @type {Function} */ fn, /** @type {string} */ name) => { wrapped.push([moduleId, name]); return fn; },
+        configurable: true, writable: true,
+    });
+    try {
+        const started = background.start({ every: () => setInterval(() => {}, 1 << 30) });
+        assert.deepEqual(wrapped.map(([, name]) => name), started, 'a meeting-notes tick started without the gate');
+        for (const fn of ['processTalkAutoRecord', 'processGmeetAutoImport', 'processTeamsAutoImport', 'reapStuckTranscriptions']) {
+            assert.ok(wrapped.some(([m, n]) => m === 'meetingNotes' && n === fn), `${fn} is not behind the meetingNotes module gate`);
+        }
+    } finally {
+        background.stop();
+        Object.defineProperty(mods, 'moduleGatedTick', /** @type {PropertyDescriptor} */ (saved));
+    }
 });
 
 test('BFSF-433: the boot kickoffs go through the gate too, not the raw functions', () => {

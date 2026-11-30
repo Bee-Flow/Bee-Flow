@@ -71,8 +71,25 @@ router.get('/:id', requireAuth,
     const { orgIds, userGroupIds, isSuperAdmin } = await resolveAccessContext(req);
     const transcription = await transcriptionStore.getTranscription(/** @type {string} */ (req.params.id), userId, { orgIds, userGroupIds, isSuperAdmin });
     if (!transcription) return res.status(404).json({ error: 'Transcription not found' });
-    res.json(await withInsightsPolicy(transcription));
+    res.json({ ...(await withInsightsPolicy(transcription)), ...(await audienceOf(transcription, userId)) });
 });
+
+/**
+ * Who the note is shared with, for the visibility control: names for the
+ * owner, "shared with you by" for a reader (core/meetingNotes/meetingAudience.mts).
+ * Best-effort: without the names the owner still gets the ids, a reader nothing.
+ * @param {{ isOwner?: boolean, sharedWith?: unknown[] }} transcription
+ * @param {string} userId
+ */
+async function audienceOf(transcription, userId) {
+    const audience = require('../../core/meetingNotes/meetingAudience.mts');
+    try {
+        return await audience.describeAudience(transcription, userId, audience.defaultDeps());
+    } catch (err) {
+        bestEffort('routes/transcriptions/notes:audience', err);
+        return { sharedWith: transcription.isOwner && Array.isArray(transcription.sharedWith) ? transcription.sharedWith.map(String) : [] };
+    }
+}
 
 // ── Previous note in the same recurring series ───────────
 

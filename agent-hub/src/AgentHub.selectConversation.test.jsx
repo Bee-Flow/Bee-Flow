@@ -47,6 +47,8 @@ const routes = (url) => {
     if (u.includes('/conversations/conv-a')) return gate.convA.promise;
     if (u.includes('/conversations/conv-b')) return gate.convB.promise;
     if (u.endsWith('/agents/agent-1/conversations')) return ok([CONV_A, CONV_B]);
+    // The sidebar's recent chats: every chat of the person, whichever agent.
+    if (u.endsWith('/agents/conversations/all')) return ok([CONV_A, CONV_B]);
     if (u.endsWith('/agents/agent-1')) return ok(AGENT);
     if (u.includes('/agents')) return ok([AGENT]);
     // Everything else the hub polls on mount (skills, apps, webpages, …) —
@@ -130,7 +132,7 @@ describe('AgentHub — selectConversation request sequencing', () => {
 
         expect(screen.getByText('bravo body')).toBeInTheDocument();
         expect(screen.queryByText('alpha body')).not.toBeInTheDocument();
-        expect(window.location.pathname).toBe('/a/agent-1/conv-b');
+        expect(window.location.pathname).toBe('/app/a/agent-1/conv-b');
     });
 
     it('discards A\'s late workspace + messages when B lands between A\'s two awaits', async () => {
@@ -150,7 +152,7 @@ describe('AgentHub — selectConversation request sequencing', () => {
 
         expect(screen.getByText('bravo body')).toBeInTheDocument();
         expect(screen.queryByText('alpha body')).not.toBeInTheDocument();
-        expect(window.location.pathname).toBe('/a/agent-1/conv-b');
+        expect(window.location.pathname).toBe('/app/a/agent-1/conv-b');
     });
 });
 

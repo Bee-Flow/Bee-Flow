@@ -5,6 +5,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { openGoogleConsentPopup, openMicrosoftConsentPopup } from '@/api/oauthPopupLaunchers';
 import TagRow from '../detail/TagRow';
 import ReconnectBanner from './ReconnectBanner';
+import TeamsAutoImportStatus from './TeamsAutoImportStatus';
 import { setMeetingRecord, setGoogleMeetMeetingRecord, setTeamsMeetingRecord } from '@/api/transcriptionsApi';
 import { useUpcomingGmeetMeetings, useUpcomingTalkMeetings, useUpcomingTeamsMeetings } from '@/api/queries/upcomingMeetings';
 import { metaSegments, meetingTags, dateBlockParts, recordReasonHint, toggleStateLabel, attendeeNotices, autoRecordingHint } from '../lib/upcomingMeta';
@@ -58,20 +59,20 @@ function ProviderChip({ provider, icon: Icon }: ProviderChipProps) {
  */
 function DateBlock({ start, t }: DateBlockProps) {
     const parts = dateBlockParts(start);
-    const tile = { background: kindTint('meeting', 16), color: kindColorVar('meeting') };
+    const tile = 'size-11 shrink-0 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)]';
     if (!parts) {
         return (
-            <div className="w-9 h-10 rounded-lg grid place-items-center flex-shrink-0" style={tile}
+            <div className={`${tile} grid place-items-center text-[var(--ui-text-muted)]`}
                 title={t('meetings.upcoming_no_start', 'This meeting has no start time in the calendar.')} data-testid="upcoming-date">
                 <Calendar className="w-[15px] h-[15px]" aria-hidden="true" />
             </div>
         );
     }
     return (
-        <div className="w-9 h-10 rounded-lg flex flex-col items-center justify-center flex-shrink-0 leading-none" style={tile} data-testid="upcoming-date">
-            <span className="text-[9px] uppercase tracking-wide opacity-80">{parts.weekday}</span>
-            <span className="text-[14px] font-semibold">{parts.day}</span>
-            <span className="text-[8px] uppercase tracking-wide opacity-80">{parts.month}</span>
+        <div className={`${tile} flex flex-col items-center justify-center leading-none`} data-testid="upcoming-date">
+            <span className="text-[9px] font-semibold uppercase tracking-wide text-[var(--ui-danger)]">{parts.weekday}</span>
+            <span className="text-[16px] font-semibold tabular-nums">{parts.day}</span>
+            <span className="text-[8px] uppercase tracking-wide text-[var(--ui-text-subtle)]">{parts.month}</span>
         </div>
     );
 }
@@ -81,15 +82,15 @@ function UpcomingMeetingRow({ provider, icon: Icon, meeting, status, noteId, onO
     const tags = meetingTags(meeting);
     const title = meeting.title || t('meetings.untitled', 'Untitled meeting');
     return (
-        <div className="rounded-lg mb-1 [background:var(--bg-card)] [box-shadow:var(--shadow-sm)]">
-            <div className="flex items-start gap-2.5 px-2.5 py-2">
+        <div className="rounded-[var(--ui-radius-lg)] transition-colors hover:bg-[var(--ui-bg-subtle)]" data-testid="upcoming-row">
+            <div className="flex items-start gap-4 px-3 py-3">
                 <DateBlock start={meeting.start} t={t} />
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-[13px] font-medium truncate text-[var(--text-primary)]">{title}</span>
+                        <span className="truncate text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text)]">{title}</span>
                         <StatusChip status={status} onOpenNote={() => noteId && onOpenNote?.(noteId)} t={t} />
                     </div>
-                    <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[11px] text-[var(--text-tertiary)]" data-testid="upcoming-meta">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]" data-testid="upcoming-meta">
                         {segments.map((seg, i) => (
                             <React.Fragment key={seg.key}>
                                 {i > 0 && <span aria-hidden="true">·</span>}
@@ -110,7 +111,7 @@ function UpcomingMeetingRow({ provider, icon: Icon, meeting, status, noteId, onO
                         on={record}
                         disabled={toggleDisabled}
                         onClick={onToggle}
-                        label={t('meetings.upcoming_toggle_label', 'Record {title}', { title })}
+                        label={t('meetings_page.make_notes_of', 'Make notes of {title}', { title })}
                         title={recordReasonHint(meeting.recordReason, record, t, {
                             recordDecided: meeting.recordDecided,
                             overridden,
@@ -186,14 +187,12 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
     const recordingMode = talk.data?.recordingMode || 'audio';
     const connection = gmeet.data?.connection || null;
     const meetScopesGranted = connection?.meetScopesGranted === true;
-    // The Google grant is gone (Google refused the refresh, or it was revoked):
-    // the server answers an empty list with needsReauth, as for Teams.
+    // The Google grant is gone (refused refresh, or revoked): the server answers needsReauth, as for Teams.
     const gmeetNeedsReauth = !gmeet.loading && !gmeet.error && connection?.needsReauth === true;
     const autoImport = !!gmeet.data?.autoImport;
     const teamsConnection = teams.data?.connection || null;
     const teamsScopesGranted = teamsConnection?.teamsScopesGranted === true;
-    // Granted once, but the grant is gone (expired or revoked): the server
-    // answers an empty list with needsReauth, and the way out is a reconnect.
+    // Granted once, but gone (expired or revoked): the server answers needsReauth; the way out is a reconnect.
     const teamsNeedsReauth = teamsConnection?.needsReauth === true;
     const teamsAutoImport = !!teams.data?.autoImport;
     const teamsAutoRecordArmed = teams.data?.autoRecordConfig === true && teamsConnection?.hasMeetingWriteScope === true;
@@ -369,7 +368,7 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
         <div className="flex flex-col h-full overflow-hidden">
             <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="text-[11px] text-[var(--text-tertiary)]">
-                    {t('meetings.upcoming_intro', 'Your upcoming meetings — toggle which ones to auto-record.')}
+                    {t('meetings_page.upcoming_intro', 'Switch on “Make notes” for each meeting Bee should make notes of.')}
                 </span>
                 <button
                     type="button" onClick={load} disabled={loading}
@@ -432,6 +431,7 @@ export default function UpcomingMeetings({ onOpenNote, onRowsChange, talkConnect
                 />
             )}
 
+            {!teams.loading && !teams.error && !teamsNeedsReauth && teamsScopesGranted && <TeamsAutoImportStatus autoImport={teamsAutoImport} orgOff={teams.data?.autoImportOrgOff === true} />}
             <div className="flex-1 overflow-y-auto px-3 pb-3">
                 {loading && (
                     <div className="flex items-center gap-2 px-3 py-6 justify-center">

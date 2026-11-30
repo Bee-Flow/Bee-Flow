@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import useAudioRecorder from './useAudioRecorder';
 import * as api from '@/api/transcriptionsApi';
 import { generateAutoTitle } from '../lib/format';
+import useTranslation from '@/hooks/useTranslation';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { errorCode } from '@/utils/caughtError';
 import { useImportJobFollower } from './useImportJobFollower';
@@ -126,6 +127,7 @@ function useCaptureSettings() {
  */
 export function RecorderProvider({ children }: { children?: ReactNode }) {
     const { settings, setSettings, chosenLanguage } = useCaptureSettings();
+    const { t, resolvedLocale } = useTranslation();
     const [uploading, setUploading] = useState(false);
     const [uploadStage, setUploadStage] = useState('');
     const [uploadError, setUploadError] = useState<unknown>(null);
@@ -155,7 +157,7 @@ export function RecorderProvider({ children }: { children?: ReactNode }) {
         }, 15000);
         try {
             const isRecording = captureMode === 'recording';
-            const title = isRecording ? generateAutoTitle() : file.name.replace(/\.[^/.]+$/, '');
+            const title = isRecording ? generateAutoTitle(t, resolvedLocale) : file.name.replace(/\.[^/.]+$/, '');
             const controller = new AbortController();
             const tid = setTimeout(() => controller.abort(), 600000);
             const provider = overrideProvider || settings.provider || undefined;
@@ -194,7 +196,7 @@ export function RecorderProvider({ children }: { children?: ReactNode }) {
             setUploading(false);
             setUploadStage('');
         }
-    }, [settings.language, settings.provider, settings.contextTerms, settings.attendees, settings.numSpeakers]);
+    }, [settings.language, settings.provider, settings.contextTerms, settings.attendees, settings.numSpeakers, t, resolvedLocale]);
 
     const recorder = useAudioRecorder({ onStopped: (file: File) => handleFileReady(file, undefined, 'recording') });
 

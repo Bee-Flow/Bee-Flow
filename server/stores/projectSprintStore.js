@@ -71,6 +71,12 @@ const DDL = `
     ALTER TABLE project_tasks ADD COLUMN IF NOT EXISTS sprint_id TEXT REFERENCES project_sprints(id) ON DELETE SET NULL;
     CREATE INDEX IF NOT EXISTS idx_project_tasks_sprint
         ON project_tasks(project_id, sprint_id) WHERE sprint_id IS NOT NULL;
+    -- A project that already has sprints keeps them in view: "Advanced planning" is switched on, once,
+    -- unless its owner already chose (the same rule for tasks: stores/projectTaskDdl.js).
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS advanced_planning BOOLEAN;
+    UPDATE projects p SET advanced_planning = true
+     WHERE p.advanced_planning IS NULL
+       AND EXISTS (SELECT 1 FROM project_sprints s WHERE s.project_id = p.id);
 `;
 
 class ProjectSprintStoreError extends Error {

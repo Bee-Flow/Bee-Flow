@@ -3825,3 +3825,20 @@ teams_setup.guide.title
 teams_setup.members.intro
 teams_setup.members.title
 teams_setup.ui.admin_intro
+
+# Learning Center lessons for the redesigned shell (2026-11): the Simple Mode card, the 768-pixel quiz and the
+# Language / Chat History / Startup card of settings-preferences became the start-page card, the theme quiz and the
+# Account card; the date and sort moves of the chat search order became "Search older chats" and reading the hit.
+learn.settings-preferences.q-768.choice.a.label
+learn.settings-preferences.q-768.choice.b.feedback
+learn.settings-preferences.q-768.choice.b.label
+learn.settings-preferences.q-768.choice.c.feedback
+learn.settings-preferences.q-768.choice.c.label
+learn.settings-preferences.q-768.choice.d.feedback
+learn.settings-preferences.q-768.choice.d.label
+learn.settings-preferences.q-768.explanation
+learn.settings-preferences.q-768.q
+learn.settings-preferences.simple-mode.body
+learn.settings-preferences.simple-mode.title
+learn.settings-preferences.the-three-rows.body
+learn.settings-preferences.the-three-rows.title

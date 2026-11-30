@@ -26,7 +26,7 @@ toc_max_heading_level: 2
 | `endDate` | string |  | max length 64 |
 | `group` | string |  | max length 200 |
 | `orgId` | string |  | max length 200 |
-| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"solution"`, … (13 values) |  |  |
+| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"project"`, … (14 values) |  |  |
 | `reveal` | one of `"true"`, `"false"` |  |  |
 | `limit` | integer |  | min 1; max 9007199254740991 |
 | `cursor` | integer |  | min 0; max 9007199254740991 |
@@ -44,7 +44,7 @@ toc_max_heading_level: 2
 | `endDate` | string |  | max length 64 |
 | `group` | string |  | max length 200 |
 | `orgId` | string |  | max length 200 |
-| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"solution"`, … (13 values) |  |  |
+| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"project"`, … (14 values) |  |  |
 | `reveal` | one of `"true"`, `"false"` |  |  |
 | `limit` | integer |  | min 1; max 9007199254740991 |
 | `cursor` | integer |  | min 0; max 9007199254740991 |
@@ -62,7 +62,7 @@ toc_max_heading_level: 2
 | `endDate` | string |  | max length 64 |
 | `group` | string |  | max length 200 |
 | `orgId` | string |  | max length 200 |
-| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"solution"`, … (13 values) |  |  |
+| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"project"`, … (14 values) |  |  |
 | `reveal` | one of `"true"`, `"false"` |  |  |
 | `limit` | integer |  | min 1; max 9007199254740991 |
 | `cursor` | integer |  | min 0; max 9007199254740991 |
@@ -80,7 +80,7 @@ toc_max_heading_level: 2
 | `endDate` | string |  | max length 64 |
 | `group` | string |  | max length 200 |
 | `orgId` | string |  | max length 200 |
-| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"solution"`, … (13 values) |  |  |
+| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"project"`, … (14 values) |  |  |
 | `reveal` | one of `"true"`, `"false"` |  |  |
 | `limit` | integer |  | min 1; max 9007199254740991 |
 | `cursor` | integer |  | min 0; max 9007199254740991 |
@@ -98,7 +98,7 @@ toc_max_heading_level: 2
 | `endDate` | string |  | max length 64 |
 | `group` | string |  | max length 200 |
 | `orgId` | string |  | max length 200 |
-| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"solution"`, … (13 values) |  |  |
+| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"project"`, … (14 values) |  |  |
 | `reveal` | one of `"true"`, `"false"` |  |  |
 | `limit` | integer |  | min 1; max 9007199254740991 |
 | `cursor` | integer |  | min 0; max 9007199254740991 |
@@ -116,7 +116,7 @@ toc_max_heading_level: 2
 | `endDate` | string |  | max length 64 |
 | `group` | string |  | max length 200 |
 | `orgId` | string |  | max length 200 |
-| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"solution"`, … (13 values) |  |  |
+| `kind` | one of `"agent"`, `"automation"`, `"form"`, `"app"`, `"datatable"`, `"kb"`, `"skill"`, `"webpage"`, `"document"`, `"meeting"`, `"playbook"`, `"project"`, … (14 values) |  |  |
 | `reveal` | one of `"true"`, `"false"` |  |  |
 | `limit` | integer |  | min 1; max 9007199254740991 |
 | `cursor` | integer |  | min 0; max 9007199254740991 |

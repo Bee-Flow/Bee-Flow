@@ -52,7 +52,7 @@ export default function GoogleMeetAdminPanel({ user, orgId: orgIdProp }: GoogleM
     return (
         <SettingsGroup
             title={t('meetings.admin_sources.meet_title', 'Google Meet')}
-            description={t('meetings.admin_meet.intro', 'Turn recorded Google Meet meetings into Meeting Notes — transcript, summary and action items, transcribed by your organisation\'s configured transcription engine. These org settings override each member\'s personal settings.')}
+            description={t('meetings.admin_meet.intro', 'Turn recorded Google Meet meetings into notes in Meetings — transcript, summary and action items, transcribed by your organisation\'s configured transcription engine. These org settings override each member\'s personal settings.')}
         >
             <InheritHint />
             <LoadingState loading={loading} error={settingsQuery.isError ? true : null} errorFallback={() => <OrgSettingsLoadError />}>

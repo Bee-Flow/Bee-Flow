@@ -57,8 +57,10 @@ interface SkillCardProps {
     compact?: boolean;
     /** Extra badges after the card's own (the Skill store: static/dynamic, "only through agents"). */
     badges?: ReactNode;
-    /** Extra actions before the Use toggle (the Skill store: open, add to agent, copy). */
+    /** Extra actions before the Use toggle. */
     actions?: ReactNode;
+    /** A row of its own under the name and the description (the Skill store: favourite, open, add to agent, copy). */
+    footer?: ReactNode;
 }
 
 export default function SkillCard({
@@ -72,6 +74,7 @@ export default function SkillCard({
     compact = false,
     badges = null,
     actions = null,
+    footer = null,
 }: SkillCardProps) {
     const { t } = useTranslation();
     const [expanded, setExpanded] = useState<boolean>(false);
@@ -116,7 +119,7 @@ export default function SkillCard({
                         {badges}
                     </div>
                     {skill.description && (
-                        <p className="m-0 mt-0.5 text-[12px] leading-snug truncate text-[var(--text-secondary)]">
+                        <p className="m-0 mt-0.5 text-[12px] leading-snug line-clamp-2 text-[var(--text-secondary)]">
                             {skill.description}
                         </p>
                     )}
@@ -194,6 +197,7 @@ export default function SkillCard({
                     )}
                 </div>
             </div>
+            {footer && <div className="flex flex-wrap items-center gap-1 px-4 pb-3 pl-[66px]" data-testid="skill-card-footer">{footer}</div>}
 
             {expanded && !compact && (
                 <div className="border-t px-4 py-3 flex flex-col gap-2.5 border-[var(--border-subtle)]">

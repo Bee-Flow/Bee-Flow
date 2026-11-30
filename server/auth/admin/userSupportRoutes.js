@@ -167,6 +167,7 @@ async function isKnownRoleId(value) {
 /**
  * Accepted by PUT /users/:id but not written straight through:
  *   • password / oldPassword — drive the hash and the DEK rewrap.
+ *   • passwordSignInAllowed  — checked and written by ./passwordSignInAccess.mts.
  *   • confirmSelfDemotion    — the explicit opt-in for demoting yourself.
  *   • id / username          — the users panel PUTs the whole row back, so these
  *     arrive as echoes of an identity that comes from the :id path param.
@@ -175,6 +176,9 @@ async function isKnownRoleId(value) {
  */
 const USER_UPDATE_CONTROL_FIELDS = Object.freeze([
     'password', 'oldPassword', 'confirmSelfDemotion', 'id', 'username',
+    // Whether this person may also sign in with a password (an account an
+    // identity provider created); written by ./passwordSignInAccess.mts.
+    'passwordSignInAllowed',
 ]);
 
 const USER_UPDATE_ALLOWED_KEYS = new Set([

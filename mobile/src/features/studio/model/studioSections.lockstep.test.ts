@@ -65,7 +65,7 @@ interface WebSection {
     hiddenFromNav: boolean;
     gateCapability: string | null;
     lockOn: string;
-    requires: { license: string[]; canUse: string[]; can: string[]; perms: string[] };
+    requires: { license: string[]; canUse: string[]; can: string[]; perms: string[]; anyPerm: string[] };
     create: { labelKey: string; labelFallback: string } | null;
 }
 
@@ -93,7 +93,10 @@ function readWeb(block: string): WebSection {
             license: calls(gate, 'hasLicenseFeature'),
             canUse: calls(gate, 'canUse'),
             can: calls(gate, 'can'),
-            perms: calls(gate, 'hasPermission'),
+            // `hasPermission('a') || hasPermission('b')`: any one of them (the phone's `anyPerm`).
+            ...(gate.includes('||')
+                ? { perms: [], anyPerm: calls(gate, 'hasPermission') }
+                : { perms: calls(gate, 'hasPermission'), anyPerm: [] }),
         },
         create: create
             ? {
@@ -166,6 +169,7 @@ describe('the phone registry against STUDIO_APPS', () => {
             canUse: [...(s?.requires.canUse ?? [])],
             can: [...(s?.requires.can ?? [])],
             perms: [...(s?.requires.perms ?? [])],
+            anyPerm: [...(s?.requires.anyPerm ?? [])],
             gateCapability: s?.gateCapability ?? null,
             lockOn: s?.lockOn,
         }).toEqual({ ...w.requires, gateCapability: w.gateCapability, lockOn: w.lockOn });

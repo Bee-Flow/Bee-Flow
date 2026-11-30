@@ -39,14 +39,14 @@ async function press(need: NeedCardData, name: string, props: { solo?: boolean }
 }
 
 describe('CoworkNeedCard — the primary action of each kind', () => {
-    it('check, on the home: "Open and approve" opens the task at its steps', async () => {
+    it('check, on the home: "Open and approve" opens the assignment at its steps', async () => {
         const { onOpenTask } = await press(card({ kind: 'check', held: true }), 'Open and approve');
         expect(onOpenTask).toHaveBeenCalledWith('w1', 'steps');
         expect(screen.getByText('The steps are ready and tested. Check them once.')).toBeInTheDocument();
         expect(screen.getByText('It does not run for real until you approve them.')).toBeInTheDocument();
     });
 
-    it('check, inside the task: "Approve" approves the steps on screen, "Test, sends nothing" tries them once more', async () => {
+    it('check, inside the assignment: "Approve" approves the steps on screen, "Test, sends nothing" tries them once more', async () => {
         await press(card({ kind: 'check', fingerprint: 'abc' }), 'Approve', { solo: true });
         await waitFor(() => expect(posted('/api/cowork/w1/plan/approve')?.body).toEqual({ fingerprint: 'abc' }));
         expect(screen.queryByRole('button', { name: /Weekly digest/ })).toBeNull();
@@ -54,16 +54,16 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         await waitFor(() => expect(posted('/api/cowork/w1/plan/try')).toBeTruthy());
     });
 
-    it('first test: tests the steps once; Remove asks first, and only then deletes the task', async () => {
+    it('first test: tests the steps once; Remove asks first, and only then deletes the assignment', async () => {
         await press(card({ kind: 'first_test' }), 'Test, sends nothing');
         await waitFor(() => expect(posted('/api/cowork/w1/plan/try')).toBeTruthy());
         const user = userEvent.setup();
         await user.click(screen.getByRole('button', { name: 'Remove' }));
-        expect(screen.getByText('Remove this task? This cannot be undone.')).toBeInTheDocument();
+        expect(screen.getByText('Remove this assignment? This cannot be undone.')).toBeInTheDocument();
         expect(posted('/api/cowork/w1', 'DELETE')).toBeUndefined();
         await user.click(screen.getByRole('button', { name: 'Keep it' }));
         await user.click(screen.getByRole('button', { name: 'Remove' }));
-        await user.click(screen.getByRole('button', { name: 'Remove the task' }));
+        await user.click(screen.getByRole('button', { name: 'Remove the assignment' }));
         await waitFor(() => expect(posted('/api/cowork/w1', 'DELETE')).toBeTruthy());
     });
 
@@ -74,7 +74,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         expect(screen.getByText('The steps are in the wrong order, so it cannot run.')).toBeInTheDocument();
     });
 
-    it('a run that did not do its work: "See what is wrong" opens the task at its steps; the way out runs it again', async () => {
+    it('a run that did not do its work: "See what is wrong" opens the assignment at its steps; the way out runs it again', async () => {
         const { onOpenTask } = await press(card({ kind: 'fix', problem: 'incomplete', words: { step: 'Get each meeting summary', source: null, app: null } }), 'See what is wrong');
         expect(onOpenTask).toHaveBeenCalledWith('w1', 'steps');
         expect(screen.getByText('‘Get each meeting summary’ found nothing to work on in the last run.')).toBeInTheDocument();
@@ -86,9 +86,9 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         const need = card({ kind: 'fix', problem: 'permission', hasSteps: true, words: { step: 'List last week’s meetings', source: null, app: 'Fireflies' } });
         const { onOpenTask } = await press(need, 'See what is wrong');
         expect(onOpenTask).toHaveBeenCalledWith('w1', undefined);
-        expect(screen.getByText('Fireflies is no longer allowed for this task.')).toBeInTheDocument();
-        expect(screen.getByText('Allow it again under Uses, or let the AI work it out every run.')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Let the AI work it out every run' })).toBeInTheDocument();
+        expect(screen.getByText('Fireflies is no longer allowed for this assignment.')).toBeInTheDocument();
+        expect(screen.getByText('Allow it again under Uses, or let Bee work it out every run.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Let Bee work it out every run' })).toBeInTheDocument();
         const text = screen.getByTestId('cowork-need-card').textContent ?? '';
         for (const raw of ['automation', 'fireflies_', 'permission to use']) expect(text).not.toContain(raw);
     });
@@ -115,39 +115,47 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         expect(screen.getByText('The last run took too long and was stopped.')).toBeInTheDocument();
     });
 
-    it('"Let the AI work it out every run" says what happened and can be undone: Undo puts the card back', async () => {
-        const { onDone } = await press(card({ kind: 'fix', problem: 'tried_failed', hasSteps: true }), 'Let the AI work it out every run');
+    it('"Let Bee work it out every run" says what happened and can be undone: Undo puts the card back', async () => {
+        const { onDone } = await press(card({ kind: 'fix', problem: 'tried_failed', hasSteps: true }), 'Let Bee work it out every run');
         await waitFor(() => expect(posted('/api/cowork/w1/setup', 'PUT')?.body).toEqual({ mode: 'ai' }));
-        expect(await screen.findByText('The AI works this task out on every run from now on.')).toBeInTheDocument();
+        expect(await screen.findByText('Bee works this assignment out on every run from now on.')).toBeInTheDocument();
         expect(onDone).not.toHaveBeenCalled();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Undo' }));
         await waitFor(() => expect(calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/api/cowork/w1/setup')).map((c) => c.body)).toEqual([{ mode: 'ai' }, { mode: 'steps' }]));
         expect(await screen.findByText('The test of the steps did not pass.')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Let the AI work it out every run' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Let Bee work it out every run' })).toBeInTheDocument();
     });
 
-    it('a set-up that did not work: says why and that the task waits; "Try setting up again" makes the steps once more', async () => {
+    it('a set-up that did not work: says why and that the assignment waits; "Try setting up again" makes the steps once more', async () => {
         const made = 'event: done\ndata: {"summary":"ok","state":{"automationId":"auto-1"}}\n\n';
         calls = stubRecordingFetch(({ url }) => (url.endsWith('/plan/make') ? new Response(made, { status: 200, headers: { 'content-type': 'text/event-stream' } }) : jsonResponse({})));
         const onDone = vi.fn();
         renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'left' })} onDone={onDone} />);
         expect(screen.getByText('Cowork could not set up the steps.')).toBeInTheDocument();
-        expect(screen.getByText('It was not finished: the page was closed while Cowork was setting up. Until you choose, this task does not run.')).toBeInTheDocument();
+        expect(screen.getByText('It was not finished: the page was closed while Cowork was setting up. Until you choose, this assignment does not run.')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Try setting up again' }));
         await waitFor(() => expect(posted('/api/cowork/w1/plan/make')).toBeTruthy());
         await waitFor(() => expect(onDone).toHaveBeenCalledWith('The steps are ready and tested. Open and approve them under Needs you.'));
     });
 
-    it('a set-up that fails again keeps the task waiting and says so; choosing the AI there can be undone too', async () => {
+    it('a set-up that fails again keeps the assignment waiting and says so; choosing Bee there can be undone too', async () => {
         calls = stubRecordingFetch(({ url }) => (url.endsWith('/plan/make') ? jsonResponse({ error: 'No AI model is configured for this workspace, so a plan cannot be made yet.' }, 409) : jsonResponse({})));
-        renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'no_model' })} />);
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'timeout' })} />);
         const user = userEvent.setup();
         await user.click(screen.getByRole('button', { name: 'Try setting up again' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('That did not work this time either. The task keeps waiting for you.');
-        await user.click(screen.getByRole('button', { name: 'Let the AI work it out every run' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('That did not work this time either. The assignment keeps waiting for you.');
+        await user.click(screen.getByRole('button', { name: 'Let Bee work it out every run' }));
         await waitFor(() => expect(posted('/api/cowork/w1/setup', 'PUT')?.body).toEqual({ mode: 'ai' }));
         await user.click(await screen.findByRole('button', { name: 'Undo' }));
         expect(await screen.findByText('Cowork could not set up the steps.')).toBeInTheDocument();
+    });
+
+    it('without an AI to use, it says whom to ask and offers no AI fallback that would fail the same way', async () => {
+        serve();
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'no_model' })} />);
+        expect(await screen.findByText(/Ask your administrator/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Let Bee work it out every run' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Try setting up again' })).toBeInTheDocument();
     });
 
     it('repair: approves the fix with the fingerprint of the proposal looked at; Not now puts it aside', async () => {
@@ -164,7 +172,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         await waitFor(() => expect(posted('/api/cowork/w1/proposals/pr-1/dismiss')).toBeTruthy());
     });
 
-    it('sign-in: the primary goes to the connections; the way out turns the task back on', async () => {
+    it('sign-in: the primary goes to the connections; the way out turns the assignment back on', async () => {
         serve();
         renderWithClient(<CoworkNeedCard need={card({ kind: 'sign_in' })} />);
         expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', expect.stringContaining('/app/settings/'));
@@ -172,7 +180,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         await waitFor(() => expect(posted('/api/cowork/w1/toggle')).toBeTruthy());
     });
 
-    it('sign-in: a task that signing in already resumed is left on, not paused by the flip', async () => {
+    it('sign-in: an assignment that signing in already resumed is left on, not paused by the flip', async () => {
         calls = stubRecordingFetch(({ url }) => jsonResponse(url.endsWith('/api/cowork/w1') ? { id: 'w1', isActive: true } : {}));
         const onDone = vi.fn();
         renderWithClient(<CoworkNeedCard need={card({ kind: 'sign_in' })} onDone={onDone} />);
@@ -191,7 +199,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         const user = userEvent.setup();
         await user.click(screen.getByRole('button', { name: 'Send' }));
         await waitFor(() => expect(posted('/api/automation/approvals/ap-1/decide')?.body).toEqual({ decision: 'approve' }));
-        expect(await screen.findByText('Always allow this task to send to finance@northwind.example from now on?')).toBeInTheDocument();
+        expect(await screen.findByText('Always allow this assignment to send to finance@northwind.example from now on?')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Always allow' }));
         await waitFor(() => expect(posted('/api/cowork/w1/plan/trust', 'PUT')?.body).toEqual({ stepId: 'mail', recipient: 'finance@northwind.example', trusted: true }));
         await waitFor(() => expect(onDone).toHaveBeenCalledWith('From now on it sends to finance@northwind.example without asking.'));
@@ -215,14 +223,14 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         await waitFor(() => expect(posted('/api/cowork/w1/runs/r3/review')?.body).toEqual({ action: 'answer', answer: 'Shorter' }));
     });
 
-    it('hand-off: allows the colleague\'s task to get the result; Not now hides the card', async () => {
+    it('hand-off: allows the colleague\'s assignment to get the result; Not now hides the card', async () => {
         const need = card({ kind: 'hand_off', handOff: { deskId: 'd1', followerId: 'c1', followerTitle: 'Stock check', ownerName: 'Noor Haddad' } });
         await press(need, 'Allow');
         await waitFor(() => expect(posted('/api/cowork/desks/d1/members/c1/hand-off')).toBeTruthy());
-        expect(screen.getByText('Noor Haddad’s task “Stock check” asks for the result of this task')).toBeInTheDocument();
+        expect(screen.getByText('Noor Haddad’s assignment “Stock check” asks for the result of this assignment')).toBeInTheDocument();
     });
 
-    it('invitation: accepts the desk for this task; Decline takes it off', async () => {
+    it('invitation: accepts the desk for this assignment; Decline takes it off', async () => {
         const need = card({ kind: 'invitation', desk: { id: 'd1', name: 'Supplier desk', invitedBy: 'Sam Peters' } });
         await press(need, 'Accept');
         await waitFor(() => expect(posted('/api/cowork/desks/d1/members/w1/accept')).toBeTruthy());
@@ -230,7 +238,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         await waitFor(() => expect(posted('/api/cowork/desks/d1/members/w1', 'DELETE')).toBeTruthy());
     });
 
-    it('every kind of card is crisp at rest, on the home and inside the task', () => {
+    it('every kind of card is crisp at rest, on the home and inside the assignment', () => {
         serve();
         const needs = [
             card({ kind: 'check', held: true }), card({ kind: 'first_test', key: 'k1' }), card({ kind: 'setup', cause: 'timeout', key: 'k2' }), card({ kind: 'sign_in', key: 'k3' }),

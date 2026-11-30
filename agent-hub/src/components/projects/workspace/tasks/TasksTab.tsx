@@ -1,46 +1,59 @@
-// The Tasks tab of a project: what needs doing, who has it, and what it is
-// about — as a list (to do, in progress, done), a board you drag cards on, a
-// plan (backlog, sprints, timeline, poker) or a tree of epics and stories.
-// One header, one toolbar row (view, search, filter, sort, view-only tools),
-// then the view. "From a meeting" turns the action items of a meeting note
+// The Tasks tab of a project: what needs doing, who has it and when. A board
+// you drag cards on, or a list; Planning (a calendar of the tasks) is in the
+// View menu. A task opens in a drawer next to the board and saves by itself.
+// "New task" is one button; its caret turns the action items of a meeting
 // into tasks.
+//
+// Work item types, story points, parents, the hierarchy, sprints and poker
+// only exist under advanced planning (advancedPlanning.ts): without it none of
+// those words appear here.
 
-import { BookOpen, CheckSquare, ChevronDown, Layers3, Mic, Settings2, User } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, CheckSquare, ChevronDown, Layers3, Mic, Plus, User } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useBoardActions, useProjectBoard } from '@/api/queries/projectBoard';
 import {
     TASK_PRIORITIES, useDeleteTask, useProjectTasksQuery, useUpdateTask, type ProjectTask, type TaskStatus,
 } from '@/api/queries/projectTasks';
-import { useTranslation } from '@/hooks/useTranslation';
-import scopedStorage from '@/utils/scopedStorage';
-import EmptyState from '@/components/shared/EmptyState';
 import { toast } from '@/components/shared/Toast';
+import { useTranslation } from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+import { Menu } from '@/ui/Menu';
+import { logger } from '@/utils/logger';
+import scopedStorage from '@/utils/scopedStorage';
 import { useChatPeople } from '../chat/chatPeople';
 import { projectErrorText } from '../projectErrorText';
-import { StudioSectionHeader } from '../studioParts';
 import { canEditProject, type WorkspaceTabProps } from '../types';
-import { GhostButton, Notice, PrimaryButton } from '../workspaceUi';
+import { GhostButton, Notice } from '../workspaceUi';
+import { AdvancedPlanning, advancedPlanningOf } from './advancedPlanning';
 import BoardSettings, { type BoardFocus } from './BoardSettings';
 import { mayDeleteTask } from './DeleteTaskButton';
 import HierarchyView from './HierarchyView';
 import MeetingTasksDialog from './MeetingTasksDialog';
 import TaskBoard from './TaskBoard';
-import { allLabels, applyFilters, NO_FILTERS, type TaskFilters, type TaskSort } from './taskFilters';
-import TaskList, { TasksSkeleton } from './TaskListView';
+import { allLabels, applyFilters, NO_FILTERS, type TaskFilters } from './taskFilters';
+import { TasksSkeleton } from './TaskListView';
 import TaskPlanning from './TaskPlanning';
-import { childWorkItemType, workItemType, type WorkItemType } from './taskPlanning';
-import { AnchoredMenu, ICON_BUTTON_CLASS, MENU_PANEL_CLASS, MenuItem, MenuSeparator } from './tasksMenu';
+import { childWorkItemType, workItemType } from './taskPlanning';
 import TasksToolbar, { type TasksView } from './TasksToolbar';
+import TaskTable from './TaskTable';
 import { todayKey } from './taskText';
 import { useTaskDialog, type NewTaskPreset } from './useTaskDialog';
 import './projectTasks.css';
-import { logger } from '@/utils/logger';
 
-type View = TasksView;
 const VIEW_KEY = 'projectTasksView';
+const VIEWS: readonly TasksView[] = ['board', 'list', 'planning', 'hierarchy'];
 
-function storedView(): View {
-    try { const saved = scopedStorage.getItem(VIEW_KEY); return saved === 'list' || saved === 'planning' || saved === 'hierarchy' ? saved : 'board'; } catch { return 'board'; }
+/** The view the reader used last; the board until they chose. The hierarchy only exists under advanced planning. */
+function useStoredView(advanced: boolean): [TasksView, (next: TasksView) => void] {
+    const [view, setView] = useState<TasksView>(() => {
+        try { const saved = scopedStorage.getItem(VIEW_KEY); return VIEWS.includes(saved as TasksView) ? saved as TasksView : 'board'; } catch { return 'board'; }
+    });
+    const change = (next: TasksView) => {
+        setView(next);
+        try { scopedStorage.setItem(VIEW_KEY, next); } catch (err) { logger.debug('the choice just does not outlive the page', err); }
+    };
+    return [view === 'hierarchy' && !advanced ? 'board' : view, change];
 }
 
 function storedFilters(key: string): TaskFilters {
@@ -54,42 +67,57 @@ function storedFilters(key: string): TaskFilters {
     } catch { return NO_FILTERS; }
 }
 
-/** The primary "New task" button: a small menu of the work item types, and "From a meeting". */
-function NewItemMenu({ onPick, onFromMeeting }: { onPick: (preset: NewTaskPreset) => void; onFromMeeting: () => void }) {
+/** The filters of this reader in this project, kept between visits. */
+function useStoredFilters(projectId: string, me: string | null): [TaskFilters, (next: TaskFilters) => void] {
+    const key = `projectTaskFilters:${projectId}:${me || ''}`;
+    const [filters, setFilters] = useState<TaskFilters>(() => storedFilters(key));
+    useEffect(() => { try { scopedStorage.setItem(key, JSON.stringify(filters)); } catch (err) { logger.debug('optional preference', err); } }, [key, filters]);
+    return [filters, setFilters];
+}
+
+/** Deleting with Undo: the task leaves the views at once, the real delete waits for the toast to expire. */
+function useDeleteWithUndo(projectId: string, onError: (failure: unknown) => void) {
     const { t } = useTranslation();
-    const anchorRef = useRef<HTMLSpanElement>(null);
-    const [open, setOpen] = useState(false);
-    const icon = 'w-3.5 h-3.5';
-    const items: [WorkItemType | undefined, string, React.ReactNode][] = [
-        [undefined, t('project_tasks.new', 'New task'), <CheckSquare key="t" className={icon} />],
-        ['user-story', t('project_tasks.new_user_story', 'New user story'), <User key="u" className={icon} />],
-        ['story', t('project_tasks.new_story', 'New story'), <BookOpen key="s" className={icon} />],
-        ['epic', t('project_tasks.new_epic', 'New epic'), <Layers3 key="e" className={icon} />],
+    const remove = useDeleteTask(projectId);
+    const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+    const mark = (id: string, gone: boolean) => setRemoved((prev) => {
+        const next = new Set(prev);
+        if (gone) next.add(id); else next.delete(id);
+        return next;
+    });
+    const deleteTask = (task: ProjectTask) => {
+        mark(task.id, true);
+        toast.undoable({
+            message: t('project_home.task_deleted', 'Task "{name}" deleted', { name: task.title || t('project_tasks.untitled', 'Untitled task') }),
+            undoLabel: t('project_home.undo', 'Undo'),
+            onUndo: () => mark(task.id, false),
+            onExpire: () => remove.mutate(task.id, { onError: (failure) => { mark(task.id, false); onError(failure); } }),
+        });
+    };
+    return { removed, deleteTask };
+}
+
+/** "New task", and behind its caret the other ways to make tasks. */
+function NewTask({ advanced, onNew, onFromMeeting }: { advanced: boolean; onNew: (preset?: NewTaskPreset) => void; onFromMeeting: () => void }) {
+    const { t } = useTranslation();
+    const more = [
+        { id: 'from-meeting', label: t('project_work.tasks.from_meeting_items', 'From meeting action items…'), icon: Mic, onSelect: onFromMeeting },
+        ...(advanced ? [
+            { id: 'user-story', label: t('project_tasks.new_user_story', 'New user story'), icon: User, onSelect: () => onNew({ itemType: 'user-story' }) },
+            { id: 'story', label: t('project_tasks.new_story', 'New story'), icon: BookOpen, onSelect: () => onNew({ itemType: 'story' }) },
+            { id: 'epic', label: t('project_tasks.new_epic', 'New epic'), icon: Layers3, onSelect: () => onNew({ itemType: 'epic' }) },
+        ] : []),
     ];
     return (
-        <span ref={anchorRef} className="inline-flex">
-            <PrimaryButton onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="menu" data-testid="new-item-menu">
-                {t('project_tasks.new', 'New task')}<ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-            </PrimaryButton>
-            <AnchoredMenu open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} role="menu" align="right" width={224}
-                className={MENU_PANEL_CLASS} aria-label={t('project_tasks.new_menu', 'Choose what to create')}>
-                {items.map(([type, label, glyph]) => (
-                    <MenuItem key={label} data-testid={type ? `new-item-${type}` : 'new-item-task'} icon={glyph}
-                        onClick={() => { setOpen(false); onPick({ itemType: type }); }}>
-                        {label}
-                    </MenuItem>
-                ))}
-                <MenuSeparator />
-                <MenuItem data-testid="tasks-from-meeting" icon={<Mic className={icon} />} onClick={() => { setOpen(false); onFromMeeting(); }}>
-                    {t('project_tasks.from_meeting_button', 'From a meeting')}
-                </MenuItem>
-            </AnchoredMenu>
+        <span className="inline-flex items-center gap-1" data-testid="new-task">
+            <Button variant="primary" size="sm" icon={Plus} onClick={() => onNew()} data-testid="new-task-button">{t('project_tasks.new', 'New task')}</Button>
+            <Menu label={t('project_work.tasks.more_ways', 'More ways to add tasks')} icon={ChevronDown} items={more} />
         </span>
     );
 }
 
 /** The task a link or a notification points at (`sub`), opened once the list has it. */
-function useOpenFromRoute(sub: string | null, tasks: ProjectTask[] | undefined, open: (t: ProjectTask) => void) {
+function useOpenFromRoute(sub: string | null, tasks: ProjectTask[] | undefined, open: (task: ProjectTask) => void) {
     const [opened, setOpened] = useState<string | null>(null);
     useEffect(() => {
         if (!sub || !tasks || opened === sub) return;
@@ -98,125 +126,115 @@ function useOpenFromRoute(sub: string | null, tasks: ProjectTask[] | undefined, 
     }, [sub, tasks, opened, open]);
 }
 
+function LoadProblems({ tasksFailed, boardFailed, onRetryTasks, onRetryBoard }: { tasksFailed: boolean; boardFailed: boolean; onRetryTasks: () => void; onRetryBoard: () => void }) {
+    const { t } = useTranslation();
+    if (tasksFailed) {
+        return (
+            <Notice tone="error" role="alert" action={<GhostButton onClick={onRetryTasks}>{t('project_chat.retry', 'Try again')}</GhostButton>}>
+                {t('project_tasks.load_failed', 'Could not load the tasks of this project.')}
+            </Notice>
+        );
+    }
+    if (!boardFailed) return null;
+    return (
+        <Notice tone="error" role="alert" action={<GhostButton onClick={onRetryBoard}>{t('project_chat.retry', 'Try again')}</GhostButton>}>
+            {t('project_tasks.board_failed', 'Could not load the board columns.')}
+        </Notice>
+    );
+}
+
 export default function TasksTab(props: WorkspaceTabProps) {
-    const { projectId, role, currentUser } = props;
+    const { projectId, project, role, currentUser } = props;
     const { t } = useTranslation();
     const canEdit = canEditProject(role);
     const me = currentUser?.id || null;
     const query = useProjectTasksQuery(projectId);
     const board = useProjectBoard(projectId);
     const boardActions = useBoardActions(projectId);
-    // false: closed; true: open; a focus: open at that column's field (from a lane menu).
-    const [configure, setConfigure] = useState<boolean | BoardFocus>(false);
     const update = useUpdateTask(projectId);
     const people = useChatPeople(projectId, currentUser);
-    // Tasks deleted but still undoable: gone from the views at once, the real DELETE waits for the toast to expire.
-    const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+    const onError = (failure: unknown) => toast.error(projectErrorText(t, failure));
+    const { removed, deleteTask } = useDeleteWithUndo(projectId, onError);
     const all = useMemo(() => (query.data?.tasks || []).filter(task => !removed.has(task.id)), [query.data, removed]);
     const labels = useMemo(() => allLabels(all).filter(label => !label.startsWith('bf:')), [all]);
-    const onError = (e: unknown) => toast.error(projectErrorText(t, e));
-    const remove = useDeleteTask(projectId);
-    const mayDelete = (task: ProjectTask) => mayDeleteTask(task, me, role === 'owner', canEdit);
-    const setRemovedId = (id: string, gone: boolean) => setRemoved((prev) => {
-        const next = new Set(prev);
-        if (gone) next.add(id); else next.delete(id);
-        return next;
-    });
-    const deleteTask = (task: ProjectTask) => {
-        setRemovedId(task.id, true);
-        toast.undoable({
-            message: t('project_home.task_deleted', 'Task "{name}" deleted', { name: task.title || t('project_tasks.untitled', 'Untitled task') }),
-            undoLabel: t('project_home.undo', 'Undo'),
-            onUndo: () => setRemovedId(task.id, false),
-            onExpire: () => remove.mutate(task.id, {
-                onError: (e) => { setRemovedId(task.id, false); onError(e); },
-            }),
-        });
-    };
-    const { openNew, openTask, dialog } = useTaskDialog(props, labels, deleteTask);
-    const [view, setView] = useState<View>(storedView);
-    const filterKey = `projectTaskFilters:${projectId}:${me || ''}`;
-    const [filters, setFilters] = useState<TaskFilters>(() => storedFilters(filterKey));
-    useEffect(() => { try { scopedStorage.setItem(filterKey, JSON.stringify(filters)); } catch (err) { logger.debug('optional preference', err); } }, [filterKey, filters]);
-    const [sort, setSort] = useState<TaskSort>('due');
+    const advanced = advancedPlanningOf(project, query.data?.tasks);
+    const [view, changeView] = useStoredView(advanced);
+    const [filters, setFilters] = useStoredFilters(projectId, me);
+    // false: closed; true: open; a focus: open at that column's field (from a lane menu).
+    const [configure, setConfigure] = useState<boolean | BoardFocus>(false);
     const [fromMeeting, setFromMeeting] = useState(false);
+    const drawer = useTaskDialog(props, { labelSuggestions: labels, onDeleteTask: deleteTask, inline: true });
+    const { openNew, openTask } = drawer;
     useOpenFromRoute(props.sub, query.data?.tasks, openTask);
+    // "New task" from the project's Add menu lands here with the drawer open.
+    const wantsNew = props.intent === 'create' && canEdit;
+    useEffect(() => { if (wantsNew) openNew(); }, [wantsNew, openNew]);
 
-    const shown = useMemo(() => applyFilters(all, filters, me, todayKey()).filter(task => !filters.search?.trim() || `${task.title} ${task.description || ''}`.toLocaleLowerCase().includes(filters.search.trim().toLocaleLowerCase())), [all, filters, me]);
+    const shown = useMemo(() => {
+        const needle = filters.search?.trim().toLocaleLowerCase();
+        return applyFilters(all, filters, me, todayKey()).filter(task => !needle || `${task.title} ${task.description || ''}`.toLocaleLowerCase().includes(needle));
+    }, [all, filters, me]);
     const setStatus = (task: ProjectTask, status: TaskStatus) => update.mutate({ id: task.id, patch: { status } }, { onError });
     const move = (task: ProjectTask, status: TaskStatus, beforeId: string | null, columnId?: string) => {
         if (columnId) boardActions.move.mutate({ taskId: task.id, columnId, beforeId }, { onError });
         else update.mutate({ id: task.id, patch: { status, beforeId } }, { onError });
     };
     const quickCreate = async (columnId: string, title: string) => {
-        try { await boardActions.create.mutateAsync({ columnId, title }); } catch (e) { onError(e); throw e; }
+        try { await boardActions.create.mutateAsync({ columnId, title }); } catch (failure) { onError(failure); throw failure; }
     };
-    const changeView = (next: View) => { setView(next); try { scopedStorage.setItem(VIEW_KEY, next); } catch (err) { logger.debug('the choice just does not outlive the page', err); } };
-    const open = all.filter(x => x.status !== 'done').length;
+    const mayDelete = (task: ProjectTask) => mayDeleteTask(task, me, role === 'owner', canEdit);
 
-    // One state at a time under the toolbar: error, loading, empty project, no match, or the view.
-    // An empty project gets the shared empty state only in the list: the board's empty lanes keep
-    // their quick-add, the hierarchy has its own "Create an epic", and planning (sprints, poker)
-    // works without tasks. Planning also keeps its content when a filter matches nothing.
+    // One state at a time under the toolbar: a problem, loading, an empty list, no match, or the view.
+    // The board's empty lanes keep their "Add task"; planning works without tasks.
     const loading = query.isPending || (view === 'board' && board.isPending);
-    const emptyProject = !!query.data && all.length === 0 && view === 'list';
+    const emptyList = !!query.data && all.length === 0 && view === 'list';
     const noMatch = !!query.data && all.length > 0 && shown.length === 0 && view !== 'planning';
-    const ready = !!query.data && !emptyProject && !noMatch;
-    // List and hierarchy read best in a capped column; board and planning use the full width.
-    // Every view starts at the same left edge, so the toolbar does not jump when the view
-    // changes, and the toolbar shares the frame so it always lines up with the content.
-    const frame = view === 'board' || view === 'planning' ? 'w-full' : 'w-full max-w-5xl';
+    const ready = !!query.data && !emptyList && !noMatch;
+    const newTask = canEdit ? <NewTask advanced={advanced} onNew={preset => openNew(undefined, undefined, undefined, preset)} onFromMeeting={() => setFromMeeting(true)} /> : undefined;
 
     return (
-        <div className="h-full flex flex-col min-h-0" data-testid="project-tasks-tab">
-            <StudioSectionHeader icon={CheckSquare} title={t('project_tasks.title', 'Tasks')}
-                statusChip={query.data ? t('project_tasks.open_count', '{count} open', { count: open }) : null}
-                primary={canEdit ? <NewItemMenu onPick={(preset) => openNew(undefined, undefined, undefined, preset)} onFromMeeting={() => setFromMeeting(true)} /> : undefined} />
-            <div className={`flex-none ${frame} px-4 sm:px-6 pt-3 pb-1`}>
-                <TasksToolbar view={view} onView={changeView} showFilters={all.length > 0} filters={filters} onFilters={setFilters}
-                    sort={sort} onSort={setSort} people={people} me={me} labels={labels}
-                    trailing={canEdit && view === 'board' ? (
-                        <button type="button" className={ICON_BUTTON_CLASS} onClick={() => setConfigure(true)} disabled={!board.data} aria-haspopup="dialog" aria-expanded={!!configure}
-                            aria-label={t('project_tasks.configure_board', 'Configure board')} title={t('project_tasks.configure_board', 'Configure board')}>
-                            <Settings2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                    ) : undefined} />
-            </div>
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                <div className={`${frame} px-4 sm:px-6 py-3 space-y-4 min-w-0`}>
-                    {query.isError ? (
-                        <Notice tone="error" role="alert" action={<GhostButton onClick={() => query.refetch()}>{t('project_chat.retry', 'Try again')}</GhostButton>}>
-                            {t('project_tasks.load_failed', 'Could not load the tasks of this project.')}
-                        </Notice>
-                    ) : view === 'board' && board.isError && (
-                        <Notice tone="error" role="alert" action={<GhostButton onClick={() => board.refetch()}>{t('project_chat.retry', 'Try again')}</GhostButton>}>
-                            {t('project_tasks.board_failed', 'Could not load the board columns.')}
-                        </Notice>
-                    )}
-                    {loading && !query.isError && <TasksSkeleton />}
-                    {emptyProject && (
-                        <EmptyState icon={<CheckSquare className="w-8 h-8" />}
-                            title={t('project_tasks.empty_title', 'No tasks yet')}
-                            description={<span className="text-[12.5px]">{t('project_tasks.empty_hint', "Write down what needs doing, or turn a meeting's action items into tasks.")}</span>}
-                            action={canEdit ? { label: t('project_tasks.new', 'New task'), onClick: () => openNew(), variant: 'secondary' } : undefined} />
-                    )}
-                    {noMatch && (
-                        <div className="py-10 flex flex-col items-center gap-2 text-center" data-testid="tasks-no-match">
-                            <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('project_tasks.no_matches', 'No tasks match this filter.')}</p>
-                            <GhostButton onClick={() => setFilters(NO_FILTERS)}>{t('project_tasks.clear_filters', 'Clear filters')}</GhostButton>
+        <AdvancedPlanning.Provider value={advanced}>
+            <div className="flex h-full min-h-0" data-testid="project-tasks-tab">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <div className="flex-none px-4 pb-1 pt-3 sm:px-8">
+                        <TasksToolbar view={view} onView={changeView} advanced={advanced} showFilters={all.length > 0} filters={filters} onFilters={setFilters}
+                            people={people} me={me} labels={labels} trailing={newTask}
+                            onConfigureBoard={canEdit && board.data ? () => { changeView('board'); setConfigure(true); } : undefined} />
+                    </div>
+                    <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+                        <div className="min-w-0 space-y-4 px-4 py-3 sm:px-8">
+                            <LoadProblems tasksFailed={query.isError} boardFailed={view === 'board' && board.isError} onRetryTasks={() => query.refetch()} onRetryBoard={() => board.refetch()} />
+                            {loading && !query.isError && <TasksSkeleton />}
+                            {emptyList && (
+                                <EmptyState icon={CheckSquare} message={t('project_work.tasks.empty', 'Write down what needs doing, who has it and when it is due.')}
+                                    example={t('project_work.tasks.empty_example', 'For example: "Have the furniture quote signed", for Ilse, due Friday.')}
+                                    action={canEdit ? <Button variant="primary" icon={Plus} onClick={() => openNew()}>{t('project_tasks.new', 'New task')}</Button> : undefined}
+                                    note={canEdit ? undefined : t('project_work.tasks.empty_viewer', 'Only editors can add tasks.')} />
+                            )}
+                            {noMatch && (
+                                <div className="flex flex-col items-center gap-2 py-10 text-center" data-testid="tasks-no-match">
+                                    <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('project_tasks.no_matches', 'No tasks match this filter.')}</p>
+                                    <GhostButton onClick={() => setFilters(NO_FILTERS)}>{t('project_tasks.clear_filters', 'Clear filters')}</GhostButton>
+                                </div>
+                            )}
+                            {ready && view === 'list' && <TaskTable tasks={shown} canEdit={canEdit} people={people} selectedId={drawer.openId} onOpen={openTask} onStatus={setStatus} />}
+                            {ready && view === 'hierarchy' && <HierarchyView projectId={projectId} tasks={shown} canEdit={canEdit} people={people} onOpen={openTask}
+                                onAddChild={parent => openNew(undefined, undefined, undefined, { itemType: childWorkItemType(workItemType(parent)) || undefined, parentTaskId: parent.id })}
+                                onNewEpic={canEdit ? () => openNew(undefined, undefined, undefined, { itemType: 'epic' }) : undefined} />}
+                            {query.data && view === 'planning' && <TaskPlanning projectId={projectId} tasks={shown} canEdit={canEdit} busy={update.isPending} people={people} advanced={advanced} onOpen={openTask}
+                                onDependency={(task, predecessor) => update.mutate({ id: task.id, patch: { links: [...task.links.filter(link => !(link.kind === 'task' && link.id === predecessor.id)), { kind: 'task', id: predecessor.id, relation: 'depends_on' }] } }, { onError })}
+                                onDates={(task, dates) => update.mutate({ id: task.id, patch: dates }, { onError })} />}
+                            {ready && board.data && view === 'board' && <TaskBoard allTasks={all} columns={board.data.columns} assignments={board.data.assignments} onCreate={quickCreate}
+                                onConfigure={canEdit ? focus => setConfigure(focus || true) : undefined} busy={boardActions.move.isPending} tasks={shown} canEdit={canEdit} people={people}
+                                onOpen={openTask} onMove={move} onDelete={deleteTask} mayDelete={mayDelete} />}
                         </div>
-                    )}
-                    {ready && view === 'list' && <TaskList projectId={projectId} tasks={shown} sort={sort} canEdit={canEdit} people={people} onOpen={openTask} onStatus={setStatus} onDelete={deleteTask} mayDelete={mayDelete} onAdd={canEdit ? () => openNew() : undefined} />}
-                    {ready && view === 'hierarchy' && <HierarchyView projectId={projectId} tasks={shown} canEdit={canEdit} people={people} onOpen={openTask}
-                        onAddChild={(parent) => openNew(undefined, undefined, undefined, { itemType: childWorkItemType(workItemType(parent)) || undefined, parentTaskId: parent.id })}
-                        onNewEpic={canEdit ? () => openNew(undefined, undefined, undefined, { itemType: 'epic' }) : undefined} />}
-                    {query.data && view === 'planning' && <TaskPlanning projectId={projectId} tasks={shown} canEdit={canEdit} busy={update.isPending} people={people} onOpen={openTask} onDependency={(task, predecessor) => update.mutate({ id: task.id, patch: { links: [...task.links.filter(link => !(link.kind === 'task' && link.id === predecessor.id)), { kind: 'task', id: predecessor.id, relation: 'depends_on' }] } }, { onError })} onDates={(task, dates) => update.mutate({ id: task.id, patch: dates }, { onError })} />}
-                    {ready && board.data && view === 'board' && <TaskBoard allTasks={all} columns={board.data.columns} assignments={board.data.assignments} onCreate={quickCreate} onConfigure={canEdit ? (focus) => setConfigure(focus || true) : undefined} busy={boardActions.move.isPending} tasks={shown} canEdit={canEdit} people={people} onOpen={openTask} onMove={move} onDelete={deleteTask} mayDelete={mayDelete} />}
+                    </div>
                 </div>
+                {drawer.panel}
             </div>
             {configure && board.data && <BoardSettings projectId={projectId} board={board.data} focus={configure === true ? undefined : configure} onClose={() => setConfigure(false)} />}
-            {dialog}
+            {drawer.dialog}
             {fromMeeting && <MeetingTasksDialog projectId={projectId} currentUser={currentUser} onClose={() => setFromMeeting(false)} />}
-        </div>
+        </AdvancedPlanning.Provider>
     );
 }

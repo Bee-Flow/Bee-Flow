@@ -86,7 +86,7 @@ function StepRow({ step, change, t }: { step: PlanStep; change?: PlanStepChange[
                 <span className={PILL}>{t(`cowork_plan.kind.${step.kind}`, KIND_FALLBACK[step.kind])}</span>
                 <ChangeMark change={change} t={t} />
                 {step.readsOutsideText && (
-                    <span className={PILL} title={t('cowork_plan.outside_text_hint', 'This step reads text someone outside wrote, so the AI gets no apps here.')}>
+                    <span className={PILL} title={t('cowork_plan.outside_text_hint', 'This step reads text someone outside wrote, so Bee gets no apps here.')}>
                         <Lock aria-hidden="true" className="w-3 h-3" />
                         {t('cowork_plan.outside_text', 'Reads outside text')}
                     </span>

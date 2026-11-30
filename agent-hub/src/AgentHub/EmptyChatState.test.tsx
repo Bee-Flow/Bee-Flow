@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import AgentChatViewJs from './AgentChatView';
 import DirectChatViewJs from './DirectChatView';
 import EmptyChatState, { EMPTY_CHAT_STATE_CLASS } from './EmptyChatState';
+import { queryWrapper } from '../test/queryWrapper';
 
 /**
  * BFSF-281: on a phone with the keyboard open, the empty chat's composer slid
@@ -23,10 +24,6 @@ import EmptyChatState, { EMPTY_CHAT_STATE_CLASS } from './EmptyChatState';
 // the test can see WHERE it ends up.
 vi.mock('../components/chat/InputArea', () => ({ default: () => <div data-testid="composer" /> }));
 vi.mock('../components/chat/MessageItem', () => ({ default: () => null }));
-vi.mock('../components/cowork/CoworkModeToggle', () => ({ default: () => null }));
-vi.mock('../components/chat/DirectChatWelcome', () => ({
-    default: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-}));
 vi.mock('../components/shell/WelcomeScreen', () => ({
     default: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -66,7 +63,7 @@ describe('EmptyChatState — grows with its content instead of overflowing upwar
     });
 
     it('wraps the composer in the direct chat', () => {
-        render(<DirectChatView {...common} coworkMode="chat" />);
+        render(<DirectChatView {...common} coworkMode="chat" />, { wrapper: queryWrapper() });
         expectGrowingEmptyState();
     });
 

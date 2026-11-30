@@ -95,3 +95,21 @@ test('a lookup that fails leaves that principal unnamed instead of failing the l
     assert.deepStrictEqual(people, { alice: { name: 'alice' } });
     assert.deepStrictEqual(groups, {});
 });
+
+test('a group carries how many people of the project\'s organisation it holds; a failing count leaves the names', async () => {
+    const asked = [];
+    const groups = { g1: { id: 'g1', name: 'Team', organizationId: 'org1' }, g2: { id: 'g2', name: 'Other tenant', organizationId: 'org2' } };
+    const userStore = { getUser: async (id) => ({ id, displayName: id }), getGroup: async (id) => groups[id] || null };
+    const project = { id: 'p1', ownerId: 'alice', organizationId: 'org1' };
+    const shares = [{ sharedWithType: 'group', sharedWithId: 'g1' }, { sharedWithType: 'group', sharedWithId: 'g2' }];
+
+    const counted = makeMemberDirectory({
+        userStore,
+        countGroupMembers: async (orgId, ids) => { asked.push({ orgId, ids }); return new Map([['g1', 12]]); },
+    });
+    assert.deepStrictEqual((await counted.describeMembers(project, shares)).groups, { g1: { name: 'Team', memberCount: 12 } });
+    assert.deepStrictEqual(asked, [{ orgId: 'org1', ids: ['g1'] }], 'only the project organisation\'s own groups are counted');
+
+    const failing = makeMemberDirectory({ userStore, countGroupMembers: async () => { throw new Error('db down'); } });
+    assert.deepStrictEqual((await failing.describeMembers(project, shares)).groups, { g1: { name: 'Team' } });
+});

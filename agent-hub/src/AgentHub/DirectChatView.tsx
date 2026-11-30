@@ -1,15 +1,22 @@
 import { Menu, X } from 'lucide-react';
-import React from 'react';
-import DocumentsHeaderButton from './DocumentsHeaderButton';
+import React, { useMemo, useRef, useState } from 'react';
+import DocumentPickerPopover from './DocumentPickerPopover';
 import EmptyChatState from './EmptyChatState';
+import DocumentAskHome from '@/pages/documents/DocumentAskHome';
+import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
-import DirectChatWelcome from '../components/chat/DirectChatWelcome';
+import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHomeConnected';
 import InputArea from '../components/chat/InputArea';
+import JumpToLatest from '../components/chat/JumpToLatest';
 import MessageItem from '../components/chat/MessageItem';
+import ChatTitleHome, { type ChatHomeActions, type ChatHomeSource } from '../components/chat/ChatTitleHome';
 import ProjectContextPill from '../components/chat/ProjectContextPill';
 import SharedChatReadOnly, { isReadOnlySharedChat } from '../components/chat/SharedChatReadOnly';
-import CoworkModeToggle from '../components/cowork/CoworkModeToggle';
-import CoworkWelcome from '../components/cowork/CoworkWelcome';
+import { deriveChatSources, lostSourceNotices } from '../components/chat/sources/chatSources';
+import SourceLostNotice from '../components/chat/sources/SourceLostNotice';
+import SourcesDrawer from '../components/chat/sources/SourcesDrawer';
+import SourcesMenu from '../components/chat/sources/SourcesMenu';
+import { projectSourceOf, UseProjectDialog } from '../components/chat/sources/UseProject';
 import IncognitoBanner from '../components/chat/incognito/IncognitoBanner';
 import { INCOGNITO_FRAME_CLASS, incognitoModelTiers } from '../components/chat/incognito/incognitoChat';
 import IncognitoToggle from '../components/chat/incognito/IncognitoToggle';
@@ -17,6 +24,7 @@ import { lazy } from '../utils/lazyWithReload';
 import { useTranslation } from '../hooks/useTranslation';
 import type { UseCoworkComposerReturn } from '../components/cowork/useCoworkComposer';
 import type { ProjectContextPillProject } from '../components/chat/ProjectContextPill';
+import type { Project } from '../api/queries/projects';
 import type { ChatSignalsState } from '../components/chat/chatSignals/useChatSignals';
 import type { CoworkMode } from '../components/cowork/CoworkModeSwitch';
 import type { ChatMessage } from '../components/chat/MessageItem/messageTypes';
@@ -24,17 +32,24 @@ import type { RetryModelTiers } from '../components/chat/MessageItem/MessageActi
 import type { SkillSummary } from '../hooks/useChatEngine/types';
 import type { ChatAttachment } from '../hooks/useChatEngine/historyAttachment';
 import type { PreviewSelection } from '../pages/webpages/preview/usePreviewToken';
-import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type { HubUser, IdRef } from './useAgentHubData';
+import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
+import type { ComposerHandle } from '../components/chat/InputArea/index.types';
+import { directChatAddRows } from './directChatAddRows';
+import { CHAT_COLUMN } from '@/components/chat/chatColumn';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
-// The direct-chat pane: minimal toolbar (Cowork switch, documents / webpage
-// buttons), the mode-dependent welcome state, the chat pane, the webpage
-// selection chip and the side panels. Moved verbatim from the
-// `directChatMode` branch of AgentHub.jsx's main ternary; all state stays in
-// AgentHub and arrives via props.
+// The direct-chat pane (redesign 5.1/5.2): a quiet toolbar (the phone menu,
+// the project a chat belongs to, the title and home chip of an open chat, a
+// labelled Incognito switch), the chat home
+// (greeting, composer, starter chips, Continue) or the conversation, the
+// source bar and the Sources drawer, the webpage selection chip and the side
+// panels. Opening a document or a webpage next to the chat moved from the
+// header into the composer's "+" menu. All chat state stays in AgentHub and
+// arrives via props.
 interface DirectChatViewProps {
     isMobile: boolean;
     setSidebarOpen: (value: boolean) => void;
@@ -74,6 +89,8 @@ interface DirectChatViewProps {
     directActivatedSessionSkillIds: string[];
     directCompletedSessionSkillIds: string[];
     currentDirectConversation: IdRef | null;
+    /** The open chat's row in the chat list: its title and sharing as they are now (a rename or a share from the sidebar). */
+    currentDirectConversationRow?: ChatHomeSource | null;
     directChatKbs?: { id: string; name: string; document_count: number; usage_contexts: string[] }[] | null;
     directChatKBIds?: string[];
     setDirectChatKBIds: Dispatch<SetStateAction<string[]>>;
@@ -86,42 +103,83 @@ interface DirectChatViewProps {
     activeProject?: ProjectContextPillProject | null;
     onOpenActiveProject?: (project: { id: string }) => void;
     onLeaveActiveProject: () => void;
+    /** "Use a project" in the Tools menu: makes one of my projects this chat's context. Absent: not offered. */
+    onUseProject?: (project: Project) => void;
     chatSignals?: ChatSignalsState | null;
     /** Incognito chat (useIncognitoSession): nothing of it is stored. */
     incognito?: boolean;
     onIncognitoChange?: (on: boolean) => void;
     /** The view unmounted: an incognito chat ends here. */
     onLeaveIncognito?: () => void;
+    /** Rename and move the open chat from its title (the hub's handlers and my projects). Without it the title offers neither. */
+    chatHome?: ChatHomeActions;
 }
-
 
 const DirectChatView = ({
     isMobile, setSidebarOpen, user,
-    notebooksEnabled, conversationStarted,
-    coworkMode, setCoworkMode, inCoworkMode,
-    sidePanelDocumentId, openDocumentInSidePanel, closeDocumentPanel,
-    canUseWebpagesSide, webpageButtonRefDirect, sidePanelWebpageId, closeWebpagePanel,
+    conversationStarted, coworkMode, setCoworkMode, coworkComposer = null,
+    openDocumentInSidePanel, sidePanelDocumentId, canUseWebpagesSide, sidePanelWebpageId,
     webpagePickerOpen, setWebpagePickerOpen, openWebpageInSidePanel,
     messagesContainerRef, messagesEndRef, shouldForceScrollRef,
     messages, chatInput, setChatInput, sendMessage, stopGenerating, isLoading,
     modelTiers, selectedTier, setSelectedTier,
-    activeSkillIds, handleToggleSkill, handleVoiceTurnComplete, coworkComposer,
+    activeSkillIds, handleToggleSkill, handleVoiceTurnComplete,
     directSessionSkills, directActivatedSessionSkillIds, directCompletedSessionSkillIds,
-    currentDirectConversation, directChatKbs, directChatKBIds, setDirectChatKBIds,
+    currentDirectConversation, currentDirectConversationRow = null, directChatKbs, directChatKBIds, setDirectChatKBIds,
     attachedWebpageSelection, clearWebpageSelection, setAttachedWebpageSelection,
-    retryMessage, editAndRegenerate,
-    renderSidePanels,
-    activeProject = null, onOpenActiveProject, onLeaveActiveProject,
+    retryMessage, editAndRegenerate, renderSidePanels,
+    activeProject = null, onOpenActiveProject, onLeaveActiveProject, onUseProject,
     // useChatSignals() from useAgentHubData: the chat-signals notice for the
     // endpoint this chat posts to, and the person's own switch. Both composers
     // below get it, so the empty state and the conversation say the same.
     chatSignals = null,
     incognito = false, onIncognitoChange, onLeaveIncognito,
+    chatHome,
 }: DirectChatViewProps) => {
     const { t } = useTranslation();
     useLeaveOnUnmount(onLeaveIncognito);
+    // A saved chat that is open has a title and a home; a new or an incognito chat has neither yet.
+    // A saved chat counts as open even without messages (its first answer may have failed before anything was stored).
+    const openChatId = !incognito ? currentDirectConversation?.id || null : null;
     // Incognito offers no tier that runs something stored (Swarm).
     const tiers = (incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers;
+    // The page's handle on its composer: the starter chips and "Add again" reach the box through it.
+    const composerRef = useRef<ComposerHandle>(null);
+    // The chat's sources (every file, with its state) and where one stopped being usable.
+    const sources = useMemo(() => deriveChatSources(messages, isLoading), [messages, isLoading]);
+    const lostNotices = useMemo(() => lostSourceNotices(messages), [messages]);
+    const [sourcesFocus, setSourcesFocus] = useState<{ open: boolean; name: string | null }>({ open: false, name: null });
+    const openSources = (name?: string) => setSourcesFocus({ open: true, name: name ?? null });
+    // "Use a project": the project this private chat draws on is a source too, first in the bar.
+    const [pickingProject, setPickingProject] = useState(false);
+    const projectSource = useMemo(() => projectSourceOf(activeProject, t), [activeProject, t]);
+    const barSources = useMemo(() => (projectSource ? [projectSource, ...sources] : sources), [projectSource, sources]);
+    const openSource = (name?: string) => {
+        const hit = name ? barSources.find(source => source.name === name) : undefined;
+        if (hit && hit === projectSource && activeProject) onOpenActiveProject?.(activeProject);
+        else openSources(name);
+    };
+    const useProject = onUseProject && !incognito
+        ? { name: activeProject ? activeProject.name || t('sidebar.projects', 'Projects') : null, onToggle: () => (activeProject ? onLeaveActiveProject() : setPickingProject(true)) }
+        : null;
+    // "From Documents" and "Webpage" in the "+" menu open their pickers above the composer.
+    const pickerAnchorRef = useRef<HTMLDivElement>(null);
+    const [documentPickerOpen, setDocumentPickerOpen] = useState(false);
+    const addRows = directChatAddRows({
+        t, incognito: !!incognito, webpages: !!canUseWebpagesSide,
+        openDocuments: () => { setWebpagePickerOpen(false); setDocumentPickerOpen(true); },
+        openWebpages: () => { setDocumentPickerOpen(false); setWebpagePickerOpen(true); },
+    });
+    const onChip = (chip: StarterChipId) => {
+        const composer = composerRef.current;
+        if (!composer) return;
+        if (chip === 'document') composer.openFilePicker();
+        else if (chip === 'meeting') {
+            composer.seed(t('chat_state.seed_meeting', 'Summarise this meeting: the decisions, the action items and who does what.'));
+            composer.openMeetingPicker();
+        } else if (chip === 'template') composer.openTemplates();
+        else composer.seed(t('chat_state.seed_image', 'Create an image of '));
+    };
     // The empty state and the conversation render the same composer; only how
     // a send ends (the conversation also drops a picked webpage selection) and
     // the empty state's Shield note differ, so those two stay on the elements.
@@ -145,29 +203,54 @@ const DirectChatView = ({
         onVoiceTurnComplete: handleVoiceTurnComplete,
         chatSignalsNotice: chatSignals?.notice ?? null,
         onChatSignalsCounted: chatSignals?.setCounted ?? null,
-        cowork: incognito ? null : coworkComposer,
+        cowork: incognito ? null : coworkComposer, onMentionDocument: incognito ? null : openDocumentInSidePanel, // "@" a document: open it beside the chat
         coworkMode,
         onCoworkModeChange: setCoworkMode,
         availableKBs: directChatKbs,
         selectedKBIds: directChatKBIds,
         onChangeKBIds: setDirectChatKBIds,
         incognito,
+        useProject,
+        addRows,
+        handleRef: composerRef,
     };
+    // The pickers of "From Documents" and "Webpage", anchored just above the composer.
+    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); };
+    const composerPickers = !incognito && (
+        <div ref={pickerAnchorRef} className={`relative mx-auto w-full ${CHAT_COLUMN}`}>
+            {documentPickerOpen && (
+                <DocumentPickerPopover
+                    anchorRef={pickerAnchorRef}
+                    open
+                    onClose={() => setDocumentPickerOpen(false)}
+                    onSelect={openDocumentInSidePanel}
+                    placement="above"
+                />
+            )}
+            {canUseWebpagesSide && (
+                <WebpagePickerPopover
+                    anchorRef={pickerAnchorRef}
+                    open={webpagePickerOpen}
+                    onClose={() => setWebpagePickerOpen(false)}
+                    onSelect={openWebpageInSidePanel}
+                    placement="above"
+                />
+            )}
+        </div>
+    );
     return (
                     /* Direct Chat Mode */
                     <>
-                        {/* Minimal toolbar for Direct Chat. It also has to appear
-                            for the Chat ⇄ Cowork switch alone: the switch lives
-                            in here now, and a workspace without Notebooks would
-                            otherwise have no header to put it in. The same
-                            goes for the project pill: a chat inside a project
-                            always says so. */}
-                        {(isMobile || notebooksEnabled || !conversationStarted || activeProject) && (
-                            <div className={`relative h-14 flex items-center justify-between ${isMobile ? 'px-3' : 'px-6'} bg-[var(--bg-primary)]/80 backdrop-blur-md sticky top-0 z-20 border-b border-[var(--border-subtle)]/50`}>
-                                <div className="flex items-center gap-2">
+                        {/* A quiet toolbar: the phone menu, the project this chat belongs to, and a labelled Incognito
+                            switch for a new chat. Always there, without a line (GUI review 2026-11-30): absent between
+                            sending and the chat getting its id, it made the first message jump. */}
+                        {(
+                            <div className={`relative h-12 shrink-0 flex items-center justify-between gap-2 ${isMobile ? 'px-3' : 'px-4'} bg-[var(--bg-primary)]`} data-testid="chat-top-bar">
+                                <div className="flex min-w-0 items-center gap-2">
                                     {isMobile && (
                                         <button
                                             onClick={() => setSidebarOpen(true)}
+                                            aria-label={t('trust_ui.phone.open_menu', 'Open the menu')}
                                             className="p-1.5 rounded-lg hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] transition-colors"
                                         >
                                             <Menu className="w-5 h-5" />
@@ -181,49 +264,16 @@ const DirectChatView = ({
                                             onLeave={() => onLeaveActiveProject?.()}
                                         />
                                     )}
+                                    {openChatId && (
+                                        <ChatTitleHome chat={{ ...currentDirectConversation, ...currentDirectConversationRow, id: openChatId }} me={user} actions={chatHome} />
+                                    )}
                                 </div>
-                                {/* Centred — see the agent header above. */}
-                                <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
-                                    {/* Cowork produces a stored run: not offered in incognito. */}
-                                    <CoworkModeToggle
-                                        enabled
-                                        value={coworkMode}
-                                        onChange={setCoworkMode}
-                                        locked={conversationStarted || incognito}
-                                    />
+                                <div className="flex shrink-0 items-center gap-2">
+                                    <SourcesMenu sources={barSources} onOpen={openSource} onAdd={incognito ? null : () => composerRef.current?.openFilePicker()} />
                                     {onIncognitoChange && (
                                         <IncognitoToggle on={incognito} onChange={onIncognitoChange} locked={conversationStarted} />
                                     )}
-                                </div>
-                                <div className="flex items-center gap-2 relative shrink-0 whitespace-nowrap">
-                                    {!isMobile && !inCoworkMode && !incognito && (
-                                        <DocumentsHeaderButton
-                                            sidePanelDocumentId={sidePanelDocumentId}
-                                            openDocumentInSidePanel={openDocumentInSidePanel}
-                                            closeDocumentPanel={closeDocumentPanel}
-                                        />
-                                    )}
-                                    {!isMobile && canUseWebpagesSide && !inCoworkMode && !incognito && (
-                                        <>
-                                            <button
-                                                ref={webpageButtonRefDirect}
-                                                onClick={() => {
-                                                    if (sidePanelWebpageId) closeWebpagePanel();
-                                                    else setWebpagePickerOpen(v => !v);
-                                                }}
-                                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors border text-xs font-medium ${sidePanelWebpageId ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] border-[var(--accent-primary)]/30' : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)]'}`}
-                                                title={sidePanelWebpageId ? 'Close Webpage' : 'Open Webpage'}
-                                            >
-                                                🌐 {sidePanelWebpageId ? 'Close' : 'Webpage'}
-                                            </button>
-                                            <WebpagePickerPopover
-                                                anchorRef={webpageButtonRefDirect}
-                                                open={webpagePickerOpen && !sidePanelWebpageId}
-                                                onClose={() => setWebpagePickerOpen(false)}
-                                                onSelect={openWebpageInSidePanel}
-                                            />
-                                        </>
-                                    )}
+                                    {isMobile && <PhoneSearchButton />}
                                 </div>
                             </div>
                         )}
@@ -231,45 +281,38 @@ const DirectChatView = ({
                         {/* Split Panes: Chat + Workspace */}
                         <div className="flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
-                            <div className={`flex-1 flex flex-col min-w-0 border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
+                            <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
                                     {incognito && <IncognitoBanner />}
+                                    {messages.length === 0 && openChatId && !isLoading && <NoSavedMessagesNotice />}
                                     {messages.length === 0 ? (
                                         <EmptyChatState>
-                                            {/* In Cowork the next thing typed is not
-                                                answered here — it goes off and runs.
-                                                "How can I help you?" over a composer
-                                                that schedules work promises the wrong
-                                                thing, so the empty state follows the
-                                                mode. */}
-                                            {React.createElement<ComponentProps<typeof CoworkWelcome> & ComponentProps<typeof DirectChatWelcome>>(
-                                                coworkMode === 'cowork' ? CoworkWelcome : DirectChatWelcome,
-                                                coworkMode === 'cowork'
-                                                    ? {
-                                                        isMobile,
-                                                        onStarterClick: (text) => setChatInput(text),
-                                                    }
-                                                    : {
-                                                        tiers,
-                                                        selectedTier,
-                                                        onTierChange: setSelectedTier,
-                                                        onPromptClick: (text) => setChatInput(text),
-                                                    },
-                                                <InputArea
-                                                    {...composerProps}
-                                                    onSendMessage={(text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); }}
-                                                    shieldApplies
-                                                />,
+                                            {sidePanelDocumentId && !isMobile ? (
+                                                // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
+                                                <DocumentAskHome documentId={sidePanelDocumentId} onAsk={(text) => sendFromHome(text, [])}>
+                                                    {composerPickers}
+                                                    <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
+                                                </DocumentAskHome>
+                                            ) : (
+                                            <ChatHome
+                                                userName={(user?.displayName as string | undefined) ?? user?.name ?? null}
+                                                onChip={onChip}
+                                                disabledChips={incognito ? ['document', 'meeting', 'template'] : []}
+                                                disabledReason={t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
+                                            >
+                                                {composerPickers}
+                                                <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
+                                            </ChatHome>
                                             )}
                                         </EmptyChatState>
                                     ) : (
                                         <div className="max-w-full px-6 mx-auto space-y-6 pb-4">
                                             {messages.filter(m => !m.parentId).map((msg, idx) => (
+                                                <React.Fragment key={msg.id || idx}>
                                                 <MessageItem
-                                                    key={msg.id || idx}
                                                     idx={idx}
                                                     msg={msg}
-                                                    selectedAgent={{ name: 'AI', avatar: '💬' } as FeedbackAgent}
+                                                    selectedAgent={{ name: 'Bee', avatar: '💬' } as FeedbackAgent}
                                                     onCopy={(txt) => navigator.clipboard.writeText(String(txt))}
                                                     allMessages={messages}
                                                     conversationId={currentDirectConversation?.id}
@@ -281,7 +324,16 @@ const DirectChatView = ({
                                                     onEditMessage={editAndRegenerate}
                                                     modelTiers={tiers}
                                                     incognito={incognito}
+                                                    onOpenSource={openSources}
                                                 />
+                                                {/* Where a file of this chat stopped being usable, with the way back. */}
+                                                {lostNotices.has(msg.id) && (
+                                                    <SourceLostNotice
+                                                        names={lostNotices.get(msg.id) ?? []}
+                                                        onAddAgain={isReadOnlySharedChat(currentDirectConversation) ? null : () => composerRef.current?.openFilePicker()}
+                                                    />
+                                                )}
+                                                </React.Fragment>
                                             ))}
                                             <div ref={messagesEndRef} />
                                         </div>
@@ -290,7 +342,8 @@ const DirectChatView = ({
                                 {/* A viewer reading a colleague's shared chat cannot post into it. */}
                                 {messages.length > 0 && isReadOnlySharedChat(currentDirectConversation) && <SharedChatReadOnly />}
                                 {messages.length > 0 && !isReadOnlySharedChat(currentDirectConversation) && (
-                                    <div className="w-full flex flex-col shrink-0">
+                                    <div className="relative w-full flex flex-col shrink-0">
+                                        <JumpToLatest containerRef={messagesContainerRef} endRef={messagesEndRef} />
                                         {attachedWebpageSelection && sidePanelWebpageId && (
                                             <div className="mx-4 mb-2 px-3 py-2 rounded-lg border flex items-start gap-2 [border-color:var(--border-subtle)] [background:var(--bg-secondary)]">
                                                 <div className="text-[11px] mt-0.5 text-[var(--accent-primary)]">↳</div>
@@ -312,6 +365,7 @@ const DirectChatView = ({
                                                 </button>
                                             </div>
                                         )}
+                                        {composerPickers}
                                         <InputArea
                                             onSendMessage={(text: string, attachments: ChatAttachment[]) => {
                                                 shouldForceScrollRef.current = true;
@@ -329,6 +383,13 @@ const DirectChatView = ({
                             {/* The side panels are workspaces stored with a conversation. */}
                             {!incognito && renderSidePanels('direct')}
                         </div>
+                        <SourcesDrawer
+                            open={sourcesFocus.open}
+                            onClose={() => setSourcesFocus(f => ({ ...f, open: false }))}
+                            sources={sources}
+                            focusName={sourcesFocus.name}
+                        />
+                        {pickingProject && onUseProject && <UseProjectDialog onPick={onUseProject} onClose={() => setPickingProject(false)} />}
                     </>
     );
 };

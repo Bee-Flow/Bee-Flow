@@ -37,6 +37,7 @@ router.use('/', require('./transcriptions/upload'));
 router.use('/', require('./transcriptions/reprocess'));
 router.use('/', require('./transcriptions/audio'));
 router.use('/', require('./transcriptions/noteActions'));
+router.use('/', require('./transcriptions/sharing'));
 router.use('/', require('./transcriptions/speakers'));
 router.use('/', require('./transcriptions/nextcloud'));
 router.use('/', require('./transcriptions/gmeet'));

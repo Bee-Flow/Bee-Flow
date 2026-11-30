@@ -2,6 +2,7 @@ import { useEffect, useRef, useEffectEvent } from 'react';
 import { parseSaveError } from '@/utils/helpers';
 import { RefusedError, errorBody } from '@/api/mutate';
 import { apiFetch, apiRequest } from '@/api/typedRequest';
+import { fetchPickerGroups } from '@/api/queries/orgGroups';
 import { logger } from '@/utils/logger';
 import { filterVisibleModels, fetchAllowedModelsByAgentType } from '@/api/modelMeta';
 import { toast } from '@/components/shared/Toast';
@@ -161,10 +162,8 @@ export default function useAgentApi(state: ApiState, { systemMode, initialAgentI
     useEffect(() => {
         const loadOrgData = async () => {
             try {
-                const [orgsRes, groupsRes] = await Promise.all([
-                    apiFetch('GET /auth/organizations'),
-                    apiFetch('GET /auth/groups')
-                ]);
+                // The groups a member may publish to (the picker list; the admin directory refuses members).
+                const [orgsRes, groupsRes] = await Promise.all([apiFetch('GET /auth/organizations'), fetchPickerGroups()]);
                 if (orgsRes.ok) setOrganizations(await orgsRes.json());
                 if (groupsRes.ok) setOrgGroups(await groupsRes.json());
             } catch (err) {

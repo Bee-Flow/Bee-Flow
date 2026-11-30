@@ -247,7 +247,7 @@ function attachTurnOutputs(assistantSave, t) {
     if (generatedImages.length > 0) {
         // Strip base64 data from images for DB: keep only url/mimeType/storageKey
         assistantSave.images = generatedImages.map(img => {
-            if (img.url) return { url: img.url, mimeType: img.mimeType, storageKey: img.storageKey || null };
+            if (img.url) return { url: img.url, mimeType: img.mimeType, storageKey: img.storageKey || null, ...(img.ref ? { ref: img.ref } : {}) };
             // No URL available: keep base64 as fallback
             return { data: img.data, mimeType: img.mimeType };
         });
@@ -295,11 +295,26 @@ function attachSessionSkills(assistantSave, { bootstrappedSessionSkills, session
 }
 
 /**
+ * The chat's files as this answer saw them (core/documents/chatSources.mts),
+ * so the "Based on" line and the notice about a file whose text is gone
+ * survive a reload. Names and states only.
+ * @param {Record<string, unknown>} assistantSave
+ * @param {Turn['chatSources'] | undefined} chatSources
+ * @param {unknown} turnFiles
+ */
+function attachChatSources(assistantSave, chatSources, turnFiles) {
+    const { basedOnNames } = require('../../../core/documents/chatSources.mts');
+    const basedOn = basedOnNames(chatSources, turnFiles);
+    if (basedOn.length > 0) assistantSave.basedOn = basedOn;
+    if (Array.isArray(chatSources) && chatSources.length > 0) assistantSave.chatSources = chatSources;
+}
+
+/**
  * @param {Turn & { tokenisationInfo: ReturnType<typeof resolveTokenisationInfo> }} t
  * @returns {Record<string, unknown>}
  */
 function buildAssistantRow(t) {
-    const { fullContent, modelId, resolvedTier, modelTier, tokenisationInfo, memoryUsed, kbSources } = t;
+    const { fullContent, modelId, resolvedTier, modelTier, tokenisationInfo, memoryUsed, kbSources, chatSources, persistedAttachments } = t;
     /** @type {Record<string, unknown>} */
     const assistantSave = { role: 'assistant', content: fullContent, timestamp: new Date().toISOString() };
     // Persist the concrete model + tier so the "How I got this answer" panel
@@ -322,6 +337,7 @@ function buildAssistantRow(t) {
     // The source cards, under the name the agent runtime stores them
     // (core/agentRuntime/finalizeTurn.js) and both clients read back.
     if (Array.isArray(kbSources) && kbSources.length > 0) assistantSave.kbSources = kbSources;
+    attachChatSources(assistantSave, chatSources, persistedAttachments);
     return assistantSave;
 }
 

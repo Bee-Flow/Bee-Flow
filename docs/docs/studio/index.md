@@ -5,11 +5,14 @@ title: Studio
 # Studio
 
 Studio is where you **build** the things your organisation then uses: agents, skills,
-knowledge bases, automations, tables, apps, webpages, forms and the Solutions that
-bundle them — plus the log of everything they did.
+knowledge bases, automations, tables, apps, forms and the Solutions that bundle them —
+plus the log of everything they did. Webpages are not built here: they live in
+[Apps](webpages.md), where anyone allowed to make one describes it and Bee builds it.
 
 URL inside Bee Flow: `/app/studio`, and every section has its own address underneath it
-(`/app/studio/<section>`).
+(`/app/studio/<section>`). Studio is not one of the places in the app sidebar: someone who
+builds opens it from the compact **Studio** entry at the bottom of the sidebar, beside their
+own name. Everyone else never sees it.
 
 ## Studio navigation
 
@@ -22,22 +25,25 @@ Studio
 ├── Build            what you build, wire together and ship
 │   ├── Automations
 │   ├── Datatables
-│   ├── Webpages
 │   ├── Apps
 │   └── Forms
 ├── AI               what the assistant knows and can do
 │   ├── Agents
 │   ├── Skills
-│   ├── Knowledge
-│   └── Meeting Notes
+│   └── Knowledge
 ├── Bundle           how the pieces ship together
 │   ├── Solutions
 │   └── Runs & log
 └── Modules          installed add-ons
     └── (whatever is installed)
 
-Approvals            its own row under the groups, not inside one
+Approvals            its own row under the groups, for someone who takes part in an approval
 ```
+
+Meetings are not a Studio section: **Meetings** is a place of its own in the app sidebar
+(`/app/meetings`), and the old Studio addresses forward there. Approvals have no row in the
+app sidebar either: a request waits under **Waiting for you** in Cowork and in the bell, and
+`/app/approvals` opens the full queue.
 
 **Modules is the fourth group and the fallback.** An installed add-on can inject its own
 Studio section at runtime; anything that does not name a group lands here, so a module
@@ -66,7 +72,7 @@ have none of their own yet; those link to the closest page.
 
 -    [Webpages](webpages.md)
 
-    Describe a page in chat, refine it, choose who may see it, publish.
+    In Apps, not Studio: describe a page, Bee builds it; change it by asking, choose who may open it.
 
 -    [App Studio](apps.md)
 
@@ -160,7 +166,7 @@ may bring its own Studio section, which lands in the **Modules** group of the ra
 Inside Studio, **Solutions → Catalogue** lists the Blueprints you can install into this
 organisation; installing one creates a copy you can edit freely.
 
-The **Agents** row in the app sidebar is your organisation's own agent gallery — the
+The **Agents** place in the app sidebar is your organisation's own agent gallery — the
 agents people here published — not a public marketplace.
 
 ## Where to next

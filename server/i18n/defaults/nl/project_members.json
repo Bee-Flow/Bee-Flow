@@ -1,7 +1,11 @@
 {
   "translations": {
     "project_members.search_failed": "Zoeken naar personen en groepen is mislukt.",
-    "project_members.added": "{name} is toegevoegd als {role}."
+    "project_members.added": "{name} is toegevoegd als {role}.",
+    "project_members.invite_take_part": "Kan meedoen",
+    "project_members.invite_only_read": "Kan alleen lezen",
+    "project_members.added_taking_part": "{name} kan nu meedoen.",
+    "project_members.added_reader": "{name} kan nu meelezen."
   },
   "sameAsEnglish": []
 }

@@ -69,7 +69,7 @@ test('the owner files their note into a project of its organisation; nobody else
     assert.strictEqual((await store.getTranscription(id, 'alice')).projectId, 'p1');
 });
 
-test('a note that is already shared another way is not filed: a project note is open to the project and nobody else', async () => {
+test('a note published to the organisation or to groups is not filed; one shared with people is, and they keep access', async () => {
     const refused = async (id) => assert.rejects(store.setTranscriptionProject(id, 'alice', 'p1'), { status: 409, code: 'MEETING_ALREADY_SHARED' });
     const org = (await note()).id;
     await store.setPublished(org, 'alice', true, [], 'org1');
@@ -77,10 +77,14 @@ test('a note that is already shared another way is not filed: a project note is 
     const groups = (await note()).id;
     await store.setPublished(groups, 'alice', true, ['g-sales'], 'org1');
     await refused(groups);
+    for (const id of [org, groups]) assert.strictEqual((await store.getTranscription(id, 'alice')).projectId, null, 'nothing was filed');
+    // The attendees of an import: filing keeps them next to the project.
     const people = (await note()).id;
-    await pg.query(`UPDATE transcriptions SET shared_with = '["bob"]'::jsonb WHERE id = $1`, [people]);
-    await refused(people);
-    for (const id of [org, groups, people]) assert.strictEqual((await store.getTranscription(id, 'alice')).projectId, null, 'nothing was filed');
+    await pg.query(`UPDATE transcriptions SET shared_with = '["carol"]'::jsonb WHERE id = $1`, [people]);
+    assert.strictEqual(await store.setTranscriptionProject(people, 'alice', 'p1'), true);
+    const filed = await store.getTranscription(people, 'alice');
+    assert.strictEqual(filed.projectId, 'p1');
+    assert.deepStrictEqual(filed.sharedWith, ['carol'], 'the attendee keeps access');
     // Made personal again, it can be filed.
     await store.setPublished(org, 'alice', false, [], 'org1');
     assert.strictEqual(await store.setTranscriptionProject(org, 'alice', 'p1'), true);

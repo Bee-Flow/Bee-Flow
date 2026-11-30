@@ -87,8 +87,12 @@ export interface GroupChecklistProps {
  *   anchored           portal the panel through AnchoredMenu
  *   confirmWidening    ask before widening the audience
  *   disabled           trigger disabled (read-only viewers)
+ *   sharedPeople       people who can read it by name, next to the audience
+ *                      above (meeting attendees): the trigger names them, and
+ *                      Personal is not ticked while anyone is on the list
  */
 export interface VisibilityCapsuleProps extends AudienceProps {
+    sharedPeople?: readonly { id: string; name: string }[];
     open?: boolean;
     onToggle?: () => void;
     onClose?: (() => void) | null;

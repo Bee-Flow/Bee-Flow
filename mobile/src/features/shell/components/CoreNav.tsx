@@ -1,8 +1,7 @@
 /**
- * The drawer's pinned rows — the web Sidebar's coreNav minus Cowork: New
- * Chat, Approvals (only for someone who takes part in approvals, with how many
- * wait on them), Search. Cowork opens from Studio's Workspace group on the
- * phone (features/shell/hooks/useWorkspaceLinks).
+ * The drawer's pinned rows — the web sidebar's New chat and Search, with the
+ * phone's Approvals row between them (only for someone who takes part in
+ * approvals, with how many wait on them).
  */
 
 import React from 'react';
@@ -16,11 +15,11 @@ import { NavRow } from '@/shared/ui';
 
 import { useDrawerActions } from '../hooks/drawerActions';
 import { useDrawerView } from '../hooks/drawerView';
-import { coreSpec, type CoreKey } from '../model/nav';
+import { APPROVALS_NAV, coreSpec, type CoreKey, type NavSpec } from '../model/nav';
 
-function Row({ which, active, count, onPress }: { which: CoreKey; active?: boolean; count?: number; onPress: () => void }) {
+function Row({ which, active, count, onPress }: { which: CoreKey | NavSpec; active?: boolean; count?: number; onPress: () => void }) {
     const t = useTranslation();
-    const spec = coreSpec(which);
+    const spec = typeof which === 'string' ? coreSpec(which) : which;
     return (
         <NavRow
             label={t(spec.labelKey, spec.labelFallback)}
@@ -28,7 +27,7 @@ function Row({ which, active, count, onPress }: { which: CoreKey; active?: boole
             active={active}
             count={count}
             onPress={onPress}
-            testID={`drawer-${which}`}
+            testID={`drawer-${spec.key}`}
         />
     );
 }
@@ -54,7 +53,7 @@ function ApprovalsRow({ orgAdmin }: { orgAdmin: boolean }) {
     const org = useApprovals('org', { staleTime: 5 * 60_000, retry: false, enabled: orgAdmin && all.isSuccess && !mine });
     const theirs = !mine && (org.data?.length ?? 0) > 0;
     if (!mine && !theirs) return null;
-    return <Row which="approvals" count={waiting} onPress={() => go(theirs ? '/approvals?scope=org' : coreSpec('approvals').href)} />;
+    return <Row which={APPROVALS_NAV} count={waiting} onPress={() => go(theirs ? '/approvals?scope=org' : APPROVALS_NAV.href)} />;
 }
 
 /**

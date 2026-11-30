@@ -200,15 +200,26 @@ function dispatchContext(rc, { effUserId, lentConnection, fixedParams }) {
         // guest the layer is not vouched for.
         confirmLayer: !isGuestAsker({ userId }),
         conversationId: conversation.id,
+        // The earlier files of this conversation (read_file / view_image):
+        // the stored rows of the conversation the turn runs in, nothing else.
+        chatFiles: require('../../documents/chatFiles.mts').collectChatFiles(conversation.messages, userId, { trusted: true }),
+        // view_image: the picture goes on this turn's prompt copy of the user
+        // message (a new object in the slot; the durable row stays as it is).
+        onViewImage: (/** @type {import('../../documents/chatFiles.mts').ImagePart} */ part, /** @type {string} */ name) => {
+            require('../../documents/chatFilesPrompt.mts').addImageToLatestUserMessage(rc.messages, part, name);
+        },
         send: onEvent,
         req: messageMetadata.req || null,
         // BFSF-254: browser timezone (used by calendar
         // tools; already in the "Now:" prompt line).
         timezone: messageMetadata.timezone || null,
         nanoBananaSettings: messageMetadata.nanoBananaSettings || null,
+        // The tool already sent the image to the client; here it is only kept
+        // for the answer (where it is stored and its reference, not the bytes).
         onImageGenerated: (/** @type {Record<string, unknown>} */ data) => {
-            onEvent('image', data);
+            if (typeof data.url === 'string') rc._images.push({ url: data.url, mimeType: data.mimeType ?? null, ...(typeof data.ref === 'string' ? { ref: data.ref } : {}) });
         },
+        incognito: messageMetadata.incognito === true,
         // Org context — activate_skill (and other org-scoped
         // tools) need it; it must be set even when no lent
         // connection overrides it below, or dynamic-skill activation

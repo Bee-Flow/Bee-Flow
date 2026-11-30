@@ -29,7 +29,7 @@ export interface ComposerOrgSettings {
     searchProvider: string;
 }
 
-export const COMPOSER_ORG_SETTINGS_KEY = ['composer', 'orgSettings'] as const;
+const COMPOSER_ORG_SETTINGS_KEY = ['composer', 'orgSettings'] as const;
 
 const DEFAULTS: ComposerOrgSettings = {
     orgEnabledIntegrations: null,

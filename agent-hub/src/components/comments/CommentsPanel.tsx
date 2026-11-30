@@ -15,8 +15,12 @@
 // inside the workspace, or by polling elsewhere (useCommentsLive). Loading,
 // empty and failed are three different screens, and nothing here pops over
 // the item or interrupts typing in it.
+//
+// `plain` is the thread list of a task drawer: no heading, no Open/Resolved
+// switch and no button. Open threads, each resolved thread as one line that
+// opens, and a quiet field that turns into the comment form.
 
-import { MessageSquarePlus, MessagesSquare, RefreshCw, X } from 'lucide-react';
+import { ChevronRight, MessageSquarePlus, MessagesSquare, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import type { CommentAiResult, CommentAnchor, CommentTargetType, CommentThread as Thread } from '../../api/queries/comments';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -37,6 +41,8 @@ export interface CommentsPanelProps extends CommentsPanelSource {
     onClose?: () => void;
     className?: string;
     compact?: boolean;
+    /** A plain thread list with a quiet composer (the task drawer). */
+    plain?: boolean;
 }
 
 type Filter = 'open' | 'resolved';
@@ -46,11 +52,11 @@ function EmptyState({ filter, canComment, targetType, compact }: { filter: Filte
     let hint: string | null = null;
     if (filter === 'open' && !canComment) hint = t('comments.empty_open_viewer', 'When editors comment on this item, their threads appear here.');
     else if (filter === 'open' && targetType === 'task') {
-        hint = t('comments.empty_open_task', 'Discuss this task with the team. Mention someone with @, or @ai to ask the AI.');
+        hint = t('comments.empty_open_task', 'Discuss this task with the team. Mention someone with @, or @Bee to ask Bee.');
     } else if (filter === 'open' && targetType === 'notebook') {
-        hint = t('comments.empty_open_notebook', 'Select a passage in the notebook and choose Add comment to discuss it. Mention @ai to ask the AI.');
+        hint = t('comments.empty_open_notebook', 'Select a passage in the notebook and choose Add comment to discuss it. Mention @Bee to ask Bee.');
     } else if (filter === 'open') {
-        hint = t('comments.empty_open_document', 'Select a passage in the document and choose Add comment to discuss it. Mention @ai to ask the AI.');
+        hint = t('comments.empty_open_document', 'Select a passage in the document and choose Add comment to discuss it. Mention @Bee to ask Bee.');
     }
     return (
         <div className={`flex flex-col items-center text-center gap-2 px-4 ${compact ? 'py-4' : 'py-10'}`} data-testid={`comments-empty-${filter}`}>
@@ -100,8 +106,12 @@ function Toolbar({ model, filter, onFilter, drafting, onAdd, anchors }: {
     );
 }
 
-function ThreadList({ model, filter, drafting, currentUserId, targetType, compact }: {
+function ThreadList({ model, filter, drafting, currentUserId, targetType, compact, quietEmpty = false, only }: {
     model: CommentsPanelModel; filter: Filter; drafting: boolean; currentUserId: string | null; targetType: CommentTargetType; compact?: boolean;
+    /** Nothing at all when there are no threads (the plain list has its own composer line). */
+    quietEmpty?: boolean;
+    /** Show just this thread of the filter (a resolved line that was opened). */
+    only?: string;
 }) {
     const { t } = useTranslation();
     const { query } = model;
@@ -114,8 +124,9 @@ function ThreadList({ model, filter, drafting, currentUserId, targetType, compac
             </Notice>
         );
     }
-    const shown = filter === 'open' ? model.openThreads : model.resolvedThreads;
-    if (shown.length === 0) return drafting ? null : <EmptyState compact={compact} filter={filter} canComment={model.canComment} targetType={targetType} />;
+    const all = filter === 'open' ? model.openThreads : model.resolvedThreads;
+    const shown = only ? all.filter(thread => thread.id === only) : all;
+    if (shown.length === 0) return drafting || quietEmpty ? null : <EmptyState compact={compact} filter={filter} canComment={model.canComment} targetType={targetType} />;
     return (
         <>
             {shown.map(thread => (
@@ -143,11 +154,64 @@ function ThreadList({ model, filter, drafting, currentUserId, targetType, compac
     );
 }
 
+/** A resolved thread as one line: who started it and how it began. Opening it shows the thread. */
+function ResolvedLine({ thread, model, currentUserId, targetType }: { thread: Thread; model: CommentsPanelModel; currentUserId: string | null; targetType: CommentTargetType }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const first = thread.comments[0];
+    const who = first?.authorKind === 'assistant' ? t('project_chat.ai_assistant', 'Bee') : model.people.nameOf(first?.authorUserId ?? thread.createdBy);
+    return (
+        <div data-testid={`comment-resolved-${thread.id}`}>
+            <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
+                className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-left text-[12.5px] text-[var(--text-tertiary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-primary)]">
+                <ChevronRight className={`w-3.5 h-3.5 flex-none transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+                <span className="flex-none">{t('project_work.comments.resolved', 'Resolved')}</span>
+                <span className="truncate">{who ? `· ${who}: ` : '· '}{first?.deleted || !first ? '' : first.content}</span>
+            </button>
+            {open && <ThreadList model={model} filter="resolved" only={thread.id} drafting={false} quietEmpty currentUserId={currentUserId} targetType={targetType} />}
+        </div>
+    );
+}
+
+/** The plain list: open threads, resolved ones as single lines, and a field that becomes the form. */
+function PlainComments({ props, model }: { props: CommentsPanelProps; model: CommentsPanelModel }) {
+    const { t } = useTranslation();
+    const [drafting, setDrafting] = useState(false);
+    const me = props.currentUser?.id || null;
+    return (
+        <div className={`flex flex-col gap-2 ${props.className || ''}`.trim()} aria-label={t('comments.panel_label', 'Comments')} data-testid="comments-panel">
+            <ThreadList model={model} filter="open" drafting={drafting} quietEmpty currentUserId={me} targetType={props.targetType} />
+            {model.resolvedThreads.map(thread => <ResolvedLine key={thread.id} thread={thread} model={model} currentUserId={me} targetType={props.targetType} />)}
+            {model.canComment && !drafting && (
+                <button type="button" onClick={() => setDrafting(true)} data-testid="comments-add"
+                    className="h-9 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 text-left text-[13px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]">
+                    {t('project_work.comments.write', 'Write a comment. Type @ for a colleague or Bee')}
+                </button>
+            )}
+            {model.canComment && drafting && (
+                <NewCommentForm target={model.target} anchor={null} candidates={model.people.candidates} aiPolicy={model.query.data?.aiPolicy ?? null}
+                    onCreated={(thread, ai, askedAi) => {
+                        setDrafting(false);
+                        model.setActiveId(thread.id);
+                        model.live.reportAi(thread.id, ai, { askedAi, afterSeq: lastSeq(thread) });
+                    }}
+                    onCancel={() => setDrafting(false)} />
+            )}
+            {!model.canComment && !!model.query.data && (
+                <p className="m-0 text-[12px] text-[var(--text-tertiary)]" data-testid="comments-read-only">
+                    {t('comments.read_only', 'You can read the comments. Only the project’s editors can add them.')}
+                </p>
+            )}
+        </div>
+    );
+}
+
 export default function CommentsPanel(props: CommentsPanelProps) {
     const { t } = useTranslation();
     const model = useCommentsPanel(props);
     const [filter, setFilter] = useState<Filter>('open');
     const [draft, setDraft] = useState<{ anchor: CommentAnchor | null } | null>(null);
+    if (props.plain) return <PlainComments props={props} model={model} />;
 
     const startComment = () => {
         let anchor: CommentAnchor | null = null;

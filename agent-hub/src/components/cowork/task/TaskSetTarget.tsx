@@ -56,7 +56,7 @@ export default function TaskSetTarget({ coworkId, t }: { coworkId: string; t: Tr
         <div className={PART} data-testid="cowork-task-target">
             <span className={PART_H}>{t('cowork_task.target.heading', 'Target to track')}</span>
             <div className="flex flex-col gap-1">
-                <label htmlFor={fieldId} className={LABEL}>{t('cowork_task.goal.label', 'What should this task achieve? One sentence.')}</label>
+                <label htmlFor={fieldId} className={LABEL}>{t('cowork_task.goal.label', 'What should this assignment achieve? One sentence.')}</label>
                 <input id={fieldId} type="text" className={FIELD} maxLength={500} value={sentence} onChange={(e) => setTyped(e.target.value)} placeholder={t('cowork_task.goal.placeholder', 'Every supplier mail answered within two working days')} />
             </div>
             {goal && <TargetState goal={goal} busy={busy} onApprove={(fp) => approve.mutate(fp)} t={t} />}

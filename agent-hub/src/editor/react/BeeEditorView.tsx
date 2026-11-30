@@ -4,7 +4,7 @@
  * portals. Purely presentational: every piece of state, every ref and every
  * handler comes from BeeEditor's hooks.
  */
-import { ChevronDown, ChevronRight, Loader2, BarChart3 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, BarChart3, X } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import AtomRenderer from './AtomRenderer';
@@ -47,7 +47,7 @@ export default function BeeEditorView({ s, props, sync, ix, tableView, uploadIma
   } = props;
   const {
     t, hostRef, viewInst, setWrapEl, wrapEl, tick, linkEdit, findOpen, setFindOpen, findFocus, setFindFocus,
-    shortcutsOpen, setShortcutsOpen, uploadError, imageInputRef, atoms, wordCount, ask, setAsk,
+    shortcutsOpen, setShortcutsOpen, uploadError, setUploadError, imageInputRef, atoms, wordCount, ask, setAsk,
     askQuery, setAskQuery, chartConfig, setChartConfig, collapsed, hiddenHeaders,
   } = s;
   const { chrome, collab, effectiveEditable, anchors } = sync;
@@ -112,7 +112,14 @@ export default function BeeEditorView({ s, props, sync, ix, tableView, uploadIma
       )}
       {uploadError && (
         <div role="status" className="bf-editor-notice">
-          {t('editor.image_upload_failed', 'The image could not be uploaded. Try again, or use a smaller image.')}
+          <span className="flex-1">
+            {uploadError === 'too_large'
+              ? t('editor_images.too_large', 'This image is too large for a page, even made smaller. Use an image under 300 KB.')
+              : t('editor.image_upload_failed', 'The image could not be uploaded. Try again, or use a smaller image.')}
+          </span>
+          <button type="button" className="bf-editor-notice-dismiss" onClick={() => setUploadError(false)} aria-label={t('common.dismiss', 'Dismiss')}>
+            <X className="w-3 h-3" aria-hidden="true" />
+          </button>
         </div>
       )}
 

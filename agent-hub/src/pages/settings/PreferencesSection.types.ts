@@ -8,6 +8,9 @@ export interface PreferencesUser {
     avatar?: string | null;
     avatarType?: string | null;
     featureFlags?: { projects?: boolean } | null;
+    /** Who builds automations sees the automation editor's options. */
+    permissions?: string[] | null;
+    isAdmin?: boolean;
 }
 
 export interface PreferencesAgent {
@@ -15,7 +18,7 @@ export interface PreferencesAgent {
     name: string;
 }
 
-export interface PreferencesSectionProps {
+interface PreferencesSectionProps {
     defaultAgentMode: string;
     setDefaultAgentMode: (mode: string) => void;
     defaultAgentId: string;
@@ -26,7 +29,7 @@ export interface PreferencesSectionProps {
     onUpdateUser?: (patch: Partial<PreferencesUser>) => void;
 }
 
-export interface RowProps {
+interface RowProps {
     label: string;
     description?: string;
     right: React.ReactNode;
@@ -38,14 +41,14 @@ export interface DropdownOption {
     label: string;
 }
 
-export interface DropdownProps {
+interface DropdownProps {
     value: string;
     options: DropdownOption[];
     onChange: (value: string) => void;
     ariaLabel?: string;
 }
 
-export interface ToggleProps {
+interface ToggleProps {
     on: boolean;
     onClick: () => void;
     disabled?: boolean;

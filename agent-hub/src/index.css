@@ -14,6 +14,10 @@
 @layer properties, theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) theme(static);
 @import "tailwindcss/preflight.css" layer(base);
+/* The design tokens (--ui-*): Light, Dark, High contrast. The neutral colours
+   below are aliases of them. */
+@import "./ui/tokens.css";
+@import "./ui/palettes.css";
 
 
 :root {
@@ -28,18 +32,19 @@
     --app-height: 100dvh;
     --keyboard-inset: 0px;
 
-    /* Color Palette - Dark Professional Theme */
-    --bg-primary: #0f0f13;
-    --bg-secondary: #16161d;
-    --bg-tertiary: #1e1e28;
-    --bg-card: #1a1a24;
-    --bg-card-hover: #22222e;
+    /* Dark theme. The neutral colours are aliases of the design tokens in
+       ./ui/tokens.css (--ui-*), so a component that reads the old names
+       follows the same palette as the building blocks in src/ui/. */
+    --bg-primary: var(--ui-bg-surface);
+    --bg-secondary: var(--ui-bg-app);
+    --bg-tertiary: var(--ui-bg-subtle);
+    --bg-card: var(--ui-bg-surface);
+    --bg-card-hover: var(--ui-bg-subtle);
 
     --accent-primary: #9ca3af;
-    /* Keyboard focus ring (rows, pills, inputs, drawer controls). The grey
-       accent measures about 2.4:1 on a light card, too faint for a ring;
-       the text colour at 55 % clears 3:1 on every card colour. */
-    --focus-ring: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    /* Keyboard focus ring (rows, pills, inputs, drawer controls): the token's
+       focus colour, which clears 3:1 on every surface of the theme. */
+    --focus-ring: var(--ui-focus);
     --accent-secondary: #d1d5db;
     --accent-primary-hover: #6b7280;
     /* Foreground for text ON the accent. ~20 call sites read it with a #fff
@@ -57,9 +62,9 @@
     --error: #ef4444;
     --pinned: #06b6d4;
 
-    --text-primary: #f8fafc;
-    --text-secondary: #94a3b8;
-    --text-muted: #64748b;
+    --text-primary: var(--ui-text);
+    --text-secondary: var(--ui-text-muted);
+    --text-muted: var(--ui-text-subtle);
     /* Caption/hint tier. Declared LITERALLY in every theme block, not aliased
        to --text-muted: the builder uses it ~490× at 9–11px, where the muted
        value failed WCAG AA in three themes (#64748b on #16161d ≈ 3.7:1).
@@ -67,10 +72,10 @@
        themes reuse their --text-muted value, which already measures 6.4–9.1:1.
        A theme block missing its own declaration would silently inherit this
        dark-theme value — every block below declares it. */
-    --text-tertiary: #8b9bb0;
+    --text-tertiary: var(--ui-text-muted);
 
-    --border-subtle: rgba(255, 255, 255, 0.06);
-    --border-default: rgba(255, 255, 255, 0.1);
+    --border-subtle: var(--ui-border);
+    --border-default: var(--ui-border);
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
@@ -133,12 +138,14 @@
        in every theme, but read it through two tokens that were never declared
        (so the hex fallbacks shipped). Declared once here, theme-independent on
        purpose: a tooltip is the one surface that stays dark on a light theme. */
-    --bg-tooltip: rgba(15, 23, 42, 0.92);
+    --bg-tooltip: rgba(27, 26, 23, 0.94);
     --text-tooltip: #fafafa;
 
     /* Radii — multiplied by --radius-scale (defaults to 1) so admins can dial
        roundness globally without touching every component. */
     --radius-scale: 1;
+    /* The base sizes the phone app reads (mobile/scripts/sync-web-tokens.mjs). The web's own ladder is
+       the @media block under this rule. */
     --radius-sm: calc(8px * var(--radius-scale, 1));
     --radius-md: calc(12px * var(--radius-scale, 1));
     --radius-lg: calc(16px * var(--radius-scale, 1));
@@ -163,6 +170,22 @@
     --wallpaper-overlay: rgba(255, 255, 255, 0.10);
 }
 
+/* The web's corner ladder (GUI review 2026-11-30). `rounded-lg` used to be 16 px and `rounded-xl` 20, next
+   to a kit at 8 and 12, so one screen showed four kinds of corner. Now the Tailwind names and the kit's
+   --ui-radius-* (ui/tokens.css) are one ladder: sm 6, md 8, lg 10 (a control), xl 16 (a card), 2xl 20 (a
+   dialog), 3xl 26 (the chat composer). Inside @media on purpose: the phone app's token sync reads plain
+   :root rules only and keeps the base sizes above, which its own screens were drawn with. */
+@media all {
+    :root {
+        --radius-sm: calc(6px * var(--radius-scale, 1));
+        --radius-md: calc(8px * var(--radius-scale, 1));
+        --radius-lg: calc(10px * var(--radius-scale, 1));
+        --radius-xl: calc(16px * var(--radius-scale, 1));
+        --radius-2xl: calc(20px * var(--radius-scale, 1));
+        --radius-3xl: calc(26px * var(--radius-scale, 1));
+    }
+}
+
 /* Light Theme — the default. Crisp white: the page and every card are pure
    white, structure comes from clear borders and one faint grey for the side
    rails, and the accent is ink, so a primary button, a selected row and a
@@ -172,23 +195,24 @@
    accent" (applyTheme.ts THEME_DEFAULT_ACCENT), so this ink is what an
    organisation that never chose an accent sees. */
 [data-theme="light"] {
-    --bg-primary: #ffffff;
-    --bg-secondary: #f8fafc;
-    --bg-tertiary: #eef2f6;
-    --bg-card: #ffffff;
-    --bg-card-hover: #f8fafc;
+    /* Aliases of the Light design tokens (./ui/tokens.css). */
+    --bg-primary: var(--ui-bg-surface);
+    --bg-secondary: var(--ui-bg-app);
+    --bg-tertiary: var(--ui-bg-subtle);
+    --bg-card: var(--ui-bg-surface);
+    --bg-card-hover: var(--ui-bg-subtle);
 
-    --accent-primary: #111827;
-    --focus-ring: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    --accent-primary: var(--ui-primary);
+    --focus-ring: var(--ui-focus);
     --accent-secondary: #e5e7eb;
     --accent-primary-hover: #374151;
-    --accent-primary-fg: #ffffff;
+    --accent-primary-fg: var(--ui-on-primary);
     --accent-glow: rgba(17, 24, 39, 0.08);
 
-    --text-primary: #0b1220;
-    --text-secondary: #1f2937;
-    --text-muted: #5b6575;
-    --text-tertiary: #4b5563;
+    --text-primary: var(--ui-text);
+    --text-secondary: var(--ui-text-muted);
+    --text-muted: var(--ui-text-subtle);
+    --text-tertiary: var(--ui-text-muted);
 
     --success: #059669;
     --warning: #d97706;
@@ -197,8 +221,8 @@
     --error: #dc2626;
     --pinned: #0891b2;
 
-    --border-subtle: rgba(15, 23, 42, 0.08);
-    --border-default: rgba(15, 23, 42, 0.16);
+    --border-subtle: var(--ui-border);
+    --border-default: var(--ui-border);
 
     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
     --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
@@ -264,6 +288,10 @@ body,
     height: var(--app-height);
     margin: 0;
     font-family: var(--font-sans);
+    /* Crisp text on every system: the browsers' default smoothing sets Inter a weight too heavy. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     background: var(--bg-primary);
     color: var(--text-primary);
     /* Safe area for mobile devices with notch/gesture bar. The on-screen

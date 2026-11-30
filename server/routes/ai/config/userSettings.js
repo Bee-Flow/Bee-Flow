@@ -48,7 +48,7 @@ const NMBRS_CLIENT_ID_RE = /^[\x21-\x7E]{4,256}$/; // printable ASCII, no whites
 const { API_KEY_RE: VPLAN_API_KEY_RE, API_ENV_RE: VPLAN_API_ENV_RE } = require('../../../integrations/vplanTools');
 const { firebirdFields } = require('../../../usecases/ai/config/firebirdFields');
 const { frappeCrmFields } = require('../../../usecases/ai/config/frappeCrmFields.mts');
-const { coworkViewField, coworkViewKey, coworkViewOf } = require('../../../usecases/ai/config/coworkViewSetting.mts');
+const { personalViewFields, readPersonalViews, writePersonalViews } = require('../../../usecases/ai/config/personalViewSettings.mts');
 const { SECRETS } = require('../../../stores/user/userSecretKeys.mts');
 const { SECRET_KEY_RE: SCALEWAY_SECRET_KEY_RE, ORG_ID_RE: SCALEWAY_ORG_ID_RE } = require('../../../integrations/scalewayBillingTools');
 const { sanitizeLearningProgress, mergeLearningProgress } = require('../../../learning/progressValidation');
@@ -156,11 +156,12 @@ const UserSettingsBody = z.object({
     scalewayBillingOrgId: shaped(SCALEWAY_ORG_ID_RE, 'Scaleway Organization ID is invalid. Paste the ID from Organization settings, a UUID like 11111111-2222-3333-4444-555555555555.'),
     enabledApps: z.array(z.string({ error: typeError({ invalid: APPS_TEXT }) }).trim().min(1, APPS_TEXT).max(100, APPS_TEXT),
         { error: typeError({ invalid: APPS_TEXT }) }).max(500, APPS_TEXT).nullable(),
-    simpleMode: flag('simpleMode'),
+    simpleMode: flag('simpleMode'), // retired: an older client may send it; stored, read by nothing
+    retiredSettingsNoticeSeen: flag('retiredSettingsNoticeSeen'), // the one-time notice about retired settings
     memoryEnabled: flag('memoryEnabled'),
     memorySensitiveOptIn: flag('memorySensitiveOptIn'),
     hasSeenIntroTour: flag('hasSeenIntroTour'),
-    ...coworkViewField,
+    ...personalViewFields,
     learningProgress: z.record(z.string(), z.unknown(), { error: typeError({ invalid: 'learningProgress is a map of lesson ids.' }) }).nullable(),
     learningProgressReset: flag('learningProgressReset'),
     learningPath: z.enum(LEARNING_PATHS, { error: () => "learningPath is 'everyday', 'builder', 'admin', 'skipped' or ''." }),
@@ -273,9 +274,6 @@ router.get('/user-settings', requireAuth, async (req, res) => {
     const userEuModeEnabled = !!(userShield?.enabled && userShield?.euModeEnabled)
         || !!(await configStore.getConfig(`user_eu_mode_${userId}`));
 
-    // Personal Simple Mode preference — strips the UI down to chat + agents
-    const simpleMode = !!(await configStore.getConfig(`simple_mode_user_${userId}`));
-
     // Memory master switch — the per-user "may this turn read/write memory"
     // decision. Defaults ON, so this is only ever false after an explicit choice.
     const memoryEnabled = await isMemoryEnabledForUser(userId);
@@ -335,7 +333,7 @@ router.get('/user-settings', requireAuth, async (req, res) => {
         nmbrsEnv: (await configStore.getSecret(`nmbrs_env_user_${userId}`)) || 'production',
         hasLinkedInConfig: !!(await configStore.getSecret('linkedin_client_id')) && !!(await configStore.getSecret('linkedin_client_secret')),
         hasWithingsConfig: !!(await configStore.getSecret('withings_client_id')) && !!(await configStore.getSecret('withings_client_secret')),
-        hasGoogleKey: !!(await configStore.getSecret('google_api_key')), ...(await require('../../../core/media/imageSettings.mts').imageSettingsFor(userId)), // + imageModels, hasImageGen, imageQuota
+        hasGoogleKey: !!(await configStore.getSecret('google_api_key')), ...(await require('../../../core/media/imageSettings.mts').imageSettingsFor(userId, req.session?.user?.organizationId || null)), // + imageModels (the organisation's allowed ones, by key), hasImageGen, imageQuota
         hasElevenLabsKey: !!(await configStore.getSecret('elevenlabs_api_key')),
         isGoogleUser,
         isMicrosoftUser,
@@ -350,8 +348,6 @@ router.get('/user-settings', requireAuth, async (req, res) => {
         userEuModeEnabled,
         orgEuModeForced,
         hasEuModelsConfigured,
-        // Simple Mode (personal UI preference)
-        simpleMode,
         // Memory master switch (personal; core/memory/memoryPolicy.js)
         memoryEnabled,
         // Sensitive (art. 9) memory opt-in; only effective when the org allows it.
@@ -360,7 +356,7 @@ router.get('/user-settings', requireAuth, async (req, res) => {
         sensitiveOptInAllowed: orgMemory.sensitiveOptInAllowed,
         // New-user product tour seen flag (personal UI preference)
         hasSeenIntroTour,
-        coworkView: coworkViewOf(await configStore.getConfig(coworkViewKey(userId))), // null until the Cowork introduction played
+        ...(await readPersonalViews(configStore, userId)), // coworkView, lastUsedChat
         // Learning Center per-lesson completion map
         learningProgress,
         // Learning Center path choice ('' = never asked)
@@ -370,7 +366,7 @@ router.get('/user-settings', requireAuth, async (req, res) => {
 
 router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }), async (req, res) => {
     const userId = sessionUser(req).id;
-    const { enabledApps, simpleMode, memoryEnabled, memorySensitiveOptIn, hasSeenIntroTour, coworkView, learningProgress, learningProgressReset, learningPath } = req.body;
+    const { enabledApps, simpleMode, retiredSettingsNoticeSeen, memoryEnabled, memorySensitiveOptIn, hasSeenIntroTour, learningProgress, learningProgressReset, learningPath } = req.body;
 
     // Opting in to sensitive memory is refused unless the organisation allows
     // it. Like every refusal here it runs before anything is written.
@@ -415,6 +411,7 @@ router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }),
     if (simpleMode !== undefined) {
         await configStore.setConfig(`simple_mode_user_${userId}`, simpleMode);
     }
+    if (retiredSettingsNoticeSeen !== undefined) await configStore.setConfig(`retired_settings_notice_seen_user_${userId}`, retiredSettingsNoticeSeen);
 
     // Memory master switch. Stored as a boolean and read back as `!== false`
     // (memoryPolicy.isMemoryEnabledForUser): memory defaults ON, so only an
@@ -432,7 +429,7 @@ router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }),
     }
 
     if (hasSeenIntroTour !== undefined) await configStore.setConfig(`has_seen_intro_tour_user_${userId}`, hasSeenIntroTour);
-    if (coworkView !== undefined) await configStore.setConfig(coworkViewKey(userId), coworkView);
+    await writePersonalViews(configStore, userId, req.body); // coworkView, lastUsedChat
 
     // Learning Center completion map. This blob feeds badge/certificate
     // eligibility, so incoming payloads are sanitized (lesson ids whitelisted

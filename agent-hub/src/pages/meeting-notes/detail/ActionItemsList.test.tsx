@@ -138,3 +138,50 @@ describe('ActionItemsList checkbox and item handles', () => {
         expect(onEdit).toHaveBeenCalledWith('legacy-index:0', 'X');
     });
 });
+
+describe('Add to tasks in the Action items header', () => {
+    afterEach(cleanup);
+
+    it('offers one "Add to tasks" for the open items, and opens the flow', async () => {
+        const user = userEvent.setup();
+        const onMakeTasks = vi.fn();
+        render(<ActionItemsList onMakeTasks={onMakeTasks} items={[
+            { id: 'ai-0', text: 'Send the offer' }, { id: 'ai-1', text: 'Book the room' }, { id: 'ai-2', text: 'Done already', done: true },
+        ]} />);
+        await user.click(screen.getByRole('button', { name: 'Add to tasks' }));
+        expect(onMakeTasks).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not offered when every item is done, or when the viewer may not make tasks', () => {
+        const { rerender } = render(<ActionItemsList onMakeTasks={vi.fn()} items={[{ id: 'ai-0', text: 'Done', done: true }]} />);
+        expect(screen.queryByTestId('action-items-make-tasks')).toBeNull();
+        rerender(<ActionItemsList items={[{ id: 'ai-0', text: 'Open' }]} />);
+        expect(screen.queryByTestId('action-items-make-tasks')).toBeNull();
+    });
+
+    it('shows "In tasks" with a working link on each item that became a task, and stops offering the button', async () => {
+        const user = userEvent.setup();
+        const onOpenTask = vi.fn();
+        const items = [{ id: 'ai-0', text: 'Send the offer' }, { id: 'ai-1', text: 'Book the room' }, { id: 'ai-2', text: 'Call the mover' }];
+        render(<ActionItemsList onMakeTasks={vi.fn()} items={items}
+            taskLinks={new Map([['ai-0', 't-0'], ['ai-1', 't-1'], ['ai-2', 't-2']])}
+            taskHref={(id) => `/app/projects/p-1/tasks/${id}`} onOpenTask={onOpenTask} />);
+        const links = screen.getAllByRole('link', { name: /In tasks/ });
+        expect(links.map((a) => a.getAttribute('href'))).toEqual(['/app/projects/p-1/tasks/t-0', '/app/projects/p-1/tasks/t-1', '/app/projects/p-1/tasks/t-2']);
+        expect(screen.queryByTestId('action-items-make-tasks')).toBeNull();
+        await user.click(links[1]);
+        expect(onOpenTask).toHaveBeenCalledWith('t-1');
+    });
+});
+
+describe('ActionItemsList due date format', () => {
+    afterEach(cleanup);
+
+    it('writes a due date in the interface\'s format, not as 2026-12-01', () => {
+        render(<ActionItemsList items={[{ id: 'ai-0', text: 'Medewerkers informeren', due: '2031-12-01' }]} />);
+        const time = screen.getByText((_, el) => el?.tagName === 'TIME');
+        expect(time.getAttribute('datetime')).toBe('2031-12-01');
+        expect(time.textContent).not.toBe('2031-12-01');
+        expect(time.textContent).toMatch(/2031/);
+    });
+});

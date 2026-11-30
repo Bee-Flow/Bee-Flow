@@ -14,7 +14,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
-vi.mock('./TokenVaultSection', () => ({ default: () => null }));
 vi.mock('../../components/mcpAccess/McpTokensPanel', () => ({ default: () => null }));
 vi.mock('../../components/mfa/SecurityKeysCard', () => ({
     default: (props: Record<string, unknown>) => (
@@ -67,7 +66,7 @@ const bodyOf = (fragment: string) => {
 async function mount(status: unknown) {
     serve(status);
     renderWithClient(<SecuritySection />);
-    await screen.findByRole('heading', { name: 'Security' });
+    await screen.findByRole('heading', { name: 'Sign-in and security' });
 }
 
 beforeEach(() => { fetchMock.mockReset(); });

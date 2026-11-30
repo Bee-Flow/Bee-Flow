@@ -170,6 +170,24 @@ async function setPublished(id, ownerId, isPublished, sharedGroups, orgId = null
     return rowCount > 0;
 }
 
+/**
+ * Replace the people a note is shared with (`shared_with`). Owner-only; the
+ * caller has already kept the list to members of the note's organisation
+ * (core/meetingNotes/meetingAudience.mts). Leaves the publish state and a
+ * project filing alone: people are one more audience next to those.
+ * @param {string} id
+ * @param {string} ownerId
+ * @param {string[]} userIds
+ */
+async function setSharedWith(id, ownerId, userIds) {
+    await initDB();
+    const { rowCount } = await run(
+        `UPDATE transcriptions SET shared_with = $3::jsonb, updated_at = NOW() WHERE id = $1 AND user_id = $2`,
+        [id, ownerId, JSON.stringify(Array.isArray(userIds) ? userIds : [])]
+    );
+    return (rowCount || 0) > 0;
+}
+
 /** The refusal when the recording storage cannot remove a note's audio. */
 function storageUnavailable() {
     return new HttpError(503, 'recording_storage_unavailable',
@@ -254,7 +272,7 @@ async function deleteTranscription(id, userId) {
     return true;
 }
 
-module.exports = { timeoutStuckTranscriptions, heartbeatProcessing, failInterruptedRuns, stuckMinutesFromEnv, DEFAULT_STUCK_MINUTES, REAPED_REASON, setPublished, deleteTranscription };
+module.exports = { timeoutStuckTranscriptions, heartbeatProcessing, failInterruptedRuns, stuckMinutesFromEnv, DEFAULT_STUCK_MINUTES, REAPED_REASON, setPublished, setSharedWith, deleteTranscription };
 
 /**
  * @typedef TimeoutStuckTranscriptionsArgs

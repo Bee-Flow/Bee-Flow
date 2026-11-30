@@ -4,47 +4,71 @@ import { Bell, Bot, X } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import MarkdownRenderer from '../../renderers/MarkdownRenderer';
 
-/** Compact icon-only trigger (sits in a top bar). */
-export function IconTrigger({ open, unreadCount, onToggle }: { open: boolean; unreadCount: number; onToggle: () => void }) {
+/** What the bell says: the number that waits for the member, else a dot for unread updates. */
+export interface BellCount {
+    /** Things that wait for the member ("Waiting for you"): the number on the bell. */
+    waiting: number;
+    /** Unread updates: a dot when nothing waits. */
+    unread: number;
+}
+
+const BADGE = 'flex items-center justify-center rounded-full bg-[var(--ui-danger)] font-bold leading-none text-[var(--ui-on-danger)]';
+
+function useBellLabel({ waiting, unread }: BellCount): string {
     const { t } = useTranslation();
+    if (waiting > 0) return t('assignments.bell.waiting', 'Notifications, {count} waiting for you', { count: waiting });
+    if (unread > 0) return t('assignments.bell.unread', 'Notifications, {count} unread', { count: unread });
+    return t('notifications.title', 'Notifications');
+}
+
+/** Compact icon-only trigger (sits in a top bar). */
+export function IconTrigger({ open, count, onToggle }: { open: boolean; count: BellCount; onToggle: () => void }) {
+    const label = useBellLabel(count);
     return (
         <button
+            type="button"
             onClick={onToggle}
-            aria-label={t('notifications.title', 'Notifications')}
-            title={t('notifications.title', 'Notifications')}
+            aria-label={label}
+            aria-expanded={open}
+            title={label}
             className={`relative p-1.5 rounded-lg transition-colors ${open ? 'bg-[var(--bg-tertiary)] text-[var(--accent-primary)]' : 'hover:bg-[var(--bg-tertiary)] text-[var(--text-tertiary)]'}`}
             data-testid="sidebar-notifications"
         >
             <Bell className="w-[18px] h-[18px]" strokeWidth={1.75} />
-            {unreadCount > 0 && (
-                <span className="[position:absolute] [top:1px] [right:1px] min-w-[14px] h-[14px] [border-radius:7px] [padding:0_3px] [background:linear-gradient(135deg,#ef4444,#dc2626)] [color:#fff] [font-size:9px] [font-weight:700] [display:flex] [align-items:center] [justify-content:center] [line-height:1] [box-shadow:0_2px_4px_rgba(220,38,38,0.3)]">
-                    {unreadCount > 9 ? '9+' : unreadCount}
+            {count.waiting > 0 && (
+                <span className={`absolute top-px right-px h-[14px] min-w-[14px] px-[3px] text-[9px] ${BADGE}`} data-testid="bell-count">
+                    {count.waiting > 9 ? '9+' : count.waiting}
                 </span>
             )}
+            {count.waiting === 0 && count.unread > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-[var(--ui-accent)]" data-testid="bell-dot" />}
         </button>
     );
 }
 
 /** Sidebar-style trigger row. */
-export function RowTrigger({ open, unreadCount, onToggle }: { open: boolean; unreadCount: number; onToggle: () => void }) {
+export function RowTrigger({ open, count, onToggle }: { open: boolean; count: BellCount; onToggle: () => void }) {
     const { t } = useTranslation();
+    const label = useBellLabel(count);
     return (
         <button
+            type="button"
             onClick={onToggle}
-            aria-label={t('notifications.title', 'Notifications')}
-            title={t('notifications.title', 'Notifications')}
+            aria-label={label}
+            aria-expanded={open}
+            title={label}
             className={`w-full flex items-center gap-2.5 px-3 h-9 rounded-lg transition-colors text-left ${open ? 'bg-[var(--item-active-bg)]' : 'hover:bg-[var(--item-hover-bg)]'}`}
             data-testid="sidebar-notifications"
         >
             <Bell className={`w-4 h-4 ${open ? 'text-[var(--accent-primary)]' : 'text-[var(--text-tertiary)]'}`} strokeWidth={1.75} />
-            <span className={`text-[13px] ${open ? 'font-bold text-black' : 'text-black'}`}>
+            <span className={`text-[13px] text-[var(--text-primary)] ${open ? 'font-bold' : ''}`}>
                 {t('notifications.title', 'Notifications')}
             </span>
-            {unreadCount > 0 && (
-                <span className="[margin-left:auto] min-w-[18px] h-[18px] [border-radius:9px] [padding:0_5px] [background:linear-gradient(135deg,#ef4444,#dc2626)] [color:#fff] [font-size:10px] [font-weight:700] [display:flex] [align-items:center] [justify-content:center] [line-height:1] [box-shadow:0_2px_4px_rgba(220,38,38,0.3)]">
-                    {unreadCount > 99 ? '99+' : unreadCount}
+            {count.waiting > 0 && (
+                <span className={`ml-auto h-[18px] min-w-[18px] px-[5px] text-[10px] ${BADGE}`} data-testid="bell-count">
+                    {count.waiting > 99 ? '99+' : count.waiting}
                 </span>
             )}
+            {count.waiting === 0 && count.unread > 0 && <span className="ml-auto size-2 rounded-full bg-[var(--ui-accent)]" data-testid="bell-dot" />}
         </button>
     );
 }

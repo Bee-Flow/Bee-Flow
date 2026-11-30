@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/projects`
 
-148 routes, 106 with a request schema. Back to the [endpoint reference](../reference.md).
+151 routes, 108 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -64,6 +64,7 @@ No request schema.
 | `extractMemories` | boolean or null |  |  |
 | `version` | integer or null |  |  |
 | `editorsCanInvite` | boolean |  |  |
+| `advancedPlanning` | boolean |  |  |
 
 ### `DELETE /api/projects/:id`
 
@@ -262,6 +263,16 @@ No request schema.
 **Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
 
 No request schema.
+
+### `POST /api/projects/:id/chats/:chatId/messages/:messageId/ask`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `modelTier` | string or null |  |  |
 
 ### `POST /api/projects/:id/chats/:chatId/messages/:messageId/feedback`
 
@@ -991,6 +1002,16 @@ No request schema.
 
 No request schema.
 
+### `PUT /api/projects/:id/sidebar-pin`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `pinned` | boolean | yes |  |
+
 ### `GET /api/projects/:id/sprints`
 
 **Access:** Signed-in user · Capability `projects` · middleware `gate`, `requireProjectRoleMw`
@@ -1520,6 +1541,14 @@ No request schema.
 | `manifest` | object |  |  |
 | `name` | string |  | max length 120 |
 | `resolutions` | any |  |  |
+
+## `sidebar-pins`
+
+### `GET /api/projects/sidebar-pins`
+
+**Access:** Signed-in user · Capability `projects` · middleware `gate`
+
+No request schema.
 
 ## `summary`
 

@@ -4,7 +4,8 @@ import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ChangePassword from './ChangePassword';
 import PolicyAcknowledgements from './PolicyAcknowledgements';
-import TokenVaultSection from './TokenVaultSection';
+import SecurityPasswordSignIn from './SecurityPasswordSignIn';
+import AdvancedDisclosure from './AdvancedDisclosure';
 import { isUsableHere, proveWithSecurityKey, securityKeyErrorCode, securityKeysSupported } from '../../api/queries/securityKeys';
 import McpTokensPanel from '../../components/mcpAccess/McpTokensPanel';
 import AuthenticatorAppSetup from '../../components/mfa/AuthenticatorAppSetup';
@@ -18,6 +19,7 @@ import SecurityKeysCard from '../../components/mfa/SecurityKeysCard';
 import { useTranslation } from '../../hooks/useTranslation';
 import { RefusedError, errorBody } from '../../api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { usePasswordSignInStatus } from '@/api/queries/passwordSignIn';
 
 interface MfaStatus {
     enabled: boolean;
@@ -36,6 +38,15 @@ interface ApiError { code?: string; message?: string }
  */
 const NO_MFA: MfaStatus = { enabled: false, recoveryCodesRemaining: 0 };
 
+/** The address fragments that open Advanced at the MCP tokens. */
+const MCP_TOKENS_HASHES = ['mcp-tokens'] as const;
+
+/**
+ * Sign-in and security: password, two-factor, security keys, linked sign-ins.
+ * Part of Settings → Account; the MCP tokens sit behind "Advanced" there
+ * (few members need them; /app/settings/security#mcp-tokens opens it). The
+ * Privacy Shield placeholder list is in Settings → Memory.
+ */
 export default function SecuritySection() {
     const { t } = useTranslation();
     const disarmId = useId();
@@ -52,6 +63,7 @@ export default function SecuritySection() {
             }
         },
     });
+    const passwordSignIn = usePasswordSignInStatus();
     const loading = statusQuery.isPending;
     const status = statusQuery.data ?? NO_MFA;
     // The status read failed: we do not know whether 2FA is on, so the screen
@@ -185,7 +197,7 @@ export default function SecuritySection() {
     return (
         <div className="space-y-5">
             <div>
-                <h2 className="text-lg font-semibold text-[var(--text-primary)]">{t('settings.security', 'Security')}</h2>
+                <h3 id="sign-in-security" className="text-base font-semibold text-[var(--text-primary)]">{t('member_settings.sign_in_security', 'Sign-in and security')}</h3>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">{t('mfa.section_desc', 'Add a second factor to protect your account at sign-in.')}</p>
             </div>
 
@@ -201,7 +213,7 @@ export default function SecuritySection() {
                 <RecoveryCodes codes={newCodes} onDone={() => setNewCodes(null)} />
             ) : setupData ? (
                 /* Enrollment: QR + confirm code */
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 space-y-4">
+                <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-4">
                     {/* Steps incl. WHICH apps work, the QR, a tap-to-add link and the key */}
                     <AuthenticatorAppSetup otpauthUrl={setupData.otpauthUrl} qr={setupData.qr} secret={setupData.secret} />
                     {Math.abs(clockDriftSec) > 30 && (
@@ -230,7 +242,7 @@ export default function SecuritySection() {
                 </div>
             ) : statusError ? (
                 /* Status unknown: say so, never "off" */
-                <div role="alert" data-testid="mfa-status-error" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 flex items-center justify-between gap-4">
+                <div role="alert" data-testid="mfa-status-error" className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <AlertCircle className="w-5 h-5 shrink-0 text-[var(--error)]" />
                         <div>
@@ -244,7 +256,7 @@ export default function SecuritySection() {
                 </div>
             ) : status.enabled ? (
                 /* Enabled state */
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-4">
+                <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 space-y-4">
                     <div className="flex items-center gap-2">
                         <ShieldCheck className="w-5 h-5 text-[var(--success)]" />
                         <span className="text-sm font-semibold text-[var(--text-primary)]">{t('mfa.enabled_title', 'Two-factor authentication is on')}</span>
@@ -305,7 +317,7 @@ export default function SecuritySection() {
                 </div>
             ) : (
                 /* Disabled state */
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 flex items-center justify-between gap-4">
+                <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <ShieldOff className="w-5 h-5 text-[var(--text-muted)]" />
                         <div>
@@ -325,22 +337,28 @@ export default function SecuritySection() {
                 <SecurityKeysCard mfaEnabled={!!status.enabled} totpEnabled={totpOn} onRecoveryCodes={setNewCodes} onChange={loadStatus} />
             )}
 
+            {/* A work account's password (only when its administrator allowed it). */}
+            {!setupData && !newCodes && !statusError && <SecurityPasswordSignIn />}
+
             <LinkNextcloudAccount />
             <LinkSignInProviders />
-            {/* Change password — only for accounts that have a password */}
-            {status.hasPassword && <ChangePassword />}
-
-            {/* The user's own Privacy Shield placeholder dictionary. Lives here
-                rather than under Privacy Shield because that section is
-                consumer-only, and every account type has a vault. */}
-            <TokenVaultSection />
-
-            {/* Named tokens for external MCP clients (Claude Code, Cursor), each
-                limited to the servers and tools chosen when it was made. */}
-            <McpTokensPanel />
+            {/* Change password — only for password accounts; a work account changes
+                its password on the card above. */}
+            {status.hasPassword && passwordSignIn.data?.applies !== true && <ChangePassword />}
 
             {/* ISMS policies to read & confirm (renders nothing when none published) */}
             <PolicyAcknowledgements />
+
+            {/* Few members need the named tokens for external MCP clients
+                (Claude Code, Cursor), so they sit behind Advanced. */}
+            <AdvancedDisclosure
+                testId="security-advanced"
+                openOn={MCP_TOKENS_HASHES}
+                hint={t('member_settings.advanced_mcp_hint', 'MCP tokens for Claude Code, Cursor and other MCP clients')}
+            >
+                <McpTokensPanel />
+            </AdvancedDisclosure>
+
         </div>
     );
 }

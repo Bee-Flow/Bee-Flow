@@ -25,9 +25,11 @@ const LIST_ID = 'adoption-areas-table';
 /**
  * The areas as the report draws them: every series area with spend, then
  * "Other" holding every area without a slot (and the raw "other" sources),
- * so the list, the chart and the CSV add up to the same total.
+ * so the list, the chart and the CSV add up to the same total. An area in
+ * `keep` stays in the list at zero (one the organisation uses without the AI,
+ * such as Projects), so it does not vanish.
  */
-export function foldAreas(areas: AdoptionArea[]): AreaRow[] {
+export function foldAreas(areas: AdoptionArea[], keep: readonly string[] = []): AreaRow[] {
     const rows = new Map<string, AreaRow>();
     const ordered = [...areas].sort((a, b) => AREA_ORDER.indexOf(a.area) - AREA_ORDER.indexOf(b.area));
     for (const a of ordered) {
@@ -40,7 +42,7 @@ export function foldAreas(areas: AdoptionArea[]): AreaRow[] {
         row.sources.push(...(Array.isArray(a.sources) ? a.sources : []));
         rows.set(id, row);
     }
-    const list = [...rows.values()].filter(r => r.cost > 0 || (r.calls ?? 0) > 0);
+    const list = [...rows.values()].filter(r => r.cost > 0 || (r.calls ?? 0) > 0 || keep.includes(r.id));
     const other = list.filter(r => r.id === 'other');
     return [...list.filter(r => r.id !== 'other').sort((a, b) => b.cost - a.cost), ...other];
 }
@@ -103,12 +105,16 @@ function SourceList({ sources, currency, showCalls }: { sources: AdoptionAreaSou
     );
 }
 
-interface AreasProps { data: AdoptionAreas; currency: string; showCalls: boolean }
+interface AreasProps {
+    data: AdoptionAreas; currency: string; showCalls: boolean;
+    /** Areas to list even without AI use, because the organisation uses them (Projects when it has projects). */
+    keep?: readonly string[];
+}
 
 /** The bar list of spend per area: also the table view of the weekly chart. */
-function AreaList({ data, currency, showCalls }: AreasProps) {
+function AreaList({ data, currency, showCalls, keep }: AreasProps) {
     const { t } = useTranslation();
-    const rows = foldAreas(data.areas || []);
+    const rows = foldAreas(data.areas || [], keep);
     const total = rows.reduce((s, r) => s + r.cost, 0);
     const calls = rows.reduce<number | null>((s, r) => (r.calls == null ? s : (s ?? 0) + r.calls), null);
     const max = rows.reduce((m, r) => Math.max(m, r.cost), 0);

@@ -15,6 +15,8 @@ export interface ProjectForm {
     kind?: ProjectKind;
     /** Owner only. */
     editorsCanInvite?: boolean;
+    /** Owner only: work item types, story points, parents and sprints in the Tasks tab. */
+    advancedPlanning?: boolean;
     /** I muted this project's notifications (when the server says so; there is no other read for it). */
     muted?: boolean;
 }
@@ -44,8 +46,8 @@ export interface ProjectMembers {
     members: ProjectShare[];
     /** Display names for the owner and user members, keyed by user id. */
     people: Record<string, ProjectPerson>;
-    /** Display names for group members, keyed by group id. */
-    groups: Record<string, { name?: string }>;
+    /** Display names for group members, keyed by group id, and how many people of the organisation each holds. */
+    groups: Record<string, { name?: string; memberCount?: number }>;
 }
 
 export interface ProjectActivityItem {

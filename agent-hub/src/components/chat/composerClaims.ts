@@ -193,7 +193,7 @@ export const FOOTER_LINES = Object.freeze({
     }),
     mistakes: Object.freeze({
         key: 'chat.composer.disclaimer',
-        en: 'AI can make mistakes. Please verify important information.',
+        en: 'Bee can make mistakes. Please verify important information.',
     }),
 });
 

@@ -39,17 +39,17 @@ it('recovers a failed shared read, and puts a question about other work through 
     const ask = vi.fn();
     const { container } = renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'}, {fillComposer: ask})} />);
     const user = userEvent.setup();
-    expect(await screen.findByRole('alert')).toHaveTextContent('I couldn’t open this task.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('I couldn’t open this assignment.');
     expect(screen.queryByTestId('cowork-task-gone')).toBeNull();
     status = 403;
     await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await screen.findByTestId('cowork-task-gone')).toBeVisible();
     expect(container.querySelector('.cowork-orb')).toBeVisible();
-    await user.type(screen.getByRole('textbox', {name: 'Ask Bee…'}), 'Show my other tasks{Enter}');
-    await waitFor(() => expect(ask).toHaveBeenCalledWith('Show my other tasks', 'ask'));
+    await user.type(screen.getByRole('textbox', {name: 'Ask Bee…'}), 'Show my other assignments{Enter}');
+    await waitFor(() => expect(ask).toHaveBeenCalledWith('Show my other assignments', 'ask'));
 });
 
-it('submits the question from a pending route against the shared task, while preserving the next draft', async () => {
+it('submits the question from a pending route against the shared assignment, while preserving the next draft', async () => {
     const read = deferred<Response>();
     const ask = vi.fn();
     vi.stubGlobal('fetch', (url: string, options?: RequestInit) => {
@@ -71,7 +71,7 @@ it('submits the question from a pending route against the shared task, while pre
     expect(input).toHaveValue('Second question');
 });
 
-it('opens the reader’s import form directly from a shared task and explains organisation access in place', async () => {
+it('opens the reader’s import form directly from a shared assignment and explains organisation access in place', async () => {
     let action = 'org';
     const open = vi.fn();
     stubRecordingFetch(({url}) => {
@@ -86,6 +86,6 @@ it('opens the reader’s import form directly from a shared task and explains or
     expect(await screen.findByText('Only administrators of your organisation can see and change these rules.')).toBeVisible();
     expect(open).not.toHaveBeenCalled();
     action = 'templates';
-    await user.type(input, 'Import another task{Enter}');
+    await user.type(input, 'Import another assignment{Enter}');
     await waitFor(() => expect(open).toHaveBeenCalledWith({kind: 'templates', section: 'import'}));
 });

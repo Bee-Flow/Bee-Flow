@@ -101,13 +101,15 @@ In English the two forms are identical, so the values below did not move:
 |---|---|---|---|
 | `nav-new-chat` | "New Chat" | starts a new direct chat | yes |
 | `nav-cowork` | "Cowork" | `/app/cowork` | yes (phone-friendly) |
-| `nav-approvals` | "Approvals" | `/app/studio/approvals` | when the org can browse approvals |
 | `nav-search` | "Search" | opens search overlay | yes |
 | `nav-agents` | "Agents" | opens the agent **marketplace overlay** (no route change) | yes |
-| `nav-studio` | "Studio" | navigates to `/app/studio` | admins / manage_agents / manage_skills / org admins, desktop, non-simple-mode |
-| `nav-apps` | "Apps" | `/app/apps` | `app_studio` capability |
-| `nav-forms` | "Forms" | `/app/forms` | forms permission, desktop |
+| `nav-studio` | "Studio" | navigates to `/app/studio` | in the sidebar FOOTER (`sidebar-footer`), beside the account, not among the rows: admins / manage_agents / manage_skills / org admins, desktop, non-simple-mode |
+| `nav-apps` | "Apps" | `/app/apps` (or `/app/forms` for someone with forms only) | one row for published apps AND forms; `app_studio` capability with a published app, or the forms permission with a published form |
 | `nav-notebooks` | "Notebooks" | `/app/notebooks` | licence/flag gated |
+
+There is no `nav-approvals` and no `nav-forms` row. Approvals are reached from Cowork's "Waiting for you"
+(`cowork-waiting`) and from the bell's drawer, both of which open `/app/studio/approvals`
+(`/app/approvals` forwards there). Forms is the second tab of the Apps page (`apps-place`), at `/app/forms`.
 
 Each row also carries `data-tour="nav-<key>"` with the same value; both are now derived from the
 same key, so either selector works in any language. Flyout rows inside a nav panel
@@ -116,7 +118,7 @@ key-based and did not change.
 
 Conversation / agent rows (dynamic, full UUIDs): `conv-row-${conv.id}`, `conv-options-${conv.id}`
 (three-dot menu, hover-revealed), `conv-delete-${conv.id}` ("Delete" item inside that menu),
-`agent-row-${agent.id}` (favorite agents under "My Agents"). Chats list section header text: "Chats".
+`agent-row-${agent.id}` (favorite agents under "My Agents"). The sidebar chat list (the whole history, grouped by date; heading "Chats") has a filter field (testid chats-filter) and an agent select (chats-agent); there is no Chats place or /app/chats page.
 
 ## Direct chat
 

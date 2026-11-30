@@ -35,11 +35,18 @@ function formFromUser(user: AdminUser): UserFormData {
         orgRole: user.orgRole || '',
         monthlyCostLimit: costLimitToInput(user.monthlyCostLimit),
         imageLimits: imageLimitsToInput(user.imageLimits),
+        ...workAccountFields(user),
     };
 }
 
+/** A work account gets no password from an administrator: only the permission to use one. */
+function workAccountFields(user: AdminUser): Pick<UserFormData, 'passwordSignInAllowed' | 'workAccount'> {
+    if (!user.provider || user.provider === 'local') return {};
+    return { passwordSignInAllowed: !!user.passwordSignInAllowed, workAccount: { passwordSet: !!user.passwordSet } };
+}
+
 /** The create endpoint has neither the budget nor the image limits; the form values stay out of its body. */
-function withoutLimits({ monthlyCostLimit: _typed, imageLimits: _typedImages, ...rest }: UserFormData) {
+function withoutLimits({ monthlyCostLimit: _typed, imageLimits: _typedImages, workAccount: _shown, ...rest }: UserFormData) {
     return rest;
 }
 

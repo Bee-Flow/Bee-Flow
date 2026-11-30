@@ -39,6 +39,8 @@ const incognitoRules = require('../../core/conversation/incognito.mts');
 // front of the turn and history routes, the edit rule behind "Test as".
 const { requireAgentChat, canModifyAgent } = require('./crud');
 const { agentAccessOf } = require('../../auth/agentAccess.mts');
+// The title a conversation has after a turn: a model title, else the person's first message.
+const { titleAgentConversation } = require('../../usecases/agents/agentChatTitle.mts');
 
 // ============ Chat ============
 
@@ -159,8 +161,7 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
     // ── Subscription limit enforcement ──
     const orgIds = await resolveUserOrgIds(req);
     const orgId = orgIds && orgIds.size > 0 ? Array.from(orgIds)[0] : null;
-    const agentType = 'chat';
-    const limitError = await checkSubscriptionLimits(orgId, agentType, userId);
+    const limitError = await checkSubscriptionLimits(orgId, 'chat', userId);
     if (limitError) {
         sendSSEError(res, limitError);
         return;
@@ -233,7 +234,8 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
     // included — several readers treat it as a tri-state).
     const isEphemeral = (testAs || isTestChat) ? true : ephemeral;
 
-    // Set up SSE
+    // A stored conversation is continued only by its owner or a project member who may read it, with its own agent.
+    if (!isEphemeral) await require('../../core/conversation/agentTurnConversation.mts').assertAgentTurnConversation({ conversationId, agentId: req.params.id, userId });
     const { sendEvent, abortController, markEnded } = setupSSE(res);
 
     try {
@@ -263,58 +265,17 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
         // a "Test as" preview, which is ephemeral for the same reason.
         if (!isEphemeral) {
             const conv = await agentStore.getConversationById(result.conversationId, req.session?.encryptionKey);
-
-            // Generate/update title:
-            // 1. If it's still "New Chat" (and we have at least 1 exchange), generate it immediately.
-            //    This handles cases where tool calls might make the length > 2 on the first turn.
-            // 2. Otherwise update at specific intervals (6, 10, 20) to refine context.
-            const isNewChat = !conv?.title || conv.title === 'New Chat';
-            const isUpdateInterval = [6, 10, 20].includes(result.conversationLength);
-
-            // A turn whose user message was redacted does not name the chat.
-            const shouldUpdateTitle = !result.guardrailViolation && !result.userMessageRedacted
-                && ((isNewChat && result.conversationLength >= 2) || isUpdateInterval);
-
-            log.info('[Title Gen] Conv length:', result.conversationLength, 'shouldUpdate:', shouldUpdateTitle, 'isNew:', isNewChat);
-
-            if (conv && shouldUpdateTitle) {
-                // Get all user messages for better context
-                const userMessages = conv.messages
-                    .filter(m => m.role === 'user')
-                    .map(m => {
-                        if (typeof m.content === 'string') return m.content;
-                        if (Array.isArray(m.content)) {
-                            return m.content
-                                .filter(c => c.type === 'text')
-                                .map(c => c.text)
-                                .join(' ');
-                        }
-                        return '';
-                    })
-                    .filter(Boolean)
-                    .join(' | ');
-
-                // Shape only: the context is the user's messages, the title is
-                // generated from them (an encryption surface).
-                log.info(`[Title Gen] Triggering title generation (${userMessages.length} chars of context)`);
-                // Use the System Agent's configured model (default behavior)
-                try {
-                    // The title model is sent the Privacy Shield's tokens, like the chat model.
-                    const shielded = await require('../../core/dlp/titleShield.mts').shieldTitleContext(result.conversationId, userMessages);
-                    const title = shielded.restore(await agentRuntime.generateChatTitle(shielded.text, null, orgId, userId));
-                    log.info(`[Title Gen] Generated title (${String(title || '').length} chars)`);
-                    if (title && title !== 'New Chat') {
-                        await agentStore.updateConversationTitle(result.conversationId, title);
-                        log.info('[Title Gen] Updated conversation:', result.conversationId);
-
-                        // Optional: Send specific event for title update if we wanted to be fancy, 
-                        // but waiting for 'done' is sufficient since frontend refetches context.
-                        sendEvent('title_generated', { title });
-                    }
-                } catch (err) {
-                    log.error('[Title Gen] Error:', err);
-                }
-            }
+            // The title after this turn: a model title when one can be made, and
+            // otherwise the person's own first message, so the chat is never left
+            // as "New Chat" (usecases/agents/agentChatTitle.mts has the rules).
+            const title = await titleAgentConversation({ conv, result, orgId, userId }, {
+                updateConversationTitle: (id, newTitle) => agentStore.updateConversationTitle(id, newTitle),
+                generateChatTitle: (...args) => agentRuntime.generateChatTitle(...args),
+                // The title model is sent the Privacy Shield's tokens, like the chat model.
+                shieldTitleContext: (id, text) => require('../../core/dlp/titleShield.mts').shieldTitleContext(id, text),
+            });
+            // The frontend refetches on `done`; the phone reads this event.
+            if (title) sendEvent('title_generated', { title });
         }
 
         // Send final result. Incognito: without the (in-memory) conversation id.
@@ -326,7 +287,7 @@ router.post('/:id/chat/stream', streamLimiter, requireAgentChat(), validate({ bo
             log.info('[agents] Agent execution aborted by client');
         } else {
             log.error('Agent streaming chat error:', error);
-            sendEvent('error', require('../../core/http/sseError.mts').sseErrorPayload(error, { tag: '[agents/chat]', req }));
+            sendEvent('error', require('../../usecases/agents/turnErrorPayload.mts').agentTurnErrorPayload(error, { req, orgId: agent?.organization_id || orgId }));
         }
         if (!res.writableEnded) {
             markEnded();

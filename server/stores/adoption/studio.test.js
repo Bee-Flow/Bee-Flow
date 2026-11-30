@@ -17,7 +17,7 @@ test('every kind is listed, in report order, and every query runs against the re
     const out = await kit.store().studio(kit.scope());
     assert.equal(out.partial, false, 'a kind failed: see the warnings above');
     assert.deepEqual(out.kinds.map((k) => k.kind), [...KIND_KEYS]);
-    assert.deepEqual(KIND_KEYS, ['agent', 'automation', 'form', 'app', 'datatable', 'kb', 'skill', 'webpage', 'document', 'meeting', 'playbook', 'solution', 'cowork']);
+    assert.deepEqual(KIND_KEYS, ['agent', 'automation', 'form', 'app', 'datatable', 'kb', 'skill', 'webpage', 'document', 'meeting', 'playbook', 'project', 'solution', 'cowork']);
 });
 
 test('counts, makers, published and usage of org A only', async () => {
@@ -39,6 +39,9 @@ test('counts, makers, published and usage of org A only', async () => {
     assert.equal(k.datatable.total, 1);
     assert.equal(k.datatable.usage, null, 'no signal is said, not invented');
     assert.equal(k.webpage.usage?.people, null, 'public views name nobody');
+    assert.equal(k.project.total, 1, 'an ordinary project is its own kind, a Solution is not one');
+    assert.deepEqual(k.project.usage, { events: 1, people: 1, label: 'activities' });
+    assert.equal(k.solution.total, 1);
 });
 
 test('cost comes from the ledger area of the kind; kinds without an area have none', async () => {

@@ -471,7 +471,7 @@ const TEXT_HELPERS = [
     { rel: 'components/projects/relativeTime.ts', pending: 'PRJ — the same five sentences, copied' },
     { rel: 'components/admin/Studio/AutomationsStudio/historyUtils.ts', pending: 'RUN — times, durations, expiry and the day buckets' },
     { rel: 'components/automation/taskFormatters.ts', pending: 'ROU — timeAgo/formatNextRun, plus the hard REPEAT_OPTIONS table' },
-    { rel: 'pages/meeting-notes/lib/format.ts', pending: 'MTG — the same ladder again' },
+    { rel: 'pages/meeting-notes/lib/format.ts' },
     { rel: 'utils/helpers.ts', pending: 'shared — "Just now" (capital J: the copy that drifted) and the demo notices' },
     { rel: 'utils/dateFormatters.ts', pending: 'shared — durations and byte sizes; the unit suffix is copy too' },
     { rel: 'components/support/supportInboxLabels.ts', pending: 'SUP — formatRelative ("Nm ago" ladder), moved out of SupportInboxPanel.tsx unchanged by LF-A7' },

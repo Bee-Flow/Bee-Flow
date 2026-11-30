@@ -5,9 +5,12 @@ export const BOOTSTRAP_KEY = 'beeflow:theme:bootstrap';
 
 export const DEFAULTS: ThemeSettings = Object.freeze({
     preset: 'light',
+    palette: 'standard',
     accent: '#9ca3af',
     radiusScale: 1,
-    font: 'system',
+    // Inter on every system (GUI review 2026-11-30): one face, so a screen reads the same on Windows, macOS
+    // and Linux. An organisation or a person can still choose the system font.
+    font: 'inter',
     wallpaperOverlay: 0.1,
     glassIntensity: 1,
     // Glass v2 config — drive [data-*] attrs on <html> for CSS to pick up.
@@ -22,6 +25,8 @@ export const DEFAULTS: ThemeSettings = Object.freeze({
     glassTierOpaque: null,
     wallpaperUrl: null,
     allowUserOverride: true,
+    highContrast: false,
+    themeMovedFrom: null,
     source: 'default',
 });
 

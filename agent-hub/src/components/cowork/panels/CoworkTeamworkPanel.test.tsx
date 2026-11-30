@@ -1,5 +1,5 @@
 // Teamwork, a page of Cowork: the desks the reader is on as cards (roles with stand-ins, who an invitation waits for,
-// which task sends each result to which), and "Send each result to a colleague's task": a sentence, a proposal changed
+// which task sends each result to which), and "Send each result to a colleague's assignment": a sentence, a proposal changed
 // with dropdowns, "Send invitations".
 // The network is the seam (a recording fetch); no module is mocked.
 import { screen, waitFor, within } from '@testing-library/react';
@@ -78,7 +78,7 @@ describe('CoworkTeamworkPanel', () => {
         const calls = serve();
         renderWithClient(<CoworkTeamworkPanel {...panelProps({ kind: 'teamwork' })} />);
         const user = userEvent.setup();
-        expect(await screen.findByRole('heading', { name: 'Send each result to a colleague’s task' })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: 'Send each result to a colleague’s assignment' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Propose a setup' })).toBeDisabled();
         await user.type(screen.getByLabelText('Who does what? Say it in one sentence.'), 'When my supplier mails are done, Noor checks the invoices. Questions go to Noor, Ines stands in.');
         await user.click(screen.getByRole('button', { name: 'Propose a setup' }));
@@ -86,7 +86,7 @@ describe('CoworkTeamworkPanel', () => {
         expect(calls.find((c) => c.url.endsWith('/desks/helper/draft'))?.body).toEqual({ text: 'When my supplier mails are done, Noor checks the invoices. Questions go to Noor, Ines stands in.' });
 
         expect(within(proposal).getByLabelText('Send each result of')).toHaveValue('collect');
-        expect(within(proposal).getByLabelText('To this task')).toHaveValue('answer');
+        expect(within(proposal).getByLabelText('To this assignment')).toHaveValue('answer');
         expect(within(proposal).getByText('Noor is asked to accept once.')).toBeInTheDocument();
         expect(within(proposal).getByText('Only the result is sent on, never access to anyone’s apps. Each colleague accepts once. A result goes from one person to another 3 times at most.')).toBeInTheDocument();
         expect(within(proposal).getByLabelText('Who')).toHaveValue('noor');
@@ -116,17 +116,17 @@ describe('CoworkTeamworkPanel', () => {
         await user.type(await screen.findByLabelText('Who does what? Say it in one sentence.'), 'Finance checks it');
         await user.click(screen.getByRole('button', { name: 'Propose a setup' }));
         const proposal = await screen.findByTestId('cowork-team-proposal');
-        expect(within(proposal).getByText('I could not find a task for “the finance person”. Choose one:')).toBeInTheDocument();
+        expect(within(proposal).getByText('I could not find an assignment for “the finance person”. Choose one:')).toBeInTheDocument();
         expect(within(proposal).getByRole('button', { name: 'Send invitations' })).toBeDisabled();
-        expect(within(proposal).getByTestId('cowork-team-not-ready')).toHaveTextContent('Choose a task in every dropdown.');
-        await user.selectOptions(within(proposal).getByLabelText('To this task'), 'answer');
+        expect(within(proposal).getByTestId('cowork-team-not-ready')).toHaveTextContent('Choose an assignment in every dropdown.');
+        await user.selectOptions(within(proposal).getByLabelText('To this assignment'), 'answer');
         expect(within(proposal).getByRole('button', { name: 'Send invitations' })).toBeEnabled();
     });
 });
 
-it('uses the original orb request and task for the draft and only applies after approval', async () => {
+it('uses the original orb request and assignment for the draft and only applies after approval', async () => {
     const calls = serve();
-    const message = 'Connect this task to Noor’s invoices in a team desk.';
+    const message = 'Connect this assignment to Noor’s invoices in a team desk.';
     renderWithClient(<CoworkTeamworkPanel {...panelProps({kind:'teamwork', request:{mode:'setup', message, itemId:'collect'}})} />);
     const proposal = await screen.findByTestId('cowork-team-proposal');
     expect(calls.filter(c => c.url.endsWith('/helper/draft')).map(c => c.body)).toEqual([{text:message, itemId:'collect'}]);
@@ -185,7 +185,7 @@ it('leaves unrelated desks untouched when the requested desk does not exist', as
 
 it('asks for the desk before drafting an ambiguous change and never interprets negation as a desk removal', async () => {
     const calls = serve({desks:[{id:'d1',name:'Supplier desk',isOwner:true}]});
-    const turn = teamworkRequest('Change the tasks on a desk');
+    const turn = teamworkRequest('Change the assignments on a desk');
     if (!turn) throw new Error('expected a desk request');
     renderWithClient(<CoworkTeamworkPanel {...panelProps(turn)} />);
     const select = await screen.findByRole('combobox', {name:'Choose a desk'});
@@ -197,9 +197,9 @@ it('asks for the desk before drafting an ambiguous change and never interprets n
     expect(teamworkRequest('Remove a step on the desk')?.request?.mode).toBe('browse');
 });
 
-it('lets the task owner choose who answers questions without changing the desk’s roles', async () => {
+it('lets the assignment owner choose who answers questions without changing the desk’s roles', async () => {
     const calls = serve({desks:[{id:'d1', name:'Supplier desk', isOwner:false}]});
-    const request = teamworkRequest('Change the role for my task on Supplier desk', 'collect');
+    const request = teamworkRequest('Change the role for my assignment on Supplier desk', 'collect');
     if (!request) throw new Error('expected a desk request');
     renderWithClient(<CoworkTeamworkPanel {...panelProps(request)} />);
     const choice = await screen.findByRole('combobox',{name:'Who decides its questions'});
@@ -213,7 +213,7 @@ it('lets the task owner choose who answers questions without changing the desk�
 it('shows the start attached to a desk invitation before accepting and reports a partial success', async () => {
     const shared = {id:'d1', name:'Supplier desk', isOwner:false};
     const calls = stubRecordingFetch(({url,method}) => {
-        if (method === 'POST' && url.endsWith('/accept')) return jsonResponse({plannedStart:{afterTitle:'Gather mails',applied:false,reason:'The first task has moved.'}});
+        if (method === 'POST' && url.endsWith('/accept')) return jsonResponse({plannedStart:{afterTitle:'Gather mails',applied:false,reason:'The first assignment has moved.'}});
         if (url.endsWith('/cowork/desks')) return jsonResponse({desks:[shared]});
         if (url.endsWith('/cowork/collect/desk')) return jsonResponse({desk:{id:'d1',accepted:false,plannedAfter:{id:'leader',title:'Gather mails',ownerName:'Noor'}}});
         if (url.endsWith('/cowork/desks/d1')) return jsonResponse({...DESK,members:[{...DESK.members[0],accepted:false}]});
@@ -223,5 +223,5 @@ it('shows the start attached to a desk invitation before accepting and reports a
     const accept = await screen.findByRole('button',{name:'Accept, and start "Collect supplier mails" after Noor\'s "Gather mails"'});
     expect(calls.some(c => c.method === 'POST')).toBe(false);
     await userEvent.setup().click(accept);
-    expect(await screen.findByText('Accepted. It could not start after "Gather mails": The first task has moved.')).toBeVisible();
+    expect(await screen.findByText('Accepted. It could not start after "Gather mails": The first assignment has moved.')).toBeVisible();
 });

@@ -166,7 +166,7 @@ export default function FormatBubble({ view, editor, t, askAiEnabled, onAction, 
           ))}
           <button onClick={() => onAsk({ top: rect.top, left: rect.left }, view.selectionFlat?.()?.from ?? 0, view.selectionFlat?.()?.to ?? 0, selectionText(view))}
             className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] [color:var(--accent-primary)]!">
-            <Wand2 className="w-3 h-3" /> {tt('notebooks.ask_ai', 'Ask AI')}
+            <Wand2 className="w-3 h-3" /> {tt('notebooks.ask_ai', 'Ask Bee')}
           </button>
         </>
       )}

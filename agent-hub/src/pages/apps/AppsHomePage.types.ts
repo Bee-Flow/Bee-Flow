@@ -64,7 +64,6 @@ export interface ToolbarProps {
     count: number | null;
     query: string;
     onQuery: Dispatch<SetStateAction<string>>;
-    canBuild: boolean;
 }
 
 /**

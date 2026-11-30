@@ -23,6 +23,16 @@
  * the same `…_none_…` row: rating a second answer silently REPLACED the first
  * rating, comment and snapshot included. Both clients always name the message
  * (the web its id or `msg-<index>`, the phone its id).
+ *
+ * A rating's comment and attached conversation are stored under the
+ * organisation's encryption for message content (core/feedback/sealedText.mts)
+ * and the conversation goes after the retention (core/feedback/retention.mts).
+ *
+ * ── Report a problem (/report, /reports) ──────────────────────────────────
+ *
+ * A member's report to their own organisation's administrators, on every plan
+ * (core/feedback/problemReports.mts). The administrators read and triage them
+ * in the admin dashboard; nothing of a report leaves Bee Flow.
  */
 
 const express = require('express');
@@ -40,6 +50,10 @@ const { validate } = require('../core/http/validate');
 const { z, typeError } = require('../utils/zod');
 const { worded, choice } = require('../core/http/schemaParts');
 const { withPersonColumn } = require('../core/privacy/personColumn');
+const sealedText = require('../core/feedback/sealedText.mts');
+const problemReports = require('../core/feedback/problemReports.mts');
+const { sealFeedback, openFeedbackRows } = require('../core/feedback/feedbackSealing.mts');
+const { mountProblemReports } = require('./feedbackReports');
 
 const router = express.Router();
 
@@ -133,6 +147,7 @@ const orgChoice = { orgId: idText('orgId is the id of an organisation.').optiona
 const OrgRangeQuery = RangeQuery.extend(orgChoice).strict();
 const OrgListQuery = ListQuery.extend(orgChoice).strict();
 
+
 /**
  * Request after validate({ query: ListQuery }): `limit` is already a clamped number.
  * `scopedOrgId` is set by requireOwnOrgAdmin.
@@ -216,6 +231,11 @@ router.post('/', requireAuth, validate({ body: FeedbackBody }), async (req, res)
         if (!resolvedAgentName) resolvedAgentName = ctx.agent_name || null;
     }
 
+    // The comment and the conversation are stored under the organisation's encryption for message content.
+    const rowId = feedbackStore.feedbackRowId({ conversationId, messageId, userId });
+    const owner = { userId, orgId: organizationId };
+    const sealed = await sealFeedback(sealedText, rowId, owner, comment || null, conversationSnapshot ? JSON.stringify(conversationSnapshot) : null);
+
     const result = await feedbackStore.saveFeedback({
         conversationId,
         messageId,
@@ -226,9 +246,9 @@ router.post('/', requireAuth, validate({ body: FeedbackBody }), async (req, res)
         userId,
         organizationId,
         rating,
-        comment,
+        comment: sealed.comment,
         source: source || 'agent',
-        conversationSnapshot: conversationSnapshot || null,
+        conversationSnapshot: sealed.snapshot,
     });
 
     res.json({ ok: true, id: result.id });
@@ -248,7 +268,7 @@ router.get('/', requireSuperAdmin, requireAdvancedMonitoring, validate({ query: 
         { startDate, endDate, rating, agentId, source },
         limit ?? DEFAULT_FEEDBACK_LIMIT
     );
-    res.json(data);
+    res.json(await openFeedbackRows(sealedText, Array.isArray(data) ? data : []));
 });
 
 // GET /summary — aggregated stats across ALL tenants (platform operator only).
@@ -331,7 +351,7 @@ router.get('/org', requireOwnOrgAdmin, requireAdvancedMonitoring, validate({ que
         { startDate, endDate, rating, agentId, source, organizationId: req.scopedOrgId },
         limit ?? DEFAULT_FEEDBACK_LIMIT
     );
-    const enriched = await enrichSnapshotsWithUsage(Array.isArray(data) ? data : []);
+    const enriched = await enrichSnapshotsWithUsage(await openFeedbackRows(sealedText, Array.isArray(data) ? data : []));
     // People are pseudonymous (the Adoption labels) unless the admin reveals them, audited first.
     const people = await withPersonColumn(enriched, {
         orgId: String(req.scopedOrgId), actorId: String(req.session?.user?.id),
@@ -348,5 +368,8 @@ router.get('/org/summary', requireOwnOrgAdmin, requireAdvancedMonitoring, valida
     });
     res.json({ ...data, scope: await scopeOf(req.scopedOrgId || null) });
 });
+
+// ── Report a problem (/report, /reports): routes/feedbackReports.js ──────────
+mountProblemReports(router, { requireAuth, requireOwnOrgAdmin, resolveUserOrgIds, sealedText, problemReports });
 
 module.exports = router;

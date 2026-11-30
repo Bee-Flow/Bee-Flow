@@ -129,19 +129,43 @@ function alignClientToDb(clientHistory = [], dbMessages = []) {
 function mergeAttachmentSidecars(clientHistory = [], dbMessages = []) {
     return alignClientToDb(clientHistory, dbMessages).map(({ client, dbMatch }) => {
         if (!client || !dbMatch) return client;
-        const dbAtts = Array.isArray(dbMatch.attachments) ? dbMatch.attachments : [];
-        if (dbAtts.length === 0) return client;
-        const clientAtts = Array.isArray(client.attachments) ? client.attachments : [];
-        if (clientAtts.length > 0) {
-            const names = /** @param {Array<{ name?: string }>} atts */ atts => atts.map(a => a?.name || '').sort().join('|');
-            if (names(clientAtts) !== names(dbAtts)) {
-                log.warn('[HistoryMerge] Client attachments disagree with DB row — keeping client copy');
-                return client;
-            }
-        }
-        markPersistedSidecars([dbMatch]);
-        return { ...client, attachments: dbAtts };
+        return withStoredImageRefs(mergeOneSidecar(client, dbMatch), dbMatch);
     });
+}
+
+/**
+ * The stored images of an assistant message (where each one is stored and its
+ * asset reference, never its bytes), so the AI reads their references on the
+ * next turn (core/media/imageHistory.mts). The client's copy has none.
+ * @param {HistoryMessage} merged @param {HistoryMessage} dbMatch
+ * @returns {HistoryMessage}
+ */
+function withStoredImageRefs(merged, dbMatch) {
+    if (merged.role !== 'assistant' || Array.isArray(merged.images) || !Array.isArray(dbMatch.images)) return merged;
+    const images = /** @type {Array<{ url?: unknown, ref?: unknown }>} */ (dbMatch.images)
+        .filter((img) => img && (typeof img.url === 'string' || typeof img.ref === 'string'))
+        .map((img) => ({ ...(typeof img.url === 'string' ? { url: img.url } : {}), ...(typeof img.ref === 'string' ? { ref: img.ref } : {}) }));
+    return images.length > 0 ? { ...merged, images } : merged;
+}
+
+/**
+ * One client message with the DB row's attachment sidecars, as above.
+ * @param {HistoryMessage} client @param {HistoryMessage} dbMatch
+ * @returns {HistoryMessage}
+ */
+function mergeOneSidecar(client, dbMatch) {
+    const dbAtts = Array.isArray(dbMatch.attachments) ? dbMatch.attachments : [];
+    if (dbAtts.length === 0) return client;
+    const clientAtts = Array.isArray(client.attachments) ? client.attachments : [];
+    if (clientAtts.length > 0) {
+        const names = /** @param {Array<{ name?: string }>} atts */ atts => atts.map(a => a?.name || '').sort().join('|');
+        if (names(clientAtts) !== names(dbAtts)) {
+            log.warn('[HistoryMerge] Client attachments disagree with DB row — keeping client copy');
+            return client;
+        }
+    }
+    markPersistedSidecars([dbMatch]);
+    return { ...client, attachments: dbAtts };
 }
 
 /**

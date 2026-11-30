@@ -239,6 +239,7 @@ export const ROUTES = {
     // res.json())` and then maps over it, so an object here blanks the list.
     'GET /api/skills': ({ state }: Ctx) => state.skills,
     'GET /auth/groups': ({ state }: Ctx) => state.groups,
+    'GET /api/groups/picker': ({ state }: Ctx) => state.groups,
 
     // ── Usage (Builder redesign Track 0.4 / S2) ─────────────────────
     // The overview's "2 agents · 1 automation" subline and the detail's

@@ -84,11 +84,11 @@ export default function CoworkTaskChange({ coworkId, approved, draft, live, onSe
     const visual = proposalVisual(requestChange.isPending, dismiss.isPending, dismiss.isSuccess, draft);
     const scene = changeScene(activity, result, proposal);
     return <details className="peer/change rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3">
-        <summary className="cursor-pointer font-medium">{t('cowork_task.edit.task', 'Adjust this task')}</summary>
+        <summary className="cursor-pointer font-medium">{t('cowork_task.edit.task', 'Adjust this assignment')}</summary>
         <CoworkSurface scene={scene}>
             <div className="mt-3 flex flex-col gap-3">
                 {activity ? <CoworkActivity message={activity} tone={visual.tone} work={visual} /> : result ? <CoworkActivity message={result} work={{ apps: visual.apps, flow: visual.flow, action: visual.done }} tone="rest">
-                    <button className={BTN_QUIET} onClick={() => { approve.reset(); dismiss.reset(); }}>{t('cowork_task.edit.task', 'Adjust this task')}</button>
+                    <button className={BTN_QUIET} onClick={() => { approve.reset(); dismiss.reset(); }}>{t('cowork_task.edit.task', 'Adjust this assignment')}</button>
                 </CoworkActivity> : <>
                     {proposal ? <>
                         <CoworkOrb tone="rest" work={{ apps: visual.apps, flow: visual.flow }} />

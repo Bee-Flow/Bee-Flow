@@ -28,10 +28,12 @@ const FIXTURES = [
             'PATCH /api/transcriptions/:id/publish', 'PATCH /api/transcriptions/:id/speakers',
             'POST /api/transcriptions/:id/regenerate-summary', 'POST /api/transcriptions/:id/reidentify-speakers',
             'POST /api/transcriptions/:id/reprocess', 'DELETE /api/transcriptions/:id/filed-lines', 'DELETE /api/transcriptions/:id',
+            'GET /api/transcriptions/:id/principals', 'PATCH /api/transcriptions/:id/shared-with',
         ],
         bodies: {
             'PATCH /api/transcriptions/:id': { title: 'A title that must not land here' },
             'PATCH /api/transcriptions/:id/publish': { isPublished: true },
+            'PATCH /api/transcriptions/:id/shared-with': { userIds: [] },
         },
         orgAdminCaller: true,
     },

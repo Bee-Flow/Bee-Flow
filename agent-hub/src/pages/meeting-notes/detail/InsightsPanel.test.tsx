@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,80 +33,93 @@ const MEETING = {
     attendees: ['Tom Smit', 'Sandra', 'Marijke'],
 };
 
-/** The detail region is collapsed by default — open it before asserting. */
-function openDetails() {
-    fireEvent.click(screen.getByRole('button', { name: /Show details/i }));
-}
-function goToTab(name: string) {
-    fireEvent.click(screen.getByRole('tab', { name: new RegExp(name, 'i') }));
+const R = (props: Partial<ComponentProps<typeof InsightsPanel>> = {}) => render(
+    <InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} {...props} />,
+);
+/** A card shows its essentials; "Details" opens the full table the old sub-tab showed. */
+async function openCard(name: string) {
+    const card = screen.getByRole('region', { name });
+    await userEvent.setup().click(within(card).getByRole('button', { name: 'Details' }));
+    return card;
 }
 
-describe('InsightsPanel — headline + collapse', () => {
-    beforeEach(() => window.localStorage.clear());
+describe('InsightsPanel — headline row and card grid', () => {
     afterEach(cleanup);
 
-    it('always shows the three meeting-level chips, tabs stay folded away', () => {
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} />);
-        expect(screen.getByText('Balance')).toBeTruthy();
-        expect(screen.getByText('Interactivity')).toBeTruthy();
-        expect(screen.getByText('Silence')).toBeTruthy();
-        // The summary below must not be pushed off screen by default.
+    it('shows the three headline numbers as a quiet row, with no tab strip', () => {
+        R();
+        const row = screen.getByTestId('insights-stats');
+        expect(within(row).getByText('Balance')).toBeTruthy();
+        expect(within(row).getByText('Interactivity')).toBeTruthy();
+        expect(within(row).getByText('Silence')).toBeTruthy();
         expect(screen.queryByRole('tablist')).toBeNull();
     });
 
-    it('opens and closes the detail region', async () => {
+    it('explains each headline number in a tooltip on focus', async () => {
         const user = userEvent.setup();
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} />);
-        const toggle = screen.getByRole('button', { name: /Show details/i });
+        R();
+        await user.tab();
+        expect(screen.getByRole('tooltip').textContent).toBe('How evenly the speaking time was shared');
+    });
+
+    it('draws a card per subject, two columns from 1280 and three from 1800 px', () => {
+        R();
+        for (const name of ['Overview', 'People', 'Follow-up', 'Topics', 'Flow']) expect(screen.getByRole('region', { name })).toBeTruthy();
+        const grid = screen.getByRole('region', { name: 'People' }).parentElement as HTMLElement;
+        expect(grid.className).toContain('min-[1280px]:grid-cols-2');
+        expect(grid.className).toContain('min-[1800px]:grid-cols-3');
+    });
+
+    it('opens and closes the details of one card; the essentials give way to them', async () => {
+        const user = userEvent.setup();
+        R();
+        const card = screen.getByRole('region', { name: 'People' });
+        const toggle = within(card).getByRole('button', { name: 'Details' });
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(within(card).queryByText('Did not speak')).toBeNull();
         await user.click(toggle);
-        expect(screen.getByRole('tablist')).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: /Hide details/i }));
-        expect(screen.queryByRole('tablist')).toBeNull();
+        expect(within(card).getByText('Did not speak')).toBeTruthy();
+        await user.click(within(card).getByRole('button', { name: 'Hide details' }));
+        expect(within(card).queryByText('Did not speak')).toBeNull();
     });
 
-    it('remembers the open state and the chosen tab across mounts', () => {
-        const { unmount } = render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} />);
-        openDetails();
-        goToTab('People');
-        unmount();
-
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} />);
-        expect(screen.getByRole('tab', { name: /People/i }).getAttribute('aria-selected')).toBe('true');
-    });
-
-    it('ignores a stale stored tab id', () => {
-        window.localStorage.setItem('mn-insights-open', '1');
-        window.localStorage.setItem('mn-insights-tab', 'does-not-exist');
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} />);
-        expect(screen.getByRole('tab', { name: /Overview/i }).getAttribute('aria-selected')).toBe('true');
-    });
-
-    it('wires the panel to the selected tab and switches content', () => {
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} />);
-        openDetails();
-        expect(screen.getByRole('tabpanel')).toBeTruthy();
-        expect(screen.queryByRole('list', { name: 'Talk time' })).toBeNull();
-        goToTab('People');
-        expect(screen.getByRole('list', { name: 'Talk time' })).toBeTruthy();
+    it('shows no card for a subject without data', () => {
+        const bare = { ...MEETING, chapters: [], tags: [], actionItems: [], decisions: [], questions: [] };
+        R({ meeting: partial<ComponentProps<typeof InsightsPanel>['meeting']>(bare) });
+        expect(screen.queryByRole('region', { name: 'Topics' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Follow-up' })).toBeNull();
+        expect(screen.getByRole('region', { name: 'Flow' })).toBeTruthy();
     });
 
     it('renders the empty state for a meeting without segments', () => {
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>({ durationSeconds: 0, segments: [], speakers: [] })} />);
+        R({ meeting: partial<ComponentProps<typeof InsightsPanel>['meeting']>({ durationSeconds: 0, segments: [], speakers: [] }) });
         expect(screen.getByText(/Not enough data/i)).toBeTruthy();
-        expect(screen.queryByRole('tablist')).toBeNull();
+        expect(screen.queryByRole('region', { name: 'People' })).toBeNull();
+    });
+
+    it('shows the talk-share bars on the People card without opening anything', () => {
+        R();
+        const rows = within(screen.getByRole('list', { name: 'Talk time' })).getAllByRole('listitem');
+        expect(rows).toHaveLength(2);
+        expect(rows[0].textContent).toContain('70%');
+    });
+
+    it('shows the follow-up essentials on its card', () => {
+        R();
+        const card = screen.getByRole('region', { name: 'Follow-up' });
+        for (const label of ['Open', 'Without an owner', 'With a deadline', 'Decisions made']) expect(within(card).getByText(label)).toBeTruthy();
     });
 });
 
-describe('InsightsPanel — Overview tab', () => {
+describe('InsightsPanel — Overview card', () => {
     beforeEach(() => window.localStorage.clear());
     afterEach(cleanup);
 
     it('summarises the headline facts and jumps to them', async () => {
         const user = userEvent.setup();
         const onSeek = vi.fn();
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={onSeek} />);
-        openDetails();
+        R({ onSeek });
+        await openCard('Overview');
         expect(screen.getByText('Longest monologue')).toBeTruthy();
         expect(screen.getByText('Biggest topic')).toBeTruthy();
         expect(screen.getByText('People who spoke')).toBeTruthy();
@@ -115,25 +128,24 @@ describe('InsightsPanel — Overview tab', () => {
         expect(onSeek).toHaveBeenCalledWith(0);
     });
 
-    it('counts the silent invitee', () => {
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} />);
-        openDetails();
+    it('counts the silent invitee', async () => {
+        R();
+        await openCard('Overview');
         expect(screen.getByText('1 silent')).toBeTruthy();
     });
 });
 
-describe('InsightsPanel — People tab', () => {
+describe('InsightsPanel — People details', () => {
     beforeEach(() => window.localStorage.clear());
     afterEach(cleanup);
 
-    function renderPeople(props = {}) {
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} {...props} />);
-        openDetails();
-        goToTab('People');
+    async function renderPeople(props = {}) {
+        R(props);
+        await openCard('People');
     }
 
-    it('ranks speakers by talk time and shows delivery numbers', () => {
-        renderPeople();
+    it('ranks speakers by talk time and shows delivery numbers', async () => {
+        await renderPeople();
         const rows = within(screen.getByRole('list', { name: 'Talk time' })).getAllByRole('listitem');
         expect(rows).toHaveLength(2);
         expect(rows[0].textContent).toContain('Tom Smit');
@@ -144,22 +156,22 @@ describe('InsightsPanel — People tab', () => {
         expect(rows[1].textContent).toContain('Questions');
     });
 
-    it('floats the viewer to the top with a "you" badge', () => {
-        renderPeople({ viewerName: 'Sandra' });
+    it('floats the viewer to the top with a "you" badge', async () => {
+        await renderPeople({ viewerName: 'Sandra' });
         const rows = within(screen.getByRole('list', { name: 'Talk time' })).getAllByRole('listitem');
         expect(rows[0].textContent).toContain('Sandra');
         expect(rows[0].textContent).toContain('you');
     });
 
-    it('names the invitee who never spoke', () => {
-        renderPeople();
+    it('names the invitee who never spoke', async () => {
+        await renderPeople();
         expect(screen.getByText('Did not speak')).toBeTruthy();
         expect(screen.getByText('Marijke')).toBeTruthy();
     });
 
     it('expands one contribution at a time, and none for a speaker without one', async () => {
         const user = userEvent.setup();
-        renderPeople();
+        await renderPeople();
         expect(screen.getAllByRole('button', { name: /contribution/i })).toHaveLength(1);
         const toggle = screen.getByRole('button', { name: 'Show contribution' });
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -175,24 +187,22 @@ describe('InsightsPanel — People tab', () => {
     it('seeks to the longest monologue on click', async () => {
         const user = userEvent.setup();
         const onSeek = vi.fn();
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={onSeek} />);
-        openDetails();
-        goToTab('People');
-        await user.click(screen.getByRole('button', { name: '5:00' }));
+        R({ onSeek });
+        const card = await openCard('People');
+        await user.click(within(card).getByRole('button', { name: '5:00' }));
         expect(onSeek).toHaveBeenCalledWith(0);
     });
 });
 
-describe('InsightsPanel — Flow, Topics and Follow-up tabs', () => {
+describe('InsightsPanel — Flow, Topics and Follow-up details', () => {
     beforeEach(() => window.localStorage.clear());
     afterEach(cleanup);
 
     it('shows conversation dynamics and jumps into a quiet stretch', async () => {
         const user = userEvent.setup();
         const onSeek = vi.fn();
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={onSeek} />);
-        openDetails();
-        goToTab('Flow');
+        R({ onSeek });
+        await openCard('Flow');
         expect(screen.getByText('Turn-taking rhythm')).toBeTruthy();
         expect(screen.getByText('Airtime over time')).toBeTruthy();
         expect(screen.getByText('Time in long monologues')).toBeTruthy();
@@ -205,9 +215,8 @@ describe('InsightsPanel — Flow, Topics and Follow-up tabs', () => {
     it('breaks topics down by time and owner, and seeks to one', async () => {
         const user = userEvent.setup();
         const onSeek = vi.fn();
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={onSeek} />);
-        openDetails();
-        goToTab('Topics');
+        R({ onSeek });
+        await openCard('Topics');
         expect(screen.getByText('Time per topic')).toBeTruthy();
         // MFA runs 2:00 → 10:00 and Tom holds most of it.
         expect(screen.getByRole('button', { name: /MFA.*8:00/ })).toBeTruthy();
@@ -221,23 +230,13 @@ describe('InsightsPanel — Flow, Topics and Follow-up tabs', () => {
     it('reports follow-up health and unanswered questions', async () => {
         const user = userEvent.setup();
         const onSeek = vi.fn();
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={onSeek} />);
-        openDetails();
-        goToTab('Follow-up');
+        R({ onSeek });
+        const card = await openCard('Follow-up');
         expect(screen.getByText('Without an owner')).toBeTruthy();
         expect(screen.getByText('Decisions made')).toBeTruthy();
         expect(screen.getByText('Left unanswered')).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: '5:00' }));
+        await user.click(within(card).getByRole('button', { name: '5:00' }));
         expect(onSeek).toHaveBeenCalledWith(300);
-    });
-
-    it('disables a tab whose data is missing instead of hiding it', () => {
-        const bare = { ...MEETING, chapters: [], tags: [], actionItems: [], decisions: [], questions: [] };
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(bare)} onSeek={() => {}} />);
-        openDetails();
-        expect(screen.getByRole('tab', { name: /Topics/i }).hasAttribute('disabled')).toBe(true);
-        expect(screen.getByRole('tab', { name: /Follow-up/i }).hasAttribute('disabled')).toBe(true);
-        expect(screen.getByRole('tab', { name: /Flow/i }).hasAttribute('disabled')).toBe(false);
     });
 });
 
@@ -245,27 +244,29 @@ describe('InsightsPanel — per-person org gate', () => {
     beforeEach(() => window.localStorage.clear());
     afterEach(cleanup);
 
-    it('keeps meeting-level numbers but never renders attribution', () => {
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} perPersonEnabled={false} />);
+    it('keeps meeting-level numbers but never renders attribution', async () => {
+        R({ perPersonEnabled: false });
         expect(screen.getByText('Balance')).toBeTruthy();
-        openDetails();
         expect(screen.getByText(/disabled by your organization/i)).toBeTruthy();
-        expect(screen.getByRole('tab', { name: /People/i }).hasAttribute('disabled')).toBe(true);
+        expect(screen.queryByRole('region', { name: 'People' })).toBeNull();
         expect(screen.queryByRole('list', { name: 'Talk time' })).toBeNull();
+        for (const name of ['Overview', 'Follow-up', 'Topics', 'Flow']) {
+            const card = screen.queryByRole('region', { name });
+            if (card) await userEvent.setup().click(within(card).getByRole('button', { name: 'Details' }));
+        }
         expect(screen.queryAllByRole('button', { name: /contribution/i })).toHaveLength(0);
-        // No name reaches the DOM anywhere in the open panel.
+        // No name reaches the DOM anywhere in the fully opened tab.
         expect(document.body.textContent).not.toContain('Tom Smit');
         expect(document.body.textContent).not.toContain('Sandra');
     });
 
-    it('drops attribution from Flow and Topics too', () => {
-        render(<InsightsPanel {...omitted<ComponentProps<typeof InsightsPanel>>()} meeting={partial<ComponentProps<typeof InsightsPanel>['meeting']>(MEETING)} onSeek={() => {}} perPersonEnabled={false} />);
-        openDetails();
-        goToTab('Flow');
+    it('drops attribution from Flow and Topics too', async () => {
+        R({ perPersonEnabled: false });
+        await openCard('Flow');
         expect(screen.getByText('Turn-taking rhythm')).toBeTruthy();     // meeting-level: stays
         expect(screen.queryByText('Airtime over time')).toBeNull();      // per-person: gone
         expect(screen.queryByText('Who follows whom')).toBeNull();
-        goToTab('Topics');
+        await openCard('Topics');
         expect(screen.getByText('Time per topic')).toBeTruthy();         // durations stay
         expect(screen.queryByText(/Mostly /)).toBeNull();                // owners do not
     });

@@ -49,7 +49,11 @@ const ROLE_COPY: Record<string, readonly [string, string]> = {
 /** PERMISSION_CATALOG on the web, in its order: id → [label, description]. */
 const PERMISSION_COPY: Record<string, readonly [string, string]> = {
     all: ['Full Access', 'Every permission on the platform'],
-    manage_agents: ['Agents', 'Create, edit, delete and publish agents'],
+    create_agents: ['Create agents', 'Create agents and edit, publish and delete the ones they made'],
+    manage_agents: [
+        'Manage all agents',
+        'Create agents and edit, publish and delete every published agent in the organisation. Admins also reach colleagues’ drafts.',
+    ],
     manage_skills: ['Skills', 'Create, edit, delete and share the reusable abilities agents call'],
     manage_knowledge: ['Knowledge', 'Create, edit, delete and ingest the knowledge bases the AI searches'],
     use_meeting_notes: ['Meeting Notes', 'Record and read meeting transcripts, speakers and actions'],

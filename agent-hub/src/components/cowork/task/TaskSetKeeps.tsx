@@ -43,7 +43,7 @@ export function MemoryPart({ coworkId, t }: { coworkId: string; t: TranslateFn }
             {list.length === 0 && cleared.length === 0 && query.isSuccess && <p className={META}>{t('cowork_task.memory.empty', 'It remembers nothing yet. After a run you see here what it keeps for next time.')}</p>}
             {list.length > 0 && (
                 <>
-                    <p className={META}>{t('cowork_task.memory.intro', 'What this task remembers from one run to the next:')}</p>
+                    <p className={META}>{t('cowork_task.memory.intro', 'What this assignment remembers from one run to the next:')}</p>
                     <ul className="list-none m-0 p-0 flex flex-col">{list.map((m) => <li key={m.id} className="py-2 border-t first:border-t-0 border-[var(--border-subtle)] break-words">{m.text}</li>)}</ul>
                     <ClearMemory busy={clear.isPending} onClear={onClear} t={t} />
                 </>
@@ -97,7 +97,7 @@ export function SpendingPart({ coworkId, limit, locale, t }: { coworkId: string;
             <div className="flex flex-col gap-1">
                 <label htmlFor={id} className={LABEL}>{t('cowork_task.budget.label', 'Monthly limit in euros')}</label>
                 <input id={id} type="number" min="1" step="0.5" inputMode="decimal" className={`${FIELD} max-w-[200px]`} value={text} onChange={(e) => setText(e.target.value)} />
-                <span className={META}>{t('cowork_task.budget.hint', 'Leave empty for no limit. When the limit is reached, the task pauses and tells you.')}</span>
+                <span className={META}>{t('cowork_task.budget.hint', 'Leave empty for no limit. When the limit is reached, the assignment pauses and tells you.')}</span>
             </div>
             {limit !== null && used !== null && <LimitMeter used={used} limit={limit} locale={locale} t={t} />}
             <div>

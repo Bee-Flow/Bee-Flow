@@ -132,7 +132,11 @@ Optional; empty means the default.
 | `AUTOMATION_IMPORT_WINDMILL_BRIEF_CHARS_TOTAL` | `40000` | Characters of the whole "Complete with AI" briefing. `0` = unlimited. |
 | `AUTOMATION_IMPORT_WINDMILL_COMPARE_RUNS` | `5` | Windmill runs per flow that an import from a standalone Windmill replays as dry runs of the new draft ("Compare with the last N Windmill runs"; at most 100). Their reads count in the import's total read budget. `0` = the comparison is off. |
 | `AUTOMATION_IMPORT_WINDMILL_COMPARE_FLOWS` | `20` | Imported flows compared in one import; the rest say they were not compared. `0` = unlimited. |
+| `FEEDBACK_SNAPSHOT_RETENTION_DAYS` | `30` | Days a conversation that a member attached to a problem report or a rating is kept. The report or the rating itself stays. `0` = keep. |
+| `PRIVACY_TIMING_RETENTION_DAYS` | `30` | Days the Privacy Shield timing figures (milliseconds per check, per organisation; no person, no text) are kept. At least `7`. |
 | `WEBHOOK_UNTIMED_NONCE_RETENTION_DAYS` | `0` (keep) | Days the nonce of a signed webhook delivery without a timestamp is kept for replay protection. `0` keeps it for good, so that table only grows; ordinary nonces are swept after 24 hours either way. |
+| `AZURE_SYNC_REMOVAL_BRAKE_PERCENT` | `25` | The brake on mass removal in the Microsoft 365 group sync: a sync that would take away more than this share (in percent) of the synced group memberships at once removes nothing, logs it and tells the organisation's admins, until an admin confirms the run. An answer from Microsoft that assigns nothing at all is always held back. `0` = only that last rule. |
+| `AZURE_SYNC_REMOVAL_BRAKE_MIN` | `5` | The smallest number of removals the share rule above holds back, so a small organisation where a few people leave is not stopped. |
 | `SUPPORT_THREAD_RETENTION_DAYS` | `0` (keep) | Days a ticket in the company support inbox from someone who is not a customer (the website contact form: no organisation, no signed-in account) is kept after its last message. A daily job deletes older ones with their messages, attachment details and audit rows, and logs only how many. Tickets opened in the app and the mailbox inboxes of the Support studio are never touched. `0` keeps them for good. See [Support inbox: retention](../admin/index.md#support-inbox-retention). |
 | `FIREBIRD_ALLOW_PRIVATE_HOSTS` | off | `1` allows a private or loopback Firebird host on `DEPLOYMENT_MODE=cloud`. Self-hosted allows them already. Link-local and cloud-metadata addresses are always refused. |
 | `FIREBIRD_ALLOWED_HOSTS` | empty (any) | Comma-separated host names a Firebird connection may use. |
@@ -230,6 +234,8 @@ Limits for automations that call a model. Each is an integer, has a generous def
 | `COWORK_EVENT_MAX_PER_HOUR` | `30` | How many runs one Cowork item may start on events (after another cowork, a webhook call, a change in a table, a new file) in an hour. Past it, an event starts nothing and the skip is logged; 0 means no limit. |
 | `COWORK_SANDBOX_MAX_CHILDREN` | `4` | How many scripts of Cowork plans may run at once on one server process. Each script runs in a child process of its own (with its own memory of up to 128 MB); the next one waits for a free place, and one that waits longer than 20 seconds fails its step with a message that the server is busy. At least 1. |
 | `AGENT_WIZARD_SKILL_DRAFTS` | `5` | When an agent is made or refined with AI, the most new skills of one plan that get a structured draft (steps, rules, when to use it), each one extra model call. The new skills over the limit are created as plain skills with only their instructions (the server log says so). `0` = unlimited. |
+| `CHAT_FILE_HISTORY_CHARS` | `160000` | Only for a model that cannot call tools: how many characters of earlier attached files a chat turn carries in full, newest file first. A file beyond it is replayed as its start and end. A model that can call tools gets no earlier file content at all: the turn lists the files and the AI reads what it needs with its read-file tool. `0` = unlimited. |
+| `CHAT_FILE_READ_MAX_CHARS` | `40000` | How many characters one read of an earlier chat file returns at most (a page range, the pages that match a question, or the start). A longer range stops at a whole page and the AI is told where to continue. Larger means fewer tool calls and more tokens per read. `0` = unlimited. |
 
 ## Per-user spend budgets
 
@@ -244,6 +250,8 @@ Requests per minute one signed-in user may make on the routes that spend money o
 | `TEMPLATE_AI_RPM` | `20` | Template uploads, each of which starts the AI pipeline (context, knowledge base, parameters). |
 
 These are a guard against bursts, per minute. How many images one person may make per hour, 24 hours, 7 days or 30 days is not an environment variable: an admin sets it per organisation, group and member, see [Image limits](../admin/users-and-groups.md#image-limits).
+
+`IMAGE_MAX_PER_CALL` (default `4`) is the most images the AI makes in one request ("four variants"), never more than the person's image limit leaves; `0` means no cap beyond that limit.
 
 ## Teams meeting notes
 

@@ -350,10 +350,10 @@ describe('TierSlider', () => {
         setup(partial<Parameters<typeof setup>[0]>({}), 'auto');
         await openPanel(user);
 
-        const stops = screen.getAllByTestId(/^tier-slider-stop-/);
-        expect(stops).toHaveLength(1);
-        expect(stops[0].style.left).toBe('50%'); // centred, not pinned to the edge
-        expect(screen.getByTestId('tier-slider-track')).toHaveAttribute('aria-valuemax', '0');
+        // One level is no choice: a sentence, not a slider with a single stop.
+        expect(screen.queryByTestId('tier-slider-track')).not.toBeInTheDocument();
+        expect(screen.getByTestId('tier-slider-single')).toHaveTextContent('Bee picks the best model');
+        expect(screen.getByText('Optimal choice')).toBeInTheDocument();
     });
 
     it('MIGRATION: clears the effort override left behind by the old dropdown', () => {

@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient as render } from '@/test/render';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import SkillStore from './SkillStore';
-import StoreSwitch from './StoreSwitch';
 
 const MINE = { id: 'm1', name: 'My skill', userId: 'u1', canEdit: true, category: 'Sales', description: 'Answers quotes' };
 const THEIRS = { id: 't1', name: 'Shared skill', userId: 'u2', canEdit: false, agentOnly: true, dynamicActivation: true };
@@ -33,6 +32,13 @@ describe('SkillStore', () => {
         expect(screen.getByText('dynamic')).toBeTruthy();
         expect(screen.getByText('always on')).toBeTruthy();
         expect(screen.getByTestId('skill-store-tab-cat:Sales')).toBeTruthy();
+    });
+
+    it('says how many skills it shows on the Agents page too, where it has no close X (LOSS-AUDIT 2.20)', async () => {
+        render(<SkillStore user={USER} onNavigate={vi.fn()} />);
+        await userEvent.click(await screen.findByTestId('skill-store-tab-all'));
+        await screen.findByText('Shared skill');
+        expect(screen.getByTestId('skill-store-count')).toHaveTextContent('2 of 2 skills');
     });
 
     it('offers a copy only of a skill of someone else, and opens the copy', async () => {
@@ -65,11 +71,3 @@ describe('SkillStore', () => {
     });
 });
 
-describe('StoreSwitch', () => {
-    it('switches between the Agent store and the Skill store', async () => {
-        render(<StoreSwitch agents={<p>agent shelf</p>} skills={<p>skill shelf</p>} />);
-        expect(screen.getByText('agent shelf')).toBeTruthy();
-        await userEvent.click(screen.getByTestId('store-shelf-skills'));
-        expect(screen.getByText('skill shelf')).toBeTruthy();
-    });
-});

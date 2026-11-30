@@ -103,6 +103,16 @@ export const PHONE_WEB_PAGES: readonly (readonly [page: string, address: string]
     ['cowork', '/app/work/'],
     ['cowork', '/app/studio/cowork'],
     ['cowork', '/app/studio/cowork/'],
+    ['documents', '/app/documents'],
+    ['documents', '/app/documents/'],
+    ['meetings', '/app/meetings'],
+    ['meetings', '/app/meetings/'],
+    // The old addresses of Meetings, which the web still answers with that page.
+    ['meetings', '/app/meeting-notes/'],
+    ['meetings', '/app/studio/meeting-notes'],
+    ['meetings', '/app/studio/meeting-notes/'],
+    // The search's result page (/app/search?q=…).
+    ['search', '/app/search'],
     // The one slice of Studio the web draws on a phone (guards.jsx).
     ['approvals', '/app/studio/approvals'],
     ['approvals', '/app/studio/approvals/'],
@@ -123,11 +133,11 @@ function barepath(path: string): string {
  * Settings sections the web's own settings screen hides on a phone
  * (agent-hub pages/settings/settingsNavItems.tsx SETTINGS_DESKTOP_ONLY_TABS):
  * at phone width AdvancedSettings.jsx swaps them for Preferences. So although
- * 'settings' is an allowed page, a browser handed the Learning Center or
- * Connections shows Preferences after a sign-in — the address itself and
- * anything under it. Pinned to the web by links.lockstep.test.ts.
+ * 'settings' is an allowed page, a browser handed the Learning Center
+ * shows Preferences after a sign-in — the address itself and anything under
+ * it. Pinned to the web by links.lockstep.test.ts.
  */
-export const PHONE_WEB_HIDDEN: readonly string[] = ['/app/settings/integrations', '/app/settings/learning'];
+export const PHONE_WEB_HIDDEN: readonly string[] = ['/app/settings/learning'];
 
 /** Does the web draw the page this `/app/...` address names on a phone? */
 export function servedOnPhoneWeb(path: string): boolean {

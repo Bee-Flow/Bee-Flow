@@ -1,11 +1,11 @@
-import { render as rtlRender, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // The Studio screen lost its tab bar: its sections open from a flyout panel
-// beside the sidebar's Studio row (from the same studioApps.jsx registry,
-// gates included), and published App Studio apps open from the Apps row the
-// same way. This file covers that sidebar side; Studio.registry.test.jsx
+// beside the sidebar's Studio entry (in the footer, beside the account; from
+// the same studioApps.jsx registry, gates included), and published App Studio
+// apps open from the Apps row the same way. This file covers that sidebar side; Studio.registry.test.jsx
 // covers the shell side.
 
 // Controllable licence gate, fetch and storage, shared with the hoisted
@@ -81,7 +81,11 @@ vi.mock('../admin/Studio/studioApps', async (importOriginal) => {
     };
 });
 vi.mock('./NotificationCenter', () => ({ default: () => null }));
-vi.mock('./NavLink', () => ({ default: ({ children, ...p }) => <a {...p}>{children}</a> }));
+vi.mock('./NavLink', () => ({
+    default: ({ children, onNavigate, onClick, ...p }) => (
+        <a {...p} onClick={(e) => { e.preventDefault(); onClick?.(e); onNavigate?.(); }}>{children}</a>
+    ),
+}));
 vi.mock('../icons/AppIcon', () => ({ default: ({ name }) => <span data-appicon={name} /> }));
 vi.mock('../../moduleRuntime/registry', () => ({ useRuntimeStudioApps: () => runtimeMock.apps }));
 vi.mock('../admin/Studio/AppStudio/studioAppsApi', () => ({
@@ -116,7 +120,10 @@ const renderSidebar = (props = {}) => render(
    nothing to approve. Each describe opts in to what it needs on top. */
 const resetSidebarMocks = () => {
     cleanup();
-    licenseMock.hasFeature = () => true;
+    // Every licence but webpages: someone who may make webpages gets the
+    // Toolbox row for that alone (sidebarNav.toolbox.test.ts), which would
+    // blur the apps and forms cases below.
+    licenseMock.hasFeature = (f) => f !== 'webpages';
     entitlementsMock.can = () => true;
     entitlementsMock.lockReason = () => null;
     entitlementsMock.loading = false;
@@ -133,28 +140,30 @@ const resetSidebarMocks = () => {
     studioAppsApi.listMine.mockResolvedValue({ apps: [] });
 };
 
-const openStudioFlyout = () => fireEvent.click(screen.getByTestId('nav-studio'));
-// The Apps row itself waits for the published-apps load — it is not in the
-// menu until there is something published for this person to open.
-const openAppsFlyout = async () => fireEvent.click(await screen.findByTestId('nav-apps'));
+// Studio is a line in the profile menu; the account area carries its tour anchor only for someone who has it.
+const studioLine = () => document.querySelector('[data-tour="nav-studio"]');
+// The sections someone gets, as the Studio rail lists them (Start and Approvals are not sections).
+const railSections = () => [...document.querySelectorAll('[data-testid^="rail-"]')]
+    .map((el) => el.getAttribute('data-testid').slice('rail-'.length))
+    .filter((id) => /^[A-Za-z]+$/.test(id) && !['start', 'approvals', 'tooltip'].includes(id));
 
 describe('Sidebar — member documents', () => {
     beforeEach(resetSidebarMocks);
 
-    it.each([true, false])('opens documents without Studio rights, with sidebar open=%s', async (isOpen) => {
+    it('opens documents without Studio rights', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
-        renderSidebar({ isOpen, onNavigate, user: { id: 'member', permissions: ['page_chat'] }, hasPermission: () => false, currentPage: 'documents', directChatMode: true });
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        renderSidebar({ onNavigate, user: { id: 'member', permissions: ['page_chat'] }, hasPermission: () => false, currentPage: 'documents', directChatMode: true });
+        expect(studioLine()).toBeNull();
         expect(screen.getByTestId('nav-documents')).toHaveAttribute('aria-current', 'page');
-        expect(screen.getByTestId('nav-new-chat')).not.toHaveAttribute('aria-current');
+        expect(screen.getByTestId('sidebar-new-chat')).not.toHaveAttribute('aria-current');
         await user.click(screen.getByTestId('nav-documents'));
         expect(onNavigate).toHaveBeenCalledWith('documents');
     });
 
-    it('keeps the desktop document editors out of the phone menu', () => {
+    it('offers Documents in the phone menu too: the library works on a phone', () => {
         renderSidebar({ isMobile: true });
-        expect(screen.queryByTestId('nav-documents')).toBeNull();
+        expect(screen.getByTestId('nav-documents')).toBeTruthy();
     });
 });
 
@@ -167,284 +176,47 @@ const asCommunityOrg = () => {
     entitlementsMock.lockReason = (id) => (id === 'skills' ? 'not_granted' : 'ceiling');
 };
 
-// Every Studio permission an org admin's role carries — the role half held
-// constant, so a lock below is a LICENCE lock and nothing else.
-const ADMIN_ROLE_PERMS = [
-    'manage_agents', 'manage_skills', 'manage_knowledge', 'use_datatables', 'manage_datatables',
-    'use_webpages', 'use_automations', 'use_approvals', 'use_apps', 'manage_apps',
-    'use_forms', 'use_solutions', 'use_meeting_notes',
-];
 const holds = (perms) => (p) => perms.includes(p);
 
-describe('Sidebar — Studio flyout (registry-driven)', () => {
+describe('Sidebar — Studio in the profile menu', () => {
     beforeEach(resetSidebarMocks);
 
-    it('renders every gate-passing Studio section in the flyout, with its short description', () => {
-        renderSidebar();
-        expect(screen.queryByTestId('flyout-studio')).toBeNull();
-        openStudioFlyout();
-        for (const id of ['agents', 'skills', 'knowledge', 'aiTasks', 'datatables', 'webpages', 'apps', 'playbooks', 'solutions', 'meetingNotes']) {
-            expect(screen.getByTestId(`nav-studio-${id}`)).toBeTruthy();
-        }
-        // Descriptions come from the registry's descKey/descFallback.
-        expect(screen.getByText('Create and manage your agents')).toBeTruthy();
-        expect(screen.getByText('Reusable abilities for your agents')).toBeTruthy();
-    });
-
-    it('groups the sections under Build · AI · Bundle, in registry order', () => {
-        renderSidebar();
-        openStudioFlyout();
-        const build = screen.getByTestId('flyout-group-build');
-        const ai = screen.getByTestId('flyout-group-ai');
-        const bundle = screen.getByTestId('flyout-group-bundle');
-        expect(build.textContent).toContain('Build');
-        expect(ai.textContent).toContain('AI');
-        expect(bundle.textContent).toContain('Bundle');
-        // Each section sits under its own heading, not merely somewhere in the
-        // panel — the whole point of the grouping.
-        for (const id of ['aiTasks', 'datatables', 'webpages', 'apps']) {
-            expect(build.querySelector(`[data-testid="nav-studio-${id}"]`)).toBeTruthy();
-        }
-        for (const id of ['agents', 'skills', 'knowledge', 'meetingNotes']) {
-            expect(ai.querySelector(`[data-testid="nav-studio-${id}"]`)).toBeTruthy();
-        }
-        expect(bundle.querySelector('[data-testid="nav-studio-playbooks"]')).toBeTruthy();
-        expect(bundle.querySelector('[data-testid="nav-studio-solutions"]')).toBeTruthy();
-        // Build, then AI, then Bundle — the rail's order.
-        expect(build.compareDocumentPosition(ai) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(ai.compareDocumentPosition(bundle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        // No installed modules → no Add-ons heading (empty groups are dropped).
-        expect(screen.queryByTestId('flyout-group-modules')).toBeNull();
-    });
-
-    it('tints each section glyph with its kind colour', () => {
-        renderSidebar();
-        openStudioFlyout();
-        const glyph = screen.getByTestId('nav-studio-knowledge').querySelector('svg');
-        expect(glyph.style.color).toBe('var(--kind-kb)');
-        expect(screen.getByTestId('nav-studio-aiTasks').querySelector('svg').style.color).toBe('var(--type-trigger)');
-    });
-
-    it('never lists Approvals or Support in the Studio panel', () => {
-        // Approvals is `hiddenFromNav`: it has its own top-level row (below),
-        // and the same destination twice one hover apart is not a second
-        // entrance. Support is not a Studio section at all any more.
-        renderSidebar();
-        openStudioFlyout();
-        expect(screen.queryByTestId('nav-studio-approvals')).toBeNull();
-        expect(screen.queryByTestId('nav-studio-support')).toBeNull();
-    });
-
-    it('on a Community org: licence-gated rows are PRESENT but locked; permission-style gates still hide', () => {
-        asCommunityOrg();
-        // No canUseFeature map and no beta grants → canUse() is false too.
-        // The role carries every Studio permission, which is what separates
-        // "your licence does not include this" (locked) from "your role does
-        // not include this" (hidden — the next test).
-        renderSidebar({
-            user: { isAdmin: true, permissions: [] },
-            hasPermission: holds(ADMIN_ROLE_PERMS),
-        });
-        openStudioFlyout();
-        // Always-on.
-        for (const id of ['agents', 'knowledge']) {
-            const row = screen.getByTestId(`nav-studio-${id}`);
-            expect(row.disabled).toBe(false);
-            expect(row.getAttribute('data-locked')).toBeNull();
-        }
-        // Locked with an upgrade hint — the org learns these exist. NOT the
-        // `disabled` attribute (Firefox shows no title on one, and the
-        // keyboard cannot reach it): aria-disabled, and the hint as a
-        // visible line under the label as well as the tooltip.
-        for (const id of ['webpages', 'apps', 'meetingNotes', 'solutions', 'aiTasks', 'datatables']) {
-            const row = screen.getByTestId(`nav-studio-${id}`);
-            expect(row.disabled, `${id} disabled`).toBe(false);
-            expect(row.getAttribute('aria-disabled')).toBe('true');
-            expect(row.getAttribute('title')).toBe('Available on a higher plan');
-            expect(screen.getByTestId(`nav-studio-${id}-lock`)).toBeTruthy();
-            expect(screen.getByTestId(`nav-studio-${id}-lock-hint`).textContent).toBe('Available on a higher plan');
-            expect(row.className).toMatch(/cursor-not-allowed/);
-        }
-        // Skills: in the plan but not switched on → "ask an admin".
-        const skills = screen.getByTestId('nav-studio-skills');
-        expect(skills.disabled).toBe(false);
-        expect(skills.getAttribute('aria-disabled')).toBe('true');
-        expect(skills.getAttribute('title')).toBe('Not switched on for your organisation — ask an admin');
-        expect(screen.getByTestId('nav-studio-skills-lock-hint').textContent).toBe('Not switched on for your organisation — ask an admin');
-        // The locked rows keep their headings alive — Build holds Webpages
-        // and Apps, Bundle holds Solutions.
-        expect(screen.getByTestId('flyout-group-build')).toBeTruthy();
-        expect(screen.getByTestId('flyout-group-bundle')).toBeTruthy();
-    });
-
-    it('on a Community org, a row whose PERMISSION the role lacks is hidden, not locked', () => {
-        // An upgrade would not open it for this person either, so "Available
-        // on a higher plan" would be a promise nobody can keep. Only the
-        // permission differs from the test above.
-        asCommunityOrg();
-        renderSidebar({
-            user: { isAdmin: true, permissions: [] },
-            hasPermission: holds(['manage_agents', 'manage_skills', 'manage_knowledge']),
-        });
-        openStudioFlyout();
-        for (const id of ['webpages', 'apps', 'meetingNotes', 'solutions', 'aiTasks', 'datatables', 'forms', 'runs', 'playbooks']) {
-            expect(screen.queryByTestId(`nav-studio-${id}`), id).toBeNull();
-        }
-        // The permission it does hold still locks on the licence/beta.
-        expect(screen.getByTestId('nav-studio-skills').getAttribute('aria-disabled')).toBe('true');
-        expect(screen.getByTestId('nav-studio-agents').getAttribute('data-locked')).toBeNull();
-    });
-
-    it('a locked row neither navigates nor offers a sub-panel', async () => {
+    it('is the Studio side of the switch at the top, with Chats on; not a row, not a line in the profile menu', async () => {
         const user = userEvent.setup();
-        // (The Studio ROW's own landing — first UNLOCKED section — is
-        // firstOpenStudioSection, pinned in studioApps.test.jsx; on desktop
-        // the row click toggles the flyout, so it cannot be reached here.)
-        asCommunityOrg();
-        const onNavigate = vi.fn();
-        // The role still grants the Community sections; what varies here is
-        // the licence, so the locked row is a licence lock, not a role hide.
-        renderSidebar({ onNavigate, user: { isAdmin: true, permissions: [] }, hasPermission: holds(ADMIN_ROLE_PERMS) });
-        openStudioFlyout();
-        await user.click(screen.getByTestId('nav-studio-apps'));
-        expect(onNavigate).not.toHaveBeenCalled();
-        expect(screen.getByTestId('nav-studio-apps').getAttribute('aria-haspopup')).toBeNull();
-        // The flyout stays open — nothing happened.
-        expect(screen.getByTestId('flyout-studio')).toBeTruthy();
-        // The open ones still navigate.
-        await user.click(screen.getByTestId('nav-studio-agents'));
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/agents');
-    });
-
-    it('a failed gate whose entitlement IS effective is a permission matter and stays hidden', () => {
-        // lockReason answers null (effective) while the licence flag says no:
-        // a hide, exactly as before the lock variant existed.
-        licenseMock.hasFeature = () => false;
-        entitlementsMock.can = () => true;
-        entitlementsMock.lockReason = () => null;
-        renderSidebar({ user: { isAdmin: true, permissions: [] }, hasPermission: () => false });
-        openStudioFlyout();
-        for (const id of ['webpages', 'apps', 'meetingNotes', 'solutions', 'aiTasks', 'datatables']) {
-            expect(screen.queryByTestId(`nav-studio-${id}`)).toBeNull();
-        }
-        // Build survives as a heading because Documents is ungated on purpose
-        // — it replaces the ```quote``` block every chat could already render,
-        // so there is no licence to fail. The assertion is therefore "only the
-        // ungated row is left", not "the group is gone": a group that empties
-        // out still disappears, which is what Bundle proves on the next line.
-        expect(screen.queryByTestId('nav-studio-documents')).toBeTruthy();
-        expect(screen.queryByTestId('flyout-group-bundle')).toBeNull();
-    });
-
-    it('while the entitlements are still loading, no row is locked — a licensed org must not see "higher plan" on every page load', () => {
-        // Before the fetch lands `can` is false for everything and lockReason
-        // would call every gated section 'ceiling'. That is not an answer yet.
-        asCommunityOrg();
-        entitlementsMock.loading = true;
-        renderSidebar({ user: { isAdmin: true, permissions: [] }, hasPermission: (p) => ['manage_agents', 'manage_skills', 'manage_knowledge'].includes(p) });
-        openStudioFlyout();
-        expect(document.querySelectorAll('[data-locked="true"]').length).toBe(0);
-        for (const id of ['webpages', 'apps', 'meetingNotes', 'solutions', 'skills']) {
-            expect(screen.queryByTestId(`nav-studio-${id}`), id).toBeNull();
-        }
-        expect(screen.queryByText('Available on a higher plan')).toBeNull();
-        // The always-on sections are unaffected.
-        expect(screen.getByTestId('nav-studio-agents')).toBeTruthy();
-    });
-
-    it('a failed entitlements fetch locks nothing either', () => {
-        asCommunityOrg();
-        entitlementsMock.error = 'HTTP 503';
-        renderSidebar({ user: { isAdmin: true, permissions: [] }, hasPermission: () => false });
-        openStudioFlyout();
-        expect(document.querySelectorAll('[data-locked="true"]').length).toBe(0);
-        expect(screen.queryByText('Available on a higher plan')).toBeNull();
-    });
-
-    it('een module zonder eigen label() krijgt haar id als naam — nooit een lege rij', () => {
-        // The flyout once kept its own copy of studioSectionLabel, without the fallback of
-        // the shared version. A describer without label() and without labelKey asked
-        // `t(undefined)` there, and then there was a row with no name in the menu.
-        runtimeMock.apps = [{ id: 'uptime', runtime: true, gate: () => true, urlSegment: 'uptime' }];
         renderSidebar();
-        openStudioFlyout();
-        expect(screen.getByTestId('nav-studio-uptime').textContent).toContain('uptime');
-    });
-
-    it('a runtime module whose id equals a first-party key never wears that key\'s count', async () => {
-        fetchMock.mockImplementation(async (url) => (String(url).endsWith('/api/studio/counts')
-            ? { ok: true, json: async () => ({ counts: { agents: 5 }, makers: 1 }) }
-            : { ok: false }));
-        runtimeMock.apps = [{ id: 'agents', runtime: true, gate: () => true, label: () => 'Agents (module)', urlSegment: 'mod-agents' }];
-        renderSidebar();
-        openStudioFlyout();
-        // The first-party Agents row (AI group) shows its number…
-        const ai = screen.getByTestId('flyout-group-ai');
-        expect((await screen.findByTestId('nav-studio-agents-count')).textContent).toBe('5');
-        expect(ai.querySelector('[data-testid="nav-studio-agents-count"]')).toBeTruthy();
-        // …the module (Add-ons group) shows none: it has no countKey, and its
-        // id must not fall back onto the first-party key.
-        const modules = screen.getByTestId('flyout-group-modules');
-        expect(modules.textContent).toContain('Agents (module)');
-        expect(modules.querySelector('[data-testid$="-count"]')).toBeNull();
-        expect(screen.getAllByTestId('nav-studio-agents-count').length).toBe(1);
-    });
-
-    it('renders the per-section count once /api/studio/counts answers, and nothing for an omitted key', async () => {
-        fetchMock.mockImplementation(async (url) => (String(url).endsWith('/api/studio/counts')
-            ? { ok: true, json: async () => ({ counts: { automations: 9, agents: 5, knowledge: 0 }, makers: 3 }) }
-            : { ok: false }));
-        renderSidebar();
-        openStudioFlyout();
-        expect((await screen.findByTestId('nav-studio-aiTasks-count')).textContent).toBe('9');
-        expect(screen.getByTestId('nav-studio-agents-count').textContent).toBe('5');
-        // Zero is a number too — "Knowledge 0" is information.
-        expect(screen.getByTestId('nav-studio-knowledge-count').textContent).toBe('0');
-        // A key the server left out (a kind this caller may not see) renders
-        // no number at all — absent until known, never a dash or a skeleton.
-        expect(screen.queryByTestId('nav-studio-apps-count')).toBeNull();
-        expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/studio/counts'))).toBe(true);
-    });
-
-    it('does not poll counts for a user without a Studio row', () => {
-        renderSidebar({ user: { permissions: ['use_notebooks'] }, hasPermission: holds(['use_notebooks']) });
         expect(screen.queryByTestId('nav-studio')).toBeNull();
-        expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/studio/counts'))).toBe(false);
+        expect(screen.getByTestId('workspace-switch-chats')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('workspace-switch-studio')).not.toHaveAttribute('aria-current');
+        await user.click(screen.getByTestId('sidebar-profile'));
+        expect(screen.queryByTestId('profile-menu-studio')).toBeNull();
     });
 
-    it('navigates to studio/<urlSegment> and closes the panel when a section is picked', async () => {
+    it('opens Studio on its Start page for a builder', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
-        openStudioFlyout();
-        await user.click(screen.getByTestId('nav-studio-skills'));
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/skills');
-        expect(screen.queryByTestId('flyout-studio')).toBeNull();
-        openStudioFlyout();
-        await user.click(screen.getByTestId('nav-studio-aiTasks'));
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/automations');
-        openStudioFlyout();
-        await user.click(screen.getByTestId('nav-studio-meetingNotes'));
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/meeting-notes');
+        await user.click(screen.getByTestId('workspace-switch-studio'));
+        expect(onNavigate).toHaveBeenCalledWith('studio/start');
     });
 
-    it('toggles via the row, opens on hover, closes on Escape, keeps the tour anchor', async () => {
-        const user = userEvent.setup();
+    it('carries the tour anchor on the Studio side of the switch', () => {
         const { container } = renderSidebar();
-        const row = container.querySelector('[data-tour="nav-studio"]');
-        expect(row).toBeTruthy();
-        // Click toggles. A bare click event: user.click would hover first, and hover opens the flyout.
-        fireEvent.click(row);
-        expect(screen.getByTestId('flyout-studio')).toBeTruthy();
-        await user.click(row);
-        expect(screen.queryByTestId('flyout-studio')).toBeNull();
-        // Hovering the wrapper opens too (React derives onMouseEnter from
-        // native mouseover, which is what fireEvent.mouseOver dispatches).
-        await user.hover(row.parentElement);
-        expect(screen.getByTestId('flyout-studio')).toBeTruthy();
-        // Escape dismisses.
-        fireEvent.keyDown(document, { key: 'Escape' });
-        expect(screen.queryByTestId('flyout-studio')).toBeNull();
+        expect(container.querySelector('[data-tour="nav-studio"]')).toBe(screen.getByTestId('workspace-switch-studio'));
+    });
+
+    it('does not poll the Studio counts outside Studio: only the rail shows them', () => {
+        renderSidebar();
+        expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/studio/counts'))).toBe(false);
+    });
+
+    it('on the Studio rail the switch has Studio on, and Chat goes back to the chats', async () => {
+        const user = userEvent.setup();
+        const onNavigate = vi.fn();
+        renderSidebar({ onNavigate, currentPage: 'studio', studioRoute: { section: 'agents', id: null } });
+        expect(screen.getByTestId('workspace-switch-studio')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('workspace-switch-studio')).toHaveTextContent('Studio');
+        await user.click(screen.getByTestId('workspace-switch-chats'));
+        expect(onNavigate).toHaveBeenCalledWith('agents');
     });
 
     it('steps aside for the Studio rail on a Studio page, handing over the rows it resolved (H1)', () => {
@@ -498,45 +270,41 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         user: { id: 'm', orgRole: 'member', permissions: perms, canUseFeature: ALL_ON },
         hasPermission: holds(perms),
     });
-    const flyoutRows = () => [...document.querySelectorAll('[data-testid^="nav-studio-"]')]
-        .map((el) => el.getAttribute('data-testid'))
-        .filter((id) => /^nav-studio-[A-Za-z]+$/.test(id))
-        .map((id) => id.slice('nav-studio-'.length));
-
-    it('use_meeting_notes (Meeting Notes on for them): Studio holds Meeting Notes, and nothing they may not open', () => {
-        renderSidebar(member(['page_chat', 'use_meeting_notes']));
-        openStudioFlyout();
-        // Documents is open to everyone (no gate), so it is in their Studio
-        // as it is in a builder's; every other section is hidden — not locked.
-        expect(flyoutRows().sort()).toEqual(['documents', 'meetingNotes']);
-        expect(document.querySelectorAll('[data-locked="true"]').length).toBe(0);
-        expect(screen.getByTestId('flyout-group-ai').querySelector('[data-testid="nav-studio-meetingNotes"]')).toBeTruthy();
+    it('use_meeting_notes (Meeting Notes on for them): Meetings among the places of the one menu, and no Studio', () => {
+        renderSidebar({ ...member(['page_chat', 'use_meeting_notes']), currentPage: 'meetings' });
+        expect(studioLine()).toBeNull();
+        expect(screen.getByTestId('nav-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('workspace-switch')).toBeNull();
     });
 
     it('Meeting Notes on for them but the PERMISSION missing: no Studio row', () => {
         // The licence and the programme pass; the role says no.
         renderSidebar(member(['page_chat', 'use_notebooks']));
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(studioLine()).toBeNull();
     });
 
     it('use_notebooks only: no Studio row — notebooks are a document type, opened from Documents', () => {
         renderSidebar(member(['use_notebooks']));
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(studioLine()).toBeNull();
         expect(screen.getByTestId('nav-documents')).toBeTruthy();
     });
 
     it('nothing at all: no Studio row, and no counts poll', () => {
         renderSidebar(member([]));
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(studioLine()).toBeNull();
         expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/studio/counts'))).toBe(false);
     });
 
-    it('the default Member role (datatables, approvals, apps, forms, notebooks) gets Datatables — the one section it opens', () => {
-        // server/config/orgRoles.json `member`: use_datatables is a Studio
-        // section's permission; the others are rows of their own.
+    it('the default Member role (datatables, approvals, apps, forms, notebooks) gets no Studio: Datatables is for automation builders', () => {
+        // server/config/orgRoles.json `member`: use_datatables alone opens
+        // nothing — a table is rows automations keep, and they build none.
         renderSidebar(member(['use_notebooks', 'use_datatables', 'use_approvals', 'use_apps', 'use_forms']));
-        openStudioFlyout();
-        expect(flyoutRows().sort()).toEqual(['datatables', 'documents']);
+        expect(studioLine()).toBeNull();
+    });
+
+    it('someone who builds automations gets Datatables with them', () => {
+        renderSidebar({ ...member(['use_datatables', 'use_automations']), currentPage: 'studio', studioRoute: { section: 'datatables', id: null } });
+        expect(railSections().sort()).toEqual(['aiTasks', 'datatables', 'documents', 'forms', 'runs']);
     });
 
     it('a section that is only LOCKED for them earns no Studio row', () => {
@@ -544,18 +312,18 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         // signpost is not a door, so there is nothing of theirs to open.
         asCommunityOrg();
         renderSidebar(member(['use_meeting_notes']));
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(studioLine()).toBeNull();
     });
 
     it('on a Studio page they get the rail with their sections — and no Start, which is a builder\'s dashboard', () => {
         renderSidebar({
-            ...member(['use_meeting_notes']),
+            ...member(['manage_apps']),
             currentPage: 'studio',
-            studioRoute: { section: 'meetingNotes', id: null },
+            studioRoute: { section: 'apps', id: null },
         });
         expect(screen.getByTestId('studio-rail')).toBeTruthy();
         expect(screen.queryByTestId('rail-start')).toBeNull();
-        expect(screen.getByTestId('rail-meetingNotes').getAttribute('aria-current')).toBe('page');
+        expect(screen.getByTestId('rail-apps').getAttribute('aria-current')).toBe('page');
         expect(screen.queryByTestId('rail-agents')).toBeNull();
     });
 
@@ -565,28 +333,38 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
     });
 
     it('an admin sees every section exactly as before', () => {
-        renderSidebar();
-        openStudioFlyout();
-        expect(flyoutRows().sort()).toEqual([
+        renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents', id: null } });
+        expect(railSections().sort()).toEqual([
             'agents', 'aiTasks', 'apps', 'datatables', 'documents', 'forms', 'knowledge',
-            'meetingNotes', 'playbooks', 'runs', 'skills', 'solutions', 'webpages',
+            'playbooks', 'runs', 'skills', 'solutions',
         ]);
     });
 });
 
-describe('Sidebar — the top-level Approvals row', () => {
+// Approvals is not a sidebar row: what waits is in the Cowork count, in
+// Cowork's "Waiting for you" and in the bell. The Studio rail still lists it,
+// for someone who is part of an approval; these cases read that entry.
+describe('Sidebar — Approvals: no row here, an entry on the Studio rail', () => {
     beforeEach(resetSidebarMocks);
 
-    it('is listed on any approval, pending or not, and navigates to the section', async () => {
+    const onStudio = { currentPage: 'studio', studioRoute: { section: 'agents', id: null } };
+
+    it('is never a row of the sidebar, waiting or not', async () => {
+        serve({ facets: { status: { pending: 3, approved: 1 } } });
+        renderSidebar();
+        await waitFor(() => expect(storeMock.data['sidebar_has_approvals']).toBe('1'));
+        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+    });
+
+    it('is listed on the rail on any approval, pending or not, and navigates to the section', async () => {
         const user = userEvent.setup();
-        // It is the ONLY entrance since the Studio panel stopped listing the
-        // section, so it must not depend on something being PENDING: the
-        // decided ones are a record people go looking for.
+        // It must not depend on something being PENDING: the decided ones are
+        // a record people go looking for.
         serve({ facets: { status: { approved: 2, rejected: 1 } } });
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        const row = await screen.findByTestId('nav-approvals');
-        // Nothing waiting → no badge, but the row is there.
+        renderSidebar({ onNavigate, ...onStudio });
+        const row = await screen.findByTestId('rail-approvals');
+        // Nothing waiting → no badge, but the entry is there.
         expect(row.textContent).not.toMatch(/\d/);
         await user.click(row);
         expect(onNavigate).toHaveBeenLastCalledWith('studio/approvals');
@@ -594,26 +372,26 @@ describe('Sidebar — the top-level Approvals row', () => {
 
     it('badges what is waiting on this person', async () => {
         serve({ facets: { status: { pending: 3, approved: 1 } } });
-        renderSidebar();
-        const row = await screen.findByTestId('nav-approvals');
-        expect(row.textContent).toContain('3');
+        renderSidebar(onStudio);
+        const row = await screen.findByTestId('rail-approvals');
+        await waitFor(() => expect(row.textContent).toContain('3'));
     });
 
-    it('stays out of the menu for someone who has never been in an approval', async () => {
+    it('stays off the rail for someone who has never been in an approval', async () => {
         serve({ facets: { status: {} } });
-        renderSidebar();
-        // Let the poll resolve — the row must not appear afterwards either.
+        renderSidebar(onStudio);
+        // Let the poll resolve — the entry must not appear afterwards either.
         await waitFor(() => expect(storeMock.data['sidebar_has_approvals']).toBe('0'));
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+        expect(screen.queryByTestId('rail-approvals')).toBeNull();
     });
 
-    it('asks org-wide before taking the row away from an org admin', async () => {
+    it('asks org-wide before taking the entry away from an org admin', async () => {
         // An admin's own inbox being empty is not an empty section: they browse
-        // the whole organisation's record, and that is the row's whole point
+        // the whole organisation's record, and that is the entry's whole point
         // for them.
         serve({ facets: { status: {} }, orgFacets: { status: { approved: 4 } } });
-        renderSidebar({ user: { orgRole: 'org_admin', organizationId: 'org-1', permissions: [] } });
-        expect(await screen.findByTestId('nav-approvals')).toBeTruthy();
+        renderSidebar({ user: { orgRole: 'org_admin', organizationId: 'org-1', permissions: [] }, ...onStudio });
+        expect(await screen.findByTestId('rail-approvals')).toBeTruthy();
     });
 
     it('does not ask org-wide for an admin without an organisation (the org scope would answer 403)', async () => {
@@ -637,34 +415,35 @@ describe('Sidebar — the top-level Approvals row', () => {
         });
         await waitFor(() => expect(seen.some(u => u.includes('scope=mine'))).toBe(true));
         expect(seen.some(u => u.includes('scope=org'))).toBe(false);
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
     });
 
-    it('renders straight away from the remembered answer, before the poll lands', () => {
-        // No reshuffle on every load: the row is drawn in the shape it had last
-        // time and only corrected if the answer actually changed.
+    it('is on the rail straight away from the remembered answer, before the poll lands', () => {
+        // No reshuffle on every load: the entry is drawn in the shape it had
+        // last time and only corrected if the answer actually changed.
         storeMock.data['sidebar_has_approvals'] = '1';
-        renderSidebar();
-        expect(screen.getByTestId('nav-approvals')).toBeTruthy();
+        renderSidebar(onStudio);
+        expect(screen.getByTestId('rail-approvals')).toBeTruthy();
     });
 
     it('goes away when the org role does not grant use_approvals', () => {
         // The licence says this installation sells approvals; the role says
         // whether this person is one of the people who handle them.
-        serve({ facets: { status: { pending: 2 } } });
-        renderSidebar({ hasPermission: (p) => p !== 'use_approvals' });
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+        storeMock.data['sidebar_has_approvals'] = '1';
+        renderSidebar({ hasPermission: (p) => p !== 'use_approvals', ...onStudio });
+        expect(screen.getByTestId('studio-rail')).toBeTruthy();
+        expect(screen.queryByTestId('rail-approvals')).toBeNull();
     });
 
     it('goes away without the approvals licence', () => {
         licenseMock.hasFeature = (f) => f !== 'approvals';
         storeMock.data['sidebar_has_approvals'] = '1';
-        renderSidebar();
-        expect(screen.queryByTestId('nav-approvals')).toBeNull();
+        renderSidebar(onStudio);
+        expect(screen.getByTestId('studio-rail')).toBeTruthy();
+        expect(screen.queryByTestId('rail-approvals')).toBeNull();
     });
 });
 
-describe('Sidebar — Apps flyout (published apps)', () => {
+describe('Sidebar — published apps on the Apps side', () => {
     beforeEach(() => {
         resetSidebarMocks();
         studioAppsApi.listAccessible.mockResolvedValue({
@@ -676,34 +455,25 @@ describe('Sidebar — Apps flyout (published apps)', () => {
         });
     });
 
-    it('lists published apps (accessible ∪ own, drafts excluded) under All apps', async () => {
-        renderSidebar();
-        await openAppsFlyout();
-        expect(await screen.findByTestId('nav-app-a1')).toBeTruthy();
-        expect(screen.getByTestId('nav-app-a2')).toBeTruthy();
-        expect(screen.queryByTestId('nav-app-a3')).toBeNull();
-        expect(screen.getByTestId('nav-apps-all')).toBeTruthy();
-        // The app's own description renders under its name.
-        expect(screen.getByText('Turn a PO into a quote')).toBeTruthy();
+    it('gives the Apps side an Applications section, lit on a running app; the apps themselves are on the page', async () => {
+        renderSidebar({ currentPage: 'appRun' });
+        await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
+        expect(screen.getByTestId('nav-toolbox-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('nav-app-a1')).toBeNull();
     });
 
-    it('navigates to the directory and to a single app', async () => {
+    it('opens the directory from its section', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
-        renderSidebar({ onNavigate });
-        await openAppsFlyout();
-        await screen.findByTestId('nav-app-a1');
-        await user.click(screen.getByTestId('nav-apps-all'));
+        renderSidebar({ onNavigate, currentPage: 'forms' });
+        await user.click(await screen.findByTestId('nav-toolbox-apps'));
         expect(onNavigate).toHaveBeenLastCalledWith('apps');
-        await openAppsFlyout();
-        await user.click(await screen.findByTestId('nav-app-a1'));
-        expect(onNavigate).toHaveBeenLastCalledWith('apps/a1');
     });
 
     it('goes away when the org role does not grant use_apps', async () => {
-        renderSidebar({ hasPermission: (p) => p !== 'use_apps' });
+        renderSidebar({ hasPermission: (p) => p !== 'use_apps', currentPage: 'apps' });
         expect(studioAppsApi.listAccessible).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('nav-apps')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
     });
 
     it('is not listed at all when nothing is published for this person', async () => {
@@ -711,52 +481,69 @@ describe('Sidebar — Apps flyout (published apps)', () => {
         // builder still reaches App Studio through Studio → Apps.
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a3', name: 'Draft thing', isPublished: false }] });
         studioAppsApi.listMine.mockResolvedValue({ apps: [] });
-        renderSidebar();
+        renderSidebar({ currentPage: 'apps' });
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('0'));
-        expect(screen.queryByTestId('nav-apps')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
     });
 
     it('keeps the row through a failed load rather than emptying the menu', async () => {
         storeMock.data['sidebar_has_apps'] = '1';
         studioAppsApi.listAccessible.mockRejectedValue(new Error('offline'));
         studioAppsApi.listMine.mockRejectedValue(new Error('offline'));
-        renderSidebar();
-        expect(screen.getByTestId('nav-apps')).toBeTruthy();
+        renderSidebar({ currentPage: 'apps' });
+        expect(screen.getByTestId('nav-toolbox-apps')).toBeTruthy();
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
-        expect(screen.getByTestId('nav-apps')).toBeTruthy();
+        expect(screen.getByTestId('nav-toolbox-apps')).toBeTruthy();
     });
 });
 
-describe('Sidebar — the Forms row', () => {
+// Forms is a section of the Apps side (and a tab of the Apps page). Sidebar.forms.test.jsx covers what it lists.
+describe('Sidebar — forms on the Apps side', () => {
     beforeEach(resetSidebarMocks);
 
-    it('is listed once the organisation has published a form, and lists it', async () => {
+    it('gives someone with only forms the Apps side, with a Forms section', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', description: 'Ask for time off', live: true }] });
-        renderSidebar();
-        // A bare click event: user.click would hover first, and hover opens the flyout, so the click would close it.
-        fireEvent.click(await screen.findByTestId('nav-forms'));
-        expect(screen.getByTestId('nav-forms-all')).toBeTruthy();
-        expect(screen.getByTestId('nav-form-f1')).toBeTruthy();
+        renderSidebar({ currentPage: 'forms' });
+        await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
+        expect(screen.getByTestId('nav-toolbox-forms')).toBeTruthy();
+        expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
+    });
+
+    it('puts Start first on the Apps side, then Applications before Forms', async () => {
+        serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
+        studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
+        renderSidebar({ currentPage: 'apps' });
+        await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
+        await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
+        const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-toolbox-"]')].map((el) => el.getAttribute('data-testid'));
+        expect(rows.slice(0, 3)).toEqual(['nav-toolbox-start', 'nav-toolbox-apps', 'nav-toolbox-forms']);
+    });
+
+    it('is lit on the forms pages too', async () => {
+        storeMock.data['sidebar_has_forms'] = '1';
+        renderSidebar({ currentPage: 'forms' });
+        expect(screen.getByTestId('nav-toolbox-forms')).toHaveAttribute('aria-current', 'page');
     });
 
     it('goes away when the org role does not grant use_forms', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
-        renderSidebar({ hasPermission: (p) => p !== 'use_forms' });
-        expect(screen.queryByTestId('nav-forms')).toBeNull();
+        renderSidebar({ hasPermission: (p) => p !== 'use_forms', currentPage: 'forms' });
+        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
     });
 
     it('stays out of the menu when the organisation has published none', async () => {
         serve({ forms: [] });
-        renderSidebar();
+        renderSidebar({ currentPage: 'forms' });
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('0'));
-        expect(screen.queryByTestId('nav-forms')).toBeNull();
+        expect(screen.queryByTestId('nav-toolbox-forms')).toBeNull();
     });
 });
 
-describe('Sidebar — the Studio row', () => {
+describe('Sidebar — the Studio entry', () => {
     beforeEach(resetSidebarMocks);
 
-    it('opens the first section that actually passed its gate', async () => {
+    // Someone who builds lands on Start whatever sections passed; where a non-builder lands is studioLanding's (studioNav.test.js).
+    it('opens Start for a builder even when one section is all that passed its gate', async () => {
         const user = userEvent.setup();
         licenseMock.hasFeature = () => false;
         const onNavigate = vi.fn();
@@ -765,21 +552,19 @@ describe('Sidebar — the Studio row', () => {
             user: { isAdmin: true, permissions: [] },
             hasPermission: (p) => p === 'manage_agents',
         });
-        // A bare click event: user.click would hover first, and hover opens the flyout, so the click would close it.
-        fireEvent.click(screen.getByTestId('nav-studio'));
-        await user.click(screen.getByTestId('nav-studio-agents'));
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/agents');
+        await user.click(screen.getByTestId('workspace-switch-studio'));
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/start');
     });
 
     it('is not listed when the org role grants no Studio section', () => {
         // A Member: no builder permission, so every section's gate says no even
         // on a full licence, and a row opening an empty panel is worse than no
-        // row. Their consumer rows (Approvals, Apps, Forms) are unaffected.
+        // row. Their Apps row is unaffected.
         renderSidebar({
             user: { orgRole: 'member', permissions: ['use_notebooks', 'use_datatables', 'use_approvals'] },
             hasPermission: (p) => ['use_notebooks', 'use_datatables', 'use_approvals'].includes(p),
         });
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(studioLine()).toBeNull();
     });
 
     it('is not listed when no section passes its gate', () => {
@@ -788,6 +573,6 @@ describe('Sidebar — the Studio row', () => {
         // than no row.
         registryMock.apps = [];
         renderSidebar();
-        expect(screen.queryByTestId('nav-studio')).toBeNull();
+        expect(studioLine()).toBeNull();
     });
 });

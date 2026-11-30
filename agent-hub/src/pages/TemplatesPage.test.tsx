@@ -305,7 +305,7 @@ describe('TemplatesPage fill view', () => {
         expect(await screen.findByText('Word Templates')).toBeTruthy();
     });
 
-    it('asks the assistant for values when no JSON block exists yet', async () => {
+    it('asks Bee for values when no JSON block exists yet', async () => {
         engine.state = { messages: [{ id: 'a', role: 'assistant', content: 'no json here' }], isLoading: false };
         await openFill();
         await userEvent.click(screen.getByText('Generate Document'));
@@ -333,7 +333,7 @@ describe('TemplatesPage fill view', () => {
         await waitFor(() => expect(toastApi.error).toHaveBeenCalledWith('bad tpl'));
     });
 
-    it('auto-generates a document when the assistant ends with a JSON block', async () => {
+    it('auto-generates a document when Bee ends with a JSON block', async () => {
         const block = '```json\n{"client":"Acme"}\n```';
         await openFill();
         routes['POST /api/templates/t1/fill-and-store'] = () => json({ downloadUrl: '/dl/f.docx', fileName: 'f.docx' });
@@ -372,10 +372,10 @@ describe('TemplatesPage processing poll', () => {
         await screen.findByText('Raw');
         await userEvent.click(screen.getByText('Fill with AI'));
         expect(await screen.findByText('Detecting parameters...')).toBeTruthy();
-        expect(screen.getByText('AI is processing your template...')).toBeTruthy();
+        expect(screen.getByText('Bee is processing your template...')).toBeTruthy();
         routes['GET /api/templates/t9'] = () => json({ template: { ...raw, parameters: ['x'], description: 'done', instructions: 'ins' } });
         await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
         expect(await screen.findByText('1 parameter · raw.docx')).toBeTruthy();
-        expect(screen.queryByText('AI is processing your template...')).toBeNull();
+        expect(screen.queryByText('Bee is processing your template...')).toBeNull();
     });
 });

@@ -1,15 +1,14 @@
-// The property sidebar of the task dialog: one label/value row per field, the
-// value a quiet control that reads as text until it is hovered or focused.
-// Assignees open a member picker instead of a wall of chips.
+// Property controls of the task drawer: the member picker behind "Assigned
+// to" (faces on a quiet button instead of a wall of chips), and the rows only
+// advanced planning shows (work item type, story points, parent, sprint).
 
 import { Check } from 'lucide-react';
 import React, { useRef, useState } from 'react';
-import { TASK_PRIORITIES, TASK_STATUSES, type ProjectTask, type TaskLink, type TaskPriority, type TaskStatus } from '@/api/queries/projectTasks';
+import type { ProjectTask, TaskLink } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Avatar, ErrorText, SelectField } from '../workspaceUi';
-import { LabelsInput, PriorityIcon, TypeIcon, typeLabel } from './TaskFields';
+import { Avatar, SelectField } from '../workspaceUi';
+import { TypeIcon, typeLabel } from './TaskFields';
 import { workItemType, WORK_ITEM_TYPES, type WorkItemType } from './taskPlanning';
-import { priorityLabel, statusLabel } from './taskText';
 import { MENU_ITEM, MENU_SEARCH, Popover, PROPERTY_CONTROL } from './taskDialogParts';
 
 const STORY_POINTS = [1, 2, 3, 5, 8, 13, 21];
@@ -28,7 +27,7 @@ function Row({ label, htmlFor, children, top = false }: { label: string; htmlFor
 }
 
 /** Who has the task: their faces on a quiet button, and a member list with ticks behind it. */
-function AssigneeField({ people, value, onChange, disabled }: { people: Person[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
+export function AssigneeField({ people, value, onChange, disabled }: { people: Person[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
     const { t } = useTranslation();
     const anchor = useRef<HTMLButtonElement>(null);
     const [open, setOpen] = useState(false);
@@ -75,73 +74,25 @@ function AssigneeField({ people, value, onChange, disabled }: { people: Person[]
     );
 }
 
-export interface TaskPropertiesProps {
+export interface PlanningRowsProps {
     ids: string;
     locked: boolean;
-    task: ProjectTask | null | undefined;
-    status: TaskStatus; onStatus: (s: TaskStatus) => void;
-    priority: TaskPriority; onPriority: (p: TaskPriority) => void;
-    people: Person[]; assigneeIds: string[]; onAssignees: (ids: string[]) => void;
-    startDate: string; onStartDate: (d: string) => void;
-    dueDate: string; onDueDate: (d: string) => void;
-    invalidDates: boolean;
     itemType: WorkItemType; onItemType: (type: WorkItemType) => void;
     points: number | null; onPoints: (p: number | null) => void;
     parentTaskId: string | null; parentOptions: ProjectTask[]; parent: ProjectTask | null; onParent: (id: string | null) => void;
     sprint: string | null;
-    labels: string[]; onLabels: (labels: string[]) => void; maxLabels: number; labelsOverflow: boolean; labelSuggestions?: string[];
     onOpen?: (link: TaskLink) => void;
 }
 
-/** When and by whom: status, priority, people and dates. */
-function ScheduleRows(p: TaskPropertiesProps) {
-    const { t } = useTranslation();
-    const { ids, locked } = p;
-    const marked = p.priority === 'urgent' || p.priority === 'high';
-    return (
-        <>
-            <Row label={t('project_tasks.status_label', 'Status')} htmlFor={`${ids}-status`}>
-                <SelectField id={`${ids}-status`} bare wrapperClassName="relative block" className={PROPERTY_CONTROL} value={p.status} disabled={locked} onChange={e => p.onStatus(e.target.value as TaskStatus)}>
-                    {TASK_STATUSES.map(s => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
-                </SelectField>
-            </Row>
-            <Row label={t('project_tasks.priority_label', 'Priority')} htmlFor={`${ids}-priority`}>
-                <span className="relative flex items-center">
-                    {marked
-                        ? <span className="absolute left-2 flex pointer-events-none"><PriorityIcon priority={p.priority} /></span>
-                        : null}
-                    <SelectField id={`${ids}-priority`} bare wrapperClassName="relative block" className={`${PROPERTY_CONTROL} ${marked ? 'pl-7' : ''}`} value={p.priority} disabled={locked}
-                        onChange={e => p.onPriority(e.target.value as TaskPriority)}>
-                        {TASK_PRIORITIES.map(pr => <option key={pr} value={pr}>{priorityLabel(t, pr)}</option>)}
-                    </SelectField>
-                </span>
-            </Row>
-            <Row label={t('project_tasks.assignees', 'Assigned to')}>
-                <AssigneeField people={p.people} value={p.assigneeIds} onChange={p.onAssignees} disabled={locked} />
-            </Row>
-            <Row label={t('project_tasks.start_label', 'Start date')} htmlFor={`${ids}-start`}>
-                <input id={`${ids}-start`} form={`${ids}-form`} type="date" max={p.dueDate || undefined} className={`${PROPERTY_CONTROL} tabular-nums ${p.startDate ? '' : 'text-[var(--text-tertiary)]'}`}
-                    value={p.startDate} disabled={locked} onChange={e => p.onStartDate(e.target.value)} />
-            </Row>
-            <Row label={t('project_tasks.due_label', 'Due date')} htmlFor={`${ids}-due`}>
-                <input id={`${ids}-due`} form={`${ids}-form`} type="date" min={p.startDate || undefined} aria-invalid={p.invalidDates || undefined}
-                    className={`${PROPERTY_CONTROL} tabular-nums ${p.dueDate ? '' : 'text-[var(--text-tertiary)]'} ${p.invalidDates ? '!text-[var(--error-ink)]' : ''}`}
-                    value={p.dueDate} disabled={locked} onChange={e => p.onDueDate(e.target.value)} />
-            </Row>
-            {p.invalidDates && <div className="col-start-2 px-2 pb-1"><ErrorText>{t('project_tasks.invalid_date_range', 'The start date must be on or before the due date.')}</ErrorText></div>}
-        </>
-    );
-}
-
 /** Where it sits in the plan: type, estimate, parent and sprint. */
-function PlanningRows(p: TaskPropertiesProps) {
+export function PlanningRows(p: PlanningRowsProps) {
     const { t } = useTranslation();
     const { ids, locked } = p;
     const epic = p.itemType === 'epic';
     const parentLabel = t('project_tasks.parent_work_item', 'Parent work item');
     const parent = p.parent;
     return (
-        <>
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1" data-testid="task-planning-fields">
             <Row label={t('project_tasks.work_item_type', 'Work item type')} htmlFor={`${ids}-type`}>
                 <SelectField id={`${ids}-type`} bare wrapperClassName="relative block" className={PROPERTY_CONTROL} value={p.itemType} disabled={locked} onChange={e => p.onItemType(e.target.value as WorkItemType)}>
                     {WORK_ITEM_TYPES.map(type => <option key={type} value={type}>{typeLabel(t, type)}</option>)}
@@ -177,27 +128,6 @@ function PlanningRows(p: TaskPropertiesProps) {
                     <span className="block px-2 text-[13px] text-[var(--text-primary)] truncate">{p.sprint}</span>
                 </Row>
             )}
-        </>
-    );
-}
-
-const DIVIDER = <div className="col-span-2 my-2 border-t border-[var(--border-subtle)]" role="presentation" />;
-
-export default function TaskProperties(p: TaskPropertiesProps) {
-    const { t } = useTranslation();
-    return (
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-            <ScheduleRows {...p} />
-            {DIVIDER}
-            <PlanningRows {...p} />
-            {DIVIDER}
-            <Row label={t('project_tasks.labels', 'Labels')} top>
-                <div className="px-2 py-1">
-                    <LabelsInput value={p.labels} onChange={p.onLabels} disabled={p.locked} suggestions={p.labelSuggestions} maxLabels={p.maxLabels} />
-                    {p.locked && !p.labels.length && <span className="text-[13px] text-[var(--text-tertiary)]">—</span>}
-                </div>
-            </Row>
-            {p.labelsOverflow && <div className="col-start-2 px-2"><ErrorText>{t('project_tasks.labels_overflow', 'Remove a label to make room for this planning information.')}</ErrorText></div>}
         </div>
     );
 }

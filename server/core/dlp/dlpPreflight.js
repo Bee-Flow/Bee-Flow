@@ -76,7 +76,7 @@ async function runDlpPreflight({
     // paste is minutes of windowed scanning; without a phase the DLP gate is
     // dead air on the stream and indistinguishable from a stall.
     const { startPrivacyScanPhase, messageText } = require('../agentRuntime/phaseEvents');
-    const phase = startPrivacyScanPhase(emit, messageText(messages[messages.length - 1]));
+    const phase = startPrivacyScanPhase(emit, messageText(messages[messages.length - 1]), { orgId });
     /** @type {dlpRunner.DlpResult} */
     let dlpResult;
     try {

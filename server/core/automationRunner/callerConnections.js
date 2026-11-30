@@ -29,10 +29,15 @@ const ERROR_CLASS = 'caller_not_connected';
 const UNAVAILABLE_CLASS = 'caller_identity_unavailable';
 
 class CallerNotConnectedError extends Error {
-    /** @param {string} provider */
-    constructor(provider) {
+    /**
+     * @param {string} provider
+     * @param {{ mail?: boolean }} [opts]  the connection exists but may not send mail
+     */
+    constructor(provider, { mail = false } = {}) {
         const label = LABELS[provider] || provider;
-        super(`Connect ${label} first: this automation runs with the connections of the person who starts it, and you have not connected ${label}.`);
+        super(mail
+            ? `Connect ${label} again and allow sending mail: this automation sends mail from your own account, and your ${label} connection may not send mail.`
+            : `Connect ${label} first: this automation runs with the connections of the person who starts it, and you have not connected ${label}.`);
         this.name = 'CallerNotConnectedError';
         this.errorClass = ERROR_CLASS;
         this.provider = provider;
@@ -89,6 +94,40 @@ function sessionHasProvider(session, provider) {
 }
 
 /**
+ * The scope string granted with this session's connection to the provider, or
+ * null when it is not recorded (then nothing is concluded from it).
+ * @param {string} provider
+ * @returns {string|null}
+ */
+function grantedScopeOf(session, provider) {
+    const own = session?.automationProviders?.[provider]?.scope;
+    if (typeof own === 'string' && own.trim()) return own;
+    if (session?.oauthProvider === provider && typeof session.oauthScope === 'string' && session.oauthScope.trim()) return session.oauthScope;
+    return null;
+}
+
+/** Scope names (the part after the last '/'), lower case. */
+const SEND_SCOPES = Object.freeze({
+    microsoft: ['mail.send'],
+    google: ['gmail.send', 'gmail.compose', 'gmail.modify'],
+});
+
+/**
+ * May this session's connection send mail through the provider? True when the
+ * grant is not recorded or the provider has no known send scope: only a grant
+ * that is KNOWN to lack it refuses.
+ * @param {string} provider
+ */
+function sessionMaySendMail(session, provider) {
+    const wanted = /** @type {Record<string, readonly string[]>} */ (SEND_SCOPES)[provider];
+    const scope = grantedScopeOf(session, provider);
+    if (!wanted || scope === null) return true;
+    const granted = scope.split(/\s+/).filter(Boolean);
+    if (provider === 'google' && granted.includes('https://mail.google.com/')) return true;
+    return granted.some((g) => wanted.includes(g.slice(g.lastIndexOf('/') + 1).toLowerCase()));
+}
+
+/**
  * @param {string} message
  */
 function unavailable(message) {
@@ -124,7 +163,7 @@ async function buildCallerIdentity(deps, callerUserId, runOrgId) {
 /**
  * Throws the refusal for the first thing the flow needs that the caller lacks.
  * Nothing here ever consults the owner.
- * @param {{ providers: string[]; httpConnections: Array<{ stepId: string; connectionId: string; }>; usesTools: boolean; destinations: string[]; }} requirements
+ * @param {{ providers: string[]; mailProviders?: string[]; httpConnections: Array<{ stepId: string; connectionId: string; }>; usesTools: boolean; destinations: string[]; }} requirements
  */
 async function assertCallerReady(deps, identity, automation, requirements) {
     if (requirements.usesTools && !identity.session) {
@@ -132,6 +171,9 @@ async function assertCallerReady(deps, identity, automation, requirements) {
     }
     for (const provider of requirements.providers) {
         if (!sessionHasProvider(identity.session, provider)) throw new CallerNotConnectedError(provider);
+    }
+    for (const provider of requirements.mailProviders || []) {
+        if (!sessionMaySendMail(identity.session, provider)) throw new CallerNotConnectedError(provider, { mail: true });
     }
     if (requirements.httpConnections.length) {
         const store = deps.loadConnectionStore();
@@ -189,7 +231,11 @@ async function failRunBeforeSteps(deps, { error, run, heartbeatTimer, startedAt,
             .catch((e) => log.warn(`[AutomationRunner] could not release automation ${automation.id}: ${e.message}`));
     }
     emitLifecycle('run.failed', { status: 'error', errorClass, error: error.message, durationMs: Date.now() - startedAt });
-    return withLastOutput(await automationStore.getRun(run.id).catch(() => ({ ...run, status: 'error' })), null);
+    const row = withLastOutput(await automationStore.getRun(run.id).catch(() => ({ ...run, status: 'error' })), null);
+    // In memory only, like lastOutput: the app the starter has to connect, so an
+    // agent's answer can offer the Connect button (automation/agentCallResult.mts).
+    const provider = /** @type {{ provider?: string }} */ (error).provider || null;
+    return row && provider ? { ...row, refusal: { provider } } : row;
 }
 
 /**
@@ -247,7 +293,7 @@ async function applyCallerOnly(deps, { callerUserId, missingStarter = false, aut
 
 module.exports = {
     CallerNotConnectedError, ERROR_CLASS, UNAVAILABLE_CLASS, PERSONAL_PROVIDERS, SYSTEM_TRIGGER_KINDS,
-    callerOnlyUserId, refusesMissingStarter, collectRequirements, sessionHasProvider, buildCallerIdentity,
+    callerOnlyUserId, refusesMissingStarter, collectRequirements, sessionHasProvider, sessionMaySendMail, buildCallerIdentity,
     assertCallerReady, failRunBeforeSteps, applyCallerOnly,
 };
 

@@ -16,16 +16,6 @@ export interface SidebarUser extends StudioNavUser {
     organization?: { logo?: string; name?: string } | null;
 }
 
-export interface ProjectRailRoute {
-    projectId: string;
-    tab: string | null;
-    onSelectTab: (tab: string | null | undefined) => void;
-    onBack: () => void;
-    onOpenProject: (id: string | null) => void;
-    onOpenSearch: () => void;
-    notebooksEnabled: boolean;
-}
-
 export interface SidebarProps extends ConversationHandlers, ConversationSource {
     isOpen: boolean;
     isMobile?: boolean;
@@ -45,7 +35,6 @@ export interface SidebarProps extends ConversationHandlers, ConversationSource {
     onNavigate: (page: string) => void;
     currentPage: string;
     studioRoute?: { section?: string | null } | null;
-    projectRail?: ProjectRailRoute | null;
     showSettings?: boolean;
     showAgentDesigner?: boolean;
     showSkillsPanel?: boolean;

@@ -36,3 +36,26 @@ test('no agent or no user is refused', async () => {
     assert.strictEqual(await canRunCoworkAgent(null, 'u1', rule(true)), false);
     assert.strictEqual(await canRunCoworkAgent({ id: 'a1', owner_id: '' }, '', rule(true)), false);
 });
+
+test('compose is offered every agent the person may run: their own and the ones shared with them, never a system agent', async () => {
+    const { coworkAgentsFor } = require('./coworkAgentAccess.mts');
+    const agents = await coworkAgentsFor('u1', {
+        getAgents: async () => [{ id: 'mine', owner_id: 'u1', name: 'Mine', description: 'd' }, { id: 'sys', owner_id: 'system', name: 'System' }],
+        getPublished: async () => [{ id: 'shared', owner_id: 'u2', name: 'Contract reviewer', config: { description: 'Reviews contracts' } }, { id: 'other-group', owner_id: 'u3', name: 'Not for you' }, { id: 'mine', owner_id: 'u1', name: 'Mine' }],
+        canRun: async (agent) => agent.id !== 'other-group',
+    });
+    assert.deepStrictEqual(agents, [
+        { id: 'mine', name: 'Mine', description: 'd' },
+        { id: 'shared', name: 'Contract reviewer', description: 'Reviews contracts' },
+    ]);
+});
+
+test('a failing lookup of shared agents still offers the own ones', async () => {
+    const { coworkAgentsFor } = require('./coworkAgentAccess.mts');
+    const agents = await coworkAgentsFor('u1', {
+        getAgents: async () => [{ id: 'mine', owner_id: 'u1', name: 'Mine' }],
+        getPublished: async () => { throw new Error('db gone'); },
+        canRun: async () => true,
+    });
+    assert.deepStrictEqual(agents.map((a) => a.id), ['mine']);
+});

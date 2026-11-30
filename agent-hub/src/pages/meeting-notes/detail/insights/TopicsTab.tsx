@@ -67,11 +67,11 @@ export default function TopicsTab({ model, colorFor, onSeek, t }: TopicsTabProps
                                         <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: colorFor(c.topSpeakerId) }} />
                                         <span className="truncate">
                                             {t('meeting_notes.insights_driven_by', 'Mostly {name}')
-                                                .replace('{name}', formatSpeakerLabel(c.topSpeakerId))}
+                                                .replace('{name}', formatSpeakerLabel(c.topSpeakerId, t))}
                                             {' '}({Math.round(c.topSpeakerShare * 100)}%)
                                             {c.openedBy && c.openedBy !== c.topSpeakerId && (
                                                 <> · {t('meeting_notes.insights_opened_by', 'opened by {name}')
-                                                    .replace('{name}', formatSpeakerLabel(c.openedBy))}</>
+                                                    .replace('{name}', formatSpeakerLabel(c.openedBy, t))}</>
                                             )}
                                         </span>
                                     </div>

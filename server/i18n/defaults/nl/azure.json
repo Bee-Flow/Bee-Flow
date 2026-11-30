@@ -2,7 +2,11 @@
   "translations": {
     "azure.sync_auto_every": "Automatisch synchroniseren elke {hours} uur",
     "azure.sync_settings_autosave": "Wijzigingen gaan direct in.",
-    "azure.m365_teams_setup_title": "Teams-vergadernotities instellen"
+    "azure.m365_teams_setup_title": "Teams-vergadernotities instellen",
+    "azure.sync_accounts_kept": "De synchronisatie verwijdert of blokkeert nooit een Bee Flow-account. Wie in Microsoft 365 wordt verwijderd, kan niet meer met Microsoft inloggen, maar houdt zijn Bee Flow-account, gegevens en licentieplek tot je die persoon verwijdert onder Mensen.",
+    "azure.sync_held_back_title": "Er is niets verwijderd",
+    "azure.sync_held_back_body": "Deze synchronisatie zou {removals} van de {memberships} groepslidmaatschappen tegelijk weghalen. Meestal betekent dat dat een groep per ongeluk van de Bee Flow-app in Microsoft 365 is losgekoppeld. Controleer Bedrijfstoepassingen › Bee Flow › Gebruikers en groepen in Microsoft 365 en synchroniseer daarna opnieuw.",
+    "azure.sync_held_back_confirm": "De wijziging klopt: verwijder ze"
   },
   "sameAsEnglish": []
 }

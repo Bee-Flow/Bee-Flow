@@ -1,58 +1,51 @@
-// The task dialog with its mutations, for the two places that make tasks: the
-// Tasks tab, and a chat or thread ("make a task from this").
+// The task drawer with what it needs around it, for the two places that open
+// tasks: the Tasks tab (the drawer sits next to the board) and a chat or
+// thread ("make a task from this", where it slides in over the chat).
 
 import { useCallback, useState } from 'react';
-import {
-    useCreateTask, useDeleteTask, useUpdateTask, type ProjectTask, type TaskInput, type TaskLink, type TaskPatch,
-} from '@/api/queries/projectTasks';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useDeleteTask, useProjectTasksQuery, type ProjectTask, type TaskLink } from '@/api/queries/projectTasks';
+import Modal from '@/components/shared/Modal';
 import useConfirm from '@/components/shared/useConfirm';
+import { toast } from '@/components/shared/Toast';
+import { useTranslation } from '@/hooks/useTranslation';
+import { useViewport } from '@/hooks/useViewport';
 import { projectErrorText } from '../projectErrorText';
 import { canEditProject, type WorkspaceTabId, type WorkspaceTabProps } from '../types';
+import { AdvancedPlanning, advancedPlanningOf } from './advancedPlanning';
 import { mayDeleteTask } from './DeleteTaskButton';
-import TaskDialog from './TaskDialog';
+import TaskDrawer, { type NewTaskStart } from './TaskDrawer';
 import { routeOfLink } from './taskLinks';
-import type { WorkItemType } from './taskPlanning';
 
-/** What a new work item starts as (the quick-create menu, "Add child" in the hierarchy). */
-export interface NewTaskPreset { itemType?: WorkItemType; parentTaskId?: string | null }
+/** What a new work item starts as (the caret of "New task" under advanced planning, "Add child" in the hierarchy). */
+export type NewTaskPreset = Pick<NewTaskStart, 'itemType' | 'parentTaskId'>;
 
-type Open = { task: ProjectTask | null; links?: TaskLink[]; title?: string; description?: string; preset?: NewTaskPreset } | null;
+type Open = { taskId: string | null; start?: NewTaskStart } | null;
 
-/** How a link opens: inside the project, in the tab of its kind. */
-function useOpenTaskLink(props: Pick<WorkspaceTabProps, 'onOpenTab'>) {
-    const { onOpenTab } = props;
-    return useCallback((link: TaskLink) => {
-        const route = routeOfLink(link);
-        onOpenTab?.(route.tab as WorkspaceTabId, route.sub);
-    }, [onOpenTab]);
+interface Options {
+    /** Labels already used in the project, offered while typing. */
+    labelSuggestions?: string[];
+    /** The host deletes (with Undo) instead of this hook asking first. */
+    onDeleteTask?: (task: ProjectTask) => void;
+    /** The host places `panel` next to its own content; without it the drawer opens over the page. */
+    inline?: boolean;
 }
 
-export function useTaskDialog(props: Pick<WorkspaceTabProps, 'projectId' | 'role' | 'currentUser' | 'onOpenTab'>, labelSuggestions?: string[], onDeleteTask?: (task: ProjectTask) => void) {
-    const { projectId, role, currentUser } = props;
+export function useTaskDialog(props: Pick<WorkspaceTabProps, 'projectId' | 'project' | 'role' | 'currentUser' | 'onOpenTab'>, options: Options = {}) {
+    const { projectId, project, role, currentUser, onOpenTab } = props;
     const { t } = useTranslation();
+    const { isMobile } = useViewport();
     const { confirm, confirmDialog } = useConfirm();
     const [open, setOpen] = useState<Open>(null);
-    const [error, setError] = useState<string | null>(null);
-    const create = useCreateTask(projectId);
-    const update = useUpdateTask(projectId);
+    const tasks = useProjectTasksQuery(projectId).data?.tasks;
     const remove = useDeleteTask(projectId);
-    const openLink = useOpenTaskLink(props);
-    const close = useCallback(() => { setOpen(null); setError(null); }, []);
+    const close = useCallback(() => setOpen(null), []);
+    const openNew = useCallback((links?: TaskLink[], title?: string, description?: string, preset?: NewTaskPreset) => setOpen({ taskId: null, start: { links, title, description, ...preset } }), []);
+    const openTask = useCallback((target: ProjectTask) => setOpen({ taskId: target.id }), []);
+    const canEdit = canEditProject(role);
+    const task = open?.taskId ? tasks?.find(item => item.id === open.taskId) || null : null;
 
-    const submit = (input: TaskInput, changes: TaskPatch) => {
-        setError(null);
-        const done = { onSuccess: close, onError: (e: Error) => setError(projectErrorText(t, e)) };
-        // An edit sends only what the person changed, so a colleague's change to another field is not undone.
-        if (!open?.task) create.mutate(input, done);
-        else if (!Object.keys(changes).length) close();
-        else update.mutate({ id: open.task.id, patch: changes }, done);
-    };
-    const onDelete = async () => {
-        const task = open?.task;
-        if (!task) return;
-        // The host can offer Undo instead of asking first.
-        if (onDeleteTask) { close(); onDeleteTask(task); return; }
+    const onDelete = async (target: ProjectTask) => {
+        if (options.onDeleteTask) { close(); options.onDeleteTask(target); return; }
         const ok = await confirm({
             title: t('project_tasks.delete_title', 'Delete this task?'),
             description: t('project_tasks.delete_body', 'It disappears for everyone in the project.'),
@@ -60,25 +53,42 @@ export function useTaskDialog(props: Pick<WorkspaceTabProps, 'projectId' | 'role
             cancelLabel: t('project_content.cancel', 'Cancel'),
             destructive: true,
         });
-        if (ok) remove.mutate(task.id, { onSuccess: close, onError: e => setError(projectErrorText(t, e)) });
+        if (ok) remove.mutate(target.id, { onSuccess: close, onError: failure => toast.error(projectErrorText(t, failure)) });
     };
-
-    const dialog = open ? (
-        <>
-            <TaskDialog key={open.task?.id || `new:${open.preset?.itemType || 'task'}:${open.preset?.parentTaskId || ''}`} projectId={projectId} currentUser={currentUser} task={open.task}
-                initialLinks={open.links} initialTitle={open.title} initialDescription={open.description}
-                initialItemType={open.preset?.itemType} initialParentTaskId={open.preset?.parentTaskId}
-                labelSuggestions={labelSuggestions} role={role} canEdit={canEditProject(role)}
-                busy={create.isPending || update.isPending || remove.isPending} error={error}
-                onClose={close} onSubmit={submit}
-                onDelete={open.task && mayDeleteTask(open.task, currentUser?.id || null, role === 'owner', canEditProject(role)) ? onDelete : undefined} onOpenLink={(l) => { close(); openLink(l); }} />
-        </>
+    const openLink = (link: TaskLink) => {
+        const route = routeOfLink(link);
+        // Another task opens in this same drawer; anything else leaves for its own tab.
+        if (link.kind === 'task' && tasks?.some(item => item.id === link.id)) { setOpen({ taskId: link.id }); return; }
+        close();
+        onOpenTab?.(route.tab as WorkspaceTabId, route.sub);
+    };
+    // The task was deleted (by a colleague, or just now): the drawer has nothing left to show.
+    const gone = !!open?.taskId && !!tasks && !task;
+    const shown = !!open && !gone && (open.taskId === null || !!task);
+    const drawer = shown ? (
+        <AdvancedPlanning.Provider value={advancedPlanningOf(project, tasks)}>
+            <TaskDrawer projectId={projectId} currentUser={currentUser} role={role} canEdit={canEdit} task={task} start={open?.start}
+                labelSuggestions={options.labelSuggestions} onClose={close} onCreated={created => setOpen({ taskId: created.id })}
+                onDelete={task && mayDeleteTask(task, currentUser?.id || null, role === 'owner', canEdit) ? onDelete : undefined} onOpenLink={openLink} />
+        </AdvancedPlanning.Provider>
     ) : null;
+    const inline = !!options.inline && !isMobile;
     return {
-        openNew: (links?: TaskLink[], title?: string, description?: string, preset?: NewTaskPreset) => setOpen({ task: null, links, title, description, preset }),
-        openTask: (task: ProjectTask) => setOpen({ task }),
+        openNew,
+        openTask,
         close,
-        isOpenOn: (id: string) => open?.task?.id === id,
-        dialog: <>{dialog}{confirmDialog}</>,
+        openId: shown ? open?.taskId ?? null : null,
+        /** The drawer as a column for the host's own layout (Tasks tab, desktop); null when it is closed or opens over the page. */
+        panel: inline && drawer ? <aside className="h-full w-[480px] max-w-full shrink-0 border-l border-[var(--ui-border)]" data-testid="task-drawer-column">{drawer}</aside> : null,
+        dialog: (
+            <>
+                {!inline && drawer && (
+                    <Modal open onClose={close} variant="bare" size="auto" placement="right" className="w-[480px] max-w-full">
+                        <div className="h-full border-l border-[var(--ui-border)] shadow-[var(--ui-shadow-float)]">{drawer}</div>
+                    </Modal>
+                )}
+                {confirmDialog}
+            </>
+        ),
     };
 }

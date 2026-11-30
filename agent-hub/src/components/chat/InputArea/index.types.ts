@@ -8,6 +8,43 @@ import type { KnowledgeBase } from '@/hooks/useKnowledgeBases';
 import type { ChatMessage } from '@/hooks/useChatEngine/types';
 import type { UseCoworkComposerReturn } from '../../cowork/useCoworkComposer';
 import type { NoticeModel } from '../chatSignals/chatSignalsModel';
+import type { ChatSourceItem } from '../sources/chatSources';
+import type { ComposerAddRow } from './composerTools';
+import type { MentionCandidate } from '@/components/projects/workspace/chat/mentions';
+
+/**
+ * What a team chat adds to the standard composer, and what it leaves out. A
+ * team chat's message goes to the members first and to Bee only when asked,
+ * and it carries text only: the "+" menu keeps the page's own rows and "Fill
+ * in a template", the Tools menu the page's own rows, and files, web search,
+ * apps, memory and voice mode are not offered.
+ */
+export interface ComposerTeamChat {
+    /** Who and what `@` offers: colleagues, Bee, and items of the project. */
+    candidates: readonly MentionCandidate[];
+    /** A candidate was picked from the `@` menu. */
+    onPick?: (candidate: MentionCandidate) => void;
+    /** A press the page takes before the composer does (ArrowUp edits my last message, Escape leaves a reply). True: taken. */
+    onPress?: (event: React.KeyboardEvent<HTMLTextAreaElement>, input: string) => boolean;
+    /** Rows of the Tools menu that are this chat's own ("Bee answers…"). */
+    toolRows?: readonly ComposerAddRow[];
+    /** The name of the box for a screen reader ("Message the team"). */
+    label?: string;
+}
+
+/** What a page may do with its composer: a starter chip, "Add again" in the conversation. */
+export interface ComposerHandle {
+    /** The file picker (call it from a click: browsers only open it inside a gesture). */
+    openFilePicker: () => void;
+    /** The "+" menu with the template picker open; nothing where templates are not offered. */
+    openTemplates: () => void;
+    /** The meeting picker: a meeting's notes become a file of this chat. */
+    openMeetingPicker: () => void;
+    /** Put the start of a request in the box and the cursor after it. */
+    seed: (text: string) => void;
+    /** Whether "Fill in a template" is offered here. */
+    canFillTemplate: boolean;
+}
 
 export interface InputAreaProps {
     onSendMessage: (input: string, attachments: ComposerAttachment[], activeThreadParent?: { id: string }) => unknown;
@@ -36,6 +73,8 @@ export interface InputAreaProps {
     agentAttachedSkillIds?: string[];
     directConversationId?: string | null;
     onToggleSkill?: (id: string) => void;
+    /** "@" with a document's name opens it beside the chat (a reference: a document id, or a notebook's). */
+    onMentionDocument?: ((ref: string) => void) | null;
     availableKBs?: KnowledgeBase[] | null;
     selectedKBIds?: string[] | null;
     onChangeKBIds?: (ids: string[]) => void;
@@ -58,4 +97,19 @@ export interface InputAreaProps {
      * which runs its own session, is not offered.
      */
     incognito?: boolean;
+    /** Every file of this chat with its state: the source bar above the box. Null: this surface has none. */
+    sources?: readonly ChatSourceItem[] | null;
+    /** What a source chip opens (the chat's Sources drawer, at that file). */
+    onOpenSources?: ((name?: string) => void) | null;
+    /** Rows the page adds under "Add" in the "+" menu (From Documents, a webpage). */
+    addRows?: readonly ComposerAddRow[];
+    /** The page's handle on this composer (ComposerHandle). */
+    handleRef?: React.Ref<ComposerHandle>;
+    /**
+     * "Use a project" in the Tools menu of a private chat: the project in use (its name), or null for none, and
+     * what the row does (switch it off, or let the page ask which project). Absent: not offered.
+     */
+    useProject?: { name: string | null; onToggle: () => void } | null;
+    /** This composer writes in a team chat (ComposerTeamChat). */
+    teamChat?: ComposerTeamChat | null;
 }

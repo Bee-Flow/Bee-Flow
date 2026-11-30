@@ -144,9 +144,9 @@ describe('NotebooksTab: create and add', () => {
         client.put.mockImplementation(async () => { throw new ApiError('HTTP 404', { status: 404, body: { error: 'Not found, or not yours to move' } }); });
         renderTab('editor');
         await user.click(await screen.findByTestId('notebooks-add-existing'));
-        const dialog = await screen.findByRole('dialog', { name: 'Add a notebook' });
+        const dialog = await screen.findByRole('dialog', { name: 'Move a notebook here' });
         expect(await within(dialog).findByText(/In another project, adding moves it here/)).toBeInTheDocument();
-        await user.click(within(dialog).getByRole('button', { name: 'Add Old notes' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Move Old notes here' }));
         expect(await within(dialog).findByText('Not found, or not yours to move')).toBeInTheDocument();
     });
 });

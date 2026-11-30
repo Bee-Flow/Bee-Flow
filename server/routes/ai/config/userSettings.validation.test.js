@@ -149,6 +149,20 @@ test('the Cowork view is stored per person; a view outside the list is refused',
     assert.deepStrictEqual(touched, []);
 });
 
+test('the last chat opened is stored per person; another kind of chat is refused', async () => {
+    const res = await post({ lastUsedChat: { mode: 'agent', agentId: 'ag-1' } });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(written('last_used_chat_user_u1').value, { mode: 'agent', agentId: 'ag-1' });
+    touched.length = 0;
+    const direct = await post({ lastUsedChat: { mode: 'direct-chat' } });
+    assert.strictEqual(direct.statusCode, 200);
+    assert.deepStrictEqual(written('last_used_chat_user_u1').value, { mode: 'direct-chat', agentId: null });
+    touched.length = 0;
+    const refused = await post({ lastUsedChat: { mode: 'project', agentId: 'x' } });
+    assert.strictEqual(refused.statusCode, 400);
+    assert.deepStrictEqual(touched, []);
+});
+
 test('sensitive opt-in is refused with 403 when the organisation does not allow it', async () => {
     const res = await post({ memorySensitiveOptIn: true });
     assert.strictEqual(res.statusCode, 403);

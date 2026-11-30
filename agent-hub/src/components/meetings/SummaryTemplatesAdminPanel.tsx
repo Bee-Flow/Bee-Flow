@@ -32,7 +32,7 @@ export default function SummaryTemplatesAdminPanel() {
     return (
         <SettingsGroup
             title={t('meetings.admin_sources.templates_title', 'Summary templates')}
-            description={t('meeting_notes.template_org_desc', 'Add Meeting Notes summary styles for your whole organisation or a specific group. Members pick them from the Regenerate menu; a default is applied to new meetings automatically.')}
+            description={t('meeting_notes.template_org_desc', 'Add summary styles for Meetings for your whole organisation or a specific group. Members pick them from the Regenerate menu; a default is applied to new meetings automatically.')}
         >
             <LoadingState
                 loading={query.isPending}

@@ -318,26 +318,28 @@ describe('SpreadsheetEditor saving', () => {
         const { user, cell } = await open(onBack);
         await user.click(cell('B2'));
         await user.keyboard('x{Enter}');
-        await user.click(screen.getByRole('button', { name: 'Back to Documents' }));
+        await user.click(screen.getByRole('button', { name: 'Documents' }));
         await waitFor(() => expect(onBack).toHaveBeenCalled());
         expect(sheetApi.patchSheet).toHaveBeenCalledWith('doc-1', { B2: 'x' });
     });
 
     it('renames the document on the newest revision', async () => {
         const { user } = await open();
-        await user.click(screen.getByTestId('studio-section-title'));
-        const input = screen.getByTestId('studio-section-title-input');
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+        const input = screen.getByTestId('rename-input');
         await user.clear(input);
         await user.type(input, 'Plan{Enter}');
         await waitFor(() => expect(docApi.updateDocument).toHaveBeenCalledWith('doc-1', { name: 'Plan', expectedVersionId: 'v2' }));
-        expect(await screen.findByTestId('studio-section-title')).toHaveTextContent('Plan');
+        await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Plan'));
     });
 
     it('downloads the CSV after saving', async () => {
         const { user, cell } = await open();
         await user.click(cell('A1'));
         await user.keyboard('1{Enter}');
-        await user.click(screen.getByRole('button', { name: 'Download CSV' }));
+        await user.click(screen.getByRole('button', { name: 'Download' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Download CSV' }));
         await waitFor(() => expect(sheetApi.downloadSheetCsv).toHaveBeenCalledWith('doc-1', 'Budget'));
         expect(sheetApi.patchSheet).toHaveBeenCalledWith('doc-1', { A1: '1' });
     });
@@ -346,7 +348,8 @@ describe('SpreadsheetEditor saving', () => {
         const { user, cell } = await open();
         await user.click(cell('A1'));
         await user.keyboard('2{Enter}');
-        await user.click(screen.getByRole('button', { name: 'Download Excel' }));
+        await user.click(screen.getByRole('button', { name: 'Download' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Download Excel' }));
         await waitFor(() => expect(sheetApi.downloadSheetXlsx).toHaveBeenCalledWith('doc-1', 'Budget'));
         expect(sheetApi.patchSheet).toHaveBeenCalledWith('doc-1', { A1: '2' });
     });
@@ -443,7 +446,7 @@ describe('SpreadsheetEditor save failures', () => {
     it('asks before leaving when the last changes could not be saved; Stay keeps the editor', async () => {
         sheetApi.patchSheet.mockRejectedValue(new Error('offline'));
         const { user, onBack } = await failOnce(new Error('offline'));
-        await user.click(screen.getByRole('button', { name: 'Back to Documents' }));
+        await user.click(screen.getByRole('button', { name: 'Documents' }));
         expect(await screen.findByText('Your last changes are not saved')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Stay' }));
         expect(onBack).not.toHaveBeenCalled();
@@ -453,7 +456,7 @@ describe('SpreadsheetEditor save failures', () => {
     it('leaves anyway on the person\'s word, without saving again', async () => {
         sheetApi.patchSheet.mockRejectedValue(new Error('offline'));
         const { user, onBack } = await failOnce(new Error('offline'));
-        await user.click(screen.getByRole('button', { name: 'Back to Documents' }));
+        await user.click(screen.getByRole('button', { name: 'Documents' }));
         await user.click(await screen.findByRole('button', { name: 'Leave anyway' }));
         await waitFor(() => expect(onBack).toHaveBeenCalled());
     });
@@ -489,10 +492,11 @@ describe('SpreadsheetEditor beside the chat', () => {
         const onBack = vi.fn();
         const onOpenInStudio = vi.fn();
         const { user, cell } = await open(onBack, { variant: 'panel', onOpenInStudio });
-        expect(screen.queryByRole('button', { name: 'Back to Documents' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Documents' })).not.toBeInTheDocument();
         await user.click(cell('B2'));
         await user.keyboard('x{Enter}');
-        await user.click(screen.getByRole('button', { name: 'Open in Studio' }));
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Open full screen' }));
         await waitFor(() => expect(onOpenInStudio).toHaveBeenCalledWith('doc-1'));
         expect(sheetApi.patchSheet).toHaveBeenCalledWith('doc-1', { B2: 'x' });
         await user.click(screen.getByRole('button', { name: 'Close' }));

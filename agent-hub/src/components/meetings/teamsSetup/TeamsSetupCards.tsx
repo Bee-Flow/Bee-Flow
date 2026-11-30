@@ -32,16 +32,18 @@ import TeamsTranscriptSetupCard from './TeamsTranscriptSetupCard';
 interface TeamsSetupCardsProps {
     /** The chosen organisation is the viewer's own: the only one these cards can act on. */
     homeOrg: boolean;
+    /** That organisation's id, for its "Import automatically" switch beside organisation-wide import. */
+    orgId?: string | null;
 }
 
-export default function TeamsSetupCards({ homeOrg }: TeamsSetupCardsProps) {
+export default function TeamsSetupCards({ homeOrg, orgId = null }: TeamsSetupCardsProps) {
     const { t } = useTranslation();
     if (!homeOrg) return <HomeOrgOnlyNotice />;
     return (
         <div className="flex flex-col gap-6">
             <TeamsHowItWorksCard />
             <TeamsRequirementsCard />
-            <TeamsSetupGuide consent={<TeamsConsentLinkCard embedded />} appImport={<TeamsAppImportPanel embedded />} />
+            <TeamsSetupGuide consent={<TeamsConsentLinkCard embedded />} appImport={<TeamsAppImportPanel embedded orgId={orgId} />} />
             <TeamsTranscriptSetupCard />
             <section className="flex flex-col gap-2" aria-labelledby="teams-test-title">
                 <h4 id="teams-test-title" className="text-[13px] font-semibold text-[var(--text-primary)]">{t('teams_setup.ui.test_title')}</h4>

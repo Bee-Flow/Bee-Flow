@@ -10,14 +10,10 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
  * string asserted here is the string a user actually reads — which for a few
  * keys is NOT the inline fallback in the source.
  *
- * The vault is stubbed; it has its own file (TokenVaultSection.test.tsx).
+ * The placeholder list moved to Settings → Memory (BeePrivacySection).
  */
 
 vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));
-vi.mock('./TokenVaultSection', async () => {
-    const React = await import('react');
-    return { default: () => React.createElement('div', { 'data-testid': 'token-vault-stub' }) };
-});
 // The MCP tokens panel has its own tests (components/mcpAccess).
 vi.mock('../../components/mcpAccess/McpTokensPanel', async () => {
     const React = await import('react');
@@ -61,6 +57,8 @@ function serve({ status = jsonRes(DISABLED), setup, enable, disable, regenerate,
         if (u.includes('/auth/mfa/recovery-codes/regenerate')) return regenerate || jsonRes({ recoveryCodes: ['cccc-3333'] });
         if (u.includes('/auth/change-password')) return changePassword || jsonRes({ success: true });
         if (u.includes('/api/compliance/iso/docs')) return policies || jsonRes({ error: 'unlicensed' }, 402);
+        // A password account: the work-account password card stays away (SecurityPasswordSignIn.test.tsx).
+        if (u.includes('/auth/password-signin')) return jsonRes({ applies: false });
         throw new Error(`unrouted call: ${u}`);
     });
 }
@@ -71,7 +69,7 @@ const posts = (fragment: string) => (authFetch as Mock).mock.calls.filter(c => c
 async function mount(opts?: ServeOpts) {
     serve(opts);
     const view = renderWithClient(<SecuritySection />);
-    await screen.findByRole('heading', { name: 'Security' });
+    await screen.findByRole('heading', { name: 'Sign-in and security' });
     return view;
 }
 
@@ -92,15 +90,17 @@ beforeEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('SecuritySection — status probe', () => {
     it('renders only a spinner until the status call resolves', async () => {
-        let release: (() => void) | undefined;
-        (authFetch as Mock).mockImplementation(() => new Promise(res => { release = () => res(jsonRes(DISABLED)); }));
+        const releases: Array<() => void> = [];
+        (authFetch as Mock).mockImplementation((url) => new Promise(res => {
+            releases.push(() => res(jsonRes(String(url).includes('/auth/password-signin') ? { applies: false } : DISABLED)));
+        }));
         const { container } = renderWithClient(<SecuritySection />);
 
-        expect(screen.queryByRole('heading', { name: 'Security' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Sign-in and security' })).toBeNull();
         expect(container.querySelector('.animate-spin')).toBeTruthy();
 
-        (release as () => void)();
-        await screen.findByRole('heading', { name: 'Security' });
+        releases.forEach((release) => release());
+        await screen.findByRole('heading', { name: 'Sign-in and security' });
     });
 
     it('shows the off state with an Enable button for an account without MFA', async () => {
@@ -130,7 +130,7 @@ describe('SecuritySection — status probe', () => {
         // The security-keys card would also state an unknown 2FA status.
         expect(screen.queryByTestId('security-keys-stub')).toBeNull();
         // The rest of the screen does not depend on the 2FA status.
-        expect(screen.getByTestId('token-vault-stub')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByText('Advanced'));
         expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
     });
 
@@ -140,11 +140,22 @@ describe('SecuritySection — status probe', () => {
             return jsonRes({}, 402);
         });
         renderWithClient(<SecuritySection />);
-        await screen.findByRole('heading', { name: 'Security' });
+        await screen.findByRole('heading', { name: 'Sign-in and security' });
 
         expect(screen.getByTestId('mfa-status-error')).toBeInTheDocument();
         expect(screen.queryByText('Two-factor authentication is off')).toBeNull();
         // hasPassword is unknown, so the change-password card is not offered.
+        expect(screen.queryByText('Change password')).toBeNull();
+    });
+
+    it('a work account changes its password on its own card, not with the password-account form', async () => {
+        serve({ status: jsonRes(ENABLED) });
+        const base = (authFetch as Mock).getMockImplementation() as (url: string) => Promise<unknown>;
+        (authFetch as Mock).mockImplementation(async (url: string) => (String(url).includes('/auth/password-signin')
+            ? jsonRes({ applies: true, allowed: true, passwordSet: true, secondFactor: true, ssoSession: false, signInName: 'w@example.com' })
+            : base(url)));
+        renderWithClient(<SecuritySection />);
+        expect(await screen.findByText('Sign in from another computer')).toBeInTheDocument();
         expect(screen.queryByText('Change password')).toBeNull();
     });
 
@@ -201,12 +212,12 @@ describe('SecuritySection — enrollment', () => {
         expect(screen.getByRole('link', { name: 'Add to the authenticator app on this device' })).toHaveAttribute('href', SETUP.otpauthUrl);
     });
 
-    it('offers the AI help assistant inside enrollment', async () => {
+    it('offers Bee help assistant inside enrollment', async () => {
         const user = userEvent.setup();
         await mount({ status: jsonRes(DISABLED) });
         await user.click(screen.getByRole<HTMLButtonElement>('button', { name: 'Enable' }));
         await screen.findByAltText('MFA QR code');
-        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Questions? Ask the AI assistant' })).toBeInTheDocument();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Questions? Ask Bee' })).toBeInTheDocument();
     });
 
     it('keeps the confirm button disabled until six digits are typed', async () => {
@@ -560,9 +571,23 @@ describe('SecuritySection — change password', () => {
 });
 
 describe('SecuritySection — what else lives on this screen', () => {
-    it('always mounts the personal token vault', async () => {
+    it('keeps the MCP tokens behind Advanced, which says what it holds, loaded when opened', async () => {
         await mount({ status: jsonRes(DISABLED) });
-        expect(screen.getByTestId('token-vault-stub')).toBeInTheDocument();
+        expect(screen.queryByTestId('mcp-tokens-stub')).toBeNull();
+        expect(screen.getByText('MCP tokens for Claude Code, Cursor and other MCP clients')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByText('Advanced'));
+        expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
+    });
+
+    it('opens Advanced by itself on /app/settings/security#mcp-tokens', async () => {
+        window.history.replaceState(null, '', '/app/settings/security#mcp-tokens');
+        try {
+            await mount({ status: jsonRes(DISABLED) });
+            expect(screen.getByTestId('mcp-tokens-stub')).toBeInTheDocument();
+            expect(screen.getByTestId('security-advanced')).toHaveAttribute('open');
+        } finally {
+            window.history.replaceState(null, '', '/');
+        }
     });
 
     it('keeps the ISMS policy card invisible when the compliance call is refused', async () => {
@@ -577,7 +602,7 @@ describe('SecuritySection — what else lives on this screen', () => {
 
     it('shows the section heading and its one-line explanation', async () => {
         await mount({ status: jsonRes(DISABLED) });
-        expect(screen.getByRole('heading', { name: 'Security' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Sign-in and security' })).toBeInTheDocument();
         expect(screen.getByText('Add a second factor to protect your account at sign-in.')).toBeInTheDocument();
     });
 });

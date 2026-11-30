@@ -1,5 +1,4 @@
 import React from 'react';
-import UsedByTab from '@/components/shared/UsedByTab';
 import useTranslation from '@/hooks/useTranslation';
 import SummaryView from './SummaryView';
 import ActionItemsList from './ActionItemsList';
@@ -7,8 +6,9 @@ import DecisionsQuestionsPanel from './DecisionsQuestionsPanel';
 import ExtractedPanel from './ExtractedPanel';
 import InsightsPanel from './InsightsPanel';
 import TranscriptView from './TranscriptView';
-import { TABS } from './MeetingHeader';
+import { TABS } from './meetingTabs';
 import useMediaQuery from '../hooks/useMediaQuery';
+import useContainerWidth from '@/components/shared/useContainerWidth';
 import type { MeetingNote, MeetingActionItem } from './meetingDetailTypes';
 import type { DestinationRecord } from '../lib/actionDestinations';
 import type { RegenerateArg } from '@/api/transcriptionsApi.types';
@@ -17,25 +17,20 @@ import type { PlayerSegment } from './player/player.types';
 import type { UsageRow } from '@/hooks/useUsage';
 
 /**
- * The body under the meeting head, driven by the head's tab strip (Meeting
- * Notes artboard 1a/1b; Track M1). One model on every width — the phone
- * strip that used to live here folded into the head's own narrow-width menu:
+ * The body of the Notes, Transcript and Insights tabs (redesign 5.6).
  *
- *   summary     the three Insights StatChips (headline mode — kept visible
- *               above the summary on purpose; the artboard hides them
- *               behind the Insights tab) · Summary · Actions + Decisions
- *   transcript  the transcript — a tab on desktop too, not a section below;
- *               from M4 every line has a popover and a classification column,
- *               with the "Pulled from this transcript" panel beside it (M4
- *               step 2): what those popovers have produced so far
- *   insights    the full InsightsPanel, unfolded
- *   usedby      the shared UsedByTab over `usage` (M2 lands the endpoint;
- *               until then the tab says it could not load who uses this)
+ *   notes       one reading column, the summary first, then the action
+ *               items (with "Add to tasks"), the decisions and the
+ *               questions; beside it the caller's `side` column (people, at a
+ *               glance, used by). Nothing comes before the summary.
+ *   transcript  the transcript with the "pulled from this transcript" panel
+ *               beside it.
+ *   insights    the meeting statistics (balance, people, flow, topics,
+ *               follow-up), unfolded.
  */
 interface SummaryActionsLayoutProps {
     meeting: MeetingNote;
     tab?: string;
-    onShowInsights: () => void;
     onSeek: (tsOrSec: number | string) => void;
     onEditSpeakers: (() => void) | undefined;
     // Owner-only: without it the checkbox is drawn read-only.
@@ -52,17 +47,29 @@ interface SummaryActionsLayoutProps {
     viewerName: string;
     perPersonInsights?: boolean;
     usage?: UsageRow[] | null;
-    usageLoading?: boolean;
     usageError?: string | null;
     usageUnchecked?: string[];
     currentUserId?: string | null;
     onNavigate?: ((href: string) => void) | null;
+    /** "Add to tasks" in the Action items header (and first in each item's send menu). */
+    onMakeTasks?: () => void;
+    /** Items that already became a task, each shown as "In tasks" (see ActionItemsList). */
+    taskLinks?: ReadonlyMap<string, string>;
+    taskHref?: (taskId: string) => string;
+    onOpenTask?: (taskId: string) => void;
+    /** The column beside the notes (MeetingSideColumn); under them in a narrow pane. */
+    side?: React.ReactNode;
 }
+
+// Below this pane width the transcript and its panel stack: the panel is
+// 300px, and the transcript needs at least as much to stay readable.
+const STACK_BELOW_PX = 720;
+// The notes keep a reading column of at least ~540px beside the 320px side column.
+const NOTES_STACK_BELOW_PX = 900;
 
 export default function SummaryActionsLayout({
     meeting,
-    tab = TABS.SUMMARY,
-    onShowInsights,
+    tab = TABS.NOTES,
     onSeek,
     onEditSpeakers,
     onToggleActionItem,
@@ -78,7 +85,6 @@ export default function SummaryActionsLayout({
     viewerName,
     perPersonInsights = true,
     usage = null,
-    usageLoading = false,
     usageError = null,
     // The kinds the server could NOT answer for. Threaded through rather than
     // re-derived: "I could not check knowledge bases" and "no knowledge base
@@ -87,9 +93,19 @@ export default function SummaryActionsLayout({
     usageUnchecked = [],
     currentUserId = null,
     onNavigate = null,
+    onMakeTasks,
+    taskLinks,
+    taskHref,
+    onOpenTask,
+    side = null,
 }: SummaryActionsLayoutProps) {
     const { t } = useTranslation();
     const isMobile = useMediaQuery('(max-width: 767px)');
+    // The pane, not the viewport, decides: beside a library list (or inside a
+    // project) the detail pane is far narrower than the window, and the fixed
+    // actions track then squeezed the summary to one letter per line.
+    const [paneRef, paneWidth] = useContainerWidth<HTMLDivElement>();
+    const stacked = isMobile || (paneWidth !== null && paneWidth < STACK_BELOW_PX);
 
     if (tab === TABS.TRANSCRIPT) {
         const transcript = (
@@ -124,38 +140,22 @@ export default function SummaryActionsLayout({
         );
         // The panel is a RAIL beside the transcript, and under it on a phone —
         // the transcript is what the tab is for, so it keeps the width.
-        return isMobile ? (
-            <div className="flex flex-col gap-4">{transcript}{extracted}</div>
+        return stacked ? (
+            <div ref={paneRef} data-layout="stacked" className="flex flex-col gap-4">{transcript}{extracted}</div>
         ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
+            <div ref={paneRef} data-layout="split" className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-4 items-start">
                 {transcript}
                 {extracted}
             </div>
         );
     }
 
+    // Insights is its own tab again (as before the redesign), never folded away under the transcript.
     if (tab === TABS.INSIGHTS) {
         return (
-            <InsightsPanel
-                meeting={meeting}
-                onSeek={onSeek}
-                viewerName={viewerName}
-                perPersonEnabled={perPersonInsights}
-                mode="full"
-            />
-        );
-    }
-
-    if (tab === TABS.USED_BY) {
-        return (
-            <UsedByTab
-                rows={usage}
-                loading={usageLoading}
-                error={usageError}
-                currentUserId={currentUserId}
-                onNavigate={onNavigate}
-                emptyText={t('meetings.used_by_empty', 'Nothing uses this meeting yet.')}
-            />
+            <div ref={paneRef} data-testid="meeting-statistics">
+                <InsightsPanel meeting={meeting} onSeek={onSeek} viewerName={viewerName} perPersonEnabled={perPersonInsights} />
+            </div>
         );
     }
 
@@ -173,8 +173,10 @@ export default function SummaryActionsLayout({
             meeting={meeting}
         />
     );
-    const actions = (
-        <div className="flex flex-col gap-4 min-w-0">
+    const notesStacked = isMobile || (paneWidth !== null && paneWidth < NOTES_STACK_BELOW_PX);
+    const reading = (
+        <div className="flex min-w-0 max-w-[780px] flex-col gap-10" data-testid="meeting-notes-column">
+            {summary}
             <ActionItemsList
                 items={meeting.actionItems || []}
                 meeting={meeting}
@@ -182,34 +184,23 @@ export default function SummaryActionsLayout({
                 onEdit={onEditActionItem}
                 onSeek={onSeek}
                 onSetDestination={onSetActionDestination}
+                onMakeTasks={onMakeTasks}
+                taskLinks={taskLinks}
+                taskHref={taskHref}
+                onOpenTask={onOpenTask}
             />
             <DecisionsQuestionsPanel decisions={meeting.decisions || []} questions={meeting.questions || []} onSeek={onSeek} />
         </div>
     );
 
     return (
-        <div className="flex flex-col gap-4">
-            {/* The three headline numbers stay above the summary; "Show
-                details" opens the Insights tab in the head. */}
-            <InsightsPanel
-                meeting={meeting}
-                onSeek={onSeek}
-                viewerName={viewerName}
-                perPersonEnabled={perPersonInsights}
-                mode="headline"
-                onShowDetails={onShowInsights}
-            />
-            {isMobile ? (
-                <>
-                    {summary}
-                    {actions}
-                </>
-            ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,380px)] gap-4 min-h-[320px]">
-                    {summary}
-                    {actions}
-                </div>
-            )}
+        <div
+            ref={paneRef}
+            data-layout={notesStacked ? 'stacked' : 'split'}
+            className={notesStacked ? 'flex flex-col gap-10' : 'grid grid-cols-[minmax(0,1fr)_320px] items-start gap-10'}
+        >
+            {reading}
+            {side}
         </div>
     );
 }

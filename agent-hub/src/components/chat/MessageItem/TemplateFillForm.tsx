@@ -21,6 +21,7 @@ import { useEffect, useEffectEvent, useRef, useState, type FocusEvent, type RefO
 import type { FillDocument, FillField, TemplateFillApi } from '@/api/templateFillApi';
 import useTranslation from '@/hooks/useTranslation';
 import { FieldActions, FieldBelow } from '../../documents/fill/FieldExtras';
+import { FillFromSourceButton, ProposalsBar, useSourceProposals, withProposal } from '../../documents/fill/FillFromSource';
 import FillFooter, { useDownload, type FillPlace } from '../../documents/fill/FillFooter';
 import FillGuide, { stageOf } from '../../documents/fill/FillGuide';
 import FillHeader from '../../documents/fill/FillHeader';
@@ -115,6 +116,27 @@ function useFieldAdornments({ doc, form, meId, people, actions }: AdornmentInput
     return { adornments, remarked: new Set(remarks.keys()) };
 }
 
+/**
+ * In the document editor: "Let Bee fill in from a source", and what Bee proposed, waiting at each field until the
+ * person confirms or skips it (components/documents/fill/FillFromSource.tsx).
+ */
+function useProposals(doc: FillDocument, form: TemplateFillFormState, inEditor: boolean) {
+    const proposals = useSourceProposals();
+    const offered = inEditor && doc.editable && !form.state.finished;
+    const block = offered ? (
+        <>
+            <FillFromSourceButton documentId={doc.id} onProposals={proposals.setResult} />
+            <ProposalsBar state={proposals} onConfirmAll={() => { proposals.open.forEach((x) => form.onChange(x.key, x.value)); proposals.clear(); }} />
+        </>
+    ) : null;
+    const adorn = (base: (field: TemplateFillField) => FieldAdornment | null) => (field: TemplateFillField): FieldAdornment | null => {
+        const own = base(field);
+        const below = withProposal(own?.below, field.key, proposals, form.onChange);
+        return below || own?.actions ? { actions: own?.actions, below } : null;
+    };
+    return { block, adorn };
+}
+
 export default function TemplateFillForm({ doc, api, live, meId = null, people, place = 'chat', onFiled, onSpot }: {
     doc: FillDocument; api: TemplateFillApi;
     /** Filling in together: poll for the others' values (useTemplateFillForm). */
@@ -139,7 +161,9 @@ export default function TemplateFillForm({ doc, api, live, meId = null, people, 
     const readOnly = !doc.editable;
     const inEditor = place === 'editor';
     const suggestions = readOnly ? [] : openSuggestions(doc, values);
-    const { adornments, remarked } = useFieldAdornments({ doc, form, meId, people, actions });
+    const { adornments: own, remarked } = useFieldAdornments({ doc, form, meId, people, actions });
+    const proposals = useProposals(doc, form, inEditor);
+    const adornments = proposals.adorn(own);
     const step = guideStep({
         editable: doc.editable, finished: state.finished, missing: state.missingRequired.map((m) => m.key), team, meId, values,
         checkAhead: form.phase === 'check',
@@ -153,6 +177,7 @@ export default function TemplateFillForm({ doc, api, live, meId = null, people, 
                 filled={state.filled} total={state.total} stage={stageOf(step)} />
             <div className={`flex flex-col gap-4 px-4 py-3.5 ${inEditor ? '' : 'max-h-[60vh] overflow-y-auto'}`}>
                 <FillGuide step={step} context={{ inProject: !!doc.projectId, withAssistant: place === 'chat' }} />
+                {proposals.block}
                 {people && (
                     <TeamBlock doc={doc} values={values} team={team} meId={meId} people={people} actions={actions} readOnly={readOnly}
                         compact={inEditor} onShow={(key) => showField(root, key)} />

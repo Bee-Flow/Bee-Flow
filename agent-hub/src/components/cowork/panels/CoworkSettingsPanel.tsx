@@ -66,9 +66,9 @@ function SuggestSection() {
             {query.isPending ? <PanelLoading /> : query.error ? <PanelReadProblem error={query.error} retry={() => void query.refetch()} /> : <div className={CARD}>
                 <SwitchRow
                     id="cowork-panels-notice"
-                    label={t('cowork_panels.settings.suggest', 'Suggest a task when I repeat a question')}
+                    label={t('cowork_panels.settings.suggest', 'Suggest an assignment when I repeat a question')}
                     sub={!state || allowed
-                        ? t('cowork_panels.settings.notice_sub', 'Off unless you turn it on. In chat you then get the offer to let it run as a task.')
+                        ? t('cowork_panels.settings.notice_sub', 'Off unless you turn it on. In chat you then get the offer to let it run as an assignment.')
                         : t('cowork_panels.settings.notice_forbidden', 'Your organisation has turned this off.')}
                     checked={allowed && !!state?.on}
                     disabled={!allowed || set.isPending}

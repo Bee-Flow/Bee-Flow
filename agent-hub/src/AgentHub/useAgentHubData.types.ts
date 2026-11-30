@@ -99,6 +99,8 @@ interface HubWebpagePanel {
     setSidePanelWebpageFiles: Dispatch<SetStateAction<{ html: string; css: string; js: string; }>>;
     setSidePanelReloadKey: Dispatch<SetStateAction<number>>;
     sidePanelDocumentId: string | null;
+    /** Closes the document beside the chat. */
+    closeDocumentPanel: () => void;
     attachedWebpageSelection: PreviewSelection | null;
 }
 

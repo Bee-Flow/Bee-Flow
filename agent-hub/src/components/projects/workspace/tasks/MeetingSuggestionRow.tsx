@@ -74,11 +74,11 @@ function StateChips({ s, row }: { s: MeetingTaskSuggestion; row: Row }) {
             )}
             {row.aiAssignee && row.assigneeId && !made && (
                 <span className={NEUTRAL} data-testid={`ai-assignee-${s.itemId}`}>
-                    <Sparkles className="w-3 h-3" aria-hidden="true" />{t('project_tasks.ai_chose_person', 'Suggested by the AI')}
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />{t('project_tasks.ai_chose_person', 'Suggested by Bee')}
                 </span>
             )}
             {made && (
-                <span className={`${INFO} max-w-full`}><span className="truncate">{row.improved ? t('project_tasks.already_task_update', 'Already a task: tick to let the AI improve it') : t('project_tasks.already_task', 'Already a task')}</span></span>
+                <span className={`${INFO} max-w-full`}><span className="truncate">{row.improved ? t('project_tasks.already_task_update', 'Already a task: tick to let Bee improve it') : t('project_tasks.already_task', 'Already a task')}</span></span>
             )}
             {s.done && !made && <span className={SUCCESS}>{t('project_tasks.done_in_meeting', 'Marked done in the notes')}</span>}
         </>
@@ -96,7 +96,7 @@ export default function MeetingSuggestionRow({ s, row, people, onChange }: {
         <li className={`flex items-start gap-3 px-3 py-2.5 transition-colors ${made && !row.improved ? 'opacity-60' : ''}`} data-testid={`suggestion-${s.itemId}`}>
             <input type="checkbox" checked={row.selected} disabled={made && !row.improved} onChange={e => onChange({ selected: e.target.checked })}
                 aria-label={made
-                    ? t('project_tasks.update_item', 'Update the existing task with the AI: {text}', { text: s.text })
+                    ? t('project_tasks.update_item', 'Update the existing task with Bee: {text}', { text: s.text })
                     : t('project_tasks.include_item', 'Make a task of: {text}', { text: s.text })}
                 className="mt-2 flex-none accent-[var(--accent-primary)]" />
             <div className="flex-1 min-w-0 space-y-1">

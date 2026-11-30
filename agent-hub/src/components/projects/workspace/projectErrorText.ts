@@ -35,7 +35,7 @@ function kindAlreadySet(t: TranslateFn, details: Record<string, unknown> | null)
 
 function kindHoldsOtherContent(t: TranslateFn, details: Record<string, unknown> | null): string {
     if (details?.kind === 'solution') {
-        return t('project_home.errors.kind_holds_project_content', 'This still holds chats, documents, meeting notes or files, which a Studio Solution cannot hold. Take them out first, then try again.');
+        return t('project_home.errors.kind_holds_project_content', 'This still holds chats, documents, meetings or files, which a Studio Solution cannot hold. Take them out first, then try again.');
     }
     return t('project_home.errors.kind_holds_solution_content', 'This still holds automations, apps, pages, tables or agents, which a project cannot hold. Take them out under Studio → Solutions first, then try again.');
 }
@@ -95,7 +95,7 @@ const FIXED_ERRORS = new Map<string, (t: TranslateFn) => string>([
     ['project_archived', (t) => t('project_home.archived.refused', 'This project is archived and read-only. The owner can restore it.')],
     ['transfer_first', (t) => t('project_home.transfer.transfer_first', 'Transfer the project to someone else first.')],
     ['not_a_member', (t) => t('project_home.transfer.not_a_member', 'Only a member of this project can become its owner.')],
-    ['KIND_NOT_ALLOWED', (t) => t('project_home.errors.kind_not_allowed', 'This cannot be added here. Documents and meeting notes belong in a project; automations, apps and tables belong in a Studio Solution.')],
+    ['KIND_NOT_ALLOWED', (t) => t('project_home.errors.kind_not_allowed', 'This cannot be added here. Documents and meetings belong in a project; automations, apps and tables belong in a Studio Solution.')],
     ['SOLUTION_HOLDS_NO_CHATS', (t) => t('project_home.errors.solution_holds_no_chats', 'This is a Studio Solution, and a Solution holds no chats. Start the chat in a project instead.')],
     ['SOLUTION_HOLDS_NO_FILES', (t) => t('project_home.errors.solution_holds_no_files', 'A Studio Solution has no project files. Link a knowledge base to it in Studio instead.')],
     ['PROJECT_KEY_UNAVAILABLE', (t) => t('project_home.errors.project_key_unavailable', 'The project’s encryption key is not available right now, so nothing was changed. Try again in a moment.')],

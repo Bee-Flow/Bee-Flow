@@ -45,8 +45,11 @@ automationStore.hasAgentBinding = async (a, g) => bindings.some(([x, y]) => x ==
 automationStore.getCallableStepsForUser = async () => [];
 require('../automationRunner').executeAutomation = async (a, opts) => {
     runs.push({ automationId: a.id, opts });
-    return { lastOutput: { sent: true } };
+    // A finished run row, as the runner returns it (agentCallResult.mts reads it).
+    return { status: 'success', lastOutput: { sent: true } };
 };
+// What the agent hears back after a finished run: status 'done' with the last output.
+const isDone = (out) => out && out.status === 'done' && JSON.stringify(out.result) === JSON.stringify({ sent: true });
 // The owner may use the agent (their own, published): the binding module's own
 // tests cover that rule, this one only needs it to hold.
 const agentConfigs = {
@@ -66,7 +69,7 @@ const { executeTool } = require('./toolDispatcher');
     let out = await executeTool('send_invoice', { n: 1 }, {
         userId: 'colleague', askerUserId: 'colleague', agentId: 'agt-bound', conversationId: 'conv-1',
     });
-    assert.deepEqual(out, { sent: true });
+    assert.ok(isDone(out), `a finished run answers done: ${JSON.stringify(out)}`);
     assert.equal(runs.length, 1);
     assert.equal(runs[0].automationId, 'auto-1');
     assert.equal(runs[0].opts.startedByUserId, 'colleague', 'the asker is recorded, not the run user');
@@ -76,14 +79,14 @@ const { executeTool } = require('./toolDispatcher');
     // ── a bound agent, from an AI step (the caller key, not agentId) ──
     runs.length = 0;
     out = await executeTool('send_invoice', {}, { userId: 'owner', callerAgentId: 'agt-bound', runScope: { runId: 'r1', rootRunId: 'r1' } });
-    assert.deepEqual(out, { sent: true });
+    assert.ok(isDone(out), `a finished run answers done: ${JSON.stringify(out)}`);
     assert.equal(runs[0].opts.callerAgentId, 'agt-bound');
 
     // ── an uncurated agent that is not bound: nothing runs, whatever the model typed ──
     runs.length = 0;
     out = await executeTool('send_invoice', {}, { userId: 'owner', agentId: 'agt-unbound', conversationId: 'c' });
     assert.equal(runs.length, 0, 'an unbound agent must not start the automation');
-    assert.notDeepEqual(out, { sent: true });
+    assert.ok(!isDone(out), 'an unbound agent hears no result');
 
     // ── no agent at all: direct chat, Cowork, voice, /mcp ──
     for (const ctx of [{ userId: 'owner' }, { userId: 'owner', conversationId: 'c' }, { userId: 'owner', session: { user: { id: 'owner' } } }]) {
@@ -102,7 +105,7 @@ const { executeTool } = require('./toolDispatcher');
     assert.equal(runs.length, 0, 'voice / non-streaming chat have nobody to ask');
     assert.equal(out.code, 'confirmation_required');
     out = await executeTool('send_invoice', {}, { userId: 'colleague', askerUserId: 'colleague', agentId: 'agt-ask', conversationId: 'c', confirmLayer: true });
-    assert.deepEqual(out, { sent: true });
+    assert.ok(isDone(out), `a finished run answers done: ${JSON.stringify(out)}`);
     assert.equal(runs.length, 1);
 
     // ── the binding goes between the offer and the call ──

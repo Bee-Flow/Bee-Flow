@@ -10,6 +10,7 @@ const WorkspaceNotebook = lazy(() => import('../components/chat/WorkspaceNoteboo
 const GammaPreviewPanel = lazy(() => import('../components/chat/GammaPreviewPanel'));
 const SideWebpagePanel = lazy(() => import('../components/webpages/SideWebpagePanel'));
 const SideDocumentPanel = lazy(() => import('../components/documents/SideDocumentPanel'));
+import ResizableSidePanel from './ResizableSidePanel';
 
 interface IdRef { id?: string | null }
 
@@ -18,6 +19,8 @@ interface ChatSidePanelsProps {
     isMobile: boolean;
     notebooksEnabled: boolean;
     notebookWrapperClass: string;
+    /** The wrapper of a document beside the chat (wider on a laptop). */
+    documentWrapperClass?: string;
     showNotebook: boolean;
     setShowNotebook: (show: boolean) => void;
     showGammaPreview: boolean;
@@ -54,7 +57,7 @@ interface ChatSidePanelsProps {
 // notebook binds to (and the onAskAI debug log's mode tag). Moved verbatim
 // from AgentHub.jsx's renderSidePanels.
 const ChatSidePanels = ({
-    mode, isMobile, notebooksEnabled, notebookWrapperClass,
+    mode, isMobile, notebooksEnabled, notebookWrapperClass, documentWrapperClass = notebookWrapperClass,
     showNotebook, setShowNotebook, showGammaPreview, setShowGammaPreview,
     notebookContent, setNotebookContent, setNotebookSelection,
     saveNotebook, handleOpenInNotebook,
@@ -108,17 +111,18 @@ const ChatSidePanels = ({
                     </div>
                 )}
                 {!isMobile && sidePanelDocumentId && !showNotebook && !showGammaPreview && !sidePanelWebpageId && (
-                    <div className={notebookWrapperClass}>
+                    <ResizableSidePanel className={documentWrapperClass}>
                         <SideDocumentPanel
                             documentId={sidePanelDocumentId}
                             onClose={closeDocumentPanel}
                             onNavigate={onNavigate}
                             user={user}
                         />
-                    </div>
+                    </ResizableSidePanel>
                 )}
                 {!isMobile && sidePanelWebpageId && !showNotebook && !showGammaPreview && (
-                    <div className={notebookWrapperClass}>
+                    // The same column as a document: a webpage opened beside the chat looks and sizes the same.
+                    <ResizableSidePanel className={documentWrapperClass}>
                         <SideWebpagePanel
                             webpageId={sidePanelWebpageId}
                             onClose={closeWebpagePanel}
@@ -135,7 +139,7 @@ const ChatSidePanels = ({
                             reloadKey={sidePanelReloadKey}
                             onNavigate={onNavigate}
                         />
-                    </div>
+                    </ResizableSidePanel>
                 )}
             </>
         );

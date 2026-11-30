@@ -170,7 +170,8 @@ async function executeBuilderTool(toolName, args, ctx) {
         const url = require('../utils/appPaths').webpagePath(webpage.id);
         log.info(`[WebpageBuilder] create_webpage: "${name}" → ${webpage.id}`);
         return {
-            result: { webpageId: webpage.id, url, name, message: `Webpage created: "${name}". URL: ${url}` },
+            // Where the person finds it again: the Toolbox's Webpages tab (the url forwards to the page's view there).
+            result: { webpageId: webpage.id, url, name, message: `Webpage created: "${name}". It is in the Toolbox, under Webpages. URL: ${url}` },
         };
     }
 

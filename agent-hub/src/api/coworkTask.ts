@@ -33,15 +33,23 @@ export function useCoworkItem(id: string) {
 
 export type CoworkItemChange = ApiBody<'PUT /api/cowork/{id}'>;
 
-/** What the owner does with the item. Each answer reads Cowork again. */
-export function useCoworkItemActions(id: string) {
+/**
+ * What the owner does with the item. Each answer reads Cowork again, and with it the sidebar's and the bell's counts,
+ * which are counted from the same list (components/cowork/workCounts.ts). `onRemoved` runs as soon
+ * as the delete succeeded, before anything is read again: the task's own read then answers "gone", and a page that
+ * waited for a per-call callback would already have swapped to that state and dropped it.
+ */
+export function useCoworkItemActions(id: string, { onRemoved }: { onRemoved?: () => void } = {}) {
     const client = useQueryClient();
     const settle = () => client.invalidateQueries({ queryKey: ['cowork'] });
     const params = { id };
     return {
         runNow: useMutation<unknown, Error, void>({ mutationFn: () => apiJson('POST /api/cowork/{id}/run-now', { params, body: {} }), onSuccess: settle }),
         toggle: useMutation<unknown, Error, void>({ mutationFn: () => apiJson('POST /api/cowork/{id}/toggle', { params, body: {} }), onSuccess: settle }),
-        remove: useMutation<unknown, Error, void>({ mutationFn: () => apiJson('DELETE /api/cowork/{id}', { params }), onSuccess: settle }),
+        remove: useMutation<unknown, Error, void>({
+            mutationFn: () => apiJson('DELETE /api/cowork/{id}', { params }),
+            onSuccess: () => { onRemoved?.(); return settle(); },
+        }),
         change: useMutation<unknown, Error, CoworkItemChange>({ mutationFn: (body) => apiJson('PUT /api/cowork/{id}', { params, body }), onSuccess: settle }),
     };
 }

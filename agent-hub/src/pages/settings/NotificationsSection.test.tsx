@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { NOTIFICATION_EVENTS } from '../../api/queries/notificationPrefs';
+import { BELL_NOTIFICATION_EVENTS, NOTIFICATION_EVENTS, PROJECT_NOTIFICATION_EVENTS } from '../../api/queries/notificationPrefs';
 import { makeFakeApi, reply } from '../../components/projects/workspace/workspaceTestApi';
 import { withQueryClient } from '../../test/queryWrapper';
 import NotificationsSection from './NotificationsSection';
@@ -15,7 +15,7 @@ vi.mock('../../utils/helpers', async (importOriginal) => ({
 
 const prefs = () => ({
     bell: Object.fromEntries(NOTIFICATION_EVENTS.map((e) => [e, true])),
-    email: Object.fromEntries(NOTIFICATION_EVENTS.map((e) => [e, e !== 'removed'])),
+    email: Object.fromEntries(PROJECT_NOTIFICATION_EVENTS.map((e) => [e, e !== 'removed'])),
 });
 
 function serve(put: unknown = (call: { body: { bell?: object; email?: object } }) => {
@@ -33,12 +33,14 @@ function serve(put: unknown = (call: { body: { bell?: object; email?: object } }
 beforeEach(() => { fetchMock.mockReset(); });
 
 describe('NotificationsSection', () => {
-    it('shows the eight events with a bell and an e-mail switch each', async () => {
+    it('shows the eight project events with a bell and an e-mail switch, and four bell-only ones', async () => {
         serve();
         render(withQueryClient(<NotificationsSection />));
         expect(await screen.findByTestId('notification-row-chat_mention')).toBeInTheDocument();
         for (const event of NOTIFICATION_EVENTS) expect(screen.getByTestId(`notification-row-${event}`)).toBeInTheDocument();
-        expect(screen.getAllByRole('switch')).toHaveLength(16);
+        expect(screen.getAllByRole('switch')).toHaveLength(8 * 2 + BELL_NOTIFICATION_EVENTS.length);
+        expect(screen.getByRole('switch', { name: 'A Cowork assignment is done: Bell' })).toBeChecked();
+        expect(screen.queryByRole('switch', { name: 'A Cowork assignment is done: E-mail' })).toBeNull();
         expect(screen.getByRole('switch', { name: 'Removed from a project: E-mail' })).not.toBeChecked();
         expect(screen.getByRole('switch', { name: 'Removed from a project: Bell' })).toBeChecked();
     });
@@ -61,5 +63,21 @@ describe('NotificationsSection', () => {
         await user.click(box);
         expect(await screen.findByTestId('notification-prefs-save-error')).toBeInTheDocument();
         await waitFor(() => expect(box).toBeChecked());
+    });
+
+    it('switches a Cowork bell off', async () => {
+        const api = serve();
+        const user = userEvent.setup();
+        render(withQueryClient(<NotificationsSection />));
+        await user.click(await screen.findByRole('switch', { name: 'Cowork needs your answer: Bell' }));
+        await waitFor(() => expect(api.callsTo('PUT', '/api/me/notification-prefs')).toHaveLength(1));
+        expect(api.callsTo('PUT', '/api/me/notification-prefs')[0].body).toEqual({ bell: { cowork_needs_input: false } });
+    });
+
+    it('leaves the project events out where projects are off', async () => {
+        serve();
+        render(withQueryClient(<NotificationsSection showProjects={false} />));
+        expect(await screen.findByTestId('notification-row-meeting_ready')).toBeInTheDocument();
+        expect(screen.queryByTestId('notification-row-chat_mention')).toBeNull();
     });
 });

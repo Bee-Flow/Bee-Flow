@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { meetingNotesKey, useTranscriptionsQuery } from '@/api/queries/meetingLibrary';
+import { studioCountsKeys } from '@/api/queries/studioCounts';
 import type { MeetingNote, MeetingRowPatch } from '../detail/meetingDetailTypes';
 
 const NO_NOTES: MeetingNote[] = [];
@@ -17,14 +18,20 @@ export default function useTranscriptions() {
     const { refetch } = query;
     const [reloading, setReloading] = useState(false);
 
+    // The navigation's meeting count is its own query: a note added or removed here must
+    // change it too, or the rail says 1 while this list holds 2.
+    const recount = useCallback(() => { void queryClient.invalidateQueries({ queryKey: studioCountsKeys.all }); }, [queryClient]);
+
     const reload = useCallback(async () => {
         setReloading(true);
-        try { await refetch(); } finally { setReloading(false); }
-    }, [refetch]);
+        try { await refetch(); recount(); } finally { setReloading(false); }
+    }, [refetch, recount]);
 
     const edit = useCallback((update: (prev: MeetingNote[]) => MeetingNote[]) => {
+        const before = queryClient.getQueryData<MeetingNote[]>(meetingNotesKey)?.length ?? 0;
         queryClient.setQueryData<MeetingNote[]>(meetingNotesKey, (prev) => update(prev ?? NO_NOTES));
-    }, [queryClient]);
+        if ((queryClient.getQueryData<MeetingNote[]>(meetingNotesKey)?.length ?? 0) !== before) recount();
+    }, [queryClient, recount]);
 
     const removeLocal = useCallback((id: string) => {
         edit((prev) => prev.filter((t) => t.id !== id));

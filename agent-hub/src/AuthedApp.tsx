@@ -2,7 +2,6 @@ import ProjectCaptureProvider from './components/projects/workspace/content/Proj
 import { whenMayNavigate } from './utils/unsavedNavigation';
 import React, { Suspense, useState, useEffect, useRef, useEffectEvent } from 'react';
 import { lazy } from './utils/lazyWithReload';
-import { logger } from './utils/logger';
 
 /**
  * The authenticated product, behind ONE lazy boundary.
@@ -30,13 +29,13 @@ const OnboardingTour = lazy(() => import('./components/onboarding/OnboardingTour
 const LessonPlayerHost = lazy(() => import('./components/onboarding/LessonPlayerHost'));
 import ErrorBoundary from './components/shell/ErrorBoundary';
 import MaintenanceBanner from './components/shell/MaintenanceBanner';
+import { AccountNotices } from './pages/settings/notices/AccountNotices';
 import { LicenseProvider } from './components/licensing/LicenseContext';
 import { SubscriptionProvider } from './components/licensing/SubscriptionContext';
 import { EntitlementsProvider } from './components/licensing/EntitlementsContext';
 const NcOnboardingWizard = lazy(() => import('./components/NcOnboardingWizard'));
 const NcOnboardingPending = lazy(() => import('./components/integrations/nextcloud/NcOnboardingPending'));
 const NcBindingApprovalModal = lazy(() => import('./components/integrations/nextcloud/NcBindingApprovalModal'));
-
 
 // Heavy admin / studio routes are loaded on demand so the initial chat
 // bundle stays lean. Each render site is wrapped in <Suspense> + a per-
@@ -54,6 +53,7 @@ const CaptureProvider = lazy(() => import('./pages/meeting-notes/capture/Capture
 const CaptureModal = lazy(() => import('./pages/meeting-notes/capture/CaptureModal'));
 const MeetingCommandPalette = lazy(() => import('./components/global/MeetingCommandPalette'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
+const UiGalleryPage = lazy(() => import('./pages/uiGallery/UiGalleryPage'));
 const AppRunPage = lazy(() => import('./pages/apps/AppRunPage'));
 const AgentDesigner = lazy(() => import('./components/agents/AgentDesigner/index'));
 
@@ -89,6 +89,7 @@ import { runStorageMigrations, runUserStorageMigrations } from './utils/storageM
 import type { AuthedUser, HubUser, PendingNcBinding } from './AuthedApp.types';
 import { RefusedError } from './api/mutate';
 import { apiRequest } from '@/api/typedRequest';
+import { adoptLegacyChatsLocation } from './components/shell/sidebar/chatListFilter';
 
 // Kept exported from this module: the allow-list moved to ./authedApp/appRoutes
 // with the rest of the route table, but AuthedApp.jsx is still its address.
@@ -136,7 +137,7 @@ function App() {
     // address (./authedApp/useAppRoute). Back/Forward and every navigateToPage
     // call publish a new location; nothing about the page is held in state.
     const {
-        route, page, adminPath, orgSettingsPath, coworkId, documentId, designerAgentId, formViewToken, appRunId,
+        route, page, adminPath, orgSettingsPath, coworkId, documentId, meetingId, designerAgentId, formViewToken, appRunId,
         studioRoute, projectRoute,
     } = useAppRoute();
     const [user, setUser] = useState<AuthedUser | null>(null);
@@ -245,7 +246,8 @@ function App() {
     // in; nothing renders at the forwarding address, so no page flashes.
     const pendingRedirect = isAuthenticated && !isLoading ? route.redirect : null;
     useEffect(() => {
-        if (pendingRedirect) navigateToPage(pendingRedirect, { replace: true });
+        // A cold load of the old /app/chats?agent=<id> also hands its agent to the sidebar list's filter.
+        if (pendingRedirect) { adoptLegacyChatsLocation(window.location); navigateToPage(pendingRedirect, { replace: true }); }
     }, [pendingRedirect, navigateToPage]);
 
     // Tell the (above-auth-boundary) EntitlementsProvider to re-resolve whenever
@@ -429,19 +431,9 @@ function App() {
         return (
             <MfaSetupGate
                 onLogout={handleLogout}
-                onDone={async () => {
-                    setMfaSetupRequired(false);
-                    try {
-                        const res = await apiRequest('GET /auth/user', { init: { cache: 'no-store' } }).catch((err: unknown) => {
-                            if (err instanceof RefusedError) return null;
-                            throw err;
-                        });
-                        if (res) {
-                            const data = await res.json();
-                            setMfaSetupRequired(!!data.mfaSetupRequired);
-                        }
-                    } catch (err) { logger.debug('leave cleared', err); }
-                }}
+                // A sign-in held at enrolment is signed in only now (server
+                // auth/secondFactorDuty.mts): load the whole app afresh.
+                onDone={() => window.location.reload()}
             />
         );
     }
@@ -498,13 +490,14 @@ function App() {
             if (user?.featureFlags?.templates === false) return navigateToPage('agents');
             return routed('templates', <TemplatesPage user={user} onBack={() => navigateToPage('agents')} />);
         }
+        if (page === 'uiGallery') return routed('uiGallery', <UiGalleryPage user={user} />);
 
         return <AgentHub onNavigate={navigateToPage} user={user} onUpdateUser={(patch: Partial<HubUser>) => setUser(prev => prev ? { ...prev, ...patch } : prev)} initialAgentId={initialChatRef.current.agentId} initialConversationId={initialChatRef.current.conversationId} initialDirectConvId={initialChatRef.current.directConvId} onLogout={handleLogout} currentPage={page}
             showSettings={page === 'settings'} onCloseSettings={closeTo('/app/settings')}
             showAgentDesigner={page === 'agentDesigner'} onCloseAgentDesigner={closeTo('/app/agent-designer')} initialDesignerAgentId={designerAgentId}
             showAgentWizard={page === 'agentWizard'} onCloseAgentWizard={closeTo('/app/agent-wizard')}
             showStudio={page === 'studio'} studioRoute={studioRoute} onCloseStudio={closeTo('/app/studio')}
-            initialCoworkId={coworkId} initialDocumentId={documentId} formViewToken={formViewToken}
+            initialCoworkId={coworkId} initialDocumentId={documentId} initialMeetingId={meetingId} formViewToken={formViewToken}
             showProjects={page === 'projects'} initialProjectRoute={projectRoute} onProjectRouteChange={(projectId: string | null, tab?: string | null, sub?: string | null) => whenMayNavigate(() => {
                 // The workspace clears its dirty flag before its own confirmed moves,
                 // so this guard refuses only moves started outside the workspace
@@ -554,6 +547,7 @@ function AppRecorderProvider({ user, navigateToPage, isAuthenticated, currentPag
             dismissible toast. Renders nothing when no window is open, and
             only polls for signed-in users. */}
                     {isAuthenticated && <MaintenanceBanner />}
+                    {isAuthenticated && <AccountNotices user={user} />}
 
                     {/* No-subscription gate: org users without an active plan can
             only reach the License & Usage page so they can subscribe. */}
@@ -623,8 +617,6 @@ function AppRecorderProvider({ user, navigateToPage, isAuthenticated, currentPag
                     to { transform: translateY(0); opacity: 1; }
                 }
             `}</style>
-
-
 
                 </div>
             </ProjectCaptureProvider>

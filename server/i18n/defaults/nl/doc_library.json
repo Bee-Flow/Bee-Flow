@@ -1,12 +1,37 @@
 {
   "translations": {
+    "doc_library.ask.about": "Vraag over: {name}",
+    "doc_library.ask.formal": "Maak de toon formeler",
+    "doc_library.ask.heading": "Stel een vraag over dit document",
+    "doc_library.ask.hint": "Bee leest de pagina naast deze chat. Stel een vraag, of begin met een van deze.",
+    "doc_library.ask.shorten": "Maak het korter",
+    "doc_library.ask.summarise": "Vat dit document samen",
     "doc_library.bulk_categorised_partial": "{done} van {total} ingedeeld; {failed} kon niet worden ingedeeld.",
     "doc_library.bulk_moved_partial": "{done} van {total} verplaatst; {failed} kon niet worden verplaatst.",
+    "doc_library.category_all": "Alle categorieën",
     "doc_library.delete_for_good": "{name} definitief verwijderen",
     "doc_library.delete_for_good_confirm": "Definitief verwijderen",
+    "doc_library.file.categories": "Categorieën, gescheiden door komma's",
+    "doc_library.file.folder": "Map",
+    "doc_library.file.save": "Opslaan",
+    "doc_library.file.title": "Map en categorieën",
+    "doc_library.folder_all": "Alle mappen",
+    "doc_library.folder_filter": "Map",
     "doc_library.kind_section": "Herbruikbare sectie",
     "doc_library.kind_template": "Sjabloon",
-    "doc_library.open_document": "Document openen"
+    "doc_library.open_document": "Document openen",
+    "doc_library.row.file": "Map en categorieën…",
+    "doc_library.tabs": "Documenten, sjablonen of tekstblokken",
+    "doc_library.template_kind": "Sjablonen of tekstblokken",
+    "doc_library.pager_range": "{from}–{to} van {total}",
+    "doc_library.in_project": "In een project",
+    "doc_library.blocks_empty_title": "Nog geen tekstblokken",
+    "doc_library.blocks_empty_desc": "Een tekstblok is een stuk tekst dat je steeds opnieuw gebruikt, zoals een clausule of een handtekening. Plaats het in elk document.",
+    "doc_library.layout": "Weergeven als",
+    "doc_library.layout_grid": "Kaarten",
+    "doc_library.layout_list": "Lijst"
   },
-  "sameAsEnglish": []
+  "sameAsEnglish": [
+    "doc_library.more_chips"
+  ]
 }

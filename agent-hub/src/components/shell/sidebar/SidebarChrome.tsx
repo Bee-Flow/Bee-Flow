@@ -1,18 +1,15 @@
-// The fixed pieces of the sidebar around its nav rows: the logo bar, the
-// narrow mode's favourite agents and the strip of rows that scrolled away.
-// Split out of Sidebar.jsx without a change in behaviour.
-import { Plus } from 'lucide-react';
-import beeFlowIcon from '@/assets/BeeFlow-logo-Icon-2026.svg';
-import beeFlowLogo from '@/assets/bee-flow-logo.svg';
-import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
-import NotificationCenterJs from '../NotificationCenter';
-import type { SidebarAgent } from './sidebarConversations';
-import type { NavItem } from './sidebarNav';
-import { ACCENT_BAR, ROW, ROW_IDLE } from './sidebarTokens';
+// The fixed pieces of the sidebar's panel around its places (proposal 4.1): the header (collapse, the side's name,
+// the switch), and New chat and Search, two rows in the same shape as the places (GUI review 2026-11-30: no boxes).
+import { PanelLeftClose, PenLine, Search } from 'lucide-react';
+import type { ReactNode } from 'react';
+import RailTooltip from './RailTooltip';
+import { ROW, ROW_IDLE } from './sidebarTokens';
 
 type Translate = (key: string, fallback?: string) => string;
 
-const NotificationCenter = NotificationCenterJs;
+
+const RAIL_BUTTON = 'group relative grid place-items-center w-10 h-10 rounded-[var(--ui-radius-md)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
+const ICON_BUTTON = 'grid place-items-center w-9 h-9 rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
 
 /**
  * White-label override: in self-hosted deploys the org's uploaded logo
@@ -20,64 +17,30 @@ const NotificationCenter = NotificationCenterJs;
  */
 export interface OrgBrand { logoUrl: string; altText: string }
 
-/** The logo bar: the logo (new chat), the bell and the collapse toggle. */
-export function SidebarTopBar({ t, isOpen, brand, onDirectChat, toggleSidebar }: {
+/**
+ * The header of the menu: the collapse control at the far left, the name of the side
+ * on screen (Chat, Apps, Studio; for someone with one side the product's), and at the right the switch between the
+ * sides. In self-hosted white-label mode the "Powered by Bee Flow" line sits under it.
+ */
+export function PanelHeader({ t, title, sides, isMobile, brand, onCollapse }: {
     t: Translate;
-    isOpen: boolean;
+    title: string;
+    /** The switch between the sides (ShellRail's WorkspaceSwitch), for someone with more than one. */
+    sides?: ReactNode;
+    isMobile?: boolean;
     brand: OrgBrand | null;
-    onDirectChat?: (() => void) | null;
-    toggleSidebar?: (() => void) | null;
+    onCollapse?: (() => void) | null;
 }) {
     return (
         <>
-            <div className={`px-3 py-3 flex items-center flex-shrink-0 ${isOpen ? 'justify-between' : 'justify-center border-b border-[var(--border-subtle)]/50'}`}>
-                {isOpen ? (
-                    <>
-                        <button
-                            onClick={onDirectChat || undefined}
-                            className="flex items-center gap-2.5 rounded-xl transition-transform hover:scale-105"
-                            aria-label={t('sidebar.new_chat', 'New Chat')}
-                        >
-                            {brand
-                                ? <div className="w-[4.5rem] h-[4.5rem] rounded-xl overflow-hidden flex items-center justify-center bg-[var(--bg-primary)]">
-                                      <img src={brand.logoUrl} alt={brand.altText} className="w-full h-full object-contain" />
-                                  </div>
-                                : <img src={beeFlowLogo} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-[4.5rem] h-[4.5rem] rounded-xl object-cover" />}
-                        </button>
-                        <div className="flex items-center gap-1">
-                            <NotificationCenter variant="icon" />
-                            <button
-                                onClick={toggleSidebar || undefined}
-                                className="p-1.5 hover:bg-[var(--bg-tertiary)] rounded-lg text-[var(--text-tertiary)] transition-colors"
-                                aria-label={t('sidebar.toggle_sidebar', 'Toggle sidebar')}
-                                data-testid="toggle-sidebar"
-                            >
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /></svg>
-                            </button>
-                        </div>
-                    </>
-                ) : (
-                    <button
-                        onClick={toggleSidebar || undefined}
-                        className="hover:bg-[var(--bg-tertiary)] rounded-xl text-[var(--text-primary)] transition-all transform hover:scale-105 flex items-center justify-center w-12 h-12 overflow-hidden p-1"
-                    >
-                        {brand
-                            ? <img src={brand.logoUrl} alt={brand.altText} className="w-full h-full rounded-lg object-contain" />
-                            : <img src={beeFlowIcon} alt={t('app.shell_logo_alt', 'Bee Flow')} className="w-8 h-8 rounded-lg object-contain" />}
-                    </button>
-                )}
+            <div className="flex h-14 flex-shrink-0 items-center gap-1.5 pl-2 pr-3">
+                <CollapseControl t={t} isMobile={isMobile} onCollapse={onCollapse} />
+                <h2 className="m-0 flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]" data-testid="sidebar-panel-title">{title}</h2>
+                {sides}
             </div>
-
-            {/* "Powered by Bee Flow" — placed directly under the org logo in
-                self-hosted (white-label) mode. Hidden in collapsed sidebar. */}
-            {brand && isOpen && (
-                <div className="flex-shrink-0 px-3 -mt-1 mb-1 text-[10px] text-left text-[var(--text-tertiary)]">
-                    <a
-                        href="https://beeflow.nl"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-[var(--text-secondary)] transition-colors"
-                    >
+            {brand && (
+                <div className="flex-shrink-0 px-4 -mt-2 mb-1 text-[length:var(--ui-text-xs)] text-left text-[var(--ui-text-subtle)]">
+                    <a href="https://beeflow.nl" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ui-text-muted)] transition-colors">
                         {t('sidebar.powered_by', 'Powered by Bee Flow')}
                     </a>
                 </div>
@@ -86,67 +49,81 @@ export function SidebarTopBar({ t, isOpen, brand, onDirectChat, toggleSidebar }:
     );
 }
 
-/** The narrow (collapsed) sidebar's favourite agents, as avatar buttons. */
-export function FavoriteAgentsRail({ agents, selectedAgentId, onSelectAgent }: {
-    agents: SidebarAgent[];
-    selectedAgentId?: string;
-    onSelectAgent: (agent: SidebarAgent) => void;
-}) {
+/** Shuts the menu (on a phone: closes the drawer). The first thing in the header of every menu, Studio's included. */
+export function CollapseControl({ t, isMobile, onCollapse }: { t: Translate; isMobile?: boolean; onCollapse?: (() => void) | null }) {
+    const label = isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar');
     return (
-        <div className="flex flex-col items-center gap-2 mt-4 pt-4 border-t border-[var(--border-subtle)]/50">
-            {agents.map(agent => (
-                <button
-                    key={agent.id}
-                    onClick={() => onSelectAgent(agent)}
-                    className={`relative w-10 h-10 rounded-xl flex items-center justify-center text-lg font-semibold transition-all hover:scale-110 overflow-hidden ${selectedAgentId === agent.id ? 'scale-110' : ''}`}
-                    title={agent.name}
-                >
-                    {selectedAgentId === agent.id && <div className={ACCENT_BAR.replace('left-0', '-left-1.5')} />}
-                    {isImageAvatar(agent.avatar) ? (
-                        <img src={resolveAvatarSrc(agent.avatar) as string} alt="" loading="lazy" className="w-full h-full object-cover" />
-                    ) : (agent.avatar || agent.name?.[0]?.toUpperCase())}
-                </button>
-            ))}
-        </div>
+        <button
+            type="button"
+            onClick={onCollapse || undefined}
+            className={ICON_BUTTON}
+            aria-label={label}
+            title={label}
+            aria-expanded={!isMobile ? true : undefined}
+            data-testid="toggle-sidebar"
+        >
+            <PanelLeftClose className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+        </button>
     );
 }
 
-/** The secondary-nav rows that scrolled out of view, as a compact icon strip. */
-export function ScrolledAwayStrip({ items }: { items: NavItem[] }) {
-    return (
-        <div className="px-2 py-1.5 flex items-center gap-1 flex-wrap flex-shrink-0 border-b border-[var(--border-subtle)]/50">
-            {items.map(item => {
-                const Icon = item.icon;
-                return (
-                    <button
-                        key={item.key}
-                        onClick={item.onClick || undefined}
-                        title={item.label}
-                        aria-label={item.label}
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${item.active ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'}`}
-                    >
-                        {Icon && <Icon className="w-4 h-4" strokeWidth={item.active ? 2.25 : 1.75} />}
-                    </button>
-                );
-            })}
-        </div>
-    );
+/** The platform's shortcut for the one search: ⌘K on a Mac, Ctrl K elsewhere. */
+function searchShortcut(): string {
+    const platform = typeof navigator === 'undefined' ? '' : navigator.platform || '';
+    return /mac|iphone|ipad/i.test(platform) ? '⌘K' : 'Ctrl K';
 }
 
 /**
- * New Project, when there are no projects yet. Same gate as the Projects
- * group, Simple Mode included: on a phone the projects pages redirect to
- * /app, so the row would lead nowhere.
+ * "New chat" (a button: it opens the home with an empty composer and is never
+ * the selected row) and the Search field (it opens the one search, as Ctrl+K
+ * does anywhere). Collapsed, both are icons with a tooltip.
  */
-export function NewProjectRow({ t, onCreateProject }: { t: Translate; onCreateProject?: (() => void) | null }) {
+export function SidebarActions({ t, isOpen, onNewChat, onOpenSearch }: {
+    t: Translate;
+    isOpen: boolean;
+    onNewChat?: (() => void) | null;
+    onOpenSearch?: (() => void) | null;
+}) {
+    const newChat = t('shell.new_chat', 'New chat');
+    const search = t('shell.search', 'Search');
+    const shortcut = searchShortcut();
+    if (!isOpen) {
+        return (
+            <div className="flex flex-col items-center gap-1 flex-shrink-0" data-testid="rail-actions">
+                {onNewChat && (
+                    <button type="button" onClick={onNewChat} className={RAIL_BUTTON} aria-label={newChat} data-testid="sidebar-new-chat" data-tour="nav-new-chat">
+                        <PenLine className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                        <RailTooltip label={newChat} />
+                    </button>
+                )}
+                <button type="button" onClick={onOpenSearch || undefined} className={RAIL_BUTTON} aria-label={`${search} (${shortcut})`} aria-haspopup="dialog" data-testid="sidebar-search" data-tour="nav-search">
+                    <Search className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                    <RailTooltip label={`${search} (${shortcut})`} />
+                </button>
+            </div>
+        );
+    }
     return (
-        <div className="px-2 mt-1">
+        <div className="flex flex-col gap-0.5 px-2 pb-1 flex-shrink-0">
+            {onNewChat && (
+                <button type="button" onClick={onNewChat} className={`group ${ROW} ${ROW_IDLE}`} data-testid="sidebar-new-chat" data-tour="nav-new-chat">
+                    <PenLine className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">{newChat}</span>
+                </button>
+            )}
+            {/* It opens the one search (chats, meetings, documents, projects, tasks, agents), as Ctrl+K does. */}
             <button
-                onClick={() => onCreateProject?.()}
-                className={`${ROW} ${ROW_IDLE} text-[var(--text-tertiary)]`}
+                type="button"
+                onClick={onOpenSearch || undefined}
+                aria-haspopup="dialog"
+                aria-keyshortcuts="Control+K Meta+K"
+                className={`group ${ROW} ${ROW_IDLE}`}
+                data-testid="sidebar-search"
+                data-tour="nav-search"
             >
-                <Plus className="w-4 h-4" />
-                <span className="text-[13px]">{t('sidebar.new_project')}</span>
+                <Search className="size-[18px] shrink-0 text-[var(--ui-text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)]">{search}</span>
+                <kbd className="font-sans text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]" data-testid="search-shortcut">{shortcut}</kbd>
             </button>
         </div>
     );

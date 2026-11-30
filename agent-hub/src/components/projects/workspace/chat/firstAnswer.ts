@@ -4,7 +4,7 @@
 // "could not answer" notice and the "answering…" line are not lost.
 
 import type { TeamChatAiResult } from '@/api/queries/projectChatTypes';
-import { mentions } from './mentions';
+import { mentionsBee } from './mentions';
 
 export interface FirstAnswer { ai: TeamChatAiResult; askedAi: boolean }
 
@@ -15,7 +15,7 @@ const held = new Map<string, FirstAnswer & { at: number }>();
 
 export function rememberFirstAnswer(chatId: string, ai: TeamChatAiResult | null | undefined, message: string | undefined, now = Date.now()): void {
     if (!ai) return;
-    held.set(chatId, { ai, askedAi: mentions(message || '', 'ai'), at: now });
+    held.set(chatId, { ai, askedAi: mentionsBee(message || ''), at: now });
 }
 
 /** The answer kept for this chat, removed on the way out. */

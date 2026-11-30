@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/transcriptions`
 
-32 routes, 32 with a request schema. Back to the [endpoint reference](../reference.md).
+34 routes, 34 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -104,6 +104,16 @@ toc_max_heading_level: 2
 
 **Body:** object (no other keys)
 
+### `GET /api/transcriptions/:id/principals`
+
+**Access:** Signed-in user · Capability `meeting_notes` · middleware `trainingGate`
+
+**Query**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `q` | string |  | min length 2; max length 80 |
+
 ### `PATCH /api/transcriptions/:id/publish`
 
 **Access:** Signed-in user · Capability `meeting_notes` · middleware `trainingGate` · the handler also checks who the caller is
@@ -156,6 +166,18 @@ toc_max_heading_level: 2
 **Access:** Signed-in user · Capability `meeting_notes` · middleware `trainingGate` · the handler also checks who the caller is
 
 **Query:** object (no other keys)
+
+### `PATCH /api/transcriptions/:id/shared-with`
+
+**Access:** Signed-in user · Capability `meeting_notes` · middleware `trainingGate`
+
+**Query:** object (no other keys)
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `userIds` | array of string | yes | max items 50 |
 
 ### `PATCH /api/transcriptions/:id/speakers`
 

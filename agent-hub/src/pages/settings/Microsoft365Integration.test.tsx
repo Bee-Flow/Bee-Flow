@@ -55,7 +55,7 @@ it('connects through the popup and shows the account after the callback', async 
     const user = userEvent.setup();
     const open = vi.spyOn(window, 'open').mockReturnValue({ closed: false } as Window);
     const onSaved = renderTile();
-    await screen.findByText('Connect Outlook so AI tools and automations can read and send your Microsoft 365 mail');
+    await screen.findByText('Lets Bee read your Outlook calendar and mail, your OneDrive files and your Teams meetings.');
     await expand(user);
     await user.click(screen.getByRole('button', { name: 'Connect Microsoft 365' }));
 
@@ -77,7 +77,7 @@ it('ignores a callback message from a foreign origin', async () => {
     const user = userEvent.setup();
     vi.spyOn(window, 'open').mockReturnValue({ closed: false } as Window);
     const onSaved = renderTile();
-    await screen.findByText('Connect Outlook so AI tools and automations can read and send your Microsoft 365 mail');
+    await screen.findByText('Lets Bee read your Outlook calendar and mail, your OneDrive files and your Teams meetings.');
     await expand(user);
     await user.click(screen.getByRole('button', { name: 'Connect Microsoft 365' }));
     await waitFor(() => expect(window.open).toHaveBeenCalled());
@@ -94,7 +94,7 @@ it('says so when the admin has not configured Microsoft', async () => {
     status = { configured: false, connected: false };
     const user = userEvent.setup();
     renderTile();
-    await screen.findByText('Connect Outlook so AI tools and automations can read and send your Microsoft 365 mail');
+    await screen.findByText('Lets Bee read your Outlook calendar and mail, your OneDrive files and your Teams meetings.');
     await expand(user);
     expect(screen.getByText(/Microsoft 365 is not configured/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Connect Microsoft 365' })).toBeNull();
@@ -140,5 +140,5 @@ it('the group shows only when a Microsoft app is in the effective set', async ()
     expect(screen.queryByText('Microsoft 365')).toBeNull();
 
     rerender(<QueryClientProvider client={client}><Microsoft365Group isEnabled={(id) => id === 'outlook'} onSaved={vi.fn()} /></QueryClientProvider>);
-    expect(await screen.findAllByText('Microsoft 365')).toHaveLength(2); // group label + row name
+    expect(await screen.findAllByText('Microsoft 365')).toHaveLength(1); // one tile, no separate group label
 });

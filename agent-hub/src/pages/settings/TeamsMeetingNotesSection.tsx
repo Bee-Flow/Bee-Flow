@@ -92,12 +92,12 @@ export default function TeamsMeetingNotesSection() {
         <div>
             <div className="flex items-center gap-2 mb-2">
                 <Users className="w-4 h-4 text-[var(--accent-secondary)]" />
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-                    {t('settings.teams_notes_title', 'Microsoft Teams Meeting Notes')}
+                <p className="text-[length:var(--ui-text-xs)] font-medium text-[var(--text-muted)]">
+                    {t('settings.teams_notes_title', 'Microsoft Teams in Meetings')}
                 </p>
             </div>
             <p className="text-[12px] mb-3 text-[var(--text-muted)]">
-                {t('settings.teams_notes_intro', 'Turn the Teams meetings you organise into Meeting Notes — Bee Flow transcribes the Teams recording itself. Per-meeting toggles live in the Upcoming tab of Meeting Notes. Your organisation’s settings, where set, take precedence.')}
+                {t('settings.teams_notes_intro', 'Turn the Teams meetings you organise into notes in Meetings — Bee Flow transcribes the Teams recording itself. Per-meeting toggles live in the Upcoming tab of Meetings. Your organisation’s settings, where set, take precedence.')}
             </p>
             {orgImportActive && <OrgImportNotice />}
 
@@ -105,8 +105,8 @@ export default function TeamsMeetingNotesSection() {
                 <div className="rounded-xl px-5 py-4 border bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] border-[color-mix(in_srgb,var(--warning)_35%,transparent)]">
                     <p className="text-[12px] text-[var(--warning-ink)]">
                         {expired
-                            ? t('settings.teams_notes_expired', 'Your Microsoft 365 connection has expired, so Meeting Notes cannot import your Teams recordings. Reconnect to continue — your settings are kept.')
-                            : t('settings.teams_notes_reconsent', 'Your Microsoft 365 account is connected, but Meeting Notes needs extra Teams permissions to import your meeting recordings. Reconnect to grant them — your Outlook and OneDrive access is kept. Your Microsoft 365 admin may need to approve them.')}
+                            ? t('settings.teams_notes_expired', 'Your Microsoft 365 connection has expired, so Meetings cannot import your Teams recordings. Reconnect to continue — your settings are kept.')
+                            : t('settings.teams_notes_reconsent', 'Your Microsoft 365 account is connected, but Meetings needs extra Teams permissions to import your meeting recordings. Reconnect to grant them — your Outlook and OneDrive access is kept. Your Microsoft 365 admin may need to approve them.')}
                     </p>
                     <button
                         type="button" onClick={reauthorize} disabled={reauthing}

@@ -19,10 +19,9 @@ const autoRow = (over = {}) => ({ kind: 'automation', id: 'a-1', title: 'Notify 
 const nbRow = (over = {}) => ({ kind: 'notebook', id: 'nb-1', title: 'Q3 research', role: 'contains', ownerId: 'me', ...over });
 
 describe('MeetingOutputsBar', () => {
-    it('says it is still checking while the list is null', () => {
-        render(<MeetingOutputsBar rows={null} />);
-        expect(screen.getByTestId('meeting-outputs-loading')).toBeTruthy();
-        expect(screen.queryByTestId('meeting-outputs-empty')).toBeNull();
+    it('shows nothing while checking: no line on every meeting', () => {
+        const { container } = render(<MeetingOutputsBar rows={null} />);
+        expect(container.textContent).toBe('');
     });
 
     it('lists what happens, knowledge bases first', () => {
@@ -35,21 +34,13 @@ describe('MeetingOutputsBar', () => {
         ]);
     });
 
-    it('an empty list only says "nothing picks this up" when nothing went unanswered', () => {
-        const { rerender } = render(<MeetingOutputsBar rows={[]} />);
-        expect(screen.getByTestId('meeting-outputs-empty').textContent).toMatch(/Nothing picks this meeting up/i);
-
-        // The same empty array, but the server could not check notebooks. The
-        // sentence must change — this is the fail-open the bar guards.
-        rerender(<MeetingOutputsBar rows={[]} unchecked={['notebook']} />);
-        expect(screen.getByTestId('meeting-outputs-empty').textContent).not.toMatch(/Nothing picks this meeting up/i);
-        expect(screen.getByTestId('meeting-outputs-unchecked').textContent).toMatch(/notebooks/i);
-    });
-
-    it('a failed read says so and never reads as "nothing"', () => {
-        render(<MeetingOutputsBar rows={[]} error="boom" />);
-        expect(screen.getByRole('status').textContent).toMatch(/Could not check/i);
-        expect(screen.getByTestId('meeting-outputs-empty').textContent).not.toMatch(/Nothing picks this meeting up/i);
+    it('shows nothing when nothing uses the meeting, also when a kind could not be checked or the read failed', () => {
+        // The caution stays in the delete confirmation and the Used by tab, not on every meeting.
+        for (const props of [{ rows: [] }, { rows: [], unchecked: ['notebook'] }, { rows: [], error: 'boom' }]) {
+            const { container, unmount } = render(<MeetingOutputsBar {...props} />);
+            expect(container.textContent).toBe('');
+            unmount();
+        }
     });
 
     it('warns about unchecked kinds even when there ARE rows', () => {

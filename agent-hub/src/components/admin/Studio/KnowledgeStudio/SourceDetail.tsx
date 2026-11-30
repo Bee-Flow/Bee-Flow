@@ -138,7 +138,7 @@ export default function SourceDetail({ kbId, kbName, source, canManage = false, 
                         className="grid gap-3 px-3.5 py-2 text-[10px] font-semibold uppercase [grid-template-columns:1fr_1.2fr_130px_130px_88px] [letter-spacing:.08em] [color:var(--text-tertiary)]! [border-bottom:1px_solid_var(--border-default)]"
                     >
                         <span>{t('knowledge.docs.col_file', 'File')}</span>
-                        <span>{t('knowledge.docs.col_extracted', 'What the AI took from it')}</span>
+                        <span>{t('knowledge.docs.col_extracted', 'What Bee took from it')}</span>
                         <span>{t('knowledge.docs.col_status', 'Status')}</span>
                         <span>{t('knowledge.docs.col_changed', 'Changed')}</span>
                         <span />
@@ -178,7 +178,7 @@ export default function SourceDetail({ kbId, kbName, source, canManage = false, 
                     className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] text-[var(--text-secondary)]"
                 >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    {t('knowledge.docs.redacted_note', '“Shielded” means personal data (name, address, IBAN) was replaced before the text entered the knowledge base. The AI knows the terms, not the customer.')}
+                    {t('knowledge.docs.redacted_note', '“Shielded” means personal data (name, address, IBAN) was replaced before the text entered the knowledge base. Bee knows the terms, not the customer.')}
                 </p>
 
                 {docs.some(d => d.pii_status === 'unscanned' && d.status !== 'skipped') && (

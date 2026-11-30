@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getChatListFilter, resetChatListFilter } from '../components/shell/sidebar/chatListFilter';
 import { resolveNavigationTarget, type NavigationContextInfo } from './navigationTargets';
 
 const desktop: NavigationContextInfo = { isMobile: false, isConsumerAccount: false, currentPathname: '/app' };
@@ -18,7 +19,12 @@ describe('resolveNavigationTarget: one address per page name', () => {
         ['studio/knowledge/kb1/sources/src1', '/app/studio/knowledge/kb1/sources/src1'],
         ['aiTasks:t1', '/app/studio/automations/t1'],
         ['notebooks/n1', '/app/studio/documents/notebook/n1'],
-        ['webpages/w1', '/app/studio/webpages/w1'],
+        ['webpages/w1', '/app/toolbox/webpages/w1'],
+        ['webpages', '/app/toolbox/webpages'],
+        // Studio's Webpages section: where a page is made and changed (Apps only opens it).
+        ['studio/webpages/w1', '/app/studio/webpages/w1'],
+        ['studio:webpages:w1', '/app/studio/webpages/w1'],
+        ['toolbox', '/app/toolbox'],
         ['agentDesigner', '/app/studio/agents'],
         ['agentDesigner:ag1', '/app/agent-designer/ag1'],
         ['agentWizard', '/app/agent-wizard'],
@@ -27,9 +33,17 @@ describe('resolveNavigationTarget: one address per page name', () => {
         ['projects/p1/chats/c1', '/app/projects/p1/chats/c1'],
         ['documents/notebook/n1', '/app/documents/notebook/n1'],
         ['/app/d/c1', '/app/d/c1'],
+        ['/app/chats?agent=a1', '/app'],
+        ['/app/chats', '/app'],
         ['no-such-page', '/'],
     ])('%s → %s', (page, path) => {
         expect(resolve(page).path).toBe(path);
+    });
+
+    it('forwards the old Chats address home, and its ?agent= becomes the sidebar list\'s agent filter', () => {
+        resolve('/app/chats?agent=a1');
+        expect(getChatListFilter().agent).toBe('a1');
+        resetChatListFilter();
     });
 
     it('stamps the run a Studio address opens into the history state, for the runs panel', () => {

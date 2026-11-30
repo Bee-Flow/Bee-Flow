@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const authFetch = vi.fn();
 vi.mock('../../utils/helpers', () => ({ authFetch: (...a: unknown[]) => authFetch(...a), API_BASE: '/b' }));
 
-import { groupRowsOf, readOrgGroups } from './orgGroups';
+import { fetchPickerGroups, groupRowsOf, readOrgGroups } from './orgGroups';
 
 const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -12,17 +12,23 @@ const json = (status: number, body: unknown) =>
 describe('readOrgGroups', () => {
     beforeEach(() => { authFetch.mockReset(); });
 
-    it('reads /auth/groups at the root and returns the rows', async () => {
+    it('reads the picker list a member may read too (not the admin directory) and returns the rows', async () => {
         authFetch.mockResolvedValue(json(200, [{ id: 'g1', name: 'Sales' }]));
         await expect(readOrgGroups()).resolves.toEqual([{ id: 'g1', name: 'Sales' }]);
-        expect(authFetch).toHaveBeenCalledWith('/b/auth/groups', undefined);
+        expect(authFetch).toHaveBeenCalledWith('/b/api/groups/picker', undefined);
+    });
+
+    it('hands the agent editor the same read as a response', async () => {
+        authFetch.mockResolvedValue(json(200, []));
+        await fetchPickerGroups();
+        expect(authFetch).toHaveBeenCalledWith('/b/api/groups/picker', undefined);
     });
 
     it('passes the abort signal on', async () => {
         authFetch.mockResolvedValue(json(200, []));
         const { signal } = new AbortController();
         await readOrgGroups(signal);
-        expect(authFetch).toHaveBeenCalledWith('/b/auth/groups', { signal });
+        expect(authFetch).toHaveBeenCalledWith('/b/api/groups/picker', { signal });
     });
 
     it('answers null on a refusal and throws on a network error', async () => {

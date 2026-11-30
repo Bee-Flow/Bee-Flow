@@ -2,6 +2,7 @@
 // out of NotificationCenter.jsx without a change in behaviour.
 import { AlertCircle, AlertTriangle, Bot, GraduationCap, Handshake, Info, MessageSquare, X } from 'lucide-react';
 import type { CSSProperties, MouseEvent } from 'react';
+import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 import MarkdownRenderer from '../../renderers/MarkdownRenderer';
 import type { AppNotification } from './useNotifications';
@@ -177,6 +178,7 @@ const stop = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn();
 /** The expanded box: the actions the notification offers, its body and its category. */
 function NotificationDetail({ n, cat, actions }: { n: AppNotification; cat: Category; actions: NotificationRowActions }) {
     const { t } = useTranslation();
+    const fmt = useLocaleFormat();
     const { provider: reauthProvider, body: cleanedBody } = parseReauthToken(n.message);
     const result = isResult(n);
     return (
@@ -207,10 +209,7 @@ function NotificationDetail({ n, cat, actions }: { n: AppNotification; cat: Cate
                     {cat.label}
                 </span>
                 <span className="[font-size:11px] [color:var(--text-muted,#94a3b8)]">
-                    {n.created_at ? new Date(n.created_at).toLocaleString(undefined, {
-                        month: 'short', day: 'numeric',
-                        hour: '2-digit', minute: '2-digit',
-                    }) : ''}
+                    {fmt.dateTime(n.created_at)}
                 </span>
             </div>
         </div>

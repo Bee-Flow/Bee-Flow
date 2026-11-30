@@ -289,7 +289,7 @@ export default function EditorToolbar({
                   <Item icon={RefreshCw} label={tt('notebooks.ai_action_rewrite', 'Rewrite')} disabled={!hasSelection} onClick={() => { onAIAction('rewrite'); setOpen(false); }} />
                   <Item icon={Scissors} label={tt('notebooks.ai_action_shorten', 'Shorten')} disabled={!hasSelection} onClick={() => { onAIAction('shorten'); setOpen(false); }} />
                   <Item icon={Expand} label={tt('notebooks.ai_action_expand', 'Expand')} disabled={!hasSelection} onClick={() => { onAIAction('expand'); setOpen(false); }} />
-                  {onAsk && <Item icon={Wand2} label={tt('notebooks.ask_ai', 'Ask AI')} disabled={!hasSelection} onClick={() => { onAsk(); setOpen(false); }} />}
+                  {onAsk && <Item icon={Wand2} label={tt('notebooks.ask_ai', 'Ask Bee')} disabled={!hasSelection} onClick={() => { onAsk(); setOpen(false); }} />}
                 </>
               )}
             </>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import RailTooltip from './RailTooltip';
 import type { NavItem, NavRowItem } from './sidebarNav';
 import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
 import type { FlyoutPosition } from './useSidebarFlyouts';
@@ -28,10 +29,16 @@ interface NavRowProps {
     isMobile: boolean;
     flyout: FlyoutPosition | null;
     openFlyout: (key: string, anchor: HTMLElement) => void;
-    hoverFlyout: (key: string, anchor: HTMLElement) => void;
+    hoverFlyout: (key: string, anchor: HTMLElement, point?: { x: number; y: number }) => void;
     closeFlyout: () => void;
     scheduleFlyoutClose: (key: string) => void;
     renderFlyoutRow: (item: NavItem) => ReactNode;
+}
+
+/** Where the panel sits: level with its row, kept inside the window. */
+function panelEdge(flyout: FlyoutPosition): { top: number } {
+    const viewport = typeof window !== 'undefined' ? window.innerHeight : 800;
+    return { top: Math.max(8, Math.min(flyout.top, viewport - 360)) };
 }
 
 const NavRow = ({
@@ -39,21 +46,25 @@ const NavRow = ({
     flyout, openFlyout, hoverFlyout, closeFlyout, scheduleFlyoutClose,
     renderFlyoutRow,
 }: NavRowProps) => {
-        const { key, label, icon: Icon, onClick: onClickOrNull, active, primary, kbd, badge, flyout: flyoutDef } = item;
+        const { key, label, icon: Icon, onClick: onClickOrNull, active, kbd, badge, flyout: flyoutDef } = item;
         const onClick = onClickOrNull ?? undefined;
         if (!isOpen) {
             return (
                 <button
                     key={key}
+                    type="button"
                     onClick={onClick}
-                    className={`group relative flex items-center w-10 h-10 rounded-xl justify-center transition-all ${active ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg,#fff)] shadow-lg' : primary ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-fg,#fff)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'}`}
-                    title={label}
+                    className={`group relative flex items-center justify-center w-10 h-10 rounded-[var(--ui-radius-md)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${active ? 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]'}`}
                     aria-label={label}
                     aria-current={active ? 'page' : undefined}
                     data-testid={`nav-${key}`}
                     data-tour={`nav-${key}`}
                 >
-                    <Icon className="w-5 h-5" strokeWidth={active || primary ? 2.25 : 1.75} />
+                    <Icon className="w-5 h-5" strokeWidth={1.75} />
+                    {typeof badge === 'number' && badge > 0 && (
+                        <span aria-hidden="true" className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[length:var(--ui-text-xs)] leading-4 font-semibold tabular-nums bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">{badge}</span>
+                    )}
+                    <RailTooltip label={typeof badge === 'number' && badge > 0 ? `${label} (${badge})` : label} />
                 </button>
             );
         }
@@ -62,25 +73,23 @@ const NavRow = ({
         const row = (
             <button
                 key={key}
+                type="button"
                 onClick={hasFlyout
                     ? (e) => (flyoutOpen ? closeFlyout() : openFlyout(key, e.currentTarget))
                     : onClick}
-                className={`group relative flex items-center ${ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
-                aria-label={label}
+                className={`group ${ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
+                aria-label={typeof badge === 'number' && badge > 0 ? `${label} (${badge})` : label}
                 aria-current={active ? 'page' : undefined}
                 aria-expanded={hasFlyout ? flyoutOpen : undefined}
                 aria-haspopup={hasFlyout ? 'true' : undefined}
                 data-testid={`nav-${key}`}
                 data-tour={`nav-${key}`}
             >
-                {active && <div className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-[var(--accent-primary)]" />}
-                <Icon className={`w-4 h-4 ${active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-tertiary)]'}`} strokeWidth={active || primary ? 2.25 : 1.75} />
-                <span className={`text-[13px] ${active ? 'font-semibold' : ''}`} style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{label}</span>
-                {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-md bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-[10px] font-medium text-[var(--text-tertiary)] group-hover:text-[var(--text-secondary)] transition-colors">{kbd}</kbd>}
+                <Icon className={`size-[18px] shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={1.75} />
+                <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)] ${active ? 'font-medium' : ''}`}>{label}</span>
+                {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] font-sans text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)]">{kbd}</kbd>}
                 {typeof badge === 'number' && badge > 0 && (
-                    <span
-                        className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums [background:color-mix(in_srgb,var(--accent-primary)_12%,transparent)] [color:var(--accent-primary)]!"
-                    >
+                    <span aria-hidden="true" className="ml-auto min-w-[20px] text-center text-[length:var(--ui-text-xs)] font-semibold px-1.5 py-0.5 rounded-full tabular-nums bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
                         {badge}
                     </span>
                 )}
@@ -91,9 +100,10 @@ const NavRow = ({
             <div
                 key={key}
                 className="relative"
+                data-flyout-owner={key}
                 onMouseEnter={(e) => {
                     const btn = e.currentTarget.querySelector('button');
-                    if (btn) hoverFlyout(key, btn);
+                    if (btn) hoverFlyout(key, btn, { x: e.clientX, y: e.clientY });
                 }}
                 onMouseLeave={() => scheduleFlyoutClose(key)}
             >
@@ -102,7 +112,7 @@ const NavRow = ({
                     <div
                         className="fixed z-50 w-72 rounded-2xl border overflow-hidden"
                         style={{
-                            top: Math.max(8, Math.min(flyout.top, (typeof window !== 'undefined' ? window.innerHeight : 800) - 360)),
+                            ...panelEdge(flyout),
                             left: flyout.left,
                             borderColor: 'var(--border-default)',
                             boxShadow: 'var(--shadow-popover, 0 20px 60px rgba(15,23,42,0.18))',
@@ -112,13 +122,27 @@ const NavRow = ({
                         data-testid={`flyout-${key}`}
                     >
                         <div className="p-1.5 max-h-[70vh] overflow-y-auto custom-scrollbar">
-                            {/* A grouped panel (Studio) renders a heading per
-                                category; the flat ones (Apps, Forms) are
-                                unchanged — one list, no headings. */}
+                            {/* A grouped panel (Studio; Apps for someone with
+                                apps and forms) renders a heading per group; a
+                                flat one is one list, no headings. */}
                             {flyoutDef.groups
                                 ? flyoutDef.groups.map((group, i) => (
                                     <div key={group.key} className={i > 0 ? 'mt-1' : undefined} data-testid={`flyout-group-${group.key}`}>
-                                        <div className={`px-2.5 pt-1.5 pb-1 ${SECTION_LBL}`}>{group.label}</div>
+                                        <div className="flex items-center justify-between gap-2 px-2.5 pt-1.5 pb-1">
+                                            <span className={SECTION_LBL}>{group.label}</span>
+                                            {group.all && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { closeFlyout(); group.all?.onClick(); }}
+                                                    aria-label={group.all.ariaLabel}
+                                                    aria-current={group.all.active ? 'page' : undefined}
+                                                    className="rounded-[var(--ui-radius-sm)] px-1 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
+                                                    data-testid={`flyout-all-${group.key}`}
+                                                >
+                                                    {group.all.label}
+                                                </button>
+                                            )}
+                                        </div>
                                         {group.children.map(renderFlyoutRow)}
                                     </div>
                                 ))

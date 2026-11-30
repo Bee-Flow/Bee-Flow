@@ -43,6 +43,15 @@ const DDL = `
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$;
     CREATE INDEX IF NOT EXISTS idx_project_tasks_parent ON project_tasks(project_id, parent_task_id) WHERE parent_task_id IS NOT NULL;
+    -- "Advanced planning" is off by default. A project that already uses a work item type, a parent or
+    -- story points keeps what it has: it is switched on, once, unless its owner already chose. The column
+    -- is the project schema's (stores/project/schema.js); named here too so this runs whichever store starts first.
+    ALTER TABLE projects ADD COLUMN IF NOT EXISTS advanced_planning BOOLEAN;
+    UPDATE projects p SET advanced_planning = true
+     WHERE p.advanced_planning IS NULL
+       AND EXISTS (SELECT 1 FROM project_tasks t
+                    WHERE t.project_id = p.id
+                      AND (t.item_type <> 'task' OR t.parent_task_id IS NOT NULL OR t.story_points IS NOT NULL));
     CREATE TABLE IF NOT EXISTS project_task_poker (
         project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
         session_id TEXT NOT NULL,

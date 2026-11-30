@@ -695,6 +695,16 @@ const projectDocuments = require('./document/projectDocuments.mts').makeProjectD
 });
 const { setDocumentProject, detachDocumentFromProject, listProjectDocuments, countProjectDocuments, clearProjectFromDocuments } = projectDocuments;
 
+// ── Search in the text ───────────────────────────────────────────────
+//
+// The one search (routes/globalSearch.mts) looks inside bodies: in
+// document/bodySearch.mts, over the library's read rule, opening each sealed
+// body on its own so one that will not open is skipped, not fatal.
+
+const { searchDocumentBodies } = require('./document/bodySearch.mts').makeBodySearch({
+    initDB, getAll: require('../db').getAll, openRow: contentCrypto.openRow, accessSql: (/** @type {string} */ alias) => accessSql(alias), sheetDocType: SHEET_DOC_TYPE,
+});
+
 // ── Versions ─────────────────────────────────────────────────────────
 //
 // The history API and the live co-editing hooks live in documentHistory.js,
@@ -756,6 +766,7 @@ module.exports = {
     listProjectDocuments,
     countProjectDocuments,
     clearProjectFromDocuments,
+    searchDocumentBodies,
     mapRow, assertWithinCaps,
     _test: { mapRow, mapListRow, mapProjectCard, normaliseType, assertWithinCaps, sanitizePageBody },
 };
