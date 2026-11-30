@@ -3,7 +3,7 @@
  * the chat list it shows the sections of Apps (Applications, Forms, Webpages, Meetings); the page shows what is in
  * them. Meetings moved here from the places.
  */
-import { AppWindow, ClipboardList, Globe, Mic } from 'lucide-react';
+import { AppWindow, ClipboardList, Globe, Home, Mic } from 'lucide-react';
 import type { NavRowItem } from './sidebarNav';
 import { TOOLBOX_PAGES } from './sidebarNav';
 
@@ -23,16 +23,21 @@ export interface AppsSectionsOptions {
     forms: boolean;
     webpages: boolean;
     meetings: boolean;
+    /** The Start row at the top (/app/toolbox), for the Apps side of the menu. */
+    start?: boolean;
 }
 
 const SECTION_PAGES: Record<string, readonly string[]> = {
-    apps: ['apps', 'appRun', 'toolbox'],
+    apps: ['apps', 'appRun'],
     forms: ['forms', 'formView'],
     webpages: ['webpages'],
     meetings: ['meetings'],
 };
 
-/** The section rows, in this order, each only for someone who has it; empty for someone with nothing in Apps. */
+/**
+ * The section rows, in this order, each only for someone who has it; empty for someone with nothing in Apps. With
+ * `start`, the Start row first, as in Studio's menu.
+ */
 export function buildAppsSections(o: AppsSectionsOptions): NavRowItem[] {
     // Meetings keeps its key (nav-meetings: the tour's anchor and its tests); the others are the Apps tabs.
     const row = (key: 'apps' | 'forms' | 'webpages' | 'meetings', label: string, icon: NavRowItem['icon']): NavRowItem => ({
@@ -40,7 +45,13 @@ export function buildAppsSections(o: AppsSectionsOptions): NavRowItem[] {
         onClick: () => o.onNavigate?.(key),
         active: !!o.currentPage && SECTION_PAGES[key].includes(o.currentPage),
     });
+    const start: NavRowItem = {
+        key: 'toolbox-start', label: o.t('toolbox.start.title', 'Start'), icon: Home,
+        onClick: () => o.onNavigate?.('toolbox'),
+        active: o.currentPage === 'toolbox',
+    };
     return [
+        ...(o.start ? [start] : []),
         ...(o.apps ? [row('apps', o.t('toolbox.tab.apps', 'Applications'), AppWindow)] : []),
         ...(o.forms ? [row('forms', o.t('toolbox.tab.forms', 'Forms'), ClipboardList)] : []),
         ...(o.webpages ? [row('webpages', o.t('toolbox.tab.webpages', 'Webpages'), Globe)] : []),

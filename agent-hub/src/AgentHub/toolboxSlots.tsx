@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { useAppRoute } from '../authedApp/useAppRoute';
 import type { ToolboxTab } from '../authedApp/appsAccess';
 import { canCreateWebpages } from '../authedApp/appsAccess';
+import { canOpenMeetings } from '../authedApp/meetingsAccess';
+import AppsStart, { type AppsStartSection } from '../pages/toolbox/AppsStart';
 import { useEntitlements } from '../components/licensing/EntitlementsContext';
 import { useLicenseContext } from '../components/licensing/LicenseContext';
 import NotAvailable from '@/components/shared/NotAvailable';
@@ -59,11 +61,15 @@ function TabContent({ tab, props }: { tab: ToolboxTab; props: ToolboxSlotProps }
     return <Place tab={tab} props={props}>{tab === 'apps' ? <AppsDirectory {...props} /> : <FormsHomePage />}</Place>;
 }
 
-/** /app/toolbox: the first tab this person has, or the refusal when they have none. */
+/** /app/toolbox: the Start page of Apps (what this person has in it), or the refusal when they have nothing. */
 function ToolboxLanding(props: ToolboxSlotProps) {
-    const tabs = useToolboxTabs(props.user, props.hasPermission);
-    if (tabs.length === 0) return <NotAvailable feature={props.t('toolbox.title', 'Apps')} onBack={() => props.onNavigate('agents')} />;
-    return <TabContent tab={tabs[0]} props={props} />;
+    const { user, hasPermission, onNavigate } = props;
+    const tabs = useToolboxTabs(user, hasPermission);
+    const { hasFeature } = useLicenseContext();
+    const meetings = canOpenMeetings({ user, hasLicenseFeature: hasFeature, hasPermission });
+    const sections: AppsStartSection[] = [...tabs, ...(meetings ? ['meetings' as const] : [])];
+    if (sections.length === 0) return <NotAvailable feature={props.t('toolbox.title', 'Apps')} onBack={() => onNavigate('agents')} />;
+    return <AppsStart sections={sections} scope={user} onNavigate={onNavigate} />;
 }
 
 /**

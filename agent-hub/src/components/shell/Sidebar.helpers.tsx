@@ -32,10 +32,11 @@ export function hasSides(p: ResolvedSidebarProps, s: SidebarState): boolean {
 export function workspaceSides(p: ResolvedSidebarProps, s: SidebarState): WorkspaceSide[] {
     if (!hasSides(p, s)) return [{ key: 'chats', onSelect: () => p.onNavigate('agents') }];
     const studio = studioEntry(p, s);
-    const appsLanding = buildAppsSections(appsSectionsOptions(p, s))[0] ?? null;
+    const hasApps = buildAppsSections(appsSectionsOptions(p, s)).length > 0;
     return [
         { key: 'chats', onSelect: () => p.onNavigate('agents') },
-        ...(appsLanding?.onClick ? [{ key: 'apps' as const, onSelect: appsLanding.onClick }] : []),
+        // Apps opens on its Start page, as Studio does.
+        ...(hasApps ? [{ key: 'apps' as const, onSelect: () => p.onNavigate('toolbox') }] : []),
         ...(studio ? [{ key: 'studio' as const, onSelect: studio.onOpen }] : []),
     ];
 }
@@ -135,7 +136,7 @@ export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
     const workspace: Workspace = sided && isAppsPage(p.currentPage) ? 'apps' : 'chats';
     const options = appsSectionsOptions(p, s);
     const places = workspace === 'apps'
-        ? buildAppsSections(options)
+        ? buildAppsSections({ ...options, start: true })
         : [
             ...buildPlaces({
                 t, onNavigate: p.onNavigate, selected: selectedPlace(p),

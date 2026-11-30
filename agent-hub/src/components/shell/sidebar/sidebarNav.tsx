@@ -6,7 +6,7 @@
 import { Bot, FileText, FolderOpen, Handshake } from 'lucide-react';
 import type { Place } from './navSelection';
 import type { ComponentType, ReactNode } from 'react';
-import { studioLanding } from '../../admin/Studio/studioNav';
+import { isStudioBuilder, studioLanding } from '../../admin/Studio/studioNav';
 import type { StudioNavUser } from '../../admin/Studio/studioNav';
 import type { StudioNavDescriptor } from '../../admin/Studio/studioGates';
 
@@ -123,15 +123,16 @@ export interface StudioEntry {
 }
 
 /**
- * Studio is not a place and has no button of its own any more (Tom, 2026-11-29): it is a line in the profile
- * menu, for builders only. It lands on the first visible UNLOCKED section (a locked one is a signpost, not a
- * door); the Studio rail then lists every section. Null for someone who does not build.
+ * Studio is a side of the switch. A builder lands on Start, Studio's own first page (Tom, 2026-11-30: the switch
+ * opened whichever section came first, Agents). Someone who has Studio for a section or two has no Start and lands
+ * on the first visible UNLOCKED one (a locked one is a signpost, not a door). Null for someone who does not build.
  */
 export function buildStudioEntry(o: StudioEntryOptions): StudioEntry | null {
     const sections = o.studioSections;
     if (!sections) return null;
     return {
         onOpen: () => {
+            if (isStudioBuilder(o.user)) { o.onNavigate?.('studio/start'); return; }
             const landing = studioLanding({ user: o.user, sections, fallback: null }) as StudioSection | null;
             if (landing && o.onNavigate) o.onNavigate(`studio/${landing.urlSegment}`);
         },

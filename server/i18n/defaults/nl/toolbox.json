@@ -5,6 +5,10 @@
     "toolbox.nav.show_all": "Alles tonen",
     "toolbox.tab.forms": "Formulieren",
     "toolbox.tab.webpages": "Webpagina’s",
+    "toolbox.start.apps_line": "Kleine hulpmiddelen die voor je organisatie zijn gebouwd.",
+    "toolbox.start.forms_line": "Formulieren om in te vullen, en wat ze in gang zetten.",
+    "toolbox.start.meetings_line": "Neem een vergadering op en krijg de notities.",
+    "toolbox.start.webpages_line": "Pagina's gemaakt met Bee, om te openen en te delen.",
     "toolbox.tab.apps": "Toepassingen",
     "toolbox.tabs_label": "Wat er in Apps zit",
     "toolbox.webpages.build.describe_placeholder": "Beschrijf de pagina… Bijvoorbeeld: een statuspagina waar klanten hun offertenummer invullen en zien hoe ver het is",
@@ -49,6 +53,8 @@
     "toolbox.webpages.view.untitled": "Naamloze pagina"
   },
   "sameAsEnglish": [
+    "toolbox.start.sections",
+    "toolbox.start.title",
     "toolbox.title"
   ]
 }

@@ -80,9 +80,9 @@ export const INVENTORY: Row[] = [
     { page: 'studio', flags: 'showStudio, studioRoute', url: '/app/studio/automations', shows: { current: 'rail-aiTasks' }, nav: 'studio/automations' },
     { page: 'studio', flags: 'showStudio, studioRoute (id, view)', url: '/app/studio/automations/t1?view=runs', shows: { current: 'rail-aiTasks' }, nav: 'studio/automations/t1?view=runs' },
     { page: 'studio', flags: 'showStudio, studioRoute (id)', url: '/app/studio/knowledge/kb1', shows: { testId: 'kb-detail-page' }, nav: 'studio/knowledge/kb1' },
-    // Webpages left Studio for the Toolbox: their Studio addresses forward there (an open page to its view).
-    { page: 'webpages', flags: '→ toolbox/webpages (replace)', url: '/app/studio/webpages', lands: '/app/toolbox/webpages', shows: { heading: 'Webpages' }, nav: 'studio/webpages', navUrl: '/app/toolbox/webpages' },
-    { page: 'webpages', flags: '→ toolbox/webpages/:id (replace)', url: '/app/studio/webpages/w1', lands: '/app/toolbox/webpages/w1', shows: { testId: 'page-header' }, nav: 'studio/webpages/w1', navUrl: '/app/toolbox/webpages/w1' },
+    // Making webpages is Studio's again (Apps only opens them): the Studio addresses stay in Studio.
+    { page: 'studio', flags: 'showStudio, studioRoute', url: '/app/studio/webpages', shows: { current: 'rail-webpages' }, nav: 'studio/webpages' },
+    { page: 'studio', flags: 'showStudio, studioRoute (id)', url: '/app/studio/webpages/w1', shows: { current: 'rail-webpages' }, nav: 'studio/webpages/w1' },
     { page: 'studio', flags: 'showStudio, studioRoute (approval)', url: '/app/studio/approvals/apr1', shows: { text: 'All approvals' }, nav: 'studio/approvals/apr1' },
     { page: 'approvals', flags: '→ studio/approvals (replace)', url: '/app/approvals/apr1', lands: '/app/studio/approvals/apr1', shows: { text: 'All approvals' } },
     { page: 'studio', flags: 'legacy automations page', url: '/app/automations/t1', shows: { current: 'rail-aiTasks' }, nav: 'aiTasks:t1', navUrl: '/app/studio/automations/t1' },
@@ -113,7 +113,7 @@ export const INVENTORY: Row[] = [
     { page: 'projects', flags: 'showProjects, initialProjectRoute (create)', url: '/app/projects/new', shows: { testId: 'project-create' }, nav: 'projects/new' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id)', url: '/app/projects/p1', shows: { testId: 'project-workspace' }, nav: 'projects/p1' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id, tab)', url: '/app/projects/p1/chats', shows: { testId: 'project-workspace' }, nav: 'projects/p1/chats' },
-    { page: 'toolbox', url: '/app/toolbox', shows: { heading: 'Applications' }, nav: 'toolbox' },
+    { page: 'toolbox', url: '/app/toolbox', shows: { testId: 'apps-start' }, nav: 'toolbox' },
     { page: 'webpages', flags: 'webpageId (from the address)', url: '/app/toolbox/webpages', shows: { heading: 'Webpages' }, nav: 'webpages' },
     { page: 'apps', url: '/app/apps', shows: { heading: 'Applications' }, nav: 'apps' },
     { page: 'appRun', flags: 'appRunId', url: `/app/apps/${APP_ID}`, shows: { text: 'This app is not available to you' }, nav: `apps/${APP_ID}` },

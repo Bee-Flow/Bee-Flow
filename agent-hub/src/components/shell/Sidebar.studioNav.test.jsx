@@ -191,12 +191,12 @@ describe('Sidebar — Studio in the profile menu', () => {
         expect(screen.queryByTestId('profile-menu-studio')).toBeNull();
     });
 
-    it('opens the first section that passed its gate', async () => {
+    it('opens Studio on its Start page for a builder', async () => {
         const user = userEvent.setup();
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
         await user.click(screen.getByTestId('workspace-switch-studio'));
-        expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^studio\//));
+        expect(onNavigate).toHaveBeenCalledWith('studio/start');
     });
 
     it('carries the tour anchor on the Studio side of the switch', () => {
@@ -509,14 +509,14 @@ describe('Sidebar — forms on the Apps side', () => {
         expect(screen.queryByTestId('nav-toolbox-apps')).toBeNull();
     });
 
-    it('puts Applications before Forms on the Apps side', async () => {
+    it('puts Start first on the Apps side, then Applications before Forms', async () => {
         serve({ forms: [{ id: 'f1', title: 'Leave request', live: true }] });
         studioAppsApi.listAccessible.mockResolvedValue({ apps: [{ id: 'a1', name: 'Quote intake', isPublished: true }] });
         renderSidebar({ currentPage: 'apps' });
         await waitFor(() => expect(storeMock.data['sidebar_has_forms']).toBe('1'));
         await waitFor(() => expect(storeMock.data['sidebar_has_apps']).toBe('1'));
         const rows = [...screen.getByTestId('main-navigation').querySelectorAll('[data-testid^="nav-toolbox-"]')].map((el) => el.getAttribute('data-testid'));
-        expect(rows.slice(0, 2)).toEqual(['nav-toolbox-apps', 'nav-toolbox-forms']);
+        expect(rows.slice(0, 3)).toEqual(['nav-toolbox-start', 'nav-toolbox-apps', 'nav-toolbox-forms']);
     });
 
     it('is lit on the forms pages too', async () => {
@@ -542,7 +542,8 @@ describe('Sidebar — forms on the Apps side', () => {
 describe('Sidebar — the Studio entry', () => {
     beforeEach(resetSidebarMocks);
 
-    it('opens the first section that actually passed its gate', async () => {
+    // Someone who builds lands on Start whatever sections passed; where a non-builder lands is studioLanding's (studioNav.test.js).
+    it('opens Start for a builder even when one section is all that passed its gate', async () => {
         const user = userEvent.setup();
         licenseMock.hasFeature = () => false;
         const onNavigate = vi.fn();
@@ -552,7 +553,7 @@ describe('Sidebar — the Studio entry', () => {
             hasPermission: (p) => p === 'manage_agents',
         });
         await user.click(screen.getByTestId('workspace-switch-studio'));
-        expect(onNavigate).toHaveBeenLastCalledWith('studio/agents');
+        expect(onNavigate).toHaveBeenLastCalledWith('studio/start');
     });
 
     it('is not listed when the org role grants no Studio section', () => {

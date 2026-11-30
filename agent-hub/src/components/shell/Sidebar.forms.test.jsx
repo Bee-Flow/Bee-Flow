@@ -104,13 +104,13 @@ describe('Sidebar — forms on the Apps side', () => {
     });
 
 
-    it('opens the Apps side from the switch; its Forms section opens the forms', async () => {
+    it('opens the Apps side on its Start page from the switch; its Forms section opens the forms', async () => {
         const user = userEvent.setup();
         serveForms([form('f1', 'Offerte-controle')]);
         const onNavigate = vi.fn();
         renderSidebar({ onNavigate });
         await user.click(await screen.findByTestId('workspace-switch-apps'));
-        expect(onNavigate).toHaveBeenCalledWith(expect.stringMatching(/^(apps|forms|webpages|meetings)$/));
+        expect(onNavigate).toHaveBeenCalledWith('toolbox');
         onNavigate.mockClear();
         onForms({ onNavigate });
         await user.click(await screen.findByTestId('nav-toolbox-forms'));
