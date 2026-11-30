@@ -12,8 +12,9 @@ import type { NMBRSIntegrationProps } from './IntegrationsSection.types';
 // client ID and secret, saved as secrets and never returned) and an OAuth
 // connection made in a popup (routes/integrations/nmbrs.js). Switching the API
 // keeps every saved field, so a connection moves from SOAP to REST without
-// losing its configuration. Nmbrs retires SOAP on 1 March 2027: a SOAP
-// connection shows that date with the way over.
+// losing its configuration. Nmbrs retires SOAP on 1 March 2027: REST is the
+// default and the only choice for a new connection; SOAP stays selectable only
+// for a connection that already uses it, with that date and the way over.
 
 const INPUT_CLS = 'flex-1 w-full px-3 py-2 rounded-lg border outline-none text-[13px] focus:border-[var(--accent-primary)] transition-colors bg-[var(--bg-primary)] border-[var(--border-default)] text-[var(--text-primary)]';
 const SELECT_CLS = 'px-3 py-2 rounded-lg border outline-none text-[13px] bg-[var(--bg-primary)] border-[var(--border-default)] text-[var(--text-primary)]';
@@ -72,11 +73,16 @@ const SECRET_FIELDS: ReadonlyArray<[keyof Fields, string]> = [
     ['subscriptionKey', 'nmbrsSubscriptionKey'], ['clientId', 'nmbrsClientId'], ['clientSecret', 'nmbrsClientSecret'],
 ];
 
+/** The API a form starts on: a saved SOAP connection keeps SOAP, everything else is REST. */
+function initialApiMode(p: NMBRSIntegrationProps): string {
+    return p.hasNmbrsConfig && p.apiMode !== 'rest' ? 'soap' : 'rest';
+}
+
 /** The form state, its save (refusing a half-configured first save) and the full disconnect. */
 function useNmbrsForm(p: NMBRSIntegrationProps) {
     const { t } = useTranslation();
     const [f, setF] = useState<Fields>({
-        apiMode: p.apiMode || 'soap', env: p.env || 'production', subdomain: p.subdomain || '', email: p.email || '',
+        apiMode: initialApiMode(p), env: p.env || 'production', subdomain: p.subdomain || '', email: p.email || '',
         token: '', subscriptionKey: '', clientId: '', clientSecret: '',
     });
     const setField: SetField = (key) => (e) => setF((prev) => ({ ...prev, [key]: e.target.value }));
@@ -95,9 +101,9 @@ function useNmbrsForm(p: NMBRSIntegrationProps) {
     const disconnectAll = () => {
         void oauth.disconnect(); // revoke the REST grant at Nmbrs too, if there is one
         const cleared = Object.fromEntries([['nmbrsApiMode', ''], ['nmbrsEnv', ''], ...SECRET_FIELDS.map(([, name]) => [name, ''])]);
-        settings.disconnect(cleared, { onSuccess: () => setF({ apiMode: 'soap', env: 'production', subdomain: '', email: '', token: '', subscriptionKey: '', clientId: '', clientSecret: '' }) });
+        settings.disconnect(cleared, { onSuccess: () => setF({ apiMode: 'rest', env: 'production', subdomain: '', email: '', token: '', subscriptionKey: '', clientId: '', clientSecret: '' }) });
     };
-    const canSave = f.apiMode !== (p.apiMode || 'soap') || SECRET_FIELDS.some(([key]) => has(key));
+    const canSave = f.apiMode !== initialApiMode(p) || SECRET_FIELDS.some(([key]) => has(key));
     return { f, setField, save, disconnectAll, canSave, settings };
 }
 
@@ -159,10 +165,12 @@ const NMBRSIntegration = (p: NMBRSIntegrationProps) => {
                     {isRest ? <li>{t('integ.nmbrs_rest_steps')}</li> : <><li>{t('integ.nmbrs_step2')}</li><li>{t('integ.nmbrs_step3')}</li></>}
                 </ol>
                 <div className="flex gap-2">
-                    <select value={f.apiMode} onChange={setField('apiMode')} aria-label={t('integ.nmbrs_mode_label')} className={SELECT_CLS}>
-                        <option value="soap">{t('integ.nmbrs_mode_soap')}</option>
-                        <option value="rest">{t('integ.nmbrs_mode_rest')}</option>
-                    </select>
+                    {onSoap && (
+                        <select value={f.apiMode} onChange={setField('apiMode')} aria-label={t('integ.nmbrs_mode_label')} className={SELECT_CLS}>
+                            <option value="soap">{t('integ.nmbrs_mode_soap')}</option>
+                            <option value="rest">{t('integ.nmbrs_mode_rest')}</option>
+                        </select>
+                    )}
                     {!isRest && (
                         <select value={f.env} onChange={setField('env')} aria-label={t('integ.nmbrs_env_label')} className={SELECT_CLS}>
                             <option value="production">{t('integ.nmbrs_env_production')}</option>
