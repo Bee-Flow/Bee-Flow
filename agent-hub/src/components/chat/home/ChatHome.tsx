@@ -28,7 +28,7 @@ interface ChipDef {
     en: string;
 }
 
-/** The four chips, in this order, always. */
+/** The chips, in this order; "Create an image" only where images can be made. */
 const STARTER_CHIPS: readonly ChipDef[] = [
     { id: 'document', icon: FileText, key: 'chat_state.chip_document', en: 'Ask about a document' },
     { id: 'meeting', icon: Mic, key: 'chat_state.chip_meeting', en: 'Summarise a meeting' },
@@ -58,12 +58,15 @@ export interface ChatHomeProps {
     waiting?: readonly WaitingItem[];
     /** The clock, for tests; the greeting is fixed per visit. */
     now?: () => Date;
+    /** False where no image model is set up for this person: no "Create an image" chip (ChatHomeConnected asks). */
+    canCreateImage?: boolean;
 }
 
-export default function ChatHome({ userName = null, children, onChip, disabledChips = [], disabledReason, waiting = [], now = () => new Date() }: ChatHomeProps) {
+export default function ChatHome({ userName = null, children, onChip, disabledChips = [], disabledReason, waiting = [], now = () => new Date(), canCreateImage = true }: ChatHomeProps) {
     const { t } = useTranslation();
     // Read once per visit: the greeting does not change while the page is open.
     const [part] = useState(() => dayPartOf(now()));
+    const chips = STARTER_CHIPS.filter((chip) => chip.id !== 'image' || canCreateImage);
     return (
         <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-5 px-0 py-4" data-testid="chat-home">
             <h1 className="mb-2 text-center font-medium leading-[1.2] tracking-[-0.02em] text-[var(--ui-text)] [font-size:clamp(24px,5vw,34px)] [text-wrap:balance]">
@@ -73,7 +76,7 @@ export default function ChatHome({ userName = null, children, onChip, disabledCh
             </h1>
             <div className="w-full">{children}</div>
             <ul className="m-0 flex w-full list-none flex-wrap justify-center gap-2 p-0" aria-label={t('chat_state.chips_label', 'Start with')}>
-                {STARTER_CHIPS.map(chip => {
+                {chips.map(chip => {
                     const off = disabledChips.includes(chip.id);
                     const Icon = chip.icon;
                     return (

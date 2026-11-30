@@ -5,7 +5,7 @@ import EmptyChatState from './EmptyChatState';
 import DocumentAskHome from '@/pages/documents/DocumentAskHome';
 import NoSavedMessagesNotice from './NoSavedMessagesNotice';
 import { useLeaveOnUnmount } from './useIncognitoSession';
-import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHome';
+import ChatHome, { type StarterChipId } from '../components/chat/home/ChatHomeConnected';
 import InputArea from '../components/chat/InputArea';
 import JumpToLatest from '../components/chat/JumpToLatest';
 import MessageItem from '../components/chat/MessageItem';

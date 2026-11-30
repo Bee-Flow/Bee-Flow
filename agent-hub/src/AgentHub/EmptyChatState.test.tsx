@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import AgentChatViewJs from './AgentChatView';
 import DirectChatViewJs from './DirectChatView';
 import EmptyChatState, { EMPTY_CHAT_STATE_CLASS } from './EmptyChatState';
+import { queryWrapper } from '../test/queryWrapper';
 
 /**
  * BFSF-281: on a phone with the keyboard open, the empty chat's composer slid
@@ -62,7 +63,7 @@ describe('EmptyChatState — grows with its content instead of overflowing upwar
     });
 
     it('wraps the composer in the direct chat', () => {
-        render(<DirectChatView {...common} coworkMode="chat" />);
+        render(<DirectChatView {...common} coworkMode="chat" />, { wrapper: queryWrapper() });
         expectGrowingEmptyState();
     });
 

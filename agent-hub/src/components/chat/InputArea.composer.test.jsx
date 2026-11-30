@@ -63,8 +63,9 @@ beforeEach(() => {
         }
         const body = href.includes('/ai/user-settings')
             ? { isGoogleUser: true, enabledApps: null, orgEnabledIntegrations: null }
-            : {};
-        return { ok: true, status: 200, json: async () => body, text: async () => '' };
+            // One skill to offer: the Skills row is there only when there is something to pick.
+            : href.includes('/api/skills') ? [{ id: 's1', name: 'Plain language' }] : {};
+        return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => body, text: async () => '' };
     });
 });
 
@@ -341,7 +342,7 @@ describe('InputArea — Skills (C4)', () => {
         const user = userEvent.setup();
         render(<Harness user={skillUser} onToggleSkill={vi.fn()} />);
         await openTools(user);
-        await user.click(screen.getByTestId('composer-tool-skills'));
+        await user.click(await screen.findByTestId('composer-tool-skills'));
         expect(await screen.findByTestId('skills-popover')).toBeInTheDocument();
         expect(screen.getByTestId('composer-tool-skills')).toHaveAttribute('aria-expanded', 'true');
 

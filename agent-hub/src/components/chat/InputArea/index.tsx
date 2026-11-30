@@ -28,6 +28,7 @@ import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import useAppsCatalog from '@/hooks/useAppsCatalog';
 import useTranslation from '@/hooks/useTranslation';
 import { useComposerOrgSettings } from '@/api/queries/composerSettings';
+import { useSkillsOffered } from './useSkillsOffered';
 import { memoryLockOf, MemoryMode, readStoredMemoryMode, storeMemoryMode } from '@/utils/memoryMode';
 import scopedStorage from '@/utils/scopedStorage';
 import VoiceInlinePanel from '../Voice/VoiceInlinePanel';
@@ -184,7 +185,7 @@ const InputArea = ({
     // useAppsCatalog, which reads it through the module-cached
     // useIntegrationStatus rather than fetching it a second time.
     const {
-        orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey,
+        orgEnabledIntegrations, hasGoogleKey, hasElevenLabsKey, hasImageGen,
         disableSearchOnUpload: orgDisableSearchOnUpload, searchProvider: searchProviderConfig,
     } = useComposerOrgSettings();
     // Which apps exist, which are on, and how to flip one — shared with the
@@ -287,7 +288,8 @@ const InputArea = ({
     // Any signed-in account may pick (the knowledge_bases_beta gate is gone);
     // the server re-authorises every id on every read and every turn anyway,
     // so `!!user` only keeps the picker away from the anonymous embed widget.
-    const canPickKBs = !!directMode && typeof onChangeKBIds === 'function' && !!kbClaim && !!user;
+    // And a base to choose or one attached: an empty list is no choice to offer.
+    const canPickKBs = !!directMode && typeof onChangeKBIds === 'function' && !!kbClaim && !!user && (kbClaim.options.length + kbClaim.attached.length > 0);
     // Someone who may NOT pick still deserves to know. Reading a conversation
     // loads its attached bases whether or not this account has the picker, and
     // every turn then searches them — so without this the grounding would be
@@ -295,8 +297,8 @@ const InputArea = ({
     // the chat is grounded on without promising a picker that is not coming.
     // Nothing attached means nothing to state, and no pill.
     const kbStatementOnly = !!directMode && !canPickKBs && !!kbClaim && kbClaim.attached.length > 0;
-    const canPickSkills = typeof onToggleSkill === 'function'
-        && Array.isArray(user?.betaFeatures) && user.betaFeatures.includes('skills');
+    const canPickSkills = useSkillsOffered(typeof onToggleSkill === 'function'
+        && Array.isArray(user?.betaFeatures) && user.betaFeatures.includes('skills'), agentAttachedSkillIds, Array.isArray(directSessionSkills) ? directSessionSkills.length : 0);
     const canPickApps = externalToolsOk && availableApps.length > 0;
     const activeSkillCount = new Set([...activeSkillIds, ...agentAttachedSkillIds]).size;
 
@@ -377,7 +379,7 @@ const InputArea = ({
     const composerTools = buildComposerTools({
         t, onAttachClick: openFilePicker, incognito,
         addRows, onAddMeeting: user && directMode ? openMeetingPicker : null,
-        canCreateImage: canCreate && externalToolsOk && orgOn('image-gen'),
+        canCreateImage: canCreate && externalToolsOk && orgOn('image-gen') && hasImageGen,
         canCreateFiles: canCreate && !!directMode, onSeed: seed,
         canCreateMedia, mediaMenuOpen, setMediaMenuOpen, ...fill,
         canPickKBs: canShowPills && canPickKBs, kbStatementOnly: canShowPills && kbStatementOnly,

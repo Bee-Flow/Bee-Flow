@@ -17,6 +17,7 @@
  * comes back seconds after the button was pressed and the composer may have
  * changed shape in the meantime.
  */
+import { Tooltip } from '@/ui/Tooltip';
 import { ArrowUp, Loader2, Mic, ShieldAlert, ShieldCheck, Square, StopCircle } from 'lucide-react';
 
 import useTranslation from '@/hooks/useTranslation';
@@ -57,6 +58,7 @@ const ComposerActions = ({
     const { t } = useTranslation();
     const ShieldIcon = shieldClaim?.tone === 'warn' ? ShieldAlert : ShieldCheck;
 
+    const shieldWords = shieldClaim ? t(shieldClaim.key, shieldClaim.en) : '';
     return (
         // Grows into whatever the pills leave over, never takes room from
         // them: the shield text has width 0 (it counts for nothing in the
@@ -70,24 +72,21 @@ const ComposerActions = ({
                 all, and a shield that is on while nothing
                 can be scanned says so in a warning tone
                 rather than wearing the green lock. */}
+            {/* An icon only (the sentence ran long, in Dutch most of all): the colour says ok or warn, the words come on
+                hover and focus, and a screen reader reads them as the icon's name. */}
             {shieldClaim && (
-                <span
-                    data-testid="composer-shield-line"
-                    data-shield-tone={shieldClaim.tone}
-                    title={t(shieldClaim.key, shieldClaim.en)}
-                    className={`hidden sm:flex flex-1 justify-end items-center gap-1 min-w-0 [font-size:11px] [line-height:1.2] ${shieldClaim.tone === 'warn' ? '[color:var(--warning)]' : '[color:var(--text-tertiary)]'}`}
-                >
-                    <ShieldIcon
-                        aria-hidden="true"
-                        className="w-3.5 h-3.5"
-                        style={{
-                            flexShrink: 0,
-                            color: shieldClaim.tone === 'warn' ? 'var(--warning)' : 'var(--success)',
-                        }}
-                    />
-                    <span className="w-0 grow max-w-max truncate">
-                        {t(shieldClaim.key, shieldClaim.en)}
-                    </span>
+                <span className="ml-auto flex items-center">
+                    <Tooltip content={shieldWords} describes={false}>
+                        <button
+                            type="button"
+                            data-testid="composer-shield-line"
+                            data-shield-tone={shieldClaim.tone}
+                            className={`inline-flex cursor-default items-center justify-center rounded-full p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus)] ${shieldClaim.tone === 'warn' ? 'text-[var(--warning)]' : 'text-[var(--success)]'}`}
+                        >
+                            <ShieldIcon aria-hidden="true" className="h-4 w-4" />
+                            <span className="sr-only">{shieldWords}</span>
+                        </button>
+                    </Tooltip>
                 </span>
             )}
 

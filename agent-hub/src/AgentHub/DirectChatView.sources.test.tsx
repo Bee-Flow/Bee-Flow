@@ -71,15 +71,13 @@ describe('DirectChatView: the chat shows its sources', () => {
 });
 
 describe('DirectChatView: the chat home', () => {
-    it('greets, shows the composer and four chips; the image chip starts the request in the box', async () => {
-        const user = userEvent.setup();
-        const setChatInput = vi.fn();
-        renderView([], { setChatInput, onIncognitoChange: vi.fn() });
+    it('greets and shows the composer and the chips; no "Create an image" where no image model is set up', async () => {
+        renderView([], { setChatInput: vi.fn(), onIncognitoChange: vi.fn() });
         expect(screen.getByTestId('chat-home')).toHaveTextContent(/Good (morning|afternoon|evening), Lid\./);
         expect(screen.getByTestId('incognito-toggle')).toHaveTextContent('Incognito chat');
         expect(screen.queryByTestId('cowork-mode-toggle')).not.toBeInTheDocument();
-        await user.click(screen.getByTestId('starter-chip-image'));
-        expect(setChatInput).toHaveBeenCalledWith('Create an image of ');
+        expect(screen.getByTestId('starter-chip-document')).toBeInTheDocument();
+        expect(screen.queryByTestId('starter-chip-image')).not.toBeInTheDocument();
     });
 
     it('the document chip opens the file picker', async () => {

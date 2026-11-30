@@ -138,9 +138,9 @@ describe('the Knowledge row — when it may not speak', () => {
         expect(screen.queryByText(/knowledge/i)).not.toBeInTheDocument();
     });
 
-    it('speaks once the list came back empty — that is an answer', async () => {
+    it('stays away when the list came back empty: there is nothing to choose', async () => {
         render(<Harness availableKBs={[]} />);
-        expect(await knowledgeRow()).toHaveTextContent(/^Knowledge$/);
+        expect(await queryKnowledgeRow()).toBeNull();
     });
 
     it('stays away from an anonymous embed; Simple Mode no longer hides it (one composer everywhere)', async () => {
