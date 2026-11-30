@@ -115,8 +115,8 @@ const PRESET_TEXT = 'preset is one of: light, dark, system, glass, glass-dark, p
 const preset = () => choice(['light', 'dark', 'system', 'glass', 'glass-dark', 'paper', 'obsidian', 'sepia', 'high-contrast', 'custom'], PRESET_TEXT);
 const ACCENT_TEXT = 'accent is a colour like #3b82f6 (six hex digits).';
 const accent = () => z.string({ error: typeError({ invalid: ACCENT_TEXT }) }).regex(/^#[0-9a-fA-F]{6}$/, ACCENT_TEXT);
-const PALETTE_TEXT = 'palette is one of: standard, honey, fjord, sage, plum.';
-const palette = () => choice(['standard', 'honey', 'fjord', 'sage', 'plum'], PALETTE_TEXT);
+const PALETTE_TEXT = 'palette is one of: honey, fjord, sage, plum.';
+const palette = () => choice(['honey', 'fjord', 'sage', 'plum'], PALETTE_TEXT);
 const WALLPAPER_TEXT = 'wallpaperPreset is one of: mono, slate, sand, frost, sage, ash.';
 const wallpaperPreset = () => choice(['mono', 'slate', 'sand', 'frost', 'sage', 'ash'], WALLPAPER_TEXT);
 
@@ -159,7 +159,7 @@ const UserBody = z.preprocess((v) => (v === undefined ? null : v), z.object({
     // A member picks light, dark or system; an older client's removed theme
     // is still accepted and saved as the nearest of light and dark.
     preset: preset().optional(),
-    // The colour theme over Light or Dark (src/ui/palettes.css): standard, honey, fjord, sage, plum.
+    // The colour theme over Light or Dark (src/ui/palettes.css): honey, fjord, sage, plum.
     palette: palette().optional(),
     highContrast: z.boolean({ error: typeError({ invalid: 'highContrast is true or false.' }) }).optional(),
     accent: accent().optional(),

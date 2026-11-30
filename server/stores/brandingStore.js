@@ -37,9 +37,12 @@ const REMOVED_PERSONAL = Object.freeze({
 });
 /**
  * The colour themes drawn over Light and Dark (agent-hub src/ui/palettes.css). Each one works in both,
- * so it is its own choice next to the preset; 'standard' is the plain Light or Dark.
+ * so it is its own choice next to the preset. There is no plain grey one: without a choice it is Honey.
  */
-const PALETTES = new Set(['standard', 'honey', 'fjord', 'sage', 'plum']);
+const PALETTES = new Set(['honey', 'fjord', 'sage', 'plum']);
+const DEFAULT_PALETTE = 'honey';
+/** @param {unknown} value a stored colour theme: itself, or Honey for none, an unknown one or the plain look of before */
+const paletteOf = (value) => (typeof value === 'string' && PALETTES.has(value) ? value : DEFAULT_PALETTE);
 const FONTS = new Set(['system', 'inter', 'plex', 'geist']);
 const WALLPAPER_PRESETS = new Set(['mono', 'slate', 'sand', 'frost', 'sage', 'ash']);
 const TINTS = new Set(['warm', 'neutral', 'cool']);
@@ -278,7 +281,7 @@ async function getEffective(userId) {
     const wallpaperFilename = await getWallpaperFilename();
     return {
         preset: theme.preset,
-        palette: typeof theme.palette === 'string' ? theme.palette : 'standard',
+        palette: paletteOf(theme.palette),
         accent: theme.accent,
         radiusScale: theme.radiusScale,
         font: theme.font,
@@ -313,7 +316,7 @@ async function getPublic() {
     const wallpaperFilename = await getWallpaperFilename();
     return {
         preset: orgDefault.preset,
-        palette: typeof orgDefault.palette === 'string' ? orgDefault.palette : 'standard',
+        palette: paletteOf(orgDefault.palette),
         accent: orgDefault.accent,
         font: orgDefault.font,
         radiusScale: orgDefault.radiusScale,

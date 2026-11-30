@@ -57,8 +57,9 @@ describe('AppearanceSection', () => {
         const setUserOverride = vi.fn().mockResolvedValue(undefined);
         renderWith({ allowUserOverride: true, preset: 'dark', palette: 'standard', highContrast: false, setUserOverride });
         const group = screen.getByRole('radiogroup', { name: 'Colour theme' });
-        expect(within(group).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Standard', 'Honey', 'Fjord', 'Sage', 'Plum']);
-        expect(within(group).getByRole('radio', { name: 'Standard' })).toHaveAttribute('aria-checked', 'true');
+        expect(within(group).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['Honey', 'Fjord', 'Sage', 'Plum']);
+        // The plain grey look of before is no choice any more: whoever had it sees Honey.
+        expect(within(group).getByRole('radio', { name: 'Honey' })).toHaveAttribute('aria-checked', 'true');
         // The preview carries the theme's attributes, in the mode on screen, so the real tokens paint it.
         const preview = within(group).getByRole('radio', { name: 'Fjord' }).querySelector('[data-palette]');
         expect(preview).toHaveAttribute('data-palette', 'fjord');

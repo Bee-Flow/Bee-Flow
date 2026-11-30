@@ -116,5 +116,5 @@ test('a member picks a colour theme over Light or Dark; it keeps their mode, and
     assert.strictEqual(effective.palette, 'fjord', 'an unknown colour theme changes nothing');
 
     rows.delete('branding.user.u1');
-    assert.strictEqual((await store.getEffective('u1')).palette, 'standard', 'without a choice: the plain look');
+    assert.strictEqual((await store.getEffective('u1')).palette, 'honey', 'without a choice: Honey, the look Bee Flow comes in');
 });

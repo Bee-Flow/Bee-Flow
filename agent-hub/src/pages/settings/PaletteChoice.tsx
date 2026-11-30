@@ -1,24 +1,23 @@
 // The colour theme over Light or Dark (bring the themes back, modern, with real contrast).
 // Each card is a small picture of the app drawn in that theme: the preview carries the same
 // data-theme and data-palette attributes as <html>, so src/ui/palettes.css paints it with the theme's
-// real tokens, in the mode the person uses now. Standard is the plain, calm look.
+// real tokens, in the mode the person uses now. Honey is the one Bee Flow comes in.
 
 import { Check } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { onRovingKeyDown } from '@/ui/rovingFocus';
-import { PALETTES } from '@/components/theme/applyTheme';
+import { PALETTES, paletteOf } from '@/components/theme/applyTheme';
 
 type Palette = (typeof PALETTES)[number];
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 function paletteText(t: Translate, id: Palette): { label: string; hint: string } {
     switch (id) {
-        case 'honey': return { label: t('ui_kit.palette.honey', 'Honey'), hint: t('ui_kit.palette.honey_hint', 'Warm cream, dark espresso text, honey yellow.') };
         case 'fjord': return { label: t('ui_kit.palette.fjord', 'Fjord'), hint: t('ui_kit.palette.fjord_hint', 'Crisp white and a clear blue.') };
         case 'sage': return { label: t('ui_kit.palette.sage', 'Sage'), hint: t('ui_kit.palette.sage_hint', 'Soft green, easy on the eyes.') };
         case 'plum': return { label: t('ui_kit.palette.plum', 'Plum'), hint: t('ui_kit.palette.plum_hint', 'Deep violet with a bright pink accent.') };
-        default: return { label: t('ui_kit.palette.standard', 'Standard'), hint: t('ui_kit.palette.standard_hint', 'Calm grey and white, as Bee Flow comes.') };
+        default: return { label: t('ui_kit.palette.honey', 'Honey'), hint: t('ui_kit.palette.honey_hint', 'Warm cream, dark espresso text, honey yellow.') };
     }
 }
 
@@ -59,12 +58,12 @@ export interface PaletteChoiceProps {
 
 export default function PaletteChoice({ value, mode, unavailable, disabled, onChange }: PaletteChoiceProps) {
     const { t } = useTranslation();
-    const current = ((PALETTES as readonly string[]).includes(value) ? value : 'standard') as Palette;
+    const current = paletteOf(value);
     return (
         <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--text-primary)]" id="palette-choice-label">{t('ui_kit.palette.title', 'Colour theme')}</h3>
             <div role="radiogroup" aria-labelledby="palette-choice-label" aria-disabled={disabled || undefined}
-                className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="palette-choice">
+                className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="palette-choice">
                 {PALETTES.map((id) => {
                     const { label, hint } = paletteText(t, id);
                     const checked = id === current;

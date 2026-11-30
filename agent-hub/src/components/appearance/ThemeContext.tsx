@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useEffectEvent } from 'react';
 import { isDemoPath } from '../../utils/helpers';
 import WallpaperLayer from './WallpaperLayer';
-import { applyThemeToDocument, prefersDarkScheme } from '../theme/applyTheme';
+import { applyThemeToDocument, paletteOf, prefersDarkScheme } from '../theme/applyTheme';
 import type { ThemeProviderProps, ThemeSettings, ThemeState, UserThemePatch } from './ThemeContext.types';
 import { messageOf } from '../../utils/caughtError';
 import { logger } from '../../utils/logger';
@@ -146,7 +146,7 @@ export function ThemeProvider({ children, initialOverride = null }: ThemeProvide
                 const next: ThemeState = {
                     ...s,
                     preset: data.preset || s.preset,
-                    palette: typeof data.palette === 'string' ? data.palette : 'standard',
+                    palette: paletteOf(data.palette),
                     accent: data.accent || s.accent,
                     radiusScale: data.radiusScale ?? s.radiusScale,
                     font: data.font || s.font,

@@ -96,8 +96,6 @@
     "ui_kit.role.viewer": "Lezer",
     "ui_kit.save": "Opslaan",
     "ui_kit.palette.title": "Kleurthema",
-    "ui_kit.palette.standard": "Standaard",
-    "ui_kit.palette.standard_hint": "Rustig grijs en wit, zoals Bee Flow standaard is.",
     "ui_kit.palette.honey": "Honing",
     "ui_kit.palette.honey_hint": "Warm crème, donkere espressotekst, honinggeel.",
     "ui_kit.palette.fjord": "Fjord",

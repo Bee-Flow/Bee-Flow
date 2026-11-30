@@ -44,16 +44,22 @@ describe('the colour theme over Light or Dark', () => {
         expect(resolvePalette('fjord', { theme: 'dark', highContrast: false })).toBe('fjord');
         expect(resolvePalette('fjord', { theme: 'paper', highContrast: false })).toBeNull();
         expect(resolvePalette('fjord', { theme: 'dark', highContrast: true })).toBeNull();
-        expect(resolvePalette('standard', { theme: 'light', highContrast: false })).toBeNull();
-        expect(resolvePalette('neon', { theme: 'light', highContrast: false })).toBeNull();
     });
 
-    it('sets data-palette on <html>, and takes it off again', () => {
+    it('is Honey for someone who chose none, for an unknown one and for the plain grey look of before: there is no grey theme', () => {
+        expect(resolvePalette(undefined, { theme: 'light', highContrast: false })).toBe('honey');
+        expect(resolvePalette('standard', { theme: 'dark', highContrast: false })).toBe('honey');
+        expect(resolvePalette('neon', { theme: 'light', highContrast: false })).toBe('honey');
+    });
+
+    it('sets data-palette on <html>, and takes it off for High contrast', () => {
         const root = document.createElement('html');
         applyThemeToDocument({ preset: 'dark', palette: 'sage', highContrast: false }, root);
         expect(root.getAttribute('data-theme')).toBe('dark');
         expect(root.getAttribute('data-palette')).toBe('sage');
         applyThemeToDocument({ preset: 'dark', palette: 'standard', highContrast: false }, root);
+        expect(root.getAttribute('data-palette')).toBe('honey');
+        applyThemeToDocument({ preset: 'dark', palette: 'sage', highContrast: true }, root);
         expect(root.hasAttribute('data-palette')).toBe(false);
     });
 });

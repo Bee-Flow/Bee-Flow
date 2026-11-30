@@ -5,7 +5,7 @@ export const BOOTSTRAP_KEY = 'beeflow:theme:bootstrap';
 
 export const DEFAULTS: ThemeSettings = Object.freeze({
     preset: 'light',
-    palette: 'standard',
+    palette: 'honey',
     accent: '#9ca3af',
     radiusScale: 1,
     // Inter on every system (GUI review 2026-11-30): one face, so a screen reads the same on Windows, macOS
