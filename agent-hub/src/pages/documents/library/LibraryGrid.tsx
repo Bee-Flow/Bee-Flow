@@ -12,13 +12,14 @@ import DocumentCard, { CARD_GRID, CardGridSkeleton } from './DocumentCard';
 import type { LibraryListProps } from './LibraryList';
 import { CategoryChips, KindLabel, useRowActions, useRowMetaParts, type Ask } from './libraryRowParts';
 
-/** The card's two lines under the name: kind · sources · when · edited by, then home · owner · folder. */
+/**
+ * The card's one line under the name: its kind (the badge shows it, but only to the eye), its sources (a
+ * notebook), when it changed, where it lives, whose it is and, when that was someone else, who edited it
+ * last. Its folder is in the list view.
+ */
 function useCardLines(row: LibraryRow, props: LibraryListProps): string[] {
     const m = useRowMetaParts(row, props);
-    return [
-        [m.type, m.sources, m.when, m.edited].filter(Boolean).join(' · '),
-        [m.home, m.owner, m.folder].filter(Boolean).join(' · '),
-    ];
+    return [[m.type, m.sources, m.when, m.home, m.owner, m.edited].filter(Boolean).join(' · ')];
 }
 
 /** In the archive whether it is a template or a text block, and its categories; nothing without either. */

@@ -1737,6 +1737,13 @@ pre.hljs {
 .modal-slide-in-left { animation: modalSlideInLeft var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-right { animation: modalSlideInRight var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-up { animation: modalSlideInUp var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
+/* A document card's miniature (pages/documents/library/DocThumbnail.tsx): the picture fades in when it
+   arrives, and white paper is dimmed a little on a dark theme so it does not glare. */
+@keyframes thumbIn { from { opacity: 0; } to { opacity: 1; } }
+.thumb-sheet { animation: thumbIn var(--ui-motion-slow, 260ms) ease-out both; }
+[data-theme="dark"] .thumb-sheet { filter: brightness(0.88); }
+@media (prefers-reduced-motion: reduce) { .thumb-sheet { animation: none !important; } }
+
 /* The menu, opened from its collapsed state, slides in from the rail (shell/Sidebar.tsx). */
 @keyframes sidebarPanelIn { from { margin-left: -260px; opacity: 0; } to { margin-left: 0; opacity: 1; } }
 .sidebar-panel-in { animation: sidebarPanelIn var(--ui-motion-slow, 260ms) var(--ui-ease, ease-out) both; }

@@ -20,10 +20,12 @@ interface SegmentedControlProps<T extends string> {
     /** What is being chosen, for a screen reader ("View", "Theme"). */
     label: string;
     disabled?: boolean;
+    /** Show the icons alone (each option needs one); the label stays the option's name and its tooltip. */
+    iconOnly?: boolean;
     className?: string;
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange, label, disabled, className }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, label, disabled, iconOnly = false, className }: SegmentedControlProps<T>) {
     const ids = options.map((option) => option.id);
     return (
         <div
@@ -47,18 +49,20 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
                         tabIndex={reachable ? 0 : -1}
                         disabled={disabled}
                         onClick={() => onChange(id)}
+                        title={iconOnly ? text : undefined}
                         className={cx(
-                            'inline-flex h-[var(--ui-height-control-sm)] min-w-0 items-center justify-center gap-1.5 rounded-[var(--ui-radius-sm)] px-3 font-medium transition-colors',
+                            'inline-flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-[var(--ui-radius-sm)] font-medium transition-colors',
+                            iconOnly ? 'w-8' : 'px-3',
                             'disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-[var(--ui-height-control-touch)]',
                             checked
-                                ? 'bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[0_0_0_1px_var(--ui-border)]'
+                                ? 'bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[0_1px_2px_rgba(0,0,0,.12)]'
                                 : 'text-[var(--ui-text-muted)] enabled:hover:text-[var(--ui-text)]',
                             TEXT_SM,
                             FOCUS_RING,
                         )}
                     >
                         {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-                        <span className="truncate">{text}</span>
+                        <span className={iconOnly ? 'sr-only' : 'truncate'}>{text}</span>
                     </button>
                 );
             })}

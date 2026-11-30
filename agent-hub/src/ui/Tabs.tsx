@@ -2,8 +2,9 @@ import { cx, FOCUS_RING, TEXT_MD } from './cx';
 import { onRovingKeyDown } from './rovingFocus';
 
 /**
- * Tabs (underline): the sections of one page (project tabs, meeting tabs,
- * Documents / Templates, Agents / Skills). The only tab style.
+ * Tabs: the sections of one page (project tabs, meeting tabs, Documents /
+ * Templates, Agents / Skills). The only tab style: a row of quiet labels, the
+ * chosen one on a fill, with no line under the row (GUI review 2026-11-30).
  *
  * Renders the tab list; the caller renders the panel of the chosen tab with
  * `id={tabPanelId(idPrefix, value)}` and `aria-labelledby={tabId(idPrefix, value)}`.
@@ -13,6 +14,8 @@ interface TabItem<T extends string> {
     label: string;
     /** A small dot after the label, for "something changed here" where a count would say too much; the text is what a screen reader hears. */
     dot?: string;
+    /** How many there are in this section, quiet after the label; left out while it is zero or unknown. */
+    count?: number | null;
 }
 
 interface TabsProps<T extends string> {
@@ -34,7 +37,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
         <div
             role="tablist"
             aria-label={label}
-            className={cx('flex min-w-0 gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-[var(--ui-border)]', className)}
+            className={cx('flex min-w-0 gap-1 overflow-x-auto overflow-y-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}
         >
             {items.map((item) => {
                 const selected = item.id === value;
@@ -51,15 +54,18 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
                         tabIndex={selected ? 0 : -1}
                         onClick={() => onChange(item.id)}
                         className={cx(
-                            '-mb-px h-[var(--ui-height-toolbar)] shrink-0 whitespace-nowrap border-b-2 font-medium transition-colors',
+                            'inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[var(--ui-radius-md)] px-2.5 transition-colors duration-[var(--ui-motion-fast)] pointer-coarse:h-10',
                             selected
-                                ? 'border-[var(--ui-text)] text-[var(--ui-text)]'
-                                : 'border-transparent text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]',
+                                ? 'bg-[var(--ui-bg-selected)] font-medium text-[var(--ui-text)]'
+                                : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]',
                             TEXT_MD,
                             FOCUS_RING,
                         )}
                     >
                         {item.label}
+                        {typeof item.count === 'number' && item.count > 0 && (
+                            <span className="ml-1.5 text-[length:var(--ui-text-xs)] font-normal tabular-nums text-[var(--ui-text-subtle)]" data-testid={`tab-count-${item.id}`}>{item.count}</span>
+                        )}
                         {item.dot && (
                             <>
                                 <span aria-hidden="true" className="ml-1.5 inline-block size-1.5 -translate-y-0.5 rounded-full bg-[var(--ui-accent)]" data-testid={`tab-dot-${item.id}`} />

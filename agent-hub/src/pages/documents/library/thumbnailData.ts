@@ -25,7 +25,18 @@ export type ThumbKind = 'paper' | 'deck' | 'sheet' | 'notebook';
 
 export type Thumb =
     | { kind: 'paper' | 'deck'; html: string }
-    | { kind: 'sheet'; columns: string[]; rows: string[][] };
+    | { kind: 'sheet'; columns: string[]; rows: string[][] }
+    /** Nothing written yet: the card shows the type's icon, not a blank white sheet. */
+    | { kind: 'blank' };
+
+/** Fewer characters of text than this is a page with nothing on it yet. */
+const BLANK_BELOW = 12;
+
+/** Whether a composed page has (almost) no text: its markup, styles and scripts aside. */
+export function isBlankPage(html: string): boolean {
+    const text = html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, '');
+    return text.length < BLANK_BELOW && !/<(img|svg|table|canvas)\b/i.test(html);
+}
 
 export function thumbKindOf(row: Pick<LibraryRow, 'docType'>): ThumbKind {
     if (row.docType === 'presentation') return 'deck';
@@ -98,10 +109,12 @@ async function loadThumb(row: Pick<LibraryRow, 'id' | 'docType'>, signal: AbortS
     if (kind === 'sheet') return sheetThumb(await getSheet(row.id));
     if (kind === 'notebook') {
         const detail = await notebookApi(`/${encodeURIComponent(row.id)}`, { signal }) as { notebook?: { documentContent?: string } };
-        return { kind: 'paper', html: notebookPaperHtml(detail.notebook?.documentContent || '') };
+        const content = detail.notebook?.documentContent || '';
+        return isBlankPage(content) ? { kind: 'blank' } : { kind: 'paper', html: notebookPaperHtml(content) };
     }
     const html = await fetchPreviewHtml(row.id, { signal, edit: false });
-    return kind === 'deck' ? { kind, html: withStyle(html, DECK_CSS) } : { kind, html: withStyle(html, PAPER_CSS) };
+    if (kind === 'deck') return { kind, html: withStyle(html, DECK_CSS) };
+    return isBlankPage(html) ? { kind: 'blank' } : { kind, html: withStyle(html, PAPER_CSS) };
 }
 
 /** A row's miniature, once `enabled` (on screen); per version, so an edit asks again. */

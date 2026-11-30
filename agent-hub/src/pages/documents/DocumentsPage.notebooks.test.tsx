@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
-import { chooseKind, kinds, rowAction, rowActions } from './library/libraryTestKit';
+import { chooseKind, kinds, rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
 /**
  * A notebook is a document type: it is a row in the library (with its source
@@ -101,7 +101,7 @@ describe('DocumentsPage: notebooks in the library', () => {
         api.listDocumentsPage.mockResolvedValue({ documents: [{ ...notebookRow, archived: true }], total: 1, people: {}, notebooks: true });
         renderPage();
         const u = userEvent.setup();
-        await u.selectOptions(await screen.findByRole('combobox', { name: 'Home' }), 'archived');
+        await showArchive(u);
         await screen.findByTestId('library-row-nb1');
         await rowAction(u, 'Market research', 'Restore');
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/notebooks/nb1/unarchive', {}, 'POST'));
@@ -120,7 +120,7 @@ describe('DocumentsPage: notebooks in the library', () => {
     it('the Notebook type filters the Archived view too', async () => {
         renderPage();
         const u = userEvent.setup();
-        await u.selectOptions(await screen.findByRole('combobox', { name: 'Home' }), 'archived');
+        await showArchive(u);
         await chooseKind(u, 'notebook');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ archived: '1', docType: 'notebook' })));
     });

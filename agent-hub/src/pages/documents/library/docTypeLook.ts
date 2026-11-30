@@ -12,19 +12,21 @@ export interface DocTypeLook {
     ink: string;
     /** The badge behind the icon (a background class). */
     tint: string;
+    /** The desk a card's miniature lies on: the type's own soft colour (a background class). */
+    desk: string;
 }
 
-const NEUTRAL: DocTypeLook = { icon: FileText, ink: 'text-[var(--ui-text-muted)]', tint: 'bg-[var(--ui-bg-selected)]' };
+const NEUTRAL: DocTypeLook = { icon: FileText, ink: 'text-[var(--ui-text-muted)]', tint: 'bg-[var(--ui-bg-selected)]', desk: 'bg-[var(--ui-bg-subtle)]' };
 
 const LOOKS: Record<string, DocTypeLook> = {
     page: NEUTRAL,
-    presentation: { icon: Presentation, ink: 'text-[var(--ui-warning)]', tint: 'bg-[var(--ui-warning-soft)]' },
-    spreadsheet: { icon: Sheet, ink: 'text-[var(--ui-success)]', tint: 'bg-[var(--ui-success-soft)]' },
-    notebook: { icon: BookOpen, ink: 'text-[var(--ui-accent-ink)]', tint: 'bg-[var(--ui-accent-soft)]' },
+    presentation: { icon: Presentation, ink: 'text-[var(--ui-warning)]', tint: 'bg-[var(--ui-warning-soft)]', desk: 'bg-[var(--ui-warning-soft)]' },
+    spreadsheet: { icon: Sheet, ink: 'text-[var(--ui-success)]', tint: 'bg-[var(--ui-success-soft)]', desk: 'bg-[var(--ui-success-soft)]' },
+    notebook: { icon: BookOpen, ink: 'text-[var(--ui-accent-ink)]', tint: 'bg-[var(--ui-accent-soft)]', desk: 'bg-[var(--ui-accent-soft)]' },
 };
 
 /** A customer document (and every laid-out type: quote, invoice, letter…). */
-const DESIGNED: DocTypeLook = { icon: FilePenLine, ink: 'text-[var(--ui-info)]', tint: 'bg-[var(--ui-info-soft)]' };
+const DESIGNED: DocTypeLook = { icon: FilePenLine, ink: 'text-[var(--ui-info)]', tint: 'bg-[var(--ui-info-soft)]', desk: 'bg-[var(--ui-info-soft)]' };
 
 /** The look of a row: a text block by its kind, everything else by its type. */
 export function docTypeLook(row: Pick<LibraryRow, 'docType' | 'kind'>): DocTypeLook {

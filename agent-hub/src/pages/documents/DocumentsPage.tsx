@@ -346,8 +346,8 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
     const empty = listProps.status === 'ok' && !listProps.rows.length && !listProps.filtered && !f.archived && tab === 'documents';
     // The category filter offers the categories on the rows shown (and the one chosen).
     const categories = [...new Set(listProps.rows.flatMap((r) => r.categories || []))].sort((a, b) => a.localeCompare(b));
-    // The folder column is always there beside the documents, so folders are found before the first one is made.
-    const folderColumn = folders.length > 0 || (!empty && !f.archived);
+    // The folder column shows once there is a folder (GUI review 2026-11-30); the first one is made from the page's menu.
+    const folderColumn = folders.length > 0;
     const createFolder = (name: string) => actions.createFolder.mutateAsync({ name, parentId: f.folderId || null }).catch((e) => { p.fail(e); throw e; });
     return (
         <LibraryPage className="text-[var(--ui-text)]"
@@ -371,7 +371,7 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
                         </>
                     ) : folderColumn ? (
                         <div className="grid gap-6 md:grid-cols-[200px_1fr]">
-                            <FolderSidebar folders={folders} folderId={f.folderId} onFolder={f.setFolderId} busy={actions.createFolder.isPending} onCreate={createFolder}
+                            <FolderSidebar folders={folders} folderId={f.folderId} onFolder={f.setFolderId}
                                 onDelete={(folder) => actions.deleteFolder.mutateAsync(folder.id).catch((e) => { p.fail(e); throw e; })} />
                             <LibraryMain p={p} listProps={listProps} layout={layout} />
                         </div>

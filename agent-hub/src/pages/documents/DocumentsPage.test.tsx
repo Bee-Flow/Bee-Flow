@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setCurrentUser } from '@/utils/scopedStorage';
 import { withQueryClient } from '../../test/queryWrapper';
-import { rowAction, rowActions, showArchive } from './library/libraryTestKit';
+import { filterChoice, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
 /**
  * The library: loading, failed and empty are different screens; the list on
@@ -116,7 +116,7 @@ describe('DocumentsPage: states', () => {
         const next = deferred<unknown>();
         api.listDocumentsPage.mockReturnValueOnce(next.promise);
         const u = userEvent.setup();
-        await u.type(screen.getByRole('textbox', { name: 'Filter documents' }), 'plan');
+        await u.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'plan');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'plan', offset: 0 })));
         expect(screen.getByTestId('library-row-a')).toBeInTheDocument();
         expect(screen.getByTestId('library-grid')).toHaveAttribute('aria-busy', 'true');
@@ -206,7 +206,9 @@ describe('DocumentsPage: the archive is one view', () => {
         await templatesTab(u);
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template' })));
         // The archive is a choice of the Home filter, which the Documents tab has.
+        await openFilter(u);
         expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
+        await u.keyboard('{Escape}');
         await u.click(screen.getByRole('tab', { name: 'Documents' }));
         api.listDocumentsPage.mockResolvedValue({ documents: [row('t', { kind: 'template' }), row('s', { kind: 'section' }), row('d', { kind: 'document' })], total: 3, people: {} });
         await showArchive(u);
@@ -357,7 +359,7 @@ describe('DocumentsPage: sharing as the row says it', () => {
         expect(await screen.findByTestId('library-row-s')).toHaveTextContent('Shared · You');
         expect(screen.getByTestId('library-row-s')).not.toHaveTextContent('Team');
         expect(screen.getByTestId('library-row-p')).not.toHaveTextContent('Shared');
-        const filter = screen.getByRole('combobox', { name: 'Home' });
+        const filter = await filterChoice(userEvent.setup(), 'Home');
         expect(within(filter).getAllByRole('option').map((o) => o.textContent)).toEqual(['Private and shared', 'Private', 'Shared', 'Shared with people', 'Whole organisation', 'Archived']);
         expect(within(filter).getByRole('option', { name: 'Shared' })).toHaveValue('team');
     });
@@ -425,20 +427,20 @@ beforeEach(() => {
 });
 
 
-    it('has one tab level, the toolbar (filter field, Home, sort, cards or list) and the type chips; on a phone one Filter button', async () => {
+    it('has one tab level and one toolbar row: the search field, the type chips, cards or list, and one Filter button for Home and sort', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
         expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates', 'Text blocks']);
         const toolbar = screen.getByTestId('documents-toolbar');
-        expect(within(toolbar).getByRole('textbox', { name: 'Filter documents' })).toBeInTheDocument();
-        const row = within(toolbar).getByTestId('documents-filters-row');
-        for (const name of ['Home', 'Sort']) expect(within(row).getByRole('combobox', { name })).toBeInTheDocument();
-        expect(screen.getByRole('group', { name: 'Kind' })).toBeInTheDocument();
+        expect(within(toolbar).getByRole('searchbox', { name: 'Filter documents' })).toBeInTheDocument();
+        // Home and sort are not in the row: they are behind the one Filter button.
+        expect(within(toolbar).queryByRole('combobox')).toBeNull();
+        expect(within(toolbar).getByRole('group', { name: 'Kind' })).toBeInTheDocument();
         expect(within(toolbar).getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
-        // The phone's one button opens the same choices in a drawer.
         const u = userEvent.setup();
         await u.click(within(toolbar).getByTestId('documents-filter-button'));
         const drawer = await screen.findByRole('dialog', { name: 'Filter documents' });
+        for (const name of ['Home', 'Sort']) expect(within(drawer).getByRole('combobox', { name })).toBeInTheDocument();
         await u.selectOptions(within(drawer).getByRole('combobox', { name: 'Home' }), 'private');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ visibility: 'private' })));
         await u.click(within(drawer).getByRole('button', { name: 'Show documents' }));
@@ -463,10 +465,10 @@ beforeEach(() => {
         localStorage.clear();
     });
 
-    it('shows the folder column beside the documents even before a folder exists; "New folder" is also in the header\'s menu', async () => {
+    it('shows the folder column once a folder exists; the first one is made from the header\'s menu', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        expect(screen.getByRole('complementary', { name: 'Folders' })).toHaveTextContent('All documents');
+        expect(screen.queryByRole('complementary', { name: 'Folders' })).toBeNull();
         const u = userEvent.setup();
         await u.click(screen.getByRole('button', { name: 'More' }));
         await u.click(await screen.findByRole('menuitem', { name: 'New folder' }));
@@ -529,7 +531,9 @@ beforeEach(() => {
         await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New text block');
         expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
+        await openFilter(u);
         expect(screen.queryByRole('combobox', { name: 'Home' })).not.toBeInTheDocument();
+        await u.keyboard('{Escape}');
         // Cards or a list, as on the documents.
         expect(screen.getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'section' })));
@@ -566,13 +570,14 @@ beforeEach(() => {
         await screen.findByTestId('library-row-a');
         await templatesTab(u);
         await screen.findByRole('region', { name: 'Built in' });
-        const field = screen.getByRole('textbox', { name: 'Filter documents' });
+        const field = screen.getByRole('searchbox', { name: 'Filter documents' });
         await u.type(field, 'offer');
         expect(await screen.findByRole('button', { name: /Offerte/ })).toBeInTheDocument();
         await u.clear(field);
         await u.type(field, 'invoice');
         await waitFor(() => expect(screen.queryByRole('region', { name: 'Built in' })).not.toBeInTheDocument());
         await u.clear(field);
+        await openFilter(u);
         await u.type(screen.getByRole('textbox', { name: 'Category' }), 'Legal');
         await waitFor(() => expect(screen.queryByRole('region', { name: 'Built in' })).not.toBeInTheDocument());
     });
@@ -584,9 +589,9 @@ beforeEach(() => {
         await screen.findByTestId('library-row-a');
         expect(screen.queryByRole('combobox', { name: 'Folder' })).not.toBeInTheDocument();
         await templatesTab(u);
-        await u.selectOptions(await screen.findByRole('combobox', { name: 'Folder' }), 'f1');
+        await u.selectOptions(await filterChoice(u, 'Folder'), 'f1');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', folderId: 'f1' })));
-        await u.selectOptions(screen.getByRole('combobox', { name: 'Folder' }), 'root');
+        await u.selectOptions(await filterChoice(u, 'Folder'), 'root');
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'template', folderId: '' })));
     });
 
