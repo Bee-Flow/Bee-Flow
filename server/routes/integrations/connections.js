@@ -18,7 +18,7 @@ const { validate } = require('../../core/http/validate');
 const { z, typeError } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const log = require('../../telemetry/log');
-
+const { refuseNewSoapConnection } = require('../../integrations/nmbrsSoapRetired');
 const router = express.Router();
 
 // Suspended orgs can read their connections but not mutate them.
@@ -412,7 +412,7 @@ router.delete('/grants/:grantId', requireAuth, async (req, res) => {
 });
 
 // Create a named connection.
-router.post('/', requireAuth, writeLimit, validate({ body: CreateBody }), async (req, res) => {
+router.post('/', requireAuth, writeLimit, validate({ body: CreateBody }), refuseNewSoapConnection, async (req, res) => {
     const { provider, label, kind = 'api_key', secret = null, secretMeta = null, makeDefault = false } = req.body;
 
     let secretObject = secret;

@@ -25,12 +25,13 @@ const Module = require('module');
 // Every config write lands in `touched`. A refused request must leave it empty.
 const touched = [];
 const clearedNmbrsCache = [];
+const secretStore = {};
 const pass = (req, res, next) => next();
 
 const MOCKS = {
     '../../../stores/configStore': {
         getConfig: async () => null,
-        getSecret: async () => null,
+        getSecret: async (key) => secretStore[key] ?? null,
         setSecret: async (key, value) => { touched.push({ what: 'setSecret', key, value }); },
         setConfig: async (key, value) => { touched.push({ what: 'setConfig', key, value }); },
     },
@@ -124,7 +125,7 @@ function post(body) {
 
 const written = (key) => touched.find((t) => t.key === key);
 
-test.beforeEach(() => { touched.length = 0; orgAllowsSensitive = false; });
+test.beforeEach(() => { for (const k of Object.keys(secretStore)) delete secretStore[k]; touched.length = 0; orgAllowsSensitive = false; });
 
 test('memory switched off as the text "false" is refused, not stored as ON', async () => {
     const res = await post({ memoryEnabled: 'false' });
@@ -266,7 +267,27 @@ test('disconnect still clears with empty strings', async () => {
     ]);
 });
 
+test('a new NMBRS connection cannot start on SOAP: refused whole, nothing written', async () => {
+    const res = await post({ nmbrsApiMode: 'soap', nmbrsEnv: 'production', nmbrsSubdomain: 'mycompany', nmbrsEmail: 'a@b.nl', nmbrsToken: 'abcdefghijklmnop1234' });
+    assert.strictEqual(res.statusCode, 400);
+    assert.strictEqual(res.body.code, 'nmbrs_soap_retired');
+    assert.deepStrictEqual(touched, []);
+    const tokenOnly = await post({ nmbrsToken: 'abcdefghijklmnop1234' });
+    assert.strictEqual(tokenOnly.statusCode, 400);
+});
+
+test('a connection that already uses SOAP keeps editing it; clearing is always allowed', async () => {
+    secretStore.nmbrs_subdomain_user_u1 = 'mycompany';
+    secretStore.nmbrs_token_user_u1 = 'abcdefghijklmnop1234';
+    assert.strictEqual((await post({ nmbrsApiMode: 'soap', nmbrsToken: 'zyxwvutsrqponmlk9876' })).statusCode, 200);
+    assert.strictEqual(written('nmbrs_token_user_u1').value, 'zyxwvutsrqponmlk9876');
+    delete secretStore.nmbrs_subdomain_user_u1;
+    assert.strictEqual((await post({ nmbrsToken: '', nmbrsSubdomain: '', nmbrsApiMode: '' })).statusCode, 200);
+});
+
 test('the NMBRS form as the settings screen sends it is accepted and stored lowercased', async () => {
+    secretStore.nmbrs_subdomain_user_u1 = 'mycompany';
+    secretStore.nmbrs_token_user_u1 = 'abcdefghijklmnop1234';
     const res = await post({ nmbrsApiMode: 'SOAP', nmbrsEnv: 'production', nmbrsSubdomain: 'mycompany', nmbrsEmail: 'a@b.nl', nmbrsToken: 'abcdefghijklmnop1234' });
     assert.strictEqual(res.statusCode, 200);
     assert.strictEqual(written('nmbrs_api_mode_user_u1').value, 'soap');

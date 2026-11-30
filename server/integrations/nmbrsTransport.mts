@@ -26,6 +26,8 @@ const { fallback } = nodeRequire('../utils/bestEffort.js') as {
 export interface NmbrsResponse {
     ok: boolean;
     status: number;
+    /** Optional: a test double may omit it; `Retry-After` is read from it. */
+    headers?: { get: (name: string) => string | null };
     json: () => Promise<unknown>;
     text: () => Promise<string>;
 }

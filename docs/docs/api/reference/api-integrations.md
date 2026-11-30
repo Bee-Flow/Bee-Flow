@@ -50,7 +50,7 @@ toc_max_heading_level: 2
 
 ### `POST /api/integrations/connections`
 
-**Access:** Signed-in user
+**Access:** Signed-in user · middleware `refuseNewSoapConnection`
 
 **Body**
 
