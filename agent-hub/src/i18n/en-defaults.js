@@ -44341,6 +44341,8 @@ const EN_DEFAULTS = {
     "ui_kit.role.viewer": "Viewer",
     "ui_kit.save": "Save",
     "ui_kit.palette.title": "Colour theme",
+    "ui_kit.palette.standard": "Standard",
+    "ui_kit.palette.standard_hint": "Plain white, as Bee Flow comes.",
     "ui_kit.palette.honey": "Honey",
     "ui_kit.palette.honey_hint": "Warm cream, dark espresso text, honey yellow.",
     "ui_kit.palette.fjord": "Fjord",

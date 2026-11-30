@@ -105,7 +105,7 @@ export default function ShellRail({ t, value, sides, actions, brand, onExpand, b
     return (
         <nav
             aria-label={t('shell.workspace.switch', 'Switch between Chat, Apps and Studio')}
-            className="flex h-full w-14 shrink-0 flex-col items-center gap-1 bg-[var(--ui-bg-app)] py-3"
+            className="flex h-full w-14 shrink-0 flex-col items-center gap-1 border-r border-[var(--ui-border)] bg-[var(--ui-bg-app)] py-3"
             data-testid="shell-rail"
         >
             <BrandMark t={t} brand={brand} className="mb-2" />

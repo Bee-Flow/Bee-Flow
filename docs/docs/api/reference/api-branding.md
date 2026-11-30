@@ -28,7 +28,7 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `preset` | one of `"light"`, `"dark"`, `"system"`, `"glass"`, `"glass-dark"`, `"paper"`, `"obsidian"`, `"sepia"`, `"high-contrast"`, `"custom"` |  |  |
-| `palette` | one of `"honey"`, `"fjord"`, `"sage"`, `"plum"` |  |  |
+| `palette` | one of `"standard"`, `"honey"`, `"fjord"`, `"sage"`, `"plum"` |  |  |
 | `accent` | string |  | pattern `^#[0-9a-fA-F]{6}$` |
 | `radiusScale` | number |  | min 0.5; max 1.5 |
 | `font` | one of `"system"`, `"inter"`, `"plex"`, `"geist"` |  |  |

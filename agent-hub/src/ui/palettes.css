@@ -1,7 +1,6 @@
 /* Colour themes over Light and Dark ("it looks dull and much the same, a kind of grey-white
-   haze"). Light and Dark always carry one of them, Honey unless the person chose another: <html
-   data-theme="light|dark" data-palette="honey|fjord|sage|plum">. The plain tokens in tokens.css are what
-   High contrast and an organisation's own theme build on
+   haze"). Light and Dark in tokens.css stay as they are, the calm look some people prefer; a colour theme
+   is a choice on top of them: <html data-theme="light|dark" data-palette="honey|fjord|sage|plum">
    (components/theme/applyTheme.ts resolvePalette). Every rule that keys on data-theme keeps working, and
    High contrast, which has colours of its own, switches the colour theme off.
 

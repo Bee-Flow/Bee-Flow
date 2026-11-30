@@ -70,23 +70,17 @@ export function prefersDarkScheme(view: (Window & typeof globalThis) | null = ty
     }
 }
 
-/** The colour themes drawn over Light and Dark (src/ui/palettes.css). There is no plain grey one: Bee Flow comes in Honey. */
-export const PALETTES = ['honey', 'fjord', 'sage', 'plum'] as const;
-export const DEFAULT_PALETTE: (typeof PALETTES)[number] = 'honey';
-
-/** The colour theme a stored value stands for: itself, or Honey for none, an unknown one or the plain look of before. */
-export function paletteOf(palette: unknown): (typeof PALETTES)[number] {
-    return (PALETTES as readonly unknown[]).includes(palette) ? palette as (typeof PALETTES)[number] : DEFAULT_PALETTE;
-}
+/** The colour themes drawn over Light and Dark (src/ui/palettes.css); 'standard' is the plain look. */
+export const PALETTES = ['standard', 'honey', 'fjord', 'sage', 'plum'] as const;
 
 /**
  * The colour theme <html> gets, or null: only over plain Light or Dark (an organisation's own theme has its
  * own colours), and never with High contrast, which has colours of its own.
  */
 export function resolvePalette(palette: string | undefined, mode: { theme: string; highContrast: boolean }): string | null {
-    if (mode.highContrast) return null;
+    if (!palette || palette === 'standard' || mode.highContrast) return null;
     if (mode.theme !== 'light' && mode.theme !== 'dark') return null;
-    return paletteOf(palette);
+    return (PALETTES as readonly string[]).includes(palette) ? palette : null;
 }
 
 function applyCoreVars(root: HTMLElement, state: ThemeInput): void {

@@ -109,7 +109,7 @@ function SidebarPanel({ p, s, profileRef, scrollRef, slideIn }: SidebarPanelProp
     return (
         <aside
             aria-label={t('page_shell.sidebar', 'Sidebar')}
-            className={`h-full w-[260px] max-w-[75vw] flex flex-col bg-[var(--ui-bg-app)] flex-shrink-0 ${slideIn ? 'sidebar-panel-in' : ''}`}
+            className={`h-full w-[260px] max-w-[75vw] flex flex-col border-r border-[var(--ui-border)] bg-[var(--ui-bg-app)] flex-shrink-0 ${slideIn ? 'sidebar-panel-in' : ''}`}
             data-testid="sidebar"
             data-surface="subtle"
             data-static
