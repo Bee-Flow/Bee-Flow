@@ -96,6 +96,28 @@ const DIRECT_SEARCH = {
 };
 
 /**
+ * The WHERE additions every strategy shares: the spec's base clause, the agent and the date window. userId is $1;
+ * `likeIdx` is the number of the parameter that follows them (the LIKE text).
+ * @param {{ baseClause?: string, agentIdFilter?: boolean }} spec
+ * @param {{ agentId?: unknown, startDate?: unknown, endDate?: unknown }} filters
+ * @param {string} userId
+ * @returns {{ filterParams: unknown[], filterClauses: string, likeIdx: number }}
+ */
+function filterSql(spec, filters, userId) {
+    /** @type {unknown[]} */
+    const filterParams = [userId];
+    let filterClauses = spec.baseClause ? ` ${spec.baseClause}` : '';
+    const add = (/** @type {string} */ clause, /** @type {unknown} */ value) => {
+        filterParams.push(value);
+        filterClauses += ` AND ${clause} $${filterParams.length}`;
+    };
+    if (spec.agentIdFilter && filters.agentId) add('c.agent_id =', filters.agentId);
+    if (filters.startDate) add('c.updated_at >=', filters.startDate);
+    if (filters.endDate) add('c.updated_at <=', filters.endDate);
+    return { filterParams, filterClauses, likeIdx: filterParams.length + 1 };
+}
+
+/**
  * @param {ConversationSearchSpec} spec
  * @param {ConversationSearchDeps} deps
  * @param {string} userId
@@ -117,15 +139,7 @@ async function searchConversationRows(spec, deps, userId, query, filters, encryp
     const likeQuery = `%${String(query).replace(/[\\%_]/g, '\\$&')}%`;
     const lowerQuery = query.toLowerCase();
 
-    // Base filter params (userId is always $1)
-    const filterParams = [userId];
-    let filterClauses = spec.baseClause ? ` ${spec.baseClause}` : '';
-    let filterIdx = 2;
-    if (spec.agentIdFilter && filters.agentId) { filterClauses += ` AND c.agent_id = $${filterIdx++}`; filterParams.push(filters.agentId); }
-    if (filters.startDate) { filterClauses += ` AND c.updated_at >= $${filterIdx++}`; filterParams.push(filters.startDate); }
-    if (filters.endDate) { filterClauses += ` AND c.updated_at <= $${filterIdx++}`; filterParams.push(filters.endDate); }
-    // likeQuery is the next param after the filter params
-    const likeIdx = filterIdx;
+    const { filterParams, filterClauses, likeIdx } = filterSql(spec, filters, userId);
 
     const scanOffset = Math.max(0, Math.floor(Number(filters.scanOffset) || 0));
     /** @type {SearchScope} */

@@ -198,6 +198,26 @@ function _foldReason(convMessages, watermark, settings) {
 }
 
 /**
+ * The extracted text of each hoisted file as a text block of the summary, cut at SUMMARY_FILE_TEXT_MAX_CHARS with a
+ * note that the full text is available on demand. A file without text gives no block.
+ * @param {Array<{ extractedText?: unknown, storageKey?: string, name?: string }>} attachments
+ * @returns {Array<{ type: 'text', text: string }>}
+ */
+function summaryFileBlocks(attachments) {
+    /** @type {Array<{ type: 'text', text: string }>} */
+    const blocks = [];
+    for (const att of attachments) {
+        const raw = typeof att.extractedText === 'string' ? att.extractedText : '';
+        if (!raw) continue;
+        if (raw.length <= SUMMARY_FILE_TEXT_MAX_CHARS) { blocks.push({ type: 'text', text: raw }); continue; }
+        const head = raw.slice(0, SUMMARY_FILE_TEXT_MAX_CHARS - 200);
+        const ref = att.storageKey ? ` storageKey=${att.storageKey}` : '';
+        blocks.push({ type: 'text', text: `${head}\n\n[…${att.name || 'file'} truncated for summary; full text available on demand${ref}]` });
+    }
+    return blocks;
+}
+
+/**
  * Compact a message array for efficient LLM consumption.
  *
  * @param {Array} messages - Full message array (system + user/assistant/tool messages)
@@ -362,21 +382,7 @@ ${effectiveSummary}`
         // Build the summary content: narrative + extracted text per hoisted
         // file (so the model can still answer detail questions about earlier
         // attachments) + the image_url blocks of hoisted images; no file text when files are read on demand (read_file).
-        const fileBlocks = (options.filesOnDemand ? [] : hoistedAttachments)
-            .map(att => {
-                const raw = typeof att.extractedText === 'string' ? att.extractedText : '';
-                if (!raw) return null;
-                if (raw.length <= SUMMARY_FILE_TEXT_MAX_CHARS) {
-                    return { type: 'text', text: raw };
-                }
-                const head = raw.slice(0, SUMMARY_FILE_TEXT_MAX_CHARS - 200);
-                const ref = att.storageKey ? ` storageKey=${att.storageKey}` : '';
-                return {
-                    type: 'text',
-                    text: `${head}\n\n[…${att.name || 'file'} truncated for summary; full text available on demand${ref}]`,
-                };
-            })
-            .filter(Boolean);
+        const fileBlocks = options.filesOnDemand ? [] : summaryFileBlocks(hoistedAttachments);
 
         const hasMultimodalParts = hoistedImages.length > 0 || fileBlocks.length > 0;
         const summaryContent = hasMultimodalParts

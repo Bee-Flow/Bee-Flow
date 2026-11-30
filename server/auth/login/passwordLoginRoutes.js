@@ -107,6 +107,25 @@ async function refuseLockedAccount(req, res, { username, startedAt, retryAfterSe
     return loginThrottle.denyLogin(res, retryAfterSec);
 }
 
+/**
+ * An account an identity provider created, signing in with a password it may not use (yet): audited, padded and
+ * answered with what to do instead. True when the answer is sent.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {{ storedUser: Record<string, any>, username: string, startedAt: number }} attempt
+ */
+async function refusedSsoPassword(req, res, { storedUser, username, startedAt }) {
+    const reason = ssoPasswordSignInRefusal(storedUser);
+    if (!reason) return false;
+    await auditLoginBlocked(req, {
+        userId: storedUser.id, identifier: username, method: 'password',
+        organizationId: storedUser.organizationId || null, reason,
+    });
+    await loginThrottle.padFailureResponse(startedAt);
+    res.status(SSO_PASSWORD_REFUSAL.status).json({ ...SSO_PASSWORD_REFUSAL.body });
+    return true;
+}
+
 router.post('/admin-login', loginIpLimiter, validate({ body: LoginBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     // Taken before any work, so every failure exit can be padded to the same
     // floor regardless of which branch produced it — see padFailureResponse.
@@ -270,15 +289,7 @@ router.post('/admin-login', loginIpLimiter, validate({ body: LoginBody }), async
     // when its administrator allowed that for this person and a second factor
     // is enrolled (auth/secondFactorDuty.mts). The credential was right, so
     // the answer says what to do instead.
-    const ssoRefusal = storedUser ? ssoPasswordSignInRefusal(storedUser) : null;
-    if (storedUser && ssoRefusal) {
-        await auditLoginBlocked(req, {
-            userId: storedUser.id, identifier: username, method: 'password',
-            organizationId: storedUser.organizationId || null, reason: ssoRefusal,
-        });
-        await loginThrottle.padFailureResponse(startedAt);
-        return res.status(SSO_PASSWORD_REFUSAL.status).json({ ...SSO_PASSWORD_REFUSAL.body });
-    }
+    if (storedUser && await refusedSsoPassword(req, res, { storedUser, username, startedAt })) return undefined;
 
     // Credentials were correct — clear this identifier's failure counter. Done
     // here rather than after MFA so a user who fumbles their TOTP code doesn't
