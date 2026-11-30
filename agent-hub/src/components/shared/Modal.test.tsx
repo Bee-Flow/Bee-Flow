@@ -62,7 +62,7 @@ describe('Modal', () => {
         render(<Modal open onClose={() => {}} title="X"><p>body</p></Modal>);
         const dialog = screen.getByRole('dialog');
         expect(dialog.parentElement!.className).toContain('items-center justify-center');
-        expect(dialog.className).toContain('rounded-xl');
+        expect(dialog.className).toContain('rounded-2xl');
         expect(dialog.className).toContain('max-h-[90vh]');
         expect(dialog.className).not.toContain('modal-slide-in');
     });
@@ -113,7 +113,7 @@ describe('Modal', () => {
         const dialog = screen.getByRole('dialog');
         expect(dialog.parentElement!.className).toContain('items-start justify-center');
         expect(dialog.parentElement!.className).toContain('pt-[15vh]');
-        expect(dialog.className).toContain('rounded-xl');
+        expect(dialog.className).toContain('rounded-2xl');
     });
 
     it("variant 'bare' drops the surface but keeps the dialog", () => {

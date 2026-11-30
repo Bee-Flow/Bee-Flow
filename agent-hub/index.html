@@ -102,7 +102,9 @@
           return;
         }
         var cached = localStorage.getItem('beeflow:theme:bootstrap');
-        if (!cached) return;
+        // No cache yet (a first visit, a cleared browser): the product's default is Light, and without
+        // this the page painted the dark :root colours until React loaded.
+        if (!cached) { root.setAttribute('data-theme', 'light'); return; }
         var t = JSON.parse(cached);
         applyTheme(t, root);
       } catch (e) { console.warn('[Theme] bootstrap failed', e); }

@@ -57,30 +57,40 @@
     --ui-height-header: 56px;
 
     /* ── Radii, scaled by the organisation's radius setting ── */
+    /* One ladder (GUI review 2026-11-30): a small mark 6, a control (button, field, menu row) 10, a card
+       16, a dialog 20, the chat composer 26. A pill is for chips and suggestions only. */
     --ui-radius-sm: calc(6px * var(--radius-scale, 1));
-    --ui-radius-md: calc(8px * var(--radius-scale, 1));
-    --ui-radius-lg: calc(12px * var(--radius-scale, 1));
-    --ui-radius-xl: calc(16px * var(--radius-scale, 1));
+    --ui-radius-md: calc(10px * var(--radius-scale, 1));
+    --ui-radius-lg: calc(16px * var(--radius-scale, 1));
+    --ui-radius-xl: calc(20px * var(--radius-scale, 1));
+    --ui-radius-2xl: calc(26px * var(--radius-scale, 1));
 
     /* ── Focus ring: 2 px with a 2 px offset (3 px in high contrast) ── */
     --ui-focus-width: 2px;
+
+    /* ── Motion: three speeds and one curve. A menu or tooltip is fast, a dialog or a row base, a panel
+       that slides slow. Switched off for people who ask for less motion (app.css). ── */
+    --ui-motion-fast: 120ms;
+    --ui-motion-base: 180ms;
+    --ui-motion-slow: 260ms;
+    --ui-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Dark: the default, and any element that asks for it (a column of the
-   component gallery inside a light page). */
+   component gallery inside a light page). The same warm neutral as Light. */
 :root,
 [data-theme="dark"] {
-    --ui-bg-app: #0e1014;
-    --ui-bg-surface: #15181d;
-    --ui-bg-subtle: #1d2127;
-    --ui-bg-selected: #262b33;
-    --ui-border: #2a2f37;
-    --ui-border-strong: #3d444f;
-    --ui-text: #f2f4f7;
-    --ui-text-muted: #b4bcc8;
-    --ui-text-subtle: #8b95a3;
-    --ui-primary: #f2f4f7;
-    --ui-on-primary: #101828;
+    --ui-bg-app: #161513;
+    --ui-bg-surface: #1d1c1a;
+    --ui-bg-subtle: #272623;
+    --ui-bg-selected: #33312d;
+    --ui-border: #35332f;
+    --ui-border-strong: #4d4a44;
+    --ui-text: #f2f1ed;
+    --ui-text-muted: #b9b6ae;
+    --ui-text-subtle: #a09d96;
+    --ui-primary: #f2f1ed;
+    --ui-on-primary: #1b1a17;
     --ui-accent: #f5b800;
     --ui-accent-soft: #3a2f0a;
     --ui-accent-ink: #ffd966;
@@ -92,24 +102,25 @@
     --ui-warning-soft: #2e220a;
     --ui-danger: #f87171;
     --ui-danger-soft: #331414;
-    --ui-on-danger: #101828;
+    --ui-on-danger: #1b1a17;
     --ui-focus: #60a5fa;
     --ui-scrim: rgba(0, 0, 0, 0.6);
     --ui-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
-/* Light: the starting values of the proposal (4.4). */
+/* Light: a warm neutral (GUI review 2026-11-30: the cool blue-grey read as a "grey-white haze"). The
+   page is white, the menu a shade darker, the ink near black; honey stays the accent. */
 [data-theme="light"] {
-    --ui-bg-app: #f7f8fa;
+    --ui-bg-app: #f6f5f3;
     --ui-bg-surface: #ffffff;
-    --ui-bg-subtle: #f1f3f6;
-    --ui-bg-selected: #e9ecf1;
-    --ui-border: #e3e6eb;
-    --ui-border-strong: #c9ced6;
-    --ui-text: #101828;
-    --ui-text-muted: #475467;
-    --ui-text-subtle: #5b6577;
-    --ui-primary: #101828;
+    --ui-bg-subtle: #f1f0ed;
+    --ui-bg-selected: #e8e6e2;
+    --ui-border: #e7e5e0;
+    --ui-border-strong: #c8c5be;
+    --ui-text: #1b1a17;
+    --ui-text-muted: #4f4d47;
+    --ui-text-subtle: #66645e;
+    --ui-primary: #1b1a17;
     --ui-on-primary: #ffffff;
     --ui-accent: #f5b800;
     --ui-accent-soft: #fff4cc;
@@ -124,8 +135,8 @@
     --ui-danger-soft: #feeceb;
     --ui-on-danger: #ffffff;
     --ui-focus: #2563eb;
-    --ui-scrim: rgba(16, 24, 40, 0.45);
-    --ui-shadow-float: 0 12px 32px rgba(16, 24, 40, 0.16);
+    --ui-scrim: rgba(27, 26, 23, 0.4);
+    --ui-shadow-float: 0 1px 2px rgba(27, 26, 23, 0.06), 0 12px 32px rgba(27, 26, 23, 0.14);
 }
 
 /* High contrast on Light: black on white, borders a control can be seen by

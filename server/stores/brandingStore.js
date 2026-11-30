@@ -53,7 +53,7 @@ const DEFAULTS = Object.freeze({
     preset: 'light',
     accent: '#9ca3af',
     radiusScale: 1,
-    font: 'system',
+    font: 'inter',
     wallpaperOverlay: 0.1,
     glassIntensity: 1,           // 0=subtle, 1=medium, 2=strong; admin-only
     // Glass v2 configuration — admin-only

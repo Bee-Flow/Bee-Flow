@@ -8,7 +8,9 @@ export const DEFAULTS: ThemeSettings = Object.freeze({
     palette: 'standard',
     accent: '#9ca3af',
     radiusScale: 1,
-    font: 'system',
+    // Inter on every system (GUI review 2026-11-30): one face, so a screen reads the same on Windows, macOS
+    // and Linux. An organisation or a person can still choose the system font.
+    font: 'inter',
     wallpaperOverlay: 0.1,
     glassIntensity: 1,
     // Glass v2 config — drive [data-*] attrs on <html> for CSS to pick up.

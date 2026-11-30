@@ -111,28 +111,30 @@ const SIZE: Record<ModalSize, string> = {
     auto: '',
 };
 
-// Overlay layout per placement. 'center' keeps its exact original classes
-// (identity); the edge placements drop the p-4 so the panel touches its edge.
+// Overlay layout per placement; the edge placements drop the p-4 so the panel
+// touches its edge. The veil is the token's scrim, with no blur: the page
+// stays readable behind a dialog (GUI review 2026-11-30).
 const OVERLAY: Record<ModalPlacement, string> = {
-    center: 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4',
-    top: 'fixed inset-0 z-50 flex items-start justify-center bg-black/60 backdrop-blur-sm p-4 pt-[15vh]',
-    left: 'fixed inset-0 z-50 flex items-stretch justify-start bg-black/60 backdrop-blur-sm',
-    right: 'fixed inset-0 z-50 flex items-stretch justify-end bg-black/60 backdrop-blur-sm',
-    bottom: 'fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm',
+    center: 'fixed inset-0 z-50 flex items-center justify-center bg-[var(--ui-scrim)] modal-scrim-in p-4',
+    top: 'fixed inset-0 z-50 flex items-start justify-center bg-[var(--ui-scrim)] modal-scrim-in p-4 pt-[15vh]',
+    left: 'fixed inset-0 z-50 flex items-stretch justify-start bg-[var(--ui-scrim)] modal-scrim-in',
+    right: 'fixed inset-0 z-50 flex items-stretch justify-end bg-[var(--ui-scrim)] modal-scrim-in',
+    bottom: 'fixed inset-0 z-50 flex flex-col justify-end bg-[var(--ui-scrim)] modal-scrim-in',
 };
 
-// Panel shape per placement: corners rounded away from the attached edge, the
-// slide-in classes live in index.css (and are zeroed under reduced motion).
+// Panel shape per placement: corners rounded away from the attached edge. A
+// centred dialog comes up softly, an edge panel slides in; the classes live
+// in app.css (and are zeroed under reduced motion).
 const PANEL_SHAPE: Record<ModalPlacement, string> = {
-    center: 'rounded-xl max-h-[90vh]',
-    top: 'rounded-xl max-h-[70vh]',
+    center: 'rounded-2xl max-h-[90vh] modal-pop-in',
+    top: 'rounded-2xl max-h-[70vh] modal-pop-in',
     left: 'h-full max-h-full rounded-r-xl modal-slide-in-left',
     right: 'h-full max-h-full rounded-l-xl modal-slide-in-right',
     bottom: 'mx-auto rounded-t-2xl max-h-[85vh] modal-slide-in-up',
 };
 
 const PANEL_CHROME: Record<ModalVariant, string> = {
-    panel: 'border border-[var(--border-subtle)] bg-[var(--bg-secondary)] text-[var(--text-primary)] shadow-2xl',
+    panel: 'border border-[var(--border-subtle)] bg-[var(--ui-bg-surface)] text-[var(--text-primary)] shadow-[var(--ui-shadow-float)]',
     bare: '',
 };
 

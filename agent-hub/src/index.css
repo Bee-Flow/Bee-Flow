@@ -138,12 +138,14 @@
        in every theme, but read it through two tokens that were never declared
        (so the hex fallbacks shipped). Declared once here, theme-independent on
        purpose: a tooltip is the one surface that stays dark on a light theme. */
-    --bg-tooltip: rgba(15, 23, 42, 0.92);
+    --bg-tooltip: rgba(27, 26, 23, 0.94);
     --text-tooltip: #fafafa;
 
     /* Radii — multiplied by --radius-scale (defaults to 1) so admins can dial
        roundness globally without touching every component. */
     --radius-scale: 1;
+    /* The base sizes the phone app reads (mobile/scripts/sync-web-tokens.mjs). The web's own ladder is
+       the @media block under this rule. */
     --radius-sm: calc(8px * var(--radius-scale, 1));
     --radius-md: calc(12px * var(--radius-scale, 1));
     --radius-lg: calc(16px * var(--radius-scale, 1));
@@ -166,6 +168,22 @@
        uploads one; falls back to the animated gradient defined below. */
     --wallpaper-image: none;
     --wallpaper-overlay: rgba(255, 255, 255, 0.10);
+}
+
+/* The web's corner ladder (GUI review 2026-11-30). `rounded-lg` used to be 16 px and `rounded-xl` 20, next
+   to a kit at 8 and 12, so one screen showed four kinds of corner. Now the Tailwind names and the kit's
+   --ui-radius-* (ui/tokens.css) are one ladder: sm 6, md 8, lg 10 (a control), xl 16 (a card), 2xl 20 (a
+   dialog), 3xl 26 (the chat composer). Inside @media on purpose: the phone app's token sync reads plain
+   :root rules only and keeps the base sizes above, which its own screens were drawn with. */
+@media all {
+    :root {
+        --radius-sm: calc(6px * var(--radius-scale, 1));
+        --radius-md: calc(8px * var(--radius-scale, 1));
+        --radius-lg: calc(10px * var(--radius-scale, 1));
+        --radius-xl: calc(16px * var(--radius-scale, 1));
+        --radius-2xl: calc(20px * var(--radius-scale, 1));
+        --radius-3xl: calc(26px * var(--radius-scale, 1));
+    }
 }
 
 /* Light Theme — the default. Crisp white: the page and every card are pure
@@ -270,6 +288,10 @@ body,
     height: var(--app-height);
     margin: 0;
     font-family: var(--font-sans);
+    /* Crisp text on every system: the browsers' default smoothing sets Inter a weight too heavy. */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     background: var(--bg-primary);
     color: var(--text-primary);
     /* Safe area for mobile devices with notch/gesture bar. The on-screen

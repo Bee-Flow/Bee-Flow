@@ -1603,10 +1603,17 @@ pre.hljs {
 .modal-slide-in-left { animation: modalSlideInLeft var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-right { animation: modalSlideInRight var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-up { animation: modalSlideInUp var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
+/* A centred dialog fades up a few pixels, its veil fades in. */
+@keyframes modalPopIn { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes modalScrimIn { from { background-color: transparent; } }
+.modal-pop-in { animation: modalPopIn var(--ui-motion-base, 180ms) var(--ui-ease, ease-out) both; }
+.modal-scrim-in { animation: modalScrimIn var(--ui-motion-base, 180ms) ease-out both; }
 @media (prefers-reduced-motion: reduce) {
     .modal-slide-in-left,
     .modal-slide-in-right,
-    .modal-slide-in-up { animation: none !important; }
+    .modal-slide-in-up,
+    .modal-pop-in,
+    .modal-scrim-in { animation: none !important; }
 }
 
 /* ── Cowork motion (components/cowork/coworkMotion.ts) ─────────────────────
