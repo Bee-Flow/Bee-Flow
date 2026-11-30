@@ -1556,6 +1556,14 @@ declare namespace DbRow {
         workspace_content: string | null;
         workspace_notebook_id: string | null;
     }
+    /** Row of `dlp_pending_decisions`. */
+    interface DlpPendingDecisions {
+        created_at: Date;
+        decision_json: string | null;
+        expires_at: Date;
+        id: string;
+        user_id: string | null;
+    }
     /** Row of `document_suggestions`. */
     interface DocumentSuggestions {
         after: string;

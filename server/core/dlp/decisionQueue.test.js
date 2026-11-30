@@ -20,6 +20,8 @@ const assert = require('assert');
 const { test } = require('node:test');
 
 const queue = require('./decisionQueue');
+// One process: the shared copy across processes has its own test (decisionQueue.crossProcess.test.js).
+queue._setSharedForTests(null);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

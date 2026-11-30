@@ -71,7 +71,8 @@ const DecisionBody = z.object({
 
 router.post('/', requireAuth, validate({ body: DecisionBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
     const { decisionId, choice, rememberForConversation, manualAdditions } = req.body;
-    const ok = decisionQueue.resolve(decisionId, {
+    // Wherever the question waits: this process, or another one (core/dlp/decisionQueue.js).
+    const ok = await decisionQueue.resolveAnywhere(decisionId, {
         choice,
         rememberForConversation: rememberForConversation === true,
         manualAdditions: manualAdditions || [],
@@ -89,7 +90,7 @@ const TouchBody = z.object({
 // Heartbeat: the review UI POSTs here while it is open so a person editing
 // their redaction is never expired mid-review (see decisionQueue.touch).
 router.post('/touch', requireAuth, validate({ body: TouchBody }), async (/** @type {import('express').Request} */ req, /** @type {import('express').Response} */ res) => {
-    const ok = decisionQueue.touch(req.body.decisionId, sessionUser(req).id);
+    const ok = await decisionQueue.touchAnywhere(req.body.decisionId, sessionUser(req).id);
     if (!ok) {
         return res.status(404).json({ error: 'Decision not found, expired, or not owned by this user.' });
     }

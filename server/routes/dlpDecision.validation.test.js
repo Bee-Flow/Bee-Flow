@@ -36,8 +36,8 @@ const pass = (req, res, next) => next();
 
 const MOCKS = {
     '../core/dlp/decisionQueue': {
-        resolve: (id, decision, userId) => { touched.push({ what: 'resolve', args: [id, decision, userId] }); return id === 'dec-1'; },
-        touch: (id, userId) => { touched.push({ what: 'touch', args: [id, userId] }); return id === 'dec-1'; },
+        resolveAnywhere: async (id, decision, userId) => { touched.push({ what: 'resolve', args: [id, decision, userId] }); return id === 'dec-1'; },
+        touchAnywhere: async (id, userId) => { touched.push({ what: 'touch', args: [id, userId] }); return id === 'dec-1'; },
     },
     '../auth/permissions': { requireAuth: pass },
 };
