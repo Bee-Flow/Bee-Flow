@@ -120,7 +120,7 @@ const InputArea = ({
     // The source bar above the box (every file of this chat and its state),
     // what a chip opens, the page's own "Add" rows, and the handle the page
     // uses to reach the box (a starter chip, "Add again").
-    sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null,
+    sources = null, onOpenSources = null, addRows = [], handleRef, teamChat = null, useProject = null, onMentionDocument = null,
 }: InputAreaProps) => {
     const { t } = useTranslation();
     // Voice chat has no way in any more (the composer's one mic dictates); its panel stays wired for when it returns.
@@ -393,7 +393,7 @@ const InputArea = ({
         team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,
     });
     // "@" in a private chat picks from the "+" menu: a row, a knowledge base, an app. A team chat keeps its own.
-    const atMenu = useToolMentions(teamChat ? mention : null, toolKeysRef, { input, setInput, textareaRef }, { t, rows: composerTools, openPlus, apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp, knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); } });
+    const atMenu = useToolMentions(teamChat ? mention : null, toolKeysRef, { input, setInput, textareaRef }, { t, rows: composerTools, openPlus, apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp, knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); }, skills: canShowPills && canPickSkills && onToggleSkill ? { active: activeSkillIds, attached: agentAttachedSkillIds, toggle: onToggleSkill } : null, documents: onMentionDocument && !incognito ? { open: onMentionDocument } : null });
 
     /**
      * The picker itself — anchored under the pill that opens it, and built only

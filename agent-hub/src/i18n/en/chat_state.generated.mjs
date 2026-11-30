@@ -48,6 +48,8 @@ export default {
     "chat_state.meeting_file_untitled": "Meeting",
     "chat_state.at_app": "app",
     "chat_state.at_knowledge": "knowledge",
+    "chat_state.at_skill": "skill",
+    "chat_state.at_document": "document",
     "chat_state.at_off": "off",
     "chat_state.at_on": "on",
     "chat_state.menu_add": "Add",

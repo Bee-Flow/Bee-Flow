@@ -203,9 +203,7 @@ const DirectChatView = ({
         onVoiceTurnComplete: handleVoiceTurnComplete,
         chatSignalsNotice: chatSignals?.notice ?? null,
         onChatSignalsCounted: chatSignals?.setCounted ?? null,
-        // The Tools menu hands a brief to Cowork, as in an agent chat ("Back to chat" in the
-        // Cowork box). An incognito chat stores nothing, so it offers no Cowork.
-        cowork: incognito ? null : coworkComposer,
+        cowork: incognito ? null : coworkComposer, onMentionDocument: incognito ? null : openDocumentInSidePanel, // "@" a document: open it beside the chat
         coworkMode,
         onCoworkModeChange: setCoworkMode,
         availableKBs: directChatKbs,

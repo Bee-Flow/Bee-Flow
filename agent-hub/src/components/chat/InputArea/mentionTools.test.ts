@@ -50,4 +50,27 @@ describe('mentionTools', () => {
         list[3].run?.();
         expect(toggleApp).toHaveBeenCalledWith('drive');
     });
+
+    it('offers skills and documents by name: a skill switches on, a document opens beside the chat', () => {
+        const toggle = vi.fn();
+        const open = vi.fn();
+        const list = mentionTools({
+            t, rows: [], openPlus: () => {},
+            skills: {
+                list: [{ id: 's1', name: 'Plain language' }, { id: 's2', name: 'Payroll', agentOnly: true }, { id: 's3', name: 'Tone' }],
+                active: ['s3'], attached: [], toggle,
+            },
+            documents: { list: [{ id: 'd1', name: 'Offer', docType: 'document' }, { id: 'n1', name: 'Research', docType: 'notebook' }], open },
+        });
+        // A skill that works only through an agent is not offered on its own.
+        expect(list.map((c) => `${c.label}:${c.hint}`)).toEqual(['Plain language:skill', 'Tone:on', 'Offer:document', 'Research:document']);
+        list[0].run?.();
+        expect(toggle).toHaveBeenCalledWith('s1');
+        list[1].run?.();
+        expect(toggle).toHaveBeenCalledTimes(1);
+        list[2].run?.();
+        expect(open).toHaveBeenCalledWith('d1');
+        list[3].run?.();
+        expect(open).toHaveBeenLastCalledWith(expect.stringContaining('n1'));
+    });
 });

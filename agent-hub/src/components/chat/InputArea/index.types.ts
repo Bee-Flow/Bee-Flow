@@ -73,6 +73,8 @@ export interface InputAreaProps {
     agentAttachedSkillIds?: string[];
     directConversationId?: string | null;
     onToggleSkill?: (id: string) => void;
+    /** "@" with a document's name opens it beside the chat (a reference: a document id, or a notebook's). */
+    onMentionDocument?: ((ref: string) => void) | null;
     availableKBs?: KnowledgeBase[] | null;
     selectedKBIds?: string[] | null;
     onChangeKBIds?: (ids: string[]) => void;

@@ -88,6 +88,8 @@
   },
   "sameAsEnglish": [
     "chat_state.at_app",
+    "chat_state.at_document",
+    "chat_state.at_skill",
     "chat_state.continue_kind",
     "chat_state.continue_meta",
     "chat_state.create_document",

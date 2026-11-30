@@ -11,6 +11,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type Rea
 import { MentionMenu, mentionMenuKey, useMentionMenu } from '@/components/projects/workspace/chat/mentionMenu';
 import { insertMention, type MentionCandidate } from '@/components/projects/workspace/chat/mentions';
 import { mentionTools, type MentionToolsInput } from './mentionTools';
+import { useMentionSources } from './mentionSources';
 
 const NONE: readonly MentionCandidate[] = Object.freeze([]);
 
@@ -101,7 +102,14 @@ export function useToolMentions(
     box: Pick<UseComposerMentionsInput, 'input' | 'setInput' | 'textareaRef'>,
     tools: MentionToolsInput,
 ): ComposerMentions {
-    const own = useComposerMentions({ candidates: team ? null : mentionTools(tools), ...box });
+    // Skills and documents by name are asked for only once an "@" is typed.
+    const lists = useMentionSources(!team && box.input.includes('@'), { skills: !!tools.skills, documents: !!tools.documents });
+    const offered: MentionToolsInput = {
+        ...tools,
+        skills: tools.skills ? { ...tools.skills, list: lists.skills } : null,
+        documents: tools.documents ? { ...tools.documents, list: lists.documents } : null,
+    };
+    const own = useComposerMentions({ candidates: team ? null : mentionTools(offered), ...box });
     useEffect(() => { keysRef.current = own.takeKey; });
     return team ?? own;
 }
