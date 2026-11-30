@@ -22,7 +22,6 @@ import { ArrowUp, Loader2, Mic, ShieldAlert, ShieldCheck, Square, StopCircle } f
 import useTranslation from '@/hooks/useTranslation';
 import TierSlider from '../../licensing/TierSlider';
 import type { ModelTierMap } from '@/api/queries/modelTiers';
-import type { MemoryLock, MemoryMode } from '@/utils/memoryMode';
 import type { ShieldLine } from '../composerClaims';
 import type useDictation from '../useDictation';
 
@@ -32,11 +31,6 @@ interface ComposerActionsProps {
     modelTiers?: ModelTierMap;
     selectedTier?: string;
     onTierChange?: (key: string) => void;
-    memoryMode: MemoryMode;
-    onMemoryModeChange: (next: MemoryMode) => void;
-    memoryLock?: MemoryLock;
-    /** False where the person's own memory plays no part (a team chat): the depth panel then has no memory switch. */
-    memoryInPanel?: boolean;
     dictation: ReturnType<typeof useDictation>;
     simpleMode?: boolean;
     compact: boolean;
@@ -52,10 +46,6 @@ const ComposerActions = ({
     modelTiers,
     selectedTier,
     onTierChange,
-    memoryMode,
-    onMemoryModeChange,
-    memoryLock,
-    memoryInPanel = true,
     dictation,
     simpleMode,
     compact,
@@ -104,8 +94,8 @@ const ComposerActions = ({
             {/* Response depth (Direct Mode). One control: each tier
                 carries its own reasoningEffort server-side, so the
                 slider position IS the thinking effort. The separate
-                effort dropdown that used to sit beside this is gone,
-                and the memory switch rides in its panel. */}
+                effort dropdown that used to sit beside this is gone;
+                memory is a row of the "+" menu. */}
             {showTierSlider && (
                 <div className="mr-1">
                     <TierSlider
@@ -113,7 +103,6 @@ const ComposerActions = ({
                         value={selectedTier}
                         onChange={onTierChange}
                         variant="input"
-                        memory={memoryInPanel ? { mode: memoryMode, onChange: onMemoryModeChange, lock: memoryLock } : undefined}
                     />
                 </div>
             )}

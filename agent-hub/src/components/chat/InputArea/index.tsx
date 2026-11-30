@@ -529,9 +529,6 @@ const InputArea = ({
                                 modelTiers={modelTiers}
                                 selectedTier={selectedTier}
                                 onTierChange={onTierChange}
-                                memoryMode={memoryMode}
-                                onMemoryModeChange={changeMemoryMode}
-                                memoryLock={memoryLock} memoryInPanel={!teamChat}
                                 dictation={dictation}
                                 simpleMode={false}
                                 compact={compact}

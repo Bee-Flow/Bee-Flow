@@ -27,7 +27,7 @@ describe('the "+" menu: Add and Create', () => {
             'add:attach', 'add:add-document', 'add:add-meeting',
             'create:create-image', 'create:create-document', 'create:create-spreadsheet', 'create:create-presentation',
         ]);
-        expect(tools.map(r => r.id)).toEqual(['web-search']);
+        expect(tools.map(r => r.id)).toEqual(['web-search', 'memory']);
         (plus.find(r => r.id === 'create-image') as ComposerTool).onSelect?.();
         expect(onSeed).toHaveBeenCalledWith('Create an image of ');
     });

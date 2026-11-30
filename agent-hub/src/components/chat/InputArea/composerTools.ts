@@ -304,10 +304,8 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
                 scopedStorage.setItem('webSearchEnabled', String(next));
             },
         },
-        // In direct mode the memory switch rides in the model choice's panel —
-        // both answer "how much does Bee bring to the next turn?". This is the
-        // agent-chat fallback, where no model choice is rendered.
-        !p.simpleMode && !p.showTierSlider && {
+        // Memory is a row here in every private chat; the model choice holds only the model.
+        !p.simpleMode && {
             id: 'memory', group: 'mode', kind: 'toggle', icon: Brain,
             label: t('chat.composer.tools_memory', 'Memory'),
             on: memoryMode === 'on' && !memoryLock,

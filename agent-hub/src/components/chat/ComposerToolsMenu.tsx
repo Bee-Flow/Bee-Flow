@@ -206,7 +206,8 @@ function Flyouts({ flyoutRef, pickerRef, sub, pickerInSub, testId, onPick, t, ch
     flyoutRef: React.RefObject<HTMLDivElement | null>; pickerRef: React.RefObject<HTMLDivElement | null>; sub?: ToolRow; pickerInSub: boolean;
     testId: string; onPick: (item: ToolRow) => void; t: RowProps['t']; children: React.ReactNode;
 }) {
-    const box = (left: number) => ({ position: 'absolute' as const, left: `${left}px`, bottom: '100%', width: 0, height: 0 });
+    // Above the composer's own controls (the model choice), as the menu itself is.
+    const box = (left: number) => ({ position: 'absolute' as const, left: `${left}px`, bottom: '100%', width: 0, height: 0, zIndex: 50 });
     return (
         <>
             {(children || sub) && (
