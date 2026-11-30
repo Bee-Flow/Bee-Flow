@@ -17,6 +17,8 @@
     "project_frame.checklist.done": "Klaar",
     "project_frame.checklist.instructions": "Vertel Bee waar dit project over gaat",
     "project_frame.checklist.invite": "Collega's uitnodigen",
+    "project_frame.checklist.left_one": "Nog 1 stap:",
+    "project_frame.checklist.left_other": "Nog {count} stappen:",
     "project_frame.checklist.title": "Zo zet je dit project op gang",
     "project_frame.create.icon": "Pictogram en kleur wijzigen",
     "project_frame.create.who": "Alleen jij ziet dit project tot je mensen toevoegt. Je kunt collega's meteen na het aanmaken uitnodigen.",

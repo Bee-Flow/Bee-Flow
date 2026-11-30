@@ -12,6 +12,8 @@ export interface RecentEntry {
     id: string;
     title: string;
     at: string | null;
+    /** For a document: its type (page, spreadsheet, presentation, quote…), so the row can wear the right icon and name. */
+    docType?: string;
     /** For an AI chat: how the app opens it. */
     threadType?: 'direct' | 'agent';
     agentId?: string | null;
@@ -40,6 +42,7 @@ function fromRows(rows: unknown, kind: RecentKind, titleKeys: string[]): RecentE
             id: r.id as string,
             title: text(titleKeys.map((k) => r[k]).find((v) => typeof v === 'string' && v)),
             at: timeOf(r.updatedAt, r.createdAt),
+            ...(kind === 'document' && typeof r.docType === 'string' ? { docType: r.docType } : {}),
         }));
 }
 

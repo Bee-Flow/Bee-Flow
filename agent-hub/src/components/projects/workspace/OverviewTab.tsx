@@ -1,10 +1,11 @@
-// Overview (proposal 5.7.6): what can I do now (the composer), what is mine
-// (my open tasks), what happened (Recent). The right column holds three
-// blocks only: My open tasks, Pinned and What Bee knows here. The name and
+// Overview (proposal 5.7.6): what can I do now (the composer, first on the
+// page), what is mine (my open tasks, once there are any), what happened
+// (Recent, each item with its own type's icon and name). The right column
+// holds My open tasks, Pinned and What Bee knows here, without frames. The name and
 // description are in the project frame; adding things is the one Add menu.
 // On a phone the blocks stack: composer, my tasks, recent, pinned, what Bee knows.
 
-import { FileText, Mic, NotebookPen, Plus, Sparkles, Users } from 'lucide-react';
+import { FilePenLine, FileText, Mic, NotebookPen, Plus, Presentation, Sheet, Sparkles, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type React from 'react';
 import { useMemo, useState } from 'react';
@@ -21,6 +22,7 @@ import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { useAddItems } from '../frame/addMenu';
 import StartChecklist from '../frame/StartChecklist';
 import TaskCheckRow from '../frame/TaskCheckRow';
+import { docTypeLabel } from './content/labels';
 import { mergeRecent, type RecentEntry, type RecentKind } from './overviewRecent';
 import ProjectComplianceHint from './ProjectComplianceHint';
 import ProjectComposer from './ProjectComposer';
@@ -30,7 +32,7 @@ import { canEditProject, normalizeWorkspaceTab, type OpenThreadTarget, type Star
 
 type OpenTab = (tab: WorkspaceTabId, sub?: string | null, intent?: WorkspaceIntent | null) => void;
 import { InstructionsDialog } from './content/KnowledgeSections';
-import { Card, LoadingRow } from './workspaceUi';
+import { LoadingRow } from './workspaceUi';
 
 export interface OverviewTabProps extends WorkspaceTabProps {
     onOpenTab: OpenTab;
@@ -55,15 +57,27 @@ function useKindLabel() {
     };
 }
 
-/** A block of the Overview: a small heading, the content, and at most one link under it. */
-function Block({ title, children, link, testId }: { title: string; children: React.ReactNode; link?: React.ReactNode; testId?: string }) {
+/** A block of the Overview, without a frame: a quiet heading (with at most one action beside it), the content, and at most one link under it. */
+function Block({ title, children, link, action, testId }: { title: string; children: React.ReactNode; link?: React.ReactNode; action?: React.ReactNode; testId?: string }) {
     return (
         <section className="flex min-w-0 flex-col gap-1" data-testid={testId}>
-            <h2 className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_SM)}>{title}</h2>
+            <div className="flex min-h-7 items-center justify-between gap-2">
+                <h2 className={cx('m-0 font-medium text-[var(--ui-text-subtle)]', TEXT_XS)}>{title}</h2>
+                {action}
+            </div>
             {children}
             {link}
         </section>
     );
+}
+
+/** A document's icon by its type, as in the library: a spreadsheet is not "a document". */
+const DOC_ICON: Record<string, LucideIcon> = { page: FileText, spreadsheet: Sheet, presentation: Presentation };
+
+/** A recent item's icon and what it is called: a document by its own type. */
+function recentLook(e: RecentEntry, kindLabel: (kind: RecentKind) => string, t: ReturnType<typeof useTranslation>['t']): { icon: LucideIcon; label: string } {
+    if (e.kind === 'document' && e.docType) return { icon: DOC_ICON[e.docType] || FilePenLine, label: docTypeLabel(t, e.docType) };
+    return { icon: RECENT_ICON[e.kind], label: kindLabel(e.kind) };
 }
 
 /** Recent: one feed of the project's items with their latest change; "See all activity" opens the Activity drawer. */
@@ -87,12 +101,15 @@ function Recent({ projectId, onOpen, onAllActivity }: { projectId: string; onOpe
     else {
         body = (
             <div className="-mx-3 flex flex-col">
-                {entries.map((e) => (
-                    <div key={`${e.kind}-${e.id}`} data-testid={`recent-${e.kind}-${e.id}`}>
-                        <ListRow icon={RECENT_ICON[e.kind]} title={e.title || t('project_home.untitled', 'Untitled')}
-                            meta={[kindLabel(e.kind), e.at ? rel(e.at) : ''].filter(Boolean).join(' · ')} onOpen={onOpen(e)} />
-                    </div>
-                ))}
+                {entries.map((e) => {
+                    const look = recentLook(e, kindLabel, t);
+                    return (
+                        <div key={`${e.kind}-${e.id}`} data-testid={`recent-${e.kind}-${e.id}`}>
+                            <ListRow icon={look.icon} title={e.title || t('project_home.untitled', 'Untitled')}
+                                meta={[look.label, e.at ? rel(e.at) : ''].filter(Boolean).join(' · ')} onOpen={onOpen(e)} />
+                        </div>
+                    );
+                })}
             </div>
         );
     }
@@ -118,17 +135,18 @@ function MyOpenTasks({ projectId, me, readOnly, onOpenTab }: { projectId: string
     const title = mine.length > 0
         ? t('project_frame.overview.my_tasks_count', 'My open tasks ({count})', { count: mine.length })
         : t('project_home.my_tasks', 'My open tasks');
+    // Nothing assigned to me: no block (GUI review 2026-11-30: a frame that says "none" is only noise). The Tasks tab has them all.
+    if (!query.isPending && mine.length === 0) return null;
     return (
-        <Card title={title} testId="overview-my-tasks"
+        <Block title={title} testId="overview-my-tasks"
             action={<Button variant="ghost" size="sm" onClick={() => onOpenTab('tasks')}>{t('project_frame.overview.all_tasks', 'All tasks')}</Button>}>
             {query.isPending && <LoadingRow label={t('project_home.loading', 'Loading…')} />}
-            {!query.isPending && mine.length === 0 && <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_home.no_my_tasks', 'No open tasks assigned to you.')}</p>}
             {mine.length > 0 && (
                 <ul className="m-0 list-none p-0">
                     {mine.slice(0, 5).map((task) => <TaskCheckRow key={task.id} projectId={projectId} task={task} readOnly={readOnly} onOpen={() => onOpenTab('tasks', task.id)} />)}
                 </ul>
             )}
-        </Card>
+        </Block>
     );
 }
 
@@ -177,7 +195,7 @@ function WhatBeeKnows({ project, role, onOpenTab }: { project: Project; role: Pr
     const canEdit = canEditProject(role) && !project.archivedAt;
     const instructions = !!project.customInstructions?.trim();
     return (
-        <Card title={t('project_frame.knows.title', 'What Bee knows here')} testId="overview-knowledge"
+        <Block title={t('project_frame.knows.title', 'What Bee knows here')} testId="overview-knowledge"
             action={<Button variant="ghost" size="sm" onClick={() => onOpenTab('knowledge')}>{t('project_frame.knows.open', 'Open Knowledge')}</Button>}>
             <ul className={cx('m-0 flex list-none flex-col p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 <KnowsRow testId="knows-instructions"
@@ -192,7 +210,7 @@ function WhatBeeKnows({ project, role, onOpenTab }: { project: Project; role: Pr
                 <KnowsRow text={project.extractMemories ? t('project_frame.knows.memory_on', 'Memory: on') : t('project_frame.knows.memory_off', 'Memory: off')} />
             </ul>
             {editing && <InstructionsDialog project={project} onClose={() => setEditing(false)} />}
-        </Card>
+        </Block>
     );
 }
 
@@ -212,14 +230,15 @@ export default function OverviewTab({
 
     return (
         <div className="flex flex-col gap-5" data-testid="project-overview-tab">
-            <StartChecklist project={project} role={role}
-                onInvite={() => onOpenTab('members')}
-                onInstructions={() => onOpenTab('knowledge')}
-                onFirstChat={() => onOpenTab('chats', null, 'create')} />
             <ProjectComplianceHint projectId={projectId} role={role} here="overview" onOpenTab={(tab) => onOpenTab(normalizeWorkspaceTab(tab))} />
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-                <div className="flex min-w-0 flex-col gap-5">
+            <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+                <div className="flex min-w-0 flex-col gap-4">
+                    {/* The composer comes first; what is left to set up is one line under it. */}
                     <ProjectComposer project={project} role={role} readOnly={readOnly} onStartChat={onStartChat} onOpenTeamChat={(id) => onOpenTab('chats', id)} />
+                    <StartChecklist project={project} role={role}
+                        onInvite={() => onOpenTab('members')}
+                        onInstructions={() => onOpenTab('knowledge')}
+                        onFirstChat={() => onOpenTab('chats', null, 'create')} />
                     {/* What others changed since my last visit; it stays out of the way on a first visit. */}
                     <SinceLastVisit projectId={projectId} role={role} currentUserId={currentUser?.id}
                         onOpenItem={(type, id) => openRecent({ kind: type, id, title: '', at: null })?.()}
@@ -227,7 +246,7 @@ export default function OverviewTab({
                         onOpenChat={(id) => onOpenTab('chats', id)} />
                     <Recent projectId={projectId} onOpen={openRecent} onAllActivity={() => onOpenTab('activity')} />
                 </div>
-                <div className="flex min-w-0 flex-col gap-4">
+                <div className="flex min-w-0 flex-col gap-5">
                     {addItems.length > 0 && (
                         <div data-testid="overview-add">
                             <Menu items={addItems} icon={Plus} label={t('project_frame.add.label', 'Add')} button={{ variant: 'secondary', size: 'sm' }} />

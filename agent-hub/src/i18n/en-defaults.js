@@ -42357,6 +42357,8 @@ const EN_DEFAULTS = {
     "project_frame.checklist.done": "Done",
     "project_frame.checklist.instructions": "Tell Bee what this project is about",
     "project_frame.checklist.invite": "Invite colleagues",
+    "project_frame.checklist.left_one": "1 step left:",
+    "project_frame.checklist.left_other": "{count} steps left:",
     "project_frame.checklist.title": "Get this project going",
     "project_frame.create.icon": "Change the icon and colour",
     "project_frame.create.who": "Only you can see this project until you add people. You can invite colleagues right after creating it.",

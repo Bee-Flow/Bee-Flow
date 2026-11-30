@@ -64,7 +64,8 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
                     >
                         {item.label}
                         {typeof item.count === 'number' && item.count > 0 && (
-                            <span className="ml-1.5 text-[length:var(--ui-text-xs)] font-normal tabular-nums text-[var(--ui-text-subtle)]" data-testid={`tab-count-${item.id}`}>{item.count}</span>
+                            // A real space before it, so the tab is named "Tasks 3", not "Tasks3".
+                            <>{' '}<span className="ml-0.5 text-[length:var(--ui-text-xs)] font-normal tabular-nums text-[var(--ui-text-subtle)]" data-testid={`tab-count-${item.id}`}>{item.count}</span></>
                         )}
                         {item.dot && (
                             <>

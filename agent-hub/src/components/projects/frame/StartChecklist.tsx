@@ -1,8 +1,9 @@
 // The start checklist on a new project's Overview (proposal 5.7.4): invite
-// colleagues, tell Bee what the project is about, start the first chat. Each
-// line is a link and ticks itself off from what the project already holds; the
-// card goes away when all three are done or when it is dismissed (remembered
-// in this browser only: it is a convenience, not a setting).
+// colleagues, tell Bee what the project is about, start the first chat. One
+// line under the composer: each step is a link and ticks itself off from what
+// the project already holds; the line goes away when all three are done or
+// when it is dismissed (remembered in this browser only: it is a convenience,
+// not a setting).
 
 import { Check, X } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -50,30 +51,28 @@ export default function StartChecklist({ project, role, onInvite, onInstructions
     ];
     if (steps.every((s) => s.done)) return null;
     const dismiss = () => { writeDismissed(project.id); setDismissed(true); };
+    const left = steps.filter((s) => !s.done).length;
     return (
-        <section className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-4" data-testid="start-checklist"
-            aria-labelledby={titleId}>
-            <div className="flex items-center justify-between gap-2">
-                <h2 id={titleId} className={cx('m-0 font-semibold text-[var(--ui-text)]', TEXT_SM)}>
-                    {t('project_frame.checklist.title', 'Get this project going')}
-                </h2>
-                <IconButton icon={X} size="sm" label={t('project_frame.checklist.dismiss', 'Hide this list')} onClick={dismiss} />
-            </div>
-            <ol className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
-                {steps.map((s, i) => (
+        // One quiet line under the composer (GUI review 2026-11-30: a card of 160 px came before anything a
+        // member could do): what is left, each step a link, and a way to hide it.
+        <section className={cx('flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="start-checklist" aria-labelledby={titleId}>
+            <h2 id={titleId} className={cx('m-0 font-normal', TEXT_SM)}>
+                {left === 1 ? t('project_frame.checklist.left_one', '1 step left:') : t('project_frame.checklist.left_other', '{count} steps left:', { count: left })}
+            </h2>
+            <ol className="m-0 flex min-w-0 flex-1 list-none flex-wrap items-center gap-x-1 gap-y-1 p-0">
+                {steps.map((s) => (
                     <li key={s.id} data-testid={`checklist-${s.id}`} data-done={s.done || undefined}>
                         <button type="button" onClick={s.onOpen} disabled={s.done}
-                            className={cx('flex w-full items-center gap-2 rounded px-1 py-1 text-left enabled:hover:bg-[var(--ui-bg-subtle)]', TEXT_SM, FOCUS_RING)}>
-                            <span aria-hidden="true" className={cx('grid size-5 shrink-0 place-items-center rounded-full border text-[11px]',
-                                s.done ? 'border-[var(--ui-success)] bg-[var(--ui-success)] text-[var(--ui-on-primary)]' : 'border-[var(--ui-border-strong)] text-[var(--ui-text-muted)]')}>
-                                {s.done ? <Check className="size-3" /> : i + 1}
-                            </span>
-                            <span className={cx(s.done ? 'text-[var(--ui-text-muted)] line-through' : 'text-[var(--ui-text)]')}>{s.label}</span>
+                            className={cx('inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] px-1.5 py-0.5 text-left enabled:hover:bg-[var(--ui-bg-hover)]', TEXT_SM, FOCUS_RING,
+                                s.done ? 'text-[var(--ui-text-subtle)] line-through' : 'font-medium text-[var(--ui-text)]')}>
+                            {s.done && <Check aria-hidden="true" className="size-3.5 text-[var(--ui-success)]" />}
+                            {s.label}
                             {s.done && <span className="sr-only">{t('project_frame.checklist.done', 'Done')}</span>}
                         </button>
                     </li>
                 ))}
             </ol>
+            <IconButton icon={X} size="sm" label={t('project_frame.checklist.dismiss', 'Hide this list')} onClick={dismiss} />
         </section>
     );
 }

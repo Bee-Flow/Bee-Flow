@@ -131,7 +131,7 @@ export default function ProjectFrame({
     const newChanges = t('project_reach.tab.new_changes', 'New changes');
     // A tab with a count says it already; the others get a dot when somebody else changed something there.
     const items = FRAME_TABS.filter((id) => !hidden.includes(id)).map((id) => ({
-        id, label: counts[id] ? `${labels[id]} ${counts[id]}` : labels[id],
+        id, label: labels[id], count: counts[id] || undefined,
         dot: !counts[id] && changed[id] ? newChanges : undefined,
     }));
 

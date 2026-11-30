@@ -5,7 +5,7 @@
 // each holds. Archived projects are an option of the filter, not a view of
 // their own.
 
-import { Archive, FolderOpen, Plus, Search } from 'lucide-react';
+import { Archive, Folder, FolderOpen, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Project, ProjectRole } from '../../api/queries/projects';
 import useRelativeTime from '../../hooks/useRelativeTime';
@@ -19,7 +19,8 @@ import { FilterChip } from '@/ui/FilterChip';
 import { PageHeader } from '@/ui/PageHeader';
 import { LibraryPage } from '@/ui/PageTemplates';
 import { Tabs } from '@/ui/Tabs';
-import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { SearchField, Select } from '@/ui/fields';
 import MyTasksTab from './frame/MyTasksTab';
 import { useProjectFacts, type ProjectFacts } from './frame/projectFacts';
 import { projectIcon, projectTileStyle } from './workspace/projectVisuals';
@@ -103,6 +104,15 @@ function CardPin({ projectId }: { projectId: string }) {
     );
 }
 
+/** The project's coloured tile. One without an icon of its own wears the folder line icon: the folder emoji drew differently on every system. */
+function ProjectTile({ project }: { project: Project }) {
+    return (
+        <span className="grid place-items-center self-start" style={projectTileStyle(project.color, 32)} aria-hidden="true">
+            {project.icon?.trim() ? projectIcon(project.icon) : <Folder className="size-4" strokeWidth={1.75} />}
+        </span>
+    );
+}
+
 function ProjectCard({ project, role, facts, onOpen }: { project: Project; role: ProjectRole | null; facts: ProjectFacts | undefined; onOpen: () => void }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
@@ -119,7 +129,7 @@ function ProjectCard({ project, role, facts, onOpen }: { project: Project; role:
                 title={project.name || t('project_home.untitled', 'Untitled')}
                 description={project.description || undefined}
                 onSelect={onOpen}
-                media={<span className="grid place-items-center self-start" style={projectTileStyle(project.color, 32)} aria-hidden="true">{projectIcon(project.icon)}</span>}
+                media={<ProjectTile project={project} />}
                 footer={(
                     <>
                         {people && people.length > 0 && <Faces people={people} />}
@@ -156,31 +166,23 @@ function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, counts }: 
     counts: Record<Exclude<Filter, 'all'>, number>;
 }) {
     const { t } = useTranslation();
-    const chips: Array<{ id: Filter; label: string }> = [
+    // A chip that would show nothing is left out (GUI review 2026-11-30: "Shared with me 0"), unless it is the one chosen.
+    const all: Array<{ id: Exclude<Filter, 'all'>; label: string }> = [
         { id: 'mine', label: `${t('project_frame.list.owned', 'Owned by me')} ${counts.mine}` },
         { id: 'shared', label: `${t('project_home.list.filter_shared', 'Shared with me')} ${counts.shared}` },
-        ...(counts.archived > 0 || filter === 'archived' ? [{ id: 'archived' as const, label: `${t('project_home.list.filter_archived', 'Archived')} ${counts.archived}` }] : []),
+        { id: 'archived', label: `${t('project_home.list.filter_archived', 'Archived')} ${counts.archived}` },
     ];
+    const chips = all.filter((c) => counts[c.id] > 0 || filter === c.id);
     return (
         <>
-            <label className="relative block w-64 max-w-full">
-                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--ui-text-muted)]" aria-hidden="true" />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} type="search"
-                    placeholder={t('project_frame.list.filter', 'Filter projects…')} aria-label={t('project_frame.list.filter', 'Filter projects…')}
-                    className={cx('h-[var(--ui-height-control)] w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] pl-8 pr-2 text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}
-                    data-testid="projects-search" />
-            </label>
-            <div className="flex flex-wrap gap-2" role="group" aria-label={t('project_home.list.filter', 'Show')} data-testid="projects-filter">
+            <SearchField value={query} onChange={setQuery} label={t('project_frame.list.filter', 'Filter projects…')} wrapperClassName="w-64 max-w-full" data-testid="projects-search" />
+            <div className="flex flex-wrap gap-1" role="group" aria-label={t('project_home.list.filter', 'Show')} data-testid="projects-filter">
                 {chips.map((c) => <FilterChip key={c.id} label={c.label} selected={filter === c.id} onChange={(on) => setFilter(on ? c.id : 'all')} />)}
             </div>
-            <label className={cx('ml-auto flex items-center gap-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                {t('project_home.list.sort', 'Sort')}
-                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}
-                    className={cx('h-[var(--ui-height-control-sm)] rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-2 text-[var(--ui-text)]', TEXT_SM, FOCUS_RING)}>
-                    <option value="recent">{t('project_home.list.sort_recent', 'Recent')}</option>
-                    <option value="az">{t('project_home.list.sort_az', 'A–Z')}</option>
-                </select>
-            </label>
+            <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t('project_home.list.sort', 'Sort')} wrapperClassName="ml-auto">
+                <option value="recent">{t('project_home.list.sort_recent', 'Recent')}</option>
+                <option value="az">{t('project_home.list.sort_az', 'A–Z')}</option>
+            </Select>
         </>
     );
 }
@@ -249,16 +251,15 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
         <Tabs idPrefix="projects-place" label={t('project_home.list.title', 'Projects')} value={place} onChange={setPlace}
             items={[
                 { id: 'projects', label: t('project_home.list.title', 'Projects') },
-                { id: 'tasks', label: myTaskCount > 0 ? `${t('project_frame.list.my_tasks', 'My tasks')} ${myTaskCount}` : t('project_frame.list.my_tasks', 'My tasks') },
+                { id: 'tasks', label: t('project_frame.list.my_tasks', 'My tasks'), count: myTaskCount },
             ]} />
     );
     return (
         <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">
-            <LibraryPage header={header}
+            <LibraryPage header={header} tabs={tabs}
                 toolbar={place === 'projects' && (list.length > 0 || archivedList.length > 0) ? (
                     <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} counts={counts} />
                 ) : undefined}>
-                <div className="-mt-2 mb-4">{tabs}</div>
                 {place === 'projects' ? (
                     <ProjectsList list={list} archivedList={archivedList} loading={loading} error={error} user={user} filter={filter} query={query} sort={sort}
                         onClear={() => { setQuery(''); setFilter('all'); }} onSelectProject={onSelectProject} onCreateProject={onCreateProject} />
