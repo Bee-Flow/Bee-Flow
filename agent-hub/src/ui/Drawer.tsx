@@ -8,9 +8,10 @@ import { IconButton } from './IconButton';
 /**
  * Drawer: a panel on the right, 400 px at most (the full width on a phone), for
  * the sources of a chat, Ask Bee next to a meeting or document, the details of
- * an item. `side="left"` opens it from the left edge, for what is opened from
- * the menu there (the notifications: the bell is at the menu's foot). Escape
- * and the close button close it, and the focus goes back to what opened it.
+ * an item. `side="left"` opens it on the left, for what is opened from the
+ * menu there (the notifications: the bell is at the menu's foot), and `beside`
+ * puts it right next to the menu instead of over it. Escape and the close
+ * button close it, and the focus goes back to what opened it.
  */
 interface DrawerProps {
     open: boolean;
@@ -23,13 +24,17 @@ interface DrawerProps {
     size?: 'default' | 'wide';
     /** The edge it opens from: the side of the control that opened it. */
     side?: 'right' | 'left';
+    /** With `side="left"`: what it stands beside, the open menu (260 px) or its icon rail (56 px), as the sidebar draws them. */
+    beside?: 'menu' | 'rail' | null;
 }
 
-export function Drawer({ open, onClose, title, children, footer, size = 'default', side = 'right' }: DrawerProps) {
+const BESIDE = { menu: 'ml-[260px]', rail: 'ml-14' } as const;
+
+export function Drawer({ open, onClose, title, children, footer, size = 'default', side = 'right', beside = null }: DrawerProps) {
     const { t } = useTranslation();
     const titleId = useId();
     return (
-        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement={side} labelledBy={titleId} className={size === 'wide' ? 'max-w-[480px]' : 'max-w-[400px]'}>
+        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement={side} labelledBy={titleId} className={`${size === 'wide' ? 'max-w-[480px]' : 'max-w-[400px]'} ${side === 'left' && beside ? BESIDE[beside] : ''}`}>
             <div data-side={side} className={`flex h-full flex-col ${side === 'left' ? 'border-r' : 'border-l'} border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]`}>
                 <header className="flex h-[var(--ui-height-header)] shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] pl-4 pr-2">
                     <h2 id={titleId} className="truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)]">{title}</h2>

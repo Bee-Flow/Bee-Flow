@@ -124,4 +124,15 @@ describe('the bell and its drawer', () => {
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
     });
+    it('opens right beside the menu the bell stands in, and beside the icon rail when the menu is shut', async () => {
+        serve({ needs: [], unread: 0 });
+        const user = userEvent.setup();
+        const inMenu = renderWithClient(<aside data-testid="sidebar"><NotificationCenter variant="icon" /></aside>);
+        await user.click(await screen.findByRole('button', { name: /Notifications/ }));
+        expect((await screen.findByRole('dialog', { name: 'Notifications' })).className).toContain('ml-[260px]');
+        inMenu.unmount();
+        renderWithClient(<nav data-testid="shell-rail"><NotificationCenter variant="icon" /></nav>);
+        await user.click(await screen.findByRole('button', { name: /Notifications/ }));
+        expect((await screen.findByRole('dialog', { name: 'Notifications' })).className).toContain('ml-14');
+    });
 });
