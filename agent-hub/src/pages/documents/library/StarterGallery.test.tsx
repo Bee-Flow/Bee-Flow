@@ -87,12 +87,12 @@ describe('StarterGallery: templates and reusable sections', () => {
 });
 
 describe('StarterGallery: own templates', () => {
-    it('lists them last and hands the chosen one back', async () => {
+    it('lists them before the built-in ones and hands the chosen one back', async () => {
         const user = userEvent.setup();
         const onChoose = vi.fn();
         const template = { id: 't1', name: 'Quarterly report', docType: 'report' };
         render(withQueryClient(<StarterGallery {...base} templates={[template, { id: 't2', name: 'Pitch', docType: 'presentation' }]} onChoose={onChoose} />));
-        expect(groupHeadings()).toEqual(['Write', 'From a template', 'Present', 'Your templates']);
+        expect(groupHeadings()).toEqual(['Write', 'Your templates', 'From a template', 'Present']);
         await user.click(screen.getByRole('button', { name: 'Quarterly report' }));
         expect(onChoose).toHaveBeenCalledWith({ type: 'template', template });
     });

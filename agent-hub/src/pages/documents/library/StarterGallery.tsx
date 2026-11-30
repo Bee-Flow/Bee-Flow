@@ -167,9 +167,10 @@ export default function StarterGallery(props: StarterGalleryProps) {
                     </Group>
                 )}
                 {view === 'document' && <WriteGroups props={props} t={t} />}
+                {/* The person's own templates (and the ones shared with them) come before the built-in ones: they are what they came for. */}
+                {view === 'document' && templates.length > 0 && <OwnTemplatesGroup props={props} t={t} />}
                 <CustomerGroup props={props} t={t} starters={starters} />
                 {view !== 'section' && <PresentGroup props={props} t={t} starters={starters} />}
-                {view === 'document' && templates.length > 0 && <OwnTemplatesGroup props={props} t={t} />}
             </div>
         </Modal>
     );
