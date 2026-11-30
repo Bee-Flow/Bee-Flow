@@ -43,8 +43,6 @@ interface ComposerActionsProps {
     isLoading?: boolean;
     onStopGenerating?: () => void;
     nothingToSend: boolean;
-    voiceReady: boolean;
-    onStartVoiceMode: () => void;
     onSend: () => void;
 }
 
@@ -64,8 +62,6 @@ const ComposerActions = ({
     isLoading,
     onStopGenerating,
     nothingToSend,
-    voiceReady,
-    onStartVoiceMode,
     onSend,
 }: ComposerActionsProps) => {
     const { t } = useTranslation();
@@ -181,21 +177,6 @@ const ComposerActions = ({
                     data-testid="stop-generating-button"
                 >
                     <StopCircle className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
-                </button>
-            ) : nothingToSend && voiceReady && !simpleMode ? (
-                /* An empty box has nothing to send, so the
-                   button offers the other way to say something
-                   instead of sitting there inert. It stays in
-                   the quiet grey an empty composer wears —
-                   start typing and it turns back into Send. */
-                <button
-                    onClick={onStartVoiceMode}
-                    className={`${compact ? 'p-1.5' : 'p-2'} composer-send-quiet text-[var(--text-on-ink)] rounded-full transition-colors active:scale-95 transform duration-100`}
-                    title={t('chat.composer.voice_send_hint', 'Voice Chat (Beta) — talk with Bee')}
-                    aria-label={t('chat.composer.voice_send_label', 'Start voice chat')}
-                    data-testid="voice-send-button"
-                >
-                    <Mic className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
                 </button>
             ) : (
                 <button

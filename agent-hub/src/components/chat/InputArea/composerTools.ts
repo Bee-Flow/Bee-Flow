@@ -332,7 +332,7 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
         },
         !p.simpleMode && p.voiceReady && {
             id: 'voice', group: 'mode', kind: 'toggle', icon: Phone,
-            label: t('chat.composer.tools_voice', 'Voice mode'), beta: true,
+            label: t('chat.composer.tools_voice', 'Voice mode'),
             on: p.voiceMode,
             dot: p.voiceMode,
             changed: p.voiceMode,

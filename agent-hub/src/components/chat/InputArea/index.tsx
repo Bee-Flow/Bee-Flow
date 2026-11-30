@@ -539,8 +539,6 @@ const InputArea = ({
                                 isLoading={isLoading}
                                 onStopGenerating={onStopGenerating}
                                 nothingToSend={nothingToSend}
-                                voiceReady={voiceReady}
-                                onStartVoiceMode={() => setVoiceMode(true)}
                                 onSend={handleSend}
                             />
                         )}

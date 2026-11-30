@@ -500,52 +500,14 @@ describe('InputArea — the compact variant (NB-8)', () => {
     });
 });
 
-describe('InputArea — send, stop, and the mic', () => {
-    it('offers the mic when the box is empty and voice is available', async () => {
-        const user = userEvent.setup();
+describe('InputArea — send and stop', () => {
+    it('an empty box keeps a quiet, disabled Send, also with voice available: voice chat starts from the "+" menu, the one mic dictates', async () => {
         voiceReady = true;
-        render(<Harness />);
-
-        const mic = await screen.findByTestId('voice-send-button');
-        expect(screen.queryByTestId('send-message-button')).not.toBeInTheDocument();
-
-        await user.click(mic);
-        expect(await screen.findByTestId('voice-inline-panel')).toBeInTheDocument();
-    });
-
-    it('turns back into Send as soon as there is something to send', async () => {
-        const user = userEvent.setup();
-        voiceReady = true;
-        render(<Harness />);
-        await screen.findByTestId('voice-send-button');
-
-        await user.clear(screen.getByTestId('chat-message-input'));
-        await user.type(screen.getByTestId('chat-message-input'), 'hello');
-
-        await waitFor(() => expect(screen.getByTestId('send-message-button')).toBeInTheDocument());
-        expect(screen.queryByTestId('voice-send-button')).not.toBeInTheDocument();
-    });
-
-    it('keeps a plain disabled Send when voice is not available', async () => {
         render(<Harness />);
         const send = await screen.findByTestId('send-message-button');
         expect(send).toBeDisabled();
+        expect(send.className).toContain('composer-send-quiet');
         expect(screen.queryByTestId('voice-send-button')).not.toBeInTheDocument();
-    });
-
-    it('an empty composer wears the same quiet button either way', async () => {
-        // The mic is live and clickable, so it cannot borrow the disabled fade —
-        // both share a colour class instead, or the composer would jump from
-        // pale grey to solid ink just because voice happens to be available.
-        const { unmount } = render(<Harness />);
-        expect((await screen.findByTestId('send-message-button')).className)
-            .toContain('composer-send-quiet');
-        unmount();
-
-        voiceReady = true;
-        render(<Harness />);
-        expect((await screen.findByTestId('voice-send-button')).className)
-            .toContain('composer-send-quiet');
     });
 
     it('Send goes solid as soon as it has something to send', async () => {
