@@ -33,11 +33,10 @@ export interface ShellRailProps {
     value: Workspace;
     /** The sides this person has: Chat always, Apps and Studio when they have them. One side draws no switch. */
     sides: readonly WorkspaceSide[];
-    /** With the panel shut: what its top offered (New chat, Search), as icons. */
+    /** What the top of the menu offers (New chat, Search), as icons. */
     actions?: ReactNode;
     brand: { logoUrl: string; altText: string } | null;
-    /** The panel beside the rail is shut: the rail offers to open it again. */
-    panelOpen: boolean;
+    /** Opens the menu again. */
     onExpand?: (() => void) | null;
     /** The notification bell. */
     bell: ReactNode;
@@ -58,13 +57,51 @@ export function BrandMark({ t, brand, className = '' }: { t: Translate; brand: {
     );
 }
 
+const SEGMENT = 'group relative grid h-7 w-8 place-items-center rounded-[var(--ui-radius-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
+
 /**
- * The narrow icon rail at the far left. Someone with more than one side (Chat, Apps, Studio) always has it, with the
- * panel of the open side beside it (Tom, 2026-11-29, as in Teams and Slack). A member with Chat alone has one menu
- * and no rail (GUI review 2026-11-30); for them the rail is what is left when the menu is shut: the logo, expand,
- * New chat and Search, and at the bottom the bell and the account. No line at its edge: the menu is one tone.
+ * The switch between the sides this person has. In the header of the open menu it is a row of icons at the right
+ * (Tom, 2026-11-30, as in Claude: the name of the side at the left says where you are); on the rail of the shut
+ * menu it stands upright. One side draws no switch.
  */
-export default function ShellRail({ t, value, sides, actions, brand, panelOpen, onExpand, bell, account }: ShellRailProps) {
+export function WorkspaceSwitch({ t, value, sides, layout }: { t: Translate; value: Workspace; sides: readonly WorkspaceSide[]; layout: 'header' | 'rail' }) {
+    if (sides.length < 2) return null;
+    const header = layout === 'header';
+    return (
+        <div role="group" aria-label={t('shell.workspace.sides', 'Chat, Apps and Studio')} data-testid="workspace-switch" data-layout={layout}
+            className={header ? 'flex shrink-0 items-center gap-0.5 rounded-[var(--ui-radius-md)] border border-[var(--ui-border)] p-0.5' : 'flex flex-col items-center gap-1'}>
+            {sides.map(({ key: side, onSelect }) => {
+                const { Icon } = SIDE[side];
+                const on = value === side;
+                const label = workspaceLabel(t, side);
+                const idle = 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]';
+                const lit = header ? 'bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[0_0_0_1px_var(--ui-border)]' : 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)]';
+                return (
+                    <button
+                        key={side}
+                        type="button"
+                        onClick={on ? undefined : onSelect}
+                        aria-current={on ? 'page' : undefined}
+                        aria-label={label}
+                        className={`${header ? SEGMENT : ITEM} ${on ? lit : idle}`}
+                        data-testid={`workspace-switch-${side}`}
+                        data-tour={on ? undefined : TOUR_ANCHOR[side]}
+                    >
+                        <Icon className={header ? 'size-[18px]' : 'size-5'} strokeWidth={1.75} aria-hidden />
+                        <RailTooltip label={label} below={header} />
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/**
+ * The narrow icon rail at the far left: what is left when the menu is shut (Tom, 2026-11-30: open, the menu is one
+ * column, with the switch in its header). The logo, expand, New chat and Search, the switch for someone with more
+ * than one side, and at the bottom the bell and the account. No line at its edge: the menu is one tone.
+ */
+export default function ShellRail({ t, value, sides, actions, brand, onExpand, bell, account }: ShellRailProps) {
     return (
         <nav
             aria-label={t('shell.workspace.switch', 'Switch between Chat, Apps and Studio')}
@@ -72,36 +109,15 @@ export default function ShellRail({ t, value, sides, actions, brand, panelOpen, 
             data-testid="shell-rail"
         >
             <BrandMark t={t} brand={brand} className="mb-2" />
-            {!panelOpen && onExpand && (
+            {onExpand && (
                 <button type="button" onClick={onExpand} className={`${ITEM} text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]`}
                     aria-label={t('trust_ui.sidebar.expand', 'Expand the sidebar')} aria-expanded={false} data-testid="expand-sidebar-control">
                     <PanelLeftOpen className="size-5" strokeWidth={1.75} aria-hidden="true" />
                     <RailTooltip label={t('trust_ui.sidebar.expand', 'Expand the sidebar')} />
                 </button>
             )}
-            {!panelOpen && actions}
-            {sides.length > 1 && <div role="group" aria-label={t('shell.workspace.sides', 'Chat, Apps and Studio')} className="flex flex-col items-center gap-1" data-testid="workspace-switch">
-                {sides.map(({ key: side, onSelect }) => {
-                    const { Icon } = SIDE[side];
-                    const on = value === side;
-                    const label = workspaceLabel(t, side);
-                    return (
-                        <button
-                            key={side}
-                            type="button"
-                            onClick={on ? undefined : onSelect}
-                            aria-current={on ? 'page' : undefined}
-                            aria-label={label}
-                            className={`${ITEM} ${on ? 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]'}`}
-                            data-testid={`workspace-switch-${side}`}
-                            data-tour={on ? undefined : TOUR_ANCHOR[side]}
-                        >
-                            <Icon className="size-5" strokeWidth={1.75} aria-hidden />
-                            <RailTooltip label={label} />
-                        </button>
-                    );
-                })}
-            </div>}
+            {actions}
+            <WorkspaceSwitch t={t} value={value} sides={sides} layout="rail" />
             <div className="mt-auto flex flex-col items-center gap-1">
                 {bell}
                 {account}

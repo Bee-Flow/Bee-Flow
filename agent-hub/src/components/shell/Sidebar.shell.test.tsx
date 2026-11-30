@@ -127,13 +127,23 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
         expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-current', 'page');
     });
 
-    it('keeps Studio out of the places: it is a side on the icon rail, and the panel is headed by the side it shows', () => {
+    it('keeps Studio out of the places: it is a side of the switch in the header, and the menu is headed by the side it shows', () => {
         renderSidebar();
         expect(screen.queryByTestId('nav-studio')).toBeNull();
-        const rail = screen.getByTestId('shell-rail');
-        expect(within(rail).getByRole('button', { name: 'Studio' })).not.toHaveAttribute('aria-current');
-        expect(within(rail).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-current', 'page');
+        // Open, the menu is one column: no icon rail beside it.
+        expect(screen.queryByTestId('shell-rail')).toBeNull();
+        const header = screen.getByTestId('sidebar-panel-title').parentElement!;
+        const sides = within(header).getByTestId('workspace-switch');
+        expect(sides).toHaveAttribute('data-layout', 'header');
+        expect(within(sides).getByRole('button', { name: 'Studio' })).not.toHaveAttribute('aria-current');
+        expect(within(sides).getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-current', 'page');
         expect(screen.getByTestId('sidebar-panel-title')).toHaveTextContent('Chat');
+    });
+
+    it('orders the header as collapse, the name of the side, the switch', () => {
+        renderSidebar();
+        const header = screen.getByTestId('sidebar-panel-title').parentElement!;
+        expect([...header.children].map(el => el.getAttribute('data-testid'))).toEqual(['toggle-sidebar', 'sidebar-panel-title', 'workspace-switch']);
     });
 
     it('collapsed, the switch stands upright in the rail and opens Studio', async () => {
@@ -210,13 +220,26 @@ describe('Sidebar — one shell: New chat, Search, the places', () => {
     });
 });
 
-describe('Sidebar — the bell on every rail', () => {
-    it('in Studio the icon rail keeps the bell and the account beside the Studio panel', () => {
+describe('Sidebar — the bell in every menu', () => {
+    it('in Studio the menu has the same header and keeps the bell and the account at its foot', () => {
         renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents' } });
-        expect(screen.getByTestId('studio-rail')).toBeTruthy();
-        const rail = screen.getByTestId('shell-rail');
-        expect(within(rail).getByTestId('bell')).toBeTruthy();
-        expect(within(rail).getByTestId('sidebar-profile')).toBeTruthy();
+        const studio = screen.getByTestId('studio-rail');
+        expect(screen.queryByTestId('shell-rail')).toBeNull();
+        const header = within(studio).getByTestId('sidebar-panel-title').parentElement!;
+        expect([...header.children].map(el => el.getAttribute('data-testid'))).toEqual(['toggle-sidebar', 'sidebar-panel-title', 'workspace-switch']);
+        expect(within(studio).getByTestId('sidebar-panel-title')).toHaveTextContent('Studio');
+        expect(within(studio).getByTestId('workspace-switch-studio')).toHaveAttribute('aria-current', 'page');
+        expect(within(studio).getByTestId('bell')).toBeTruthy();
+        expect(within(studio).getByTestId('sidebar-profile')).toBeTruthy();
+    });
+
+    it('shut, Studio leaves the icon rail with the switch, the bell and the account', () => {
+        renderSidebar({ currentPage: 'studio', studioRoute: { section: 'agents' }, isOpen: false });
+        expect(screen.queryByTestId('studio-rail')).toBeNull();
+        const rail = within(screen.getByTestId('shell-rail'));
+        expect(rail.getByTestId('workspace-switch')).toHaveAttribute('data-layout', 'rail');
+        expect(rail.getByTestId('bell')).toBeTruthy();
+        expect(rail.getByTestId('sidebar-profile')).toBeTruthy();
     });
 });
 
@@ -267,11 +290,11 @@ describe('Sidebar — Meetings is on the Apps side', () => {
         expect(screen.getByTestId('sidebar-recent-chats')).toBeTruthy();
     });
 
-    it('the one menu carries the logo, the bell and the account itself, the account by name', () => {
+    it('the one menu is headed by the product, and carries the bell and the account itself, the account by name', () => {
         renderSidebar(memberProps());
         const menu = within(screen.getByTestId('sidebar'));
         expect(menu.getByTestId('sidebar-panel-title').textContent).toBe('Bee Flow');
-        expect(menu.getByRole('img', { name: 'Bee Flow' })).toBeTruthy();
+        expect(menu.queryByTestId('workspace-switch')).toBeNull();
         expect(menu.getByTestId('bell')).toBeTruthy();
         expect(within(menu.getByTestId('sidebar-profile')).getByText('Sanne de Vries')).toBeTruthy();
     });
@@ -358,7 +381,8 @@ describe('Sidebar — Pinned and Recent chats', () => {
 
     it('lights no place on a private chat page and no row twice', () => {
         renderSidebar({ allAgentConversations: convs, agents, currentPage: 'projects' });
-        expect(screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+        // The switch in the header marks the side; among the places and the chats one row is lit.
+        expect(screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]:not([data-testid^="workspace-switch-"])')).toHaveLength(1);
     });
 
     it('opens a chat from the keyboard: the row takes the focus and Enter opens it', async () => {

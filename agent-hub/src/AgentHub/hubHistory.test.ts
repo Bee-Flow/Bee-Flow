@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { updateAgentUrl, updateDirectChatUrl } from './hubUrl';
 import { hubPlaceOf, restoreHubPlace, type HubHistoryPorts } from './useHubHistory';
 import useHubOverlays from './useHubOverlays';
+import { navigate } from '../router/history';
 import type { AgentLike } from './useAgentHubData.types';
 
 /**
@@ -97,6 +98,22 @@ describe('the Agents overlay', () => {
         await back();
         expect(window.location.pathname).toBe('/app');
         await waitFor(() => expect(result.current.showMarketplace).toBe(false));
+    });
+
+    it('closes when the menu moves to another place', () => {
+        const { result } = renderHook(() => useHubOverlays(overlayArgs));
+        act(() => result.current.setShowMarketplace(true));
+        expect(window.location.pathname).toBe('/app/agents');
+        act(() => navigate('/app/projects'));
+        expect(result.current.showMarketplace).toBe(false);
+        expect(window.location.pathname).toBe('/app/projects');
+    });
+
+    it('stays open when it is opened together with a move', () => {
+        const { result } = renderHook(() => useHubOverlays(overlayArgs));
+        act(() => { navigate('/app'); result.current.setShowMarketplace(true); });
+        expect(result.current.showMarketplace).toBe(true);
+        expect(window.location.pathname).toBe('/app/agents');
     });
 
     it('closed with its close button, it steps back over its own entry', async () => {

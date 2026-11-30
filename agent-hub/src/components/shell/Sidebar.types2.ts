@@ -68,8 +68,6 @@ export interface SidebarPanelProps {
     s: SidebarState;
     profileRef: React.RefObject<HTMLDivElement | null>;
     scrollRef: React.RefObject<HTMLDivElement | null>;
-    /** The one menu of someone without sides: it carries the logo, the bell and the account itself. */
-    standalone: boolean;
     /** The menu was just opened from its collapsed state: it slides in. */
     slideIn: boolean;
 }

@@ -1,5 +1,5 @@
-// The fixed pieces of the sidebar's panel around its places (proposal 4.1): the panel header with the collapse
-// control, and New chat and Search, two rows in the same shape as the places (GUI review 2026-11-30: no boxes).
+// The fixed pieces of the sidebar's panel around its places (proposal 4.1): the header (collapse, the side's name,
+// the switch), and New chat and Search, two rows in the same shape as the places (GUI review 2026-11-30: no boxes).
 import { PanelLeftClose, PenLine, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import RailTooltip from './RailTooltip';
@@ -18,36 +18,25 @@ const ICON_BUTTON = 'grid place-items-center w-9 h-9 rounded-[var(--ui-radius-md
 export interface OrgBrand { logoUrl: string; altText: string }
 
 /**
- * The header of the panel: its name and the collapse control. Beside the icon rail the name is the side's (Chat,
- * Apps); in the one menu of a member without a rail it is the product's, behind its logo (`mark`). In self-hosted
- * white-label mode the "Powered by Bee Flow" line sits here.
+ * The header of the menu (Tom, 2026-11-30, as in Claude): the collapse control at the far left, the name of the side
+ * on screen (Chat, Apps, Studio; for someone with one side the product's), and at the right the switch between the
+ * sides. In self-hosted white-label mode the "Powered by Bee Flow" line sits under it.
  */
-export function PanelHeader({ t, title, mark, isMobile, brand, onCollapse }: {
+export function PanelHeader({ t, title, sides, isMobile, brand, onCollapse }: {
     t: Translate;
     title: string;
-    /** The logo, for the menu that has no rail to carry it. */
-    mark?: ReactNode;
+    /** The switch between the sides (ShellRail's WorkspaceSwitch), for someone with more than one. */
+    sides?: ReactNode;
     isMobile?: boolean;
     brand: OrgBrand | null;
     onCollapse?: (() => void) | null;
 }) {
-    const label = isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar');
     return (
         <>
-            <div className={`flex items-center gap-2.5 pr-2 h-14 flex-shrink-0 ${mark ? 'pl-3' : 'pl-4'}`}>
-                {mark}
+            <div className="flex h-14 flex-shrink-0 items-center gap-1.5 pl-2 pr-3">
+                <CollapseControl t={t} isMobile={isMobile} onCollapse={onCollapse} />
                 <h2 className="m-0 flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]" data-testid="sidebar-panel-title">{title}</h2>
-                <button
-                    type="button"
-                    onClick={onCollapse || undefined}
-                    className={ICON_BUTTON}
-                    aria-label={label}
-                    title={label}
-                    aria-expanded={!isMobile ? true : undefined}
-                    data-testid="toggle-sidebar"
-                >
-                    <PanelLeftClose className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
-                </button>
+                {sides}
             </div>
             {brand && (
                 <div className="flex-shrink-0 px-4 -mt-2 mb-1 text-[length:var(--ui-text-xs)] text-left text-[var(--ui-text-subtle)]">
@@ -57,6 +46,24 @@ export function PanelHeader({ t, title, mark, isMobile, brand, onCollapse }: {
                 </div>
             )}
         </>
+    );
+}
+
+/** Shuts the menu (on a phone: closes the drawer). The first thing in the header of every menu, Studio's included. */
+export function CollapseControl({ t, isMobile, onCollapse }: { t: Translate; isMobile?: boolean; onCollapse?: (() => void) | null }) {
+    const label = isMobile ? t('shell.close_menu', 'Close the menu') : t('shell.collapse', 'Collapse the sidebar');
+    return (
+        <button
+            type="button"
+            onClick={onCollapse || undefined}
+            className={ICON_BUTTON}
+            aria-label={label}
+            title={label}
+            aria-expanded={!isMobile ? true : undefined}
+            data-testid="toggle-sidebar"
+        >
+            <PanelLeftClose className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+        </button>
     );
 }
 

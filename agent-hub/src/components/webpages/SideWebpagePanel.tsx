@@ -6,6 +6,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 import type { ExtraFileMeta, PrimaryContent, WebpageRow } from '../../api/webpageEditorTypes';
 import type { PreviewSelection } from '../../pages/webpages/preview/usePreviewToken';
 import { errorMessage } from '../../utils/caughtError';
+import { navigate } from '@/router/history';
 
 interface SideWebpagePanelProps {
     webpageId: string;
@@ -68,10 +69,9 @@ export default function SideWebpagePanel({
             onNavigate(`webpages/${webpageId}`);
             return;
         }
-        // Defensive fallback — route through the app shell rather than a
-        // synthetic popstate. The new URL still triggers App's popstate
-        // listener via the browser navigation it implies.
-        window.location.assign(`/app/toolbox/webpages/${webpageId}`);
+        // Without the shell's callback: a move of the router itself (no page load, which inside Nextcloud is a page
+        // Nextcloud does not have).
+        navigate(`/app/toolbox/webpages/${webpageId}`);
     };
 
     const wp = state.data?.webpage;

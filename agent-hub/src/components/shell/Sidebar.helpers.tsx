@@ -64,8 +64,8 @@ function appsSectionsOptions(p: ResolvedSidebarProps, s: SidebarState) {
 }
 
 /**
- * The account and its menu: at the bottom of the icon rail (the menu opens beside it), or, `inPanel`, as a row at
- * the bottom of the one menu, with the bell (`trailing`) beside it.
+ * The account and its menu: `inPanel`, a row at the foot of the open menu with the bell (`trailing`) beside it; else
+ * at the bottom of the icon rail of the shut menu (the menu opens beside it).
  */
 export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileRef: React.RefObject<HTMLDivElement | null>, inPanel = false, trailing: React.ReactNode = null) {
     return (
@@ -88,8 +88,8 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
 }
 
 /**
- * The Studio panel beside the icon rail, or undefined when the side on screen is not Studio (null: an open
- * automation hides the menu altogether).
+ * The Studio menu, or undefined when the side on screen is not Studio (null: an open automation hides the menu
+ * altogether). `slots`: the switch for its header and the account for its foot.
  *
  * On /app/studio* the panel is Studio's own (H1). Three conditions, each load-bearing:
  *   usesStudioRail(page, section) — the page IS Studio (the Approvals slice included: the panel lists it).
@@ -97,7 +97,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
  *   canSeeStudio — someone who never had Studio does not get its panel either; a deep link to a section they may
  *     open still renders it, with the panel they know beside it.
  */
-export function studioPanel(p: ResolvedSidebarProps, s: SidebarState) {
+export function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { sides?: React.ReactNode; footer?: React.ReactNode } = {}) {
     const { access } = s;
     if (!showsStudioPanel(p, s)) return undefined;
     if (s.studioMenuHidden) return null;
@@ -116,6 +116,8 @@ export function studioPanel(p: ResolvedSidebarProps, s: SidebarState) {
             // Start is a builder's dashboard; someone who has Studio for a section or two gets just those.
             showStart={isStudioBuilder(p.user)}
             onCollapse={p.isMobile ? p.onClose : p.toggleSidebar}
+            sides={slots.sides}
+            footer={slots.footer}
         />
     );
 }

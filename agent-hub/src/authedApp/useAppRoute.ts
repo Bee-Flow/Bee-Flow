@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { refreshLocation, useLocation } from '../router/history';
+import { useInAppLinks } from '../router/inAppLinks';
 import { parseStudioQuery, parseStudioUrl } from '../components/admin/Studio/studioRoutes';
 import { parseProjectUrl, type ProjectUrl } from '../utils/projectRoutes';
 import { matchAppRoute, type AppRoute } from './appRoutes';
@@ -65,6 +66,9 @@ function deriveAppRoute(pathname: string, search: string): AppRouteState {
  */
 export function useAppRoute(): AppRouteState {
     const location = useLocation();
+    // The other way round: a link to a place in the app moves the address (inside Nextcloud a page load of it is a
+    // page Nextcloud does not have).
+    useInAppLinks();
     useEffect(() => {
         window.addEventListener('beeflow:modules-changed', refreshLocation);
         return () => window.removeEventListener('beeflow:modules-changed', refreshLocation);

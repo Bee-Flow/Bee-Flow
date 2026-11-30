@@ -1,7 +1,7 @@
-import { Lock, PanelLeftClose, Search, ShieldCheck } from 'lucide-react';
+import { Lock, Search, ShieldCheck } from 'lucide-react';
 import { isMac, modKeyLabel } from '@/utils/platform';
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { groupStudioApps, studioLockHint } from './studioApps';
 import { studioSectionLabel } from './studioNav';
 import { STUDIO_START } from './studioStart';
@@ -11,6 +11,7 @@ import { countFor } from '@/hooks/useStudioCounts';
 import type { StudioCounts } from '@/hooks/useStudioCounts';
 import { useTranslation } from '@/hooks/useTranslation';
 import { kindColorVar } from '../../shared/kindColors';
+import { CollapseControl } from '@/components/shell/sidebar/SidebarChrome';
 
 /**
  * StudioRail — the 260px panel (as wide as the sidebar's, so switching does not resize) that REPLACES the workspace sidebar's panel on
@@ -41,16 +42,6 @@ import { kindColorVar } from '../../shared/kindColors';
  * the first poll answers. A row that shows 0 because it does not know yet is
  * a claim it cannot support.
  */
-
-/** The 24px ink tile: a flat-top hexagon in the primary ink. */
-function StudioMark() {
-    return (
-        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="flex-shrink-0">
-            <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="var(--text-primary)" />
-            <polygon points="12,7 16.5,9.5 16.5,14.5 12,17 7.5,14.5 7.5,9.5" fill="var(--bg-secondary)" />
-        </svg>
-    );
-}
 
 /**
  * The right-hand end of a row: a lock, a count, or nothing.
@@ -90,8 +81,6 @@ type RailSection = (StudioAppDescriptor | RuntimeDescriptor) & {
     runtime?: boolean;
 };
 
-/** The account footer is the sidebar's: its props arrive here unchanged. */
-
 interface StudioRailProps {
     sections?: readonly RailSection[];
     studioCounts?: StudioCounts | null;
@@ -101,8 +90,12 @@ interface StudioRailProps {
     canBrowseApprovals?: boolean;
     pendingApprovalCount?: number;
     showStart?: boolean;
-    /** Shuts this panel, leaving the icon rail (shell/sidebar/ShellRail) beside it. */
+    /** Shuts this panel, leaving the icon rail (shell/sidebar/ShellRail). */
     onCollapse?: (() => void) | null;
+    /** The switch between the sides, at the right of the header (the sidebar's, handed over). */
+    sides?: ReactNode;
+    /** The account and the bell, at the foot (the sidebar's, handed over). */
+    footer?: ReactNode;
     /** Opens the one search (the hub's overlay, shell/SearchOverlay.tsx), the same as Ctrl+K everywhere else. */
     onOpenSearch?: (() => void) | null;
 }
@@ -150,7 +143,7 @@ export default function StudioRail({
     studioCounts = null,
     activeSection = null,
     onNavigate,
-    // The account, the bell and the Chat · Apps · Studio switch are on the icon rail beside this panel.
+    // The Chat · Apps · Studio switch, the account and the bell are the sidebar's: they arrive as `sides` and `footer`.
     // Approvals is not a Studio SECTION (it is `hiddenFromNav`, and deciding is
     // a member act) — so it never arrives in `sections`. It travels as its own
     // pair of props from the same sidebar state the top-level row reads.
@@ -160,6 +153,8 @@ export default function StudioRail({
     showStart = true,
     onCollapse = null,
     onOpenSearch = null,
+    sides,
+    footer,
 }: StudioRailProps) {
     const { t, locale } = useTranslation();
     // Read inside the key handler without rebinding it on every render.
@@ -207,27 +202,23 @@ export default function StudioRail({
             data-surface="subtle"
             data-static
         >
-            {/* ── Brand row ── */}
-            <div className="flex items-center gap-2 px-3 h-14 flex-shrink-0">
-                <StudioMark />
+            {/* ── Header: as the Chat menu's (collapse, the side's name, the switch) ── */}
+            <div className={`flex h-14 flex-shrink-0 items-center gap-1.5 pr-3 ${onCollapse ? 'pl-2' : 'pl-4'}`}>
+                {onCollapse && <CollapseControl t={t} onCollapse={onCollapse} />}
                 <span
                     className="flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]"
-                    // The tour's 'nav-studio' anchor lives on the sidebar's
-                    // Studio row — which is not rendered here. Carrying it on
-                    // the rail's brand row keeps the lesson pointing at
-                    // something real on /app/studio instead of silently
-                    // falling back to a centred card.
+                    // The tour's 'nav-studio' anchor lives on the switch's
+                    // Studio icon, which carries it only while Studio is not
+                    // the side on screen. Carrying it on the name here
+                    // keeps the lesson pointing at something real on
+                    // /app/studio instead of silently falling back to a
+                    // centred card.
                     data-tour="nav-studio"
+                    data-testid="sidebar-panel-title"
                 >
                     {t('studio.sidebar_link', 'Studio')}
                 </span>
-                {onCollapse && (
-                    <button type="button" onClick={onCollapse} aria-label={t('shell.collapse', 'Collapse the sidebar')} title={t('shell.collapse', 'Collapse the sidebar')} aria-expanded
-                        className="grid size-9 place-items-center rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] transition-colors"
-                        data-testid="toggle-sidebar">
-                        <PanelLeftClose className="size-5" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
-                )}
+                {sides}
             </div>
 
             {/* ── Search: a row like the others, as in the Chat menu ── */}
@@ -331,7 +322,7 @@ export default function StudioRail({
                     </div>
                 )}
             </nav>
-
+            {footer}
         </div>
     );
 }

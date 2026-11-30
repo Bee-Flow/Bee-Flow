@@ -43,7 +43,7 @@ const renderRail = (props = {}) => render(
 describe('StudioRail', () => {
     beforeEach(() => { cleanup(); fetchMock.mockReset(); fetchMock.mockResolvedValue({ ok: false }); });
 
-    it('is a panel as wide as the sidebar panel (260px), with a brand row and a Start row; the account is on the icon rail', () => {
+    it('is a panel as wide as the sidebar panel (260px), with a header and a Start row; the account is the sidebar\'s to hand over', () => {
         renderRail();
         const rail = screen.getByTestId('studio-rail');
         expect(rail.className).toContain('w-[260px]');
@@ -63,7 +63,7 @@ describe('StudioRail', () => {
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeTruthy();
     });
 
-    it('collapses from its brand row, and Start goes to its own segment', async () => {
+    it('collapses from the first control of its header, and Start goes to its own segment', async () => {
         const onNavigate = vi.fn();
         const onCollapse = vi.fn();
         renderRail({ onNavigate, onCollapse });

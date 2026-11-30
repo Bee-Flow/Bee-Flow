@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { OPEN_MEMORY_PANEL_EVENT } from '../utils/memoryMode';
 import { AGENTS_OVERLAY_PATH, HUB_HOME_PATH, themePreviewHints } from './hubUrl';
 import { useSearchHotkey } from '../components/search/openSearch';
+import { useLocation } from '../router/history';
 
 interface HubOverlaysArgs {
     /** The routed full-page views: opening any of them closes the Projects views. */
@@ -23,6 +24,15 @@ interface HubOverlaysArgs {
 export default function useHubOverlays({ pages, setShowProjectsStore, setActiveProjectId }: HubOverlaysArgs) {
     const [designMode, setDesignMode] = useState(false);
     const [showMarketplace, setShowMarketplace] = useState(() => window.location.pathname === AGENTS_OVERLAY_PATH);
+    // A move to another place closes the overlay. Projects in the menu only changes the address, and the overlay
+    // is drawn above the projects: without this the menu marked Projects while Agents stayed on screen. Only an
+    // overlay that was already open is closed: opening it together with a move (from Cowork) must not shut it.
+    const location = useLocation();
+    const [last, setLast] = useState({ location, open: showMarketplace });
+    if (last.location !== location || last.open !== showMarketplace) {
+        setLast({ location, open: showMarketplace });
+        if (last.open && showMarketplace && last.location !== location && location.pathname !== AGENTS_OVERLAY_PATH) setShowMarketplace(false);
+    }
     // Whether this hub added the overlay's history entry (and may step back over it on close).
     const overlayEntryRef = useRef(false);
     // A Theme Studio preview can ask for the search overlay to start open.
