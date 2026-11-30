@@ -29,8 +29,9 @@ const PAGE = 'flex h-full min-w-0 flex-col bg-[var(--ui-bg-surface)]';
 /** The widths a page column takes: a list, a reading column, a list beside its side panel. */
 // Lists and boards fill a laptop or large screen (Tom 2026-11-28: "more container-filling"); forms stay narrower to read well.
 const LIST_WIDTH = '[--ui-page-width:1280px]';
-// Settings as wide as the lists (Tom, 2026-11-29: too much space either side); a section reads up to 960.
-const SETTINGS_WIDTH = '[--ui-page-width:1280px]';
+// Settings spans the page: its section list hangs at the left, beside the menu (Tom, 2026-11-30, as in ChatGPT: a
+// centred pair of list and form left a band of white on both sides).
+const SETTINGS_WIDTH = '[--ui-page-width:100%]';
 
 /** Tabs under the header, in the page's column. */
 function TabsRow({ tabs }: { tabs: React.ReactNode }) {
@@ -100,8 +101,8 @@ export function EditorPage({ header, children, className }: PageProps) {
 }
 
 /**
- * Settings: a 200 px sub-navigation and a form column of at most 680 (Settings, Help), together one centred
- * column under the header (left-hung, it left a third of a wide screen empty on the right).
+ * Settings: the section list at the far left under the title, and the section in a reading column centred in the
+ * room beside it (Settings, Help).
  */
 export function SettingsPage({ header, nav, children, className }: PageProps & {
     /** The section list; on a phone the page shows either the list or a section. */
@@ -111,10 +112,13 @@ export function SettingsPage({ header, nav, children, className }: PageProps & {
         <div className={cx(PAGE, SETTINGS_WIDTH, className)} data-testid="settings-page">
             {header}
             <div className={SCROLL}>
-                <div className={cx('flex min-h-full', PAGE_COLUMN, 'px-0 md:px-8')}>
-                    {/* No line beside the section list, and a reading column for the section (GUI review 2026-11-30: boxes 848 px wide read as an admin panel). */}
-                    <nav className="hidden w-[200px] shrink-0 py-6 pr-3 md:block md:py-8">{nav}</nav>
-                    <div className={cx('min-w-0 flex-1 max-w-[720px] px-4 md:pl-10 md:pr-0', PAD_Y)}>{children}</div>
+                <div className="flex min-h-full">
+                    {/* The list starts under the title (its rows are inset by their own padding). No line beside it. */}
+                    <nav className="hidden w-[240px] shrink-0 py-4 pl-5 pr-3 md:block">{nav}</nav>
+                    {/* A reading column for the section (boxes 848 px wide read as an admin panel), in the middle of what is left. */}
+                    <div className={cx('min-w-0 flex-1 px-4 md:px-8', PAD_Y)}>
+                        <div className="mx-auto w-full max-w-[720px]" data-testid="settings-column">{children}</div>
+                    </div>
                 </div>
             </div>
         </div>
