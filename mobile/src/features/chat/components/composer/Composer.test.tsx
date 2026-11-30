@@ -56,16 +56,16 @@ it('lists only the tools this person can use', async () => {
     await fireEvent.press(screen.getByLabelText('Message tools'));
     expect(screen.getByText('Apps')).toBeTruthy();
     expect(screen.getByText('Voice mode')).toBeTruthy();
-    expect(screen.queryByText('Create image, music, video')).toBeNull();
+    expect(screen.queryByText('Create music or video')).toBeNull();
 });
 
 it('opens the media panel for an allowed generator, with its settings', async () => {
-    await show({ mediaGates: { ...NO_MEDIA, image: true } });
+    await show({ mediaGates: { ...NO_MEDIA, video: true } });
     await fireEvent.press(screen.getByLabelText('Message tools'));
-    await fireEvent.press(screen.getByText('Create image, music, video'));
-    expect(screen.getByText('Image Generation')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Create music or video'));
+    expect(screen.getByText('Video Generation')).toBeTruthy();
     expect(screen.getByText('Aspect Ratio')).toBeTruthy();
-    expect(screen.getByText('Flash Image (Fast)')).toBeTruthy();
+    expect(screen.getByText('Veo 3.1 (Quality)')).toBeTruthy();
 });
 
 it('shows why a knowledge base did not stick', async () => {

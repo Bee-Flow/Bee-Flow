@@ -414,7 +414,7 @@ jobs:
               - 'agent-hub/src/shared/expr/**'
               - 'agent-hub/src/utils/{bindingHelpers,scopedStorage,caughtError}.*'
               - 'agent-hub/src/hooks/useUpstreamVariables.ts'
-              - 'agent-hub/src/api/{client,mutate}.*'
+              - 'agent-hub/src/api/{client,mutate,recentFailures}.*'
               # the generated-copy list i18nGuard.test.ts skips
               - 'scripts/shared-mirror.manifest.json'
               - 'agent-hub/src/components/admin/Studio/AppStudio/runtime/{resolveBinding.ts,resolveBinding.types.ts,themeVars.ts,uiBits.tsx}'

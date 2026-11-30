@@ -2224,7 +2224,7 @@
    "[UserStore] erasure step 'notebooks' failed for user 'fault-7' (ECONNREFUSED)"
   ],
   "statements": 268,
-  "trace": "2c9bf4759b6fdac3d7e1d97521f0bbe51cc593abe0960cb5cd9900251ae2115b",
+  "trace": "31661a951a7cc998fee8e0446df0f30348da107ea70b11f4422c321d1dc9b6be",
   "accountKept": 1,
   "retry": {
    "outcome": {

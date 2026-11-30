@@ -1,12 +1,11 @@
 /**
- * The drawer's fixed rows, held to the web Sidebar (textual lockstep).
+ * The drawer's fixed rows, held to the web sidebar (textual lockstep).
  *
- * agent-hub/src/components/shell/sidebar/sidebarNav.tsx builds two lists,
- * `buildCoreNav` (pinned: New Chat, Cowork, Approvals, Search) and
- * `buildSecondaryNav` (Agents, then the Studio, Apps and Forms rows its
- * helpers return). The drawer renders the same rows in the same order with the
- * same keys and glyphs (model/nav.ts). The file is read as TEXT; each row is
- * the `key: '…'` with the `label: t('…'` and `icon: X` that follow it.
+ * agent-hub/src/components/shell/sidebar/SidebarChrome.tsx draws New chat and
+ * Search (SidebarActions); sidebar/sidebarNav.tsx builds the places
+ * (`buildPlaces`: Agents, Cowork, Documents, Projects). The drawer's spec has
+ * the same rows in the same order with the same keys and glyphs (model/nav.ts).
+ * The files are read as TEXT.
  *
  * When this fails the web sidebar changed: move nav.ts (and the drawer) with
  * it. Don't loosen the test.
@@ -19,8 +18,9 @@ import { CLIENT_DICT, SERVER_DICT, readDict } from '@/core/i18n/dictionaryText';
 
 import { CORE_NAV, SECONDARY_NAV } from './nav';
 
-const WEB = path.resolve(__dirname, '../../../../../agent-hub/src/components/shell/sidebar/sidebarNav.tsx');
-const src = fs.readFileSync(WEB, 'utf8');
+const SIDEBAR = path.resolve(__dirname, '../../../../../agent-hub/src/components/shell/sidebar');
+const navSrc = fs.readFileSync(path.join(SIDEBAR, 'sidebarNav.tsx'), 'utf8');
+const chromeSrc = fs.readFileSync(path.join(SIDEBAR, 'SidebarChrome.tsx'), 'utf8');
 
 interface WebRow {
     key: string;
@@ -29,47 +29,32 @@ interface WebRow {
 }
 
 /** The source of one top-level `function <name>(` up to its closing brace. */
-function bodyOf(name: string): string {
+function bodyOf(src: string, name: string): string {
     const start = src.indexOf(`function ${name}(`);
     if (start < 0) return '';
     const end = src.indexOf('\n}\n', start);
     return src.slice(start, end < 0 ? undefined : end);
 }
 
-/** The rows written inline in a builder's array literal, in order. */
-function inlineRows(body: string): WebRow[] {
-    // A row's own key sits at 8 or 12 spaces (spread rows are one level
-    // deeper); flyout children are deeper still and are not rows.
-    const rows: WebRow[] = [];
-    const re = /^ {8,16}(?:\.\.\.\(.*\n\s*\? \[)?\{\s*key: '([^']+)',[\s\S]*?label: t\('([^']+)'[\s\S]*?icon: (\w+)/gm;
-    for (const m of body.matchAll(re)) {
-        const key = m[1] as string;
-        if (key.includes('-all') || key.startsWith('studio-') || key.startsWith('app-') || key.startsWith('form-')) continue;
-        rows.push({ key, labelKey: m[2] as string, icon: m[3] as string });
-    }
-    return rows;
-}
+/** `place('agents', t('shell.places.agents', 'Agents'), Bot, …)`, in order. */
+const secondary: WebRow[] = [...bodyOf(navSrc, 'buildPlaces').matchAll(/place\('([a-z-]+)', t\('([^']+)'[^)]*\), (\w+),/g)].map((m) => ({
+    key: m[1] as string,
+    labelKey: m[2] as string,
+    icon: m[3] as string,
+}));
 
-/**
- * A builder's rows, in order: the inline ones, then each row a helper builds
- * (`items.push(studioNavItem(…))`), read from the object that helper returns.
- */
-function rowsOf(builder: string): WebRow[] {
-    const body = bodyOf(builder);
-    const rows = inlineRows(body);
-    for (const push of body.matchAll(/items\.push\((\w+)\(/g)) {
-        const m = /return \{\s*key: '([^']+)',\s*label: (?:\w+\.)?t\('([^']+)'[\s\S]*?icon: (\w+)/.exec(bodyOf(push[1] as string));
-        if (m) rows.push({ key: m[1] as string, labelKey: m[2] as string, icon: m[3] as string });
-    }
-    return rows;
-}
-
-const core = rowsOf('buildCoreNav');
-const secondary = rowsOf('buildSecondaryNav');
+/** SidebarActions' two rows: New chat (`newChat`, the pen) and Search (`search`, the glass), in the order drawn. */
+const actions = bodyOf(chromeSrc, 'SidebarActions');
+const label = (name: string) => new RegExp(`const ${name} = t\\('([^']+)'`).exec(actions)?.[1] ?? '';
+const core: WebRow[] = [
+    { key: 'new-chat', labelKey: label('newChat'), icon: 'PenLine' },
+    { key: 'search', labelKey: label('search'), icon: 'Search' },
+].filter((row) => row.labelKey && actions.includes(`<${row.icon} `));
 
 describe('the web sidebar is readable at all', () => {
-    it('found both arrays', () => {
-        expect(core.length).toBe(4);
+    it('found both lists', () => {
+        expect(core.length).toBe(2);
+        expect(actions.indexOf('<PenLine ')).toBeLessThan(actions.indexOf('<Search '));
         expect(secondary.length).toBe(4);
     });
 });

@@ -17,6 +17,7 @@ import { highlightDelay, highlightRuns } from './useHighlight';
 
 const WEB = webSourceText('components/renderers/MarkdownRenderer.tsx') + webSourceText('components/renderers/CollapsibleCodeBlock.tsx');
 const MOBILE = path.resolve(__dirname, '../../../../..');
+const WEB_CSS = fs.readFileSync(path.join(MOBILE, '../agent-hub/src/app.css'), 'utf8');
 const GITHUB_DARK_CSS = fs.readFileSync(path.join(MOBILE, 'node_modules/highlight.js/styles/github-dark.css'), 'utf8');
 
 describe('lockstep with the web', () => {
@@ -27,9 +28,22 @@ describe('lockstep with the web', () => {
     });
 
     it('paints the web’s panel', () => {
-        for (const colour of [CODE_PANEL.background, CODE_PANEL.headerText, CODE_PANEL.copied]) expect(WEB).toContain(colour);
-        expect(WEB).toContain(`[background:${CODE_PANEL.headerBackground}]`);
-        expect(WEB).toContain(`[border-bottom:1px_solid_${CODE_PANEL.headerBorder}]`);
+        // The web's code block draws its panel with the .code-surface rules in app.css.
+        const rule = (selector: string) => {
+            const at = WEB_CSS.indexOf(`\n${selector} {`);
+            expect(at).toBeGreaterThanOrEqual(0);
+            return WEB_CSS.slice(at, WEB_CSS.indexOf('}', at));
+        };
+        const surface = rule('.code-surface');
+        expect(surface).toContain(`background: ${CODE_PANEL.background};`);
+        expect(surface).toContain(`border: 1px solid ${CODE_PANEL.border};`);
+        const head = rule('.code-surface-head');
+        expect(head).toContain(`border-bottom: 1px solid ${CODE_PANEL.headerBorder};`);
+        expect(head).toContain(`color: ${CODE_PANEL.headerText};`);
+        expect(head).not.toContain('background');
+        expect(CODE_PANEL.headerBackground).toBe('transparent');
+        expect(WEB_CSS).toContain(`.code-surface-copy[data-copied] { color: ${CODE_PANEL.copied}; }`);
+        expect(WEB).toContain('className="code-surface"');
         expect(WEB).toContain("import 'highlight.js/styles/github-dark.min.css';");
     });
 

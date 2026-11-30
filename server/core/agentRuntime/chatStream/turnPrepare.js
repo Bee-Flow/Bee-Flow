@@ -80,7 +80,7 @@ async function prepareTurn({ agentId, userId, userMessage, userAuth, onEvent, hi
     });
     const { userSave, promptUserMsg, messages } = _history;
 
-    const vision = filesOnDemand && require('../attachmentProcessor').modelSupportsVisionById(modelToUse);
+    const vision = filesOnDemand && require('../modelVision').modelSupportsVisionById(modelToUse);
     const filesList = offerChatFiles(_setup.tools, conversation, userId, { filesOnDemand, vision });
 
     // The shield, the prompt halves, the guardrails, the outbound DLP verdict,

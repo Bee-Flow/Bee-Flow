@@ -23,7 +23,7 @@ export const SERVER_DICT = fs
     .map((f) => path.join(SERVER_DICT_DIR, f));
 
 /**
- * `'key': 'value'` and `"key": "value"` — the server catalogue mixes quote
+ * `'key': 'value'`, `"key": "value"` and the two mixed — the server catalogue mixes quote
  * styles, which has caught people out before (a grep for `"` alone misses
  * half of it), so both are read in one pass.
  */
@@ -33,14 +33,11 @@ export function readDict(files: string | string[]): Map<string, string> {
         .map((f) => fs.readFileSync(f, 'utf8'))
         .join('\n');
     const out = new Map<string, string>();
-    for (const re of [
-        /^\s*'([^']+)':\s*'((?:[^'\\]|\\.)*)',?\s*$/gm,
-        /^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)",?\s*$/gm,
-    ]) {
-        for (const m of src.matchAll(re)) {
-            const [, key, value] = m;
-            if (key && !out.has(key)) out.set(key, value ?? '');
-        }
+    // The key and the value each pick their own quote: `'key': "it's"` is as common as either pure style.
+    const re = /^\s*(['"])([^'"]+)\1:\s*(['"])((?:(?!\3)[^\\]|\\.)*)\3,?\s*$/gm;
+    for (const m of src.matchAll(re)) {
+        const key = m[2];
+        if (key && !out.has(key)) out.set(key, m[4] ?? '');
     }
     return out;
 }

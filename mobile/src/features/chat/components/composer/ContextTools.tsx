@@ -29,7 +29,7 @@ export function ContextTools({ onClose, onMedia, onApps, onVoice }: ContextToolH
     const theme = useTheme();
     const styles = useThemedStyles(makeStyles);
     const rows: { id: string; icon: IconName; title: string; subtitle?: string; run: () => void }[] = [];
-    if (onMedia) rows.push({ id: 'media', icon: 'Sparkles', title: t('chat.composer.tools_media', 'Create image, music, video'), run: onMedia });
+    if (onMedia) rows.push({ id: 'media', icon: 'Sparkles', title: t('image_gen.media_menu', 'Create music or video'), run: onMedia });
     if (onApps) {
         rows.push({
             id: 'apps',

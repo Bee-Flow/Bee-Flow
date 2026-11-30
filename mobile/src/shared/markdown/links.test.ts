@@ -139,9 +139,8 @@ describe('linkTarget', () => {
         expect(bare('/app/cowork/c1')).toEqual({ kind: 'browser', url: `${SERVER}/app/cowork/c1` });
         expect(bare('/app/studio/approvals/ap1')).toEqual({ kind: 'browser', url: `${SERVER}/app/studio/approvals/ap1` });
         expect(bare('/app/settings/appearance')).toEqual({ kind: 'browser', url: `${SERVER}/app/settings/appearance` });
-        // The two Settings sections the web draws only on a computer.
+        // The Settings section the web draws only on a computer.
         expect(bare('/app/settings/learning')).toBeNull();
-        expect(bare('/app/settings/integrations')).toBeNull();
     });
 });
 
@@ -180,10 +179,11 @@ describe('servedOnPhoneWeb', () => {
     it('does not count the Settings sections the web hides on a phone', () => {
         // At phone width the web's settings screen shows Preferences instead.
         for (const path of ['/app/settings/learning', '/app/settings/learning/', '/app/settings/learning?course=c1',
-            '/app/settings/learning/c1', '/app/settings/integrations', '/app/settings/integrations#github']) {
+            '/app/settings/learning/c1']) {
             expect({ path, served: servedOnPhoneWeb(path) }).toEqual({ path, served: false });
         }
         expect(servedOnPhoneWeb('/app/settings/help_support')).toBe(true);
+        expect(servedOnPhoneWeb('/app/settings/integrations')).toBe(true);
     });
 });
 

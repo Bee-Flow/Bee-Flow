@@ -67,7 +67,7 @@ export const CONTENT: Destination[] = [
         id: 'projects',
         label: { i18nKey: 'sidebar.projects', en: 'Projects' },
         hint: { i18nKey: 'mobile.sitemap.projects.hint', en: 'Group chats, files and automations by the work they belong to' },
-        icon: 'Folder',
+        icon: 'FolderOpen',
         href: '/projects',
         group: 'Content',
         keywords: ['workspace', 'folder'],

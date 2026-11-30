@@ -2,8 +2,7 @@
  * One destination, one glyph: the sitemap's rows (the A–Z map and the global
  * search's places) draw the same icon as the drawer row or the Studio section
  * that opens the same screen — the web's glyph for it. The drawer's spec wins
- * where both have the address (Agents: the directory's Store, not the
- * builder's Bot).
+ * where both have the address (Agents: the sidebar's Bot).
  */
 
 import { DESTINATIONS } from '@/features/sitemap';
@@ -36,7 +35,7 @@ describe('destination glyphs', () => {
         const byId = new Map(DESTINATIONS.map((d) => [d.id, d.icon]));
         expect(Object.fromEntries(['cowork', 'agents', 'notebooks', 'knowledge', 'skills', 'apps', 'approvals', 'automations', 'webpages', 'forms'].map((id) => [id, byId.get(id)]))).toEqual({
             cowork: 'Handshake',
-            agents: 'Store',
+            agents: 'Bot',
             notebooks: 'FileText',
             knowledge: 'BookOpen',
             skills: 'Sparkles',

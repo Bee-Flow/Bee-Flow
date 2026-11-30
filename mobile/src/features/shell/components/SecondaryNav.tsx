@@ -1,8 +1,8 @@
 /**
- * The drawer's second block — of the web Sidebar's secondaryNav, only Agents.
- * Studio, Apps, Forms and Notebooks open from the Studio tab on the phone
- * (its Workspace group and its sections), so the drawer is the chats and the
- * few doors that are not Studio's.
+ * The drawer's second block — of the web sidebar's places, only Agents.
+ * Cowork, Documents and Projects open from the Studio tab on the phone (its
+ * Workspace group and its sections), so the drawer is the chats and the few
+ * doors that are not Studio's.
  */
 
 import React from 'react';

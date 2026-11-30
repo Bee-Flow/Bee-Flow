@@ -113,7 +113,8 @@ export const STUDIO_SECTIONS: readonly StudioSection[] = [
         countKey: 'datatables',
         labelKey: 'studio.tab.datatables', labelFallback: 'Datatables',
         descKey: 'studio.tab.datatables_desc', descFallback: 'Rows your automations keep between runs',
-        requires: { ...AUTOMATIONS, perms: ['use_datatables'] },
+        // Only for someone who builds automations: for anyone else a table is an empty room (as on the web).
+        requires: { ...AUTOMATIONS, perms: ['use_datatables', 'use_automations'] },
         gateCapability: 'automations', lockOn: 'disable',
         create: create('datatable', 'Table', route('/datatables?new=1')),
         target: route('/datatables', under('/datatables')),
@@ -211,6 +212,8 @@ export const STUDIO_SECTIONS: readonly StudioSection[] = [
         descKey: 'studio.tab.meeting_notes_desc', descFallback: 'Transcripts, speakers and actions',
         requires: { license: ['meeting_notes'], canUse: ['meeting_notes'], perms: ['use_meeting_notes'] },
         gateCapability: 'meeting_notes', lockOn: 'disable',
+        // Meetings is a place of its own (the phone's Meeting Notes tab), not a Studio row.
+        hiddenFromNav: true,
         // Creating one IS the capture flow, and on the phone that is the Meeting Notes tab.
         create: create('meeting', 'Record or upload a meeting', route('/record')),
         target: route('/record', (id) => `/recordings/${id}`),
