@@ -30,6 +30,7 @@ import useConfirm from './components/shared/useConfirm';
 import SearchOverlay from './components/shell/SearchOverlay';
 import Sidebar from './components/shell/Sidebar';
 import { useTranslation } from './hooks/useTranslation';
+import { useWorkFocused } from './hooks/useWorkFocus';
 import { useViewport } from './hooks/useViewport';
 import { rememberStudioItem } from './utils/studioRecents';
 import { whenMayNavigate } from './utils/unsavedNavigation';
@@ -115,11 +116,8 @@ const AgentHub = ({
     const notebookWrapperClass = isCompact
         ? "w-[min(420px,50%)] min-w-0 flex-shrink flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300"
         : "w-1/2 min-w-[min(400px,50%)] flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
-    // A document beside the chat is an editor with a toolbar: on a laptop it gets the wider share (the chat keeps
-    // 40%), so the toolbar fits one line and the title chips are not clipped.
-    const documentWrapperClass = isCompact
-        ? "w-[min(640px,60%)] min-w-0 flex-shrink-0 flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300"
-        : notebookWrapperClass;
+    // A document beside the chat takes the width that is left: the chat keeps a 400 px column (GUI review 2026-11-30).
+    const documentWrapperClass = "flex-1 min-w-0 flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
     // Feature flags
     // Simple Mode also forces notebooks off — the toggle in /settings/simple-mode
     // hides the panel + buttons until the user turns Simple Mode back off.
@@ -156,7 +154,7 @@ const AgentHub = ({
     // Only the icon rail while a child asks for the whole screen (AgentHub/sidebarMemory). Studio itself keeps
     // its panel: the Studio menu IS the panel beside the rail now (Sidebar.helpers studioPanel), so collapsing
     // on the way in left Studio without its menu.
-    useCollapseForRail(studioFullscreen, sidebarOpen, setSidebarOpen);
+    const workFocused = useWorkFocused();
     const {
         notebookContent, setNotebookContent,
         notebookSelection, setNotebookSelection,
@@ -175,6 +173,8 @@ const AgentHub = ({
         openWebpageInSidePanel, closeWebpagePanel, clearWebpageSelection,
         openDocumentInSidePanel, closeDocumentPanel,
     } = useSidePanelState();
+    // An open document (its editor, or beside the chat) folds the menu to its rail too.
+    useCollapseForRail(studioFullscreen || workFocused || !!sidePanelDocumentId, sidebarOpen, setSidebarOpen);
     // Same unified entitlements snapshot as the /api/webpages gate (hasLicenseFeature
     // now delegates to EntitlementsContext.can) — mirrors the notebooks gate above.
     const canUseWebpagesSide = !simpleMode && hasLicenseFeature('webpages');

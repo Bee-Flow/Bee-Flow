@@ -283,7 +283,7 @@ const DirectChatView = ({
                         {/* Split Panes: Chat + Workspace */}
                         <div className="flex-1 flex overflow-hidden">
                             {/* Chat Pane */}
-                            <div className={`flex-1 flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
+                            <div className={`${sidePanelDocumentId && !isMobile ? 'w-[400px] flex-none' : 'flex-1'} flex flex-col min-w-0 [&:not(:last-child)]:border-r [border-color:var(--border-subtle)]! ${incognito ? INCOGNITO_FRAME_CLASS : ''}`} data-incognito={incognito || undefined}>
                                 <div ref={messagesContainerRef} className={`flex-1 overflow-y-auto overflow-x-hidden ${isMobile ? 'p-2' : 'p-4'} custom-scrollbar`}>
                                     {incognito && <IncognitoBanner />}
                                     {messages.length === 0 && openChatId && !isLoading && <NoSavedMessagesNotice />}

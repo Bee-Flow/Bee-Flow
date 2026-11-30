@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { Suspense, useEffect, useState } from 'react';
 import useTranslation, { readingLocale } from '../../hooks/useTranslation';
+import { useAskForFocus } from '../../hooks/useWorkFocus';
 import { lazy } from '../../utils/lazyWithReload';
 import { projectRoutePath } from '../../utils/projectRoutes';
 import { projectErrorText } from '../../components/projects/workspace/projectErrorText';
@@ -255,6 +256,8 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     const p = useLibraryPage(user);
     const { t, f, actions } = p;
     const [selectedId, setSelectedId] = useState<string | null>(initialDocumentId);
+    // An open document asks for the whole width: the menu folds to its rail while it is open.
+    useAskForFocus(!!selectedId);
     const [showHouseStyle, setShowHouseStyle] = useState(false);
     const [galleryOpen, setGalleryOpen] = useState(false);
     // A choice the server refused for want of an encryption key: made again once unlocked.
