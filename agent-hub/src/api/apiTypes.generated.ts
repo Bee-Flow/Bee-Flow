@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2052 operations. */
+/** 2054 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -2734,6 +2734,12 @@ export interface ApiOperations {
         toUserId: string;
     }>;
     'GET /api/cowork/{id}/hand-over/colleagues': Op<{ id: string | number }>;
+    'GET /api/cowork/{id}/mail-drafts': Op<{ id: string | number }>;
+    'POST /api/cowork/{id}/mail-drafts/try': Op<{ id: string | number }, UndeclaredQuery, {
+        body: string;
+        from?: string;
+        subject: string;
+    }>;
     'GET /api/cowork/{id}/memory': Op<{ id: string | number }>;
     'POST /api/cowork/{id}/memory/clear': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
     'POST /api/cowork/{id}/memory/restore': Op<{ id: string | number }, UndeclaredQuery, {

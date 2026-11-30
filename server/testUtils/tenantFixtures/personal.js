@@ -115,6 +115,8 @@ const FIXTURES = [
             'POST /api/cowork/:id/proposals/:proposalId/dismiss', 'POST /api/cowork/:id/plan/restore',
             // Letting the AI work it out every run, and its Undo: the owner's only (usecases/coworkSetup.mts).
             'PUT /api/cowork/:id/setup',
+            // The drafts a mail task left, and trying it with an example mail: the owner's only (usecases/coworkMailDrafts.mts, coworkMailDraftTry.mts).
+            'GET /api/cowork/:id/mail-drafts', 'POST /api/cowork/:id/mail-drafts/try',
             'DELETE /api/cowork/:id',
         ],
         // The review and plan bodies are validated before the ownership check.
@@ -135,6 +137,7 @@ const FIXTURES = [
             'POST /api/cowork/:id/plan/restore': { version: 1 },
             'POST /api/cowork/:id/memory/restore': { ids: ['a-memory-of-the-owner'] },
             'PUT /api/cowork/:id/setup': { mode: 'ai' },
+            'POST /api/cowork/:id/mail-drafts/try': { subject: 'A question', body: 'Is the invoice right?' },
         },
     },
     {

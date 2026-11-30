@@ -33,6 +33,10 @@ export interface MailTriggerFilter {
     excludeFromSelf?: boolean;
     /** Outlook only: 'me' or absent = the own inbox, otherwise a shared mailbox address. */
     mailbox?: string;
+    /** Outlook only: start on a mail a person gives this category (instead of every new mail). */
+    category?: string;
+    /** Outlook only: start on a mail a person moves into this folder. */
+    folder?: string;
 }
 
 /** What starts a cowork item that is not on a clock: a new email. */

@@ -27,6 +27,7 @@ const log = require('../telemetry/log');
 const { SCHEDULE_FIELDS, rowToSchedule, rowToRun, deriveProducedOutput, insertValues } = require('./coworkRows');
 const { HELD_ONE_OFF } = require('./coworkSetup.mts');
 const coworkReviews = require('./coworkReviews.mts').makeCoworkReviews({ ready: () => initDB() });
+const coworkMailDrafts = require('./coworkMailDrafts.mts').makeCoworkMailDrafts({ ready: () => initDB() });
 const runClose = require('./coworkRunClose.mts').makeRunClose({ ready: () => initDB() });
 // The claim of one attempt, and giving it back (./coworkClaims.mts).
 const { markRunning, releaseRun } = require('./coworkClaims.mts').makeCoworkClaims({ ready: () => initDB() });
@@ -529,6 +530,8 @@ module.exports = {
     getDueSchedules,
     // The review queue and the runs waiting for their owner (./coworkReviews.mts).
     ...coworkReviews,
+    // The drafts mail runs left (./coworkMailDrafts.mts).
+    ...coworkMailDrafts,
     // Plans (./coworkPlans.mts): attach, detach, approve, the approved plan, and the plan a run followed.
     ...coworkPlans,
     ...coworkJourneys,

@@ -1398,6 +1398,7 @@ declare namespace DbRow {
         followup_depth: number;
         id: string;
         independence: string | null;
+        mail_draft_json: string | null;
         mail_subject: string | null;
         outcome_json: string | null;
         parent_run_id: string | null;

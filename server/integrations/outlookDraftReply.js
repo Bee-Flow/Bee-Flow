@@ -17,6 +17,8 @@ const { MESSAGE_ID_TEXT, assertGraphId } = require('./graphIds');
 const { mailboxBase, MAILBOX_PARAM } = require('../core/integrations/outlookMailbox.mts');
 const { featureModule } = require('../core/featureModules');
 const { isAutomaticMail, assertReplyAllowed, recordOutcome, replyRecipients, replyDelivery } = require('./mailReplyGuard');
+const { unverifiedFigures, unverifiedNote } = require('../core/cowork/draftFacts.mts');
+const { fingerprintOf } = require('../core/cowork/mailDrafts.mts');
 
 const MAX_BODY_CHARS = 20_000;
 
@@ -63,16 +65,45 @@ async function draftAddressing(args, session, base) {
 }
 
 /**
+ * In a run an Outlook mail started, a draft is an answer IN that mail's conversation unless it is plainly a new mail
+ * to someone else: without `replyToMessageId`, and with no `to` or only people who are on the mail, it becomes the
+ * reply to the triggering mail (quoted history, same thread, same mailbox). Outside such a run nothing changes.
+ * @param {Record<string, any> | undefined} args
+ * @param {import('./mailReplyGuard').MailTriggerContext | null | undefined} mailTrigger
+ * @returns {Record<string, any>}
+ */
+function threadDraftArgs(args, mailTrigger) {
+    const a = args || {};
+    if (mailTrigger?.provider !== 'outlook' || !mailTrigger.messageId || a.replyToMessageId) return a;
+    const people = new Set((mailTrigger.participants || []).map(p => String(p).toLowerCase()));
+    const to = addressList(a.to).map(x => x.toLowerCase());
+    if (to.some(x => !people.has(x))) return a;
+    return { ...a, replyToMessageId: mailTrigger.messageId };
+}
+
+/**
+ * The checked body and reply id of outlook_create_draft.
  * @param {Record<string, any>} args
+ * @returns {Record<string, any> & { body: string }}
+ */
+function draftArgs(args) {
+    const { body, replyToMessageId } = args;
+    if (!body || typeof body !== 'string') throw new Error('body is required');
+    if (body.length > MAX_BODY_CHARS) throw new Error(`body is too long (at most ${MAX_BODY_CHARS} characters)`);
+    if (replyToMessageId) assertGraphId(replyToMessageId, MESSAGE_ID_TEXT);
+    return /** @type {Record<string, any> & { body: string }} */ (args);
+}
+
+/**
+ * @param {Record<string, any>} rawArgs
  * @param {import('./outlookTools').OutlookSession} session
  * @param {import('../core/integrations/outlookMailbox.mts').Mailbox} mailbox
  * @param {{ mailTrigger?: import('./mailReplyGuard').MailTriggerContext | null }} opts
  */
-async function createOutlookDraft(args, session, mailbox, opts) {
-    const { cc, subject, body, replyToMessageId } = args;
-    if (!body || typeof body !== 'string') throw new Error('body is required');
-    if (body.length > MAX_BODY_CHARS) throw new Error(`body is too long (at most ${MAX_BODY_CHARS} characters)`);
-    if (replyToMessageId) assertGraphId(replyToMessageId, MESSAGE_ID_TEXT);
+async function createOutlookDraft(rawArgs, session, mailbox, opts) {
+    const args = threadDraftArgs(rawArgs, opts?.mailTrigger);
+    const inThread = !!opts?.mailTrigger && args.replyToMessageId === opts.mailTrigger.messageId;
+    const { cc, subject, body, replyToMessageId } = draftArgs(args);
     const { toList, draftSubject } = await draftAddressing(args, session, mailboxBase(mailbox));
 
     const ownAddress = mailbox.shared ? mailbox.address : await ownMailboxAddress(session);
@@ -96,14 +127,28 @@ async function createOutlookDraft(args, session, mailbox, opts) {
         if (/** @type {{ code?: string }} */ (err)?.code === 'draft_scope_missing') throw new Error(RECONNECT_TEXT);
         throw err;
     }
-    recordOutcome(opts?.mailTrigger, 'draft_saved');
+    return savedDraft(draft, { toList, draftSubject, body, inThread }, opts?.mailTrigger);
+}
+
+/**
+ * What outlook_create_draft answers, and what the run keeps of the draft (its outcome: where it is, the figures not
+ * in the mail, the fingerprint of its words).
+ * @param {{ draftId: string, providerThreadId?: string | null, webLink?: string | null }} draft
+ * @param {{ toList: string[], draftSubject: string, body: string, inThread: boolean }} what
+ * @param {(import('./mailReplyGuard').MailTriggerContext & { knownFigures?: string[] }) | null | undefined} mailTrigger
+ */
+function savedDraft(draft, { toList, draftSubject, body, inThread }, mailTrigger) {
+    const unverified = unverifiedOf(body, mailTrigger);
+    recordOutcome(mailTrigger, 'draft_saved', { draftId: draft.draftId, webLink: draft.webLink || null, inThread, unverified, fingerprint: fingerprintOf(body) });
+    const where = inThread ? ', as the answer in the conversation of the email that started this run' : '';
     return {
         draftId: draft.draftId,
         threadId: draft.providerThreadId,
         webLink: draft.webLink,
         to: toList.join(', '),
         subject: draftSubject,
-        message: `Draft saved for ${toList.join(', ')}. It is in Drafts; the person reviews and sends it.`,
+        message: `Draft saved for ${toList.join(', ')}${where}. It is in Drafts; the person reviews and sends it.${unverified.length ? ` ${unverifiedNote(unverified)}` : ''}`,
+        ...(unverified.length ? { unverified } : {}),
     };
 }
 
@@ -202,26 +247,44 @@ async function replyInOutlookThread(args, session, mailbox, opts) {
     const delivery = replyDelivery(mailTrigger, to.length + cc.length);
     if (!delivery.send) {
         const draft = await postReply(`${base}/messages/${messageId}/createReply`, session, { to, cc, comment: body, autoReply: false });
-        recordOutcome(mailTrigger, 'draft_saved');
-        return { sent: false, draftId: draft?.id || null, threadId: original.conversationId, message: delivery.note };
+        const unverified = unverifiedOf(body, mailTrigger);
+        recordOutcome(mailTrigger, 'draft_saved', { draftId: draft?.id || null, webLink: draft?.webLink || null, inThread: true, unverified, fingerprint: fingerprintOf(body) });
+        return { sent: false, draftId: draft?.id || null, threadId: original.conversationId, message: unverified.length ? `${delivery.note} ${unverifiedNote(unverified)}` : delivery.note };
     }
     await postReply(`${base}/messages/${messageId}/reply`, session, { to, cc, comment: body, autoReply: true });
     recordOutcome(mailTrigger, 'reply_sent');
     return { sent: true, threadId: original.conversationId, repliedTo: to.length + cc.length, message: 'Reply sent in the thread.' };
 }
 
+/**
+ * The figures of a draft that the triggering mail and its conversation do not have (core/cowork/draftFacts.mts);
+ * none outside a mail run.
+ * @param {string} body
+ * @param {(import('./mailReplyGuard').MailTriggerContext & { knownFigures?: string[] }) | null | undefined} mailTrigger
+ * @returns {string[]}
+ */
+function unverifiedOf(body, mailTrigger) {
+    if (!mailTrigger || !Array.isArray(mailTrigger.knownFigures)) return [];
+    return unverifiedFigures(body, new Set(mailTrigger.knownFigures));
+}
+
 /** @param {string} toolName */
 const isDraftReplyTool = (toolName) => toolName === 'outlook_create_draft' || toolName === 'outlook_reply_in_thread';
 
 /**
- * The `mailbox` a call runs on. A reply in the thread goes out of the mailbox the triggering mail arrived in: the
- * server's value, never an argument the model (or the mail text) could have steered.
+ * The `mailbox` a call runs on. A reply in the thread, and a draft that answers the triggering mail, use the mailbox
+ * that mail arrived in: the server's value, never an argument the model (or the mail text) could have steered.
  * @param {string} toolName
  * @param {Record<string, any> | undefined} args
  * @param {{ mailTrigger?: import('./mailReplyGuard').MailTriggerContext | null }} opts
  */
 function mailboxOf(toolName, args, opts) {
-    return toolName === 'outlook_reply_in_thread' ? (opts?.mailTrigger?.mailbox || undefined) : args?.mailbox;
+    if (toolName === 'outlook_reply_in_thread') return opts?.mailTrigger?.mailbox || undefined;
+    // A draft that answers the triggering mail is saved in the mailbox that mail arrived in.
+    if (toolName === 'outlook_create_draft' && opts?.mailTrigger && threadDraftArgs(args, opts.mailTrigger).replyToMessageId === opts.mailTrigger.messageId) {
+        return opts.mailTrigger.mailbox || undefined;
+    }
+    return args?.mailbox;
 }
 
 /**
@@ -276,4 +339,4 @@ const OUTLOOK_DRAFT_REPLY_TOOLS = [
     }
 ];
 
-module.exports = { OUTLOOK_DRAFT_REPLY_TOOLS, isDraftReplyTool, runDraftReplyTool, mailboxOf, createOutlookDraft, replyInOutlookThread, RECONNECT_TEXT };
+module.exports = { OUTLOOK_DRAFT_REPLY_TOOLS, isDraftReplyTool, runDraftReplyTool, mailboxOf, createOutlookDraft, replyInOutlookThread, threadDraftArgs, RECONNECT_TEXT };

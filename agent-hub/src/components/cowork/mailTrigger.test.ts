@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkTriggerPayload } from '@/api/cowork.types';
-import { createdFlash, saveErrorMessage, normaliseMailTrigger, isMailTriggerItem } from './mailTrigger';
+import { createdFlash, saveErrorMessage, normaliseMailTrigger, isMailTriggerItem, isMailTriggerReady, mailSelectionKind, describeMailTrigger } from './mailTrigger';
 
 const t = ((_key: string, fallback?: string) => fallback ?? _key) as TranslateFn;
 
@@ -31,6 +31,24 @@ describe('mailTrigger helpers', () => {
             .toEqual({ provider: 'gmail', event: 'mail.new', filter: { from: 'ann@x.nl', labelIds: ['INBOX'] } });
         expect(normaliseMailTrigger({ provider: 'msgraph', event: 'mail.new', filter: { labelIds: ['INBOX'], mailbox: 'shared@x.nl' } }))
             .toEqual({ provider: 'msgraph', event: 'mail.new', filter: { mailbox: 'shared@x.nl' } });
+    });
+
+    it('keeps one Outlook selection (a category over a folder) and none for Gmail', () => {
+        expect(normaliseMailTrigger({ provider: 'msgraph', event: 'mail.new', filter: { category: ' Bee ', folder: 'X' } }).filter).toEqual({ category: 'Bee' });
+        expect(normaliseMailTrigger({ provider: 'msgraph', event: 'mail.new', filter: { folder: 'Klantmail' } }).filter).toEqual({ folder: 'Klantmail' });
+        expect(normaliseMailTrigger({ provider: 'gmail', event: 'mail.new', filter: { category: 'Bee' } }).filter).toEqual({});
+    });
+
+    it('a chosen selection needs its name before it can be saved', () => {
+        expect(mailSelectionKind({ category: '' })).toBe('category');
+        expect(isMailTriggerReady({ provider: 'msgraph', event: 'mail.new', filter: { category: '' } })).toBe(false);
+        expect(isMailTriggerReady({ provider: 'msgraph', event: 'mail.new', filter: { folder: 'Bee' } })).toBe(true);
+        expect(isMailTriggerReady({ provider: 'msgraph', event: 'mail.new', filter: { mailbox: 'not an address' } })).toBe(false);
+    });
+
+    it('says which mails in its summary', () => {
+        const said = describeMailTrigger({ provider: 'msgraph', event: 'mail.new', filter: { mailbox: 'team@x.nl', category: 'Bee' } }, t);
+        expect(said.split(' · ').slice(-2)).toEqual(['team@x.nl', 'category "{name}"']);
     });
 
     it('recognises a mail-trigger item', () => {
