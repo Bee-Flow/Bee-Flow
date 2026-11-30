@@ -187,6 +187,11 @@ router.get('/availability', requireAuth, async (req, res) => {
     };
     if (availability.available) {
         const meta = await voiceprintStore.getVoiceprintForUser(user.id);
+        // Only offered where the organisation uses Meetings. Someone who already has a profile keeps seeing it, so
+        // they can still remove it.
+        if (!meta && !(await voiceprintStore.orgHasMeetings(user.organizationId))) {
+            return res.json({ ...payload, available: false, reason: 'org_has_no_meetings' });
+        }
         payload.voiceprint = meta;
         payload.enrolled = !!(meta && meta.status === 'ready');
         payload.coverage = await voiceprintStore.countOrgCoverage(user.organizationId);

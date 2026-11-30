@@ -315,6 +315,19 @@ async function countOrgCoverage(orgId, provider = DEFAULT_PROVIDER) {
     return { enrolled: Number(row?.enrolled) || 0, members: Number(row?.members) || 0 };
 }
 
+/**
+ * Does the organisation use Meetings: has anyone in it recorded or imported a meeting? A voice profile only names
+ * speakers in meetings, so without one the profile does nothing and the settings do not offer it.
+ * @param {string | null | undefined} orgId
+ * @returns {Promise<boolean>}
+ */
+async function orgHasMeetings(orgId) {
+    if (!orgId) return false;
+    await initDB();
+    const row = await getOne('SELECT 1 AS one FROM transcriptions WHERE organization_id = $1 LIMIT 1', [orgId]);
+    return !!row;
+}
+
 /** Bump match telemetry — drives the "who is usually in this org's meetings" ranking. */
 async function recordMatches(ids) {
     if (!Array.isArray(ids) || ids.length === 0) return;
@@ -359,6 +372,7 @@ module.exports = {
     listOrgVoiceprintMeta,
     loadVoiceprintBlobs,
     countOrgCoverage,
+    orgHasMeetings,
     recordMatches,
     deleteVoiceprintForUser,
     deleteVoiceprintsForOrg,
