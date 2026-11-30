@@ -96,6 +96,19 @@ const DIRECT_SEARCH = {
 };
 
 /**
+ * The columns every strategy reads (with the spec's own extra ones) and its joins.
+ * @param {{ cols: string, extraCols?: string, joins?: string }} spec
+ */
+function columnsOf(spec) {
+    const extra = spec.extraCols ? `, ${spec.extraCols}` : '';
+    return {
+        joins: spec.joins || '',
+        rowCols: `${spec.cols}, c.messages_migrated${extra}`,
+        blobCols: `${spec.cols}, c.messages_json, c.messages_migrated${extra}`,
+    };
+}
+
+/**
  * The WHERE additions every strategy shares: the spec's base clause, the agent and the date window. userId is $1;
  * `likeIdx` is the number of the parameter that follows them (the LIKE text).
  * @param {{ baseClause?: string, agentIdFilter?: boolean }} spec
@@ -128,11 +141,8 @@ function filterSql(spec, filters, userId) {
  */
 async function searchConversationRows(spec, deps, userId, query, filters, encryptionKey) {
     const { getAll, resolveCrypto, openTitle, getMessages, decryptMessages } = deps;
-    const { table, kind, cols, logTag } = spec;
-    const extra = spec.extraCols ? `, ${spec.extraCols}` : '';
-    const joins = spec.joins || '';
-    const rowCols = `${cols}, c.messages_migrated${extra}`;
-    const blobCols = `${cols}, c.messages_json, c.messages_migrated${extra}`;
+    const { table, kind, logTag } = spec;
+    const { joins, rowCols, blobCols } = columnsOf(spec);
 
     // Literal text, like the in-process matching of the encrypted strategies
     // below (`includes`): % and _ in the query are not wildcards.

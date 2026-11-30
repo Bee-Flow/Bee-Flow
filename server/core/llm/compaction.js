@@ -201,11 +201,13 @@ function _foldReason(convMessages, watermark, settings) {
  * The extracted text of each hoisted file as a text block of the summary, cut at SUMMARY_FILE_TEXT_MAX_CHARS with a
  * note that the full text is available on demand. A file without text gives no block.
  * @param {Array<{ extractedText?: unknown, storageKey?: string, name?: string }>} attachments
+ * @param {boolean} onDemand files are read on demand (read_file): no file text in the summary
  * @returns {Array<{ type: 'text', text: string }>}
  */
-function summaryFileBlocks(attachments) {
+function summaryFileBlocks(attachments, onDemand) {
     /** @type {Array<{ type: 'text', text: string }>} */
     const blocks = [];
+    if (onDemand) return blocks;
     for (const att of attachments) {
         const raw = typeof att.extractedText === 'string' ? att.extractedText : '';
         if (!raw) continue;
@@ -382,7 +384,7 @@ ${effectiveSummary}`
         // Build the summary content: narrative + extracted text per hoisted
         // file (so the model can still answer detail questions about earlier
         // attachments) + the image_url blocks of hoisted images; no file text when files are read on demand (read_file).
-        const fileBlocks = options.filesOnDemand ? [] : summaryFileBlocks(hoistedAttachments);
+        const fileBlocks = summaryFileBlocks(hoistedAttachments, !!options.filesOnDemand);
 
         const hasMultimodalParts = hoistedImages.length > 0 || fileBlocks.length > 0;
         const summaryContent = hasMultimodalParts
