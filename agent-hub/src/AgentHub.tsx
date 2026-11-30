@@ -346,7 +346,7 @@ const AgentHub = ({
         gamma: { setShowGammaPreview, setGammaPreview },
         webpage: {
             sidePanelWebpageId, sidePanelWebpage, sidePanelWebpageFiles, setSidePanelWebpageFiles,
-            setSidePanelReloadKey, sidePanelDocumentId, attachedWebpageSelection,
+            setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection,
         },
         lists: { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers },
     });

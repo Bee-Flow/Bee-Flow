@@ -5,6 +5,7 @@ import useChatScroll from './useChatScroll';
 import useHubStartup from './useHubStartup';
 import useIncognitoSession, { useIncognitoControls } from './useIncognitoSession';
 import useSelectConversation from './useSelectConversation';
+import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
 import useChatSignals from '../components/chat/chatSignals/useChatSignals';
 import useChatEngine from '../hooks/useChatEngine';
 import { chatSignalsSurfaceFor, resolveTurnEndpoint, type ChatSignalsTurnSurface } from '../hooks/useChatEngine/turnEndpoint';
@@ -29,7 +30,7 @@ export type { IdRef, AgentLike, HubUser } from './useAgentHubData.types';
 // through the query cache: useAgentFavorites, useAgentCatalog,
 // useHubKnowledgeBases, useConversationLists, useHubPrefs, useHubOverlays.
 const useAgentHubData = ({
-    user, route, chat, skills, notebook, gamma, webpage, lists,
+    user, route, chat, skills, notebook, gamma: { setShowGammaPreview, setGammaPreview }, webpage, lists,
 }: UseAgentHubDataArgs) => {
     const { initialAgentId, initialConversationId, initialDirectConvId } = route;
     const {
@@ -46,11 +47,11 @@ const useAgentHubData = ({
         notebooksEnabled, notebookContent, notebookSelection, showNotebook,
         setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
     } = notebook;
-    const { setShowGammaPreview, setGammaPreview } = gamma;
     const {
         sidePanelWebpageId, sidePanelWebpage, sidePanelWebpageFiles, setSidePanelWebpageFiles,
-        setSidePanelReloadKey, sidePanelDocumentId, attachedWebpageSelection,
+        setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection,
     } = webpage;
+    useCloseDocumentOnChatSwitch((directChatMode ? currentDirectConversation?.id : currentConversation?.id) ?? null, !!sidePanelDocumentId, closeDocumentPanel);
     const { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers } = lists;
 
     // Incognito chat (useIncognitoSession): while on, the engine stores
