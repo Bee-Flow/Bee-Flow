@@ -165,6 +165,15 @@ async function run() {
         assert.strictEqual(r.json.connection.orgId, 'orgA');
     });
 
+    await test('POST / refuses a new NMBRS connection that carries SOAP fields, accepts a REST one', async () => {
+        const soap = await http('POST', '/api/integrations/connections', { user: 'u1', body: { provider: 'nmbrs', kind: 'basic', secret: { api_mode: 'soap', subdomain: 'acme', email: 'a@b.nl', token: 'abcdefghijklmnop1234' } } });
+        assert.strictEqual(soap.status, 400);
+        assert.strictEqual(soap.json.code, 'nmbrs_soap_retired');
+        const rest = await http('POST', '/api/integrations/connections', { user: 'u1', body: { provider: 'nmbrs', kind: 'basic', secret: { api_mode: 'rest', subscription_key: 'sub-key-0123456789' } } });
+        assert.strictEqual(rest.status, 201);
+        delete state.connections[rest.json.connection.id]; // keep the id sequence the later tests rely on
+    });
+
     await test('POST / rejects an invalid provider', async () => {
         const r = await http('POST', '/api/integrations/connections', { user: 'u1', body: { provider: 'bad provider!!' } });
         assert.strictEqual(r.status, 400);

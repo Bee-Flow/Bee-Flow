@@ -411,8 +411,26 @@ router.delete('/grants/:grantId', requireAuth, async (req, res) => {
     res.json({ revoked: ok });
 });
 
+/**
+ * Nmbrs retires its SOAP API on 2027-03-01: a NEW nmbrs connection cannot carry
+ * SOAP fields (a login email, a token with a subdomain, or api_mode 'soap').
+ * Rotating an existing one is not blocked.
+ * @param {unknown} secret
+ */
+function isNewNmbrsSoap(secret) {
+    if (!secret || typeof secret !== 'object') return false;
+    const s = /** @type {Record<string, unknown>} */ (secret);
+    return s.api_mode === 'soap' || !!s.email || (!!s.subdomain && !!s.token);
+}
+
+/** @type {import('express').RequestHandler} */
+function refuseNewNmbrsSoap(req, res, next) {
+    if (String(req.body.provider) !== 'nmbrs' || !isNewNmbrsSoap(req.body.secret)) return next();
+    res.status(400).json({ error: 'Nmbrs retires its SOAP API on 1 March 2027, so a new NMBRS connection uses the REST API (subscription key, client ID and client secret).', code: 'nmbrs_soap_retired' });
+}
+
 // Create a named connection.
-router.post('/', requireAuth, writeLimit, validate({ body: CreateBody }), async (req, res) => {
+router.post('/', requireAuth, writeLimit, validate({ body: CreateBody }), refuseNewNmbrsSoap, async (req, res) => {
     const { provider, label, kind = 'api_key', secret = null, secretMeta = null, makeDefault = false } = req.body;
 
     let secretObject = secret;
