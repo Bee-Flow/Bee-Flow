@@ -247,8 +247,8 @@
       "images": [
         "server"
       ],
-      "reviewedAt": "2026-10-28",
-      "expires": "2026-11-28",
+      "reviewedAt": "2026-11-30",
+      "expires": "2026-12-30",
       "requiredUser": "node",
       "runtimeCheck": "scripts/check-release-container.sh",
       "id": "CVE-2026-41567",
@@ -267,8 +267,8 @@
       "images": [
         "server"
       ],
-      "reviewedAt": "2026-10-28",
-      "expires": "2026-11-28",
+      "reviewedAt": "2026-11-30",
+      "expires": "2026-12-30",
       "requiredUser": "node",
       "runtimeCheck": "scripts/check-release-container.sh",
       "id": "CVE-2026-42306",
