@@ -4,7 +4,7 @@
  * Dutch for the Learning Center lessons after the shell redesign (Nov 2026). The lessons now teach the app as it is:
  * six places in the sidebar (Chats, Projects, Meetings, Documents, Cowork, Agents) with Pinned and Recent chats under
  * them, one search with "Waar zoeken", Studio beside the account, approvals under "Wacht op jou" in Cowork and in the
- * bell, the five Settings sections (Account, Weergave, Bee en privacy, Meldingen, Koppelingen) with Help in the same
+ * bell, the five Settings sections (Account, Weergave, Geheugen, Meldingen, Koppelingen) with Help in the same
  * menu, Light / Dark / System plus Hoog contrast, "Bee Flow opent op", projects with six tabs and Projectinstellingen
  * under ⋯, Vergaderingen as a place, and Bee as the name of the AI. The old Dutch taught the sidebar groups, Simple
  * Mode, the Chat History setting, eight themes and the Security and Memory rows.

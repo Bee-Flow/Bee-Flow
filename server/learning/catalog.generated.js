@@ -2284,7 +2284,7 @@ const PRACTICE_TOPICS = {
         "summary": "Which Settings section owns which personal change, what Open Bee Flow on and the theme do, how two-factor and recovery codes work, and which choices follow the account rather than the browser.",
         "facts": [
             "Settings is reached from your name at the bottom of the sidebar (Settings in that menu) and always opens on Account.",
-            "Settings has five sections, in this order: Account, Appearance, Bee and privacy, Notifications, Connections; Help is its own page in the same menu, and your own linked accounts are always \"Settings → Connections\".",
+            "Settings has five sections, in this order: Account, Appearance, Memory, Notifications, Connections; Help is its own page in the same menu, and your own linked accounts are always \"Settings → Connections\".",
             "Account holds your photo, name, e-mail and role, the Language (only with more than one language), Sign-in and security, and Sign out.",
             "Appearance offers the Theme Light, Dark or System (System follows the device) and a High contrast switch; an administrator can lock the appearance, and the organisation's colours and logo stay the administrator's.",
             "Open Bee Flow on, on Appearance, offers Where I left off (the default), New chat, or A specific agent with an Agent to open picker.",

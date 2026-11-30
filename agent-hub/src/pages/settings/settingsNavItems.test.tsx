@@ -44,10 +44,10 @@ describe('settingsNavItems — the label a row shows', () => {
         const labels = Object.fromEntries(NAV_ITEMS.map(i => [i.id, t(i.labelKey)]));
         expect(labels).toEqual({
             // The labels changed with the redesign, the segments did not:
-            // /app/settings/preferences is Account, /memory Bee and privacy.
+            // /app/settings/preferences is Account, /memory Memory.
             preferences: 'Account',
             appearance: 'Appearance',
-            memory: 'Bee and privacy',
+            memory: 'Memory',
             notifications: 'Notifications',
             integrations: 'Connections',
             help_support: 'Help',

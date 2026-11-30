@@ -10,7 +10,7 @@ vi.mock('../TokenVaultSection', () => ({ default: () => <div data-testid="token-
 import BeePrivacySection from './BeePrivacySection';
 
 /**
- * Settings → Bee and privacy holds the Privacy Shield placeholder list
+ * Settings → Memory holds the Privacy Shield placeholder list
  * (LOSS-AUDIT 2.15): where people look for it, folded under a title that says
  * what it is, and loaded only when opened.
  */

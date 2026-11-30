@@ -220,7 +220,7 @@ export default function MemorySection({
 
     return (
         <div className="space-y-6">
-            <h3 className="text-base font-semibold text-[var(--text-primary)]">{t('settings.memory', 'Memory')}</h3>
+            {/* No heading of its own: the section it stands in is called Memory (Settings → Memory). */}
             <div className="space-y-1.5">
                 {orgOff && (
                     <div role="status" data-testid="memory-org-off" className="mb-2 flex items-start gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-tertiary)] px-4 py-3 text-[13px] text-[var(--text-primary)]">

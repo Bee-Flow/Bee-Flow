@@ -40,6 +40,8 @@ describe('the bell and its drawer', () => {
         expect(within(bell).getByTestId('bell-count')).toHaveTextContent('1');
         await user.click(bell);
         const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        // It opens from the left, the side of the bell at the menu's foot.
+        expect(drawer.className).toContain('modal-slide-in-left');
         expect(within(drawer).getByRole('heading', { name: 'Waiting for you (1)' })).toBeVisible();
         expect(within(drawer).getByText('Approve: send “Weekly digest”')).toBeVisible();
         expect(within(drawer).getByRole('heading', { name: 'Running (1)' })).toBeVisible();

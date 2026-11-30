@@ -159,7 +159,8 @@ export default function NotificationDrawer(p: NotificationDrawerProps) {
         </>
     ) : undefined;
     return (
-        <Drawer open={p.open} onClose={p.onClose} title={t('notifications.title', 'Notifications')} footer={footer}>
+        // From the left: the bell is at the foot of the menu, and a panel at the far right was a screen away from it.
+        <Drawer open={p.open} onClose={p.onClose} title={t('notifications.title', 'Notifications')} footer={footer} side="left">
             <Waiting waiting={p.waiting} otherApprovals={p.otherApprovals} onOpen={p.onOpenAssignment} onApprovals={p.onOpenApprovals} />
             <Running running={p.running} />
             <Updates notifications={p.notifications} loading={p.loading} expandedId={p.expandedId} actions={p.actions} />

@@ -5,8 +5,7 @@
  * The pages kept their addresses; the names changed:
  *   - Security is part of Account ("Sign-in and security"), and the MCP tokens
  *     sit behind Account › Advanced;
- *   - Preferences is Account; Memory and the voice profile are in
- *     "Bee and privacy";
+ *   - Preferences is Account; the voice profile is in Memory;
  *   - the Learning Center is Learn, opened from Help.
  *
  * NL_REWORDED: replaced only while a workspace still has the OLD shipped Dutch
@@ -30,13 +29,31 @@ const NL_REWORDED = Object.freeze({
         was: ["Dat was de basis — en het telt meteen als je eerste les. Ga verder in Instellingen → Learning Center: korte, praktische cursussen met badges en certificaten."],
         now: "Dat was de basis — en het telt meteen als je eerste les. Ga verder via Help → Leren: korte, praktische cursussen met badges en certificaten.",
     },
-    "knowledge.memory_err_sensitive": {
-        was: ["Dit gaat over een gevoelig onderwerp. Zet gevoelige onderwerpen aan in Instellingen → Geheugen om het te bewaren, als je organisatie dat toestaat."],
-        now: "Dit gaat over een gevoelig onderwerp. Zet gevoelige onderwerpen aan in Instellingen → Bee en privacy om het te bewaren, als je organisatie dat toestaat.",
-    },
     "integ.transcription_colleagues_record_a_personal_voice": {
         was: ["Collega's nemen een persoonlijk stemprofiel op via Instellingen → Voorkeuren (alleen zij zelf kunnen dat), waarna hun echte naam automatisch bij hun beurten komt te staan. pyannoteAI kan niet in één taak transcriberen en identificeren, dus er wordt een"],
-        now: "Collega's nemen een persoonlijk stemprofiel op via Instellingen → Bee en privacy (alleen zij zelf kunnen dat), waarna hun echte naam automatisch bij hun beurten komt te staan. pyannoteAI kan niet in één taak transcriberen en identificeren, dus er wordt een",
+        now: "Collega's nemen een persoonlijk stemprofiel op via Instellingen → Geheugen (alleen zij zelf kunnen dat), waarna hun echte naam automatisch bij hun beurten komt te staan. pyannoteAI kan niet in één taak transcriberen en identificeren, dus er wordt een",
+    },
+});
+
+/**
+ * Wording this branch carried for a few days and never released: the Memory section was called "Bee en privacy".
+ * A workspace that ran the earlier version of this file (a test stack) has it stored; these bring it back. Replaced
+ * only where the stored text is exactly that wording: a missing key is the catalogues' to fill.
+ * @type {Readonly<Record<string, { was: string[], now: string }>>}
+ */
+const NL_NEVER_RELEASED = Object.freeze({
+    "knowledge.memory_err_sensitive": {
+        was: ["Dit gaat over een gevoelig onderwerp. Zet gevoelige onderwerpen aan in Instellingen → Bee en privacy om het te bewaren, als je organisatie dat toestaat."],
+        now: "Dit gaat over een gevoelig onderwerp. Zet gevoelige onderwerpen aan in Instellingen → Geheugen om het te bewaren, als je organisatie dat toestaat.",
+    },
+    "integ.transcription_colleagues_record_a_personal_voice": {
+        was: ["Collega's nemen een persoonlijk stemprofiel op via Instellingen → Bee en privacy (alleen zij zelf kunnen dat), waarna hun echte naam automatisch bij hun beurten komt te staan. pyannoteAI kan niet in één taak transcriberen en identificeren, dus er wordt een"],
+        now: "Collega's nemen een persoonlijk stemprofiel op via Instellingen → Geheugen (alleen zij zelf kunnen dat), waarna hun echte naam automatisch bij hun beurten komt te staan. pyannoteAI kan niet in één taak transcriberen en identificeren, dus er wordt een",
+    },
+    "member_settings.bee_privacy": { was: ["Bee en privacy"], now: "Geheugen" },
+    "member_settings.bee_privacy_intro": {
+        was: ["Wat Bee over je onthoudt, en wanneer Bee meedoet."],
+        now: "Wat Bee over je onthoudt en in latere chats gebruikt. Eronder: Bee in teamchats, je stemprofiel en verborgen gegevens.",
     },
 });
 
@@ -53,6 +70,9 @@ function applyNl(merged) {
             if (merged[key] !== now) reworded++;
             merged[key] = now;
         }
+    }
+    for (const [key, { was, now }] of Object.entries(NL_NEVER_RELEASED)) {
+        if (was.includes(merged[key])) { merged[key] = now; reworded++; }
     }
     return { merged, reworded };
 }
@@ -71,7 +91,7 @@ async function up() {
     return { reworded };
 }
 
-module.exports = { up, applyNl, NL_REWORDED };
+module.exports = { up, applyNl, NL_REWORDED, NL_NEVER_RELEASED };
 
 if (require.main === module) {
     up().then(() => process.exit(0)).catch((e) => {

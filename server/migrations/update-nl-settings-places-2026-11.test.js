@@ -14,7 +14,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { NL_REWORDED, applyNl } = require('./update-nl-settings-places-2026-11');
+const { NL_REWORDED, NL_NEVER_RELEASED, applyNl } = require('./update-nl-settings-places-2026-11');
 const { GUI_DEFAULTS } = require('../i18n/defaults/en');
 
 const ME = 'update-nl-settings-places-2026-11';
@@ -41,7 +41,7 @@ function shippedDutch() {
 test('every reworded key exists in English and names the page that exists now', () => {
     for (const key of Object.keys(NL_REWORDED)) assert.ok(key in GUI_DEFAULTS, key);
     for (const key of Object.keys(NL_REWORDED)) {
-        assert.doesNotMatch(GUI_DEFAULTS[key], /Settings [›→] (Security|Preferences|Memory|Learning Center)|in Preferences\b/, key);
+        assert.doesNotMatch(GUI_DEFAULTS[key], /Settings [›→] (Security|Preferences|Learning Center)|in Preferences\b/, key);
     }
 });
 
@@ -63,7 +63,7 @@ test('the new Dutch differs from the old and the English, keeps the placeholders
         assert.ok(now.trim() && !was.includes(now), `${key}: not reworded`);
         assert.notStrictEqual(now, GUI_DEFAULTS[key], `${key}: English copied`);
         assert.deepStrictEqual(placeholders(now), placeholders(GUI_DEFAULTS[key]), key);
-        assert.doesNotMatch(now, /Beveiliging|Voorkeuren|Geheugen|Learning Center/, key);
+        assert.doesNotMatch(now, /Beveiliging|Voorkeuren|Learning Center/, key);
     }
 });
 
@@ -80,6 +80,21 @@ test('old shipped Dutch and a missing key get the new text; own wording stays; a
     assert.strictEqual(fromOld.merged.unrelated, 'blijft');
     assert.strictEqual(applyNl({ [key]: 'Eigen tekst' }).merged[key], 'Eigen tekst');
     assert.strictEqual(applyNl({ ...applyNl({}).merged }).reworded, 0);
+});
+
+test('wording that was never released is brought back, and only that exact wording', () => {
+    const key = 'member_settings.bee_privacy';
+    assert.strictEqual(applyNl({ [key]: 'Bee en privacy' }).merged[key], 'Geheugen');
+    // Missing: the namespace file fills it. Own wording: stays.
+    assert.ok(!(key in applyNl({}).merged));
+    assert.strictEqual(applyNl({ [key]: 'Eigen naam' }).merged[key], 'Eigen naam');
+    for (const [k, { was, now }] of Object.entries(NL_NEVER_RELEASED)) {
+        assert.ok(k in GUI_DEFAULTS, k);
+        assert.ok(was.every((old) => /Bee en privacy|wanneer Bee meedoet/.test(old)) && !/Bee en privacy/.test(now), k);
+    }
+    const nl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'i18n', 'defaults', 'nl', 'member_settings.json'), 'utf8'));
+    assert.strictEqual(nl.translations[key], NL_NEVER_RELEASED[key].now);
+    assert.strictEqual(nl.translations['member_settings.bee_privacy_intro'], NL_NEVER_RELEASED['member_settings.bee_privacy_intro'].now);
 });
 
 test('boot runs it after the catalogues whose Dutch it rewords, and before the namespace files', () => {

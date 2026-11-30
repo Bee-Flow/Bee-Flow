@@ -47,7 +47,7 @@ export const GENERATED_ACTION_CHECKS = {
                 "labelKey": "learn.check.memory-instruction.has-memory.label",
                 "labelFallback": "At least one memory is stored",
                 "hintKey": "learn.check.memory-instruction.has-memory.hint",
-                "hintFallback": "The Stored memories count on Settings → Bee and privacy is above zero.",
+                "hintFallback": "The Stored memories count on Settings → Memory is above zero.",
                 "endpoint": "/agents/memory",
                 "expect": {
                     "kind": "rows",

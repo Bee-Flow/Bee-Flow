@@ -11,7 +11,7 @@
  * So the rows are built FROM SETTINGS_TOP_LEVEL_TAB_IDS (authedApp/
  * settingsRoutes.ts), in that order, minus the ids that are pages of their own
  * (SETTINGS_PAGE_TABS: Learn). Settings has six sections: Account,
- * Appearance, Bee and privacy, Notifications, Connections, Help. settingsRoutes.test.ts
+ * Appearance, Memory, Notifications, Connections, Help. settingsRoutes.test.ts
  * pins both directions.
  */
 import { Bell, LifeBuoy, Lightbulb, Link2, Palette, UserRound } from 'lucide-react';

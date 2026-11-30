@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * Characterisation of the SETTINGS SHELL — the screen around the sections:
- * the five section rows (Account, Appearance, Bee and privacy, Notifications,
+ * the five section rows (Account, Appearance, Memory, Notifications,
  * Connections), Help and Learn as pages of their own, which panel a segment
  * opens, the phone's list-then-page, where the bounce effects (phone,
  * self-hosted licence, Learn, Notifications) land, and where an organisation
@@ -233,7 +233,7 @@ beforeEach(() => {
 describe('AdvancedSettings — the five sections', () => {
     it('shows the five sections, in URL order, for an ordinary member', async () => {
         const { container } = await mount();
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Memory', 'Notifications', 'Connections', 'Help']);
     });
 
     it('shows the same five for an admin, on self-hosted, and without Learn or Projects in the plan', async () => {
@@ -241,7 +241,7 @@ describe('AdvancedSettings — the five sections', () => {
             cleanup();
             if (caps) capabilities = caps;
             const { container } = await mount({ user });
-            expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
+            expect(topRows(container)).toEqual(['Account', 'Appearance', 'Memory', 'Notifications', 'Connections', 'Help']);
         }
     });
 
@@ -253,7 +253,7 @@ describe('AdvancedSettings — the five sections', () => {
     it('shows the five on a phone too, Connections included, as a list without the profile', async () => {
         viewport = PHONE;
         const { container } = await mount({ user: ORG_ADMIN });
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Memory', 'Notifications', 'Connections', 'Help']);
         expect(screen.queryByText('Tom Smit')).toBeNull();
     });
 
@@ -270,7 +270,7 @@ describe('AdvancedSettings — what the section list tells assistive tech', () =
         const { container } = await mount({ path: '/app/settings/memory' });
         const nav = screen.getByRole('navigation', { name: 'Settings' });
         expect(nav).toBe(navEl(container));
-        expect(rowByLabel(container, 'Bee and privacy').getAttribute('aria-current')).toBe('page');
+        expect(rowByLabel(container, 'Memory').getAttribute('aria-current')).toBe('page');
         expect(rowByLabel(container, 'Account').hasAttribute('aria-current')).toBe(false);
     });
 
@@ -284,12 +284,12 @@ describe('AdvancedSettings — what the section list tells assistive tech', () =
     it('renders the anchors the onboarding tour targets (settings-nav-<id>)', async () => {
         const { container } = await mount();
         expect(screen.getByTestId('settings-nav-preferences')).toBe(rowByLabel(container, 'Account'));
-        expect(screen.getByTestId('settings-nav-memory')).toBe(rowByLabel(container, 'Bee and privacy'));
+        expect(screen.getByTestId('settings-nav-memory')).toBe(rowByLabel(container, 'Memory'));
     });
 
     it('draws row states with the theme tokens, not an inline black tint', async () => {
         const { container } = await mount({ path: '/app/settings/memory' });
-        const active = rowByLabel(container, 'Bee and privacy');
+        const active = rowByLabel(container, 'Memory');
         const idle = rowByLabel(container, 'Appearance');
         // The app sidebar's row tokens (sidebarTokens): selected and hover of the redesign.
         expect(active.className).toContain('bg-[var(--ui-bg-selected)]');
@@ -404,7 +404,7 @@ describe('AdvancedSettings — the panel a segment opens', () => {
         const { container } = await mount({ path: '/app/settings/not-a-section-2026' });
         expect(panel()).toBe('section-preferences');
         expect(isActive(rowByLabel(container, 'Account'))).toBe(true);
-        expect(isActive(rowByLabel(container, 'Bee and privacy'))).toBe(false);
+        expect(isActive(rowByLabel(container, 'Memory'))).toBe(false);
         // The bogus segment is left in the address bar — nothing rewrites it.
         expect(window.location.pathname).toBe('/app/settings/not-a-section-2026');
     });
@@ -513,7 +513,7 @@ describe('AdvancedSettings — Compliance is the one org section a phone keeps',
         viewport = PHONE;
         const { container } = await mount({ user: { ...ORG_ADMIN, permissions: ['org_admin', 'admin_compliance'] } });
         // After the six sections; the organisation group around it stays gone.
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help', 'Compliance']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Memory', 'Notifications', 'Connections', 'Help', 'Compliance']);
         expect(topRows(container)).not.toContain('Organisation');
     });
 
@@ -763,10 +763,10 @@ describe('AdvancedSettings — bounces', () => {
 describe('AdvancedSettings — navigation mechanics', () => {
     it('pushes the tab URL on a nav click and switches the panel', async () => {
         const { container } = await mount();
-        await click(rowByLabel(container, 'Bee and privacy'));
+        await click(rowByLabel(container, 'Memory'));
         expect(window.location.pathname).toBe('/app/settings/memory');
         expect(panel()).toBe('section-bee-privacy');
-        expect(isActive(rowByLabel(container, 'Bee and privacy'))).toBe(true);
+        expect(isActive(rowByLabel(container, 'Memory'))).toBe(true);
     });
 
     it('follows back/forward through popstate', async () => {
@@ -792,8 +792,8 @@ describe('AdvancedSettings — navigation mechanics', () => {
         viewport = PHONE;
         const { container } = await mount();
         expect(titleBar(container).textContent).toBe('Settings');
-        await click(rowByLabel(container, 'Bee and privacy'));
-        expect(titleBar(container).textContent).toBe('Bee and privacy');
+        await click(rowByLabel(container, 'Memory'));
+        expect(titleBar(container).textContent).toBe('Memory');
         expect(navEl(container)).toBeNull();   // the section has its own page
     });
 
@@ -802,7 +802,7 @@ describe('AdvancedSettings — navigation mechanics', () => {
         const onClose = vi.fn();
         const { container } = await mount({ onClose });
 
-        await click(rowByLabel(container, 'Bee and privacy'));
+        await click(rowByLabel(container, 'Memory'));
         await click(screen.getByLabelText('Back'));  // detail → list
         expect(onClose).not.toHaveBeenCalled();
         expect(titleBar(container).textContent).toBe('Settings');
@@ -836,7 +836,7 @@ describe('AdvancedSettings — navigation mechanics', () => {
 describe('AdvancedSettings — chrome', () => {
     it('survives a missing user: the five sections, Account open', async () => {
         const { container } = await mount({ user: null });
-        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Bee and privacy', 'Notifications', 'Connections', 'Help']);
+        expect(topRows(container)).toEqual(['Account', 'Appearance', 'Memory', 'Notifications', 'Connections', 'Help']);
         expect(panel()).toBe('section-preferences');
         // No org means no org-list probe either.
         expect(authFetch.mock.calls.map(c => String(c[0]))).not.toContain('/auth/organizations');

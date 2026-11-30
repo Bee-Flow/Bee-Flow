@@ -40,7 +40,7 @@
 // order of the sidebar is the order below. Adding a section starts here.
 //
 // The five settings sections come first (Account at 'preferences', Appearance,
-// Bee and privacy at 'memory', Notifications, Connections at 'integrations':
+// Memory at 'memory', Notifications, Connections at 'integrations':
 // the labels changed, the segments did not). 'help_support' is Help, the last
 // section of Settings (Tom, 2026-11-29; it was a page of its own beside it).
 // 'learning' is the Learn page: not a section, still addressed here because

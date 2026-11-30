@@ -113,7 +113,7 @@ const LEGACY_PRACTICE_TOPICS = {
         summary: 'Bee Flow remembers facts and preferences across chats, fully user-controlled.',
         facts: [
             'Mention a fact or preference once in chat and it persists across conversations.',
-            'Every memory can be reviewed, edited, or removed in Settings → Bee and privacy.',
+            'Every memory can be reviewed, edited, or removed in Settings → Memory.',
         ],
     },
     'automations': {

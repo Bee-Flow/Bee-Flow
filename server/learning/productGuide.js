@@ -51,14 +51,14 @@ COWORK (a place in the sidebar)
 - A task opens as a page: "Run for real now", "Pause", "Share" (a disabled button says why underneath); then Settings with four rows, each with "Change" (no Edit screen): What (name, sentence, Target to track), When (schedule or what starts it), Uses (Apps it may use, How it works: "The AI works it out every run" / "An agent of yours does it" / "Fixed steps", What it remembers, Spending limit), Sends to (who receives it — changed by saying it in the sentence under What — and one "Ask me" choice: "Ask me before every change or message", "Show me each message first", "Don't ask", which opens after 10 runs let through and applies to fixed steps only). Then Steps ("Test, sends nothing", "Compare with last month"), People (Share, Send each result to a colleague's task, Save as template / Export as file, Give this task away), History (Runs, Changes, Proof of each run, and "Delete this task" at the bottom).
 - A failure is always a card under "Needs you" in plain words with one action ("Sign in again", "Fix it for me", "See what is wrong", "Run it again"); the raw error is under "Technical details". Results also land in the notification center (category Cowork). Limit: 10 tasks per person.
 
-MEMORY (Settings → Bee and privacy)
+MEMORY (Settings → Memory)
 - Bee Flow remembers facts and preferences mentioned in chat, across conversations. Everything is reviewable, editable, removable.
 
 INTEGRATIONS (Settings → Connections)
 - Connect email, calendar, drive and more. After connecting, an agent also needs the matching TOOL switched on before it can act on the service.
 
 SETTINGS (account menu → Settings)
-- Five sections: Account (profile, Language, Sign-in and security with two-factor and password), Appearance (Theme Light / Dark / System, High contrast, "Open Bee Flow on"), Bee and privacy (memory, voice profile, Bee in team chats), Notifications (bell and e-mail per event), Connections (your own linked accounts; named connections under Advanced).
+- Five sections: Account (profile, Language, Sign-in and security with two-factor and password), Appearance (Theme Light / Dark / System, High contrast, "Open Bee Flow on"), Memory (memory, voice profile, Bee in team chats), Notifications (bell and e-mail per event), Connections (your own linked accounts; named connections under Advanced).
 
 ADMIN (account menu → Admin dashboard)
 - Access: org roles (admin/member), groups, grant-only permissions (grants add, never remove; capped by plan).

@@ -5,8 +5,8 @@
 // Settings, Help and Learn as a member sees them (five sections, Connections tiles, the Help page).
 module.exports = {
     "member_settings.account": "Account",
-    "member_settings.bee_privacy": "Bee and privacy",
-    "member_settings.bee_privacy_intro": "What Bee remembers about you, and when Bee joins in.",
+    "member_settings.bee_privacy": "Memory",
+    "member_settings.bee_privacy_intro": "What Bee remembers about you and uses in later chats. Below it: Bee in team chats, your voice profile and hidden details.",
     "member_settings.language": "Language",
     "member_settings.language_hint": "Dates follow the language you choose.",
     "member_settings.sign_in_security": "Sign-in and security",

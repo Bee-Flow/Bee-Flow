@@ -31,7 +31,7 @@
       "timeoutMs": 7000,
       "icon": "🗃️",
       "title": "Everything is on one screen",
-      "body": "Settings → Bee and privacy shows Stored memories with a running count and a chip per type. Manage memories opens the full list, where every single line can be searched, edited or deleted. Nothing is hidden from you."
+      "body": "Settings → Memory shows Stored memories with a running count and a chip per type. Manage memories opens the full list, where every single line can be searched, edited or deleted. Nothing is hidden from you."
     },
     {
       "type": "slide",
@@ -179,7 +179,7 @@
       "id": "bulk-tools",
       "icon": "🧹",
       "title": "Spring cleaning, and moving in",
-      "bodyMd": "In **Manage memories** you get **Search memories...**, an **All** chip plus one small chip per type you actually have (its icon and its count), and **Select** for multi-select with **Select All** and **Delete n**. Long lists page with **Load more**.\n\nIn the footer: **Export JSON** downloads up to 1,000 lines as a file you keep, and **Clear All** wipes your whole personal memory — irreversible, so export first. A project's own pool is separate and is left alone.\n\nComing over from another assistant? Settings → Bee and privacy → **Import** hands you a ready-made prompt to run in your old tool. Paste its answer back (up to 50,000 characters) and click **Add to memory**. You get a count of what landed — *\"Added 31 memories\"* — plus how many were skipped. It is paste-only; there is no file upload."
+      "bodyMd": "In **Manage memories** you get **Search memories...**, an **All** chip plus one small chip per type you actually have (its icon and its count), and **Select** for multi-select with **Select All** and **Delete n**. Long lists page with **Load more**.\n\nIn the footer: **Export JSON** downloads up to 1,000 lines as a file you keep, and **Clear All** wipes your whole personal memory — irreversible, so export first. A project's own pool is separate and is left alone.\n\nComing over from another assistant? Settings → Memory → **Import** hands you a ready-made prompt to run in your old tool. Paste its answer back (up to 50,000 characters) and click **Add to memory**. You get a count of what landed — *\"Added 31 memories\"* — plus how many were skipped. It is paste-only; there is no file upload."
     },
     {
       "type": "exercise",
@@ -198,7 +198,7 @@
       "icon": "🏗️",
       "checkId": "memory-instruction",
       "title": "Save it for real — we will check",
-      "instruction": "Open Settings → Bee and privacy and click Manage memories. Click Add Memory, choose the Instruction type button, type the rule you just wrote and click Save. Come back here and we will confirm that at least one Instruction is now stored for you.",
+      "instruction": "Open Settings → Memory and click Manage memories. Click Add Memory, choose the Instruction type button, type the rule you just wrote and click Save. Come back here and we will confirm that at least one Instruction is now stored for you.",
       "launch": {
         "navigateTo": "settings/memory",
         "label": "Open Memory"
@@ -209,7 +209,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "You have been round the whole loop: written, stored, recalled.\n\n- **Read and fix what is there.** Settings → Bee and privacy → **Manage memories** lists every line. Search it, correct one that has gone stale, delete one that should never have been written.\n- **Add the rules that matter.** **Add Memory**, type **Instruction**, one idea per line — and it counts from your very next question.\n- **Keep it safe.** Pause saving before a conversation you would rather not keep, store the rule and never the person, and **Export JSON** before you ever touch **Clear All**.\n\nBas said his approval rule once. From here on, so do you."
+      "bodyMd": "You have been round the whole loop: written, stored, recalled.\n\n- **Read and fix what is there.** Settings → Memory → **Manage memories** lists every line. Search it, correct one that has gone stale, delete one that should never have been written.\n- **Add the rules that matter.** **Add Memory**, type **Instruction**, one idea per line — and it counts from your very next question.\n- **Keep it safe.** Pause saving before a conversation you would rather not keep, store the rule and never the person, and **Export JSON** before you ever touch **Clear All**.\n\nBas said his approval rule once. From here on, so do you."
     }
   ],
   "rubrics": {
@@ -246,7 +246,7 @@
       "checkId": "memory-instruction",
       "existing": false,
       "label": "Save a standing instruction",
-      "hint": "Settings → Bee and privacy → Manage memories → Add Memory → pick Instruction → Save.",
+      "hint": "Settings → Memory → Manage memories → Add Memory → pick Instruction → Save.",
       "endpoints": [
         {
           "method": "GET",
@@ -258,7 +258,7 @@
         {
           "id": "has-memory",
           "label": "At least one memory is stored",
-          "hint": "The Stored memories count on Settings → Bee and privacy is above zero.",
+          "hint": "The Stored memories count on Settings → Memory is above zero.",
           "rule": "GET /agents/memory returns at least one memory row for the caller",
           "endpoint": "/agents/memory",
           "expect": {

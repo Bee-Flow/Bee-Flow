@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
  * string asserted here is the string a user actually reads — which for a few
  * keys is NOT the inline fallback in the source.
  *
- * The placeholder list moved to Settings → Bee and privacy (BeePrivacySection).
+ * The placeholder list moved to Settings → Memory (BeePrivacySection).
  */
 
 vi.mock('../../utils/helpers', () => ({ API_BASE: '', authFetch: vi.fn() }));

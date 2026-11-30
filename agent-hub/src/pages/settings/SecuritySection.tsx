@@ -45,7 +45,7 @@ const MCP_TOKENS_HASHES = ['mcp-tokens'] as const;
  * Sign-in and security: password, two-factor, security keys, linked sign-ins.
  * Part of Settings → Account; the MCP tokens sit behind "Advanced" there
  * (few members need them; /app/settings/security#mcp-tokens opens it). The
- * Privacy Shield placeholder list is in Settings → Bee and privacy.
+ * Privacy Shield placeholder list is in Settings → Memory.
  */
 export default function SecuritySection() {
     const { t } = useTranslation();

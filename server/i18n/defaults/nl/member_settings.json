@@ -1,7 +1,7 @@
 {
   "translations": {
-    "member_settings.bee_privacy": "Bee en privacy",
-    "member_settings.bee_privacy_intro": "Wat Bee over je onthoudt, en wanneer Bee meedoet.",
+    "member_settings.bee_privacy": "Geheugen",
+    "member_settings.bee_privacy_intro": "Wat Bee over je onthoudt en in latere chats gebruikt. Eronder: Bee in teamchats, je stemprofiel en verborgen gegevens.",
     "member_settings.language": "Taal",
     "member_settings.language_hint": "Datums volgen de taal die je kiest.",
     "member_settings.sign_in_security": "Inloggen en beveiliging",
