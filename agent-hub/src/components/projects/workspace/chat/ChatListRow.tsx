@@ -97,7 +97,7 @@ export default function ChatListRow({ item, answering, ctx }: { item: ChatListIt
                     <span className="flex min-w-0 items-baseline gap-3">
                         <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text)]', TEXT_MD, unread ? 'font-semibold' : 'font-medium')}>{title}</span>
                         <span className={cx('shrink-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="chat-row-kind">{kindLine(item, ctx.peopleCount, t)}</span>
-                        {item.at && <span className={cx('w-16 shrink-0 text-right text-[var(--ui-text-muted)]', TEXT_SM)}>{ago(item.at)}</span>}
+                        {item.at && <span className={cx('shrink-0 whitespace-nowrap text-right text-[var(--ui-text-muted)]', TEXT_SM)}>{ago(item.at)}</span>}
                     </span>
                     <span className="mt-0.5 flex min-w-0 items-center gap-3">
                         <span className={cx('min-w-0 flex-1 truncate text-[var(--ui-text-muted)]', TEXT_SM)}>{subline(item, ctx, t)}</span>

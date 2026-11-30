@@ -16,7 +16,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { EmptyState } from '@/ui/EmptyState';
 import { FilterChip } from '@/ui/FilterChip';
 import { Menu } from '@/ui/Menu';
-import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
+import { cx, TEXT_SM } from '@/ui/cx';
 import { projectErrorText } from '../projectErrorText';
 import { THREAD_SEP } from '../tasks/taskLinks';
 import { useTaskDialog } from '../tasks/useTaskDialog';
@@ -29,6 +29,7 @@ import { MoveChatHereDialog, PrivateChatDialog } from './NewChatDialogs';
 import ProjectTeamChat from './ProjectTeamChat';
 import { useChatList, type ChatListItem } from './useChatList';
 import { useAnsweringIds } from './useTeamChatLive';
+import { SearchField } from '@/ui/fields';
 
 type ListSources = ReturnType<typeof useChatList>['sources'];
 type ChatFilter = 'all' | 'unread' | 'team' | 'private' | 'archived';
@@ -202,9 +203,8 @@ function ChatsOverview(props: ChatsTabProps) {
     return (
         <div className="flex flex-col gap-4" data-testid="project-chats-tab">
             <div className="flex flex-wrap items-center gap-2">
-                <input type="search" value={search} onChange={event => setSearch(event.target.value)} aria-label={t('find.filter.chats', 'Filter chats')}
-                    placeholder={t('project_work.chats.filter_placeholder', 'Filter chats…')}
-                    className={cx('h-9 w-full rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] bg-[var(--ui-bg-surface)] px-3 text-[var(--ui-text)] placeholder:text-[var(--ui-text-subtle)] sm:w-56', TEXT_SM, FOCUS_RING)} />
+                <SearchField value={search} onChange={setSearch} label={t('find.filter.chats', 'Filter chats')}
+                    placeholder={t('project_work.chats.filter_placeholder', 'Filter chats…')} wrapperClassName="w-full sm:w-56" />
                 <Filters filter={filter} onChange={setFilter} />
                 <span className="flex-1" />
                 {canEdit && <NewChatMenu onTeam={startTeamChat} onPick={setNewChat} />}

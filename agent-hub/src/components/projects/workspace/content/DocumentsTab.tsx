@@ -22,7 +22,7 @@ import { SegmentedControl } from '@/ui/SegmentedControl';
 import { projectErrorText } from '../projectErrorText';
 import { lazy } from '@/utils/lazyWithReload';
 import EmptyState from '@/components/shared/EmptyState';
-import { GhostButton, LoadingRow, Notice, PrimaryButton, ViewerNote, SecondaryButton, WorkspaceColumn } from '../workspaceUi';
+import { GhostButton, LoadingRow, Notice, PrimaryButton, ViewerNote, WorkspaceColumn } from '../workspaceUi';
 import SectionToolbar from '../SectionToolbar';
 import { FilterChip } from '@/ui/FilterChip';
 import { MoveOutDialog } from '../../frame/MoveHomeDialogs';
@@ -197,10 +197,13 @@ function DocumentsEmpty({ onCreate }: { onCreate: (() => void) | null }) {
 function MoveHereButtons({ notebooks, onPick }: { notebooks: boolean; onPick: (kind: 'document' | 'notebook') => void }) {
     const { t } = useTranslation();
     return (
-        <>
-            <SecondaryButton icon={FolderInput} onClick={() => onPick('document')} testId="documents-add-existing">{t('project_frame.move.existing_document', 'Move an existing document here')}</SecondaryButton>
-            {notebooks && <GhostButton icon={FolderInput} onClick={() => onPick('notebook')}>{t('project_frame.move.existing_notebook', 'Move a notebook here')}</GhostButton>}
-        </>
+        // One quiet menu beside "New document": two more buttons in two more styles made the row a toolbar of its own.
+        <span data-testid="documents-add-existing">
+            <Menu label={t('project_frame.move.menu', 'Move here')} icon={FolderInput} button={{ variant: 'secondary', size: 'sm' }} items={[
+                { id: 'move-document', label: t('project_frame.move.existing_document', 'Move an existing document here'), icon: FolderInput, onSelect: () => onPick('document') },
+                ...(notebooks ? [{ id: 'move-notebook', label: t('project_frame.move.existing_notebook', 'Move a notebook here'), icon: FolderInput, onSelect: () => onPick('notebook') }] : []),
+            ]} />
+        </span>
     );
 }
 
@@ -246,7 +249,7 @@ function DocumentCards({ rows, kindLabel, onOpen, onMoveOut, pin }: {
 function LayoutChoice({ value, onChange }: { value: LibraryLayout; onChange: (next: LibraryLayout) => void }) {
     const { t } = useTranslation();
     return (
-        <SegmentedControl className="ml-auto shrink-0" label={t('doc_library.layout', 'Show as')} value={value} onChange={onChange}
+        <SegmentedControl iconOnly className="shrink-0" label={t('doc_library.layout', 'Show as')} value={value} onChange={onChange}
             options={[{ id: 'grid', label: t('doc_library.layout_grid', 'Cards'), icon: LayoutGrid }, { id: 'list', label: t('doc_library.layout_list', 'List'), icon: List }]} />
     );
 }
@@ -327,13 +330,13 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 searchLabel={t('find.filter.documents', 'Filter documents')}
                 primary={canEdit && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
                 extras={canEdit && <MoveHereButtons notebooks={notebooksOn} onPick={setPicker} />}
+                filters={total > 0 && (
+                    <>
+                        <KindFilter value={kind} onChange={setKind} notebooks={notebooksOn && notebooks.length > 0} />
+                        <LayoutChoice value={layout} onChange={setLayout} />
+                    </>
+                )}
             />
-            {total > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <KindFilter value={kind} onChange={setKind} notebooks={notebooksOn && notebooks.length > 0} />
-                    <LayoutChoice value={layout} onChange={setLayout} />
-                </div>
-            )}
             {items.length > 0 && <FolderSection folders={folders} total={items.length} canEdit={canEdit} />}
             {!canEdit && <ViewerNote archived={!!project.archivedAt}>{t('project_content.documents_viewer_note', 'You can read the documents in this project. Ask the owner for editor access to add or change them.')}</ViewerNote>}
             <DocumentsBody status={section.status} total={total} rows={rows} filtered={!!search.trim() || kind !== 'all'} onRetry={section.refetch}

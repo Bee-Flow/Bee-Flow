@@ -103,7 +103,7 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
             {isOver && <span aria-hidden="true" className="absolute -top-[5px] inset-x-1 h-0.5 rounded-full bg-[var(--accent-primary)]" />}
             <div ref={setDragNode} onMouseDown={e => startDrag(e, 'onMouseDown')} onTouchStart={e => startDrag(e, 'onTouchStart')}
                 data-testid={`board-task-${task.id}`}
-                className={`group/card relative rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 space-y-2 hover:border-[var(--border-default)] transition-colors ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40' : ''}`}>
+                className={`group/card relative rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 space-y-2 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:border-[var(--ui-border-strong)] transition-colors ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40' : ''}`}>
                 {/* The title is the open button, so opening, dragging and the menu stay separate keyboard stops. */}
                 <button type="button" data-card-title onClick={onOpen}
                     className={`block w-full text-left bg-transparent p-0 border-0 cursor-[inherit] rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${canEdit ? '[@media(hover:none)]:pr-14' : ''}`}>

@@ -61,6 +61,7 @@ module.exports = {
     "project_frame.move.existing_document": "Move an existing document here",
     "project_frame.move.existing_meeting": "Move an existing meeting here",
     "project_frame.move.existing_notebook": "Move a notebook here",
+    "project_frame.move.menu": "Move here",
     "project_frame.move.no_projects": "You are not an editor of any project yet.",
     "project_frame.move.out": "Move out of project",
     "project_frame.move.out_body": "Members will no longer see this. It becomes private to you.",

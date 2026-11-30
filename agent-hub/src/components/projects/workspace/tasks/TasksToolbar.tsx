@@ -3,7 +3,7 @@
 // a View menu for what is used now and then (Planning, the board's columns,
 // and the hierarchy under advanced planning).
 
-import { CalendarClock, CalendarRange, Flag, Kanban, List, ListTree, ListFilter, Search, Settings2, SlidersHorizontal, UserX, X } from 'lucide-react';
+import { CalendarClock, CalendarRange, Flag, Kanban, List, ListTree, ListFilter, Settings2, SlidersHorizontal, UserX, X } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { TASK_PRIORITIES, type TaskPriority } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -14,6 +14,7 @@ import { Avatar, GhostButton } from '../workspaceUi';
 import { activeFilterCount, NO_FILTERS, type TaskFilters } from './taskFilters';
 import { AnchoredMenu, CountBadge, MENU_PANEL_CLASS, MenuItem, MenuLabel, MenuSeparator, TOOLBAR_BUTTON_CLASS } from './tasksMenu';
 import { priorityLabel } from './taskText';
+import { SearchField } from '@/ui/fields';
 
 export type TasksView = 'list' | 'board' | 'planning' | 'hierarchy';
 type People = ReturnType<typeof useChatPeople>;
@@ -39,16 +40,12 @@ function whoName(t: T, who: string, people: People): string {
     return people.nameOf(who) || t('project_chat.someone', 'A member');
 }
 
+/** The same field as on every other tab of a project (the kit's): it filters the tasks by their words. */
 function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const { t } = useTranslation();
     return (
-        <label className="relative block w-44 sm:w-56">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-tertiary)]" aria-hidden="true" />
-            <input type="search" value={value} onChange={e => onChange(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Escape' && value) { e.preventDefault(); onChange(''); } }}
-                aria-label={t('find.filter.tasks', 'Filter tasks')} placeholder={t('project_work.tasks.filter_placeholder', 'Filter tasks…')}
-                className="h-8 w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] pl-8 pr-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)]" />
-        </label>
+        <SearchField value={value} onChange={onChange} label={t('find.filter.tasks', 'Filter tasks')}
+            placeholder={t('project_work.tasks.filter_placeholder', 'Filter tasks…')} wrapperClassName="w-44 sm:w-56" />
     );
 }
 

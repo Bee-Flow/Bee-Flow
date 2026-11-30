@@ -98,7 +98,8 @@ describe('DocumentsTab: states', () => {
         expect(await screen.findByText('Budget 2027')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'New document' })).not.toBeInTheDocument();
         expect(within(screen.getByTestId('studio-section-header')).getByRole('heading', { name: 'Documents' })).toBeInTheDocument();
-        expect(screen.getByTestId('studio-section-kind')).toHaveAttribute('data-kind', 'document');
+        // The tab names the section: the toolbar draws no tile of its own.
+        expect(screen.queryByTestId('studio-section-kind')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Move an existing document here' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Remove .* from the project/ })).not.toBeInTheDocument();
         expect(screen.getByText(/Ask the owner for editor access/)).toBeInTheDocument();
