@@ -7,7 +7,7 @@
 // The page is a library page (FRONTEND-REDESIGN 5.5): the page header with
 // "New document", "New template" or "New text block" (it follows the tab) and
 // a three-dot menu (new folder, import a template file, the house style in
-// Studio); one tab level: Documents, Templates and Text blocks; one toolbar row
+// Studio); one tab level: Documents and Templates (text blocks are a kind of template, a chip there); one toolbar row
 // with only the filters that apply to the tab (Documents: filter field, Kind,
 // Home, sort, category; Templates: filter field, category, folder; Text blocks:
 // filter field, category; on a phone the filter field and one Filter button).
@@ -154,7 +154,7 @@ function LibraryHeader({ p, tab, onHouseStyle, onNew, onImport, onNewFolder, imp
         <PageHeader title={t('documents.title', 'Documents')}
             primary={(
                 <Button variant="primary" size="sm" icon={Plus} onClick={onNew} data-testid="documents-new">
-                    {tab === 'templates' ? t('doc_redesign.templates.new', 'New template') : tab === 'blocks' ? t('doc_redesign.gallery.new_text_block', 'New text block') : t('documents.new_button', 'New document')}
+                    {p.f.kind === 'template' ? t('doc_redesign.templates.new', 'New template') : p.f.kind === 'section' ? t('doc_redesign.gallery.new_text_block', 'New text block') : t('documents.new_button', 'New document')}
                 </Button>
             )}
             more={<Menu items={more} />} />
@@ -358,17 +358,17 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
             description={empty ? <span data-testid="documents-intro">{typesText({ notebooks: p.notebooks, spreadsheets: p.spreadsheets })}</span> : undefined}>
             <div className="flex flex-col gap-4" data-testid="documents-library">
                 <Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
-                    items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }, { id: 'blocks', label: t('doc_redesign.text_blocks', 'Text blocks') }]} />
+                    items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
                     {/* Only the Documents tab has a folder column: the folders of the Templates tab are a choice of the toolbar. */}
-                    <LibraryToolbar f={f} tab={tab} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={tab === 'templates' ? folders : undefined}
-                        layout={tab === 'templates' ? undefined : layout} onLayout={setLayout} />
+                    <LibraryToolbar f={f} tab={tab} notebooks={p.notebooks} spreadsheets={p.spreadsheets} categories={categories} folders={f.kind === 'template' ? folders : undefined}
+                        layout={f.kind === 'template' ? undefined : layout} onLayout={setLayout} />
                     {p.error && <div role="alert" className="flex gap-3 p-3 rounded-xl text-sm border border-[var(--border-subtle)] bg-[color-mix(in_srgb,var(--error)_10%,transparent)]"><span className="flex-1">{p.error}</span><button type="button" className="underline" onClick={() => p.setError(null)}>{t('documents.dismiss', 'Dismiss')}</button></div>}
                     {/* The archive is one list of every kind, chosen from the Documents tab. */}
                     {tab !== 'documents' && !f.archived ? (
                         <>
                             <FilingBar p={p} rows={listProps.rows} />
-                            <TemplatesView part={tab === 'blocks' ? 'section' : 'template'} list={listProps}
+                            <TemplatesView part={f.kind === 'section' ? 'section' : 'template'} list={listProps}
                                 locale={p.locale} busy={actions.create.isPending} onUseStarter={onUseStarter} builtInQuery={builtInQuery(f)} layout={layout} />
                             <LibraryPager offset={f.offset} limit={PAGE_SIZE} total={p.list.data?.total} onOffset={f.setOffset} testId="documents-pager" />
                         </>

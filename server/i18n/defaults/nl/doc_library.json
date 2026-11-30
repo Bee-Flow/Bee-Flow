@@ -22,6 +22,7 @@
     "doc_library.open_document": "Document openen",
     "doc_library.row.file": "Map en categorieën…",
     "doc_library.tabs": "Documenten, sjablonen of tekstblokken",
+    "doc_library.template_kind": "Sjablonen of tekstblokken",
     "doc_library.pager_range": "{from}–{to} van {total}",
     "doc_library.in_project": "In een project",
     "doc_library.blocks_empty_title": "Nog geen tekstblokken",

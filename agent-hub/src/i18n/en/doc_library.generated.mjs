@@ -28,6 +28,7 @@ export default {
     "doc_library.ask.shorten": "Make it shorter",
     "doc_library.ask.formal": "Make the tone more formal",
     "doc_library.tabs": "Documents, templates or text blocks",
+    "doc_library.template_kind": "Templates or text blocks",
     "doc_library.pager_range": "{from}–{to} of {total}",
     "doc_library.more_chips": "+{count}",
     "doc_library.in_project": "In a project",

@@ -1,18 +1,21 @@
 // The Templates tab of Documents (FRONTEND-REDESIGN 5.5): a grid of cards,
 // each with a small picture of its first page (the real one for an own or shared template, DocThumbnail), its name and what it holds,
-// in three sections: from the organisation, the reader's own, and the
-// built-in ones (Quote, Invoice, Letter, …; choosing one starts a document to
-// fill in). "Text blocks" (the reusable sections) are a tab of their own,
-// shown here as a list (TemplatesView part="section"). Opening an own or shared template opens it for editing.
+// in three sections, what the reader cares about first (Tom, 2026-11-30): their
+// own, then the organisation's, and last the built-in examples (Quote, Invoice,
+// Letter, …; choosing one starts a document to fill in), as a compact row of
+// tiles: they are the same for everyone and stood above the reader's own work.
+// "Text blocks" (the reusable sections) are a kind of this tab, chosen by a chip
+// (TemplatesView part="section"), with a line that says what one is. Opening an own or shared template opens it for editing.
 // The templates the reader owns carry a box for filing several at once (the
 // page's bulk bar, as on the documents list). While the filter field narrows
 // the list, the built-ins are matched on their name too; under any other
 // filter (category, home, kind, folder) they are left out, since they have none.
 
-import { LayoutTemplate } from 'lucide-react';
+import { FileText, LayoutTemplate, Presentation } from 'lucide-react';
 import type React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { Card } from '@/ui/Card';
+import { cx, FOCUS_RING, TEXT_MD, TEXT_SM } from '@/ui/cx';
 import { Menu } from '@/ui/Menu';
 import { Button } from '@/ui/Button';
 import { Skeleton } from '@/ui/Skeleton';
@@ -21,26 +24,6 @@ import DocThumbnail from './DocThumbnail';
 import LibraryList, { CategoryChips, useConfirmedActions, useRowActions, useRowMeta, type LibraryListProps } from './LibraryList';
 
 export type TemplatesPart = 'template' | 'section';
-
-/** The first page as a picture: a sheet of paper with its title and lines, or a slide. */
-function PagePreview({ name, deck }: { name: string; deck: boolean }) {
-    return (
-        <span aria-hidden="true" className="flex aspect-[4/3] w-full items-center justify-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)]" data-testid="template-preview">
-            {deck ? (
-                <span className="flex aspect-video w-3/4 flex-col justify-center gap-1.5 rounded-[3px] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3">
-                    <span className="truncate text-[10px] font-semibold text-[var(--ui-text)]">{name}</span>
-                    <span className="h-1 w-1/2 rounded-full bg-[var(--ui-border-strong)]" />
-                </span>
-            ) : (
-                <span className="flex h-[86%] aspect-[1/1.32] flex-col gap-1 rounded-[3px] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-2.5 py-2">
-                    <span className="truncate text-[9px] font-semibold text-[var(--ui-text)]">{name}</span>
-                    <span className="mb-1 h-px w-full bg-[var(--ui-text)]" />
-                    {[100, 85, 92, 60, 100, 75].map((w, i) => <span key={i} className={`h-1 rounded-full bg-[var(--ui-border)] ${w === 100 ? 'w-full' : w > 80 ? 'w-11/12' : w > 70 ? 'w-3/4' : 'w-3/5'}`} />)}
-                </span>
-            )}
-        </span>
-    );
-}
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
     return (
@@ -90,21 +73,37 @@ function matchStarters(starters: Starter[], query: string): Starter[] {
     return q ? starters.filter((s) => s.name.toLocaleLowerCase().includes(q)) : starters;
 }
 
+/**
+ * The built-in examples, compact: an icon, the name and how many fields, a tile each. No picture: they were six
+ * sheets of grey lines that said nothing a name does not, above the reader's own templates.
+ */
 function BuiltIn({ starters, busy, onUse }: { starters: { isPending: boolean; list: Starter[] }; busy: boolean; onUse: (starter: Starter) => void }) {
     const { t } = useTranslation();
     if (starters.isPending) return <Skeleton variant="rows" count={2} />;
     const list = starters.list;
     if (!list.length) return null;
     return (
-        <Section id="doc-templates-builtin" title={t('doc_redesign.templates.builtin', 'Built in')}>
-            {list.map((s) => (
-                <li key={s.id} data-testid={`documents-builtin-${s.id}`} className={busy ? 'pointer-events-none opacity-60' : undefined}>
-                    <Card title={s.name} description={fieldsText(s, t)} media={<PagePreview name={s.name} deck={s.docType === 'presentation'} />} onSelect={() => onUse(s)}
-                        // Part of the card's own button (a button in a button is invalid): it shows what a click does.
-                        footer={<span className="inline-flex h-[var(--ui-height-control-sm)] items-center rounded-[var(--ui-radius-md)] border border-[var(--ui-border-strong)] px-3 text-[length:var(--ui-text-sm)] font-medium text-[var(--ui-text)]" data-testid={`documents-builtin-use-${s.id}`}>{t('doc_redesign.templates.use', 'Use')}</span>} />
-                </li>
-            ))}
-        </Section>
+        <section aria-labelledby="doc-templates-builtin" className="flex flex-col gap-3">
+            <h2 id="doc-templates-builtin" className={cx('m-0 font-semibold text-[var(--ui-text-muted)]', TEXT_SM)}>{t('doc_redesign.templates.builtin', 'Built in')}</h2>
+            <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                {list.map((s) => {
+                    const Icon = s.docType === 'presentation' ? Presentation : FileText;
+                    return (
+                        <li key={s.id} data-testid={`documents-builtin-${s.id}`} className={busy ? 'pointer-events-none opacity-60' : undefined}>
+                            <button type="button" onClick={() => onUse(s)} data-testid={`documents-builtin-use-${s.id}`}
+                                className={cx('flex w-full items-center gap-3 rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--ui-bg-hover)]', FOCUS_RING)}>
+                                <span className="grid size-8 shrink-0 place-items-center rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]"><Icon className="size-4" aria-hidden="true" /></span>
+                                <span className="min-w-0 flex-1">
+                                    <span className={cx('block truncate font-medium text-[var(--ui-text)]', TEXT_MD)}>{s.name}</span>
+                                    {fieldsText(s, t) && <span className={cx('block text-[var(--ui-text-muted)]', TEXT_SM)}>{fieldsText(s, t)}</span>}
+                                </span>
+                                <span className={cx('shrink-0 font-medium text-[var(--ui-text-muted)]', TEXT_SM)}>{t('doc_redesign.templates.use', 'Use')}</span>
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
     );
 }
 
@@ -127,24 +126,24 @@ function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; on
     const organisation = list.rows.filter((r) => r.userId !== list.currentUserId);
     return (
         <>
-            {organisation.length > 0 && (
-                <Section id="doc-templates-org" title={t('doc_redesign.templates.organisation', 'From your organisation')}>
-                    {organisation.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
-                </Section>
-            )}
-            {builtIn}
             {mine.length > 0 ? (
                 <Section id="doc-templates-mine" title={t('doc_redesign.templates.mine', 'Mine')}>
                     {mine.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
                 </Section>
             ) : !list.filtered && (
-                // One quiet line under the gallery: "New template" is in the page header, the built-ins stay in view.
+                // One quiet line where the reader's own would stand: "New template" is in the page header too.
                 <p className="m-0 flex items-center gap-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]" data-testid="templates-own-hint">
                     <LayoutTemplate size={16} aria-hidden="true" />
                     {t('doc_redesign.templates.empty', 'A template of your own keeps your layout and fields for the next time.')}
                     <Button size="sm" onClick={list.onCreate} data-testid="templates-own-new">{t('doc_redesign.templates.new', 'New template')}</Button>
                 </p>
             )}
+            {organisation.length > 0 && (
+                <Section id="doc-templates-org" title={t('doc_redesign.templates.organisation', 'From your organisation')}>
+                    {organisation.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
+                </Section>
+            )}
+            {builtIn}
         </>
     );
 }
@@ -156,7 +155,14 @@ export default function TemplatesView({ part, list, locale, busy, onUseStarter, 
     const starters = useStarters(locale, showBuiltIn);
     const builtIns = { isPending: starters.isPending, list: matchStarters(starters.data || [], builtInQuery || '') };
     if (part === 'section') {
-        return <div className="flex flex-col gap-4" data-testid="documents-text-blocks"><LibraryList {...list} view="section" layout={layout} /></div>;
+        return (
+            <div className="flex flex-col gap-4" data-testid="documents-text-blocks">
+                <p className="m-0 text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]" data-testid="text-blocks-what">
+                    {t('doc_redesign.text_blocks_what', 'A text block is a piece you reuse inside documents and templates: a signature, an address block, a standard clause.')}
+                </p>
+                <LibraryList {...list} view="section" layout={layout} />
+            </div>
+        );
     }
     const loaded = list.status === 'ok';
     const nothing = loaded && list.filtered && list.rows.length === 0 && !(showBuiltIn && builtIns.list.length);

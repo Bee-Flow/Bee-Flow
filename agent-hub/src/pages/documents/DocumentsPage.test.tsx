@@ -49,6 +49,11 @@ beforeEach(() => {
 
 const renderPage = () => render(withQueryClient(<DocumentsPage />));
 const templatesTab = (u: ReturnType<typeof userEvent.setup>) => u.click(screen.getByRole('tab', { name: 'Templates' }));
+/** Text blocks are a kind of the Templates tab: its chip. */
+const textBlocks = async (u: ReturnType<typeof userEvent.setup>) => {
+    await templatesTab(u);
+    await u.click(within(screen.getByRole('group', { name: 'Templates or text blocks' })).getByRole('button', { name: 'Text blocks' }));
+};
 
 describe('DocumentsPage: workspace and Studio management', () => {
     it('opens owned and shared documents without offering house-style management', async () => {
@@ -430,7 +435,7 @@ beforeEach(() => {
     it('has one tab level and one toolbar row: the search field, the type chips, cards or list, and one Filter button for Home and sort', async () => {
         renderPage();
         await screen.findByTestId('library-row-a');
-        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates', 'Text blocks']);
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Documents', 'Templates']);
         const toolbar = screen.getByTestId('documents-toolbar');
         expect(within(toolbar).getByRole('searchbox', { name: 'Filter documents' })).toBeInTheDocument();
         // Home and sort are not in the row: they are behind the one Filter button.
@@ -492,7 +497,7 @@ beforeEach(() => {
         await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('a', { folderId: 'f1', categories: ['Sales', 'Q3'] }));
     });
 
-    it('shows the templates as cards with a preview: from the organisation, mine, and built in', async () => {
+    it('shows the templates with the reader\'s own first: mine, from the organisation, and the built-in examples last', async () => {
         api.createDocument.mockResolvedValue({ id: 'filled' });
         renderPage();
         const u = userEvent.setup();
@@ -504,10 +509,10 @@ beforeEach(() => {
         expect(within(screen.getByRole('region', { name: 'Mine' })).getByTestId('library-row-mine')).toBeInTheDocument();
         const builtIn = await screen.findByRole('region', { name: 'Built in' });
         expect(within(builtIn).getByRole('button', { name: /Offerte/ })).toHaveTextContent('4 fields');
-        expect(within(builtIn).getAllByTestId('template-preview')).toHaveLength(1);
-        // The built-ins sit above the reader's own templates, never below an empty block.
+        // What the reader made comes first, then the organisation's; the built-in examples are compact tiles at the end.
+        expect(within(builtIn).queryByTestId('template-preview')).toBeNull();
+        expect(screen.getByRole('region', { name: 'Mine' }).compareDocumentPosition(org) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(org.compareDocumentPosition(builtIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(builtIn.compareDocumentPosition(screen.getByRole('region', { name: 'Mine' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         await u.click(within(builtIn).getByRole('button', { name: /Offerte/ }));
         await waitFor(() => expect(api.createDocument).toHaveBeenCalledWith(expect.objectContaining({ starterId: 'proposal', kind: 'document' })));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor filled');
@@ -518,17 +523,17 @@ beforeEach(() => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
+        await textBlocks(u);
         expect(await screen.findByText('No text blocks yet')).toBeInTheDocument();
         await u.click(screen.getByTestId('documents-new'));
         expect(await screen.findByTestId('document-gallery')).toBeInTheDocument();
     });
 
-    it('shows the text blocks in a tab of their own, with the header action and filters that fit', async () => {
+    it('shows the text blocks as a kind of the Templates tab, says what one is, with the header action and filters that fit', async () => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
+        await textBlocks(u);
         expect(screen.getByTestId('documents-new')).toHaveTextContent('New text block');
         expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
         await openFilter(u);
@@ -538,6 +543,8 @@ beforeEach(() => {
         expect(screen.getByRole('radiogroup', { name: 'Show as' })).toBeInTheDocument();
         await waitFor(() => expect(api.listDocumentsPage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'section' })));
         expect(await screen.findByTestId('documents-text-blocks')).toBeInTheDocument();
+        expect(screen.getByTestId('text-blocks-what')).toHaveTextContent('A text block is a piece you reuse');
+        expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true');
     });
 
     it('files own templates together: a box on the cards the reader owns, and the bar adds categories', async () => {
@@ -559,7 +566,7 @@ beforeEach(() => {
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-a');
-        await u.click(screen.getByRole('tab', { name: 'Text blocks' }));
+        await textBlocks(u);
         await u.click(await screen.findByRole('checkbox', { name: 'Select Doc a' }));
         expect(screen.getByTestId('library-bulk')).toHaveTextContent('1 selected');
     });

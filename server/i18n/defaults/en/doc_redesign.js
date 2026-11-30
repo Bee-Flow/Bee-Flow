@@ -77,5 +77,6 @@ module.exports = {
     "doc_redesign.templates.part": "Templates or text blocks",
     "doc_redesign.text_block": "Text block",
     "doc_redesign.text_blocks": "Text blocks",
+    "doc_redesign.text_blocks_what": "A text block is a piece you reuse inside documents and templates: a signature, an address block, a standard clause.",
     "doc_redesign.templates.use": "Use",
 };

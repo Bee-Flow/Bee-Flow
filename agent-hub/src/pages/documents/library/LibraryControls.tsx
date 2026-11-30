@@ -14,6 +14,7 @@ import { Button } from '@/ui/Button';
 import { Drawer } from '@/ui/Drawer';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { FIELD, SearchField, Select } from '@/ui/fields';
+import { FilterChip } from '@/ui/FilterChip';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import scopedStorage from '@/utils/scopedStorage';
 import type { Folder } from '../documentQueries';
@@ -163,6 +164,22 @@ function TypeChips({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLib
 
 type ToolbarFilters = ReturnType<typeof useLibraryFilters>;
 
+/** On the Templates tab: whole templates, or text blocks (the pieces reused inside documents and templates). */
+function TemplateKindChips({ f }: { f: ToolbarFilters }) {
+    const { t } = useTranslation();
+    const kinds = [
+        { kind: 'template' as const, label: t('documents.library.templates', 'Templates') },
+        { kind: 'section' as const, label: t('doc_redesign.text_blocks', 'Text blocks') },
+    ];
+    // Another kind is another list: the folder and category of the one do not carry over.
+    const choose = (kind: 'template' | 'section') => { f.setFolderId(undefined); f.setCategory(''); f.setKind(kind); };
+    return (
+        <div role="group" aria-label={t('doc_library.template_kind', 'Templates or text blocks')} className="flex min-w-0 flex-1 flex-wrap items-center gap-1" data-testid="documents-template-kinds">
+            {kinds.map(({ kind, label }) => <FilterChip key={kind} label={label} selected={f.kind === kind} onChange={() => choose(kind)} />)}
+        </div>
+    );
+}
+
 /** How many of the Filter button's choices are not at their default: the kind has its own chips on a wide screen. */
 function activeFilters(f: ToolbarFilters, tab: LibraryTab, folders: Folder[] | undefined, isMobile: boolean): number {
     const documents = tab === 'documents';
@@ -228,7 +245,7 @@ export function LibraryToolbar({ f, tab, notebooks, spreadsheets, folders, categ
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2" data-testid="documents-toolbar">
             <SearchField value={f.query} onChange={f.setQuery} label={t('find.filter.documents', 'Filter documents')}
                 placeholder={t('doc_redesign.filter.placeholder', 'Filter by title…')} wrapperClassName="min-w-0 flex-1 sm:w-[200px] sm:flex-none" />
-            {tab === 'documents' ? <TypeChips f={f} notebooks={notebooks} spreadsheets={spreadsheets} /> : <span className="hidden flex-1 sm:block" />}
+            {tab === 'documents' ? <TypeChips f={f} notebooks={notebooks} spreadsheets={spreadsheets} /> : <TemplateKindChips f={f} />}
             <FilterButton f={f} tab={tab} notebooks={notebooks} spreadsheets={spreadsheets} folders={folders} categories={categories} />
             {layout && onLayout && (
                 <SegmentedControl iconOnly className="hidden shrink-0 sm:inline-flex" label={t('doc_library.layout', 'Show as')} value={layout} onChange={onLayout}

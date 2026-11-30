@@ -70,7 +70,8 @@
     "doc_redesign.templates.part": "Sjablonen of tekstblokken",
     "doc_redesign.templates.use": "Gebruik",
     "doc_redesign.text_block": "Tekstblok",
-    "doc_redesign.text_blocks": "Tekstblokken"
+    "doc_redesign.text_blocks": "Tekstblokken",
+    "doc_redesign.text_blocks_what": "Een tekstblok is een stuk dat je hergebruikt in documenten en sjablonen: een ondertekening, een adresblok, een standaardclausule."
   },
   "sameAsEnglish": [
     "doc_redesign.filter.button",
