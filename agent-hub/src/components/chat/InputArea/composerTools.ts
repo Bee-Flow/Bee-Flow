@@ -67,7 +67,7 @@ export interface ComposerToolsProps {
     kbCount?: number;
     showKBPicker?: boolean;
     setShowKBPicker?: (open: boolean) => void;
-    /** "Use a project": this private chat draws on what one of my projects knows. Null: not offered here. */
+    /** The project this private chat draws on (its name) and the switch that stops it. Null, or no name: no row. */
     useProject?: { name: string | null; onToggle: () => void } | null;
     canPickSkills?: boolean;
     activeSkillCount?: number;
@@ -257,16 +257,12 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             label: p.kbLabel || t('chat_state.tools_knowledge', 'Knowledge'), hint: p.kbTitle,
             badge: kbCount > 1 ? kbCount : 0, disabled: true,
         },
-        // The chat stays private; Bee uses the project's instructions, knowledge and memory, and the source bar says so.
-        !!p.useProject && {
+        // Not an option of the menu any more. A chat that already draws on a project keeps the row, as its way to stop.
+        !!p.useProject?.name && {
             id: 'use-project', group: 'reach', kind: 'toggle', icon: FolderOpen,
-            label: p.useProject.name
-                ? t('project_work.use_project.on', 'Use a project: {name}', { name: p.useProject.name })
-                : t('project_work.use_project.off', 'Use a project'),
-            hint: p.useProject.name
-                ? t('project_work.use_project.on_hint', 'Bee uses what this project knows. The chat stays private.')
-                : t('project_work.use_project.off_hint', 'Let Bee use what one of your projects knows. The chat stays private.'),
-            on: !!p.useProject.name, dot: !!p.useProject.name, changed: !!p.useProject.name,
+            label: t('project_work.use_project.on', 'Use a project: {name}', { name: p.useProject.name }),
+            hint: t('project_work.use_project.on_hint', 'Bee uses what this project knows. The chat stays private.'),
+            on: true, dot: true, changed: true,
             onSelect: p.useProject.onToggle,
         },
         !!p.canPickSkills && {

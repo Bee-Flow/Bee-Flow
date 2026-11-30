@@ -21,12 +21,10 @@ describe('"Use a project" in the Tools menu of a private chat', () => {
         expect(find(rowsWith({}), 'use-project')).toBeUndefined();
     });
 
-    it('is a row of the Tools menu that says which project is in use, and counts as a changed tool', () => {
+    it('is a row only while a project is in use: it says which one, counts as a changed tool and stops it', () => {
         const onToggle = vi.fn();
-        const off = find(rowsWith({ useProject: { name: null, onToggle } }), 'use-project') as ComposerTool;
-        expect(off.label).toBe('Use a project');
-        expect(off.on).toBe(false);
-        expect(off.changed).toBe(false);
+        // Without a project in use there is no row: it is no option of the menu.
+        expect(find(rowsWith({ useProject: { name: null, onToggle } }), 'use-project')).toBeUndefined();
         const on = find(rowsWith({ useProject: { name: 'Kantoorverhuizing', onToggle } }), 'use-project') as ComposerTool;
         expect(on.label).toBe('Use a project: Kantoorverhuizing');
         expect(on.on).toBe(true);

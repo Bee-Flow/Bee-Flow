@@ -59,3 +59,18 @@ export function useSubMenu(items: (boolean | ToolRow | null)[], open: boolean) {
     return { rows, flat, openPanelId, setSubId, sub: rows.find((r) => r.kind === 'menu' && r.open) };
 }
 
+
+/** The padding of a small menu: its first row then stands level with the row it opened from. */
+const SUB_PADDING = 6;
+
+/**
+ * How far down (or up) the panel beside the menu moves to stand level with its row: the row of the menu that
+ * opened it, or the row whose small menu holds the picker. 0 when that row is not on the page.
+ */
+export function besideRow(menu: HTMLElement | null, rows: readonly ToolRow[], openId: string | null | undefined, panelTop: number): number {
+    if (!menu || !openId) return 0;
+    // A picker inside a small menu stands beside the row of that small menu; anything else beside its own row.
+    const owner = rows.find((r) => ((r.rows ?? []) as ToolRow[]).some((child) => child.id === openId)) ?? rows.find((r) => r.id === openId);
+    const row = owner ? menu.querySelector(`[data-testid="composer-tool-${owner.id}"]`) : null;
+    return row ? Math.round(row.getBoundingClientRect().top - SUB_PADDING - panelTop) : 0;
+}

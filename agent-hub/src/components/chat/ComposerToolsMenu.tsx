@@ -56,7 +56,7 @@ import useTranslation from '../../hooks/useTranslation';
 import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest, type MenuTriggerLabel } from './ComposerMenuParts';
 import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
-import { FLYOUT_GAP, useMenuPlacement, useSubMenu } from './composerMenuState';
+import { FLYOUT_GAP, besideRow, useMenuPlacement, useSubMenu } from './composerMenuState';
 
 export { placeMenu, type MenuPlacement } from './composerMenuState';
 
@@ -264,15 +264,17 @@ export default function ComposerToolsMenu({ items = [], className = '', children
         if (right > window.innerWidth - m) x = (window.innerWidth - m) - right;
         if (left + x < m) x = m - left;
 
-        let y = 0;
-        if (bottom > window.innerHeight - m) y = (window.innerHeight - m) - bottom;
+        // Beside the row it belongs to, its top level with that row (a menu that opened at the foot of this one,
+        // far from the row under the pointer, read as a different menu); then kept inside the window.
+        let y = besideRow(panelRef.current, rowsRef.current, openPanelId, top);
+        if (bottom + y > window.innerHeight - m) y = (window.innerHeight - m) - bottom;
         // A panel taller than the space above the composer gets pinned to the
         // top edge rather than pushed off it; overflowing downward over the
         // composer is the lesser evil, and every picker scrolls internally.
         if (top + y < m) y = m - top;
 
         setFlyoutNudge({ x: Math.round(x), y: Math.round(y) });
-    }, [openPanelId]);
+    }, [openPanelId, panelRef]);
 
     // Hovering a picker row reveals it beside the menu; hovering anything else
     // puts it away again. Debounced so a pass down the list opens nothing.
@@ -315,11 +317,11 @@ export default function ComposerToolsMenu({ items = [], className = '', children
             data-testid="composer-tools-flyout"
             style={{
                 position: 'absolute',
-                // Bottom edge level with the menu's, one gap to its right…
+                // One gap to the right of the menu…
                 left: `${MENU_WIDTH + FLYOUT_GAP}px`,
                 bottom: '100%',
                 width: 0, height: 0,
-                // …then nudged back inside the viewport if it does not fit.
+                // …moved level with its row, and back inside the viewport if it does not fit.
                 transform: `translate(${flyoutNudge.x}px, ${flyoutNudge.y}px)`,
             }}
         >
