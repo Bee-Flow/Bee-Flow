@@ -24,6 +24,8 @@ export interface SearchOverlayProps<A extends { id: string }> {
     onNavigate?: (page: string) => void;
     /** Which Toolbox kinds this person may find (the Toolbox's own gates); none without it. */
     toolbox?: ToolboxSearchAccess | null;
+    /** This person may open Meetings (its own gate): the search then offers it as a place. */
+    meetings?: boolean;
 }
 
 export interface ResultRowProps {

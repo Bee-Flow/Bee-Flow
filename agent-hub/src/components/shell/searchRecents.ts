@@ -1,3 +1,4 @@
+import type { SearchHit } from '../../api/queries/shellSearch';
 import scopedStorage from '../../utils/scopedStorage';
 
 /**
@@ -23,5 +24,30 @@ export const loadRecent = (): string[] => {
 export const saveRecent = (term: string): string[] => {
     const next = [term, ...loadRecent().filter((t: string) => t !== term)].slice(0, MAX_RECENT);
     scopedStorage.setJSON(RECENT_KEY, next);
+    return next;
+};
+
+/**
+ * What this person opened from the search, for the start of the overlay ("Recently opened"). Only what opening it
+ * again needs and its name: no excerpt, no meta. Same storage and the same forgiving read as the terms.
+ */
+export interface RecentItem { kind: string; hit: SearchHit }
+
+const ITEMS_KEY = 'beeflow.search.opened';
+const MAX_ITEMS = 5;
+const KEPT: readonly (keyof SearchHit)[] = ['id', 'name', 'chatKind', 'threadType', 'agentId', 'projectId', 'itemType', 'docType'];
+
+const isItem = (x: unknown): x is RecentItem => !!x && typeof x === 'object'
+    && typeof (x as RecentItem).kind === 'string' && typeof (x as RecentItem).hit?.id === 'string';
+
+export const loadRecentItems = (): RecentItem[] => {
+    const stored = scopedStorage.getJSON<unknown[]>(ITEMS_KEY, []);
+    return Array.isArray(stored) ? stored.filter(isItem) : [];
+};
+
+export const saveRecentItem = (kind: string, hit: SearchHit): RecentItem[] => {
+    const kept = Object.fromEntries(KEPT.filter((k) => hit[k] != null).map((k) => [k, hit[k]])) as unknown as SearchHit;
+    const next = [{ kind, hit: kept }, ...loadRecentItems().filter((i) => !(i.kind === kind && i.hit.id === hit.id))].slice(0, MAX_ITEMS);
+    scopedStorage.setJSON(ITEMS_KEY, next);
     return next;
 };

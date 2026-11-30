@@ -1,6 +1,10 @@
-import { AlertTriangle, ArrowRight, Clock, FileText, FolderOpen, Handshake, Lock, MessageSquare, Search, Settings, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Lock, Search, X } from 'lucide-react';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { loadRecent, saveRecent } from './searchRecents';
+import { loadRecent, loadRecentItems, saveRecent, saveRecentItem, type RecentItem } from './searchRecents';
+import { matchPlaces, searchPlaces, startPlaces, type SearchPlace } from './searchPlaces';
+import { PlaceRows, SearchStart } from './SearchStart';
+import { isStudioBuilder } from '../admin/Studio/studioNav';
+import { useOptionalSession } from '@/authedApp/SessionContext';
 import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { ChatScope, SearchAnswer } from '../../api/queries/shellSearch';
@@ -87,16 +91,26 @@ export function ChatWindowNote({ t, scope, loading, failed, onOlder }: { t: Tran
     );
 }
 
-export function ResultGroup({ t, view, query, selectedIdx, setSelectedIdx, open, openList }: {
+export function ResultGroup({ t, view, query, selectedIdx, setSelectedIdx, open, openList, onNarrow }: {
     t: TranslateFn; view: SearchGroupView; query: string; selectedIdx: number;
     setSelectedIdx: (idx: number) => void; open: (row: SearchRow) => void; openList?: (page: string) => void;
+    /** Shows this section alone, all of it (under "All" a long section shows its first few). */
+    onNarrow?: (scope: SearchFilterKey) => void;
 }) {
     const { def, rows } = view;
+    const total = view.total ?? rows.length;
+    const more = total > rows.length && onNarrow;
     return (
         <div className="mb-1" role="group" aria-label={t(def.labelKey, def.label)}>
             <div className="flex items-center justify-between px-3 pt-2 pb-1">
                 <span className="text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-subtle)]">{t(def.labelKey, def.label)}</span>
-                {def.listPage && openList && (
+                {more && (
+                    <button type="button" onClick={() => onNarrow(def.scope)} data-testid={`search-more-${def.key}`}
+                        className="text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]">
+                        {t('search.show_all_count', 'Show all {count}', { count: total })}
+                    </button>
+                )}
+                {!more && def.listPage && openList && (
                     <button type="button" onClick={() => openList(def.listPage as string)} data-testid={`search-all-${def.key}`}
                         className="text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]">
                         {t('search.show_all', 'Show all')}
@@ -116,26 +130,6 @@ export function ResultGroup({ t, view, query, selectedIdx, setSelectedIdx, open,
                     onHover={() => setSelectedIdx(row.idx)}
                 />
             ))}
-        </div>
-    );
-}
-
-function RecentSearches({ t, recent, onPick }: { t: TranslateFn; recent: string[]; onPick: (term: string) => void }) {
-    return (
-        <div className="px-5 py-5">
-            <div className="flex items-center gap-2 mb-3">
-                <Clock className="w-3.5 h-3.5 text-[var(--ui-text-subtle)]" aria-hidden="true" />
-                <span className="text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-text-subtle)]">{t('search.recent', 'Recent searches')}</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-                {recent.map(term => (
-                    <button key={term} type="button" onClick={() => onPick(term)}
-                        className="inline-flex items-center gap-1.5 px-3 h-7 rounded-full bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] transition-colors">
-                        <Search className="w-3 h-3 text-[var(--ui-text-subtle)]" aria-hidden="true" />
-                        {term}
-                    </button>
-                ))}
-            </div>
         </div>
     );
 }
@@ -186,34 +180,50 @@ function useWhere(isOpen: boolean) {
     return { projectId, where, setWhere, project: projectId && where === 'project' ? projectId : null };
 }
 
+/** Under "All" a section shows this many rows, so every section is in sight; "Show all" opens its scope. */
+const GROUP_CAP = 4;
+
+/** The places of the menu this person has, named in their language. */
+function usePlaces<A extends { id: string }>({ toolbox, meetings }: SearchOverlayProps<A>) {
+    const { t } = useTranslation();
+    const user = useOptionalSession()?.user;
+    const studio = isStudioBuilder(user);
+    return useMemo(() => searchPlaces(t, { apps: !!toolbox?.apps, forms: !!toolbox?.forms, meetings: !!meetings, studio }), [t, toolbox?.apps, toolbox?.forms, meetings, studio]);
+}
+
 /** The overlay's own state: the words, the chosen row and scope, the recent searches. */
 function useOverlayState(isOpen: boolean) {
     const [query, setQuery] = useState('');
     const [selectedIdx, setSelectedIdx] = useState(0);
     const [recent, setRecent] = useState(loadRecent);
+    const [items, setItems] = useState(loadRecentItems);
     const [scope, setScope] = useState<SearchFilterKey>('all');
     useAdjustOnChange([isOpen], () => {
-        if (isOpen) setRecent(loadRecent());
+        if (isOpen) { setRecent(loadRecent()); setItems(loadRecentItems()); }
         else { setQuery(''); setSelectedIdx(0); setScope('all'); }
     });
-    return { query, setQuery, selectedIdx, setSelectedIdx, recent, setRecent, scope, setScope, trimmed: query.trim() };
+    return { query, setQuery, selectedIdx, setSelectedIdx, recent, setRecent, items, scope, setScope, trimmed: query.trim() };
 }
 
 type OverlayState = ReturnType<typeof useOverlayState>;
 
 /** What a row, "See all results" and "Show all" do (no "Ask Bee" here: Tom, 2026-11-29). */
-function useOverlayActions<A extends { id: string }>(props: SearchOverlayProps<A>, state: OverlayState, rows: SearchRow[], project: string | null) {
+function useOverlayActions<A extends { id: string }>(props: SearchOverlayProps<A>, state: OverlayState, rows: SearchRow[], project: string | null, placeHits: SearchPlace[]) {
     const { onClose, onNavigate } = props;
     const { trimmed, scope, setRecent } = state;
     const openTarget = useOpenTarget(props);
     const remember = useCallback(() => { if (trimmed) setRecent(saveRecent(trimmed)); }, [trimmed, setRecent]);
-    const open = useCallback((row: SearchRow) => { remember(); openTarget(targetOf(row.kind, row.hit)); }, [remember, openTarget]);
+    const open = useCallback((row: SearchRow) => { remember(); saveRecentItem(row.kind, row.hit); openTarget(targetOf(row.kind, row.hit)); }, [remember, openTarget]);
+    const openItem = useCallback((item: RecentItem) => openTarget(targetOf(item.kind, item.hit)), [openTarget]);
+    const go = useCallback((place: SearchPlace) => { onClose(); onNavigate?.(place.page); }, [onClose, onNavigate]);
     const openList = useCallback((page: string) => { onClose(); onNavigate?.(page); }, [onClose, onNavigate]);
     const seeAll = useCallback(() => { remember(); onClose(); onNavigate?.(searchPageAddress(trimmed, project, scope)); }, [remember, onClose, onNavigate, trimmed, project, scope]);
+    // The keyboard order: the places a query names, then the rows.
     const activate = useCallback((idx: number) => {
-        if (idx < rows.length) open(rows[idx]);
-    }, [rows, open]);
-    return { open, openList, seeAll, activate };
+        if (idx < placeHits.length) go(placeHits[idx]);
+        else if (idx - placeHits.length < rows.length) open(rows[idx - placeHits.length]);
+    }, [placeHits, rows, open, go]);
+    return { open, openItem, go, openList, seeAll, activate };
 }
 
 function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
@@ -233,13 +243,17 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
         return () => clearTimeout(id);
     }, [isOpen]);
 
-    const groups = useMemo(() => buildGroups(search.answer, search.olderHits, scope), [search.answer, search.olderHits, scope]);
+    const groups = useMemo(() => buildGroups(search.answer, search.olderHits, scope, GROUP_CAP), [search.answer, search.olderHits, scope]);
     const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
-    const actions = useOverlayActions(props, state, rows, place.project);
-    useOverlayKeys({ isOpen, count: rows.length, selectedIdx, setSelectedIdx, activate: actions.activate, onClose });
+    const places = usePlaces(props);
+    const placeHits = useMemo(() => (onNavigate && scope === 'all' ? matchPlaces(places, trimmed) : []), [onNavigate, scope, places, trimmed]);
+    const offset = placeHits.length;
+    const actions = useOverlayActions(props, state, rows, place.project, placeHits);
+    useOverlayKeys({ isOpen, count: offset + rows.length, selectedIdx, setSelectedIdx, activate: actions.activate, onClose });
     useEffect(() => {
-        listRef.current?.querySelector(`[data-idx="${selectedIdx}"]`)?.scrollIntoView?.({ block: 'nearest' });
-    }, [selectedIdx]);
+        const chosen = selectedIdx < offset ? `[data-place-idx="${selectedIdx}"]` : `[data-idx="${selectedIdx - offset}"]`;
+        listRef.current?.querySelector(chosen)?.scrollIntoView?.({ block: 'nearest' });
+    }, [selectedIdx, offset]);
 
     if (!isOpen) return null;
     const searched = !!search.answer && !search.answer.tooShort && !search.failed;
@@ -254,13 +268,12 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
             aria-modal="true"
         >
             <div className="w-[720px] max-w-full max-h-full flex flex-col rounded-[var(--ui-radius-xl)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] overflow-hidden" data-surface="opaque" onClick={e => e.stopPropagation()} data-testid="search-overlay">
-                <OverlayInput t={t} state={state} inputRef={inputRef} rows={rows} onClose={onClose} />
+                <OverlayInput t={t} state={state} inputRef={inputRef} rows={rows} offset={offset} onClose={onClose} />
                 <OverlayFilters t={t} state={state} place={place} search={search} />
                 {!search.failed && <ChatWindowNote t={t} scope={search.chatScope} loading={search.olderLoading} failed={search.olderFailed} onOlder={search.loadOlder} />}
                 <div ref={listRef} className="flex-1 overflow-y-auto custom-scrollbar" id="search-results" role="listbox" aria-label={t('search.title', 'Search')}>
                     <OverlayResults t={t} state={state} search={search} groups={groups} rows={rows} searched={searched}
-                        inputRef={inputRef} open={actions.open} openList={onNavigate ? actions.openList : undefined}
-                        jumpTo={onNavigate ? (page) => { onClose(); onNavigate(page); } : undefined} />
+                        inputRef={inputRef} actions={actions} canNavigate={!!onNavigate} places={places} placeHits={placeHits} />
                 </div>
                 {showActions && (
                     <SearchActions t={t} onSeeAll={actions.seeAll} />
@@ -273,8 +286,10 @@ function SearchOverlay<A extends { id: string }>(props: SearchOverlayProps<A>) {
 
 type SearchState = ReturnType<typeof useSearch>;
 
-function OverlayInput({ t, state, inputRef, rows, onClose }: {
-    t: TranslateFn; state: OverlayState; inputRef: React.RefObject<HTMLInputElement | null>; rows: SearchRow[]; onClose: () => void;
+function OverlayInput({ t, state, inputRef, rows, offset, onClose }: {
+    t: TranslateFn; state: OverlayState; inputRef: React.RefObject<HTMLInputElement | null>; rows: SearchRow[];
+    /** How many places stand before the rows in the keyboard order. */
+    offset: number; onClose: () => void;
 }) {
     return (
         <div className="flex-shrink-0 flex items-center gap-3 px-4 h-14 border-b border-[var(--ui-border)]">
@@ -289,7 +304,7 @@ function OverlayInput({ t, state, inputRef, rows, onClose }: {
                 data-testid="search-input"
                 aria-label={t('search.title', 'Search')}
                 aria-controls="search-results"
-                aria-activedescendant={rows[state.selectedIdx] ? `search-result-${state.selectedIdx}` : undefined}
+                aria-activedescendant={rows[state.selectedIdx - offset] ? `search-result-${state.selectedIdx - offset}` : undefined}
             />
             <IconButton icon={X} label={t('search.close', 'Close search')} onClick={onClose} data-testid="search-close" />
         </div>
@@ -309,50 +324,29 @@ function OverlayFilters({ t, state, place, search }: { t: TranslateFn; state: Ov
     );
 }
 
-/** The places a member goes most, one click away while nothing is typed yet. */
-const JUMP_PLACES = [
-    { page: 'agents', icon: MessageSquare, key: 'shell.workspace.chat', label: 'Chat' },
-    { page: 'documents', icon: FileText, key: 'shell.places.documents', label: 'Documents' },
-    { page: 'projects', icon: FolderOpen, key: 'shell.places.projects', label: 'Projects' },
-    { page: 'cowork', icon: Handshake, key: 'shell.places.cowork', label: 'Cowork' },
-    { page: 'settings', icon: Settings, key: 'sidebar.settings', label: 'Settings' },
-] as const;
-
-/** Before anything is typed: where to go (GUI review 2026-11-30: the overlay opened on a placeholder), then the last searches. */
-function JumpList({ t, jumpTo }: { t: TranslateFn; jumpTo: (page: string) => void }) {
-    return (
-        <div className="px-2 pt-2" data-testid="search-jump">
-            <div className="px-3 pb-1 pt-2 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]">{t('search.jump_to', 'Go to')}</div>
-            {JUMP_PLACES.map(({ page, icon: Icon, key, label }) => (
-                <button key={page} type="button" onClick={() => jumpTo(page)} data-testid={`search-jump-${page}`}
-                    className="flex h-9 w-full items-center gap-3 rounded-[var(--ui-radius-md)] px-3 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]">
-                    <Icon className="size-4 shrink-0 text-[var(--ui-text-muted)]" aria-hidden="true" />
-                    {t(key, label)}
-                </button>
-            ))}
-        </div>
-    );
-}
-
-function OverlayResults({ t, state, search, groups, rows, searched, inputRef, open, openList, jumpTo }: {
+function OverlayResults({ t, state, search, groups, rows, searched, inputRef, actions, canNavigate, places, placeHits }: {
     t: TranslateFn; state: OverlayState; search: SearchState; groups: SearchGroupView[]; rows: SearchRow[]; searched: boolean;
-    inputRef: React.RefObject<HTMLInputElement | null>; open: (row: SearchRow) => void; openList?: (page: string) => void;
-    /** Goes to a place and closes the overlay; without it (no navigation here) the start is the hint alone. */
-    jumpTo?: (page: string) => void;
+    inputRef: React.RefObject<HTMLInputElement | null>; actions: ReturnType<typeof useOverlayActions>;
+    /** Without navigation here the start is the recent searches alone, and no place is offered. */
+    canNavigate: boolean; places: SearchPlace[]; placeHits: SearchPlace[];
 }) {
     if (!state.trimmed) {
-        const recent = state.recent.length > 0 && <RecentSearches t={t} recent={state.recent} onPick={(term) => { state.setQuery(term); inputRef.current?.focus(); }} />;
-        if (jumpTo) return <>{<JumpList t={t} jumpTo={jumpTo} />}{recent || <div className="h-2" />}</>;
-        return recent || <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('find.start_hint', 'Chats, meetings, documents, projects, tasks, agents and assignments: titles and the words inside them.')} />;
+        if (!canNavigate && state.recent.length === 0) return <EmptyState title={t('search.start_title', 'Search everything you can open')} hint={t('find.start_hint', 'Chats, meetings, documents, projects, tasks, agents and assignments: titles and the words inside them.')} />;
+        return <SearchStart t={t} items={canNavigate ? state.items : []} places={canNavigate ? startPlaces(places) : []} recent={state.recent}
+            onOpenItem={actions.openItem} onGo={actions.go} onPickTerm={(term) => { state.setQuery(term); inputRef.current?.focus(); }} />;
     }
+    const offset = placeHits.length;
     return (
         <>
-            <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0} query={state.trimmed} />
+            <PlaceRows t={t} places={placeHits} selectedIdx={state.selectedIdx} onGo={actions.go} onHover={state.setSelectedIdx} />
+            {/* A place found is an answer: "Nothing found" under it would contradict it. */}
+            <SearchStatus t={t} failed={search.failed} answer={search.answer} loading={search.loading} empty={searched && rows.length === 0 && offset === 0} query={state.trimmed} />
             {!search.failed && rows.length > 0 && (
                 <div className="p-2 space-y-0.5">
                     {groups.map((view) => (
-                        <ResultGroup key={view.def.key} t={t} view={view} query={state.trimmed} selectedIdx={state.selectedIdx}
-                            setSelectedIdx={state.setSelectedIdx} open={open} openList={openList} />
+                        <ResultGroup key={view.def.key} t={t} view={view} query={state.trimmed} selectedIdx={state.selectedIdx - offset}
+                            setSelectedIdx={(idx) => state.setSelectedIdx(idx + offset)} open={actions.open} openList={canNavigate ? actions.openList : undefined}
+                            onNarrow={(scope) => { state.setScope(scope); state.setSelectedIdx(0); }} />
                     ))}
                 </div>
             )}

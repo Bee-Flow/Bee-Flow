@@ -31,7 +31,10 @@ export default function useHubOverlays({ pages, setShowProjectsStore, setActiveP
     const [last, setLast] = useState({ location, open: showMarketplace });
     if (last.location !== location || last.open !== showMarketplace) {
         setLast({ location, open: showMarketplace });
-        if (last.open && showMarketplace && last.location !== location && location.pathname !== AGENTS_OVERLAY_PATH) setShowMarketplace(false);
+        const moved = last.location !== location;
+        if (last.open && showMarketplace && moved && location.pathname !== AGENTS_OVERLAY_PATH) setShowMarketplace(false);
+        // And a move TO its address opens it (the search's "Agents" place goes there by address).
+        if (!showMarketplace && moved && location.pathname === AGENTS_OVERLAY_PATH) setShowMarketplace(true);
     }
     // Whether this hub added the overlay's history entry (and may step back over it on close).
     const overlayEntryRef = useRef(false);

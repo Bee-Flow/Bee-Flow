@@ -635,7 +635,7 @@ const AgentHub = ({
                 isOpen={showSearch} onClose={() => setShowSearch(false)}
                 onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate}
-                toolbox={toolboxSearch}
+                toolbox={toolboxSearch} meetings={meetingsAllowed}
             />
             {/* Memory Panel */}
             {

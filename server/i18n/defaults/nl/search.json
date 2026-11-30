@@ -4,6 +4,8 @@
     "search.placeholder": "Zoek in chats, documenten, projecten…",
     "search.close": "Zoeken sluiten",
     "search.jump_to": "Ga naar",
+    "search.recent_items": "Recent geopend",
+    "search.show_all_count": "Alle {count} tonen",
     "search.recent": "Recente zoekopdrachten",
     "search.start_title": "Zoek in alles wat je kunt openen",
     "search.start_hint": "Chats, documenten, projecten, vergadernotities, agents en taken.",

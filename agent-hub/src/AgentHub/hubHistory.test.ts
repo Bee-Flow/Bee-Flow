@@ -109,6 +109,12 @@ describe('the Agents overlay', () => {
         expect(window.location.pathname).toBe('/app/projects');
     });
 
+    it('opens when the address moves to it', () => {
+        const { result } = renderHook(() => useHubOverlays(overlayArgs));
+        act(() => navigate('/app/agents'));
+        expect(result.current.showMarketplace).toBe(true);
+    });
+
     it('stays open when it is opened together with a move', () => {
         const { result } = renderHook(() => useHubOverlays(overlayArgs));
         act(() => { navigate('/app'); result.current.setShowMarketplace(true); });

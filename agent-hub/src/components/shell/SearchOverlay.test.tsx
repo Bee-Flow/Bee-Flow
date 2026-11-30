@@ -1,4 +1,5 @@
 import { screen, cleanup, waitFor, within } from '@testing-library/react';
+import { setCurrentUser } from '../../utils/scopedStorage';
 import { renderWithClient as render } from '../../test/render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -157,5 +158,46 @@ describe('SearchOverlay', () => {
         await user.click(screen.getByRole('button', { name: 'Projects 1' }));
         expect(screen.queryByTestId('search-result-doc1')).toBeNull();
         expect(screen.getByTestId('search-result-p1')).toBeTruthy();
+    });
+    it('finds a place of the menu by its name: Settings stands above the results, and Enter goes there', async () => {
+        const user = userEvent.setup();
+        const onNavigate = vi.fn();
+        answer({ results: { chats: [{ id: 'c1', name: 'New chat', chatKind: 'direct', snippet: 'reviewing settings' }] }, scopes: { all: 1, chats: 1, meetings: 0, documents: 0, projects: 0, tasks: 0 } });
+        renderOverlay({ onNavigate });
+        await type('settings');
+        const places = screen.getByTestId('search-jump');
+        expect(within(places).getByTestId('search-jump-settings')).toHaveAttribute('data-selected', 'true');
+        await waitFor(() => expect(screen.getByTestId('search-result-c1')).toBeTruthy());
+        await user.keyboard('{Enter}');
+        expect(onNavigate).toHaveBeenCalledWith('settings');
+    });
+
+    it('a place found is an answer: no "Nothing found" under it', async () => {
+        answer({ results: { chats: [] }, searched: ['chats'] });
+        renderOverlay();
+        await type('wachtwoord');
+        expect(screen.getByTestId('search-jump-settings-account')).toHaveTextContent('Settings');
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        expect(screen.queryByTestId('search-empty')).toBeNull();
+    });
+
+    it('starts with what was opened from the search before, and shows a long section cut short under All', async () => {
+        const user = userEvent.setup();
+        // What was opened is kept per signed-in person.
+        setCurrentUser('search-overlay-user');
+        const docs = Array.from({ length: 6 }, (_, n) => ({ id: `doc${n}`, name: `Zebra ${n}` }));
+        answer({ results: { documents: docs }, scopes: { all: 6, chats: 0, meetings: 0, documents: 6, projects: 0, tasks: 0 } });
+        const first = renderOverlay();
+        await type('zebra');
+        await waitFor(() => expect(screen.getByTestId('search-result-doc0')).toBeTruthy());
+        // Four of the six, and "Show all 6" opens the section's own scope with all of them.
+        expect(screen.queryByTestId('search-result-doc4')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show all 6' }));
+        expect(screen.getByTestId('search-result-doc5')).toBeTruthy();
+        await user.click(screen.getByTestId('search-result-doc5'));
+        first.unmount();
+        renderOverlay();
+        expect(within(screen.getByTestId('search-recent-items')).getByText('Zebra 5')).toBeTruthy();
+        setCurrentUser(null);
     });
 });

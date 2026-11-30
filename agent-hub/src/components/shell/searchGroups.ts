@@ -116,7 +116,7 @@ export const FILTER_KEYS: readonly SearchFilterKey[] = ['all', 'chats', 'meeting
 
 /** A row with the section it is listed under and its place in the keyboard order. */
 export interface SearchRow { group: string; kind: string; hit: SearchHit; idx: number }
-export interface SearchGroupView { def: SearchGroupDef; rows: SearchRow[] }
+export interface SearchGroupView { def: SearchGroupDef; rows: SearchRow[]; /** How many it holds when `rows` is the first few of them. */ total?: number }
 
 /** The sections a server kind is listed under. */
 export const groupsOfKind = (kind: string): SearchGroupDef[] => SEARCH_GROUPS.filter((g) => g.kinds.includes(kind));
@@ -130,16 +130,18 @@ export function groupOfRow(kind: string, hit: SearchHit): SearchGroupDef | undef
  * keyboard. `extraChats` are the hits of "Search older chats", added after the
  * first answer's chats. `scope` narrows to one scope's sections.
  */
-export function buildGroups(answer: SearchAnswer | null, extraChats: SearchHit[] = [], scope: SearchFilterKey | string = 'all'): SearchGroupView[] {
+export function buildGroups(answer: SearchAnswer | null, extraChats: SearchHit[] = [], scope: SearchFilterKey | string = 'all', cap = 0): SearchGroupView[] {
     const results = answer?.results || {};
     const views: SearchGroupView[] = [];
     let idx = 0;
     for (const def of SEARCH_GROUPS) {
         if (scope !== 'all' && def.scope !== scope) continue;
-        const rows = rowsOf(def, results, extraChats);
-        if (rows.length === 0) continue;
+        const all = rowsOf(def, results, extraChats);
+        if (all.length === 0) continue;
+        // `cap`: under "All" each section shows its first few, so every section is in sight; its scope shows the rest.
+        const rows = cap > 0 && scope === 'all' ? all.slice(0, cap) : all;
         for (const row of rows) row.idx = idx++;
-        views.push({ def, rows });
+        views.push({ def, rows, total: all.length });
     }
     return views;
 }
