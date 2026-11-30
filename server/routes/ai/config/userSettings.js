@@ -44,6 +44,7 @@ const router = express.Router();
 const configStore = require('../../../stores/configStore');
 const { normalizeAfasToken } = require('../../../integrations/afasTools');
 const { SUBDOMAIN_RE: NMBRS_SUBDOMAIN_RE, TOKEN_RE: NMBRS_TOKEN_RE, EMAIL_RE: NMBRS_EMAIL_RE, clearNmbrsPageCacheForUser } = require('../../../integrations/nmbrsTools');
+const { refuseNewSoapSettings } = require('../../../integrations/nmbrsSoapRetired');
 const NMBRS_CLIENT_ID_RE = /^[\x21-\x7E]{4,256}$/; // printable ASCII, no whitespace/CRLF
 const { API_KEY_RE: VPLAN_API_KEY_RE, API_ENV_RE: VPLAN_API_ENV_RE } = require('../../../integrations/vplanTools');
 const { firebirdFields } = require('../../../usecases/ai/config/firebirdFields');
@@ -388,6 +389,8 @@ router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }),
             return res.status(400).json({ error: 'Learning progress payload too large.' });
         }
     }
+
+    await refuseNewSoapSettings((key) => configStore.getSecret(key), userId, req.body);
 
     // Integration credentials, each already shape-checked by the schema.
     // Empty string (or null) clears a field — disconnect.

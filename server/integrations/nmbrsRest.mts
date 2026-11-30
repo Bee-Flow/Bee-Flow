@@ -24,7 +24,7 @@
  * built here from encodeURIComponent'd, validated ids.
  */
 
-import { mapNmbrsError, nmbrsFetch, safeText } from './nmbrsTransport.mts';
+import { mapNmbrsError, nmbrsFetch, safeText, type NmbrsResponse } from './nmbrsTransport.mts';
 
 export const REST_HOST = 'api.nmbrsapp.com';
 export const SUBSCRIPTION_KEY_HEADER = 'X-Subscription-Key';
@@ -68,9 +68,38 @@ function withQuery(url: string, query: Query | null): string {
     return query && Object.keys(query).length ? `${url}?${new URLSearchParams(query)}` : url;
 }
 
+/**
+ * How a 429 is retried. Nmbrs limits the request count per developer-portal
+ * product and answers 429 above it (the number is not published); a short wait
+ * (its `Retry-After`, in seconds, capped) and a few tries ride out a burst
+ * instead of failing a whole list read. Tests replace `sleep`.
+ */
+export const rateLimit: { maxRetries: number; maxWaitMs: number; defaultWaitMs: number; sleep: (ms: number) => Promise<void> } = {
+    maxRetries: 3,
+    maxWaitMs: 10_000,
+    defaultWaitMs: 1_000,
+    sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); }),
+};
+
+function retryDelayMs(response: NmbrsResponse, attempt: number): number {
+    const seconds = Number(response.headers?.get('retry-after'));
+    const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : rateLimit.defaultWaitMs * 2 ** attempt;
+    return Math.min(wait, rateLimit.maxWaitMs);
+}
+
+/** One GET; a 429 is retried a few times, any other answer is returned as it is. */
+async function getWithRetry(url: string, headers: Record<string, string>): Promise<NmbrsResponse> {
+    for (let attempt = 0; ; attempt += 1) {
+        const response = await nmbrsFetch(url, { method: 'GET', headers });
+        if (response.status !== 429 || attempt >= rateLimit.maxRetries) return response;
+        await safeText(response); // drain the body before the next try
+        await rateLimit.sleep(retryDelayMs(response, attempt));
+    }
+}
+
 /** One GET, parsed as JSON. */
 export async function restGet(creds: RestCreds, path: string, query: Query | null = null): Promise<unknown> {
-    const response = await nmbrsFetch(withQuery(buildRestUrl(path), query), { method: 'GET', headers: restHeaders(creds) });
+    const response = await getWithRetry(withQuery(buildRestUrl(path), query), restHeaders(creds));
     if (!response.ok) throw mapNmbrsError(response.status, await safeText(response));
     try {
         return await response.json();
@@ -81,7 +110,7 @@ export async function restGet(creds: RestCreds, path: string, query: Query | nul
 
 /** One GET whose status the caller needs (documents: 202 = not ready). The body as text. */
 export async function restGetText(creds: RestCreds, path: string): Promise<{ status: number; text: string }> {
-    const response = await nmbrsFetch(buildRestUrl(path), { method: 'GET', headers: { ...restHeaders(creds), Accept: '*/*' } });
+    const response = await getWithRetry(buildRestUrl(path), { ...restHeaders(creds), Accept: '*/*' });
     const text = await safeText(response);
     if (!response.ok) throw mapNmbrsError(response.status, text);
     return { status: response.status, text };

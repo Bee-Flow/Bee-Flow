@@ -54,9 +54,15 @@ describe('NMBRSIntegration', () => {
         });
     });
 
+    it('a new connection starts on REST and offers no SOAP choice', async () => {
+        await renderCard({ apiMode: 'soap' });
+        expect(screen.queryByRole('combobox', { name: 'API' })).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Subscription key')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Subdomain')).not.toBeInTheDocument();
+    });
+
     it('refuses a first REST save without the app settings', async () => {
         const user = await renderCard({ apiMode: 'soap' });
-        await user.selectOptions(screen.getByRole('combobox', { name: 'API' }), 'rest');
         await user.type(screen.getByLabelText('Subscription key'), 'sub-key-0123456789');
         await user.click(screen.getByRole('button', { name: /save/i }));
         expect(await screen.findByText(/Enter the subscription key, client ID and client secret/)).toBeInTheDocument();
