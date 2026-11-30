@@ -64,6 +64,8 @@
     "shell.apps.tab_apps",
     "shell.history.title",
     "shell.menu",
+    "shell.pinned_kind_agent",
+    "shell.pinned_kind_project",
     "shell.places.agents",
     "shell.places.chats",
     "shell.places.cowork",

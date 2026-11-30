@@ -61,4 +61,8 @@ describe('which sidebar place is selected', () => {
         expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBe('meetings');
         expect(selectedPlace({ currentPage: 'agents', showMarketplace: true })).toBe('agents');
     });
+    it('Agents opened from Projects selects Agents: the projects stay underneath it, and it is what is on screen', () => {
+        expect(selectedPlace({ currentPage: 'projects', showMarketplace: true })).toBe('agents');
+        expect(selectedPlace({ currentPage: 'projects', showMarketplace: false })).toBe('projects');
+    });
 });

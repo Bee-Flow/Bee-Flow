@@ -3,7 +3,7 @@
 // favourite (hearted) agents (one click to a new chat with the agent). Each row
 // is a compact 32 px row with a hover action that takes it out again. On the
 // collapsed rail the same places are icons with a tooltip.
-import { HeartOff, PinOff } from 'lucide-react';
+import { Bot, FolderOpen, HeartOff, PinOff } from 'lucide-react';
 import type React from 'react';
 import type { Project } from '@/api/queries/projects';
 import { projectIcon } from '@/components/projects/workspace/projectVisuals';
@@ -53,11 +53,14 @@ interface RowProps {
     label: string;
     glyph: React.ReactNode;
     onOpen: () => void;
+    /** What it is (a project, an agent): a quiet icon at the end of the row, the same one as its place in the menu. */
+    kind: { label: string; icon: React.ComponentType<{ className?: string }> };
     action: { label: string; icon: React.ComponentType<{ className?: string }>; onClick: () => void } | null;
 }
 
-function PinnedRow({ testId, active, label, glyph, onOpen, action }: RowProps) {
+function PinnedRow({ testId, active, label, glyph, onOpen, kind, action }: RowProps) {
     const ActionIcon = action?.icon;
+    const KindIcon = kind.icon;
     return (
         <div className={`group ${ROW} ${active ? ROW_ACTIVE : ROW_IDLE} pr-1`} data-testid={testId}>
             <button
@@ -68,18 +71,26 @@ function PinnedRow({ testId, active, label, glyph, onOpen, action }: RowProps) {
             >
                 {glyph}
                 <span className="truncate">{label}</span>
+                <span className="sr-only">, {kind.label}</span>
             </button>
-            {action && ActionIcon && (
-                <button
-                    type="button"
-                    onClick={action.onClick}
-                    aria-label={action.label}
-                    title={action.label}
-                    className="relative z-10 shrink-0 rounded-[var(--ui-radius-sm)] p-1 text-[var(--ui-text-subtle)] opacity-0 transition-opacity hover:text-[var(--ui-text)] focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                >
-                    <ActionIcon className="h-3.5 w-3.5" />
-                </button>
-            )}
+            {/* The kind and the action share one place: the kind at rest, the action when the row is pointed at or focused. */}
+            <span className="relative z-10 grid shrink-0 place-items-center">
+                <span title={kind.label} data-testid={`${testId}-kind`}
+                    className={`col-start-1 row-start-1 p-1 text-[var(--ui-text-subtle)] transition-opacity ${action ? 'group-focus-within:opacity-0 group-hover:opacity-0 pointer-coarse:opacity-0' : ''}`}>
+                    <KindIcon className="h-3.5 w-3.5" />
+                </span>
+                {action && ActionIcon && (
+                    <button
+                        type="button"
+                        onClick={action.onClick}
+                        aria-label={action.label}
+                        title={action.label}
+                        className="col-start-1 row-start-1 rounded-[var(--ui-radius-sm)] p-1 text-[var(--ui-text-subtle)] opacity-0 transition-opacity hover:text-[var(--ui-text)] focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                    >
+                        <ActionIcon className="h-3.5 w-3.5" />
+                    </button>
+                )}
+            </span>
         </div>
     );
 }
@@ -96,6 +107,7 @@ export default function PinnedPlaces({ t, projects, agents, activeProjectId, act
                     label={p.name}
                     glyph={<span aria-hidden="true" className="w-5 shrink-0 text-center text-[13px] leading-none">{projectIcon(p.icon)}</span>}
                     onOpen={() => onOpenProject(p)}
+                    kind={{ label: t('shell.pinned_kind_project', 'Project'), icon: FolderOpen }}
                     action={{ label: t('shell.pinned_unpin_project', 'Unpin {name}', { name: p.name }), icon: PinOff, onClick: () => onUnpinProject(p) }}
                 />
             ))}
@@ -107,6 +119,7 @@ export default function PinnedPlaces({ t, projects, agents, activeProjectId, act
                     label={a.name || t('shell.chats.agent_unknown', 'Agent')}
                     glyph={<AgentGlyph agent={a} size="h-5 w-5" />}
                     onOpen={() => onOpenAgent(a)}
+                    kind={{ label: t('shell.pinned_kind_agent', 'Agent'), icon: Bot }}
                     action={onUnfavoriteAgent ? { label: t('shell.pinned_unfavourite', 'Remove {name} from favourite agents', { name: a.name || '' }), icon: HeartOff, onClick: () => onUnfavoriteAgent(a.id) } : null}
                 />
             ))}

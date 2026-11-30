@@ -51,13 +51,12 @@ export function selectedPlace(p: NavSelectionInput): Place | null {
     if (p.showSettings) return null;
     // The page on screen wins: Documents opened after the Agents page leaves the marketplace flag set
     // underneath (pages are drawn above the overlays), and Agents must not stay lit.
+    // Projects is the exception: the Agents page is drawn above it and its address does not change the page.
     const onPage = PAGE_PLACES[p.currentPage];
-    if (onPage) return onPage;
+    if (onPage && !(p.showMarketplace && p.currentPage === 'projects')) return onPage;
     if (p.showMarketplace) return 'agents';
     // Approvals keeps its Studio address, but what waits there is Cowork's ("Waiting for you").
     if (p.currentPage === 'studio' && p.studioRoute?.section === 'approvals') return 'cowork';
-    const page = PAGE_PLACES[p.currentPage];
-    if (page) return page;
     if (!chatSurfaceActive(p) || !chatIsOpen(p)) return null;
     return p.activeProject ? 'projects' : null;
 }

@@ -263,7 +263,8 @@ export default function TemplateFillFields({ fields, values, issues, saving, ask
             )}
             {groups.map((g) => {
                 const extras = new Map(g.fields.map((f) => [f.key, adornments?.(f) ?? null]));
-                const wide = wideFields(g.fields, (f) => isWide(f, values[f.key]) || !!extras.get(f.key)?.below);
+                // One column has nothing to span: a span there opens a second column, and the fields of the first are squeezed shut.
+                const wide = narrow ? new Set<string>() : wideFields(g.fields,(f) => isWide(f, values[f.key]) || !!extras.get(f.key)?.below);
                 return (
                     <FieldGroup key={g.id} id={g.id} title={titles[g.id]} count={g.fields.length} collapsible={settled || (!TO_DO.has(g.id) && toDo)} narrow={narrow}>
                         {g.fields.map((f) => (

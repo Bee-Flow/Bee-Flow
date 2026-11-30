@@ -61,6 +61,8 @@ export default {
     "shell.no_chats_yet": "No chats yet. Start one with New chat.",
     "shell.pinned": "Pinned",
     "shell.pinned_change_failed": "Could not change what is pinned. Try again.",
+    "shell.pinned_kind_agent": "Agent",
+    "shell.pinned_kind_project": "Project",
     "shell.pinned_limit": "Could not pin this project. You can pin at most 20; unpin one first.",
     "shell.pinned_pin_to_sidebar": "Pin to sidebar",
     "shell.pinned_pinned": "Pinned to the sidebar.",

@@ -241,4 +241,12 @@ describe('<TemplateFillFields>', () => {
         const wide = (key: string) => screen.getByTestId(`template-fill-field-${key}`).className.includes('sm:col-span-2');
         expect(['a', 'b', 'c', 'd', 'e'].map(wide)).toEqual([false, false, true, true, true]);
     });
+
+    it('in a narrow column no field spans two columns: there is one, and a span would open a second that squeezes the first shut', () => {
+        const fields = [f('a', 'text', { required: true }), f('b', 'date', { required: true }), f('c', 'text', { required: true }),
+            f('d', 'list', { required: true })];
+        render(<TemplateFillFields narrow fields={fields} values={{}} issues={{}} onChange={() => {}} />);
+        const spans = ['a', 'b', 'c', 'd'].map((key) => screen.getByTestId(`template-fill-field-${key}`).className.includes('col-span-2'));
+        expect(spans).toEqual([false, false, false, false]);
+    });
 });

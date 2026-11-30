@@ -439,7 +439,7 @@ describe('Sidebar — pinned projects and favourite agents (LOSS-AUDIT 2.3, 2.5)
         expect(within(pinned).getByText('Tax helper')).toBeTruthy();
         await user.click(within(pinned).getByRole('button', { name: /Jaarplan/ }));
         expect(onOpenProject).toHaveBeenCalledWith(PROJECTS[1]);
-        await user.click(within(pinned).getByRole('button', { name: /^.?Tax helper$/ }));
+        await user.click(within(pinned).getByRole('button', { name: /^.?Tax helper\s*, Agent$/ }));
         expect(onSelectAgent).toHaveBeenCalledWith(AGENTS[1]);
     });
 
