@@ -233,7 +233,7 @@ async function executeImageGenTool(args, send, req, caller = null) {
         typeof args.prompt === 'string' ? args.prompt : '',
         caller?.conversationId || caller?.convId || null,
     );
-    const who = mediaUsageFields(/** @type {any} */ (req), caller ? { ...caller, conversationId: caller.conversationId || caller.convId || null } : caller);
+    const who = mediaUsageFields(req, caller ? { ...caller, conversationId: caller.conversationId || caller.convId || null } : caller);
     let result;
     try {
         result = await generateImages({
