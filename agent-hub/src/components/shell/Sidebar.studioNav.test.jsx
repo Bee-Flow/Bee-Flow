@@ -270,11 +270,11 @@ describe('Sidebar — Studio for a member, by the sections their role opens', ()
         user: { id: 'm', orgRole: 'member', permissions: perms, canUseFeature: ALL_ON },
         hasPermission: holds(perms),
     });
-    it('use_meeting_notes (Meeting Notes on for them): Meetings on the Apps side, and no Studio', () => {
+    it('use_meeting_notes (Meeting Notes on for them): Meetings among the places of the one menu, and no Studio', () => {
         renderSidebar({ ...member(['page_chat', 'use_meeting_notes']), currentPage: 'meetings' });
         expect(studioLine()).toBeNull();
-        expect(screen.getByTestId('nav-meetings')).toBeTruthy();
-        expect(screen.getByTestId('workspace-switch-apps')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('nav-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(screen.queryByTestId('workspace-switch')).toBeNull();
     });
 
     it('Meeting Notes on for them but the PERMISSION missing: no Studio row', () => {

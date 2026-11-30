@@ -1,20 +1,19 @@
-import { ChevronDown, LogOut, Settings, Shield, User } from 'lucide-react';
+import { ChevronsUpDown, LogOut, Monitor, Moon, Settings, Shield, Sun } from 'lucide-react';
 import React from 'react';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
 import { useAdminTabAccess } from '@/components/admin/dashboard/useAdminTabAccess';
+import { useTheme } from '@/components/appearance/ThemeContext';
 import { API_BASE } from '@/utils/helpers';
 import { useReturnFocus } from '@/ui/useReturnFocus';
 import NavLink from '../NavLink';
-import { ACCENT_BAR, ICON_ACTIVE, ICON_IDLE, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
 
-/* ── Account footer: avatar row plus the profile menu (admin dashboard,
-   settings with Help in it, sign out). Moved verbatim out of Sidebar's JSX; the menu state and
-   the outside-click ref stay in Sidebar and arrive here as props.
-   The trigger is a disclosure (aria-expanded + aria-controls), not a menu
-   button: the popup holds two links and a button, with no arrow-key menu
-   behind it, and aria-haspopup="menu" promised one.
-   Studio is not here: the Chats/Studio switch at the top of the sidebar
-   opens it (sidebar/WorkspaceSwitch). ── */
+/* ── Account: the avatar row and the menu it opens (GUI review 2026-11-30). The menu starts with who is
+   signed in, then Settings, how Bee Flow looks (Light, Dark, System), the admin dashboard for who may
+   open it, and Sign out in ordinary ink. The menu state and the outside-click ref stay in Sidebar and
+   arrive here as props.
+   The trigger is a disclosure (aria-expanded + aria-controls), not a menu button: the popup holds links
+   and buttons, with no arrow-key menu behind it, and aria-haspopup="menu" promised one.
+   Studio is not here: the icon rail opens it (sidebar/ShellRail). ── */
 const PROFILE_MENU_ID = 'sidebar-profile-menu';
 
 type Translate = (key: string, fallback?: string) => string;
@@ -31,9 +30,11 @@ interface FooterUser {
     orgRole?: string | null;
     permissions?: string[] | null;
     allowedAgentTypes?: string[];
+    organization?: { name?: string } | null;
 }
 
 interface SidebarFooterProps {
+    /** In the open panel (a row with the name); false on the icon rail (the avatar alone). */
     isOpen: boolean;
     isMobile?: boolean;
     user?: FooterUser | null;
@@ -46,13 +47,73 @@ interface SidebarFooterProps {
     showSettings?: boolean;
     onNavigate: (page: string) => void;
     onLogout?: React.MouseEventHandler<HTMLButtonElement>;
+    /** Beside the account row in the open panel: the bell. */
+    trailing?: React.ReactNode;
+}
+
+const MENU_ROW = 'w-full flex items-center gap-2.5 px-2.5 h-9 rounded-[var(--ui-radius-md)] text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] transition-colors duration-[var(--ui-motion-fast)] [text-decoration:none]! focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+const MENU_ICON = 'size-4 shrink-0 text-[var(--ui-text-muted)]';
+
+const nameOf = (user?: FooterUser | null): string => user?.displayName || user?.username || user?.id || 'User';
+
+/** Up to two initials of the name: "Sanne de Vries" is SV, "jan" is J. */
+export function initialsOf(name: string): string {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+    return letters.map((w) => w[0]).join('').toUpperCase();
+}
+
+function Avatar({ user, size }: { user?: FooterUser | null; size: string }) {
+    if (user?.avatarType === 'emoji' && user?.avatar) {
+        return <span className={`${size} grid shrink-0 place-items-center rounded-full bg-[var(--ui-bg-subtle)] text-base`}>{user.avatar}</span>;
+    }
+    if ((user?.avatarType === 'image' || user?.avatarType === 'url') && user?.avatar) {
+        return <img src={user.avatar.startsWith('/') ? `${API_BASE}${user.avatar}` : user.avatar} alt="" className={`${size} shrink-0 rounded-full object-cover`} />;
+    }
+    return (
+        <span aria-hidden="true" className={`${size} grid shrink-0 place-items-center rounded-full bg-[var(--ui-accent-soft)] text-[length:var(--ui-text-xs)] font-semibold text-[var(--ui-accent-ink)]`}>
+            {initialsOf(nameOf(user))}
+        </span>
+    );
+}
+
+/** Light, Dark or System, right in the menu; absent where the organisation fixed the look. */
+function LookSwitch({ t }: { t: Translate }) {
+    const theme = useTheme();
+    if (theme.allowUserOverride === false) return null;
+    const options = [
+        { id: 'light', label: t('ui_kit.appearance.light', 'Light'), Icon: Sun },
+        { id: 'dark', label: t('ui_kit.appearance.dark', 'Dark'), Icon: Moon },
+        { id: 'system', label: t('ui_kit.appearance.system', 'System'), Icon: Monitor },
+    ] as const;
+    return (
+        <div role="group" aria-label={t('settings.appearance.title', 'Appearance')} className="mx-1 my-1 flex gap-0.5 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] p-0.5" data-testid="profile-menu-look">
+            {options.map(({ id, label, Icon }) => {
+                const on = theme.preset === id;
+                return (
+                    <button
+                        key={id}
+                        type="button"
+                        aria-pressed={on}
+                        // A failed save leaves the look as it was; Settings says why.
+                        onClick={() => { void theme.setUserOverride({ preset: id }).catch(() => {}); }}
+                        className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-[var(--ui-radius-sm)] text-[length:var(--ui-text-xs)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${on ? 'bg-[var(--ui-bg-surface)] font-medium text-[var(--ui-text)] shadow-[0_1px_2px_rgba(0,0,0,.12)]' : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'}`}
+                        data-testid={`profile-menu-look-${id}`}
+                    >
+                        <Icon className="size-3.5" aria-hidden="true" />
+                        {label}
+                    </button>
+                );
+            })}
+        </div>
+    );
 }
 
 const SidebarFooter = ({
     isOpen, isMobile, user, t,
     profileRef, showProfileMenu, setShowProfileMenu,
     _simpleMode, currentPage, showSettings,
-    onNavigate, onLogout,
+    onNavigate, onLogout, trailing,
 }: SidebarFooterProps) => {
     // The dashboard link: for whoever can open at least one dashboard tab (an
     // organisation admin, a DPO, an ISMS auditor, a user manager), by the gates
@@ -60,19 +121,25 @@ const SidebarFooter = ({
     const { canOpenDashboard } = useAdminTabAccess(user);
     // Escape inside the menu gives the focus back to the account button, not to <body>.
     useReturnFocus(showProfileMenu);
+    const name = nameOf(user);
+    const lit = showProfileMenu || showSettings;
+    const toggle = () => setShowProfileMenu((v: boolean) => !v);
+    const rowClass = isOpen
+        ? `flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--ui-radius-md)] px-2 h-11 ${lit ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]'}`
+        : `grid size-10 place-items-center rounded-full ${lit ? 'bg-[var(--ui-bg-selected)]' : 'hover:bg-[var(--ui-bg-hover)]'}`;
     return (
-            <div className={`flex-shrink-0 mt-auto relative flex border-t border-[var(--border-subtle)] ${isOpen ? 'items-center' : 'flex-col items-center'}`} data-testid="sidebar-footer">
+            <div className={`relative mt-auto flex flex-shrink-0 ${isOpen ? 'items-center gap-1 p-2' : 'flex-col items-center'}`} data-testid="sidebar-footer">
                 {/* Not positioned itself: the menu below hangs from the whole footer, at its full width. */}
-                <div ref={profileRef} className={isOpen ? 'flex-1 min-w-0' : undefined}>
+                <div ref={profileRef} className={isOpen ? 'flex min-w-0 flex-1' : undefined}>
                     <div
-                        onClick={() => setShowProfileMenu((v: boolean) => !v)}
+                        onClick={toggle}
                         onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                setShowProfileMenu((v: boolean) => !v);
+                                toggle();
                             }
                         }}
-                        className={`flex items-center transition-colors cursor-pointer ${isOpen ? 'w-full gap-2.5 px-4 h-14 ' + (showProfileMenu || showSettings ? 'bg-[var(--bg-tertiary)]' : 'hover:bg-[var(--bg-tertiary)]') : 'w-10 h-10 my-3 rounded-full justify-center hover:bg-[var(--bg-tertiary)]'}`}
+                        className={`cursor-pointer transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${rowClass}`}
                         role="button"
                         tabIndex={0}
                         aria-label={t('sidebar.open_profile_menu', 'Open profile menu')}
@@ -83,25 +150,14 @@ const SidebarFooter = ({
                         data-testid="sidebar-profile"
                         data-tour="account"
                     >
-                        {user?.avatarType === 'emoji' && user?.avatar ? (
-                            <div className={`rounded-full flex items-center justify-center flex-shrink-0 bg-[var(--bg-tertiary)] ${isOpen ? 'w-8 h-8 text-base' : 'w-10 h-10 text-xl'}`}>
-                                {user.avatar}
-                            </div>
-                        ) : (user?.avatarType === 'image' || user?.avatarType === 'url') && user?.avatar ? (
-                            <img src={user.avatar.startsWith('/') ? `${API_BASE}${user.avatar}` : user.avatar} alt="" className={`rounded-full object-cover flex-shrink-0 ${isOpen ? 'w-8 h-8' : 'w-10 h-10'}`} />
-                        ) : (
-                            <div className={`rounded-full flex items-center justify-center flex-shrink-0 ${isOpen ? 'w-8 h-8' : 'w-10 h-10'} [background:linear-gradient(135deg,var(--accent-primary),var(--accent-primary-hover))]`}>
-                                <User className={`${isOpen ? 'w-4 h-4' : 'w-5 h-5'} [color:var(--accent-primary-fg,#fff)]`} />
-                            </div>
-                        )}
+                        <Avatar user={user} size="size-8" />
                         {isOpen && (
                             <>
-                                <div className="flex-1 min-w-0 text-left flex items-center gap-2">
-                                    <span className="text-[13px] font-medium truncate text-[var(--text-primary)]">
-                                        {user?.displayName || user?.username || user?.id || 'User'}
-                                    </span>
-                                </div>
-                                <ChevronDown className={`w-4 h-4 flex-shrink-0 text-[var(--text-tertiary)] transition-transform duration-200 ${showProfileMenu ? 'rotate-180' : ''}`} />
+                                <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
+                                    <span className="truncate text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text)]">{name}</span>
+                                    {user?.organization?.name && <span className="truncate text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]">{user.organization.name}</span>}
+                                </span>
+                                <ChevronsUpDown className="size-4 shrink-0 text-[var(--ui-text-subtle)]" aria-hidden="true" />
                             </>
                         )}
                     </div>
@@ -109,59 +165,62 @@ const SidebarFooter = ({
                     {showProfileMenu && (
                         <div
                             id={PROFILE_MENU_ID}
-                            className={`absolute rounded-2xl border overflow-hidden z-50 ${isOpen ? 'bottom-full left-3 right-3 -mb-px' : 'bottom-full left-14 -mb-px w-64'} [border-color:var(--border-default)] [box-shadow:var(--shadow-popover,0_20px_60px_rgba(15,23,42,0.18))] [animation:sidebarMenuIn_.18s_cubic-bezier(0.16,1,0.3,1)]`}
+                            className={`absolute z-50 overflow-hidden rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] shadow-[var(--ui-shadow-float)] ${isOpen ? 'bottom-full left-2 right-2 mb-1' : 'bottom-0 left-full ml-2 w-64'} [animation:sidebarMenuIn_var(--ui-motion-base)_var(--ui-ease)]`}
                             data-testid="profile-menu"
                             data-surface="opaque"
                         >
+                            {/* Who is signed in. */}
+                            <div className="flex items-center gap-2.5 px-3.5 pb-2 pt-3" data-testid="profile-menu-who">
+                                <Avatar user={user} size="size-9" />
+                                <span className="flex min-w-0 flex-col leading-tight">
+                                    <span className="truncate text-[length:var(--ui-text-md)] font-medium text-[var(--ui-text)]" data-testid="profile-menu-name">{name}</span>
+                                    {user?.username && user.username !== name && <span className="truncate text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]">{user.username}</span>}
+                                </span>
+                            </div>
                             <div className="p-1.5">
+                                {/* Settings is an allowed mobile page (user settings only —
+                                    trimmed inside AdvancedSettings), so show it on phones too.
+                                    The admin dashboard below stays desktop-only. */}
+                                <NavLink
+                                    href={PAGE_ROUTES.settings}
+                                    onClick={() => setShowProfileMenu(false)}
+                                    onNavigate={() => { setShowProfileMenu(false); onNavigate('settings'); }}
+                                    className={`${MENU_ROW} ${showSettings ? 'bg-[var(--ui-bg-selected)] font-medium' : 'hover:bg-[var(--ui-bg-hover)]'}`}
+                                    data-testid="profile-menu-settings"
+                                >
+                                    <Settings className={MENU_ICON} strokeWidth={1.75} />
+                                    <span>{t('sidebar.settings')}</span>
+                                </NavLink>
                                 {!_simpleMode && !isMobile && canOpenDashboard && (
                                     <NavLink
                                         href={PAGE_ROUTES.admin}
                                         onClick={() => setShowProfileMenu(false)}
                                         onNavigate={() => { setShowProfileMenu(false); onNavigate('admin'); }}
-                                        className={`w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left relative ${currentPage === 'admin' ? 'bg-[var(--item-active-bg)]' : 'hover:bg-[var(--item-hover-bg)]'} [text-decoration:none]! [color:inherit]!`}
+                                        className={`${MENU_ROW} ${currentPage === 'admin' ? 'bg-[var(--ui-bg-selected)] font-medium' : 'hover:bg-[var(--ui-bg-hover)]'}`}
                                         data-testid="profile-menu-admin"
                                     >
-                                        {currentPage === 'admin' && <div className={ACCENT_BAR} />}
-                                        <Shield className={`w-4 h-4 ${currentPage === 'admin' ? ICON_ACTIVE : ICON_IDLE}`} strokeWidth={1.75} />
-                                        <span className={`text-[13px] ${currentPage === 'admin' ? TEXT_ACTIVE : TEXT_IDLE}`}>{t('sidebar.admin_dashboard')}</span>
+                                        <Shield className={MENU_ICON} strokeWidth={1.75} />
+                                        <span>{t('sidebar.admin_dashboard')}</span>
                                     </NavLink>
                                 )}
-
-
-                                {/* Settings is an allowed mobile page (user settings only —
-                                    trimmed inside AdvancedSettings), so show it on phones too.
-                                    Admin Dashboard above stays desktop-only. */}
-                                <NavLink
-                                    href={PAGE_ROUTES.settings}
-                                    onClick={() => setShowProfileMenu(false)}
-                                    onNavigate={() => { setShowProfileMenu(false); onNavigate('settings'); }}
-                                    className={`w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left relative ${showSettings ? 'bg-[var(--item-active-bg)]' : 'hover:bg-[var(--item-hover-bg)]'} [text-decoration:none]! [color:inherit]!`}
-                                    data-testid="profile-menu-settings"
-                                >
-                                    {showSettings && <div className={ACCENT_BAR} />}
-                                    <Settings className={`w-4 h-4 ${showSettings ? ICON_ACTIVE : ICON_IDLE}`} strokeWidth={1.75} />
-                                    <span className={`text-[13px] ${showSettings ? TEXT_ACTIVE : TEXT_IDLE}`}>{t('sidebar.settings')}</span>
-                                </NavLink>
+                                <LookSwitch t={t} />
                             </div>
 
-                            {/* Danger section — visually distinct so Sign Out is never
-                                mistaken for an automation navigation action. */}
-                            <div className="border-t p-1.5 border-[var(--border-subtle)]">
+                            <div className="border-t border-[var(--ui-border)] p-1.5">
                                 <button
+                                    type="button"
                                     onClick={onLogout}
-                                    className="w-full flex items-center gap-3 px-3 h-10 rounded-lg transition-all duration-150 text-left group/so hover:bg-red-500/10"
+                                    className={`${MENU_ROW} hover:bg-[var(--ui-bg-hover)]`}
                                     data-testid="sidebar-signout"
                                 >
-                                    <LogOut className="w-4 h-4 text-red-500/80 group-hover/so:text-red-500 transition-colors" strokeWidth={1.75} />
-                                    <span className="text-[13px] font-medium text-red-500/80 group-hover/so:text-red-500 transition-colors">
-                                        {t('sidebar.sign_out')}
-                                    </span>
+                                    <LogOut className={MENU_ICON} strokeWidth={1.75} />
+                                    <span>{t('sidebar.sign_out')}</span>
                                 </button>
                             </div>
                         </div>
                     )}
                 </div>
+                {isOpen && trailing}
             </div>
     );
 };

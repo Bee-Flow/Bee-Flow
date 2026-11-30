@@ -13,11 +13,24 @@ import StudioRail from '../admin/Studio/StudioRail';
 import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
+/** From this many sections on, Apps is a side of its own; fewer sit among the places of the one menu. */
+const APPS_SIDE_MIN = 3;
+
+/**
+ * Whether this person has sides to switch between (GUI review 2026-11-30): someone who builds, or someone with
+ * enough in Apps to fill a side. A member with Chat and, say, the meetings has one menu and no icon rail: a whole
+ * panel for one row was a mode switch that hid a daily place.
+ */
+export function hasSides(p: ResolvedSidebarProps, s: SidebarState): boolean {
+    return !!studioEntry(p, s) || showsStudioPanel(p, s) || buildAppsSections(appsSectionsOptions(p, s)).length >= APPS_SIDE_MIN;
+}
+
 /**
  * The sides of the icon rail (Tom, 2026-11-29): Chat always; Apps for someone with an application, a form, a webpage
- * or the meetings; Studio for someone who builds.
+ * or the meetings; Studio for someone who builds. Chat alone for someone without sides.
  */
 export function workspaceSides(p: ResolvedSidebarProps, s: SidebarState): WorkspaceSide[] {
+    if (!hasSides(p, s)) return [{ key: 'chats', onSelect: () => p.onNavigate('agents') }];
     const studio = studioEntry(p, s);
     const appsLanding = buildAppsSections(appsSectionsOptions(p, s))[0] ?? null;
     return [
@@ -30,7 +43,7 @@ export function workspaceSides(p: ResolvedSidebarProps, s: SidebarState): Worksp
 /** The side on screen: Studio on a Studio page (for someone who has it), Apps on an Apps page, else Chat. */
 export function currentWorkspace(p: ResolvedSidebarProps, s: SidebarState): Workspace {
     if (showsStudioPanel(p, s)) return 'studio';
-    return isAppsPage(p.currentPage) ? 'apps' : 'chats';
+    return hasSides(p, s) && isAppsPage(p.currentPage) ? 'apps' : 'chats';
 }
 
 function showsStudioPanel(p: ResolvedSidebarProps, s: SidebarState): boolean {
@@ -50,11 +63,15 @@ function appsSectionsOptions(p: ResolvedSidebarProps, s: SidebarState) {
     };
 }
 
-/** The account and its menu, at the bottom of the icon rail (the menu opens beside it). */
-export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileRef: React.RefObject<HTMLDivElement | null>) {
+/**
+ * The account and its menu: at the bottom of the icon rail (the menu opens beside it), or, `inPanel`, as a row at
+ * the bottom of the one menu, with the bell (`trailing`) beside it.
+ */
+export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileRef: React.RefObject<HTMLDivElement | null>, inPanel = false, trailing: React.ReactNode = null) {
     return (
         <SidebarFooter
-            isOpen={false}
+            isOpen={inPanel}
+            trailing={trailing}
             isMobile={p.isMobile}
             user={p.user}
             t={s.t}
@@ -105,22 +122,28 @@ export function studioPanel(p: ResolvedSidebarProps, s: SidebarState) {
 
 /**
  * The nav rows, as data (sidebar/sidebarNav.tsx), for the side on screen. Chat: the places (Agents, Cowork,
- * Documents, Projects). Apps (on an Apps page or the meetings): its sections; the page shows what is in them.
+ * Documents, Projects), and for someone without sides what they have in Apps (the meetings, an app). Apps (on an
+ * Apps page or the meetings): its sections; the page shows what is in them.
  * Apps and forms count only once something is published: a directory of nothing is a dead end.
  * Approvals is not a row (Cowork's count includes what waits there).
  */
 export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
     const { t } = s;
-    const workspace: Workspace = isAppsPage(p.currentPage) ? 'apps' : 'chats';
+    const sided = hasSides(p, s);
+    const workspace: Workspace = sided && isAppsPage(p.currentPage) ? 'apps' : 'chats';
     const options = appsSectionsOptions(p, s);
     const places = workspace === 'apps'
         ? buildAppsSections(options)
-        : buildPlaces({
-            t, onNavigate: p.onNavigate, selected: selectedPlace(p),
-            onOpenAgents: p.onOpenMarketplace,
-            coworkWaiting: s.workCounts.waiting,
-            showProjects: s.showProjects,
-        });
+        : [
+            ...buildPlaces({
+                t, onNavigate: p.onNavigate, selected: selectedPlace(p),
+                onOpenAgents: p.onOpenMarketplace,
+                coworkWaiting: s.workCounts.waiting,
+                showProjects: s.showProjects,
+            }),
+            // Without sides, what Apps holds for this person (the meetings, an app) is a place like the others.
+            ...(sided ? [] : buildAppsSections(options)),
+        ];
     return { workspace, places };
 }
 

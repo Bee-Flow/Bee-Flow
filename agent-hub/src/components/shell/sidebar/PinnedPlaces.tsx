@@ -10,7 +10,7 @@ import { projectIcon } from '@/components/projects/workspace/projectVisuals';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { DEFAULT_AGENT_EMOJI, isImageAvatar, pickAgentAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import type { SidebarAgent } from './sidebarConversations';
-import { ACCENT_BAR, ROW, ROW_ACTIVE, ROW_IDLE } from './sidebarTokens';
+import { ROW, ROW_ACTIVE, ROW_IDLE } from './sidebarTokens';
 
 
 export interface PinnedPlacesData {
@@ -60,12 +60,11 @@ function PinnedRow({ testId, active, label, glyph, onOpen, action }: RowProps) {
     const ActionIcon = action?.icon;
     return (
         <div className={`group ${ROW} ${active ? ROW_ACTIVE : ROW_IDLE} pr-1`} data-testid={testId}>
-            {active && <span aria-hidden="true" className={ACCENT_BAR} />}
             <button
                 type="button"
                 onClick={onOpen}
                 aria-current={active ? 'page' : undefined}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left text-[length:var(--ui-text-sm)] text-[var(--ui-text)] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+                className={`flex min-w-0 flex-1 items-center gap-2 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] ${active ? 'font-medium' : ''} after:absolute after:inset-0 after:content-[''] focus-visible:outline-none`}
             >
                 {glyph}
                 <span className="truncate">{label}</span>

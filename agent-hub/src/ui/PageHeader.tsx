@@ -6,8 +6,10 @@ import { cx, FOCUS_RING, PAGE_COLUMN, TEXT_SM } from './cx';
 import { usePhoneMenu, useReportPageHeader, useShellSearch } from './shellChrome';
 
 /**
- * PageHeader: the one header every page has (proposal 4.1). 56 px; left the
- * page title for a top-level place, or a breadcrumb for a nested page; then
+ * PageHeader: the one header every page has (proposal 4.1). 56 px, with no line
+ * under it (GUI review 2026-11-30: the page is one surface); left the page title
+ * (20 px) for a top-level place, or a breadcrumb for a nested page, where the
+ * item's own name is 16 px because the page shows it again; then
  * the home chip on item pages; right at most one primary action, at most two
  * secondary actions, then the "more" menu. No counts, icon tiles or
  * descriptions in the header: a description is one muted line under it.
@@ -54,7 +56,7 @@ export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, p
     const parent = crumbs.length > 0 ? crumbs[crumbs.length - 1] : null;
     return (
         <header
-            className={cx('h-[var(--ui-height-header)] shrink-0 border-b border-[var(--ui-border)] bg-[var(--ui-bg-surface)]', className)}
+            className={cx('h-[var(--ui-height-header)] shrink-0 bg-[var(--ui-bg-surface)]', className)}
             data-testid="page-header"
         >
             {/* The row keeps the content's column (the page template's --ui-page-width): the title starts where the list does. */}
@@ -83,7 +85,12 @@ export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, p
                         ))}
                         <li className="flex min-w-0 items-center gap-0.5">
                             <h1
-                                className="m-0 truncate text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] font-semibold text-[var(--ui-text)] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]"
+                                className={cx(
+                                    'm-0 truncate font-semibold text-[var(--ui-text)]',
+                                    crumbs.length > 0
+                                        ? 'text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]'
+                                        : 'text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] tracking-[-0.01em] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]',
+                                )}
                                 aria-current={crumbs.length > 0 ? 'page' : undefined}
                                 title={titleHint ?? title}
                             >

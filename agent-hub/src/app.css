@@ -1603,6 +1603,11 @@ pre.hljs {
 .modal-slide-in-left { animation: modalSlideInLeft var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-right { animation: modalSlideInRight var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
 .modal-slide-in-up { animation: modalSlideInUp var(--app-motion-med, 200ms) var(--app-ease, ease-out) both; }
+/* The menu, opened from its collapsed state, slides in from the rail (shell/Sidebar.tsx). */
+@keyframes sidebarPanelIn { from { margin-left: -260px; opacity: 0; } to { margin-left: 0; opacity: 1; } }
+.sidebar-panel-in { animation: sidebarPanelIn var(--ui-motion-slow, 260ms) var(--ui-ease, ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .sidebar-panel-in { animation: none !important; } }
+
 /* A centred dialog fades up a few pixels, its veil fades in. */
 @keyframes modalPopIn { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes modalScrimIn { from { background-color: transparent; } }

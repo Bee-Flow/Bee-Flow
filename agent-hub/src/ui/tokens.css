@@ -27,14 +27,14 @@
 
 :root {
     /* ── Type (FRONTEND-REDESIGN 4.3): sizes with their line heights. Interface
-       text is 14, reading text 16, a page title 22, the home greeting 28.
+       text is 14, reading text 16, a page title 20, the home greeting 28.
        Nothing below 12. ── */
     --ui-text-xs: 12px;   --ui-leading-xs: 16px;
     --ui-text-sm: 13px;   --ui-leading-sm: 18px;
     --ui-text-md: 14px;   --ui-leading-md: 20px;
     --ui-text-lg: 16px;   --ui-leading-lg: 24px;
     --ui-text-xl: 18px;   --ui-leading-xl: 24px;
-    --ui-text-2xl: 22px;  --ui-leading-2xl: 28px;
+    --ui-text-2xl: 20px;  --ui-leading-2xl: 28px;
     --ui-text-3xl: 28px;  --ui-leading-3xl: 36px;
 
     /* ── Spacing on a 4 px grid ── */
@@ -67,6 +67,9 @@
 
     /* ── Focus ring: 2 px with a 2 px offset (3 px in high contrast) ── */
     --ui-focus-width: 2px;
+
+    /* A row or a ghost button under the pointer: a veil of the ink, so it shows on every surface. */
+    --ui-bg-hover: color-mix(in srgb, var(--ui-text) 6%, transparent);
 
     /* ── Motion: three speeds and one curve. A menu or tooltip is fast, a dialog or a row base, a panel
        that slides slow. Switched off for people who ask for less motion (app.css). ── */

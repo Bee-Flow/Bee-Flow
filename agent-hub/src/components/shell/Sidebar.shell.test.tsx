@@ -243,15 +243,52 @@ describe('Sidebar — Meetings is on the Apps side', () => {
         expect(screen.queryByTestId('nav-meetings')).toBeNull();
     });
 
-    it('a member who only takes meeting notes gets Chat and Apps, and no Studio', () => {
-        const perms = ['use_meeting_notes', 'use_datatables'];
-        renderSidebar({
-            user: { id: 'm1', orgRole: 'member', permissions: perms, canUseFeature: { meeting_notes: true, automations: true } },
-            hasPermission: (p: string) => perms.includes(p),
-        });
-        expect(screen.getByTestId('workspace-switch-apps')).toBeTruthy();
-        expect(screen.queryByTestId('workspace-switch-studio')).toBeNull();
+    const MEMBER_PERMS = ['use_meeting_notes', 'use_datatables'];
+    const memberProps = (props: Props = {}): Props => ({
+        user: { id: 'm1', displayName: 'Sanne de Vries', orgRole: 'member', permissions: MEMBER_PERMS, canUseFeature: { meeting_notes: true, automations: true } },
+        hasPermission: (p: string) => MEMBER_PERMS.includes(p),
+        ...props,
+    });
+
+    it('a member who only takes meeting notes has one menu: Meetings among the places, no rail, no Studio', () => {
+        renderSidebar(memberProps());
+        expect(screen.queryByTestId('shell-rail')).toBeNull();
+        expect(screen.queryByTestId('workspace-switch')).toBeNull();
         expect(document.querySelector('[data-tour="nav-studio"]')).toBeNull();
+        const places = within(screen.getByTestId('main-navigation'));
+        expect(places.getByTestId('nav-meetings')).toBeTruthy();
+        expect(places.getByTestId('nav-documents')).toBeTruthy();
+    });
+
+    it('lights Meetings in that one menu on the Meetings page, with the chats still under it', () => {
+        renderSidebar(memberProps({ currentPage: 'meetings' }));
+        expect(screen.getByTestId('nav-meetings')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('main-navigation')).toHaveAttribute('data-workspace', 'chats');
+        expect(screen.getByTestId('sidebar-recent-chats')).toBeTruthy();
+    });
+
+    it('the one menu carries the logo, the bell and the account itself, the account by name', () => {
+        renderSidebar(memberProps());
+        const menu = within(screen.getByTestId('sidebar'));
+        expect(menu.getByTestId('sidebar-panel-title').textContent).toBe('Bee Flow');
+        expect(menu.getByRole('img', { name: 'Bee Flow' })).toBeTruthy();
+        expect(menu.getByTestId('bell')).toBeTruthy();
+        expect(within(menu.getByTestId('sidebar-profile')).getByText('Sanne de Vries')).toBeTruthy();
+    });
+
+    it('shut, the one menu leaves a rail with expand, New chat, Search, the bell and the account, and no switch', async () => {
+        const onDirectChat = vi.fn();
+        const onOpenSearch = vi.fn();
+        renderSidebar(memberProps({ isOpen: false, onDirectChat, onOpenSearch }));
+        const rail = within(screen.getByTestId('shell-rail'));
+        expect(rail.queryByTestId('workspace-switch')).toBeNull();
+        expect(rail.getByTestId('expand-sidebar-control')).toBeTruthy();
+        await userEvent.click(rail.getByTestId('sidebar-new-chat'));
+        await userEvent.click(rail.getByTestId('sidebar-search'));
+        expect(onDirectChat).toHaveBeenCalledTimes(1);
+        expect(onOpenSearch).toHaveBeenCalledTimes(1);
+        expect(rail.getByTestId('bell')).toBeTruthy();
+        expect(rail.getByTestId('sidebar-profile')).toBeTruthy();
     });
 });
 
@@ -278,11 +315,14 @@ describe('Sidebar — Pinned and Recent chats', () => {
         expect(screen.getByTestId('sidebar-recent-chats')).toBeTruthy();
     });
 
-    it('gives the recent chats the height that is left: they alone scroll, under a heading that stays put', () => {
+    it('gives the recent chats the height that is left: they alone scroll, under date headings that stay put', () => {
         renderSidebar({ allAgentConversations: convs, agents });
         const recent = screen.getByTestId('sidebar-recent-chats');
         expect(screen.getByTestId('sidebar-history')).toHaveClass('flex-1', 'overflow-y-auto', 'overflow-x-hidden');
-        expect(within(recent).getByRole('heading', { name: 'Chats' })).toHaveClass('sticky');
+        // The date groups are the only headings: no "Chats" bar over them.
+        const headings = within(recent).getAllByRole('heading');
+        expect(headings.map((h) => h.textContent)).not.toContain('Chats');
+        for (const h of headings) expect(h).toHaveClass('sticky');
         for (const still of ['sidebar-lists', 'sidebar-pinned', 'main-navigation']) expect(screen.getByTestId(still), still).not.toHaveClass('overflow-y-auto');
     });
 
@@ -319,6 +359,17 @@ describe('Sidebar — Pinned and Recent chats', () => {
     it('lights no place on a private chat page and no row twice', () => {
         renderSidebar({ allAgentConversations: convs, agents, currentPage: 'projects' });
         expect(screen.getByTestId('sidebar').querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    });
+
+    it('opens a chat from the keyboard: the row takes the focus and Enter opens it', async () => {
+        const user = userEvent.setup();
+        const onSelectAllChatsConversation = vi.fn();
+        renderSidebar({ allAgentConversations: convs, agents, onSelectAllChatsConversation });
+        const row = screen.getByTestId('conv-row-c1');
+        expect(row).toHaveAttribute('role', 'link');
+        row.focus();
+        await user.keyboard('{Enter}');
+        expect(onSelectAllChatsConversation).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }));
     });
 
     it('gives a chat with Bee no avatar disc and shows its full title on hover; an agent chat wears its agent', () => {

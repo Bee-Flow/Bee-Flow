@@ -1,22 +1,20 @@
 import scopedStorage from '@/utils/scopedStorage';
 
 /* ─── Design tokens ─── */
-// The sidebar draws on the redesign tokens (src/ui/tokens.css): 36 px rows,
-// the selected place on bg-selected with the honey bar, 14 px text.
-export const ROW = 'w-full flex items-center gap-2 px-2.5 h-[var(--ui-height-nav)] pointer-coarse:h-10 rounded-[var(--ui-radius-md)] transition-colors duration-150 text-left relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+// The sidebar draws on the redesign tokens (src/ui/tokens.css): rounded 34 px rows at 14 px, the selected
+// one a fill and nothing else (GUI review 2026-11-30: no bar, no bold, no lines between the parts).
+export const ROW = 'w-full flex items-center gap-2.5 px-2.5 h-[34px] pointer-coarse:h-10 rounded-[var(--ui-radius-md)] transition-colors duration-[var(--ui-motion-fast)] text-left relative focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
 export const ROW_ACTIVE = 'bg-[var(--ui-bg-selected)]';
-export const ROW_IDLE = 'hover:bg-[var(--ui-bg-subtle)]';
-export const ACCENT_BAR = 'absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--ui-accent)]';
+/** A row under the pointer: a veil of the ink, so it shows on the menu's tone and on a white page alike. */
+export const ROW_IDLE = 'hover:bg-[var(--ui-bg-hover)]';
 export const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-pointer select-none';
-// Uppercase micro-heading — same voice as the marketing header's mega-menu
-// column headings (BUILD / WORK).
-export const SECTION_LBL = 'text-[length:var(--ui-text-xs)] font-semibold uppercase tracking-[0.05em] text-[var(--ui-text-subtle)]';
-export const CONV_ROW = 'w-full min-h-8 flex items-center px-4 py-1 text-left relative cursor-pointer gap-1.5';
+// A quiet label over a group of rows, in sentence case.
+export const SECTION_LBL = 'text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]';
+export const CONV_ROW = 'w-full h-8 pointer-coarse:h-10 flex items-center px-2.5 rounded-[var(--ui-radius-md)] text-left relative cursor-pointer gap-1.5 transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
 export const ICON_ACTIVE = 'text-[var(--accent-primary)]';
 export const ICON_IDLE = 'text-[var(--text-tertiary)]';
-export const TEXT_ACTIVE = 'font-bold text-[var(--text-primary)]';
+export const TEXT_ACTIVE = 'font-medium text-[var(--text-primary)]';
 export const TEXT_IDLE = 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors';
-export const ACCENT_BAR_CONV = 'absolute left-0 top-0 bottom-0 w-[3px] bg-gray-400 rounded-r-sm';
 
 /* How long a Studio section's item list stays fresh. Short, because the things
    that invalidate it (rename, create, delete) all happen inside Studio — the

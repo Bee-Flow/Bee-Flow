@@ -2,9 +2,10 @@
 // projects, favourite agents, then chats; absent while nothing is) and the
 // chat history, which is every chat the person has (there is no Chats page):
 // grouped by date, with sticky group headers, older chats loading as the list
-// scrolls to its end, and a small filter (text and agent) above it. Each
-// heading folds; the choice is remembered per person under its own key
-// ('pinned', 'recent').
+// scrolls to its end. The date groups are the only headings over the chats
+// (GUI review 2026-11-30: a "Chats" bar over "Previous 7 days" was two labels
+// for one list); Pinned folds, and the choice is remembered per person
+// ('pinned').
 //
 // The history takes all the height the places leave and is the one part of
 // the sidebar that scrolls, under a heading and a filter that stay put. Pinned
@@ -75,7 +76,7 @@ function SectionHeading({ id, label, open, onToggle }: { id: string; label: stri
                 onClick={onToggle}
                 aria-expanded={open}
                 aria-controls={id}
-                className="w-full flex items-center justify-between px-3 h-8 rounded-[var(--ui-radius-sm)] select-none hover:bg-[var(--ui-bg-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
+                className="w-full flex items-center justify-between px-2.5 h-8 rounded-[var(--ui-radius-md)] select-none hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]"
             >
                 <span className={SECTION_LBL}>{label}</span>
                 <ChevronDown aria-hidden="true" className={`w-3.5 h-3.5 text-[var(--ui-text-subtle)] transition-transform ${open ? '' : '-rotate-90'}`} />
@@ -119,7 +120,7 @@ interface HistoryListProps {
 
 /** The scrolling list: date groups under sticky headers, or why it is empty. */
 function HistoryList({ t, groups, total, shown, scrollRef, onScroll, row }: HistoryListProps) {
-    const note = (text: string) => <p className="px-3 py-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)]">{text}</p>;
+    const note = (text: string) => <p className="px-2.5 py-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)]">{text}</p>;
     return (
         <div
             id="sidebar-recent-list"
@@ -132,7 +133,7 @@ function HistoryList({ t, groups, total, shown, scrollRef, onScroll, row }: Hist
             {total > 0 && shown === 0 && note(t('shell.chats.no_match', 'No chats match this filter.'))}
             {groups.map(grp => (
                 <div key={grp.id} role="group" aria-label={grp.label} className="space-y-px">
-                    <h3 className={`m-0 sticky top-0 [z-index:1] bg-[var(--ui-bg-app)] px-3 pt-2 pb-1 ${SECTION_LBL}`}>{grp.label}</h3>
+                    <h3 className={`m-0 sticky top-0 [z-index:1] bg-[var(--ui-bg-app)] px-2.5 pt-3 pb-1.5 ${SECTION_LBL}`}>{grp.label}</h3>
                     {grp.items.map(row)}
                 </div>
             ))}
@@ -143,7 +144,6 @@ function HistoryList({ t, groups, total, shown, scrollRef, onScroll, row }: Hist
 export default function RecentChats({ t, convs, actions, agents, rowHandlers, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
     const { locale } = useTranslation();
     const [pinnedOpen, togglePinned] = useFold('pinned');
-    const [recentOpen, toggleRecent] = useFold('recent');
     const filter = useChatListFilter();
     const filtering = !!filter.text.trim() || filter.agent !== ALL_AGENTS;
     const filtered = useMemo(
@@ -174,7 +174,7 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, sc
         />
     );
     return (
-        <div className="flex-1 min-h-0 flex flex-col gap-2 px-1.5 pt-2">
+        <div className="flex-1 min-h-0 flex flex-col gap-1 px-2">
             {pinnedCount > 0 && (
                 <section
                     aria-label={t('shell.pinned', 'Pinned')}
@@ -191,21 +191,16 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, sc
                 data-tour="sidebar-chats"
                 className="flex-1 min-h-0 flex flex-col"
             >
-                <SectionHeading id="sidebar-recent-list" label={t('shell.history.title', 'Chats')} open={recentOpen} onToggle={toggleRecent} />
-                {recentOpen && (
-                    <>
-                        <AgentFilterChip t={t} chats={convs} agents={agents} />
-                        <HistoryList
-                            t={t}
-                            groups={groups}
-                            total={convs.length}
-                            shown={filtered.length}
-                            scrollRef={scrollRef}
-                            onScroll={onScroll}
-                            row={row}
-                        />
-                    </>
-                )}
+                <AgentFilterChip t={t} chats={convs} agents={agents} />
+                <HistoryList
+                    t={t}
+                    groups={groups}
+                    total={convs.length}
+                    shown={filtered.length}
+                    scrollRef={scrollRef}
+                    onScroll={onScroll}
+                    row={row}
+                />
             </section>
         </div>
     );

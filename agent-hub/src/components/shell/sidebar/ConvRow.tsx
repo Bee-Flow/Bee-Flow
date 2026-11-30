@@ -5,7 +5,7 @@ import DeleteConversationDialog from './DeleteConversationDialog';
 import EditLabelInline from './EditLabelInline';
 import type { ConvLabel } from './EditLabelInline';
 import type { DeleteResult, SidebarConversation } from './sidebarConversations';
-import { ACCENT_BAR_CONV, CONV_ROW, TEXT_ACTIVE, TEXT_IDLE } from './sidebarTokens';
+import { CONV_ROW, ROW_ACTIVE, ROW_IDLE } from './sidebarTokens';
 import type { Project } from '@/api/queries/projects';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
@@ -138,12 +138,18 @@ const ConvRow = ({
     return (
         <div
             onClick={() => selectConv(conv)}
-            className={`group ${CONV_ROW}`}
+            // Reachable and openable from the keyboard, like every other row of the menu.
+            role="link"
+            tabIndex={0}
+            aria-current={active ? 'page' : undefined}
+            onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
+                if (e.key === 'Enter' && e.target === e.currentTarget) selectConv(conv);
+            }}
+            className={`group ${CONV_ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
             // The full title (the row cuts it off), and when it last changed.
             title={conv.updated_at ? `${displayChatTitle(conv.title, t)} · ${fmt.dateTime(conv.updated_at)}` : displayChatTitle(conv.title, t)}
             data-testid={`conv-row-${conv.id}`}
         >
-            {active && <div className={ACCENT_BAR_CONV} />}
             {conv.pinned && <Pin className="w-3 h-3 text-[var(--accent-primary)] flex-shrink-0 -rotate-45" />}
             {/* Label dots */}
             <LabelDots applied={appliedLabels(conv.labels_json, conversationLabels)} />
@@ -157,7 +163,7 @@ const ConvRow = ({
                     )}
                 </div>
             )}
-            <span className={`text-[13px] truncate flex-1 leading-snug min-w-0 ${active ? TEXT_ACTIVE : TEXT_IDLE}`}>
+            <span className={`text-[length:var(--ui-text-md)] truncate flex-1 leading-snug min-w-0 text-[var(--ui-text)] ${active ? 'font-medium' : ''}`}>
                 {displayChatTitle(conv.title, t)}
             </span>
             {/* Which project this chat is filed under. Project chats are no
@@ -188,22 +194,22 @@ const ConvRow = ({
                     onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); setShowMenu((v: boolean) => !v); }}
                     // Out of the way until the row is hovered or the button has the focus: hidden by
                     // opacity alone it still took the width of the title.
-                    className={`${showMenu ? 'opacity-100 w-auto p-1' : 'opacity-0 w-0 p-0 overflow-hidden'} group-hover:opacity-100 group-hover:w-auto group-hover:p-1 focus:opacity-100 focus:w-auto focus:p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] rounded transition-opacity flex-shrink-0`}
+                    className={`${showMenu ? 'opacity-100 w-auto p-1' : 'opacity-0 w-0 p-0 overflow-hidden'} group-hover:opacity-100 group-hover:w-auto group-hover:p-1 focus:opacity-100 focus:w-auto focus:p-1 text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-opacity flex-shrink-0`}
                     title={t('sidebar.options', 'Options')}
                     aria-label={t('sidebar.options', 'Options')}
                     data-testid={`conv-options-${conv.id}`}
                 >
-                    <MoreHorizontal className="w-3.5 h-3.5" />
+                    <MoreHorizontal className="w-4 h-4" />
                 </button>
                 {showMenu && (
                     <div
-                        className="absolute right-0 top-full mt-1 w-52 rounded-lg border shadow-xl overflow-hidden z-50 [background:var(--bg-primary)] [border-color:var(--border-subtle)] [animation:sidebarMenuIn_.15s_ease-out]"
+                        className="absolute right-0 top-full mt-1 w-56 rounded-[var(--ui-radius-lg)] border overflow-hidden z-50 bg-[var(--ui-bg-surface)] border-[var(--ui-border)] shadow-[var(--ui-shadow-float)] [animation:sidebarMenuIn_var(--ui-motion-fast)_var(--ui-ease)]"
                     >
                         <div className="p-1">
                             {/* Pin / Unpin */}
                             <button
                                 onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); handlePin(); }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[12px] hover:bg-[var(--bg-secondary)] rounded-md transition-colors text-left text-[var(--text-primary)]"
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[length:var(--ui-text-sm)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-colors text-left text-[var(--text-primary)]"
                             >
                                 {conv.pinned
                                     ? <><PinOff className="w-3.5 h-3.5" /> {t('sidebar.unpin')}</>
@@ -213,13 +219,13 @@ const ConvRow = ({
                             {/* Rename */}
                             <button
                                 onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); setShowMenu(false); setIsRenaming(true); }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[12px] hover:bg-[var(--bg-secondary)] rounded-md transition-colors text-left text-[var(--text-primary)]"
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[length:var(--ui-text-sm)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-colors text-left text-[var(--text-primary)]"
                             >
                                 <Pencil className="w-3.5 h-3.5" /> {t('sidebar.rename')}
                             </button>
                             {/* Labels */}
                             <div className="mx-1 my-1 border-t border-[var(--border-subtle)]" />
-                            <div className="px-2.5 py-1 text-[length:var(--ui-text-xs)] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] flex items-center gap-1.5">
+                            <div className="px-2.5 py-1 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)] flex items-center gap-1.5">
                                 <Tag className="w-3 h-3" /> {t('sidebar.labels')}
                             </div>
                             <div className="max-h-40 overflow-y-auto">
@@ -233,7 +239,7 @@ const ConvRow = ({
                                         <div key={label.id} className="group/lbl flex items-center">
                                             <button
                                                 onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onLabelConversation?.(conv, label.id); }}
-                                                className="flex-1 flex items-center gap-2 px-2.5 py-1.5 text-[12px] hover:bg-[var(--bg-secondary)] rounded-md transition-colors text-left text-[var(--text-primary)] min-w-0"
+                                                className="flex-1 flex items-center gap-2 px-2.5 py-1.5 text-[length:var(--ui-text-sm)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-colors text-left text-[var(--text-primary)] min-w-0"
                                             >
                                                 <div className="w-2.5 h-2.5 rounded-full flex-shrink-0 ring-1 ring-black/10" style={{ background: label.color }} />
                                                 <span className="flex-1 truncate">{label.name}</span>
@@ -271,7 +277,7 @@ const ConvRow = ({
                                     {conv.project_id && (
                                         <button
                                             onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onMoveToProject?.(conv, null); setShowMenu(false); }}
-                                            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[12px] hover:bg-[var(--bg-secondary)] rounded-md transition-colors text-left text-[var(--text-secondary)]"
+                                            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[length:var(--ui-text-sm)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-colors text-left text-[var(--text-secondary)]"
                                         >
                                             <X className="w-3.5 h-3.5" /> {t('sidebar.remove_from_project')}
                                         </button>
@@ -280,7 +286,7 @@ const ConvRow = ({
                                         <button
                                             key={p.id}
                                             onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onMoveToProject?.(conv, p); setShowMenu(false); }}
-                                            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[12px] hover:bg-[var(--bg-secondary)] rounded-md transition-colors text-left text-[var(--text-primary)]"
+                                            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[length:var(--ui-text-sm)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-colors text-left text-[var(--text-primary)]"
                                         >
                                             <div className="w-4 h-4 rounded flex items-center justify-center text-[10px] flex-shrink-0" style={{ background: (p.color || '#6366f1') + '20' }}>
                                                 {p.icon || '📁'}
@@ -303,7 +309,7 @@ const ConvRow = ({
                                     <div className="mx-1 my-1 border-t border-[var(--border-subtle)]" />
                                     <button
                                         onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onShareToProject(conv); setShowMenu(false); }}
-                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[12px] hover:bg-[var(--bg-secondary)] rounded-md transition-colors text-left text-[var(--text-secondary)]"
+                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[length:var(--ui-text-sm)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-colors text-left text-[var(--text-secondary)]"
                                     >
                                         <Users className="w-3.5 h-3.5" />
                                         {conv.shared_scope === 'project'
@@ -316,7 +322,7 @@ const ConvRow = ({
                             <div className="mx-1 my-1 border-t border-[var(--border-subtle)]" />
                             <button
                                 onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); setConfirmDelete(true); setShowMenu(false); }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[12px] hover:bg-red-50 rounded-md transition-colors text-left text-red-500"
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-[length:var(--ui-text-sm)] hover:bg-[var(--ui-danger-soft)] rounded-[var(--ui-radius-sm)] transition-colors text-left text-red-500"
                                 data-testid={`conv-delete-${conv.id}`}
                             >
                                 <Trash2 className="w-3.5 h-3.5" /> {t('common.delete')}

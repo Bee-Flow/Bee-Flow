@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import RailTooltip from './RailTooltip';
 import type { NavItem, NavRowItem } from './sidebarNav';
-import { ACCENT_BAR, ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
+import { ROW, ROW_ACTIVE, ROW_IDLE, SECTION_LBL } from './sidebarTokens';
 import type { FlyoutPosition } from './useSidebarFlyouts';
 
     /* ── Nav row: plain icon + label. Rows with a `flyout` open a floating
@@ -54,14 +54,13 @@ const NavRow = ({
                     key={key}
                     type="button"
                     onClick={onClick}
-                    className={`group relative flex items-center justify-center w-10 h-10 rounded-[var(--ui-radius-md)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${active ? 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-subtle)] hover:text-[var(--ui-text)]'}`}
+                    className={`group relative flex items-center justify-center w-10 h-10 rounded-[var(--ui-radius-md)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)] ${active ? 'bg-[var(--ui-bg-selected)] text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)]'}`}
                     aria-label={label}
                     aria-current={active ? 'page' : undefined}
                     data-testid={`nav-${key}`}
                     data-tour={`nav-${key}`}
                 >
-                    {active && <span aria-hidden="true" className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--ui-accent)]" />}
-                    <Icon className="w-5 h-5" strokeWidth={active ? 2 : 1.75} />
+                    <Icon className="w-5 h-5" strokeWidth={1.75} />
                     {typeof badge === 'number' && badge > 0 && (
                         <span aria-hidden="true" className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[length:var(--ui-text-xs)] leading-4 font-semibold tabular-nums bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">{badge}</span>
                     )}
@@ -86,9 +85,8 @@ const NavRow = ({
                 data-testid={`nav-${key}`}
                 data-tour={`nav-${key}`}
             >
-                {active && <div aria-hidden="true" className={ACCENT_BAR} />}
-                <Icon className={`size-[18px] shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={active ? 2 : 1.75} />
-                <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-sm)] ${active ? 'font-semibold text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)] group-hover:text-[var(--ui-text)]'}`}>{label}</span>
+                <Icon className={`size-[18px] shrink-0 ${active ? 'text-[var(--ui-text)]' : 'text-[var(--ui-text-muted)]'}`} strokeWidth={1.75} />
+                <span className={`min-w-0 flex-1 truncate text-[length:var(--ui-text-md)] text-[var(--ui-text)] ${active ? 'font-medium' : ''}`}>{label}</span>
                 {kbd && <kbd className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[var(--ui-radius-sm)] bg-[var(--ui-bg-subtle)] border border-[var(--ui-border)] font-sans text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-muted)]">{kbd}</kbd>}
                 {typeof badge === 'number' && badge > 0 && (
                     <span aria-hidden="true" className="ml-auto min-w-[20px] text-center text-[length:var(--ui-text-xs)] font-semibold px-1.5 py-0.5 rounded-full tabular-nums bg-[var(--ui-accent-soft)] text-[var(--ui-accent-ink)]">
