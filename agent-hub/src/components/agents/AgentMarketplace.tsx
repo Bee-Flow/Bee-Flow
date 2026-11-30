@@ -2,9 +2,10 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getAgentInitials, getAgentColor } from '../../utils/helpers';
 import { isImageAvatar, resolveAvatarSrc, pickAgentAvatar } from '../../utils/agentAvatar';
-import { ChevronDown, ChevronUp, X, Search, Heart, EyeOff, Pencil, Bot, Plus } from 'lucide-react';
+import { X, Heart, EyeOff, Pencil, Bot, Plus } from 'lucide-react';
 import { EmptyState } from '@/ui/EmptyState';
 import { Button } from '@/ui/Button';
+import StoreToolbar from '@/components/shared/StoreToolbar';
 import { useTranslation } from '../../hooks/useTranslation';
 import scopedStorage from '../../utils/scopedStorage';
 import type { MarketAgent, AgentCardProps, AgentMarketplaceProps } from './AgentMarketplace.types';
@@ -23,6 +24,9 @@ const STATIC_CATEGORIES_AFTER_KEYS = [
 // above); the keyword chips that used to sit here (Research, Coding, "Data &
 // APIs", matched on English words like "python" or "sql") were a developer's
 // taxonomy a member could not use.
+/** From this many agents on, the store opens on "Popular"; a shorter list opens on everything. */
+const POPULAR_FROM = 12;
+
 const SORT_OPTIONS = [
     { key: 'top', tKey: 'shell_nav.store_sort_recommended', fallback: 'Recommended' },
     { key: 'popular', tKey: 'shell_nav.store_sort_most_used', fallback: 'Most used' },
@@ -148,8 +152,8 @@ function useAgentPopularity(): Record<string, number> {
 const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onToggleFavorite, onSelect, onClose, onUnpublish, onEditAgent, user }: AgentMarketplaceProps) => {
     const { t } = useTranslation();
     const [search, setSearch] = useState('');
-    const [showFilters, setShowFilters] = useState(false);
-    const [activeCategory, setActiveCategory] = useState('popular');
+    // A short list starts on everything: "Popular" of a handful of agents is the same handful in another order.
+    const [activeCategory, setActiveCategory] = useState(() => (agents.filter(isNormalAgent).length < POPULAR_FROM ? 'all' : 'popular'));
     const [sortBy, setSortBy] = useState('top');
     const usageByAgent = useAgentPopularity();
     const [recents, setRecents] = useState<string[]>(() => scopedStorage.getJSON<string[]>('agent_marketplace_recents', []) ?? []);
@@ -230,8 +234,6 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
     // system/swarm entries that the user can't actually see.
     const marketplaceAgents = useMemo(() => agents.filter(isNormalAgent), [agents]);
 
-    const hasActiveFilters = activeCategory !== 'all';
-    const isSearching = search.trim().length > 0;
 
     const cardData = useMemo(() => filtered.map(a => {
         // BFSF-271: prefer the server's per-agent edit verdict (can_edit on
@@ -276,64 +278,15 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                 </div>
                 )}
 
-                {marketplaceAgents.length > 0 && (<>
-                <div className="relative mb-3">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                    <input
-                        type="text" placeholder={t('find.filter.placeholder', 'Filter')} aria-label={t('find.filter.agents', 'Filter agents')} value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm focus:outline-none transition-all [background:var(--bg-secondary)] [border-color:var(--border-subtle)] [color:var(--text-primary)]!"
-                        data-testid="marketplace-search"
+                {marketplaceAgents.length > 0 && (
+                    <StoreToolbar
+                        search={{ value: search, onChange: setSearch, label: t('find.filter.agents', 'Filter agents'), placeholder: t('find.filter.placeholder', 'Filter'), testId: 'marketplace-search' }}
+                        chips={CATEGORIES} chip={activeCategory} onChip={setActiveCategory} chipsLabel={t('shell_nav.store_show', 'Show')}
+                        chipTestId={(key) => `marketplace-category-${key}`}
+                        count={{ text: t('store.count', { visible: filtered.length, total: marketplaceAgents.length }), testId: 'marketplace-count' }}
+                        sort={{ value: sortBy, onChange: setSortBy, label: t('shell_nav.store_sort', 'Sort'), options: SORT_OPTIONS.map((o) => ({ key: o.key, label: t(o.tKey, o.fallback) })) }}
                     />
-                </div>
-                {/* Under the filter, on the page as in the overlay: how many of the agents it shows. */}
-                {marketplaceAgents.length > 0 && <p className="m-0 -mt-1 mb-2 text-xs text-[var(--text-muted)]" data-testid="marketplace-count">{t('store.count', { visible: filtered.length, total: marketplaceAgents.length })}</p>}
-
-                {/* Category chips */}
-                <div className="flex items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]">
-                    {CATEGORIES.map(cat => {
-                        const active = activeCategory === cat.key;
-                        return (
-                            <button key={cat.key}
-                                onClick={() => setActiveCategory(cat.key)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 border"
-                                style={{
-                                    background: active ? 'var(--text-primary)' : 'transparent',
-                                    color: active ? 'var(--bg-primary)' : 'var(--text-secondary)',
-                                    borderColor: active ? 'var(--text-primary)' : 'var(--border-subtle)',
-                                }}
-                                data-testid={`marketplace-category-${cat.key}`}
-                            >{cat.label}</button>
-                        );
-                    })}
-                </div>
-
-                {/* Advanced toggle */}
-                <button onClick={() => setShowFilters(!showFilters)}
-                    className="flex items-center gap-1 text-[11px] font-medium mt-2 px-1 rounded transition-colors"
-                    style={{ color: hasActiveFilters ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-                >
-                    {showFilters ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                    {t('store.advanced')}
-                </button>
-
-                {showFilters && (
-                    <div className="mt-2 space-y-2 pt-2 border-t border-[var(--border-subtle)]">
-                        <div className="flex items-center gap-2">
-                            <label htmlFor="marketplace-sort" className="text-[10px] font-medium text-[var(--text-muted)]">{t('shell_nav.store_sort', 'Sort')}</label>
-                            <select id="marketplace-sort" value={sortBy} onChange={e => setSortBy(e.target.value)}
-                                className="text-xs py-1 px-2 rounded-md border focus:outline-none cursor-pointer [background:var(--bg-secondary)] [color:var(--text-primary)]! [border-color:var(--border-subtle)]"
-                            >
-                                {SORT_OPTIONS.map(opt => <option key={opt.key} value={opt.key}>{t(opt.tKey, opt.fallback)}</option>)}
-                            </select>
-                            {hasActiveFilters && (
-                                <button onClick={() => { setActiveCategory('popular'); setSortBy('top'); }}
-                                    className="text-xs ml-auto hover:underline text-[var(--text-muted)]">{t('agent.agent_marketplace_reset', 'Reset')}</button>
-                            )}
-                        </div>
-                    </div>
                 )}
-                </>)}
             </div>
 
             {/* Content */}
@@ -342,11 +295,6 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
 
                     {/* Grid */}
                     <div>
-                        {marketplaceAgents.length > 0 && <h2 className="text-[11px] font-semibold uppercase tracking-wider mb-3 text-[var(--text-muted)]">
-                            {isSearching ? t('store.results') : activeCategory === 'all' ? t('store.all_agents') : CATEGORIES.find(c => c.key === activeCategory)?.label || t('store.badge_agent')}
-                            <span className="font-normal ml-1 normal-case tracking-normal">({filtered.length})</span>
-                        </h2>}
-
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                             {cardData.map(d => (
                                 <AgentCard key={d.id} agentId={d.id} name={d.name} avatar={d.avatar}
@@ -371,11 +319,9 @@ const AgentMarketplace = ({ agents = [], favorites = [], categories = [], onTogg
                             </div>
                         )}
                         {marketplaceAgents.length > 0 && filtered.length === 0 && (
-                            <div className="py-16 flex flex-col items-center justify-center">
-                                <div className="text-3xl mb-3">📭</div>
-                                <h3 className="text-sm font-semibold mb-1 text-[var(--text-primary)]">{t('store.no_agents')}</h3>
-                                <p className="text-xs text-center max-w-xs text-[var(--text-muted)]">{t('store.no_agents_hint')}</p>
-                                <button onClick={() => { setActiveCategory('popular'); setSearch(''); }} className="mt-4 px-4 py-1.5 rounded-lg text-white text-xs font-semibold hover:opacity-90 bg-[var(--accent-primary)]">{t('store.clear_filters')}</button>
+                            <div data-testid="marketplace-no-match">
+                                <EmptyState icon={Bot} title={t('store.no_agents')} message={t('store.no_agents_hint')}
+                                    action={<Button variant="secondary" onClick={() => { setActiveCategory('all'); setSearch(''); }}>{t('store.clear_filters')}</Button>} />
                             </div>
                         )}
                     </div>

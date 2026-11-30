@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, Copy, ExternalLink, Heart, Layers, Search, X, Zap } from 'lucide-react';
+import { Bot, Copy, ExternalLink, Heart, Layers, X, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import SkillCard from '@/components/skills/SkillCard';
+import StoreToolbar from '@/components/shared/StoreToolbar';
 import type { SkillRecord } from '@/components/skills/SkillCard';
 import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
@@ -104,7 +105,7 @@ export default function SkillStore({ user, onClose, onNavigate = null }: SkillSt
                             key={s.id}
                             skill={s as SkillRecord}
                             badges={<StoreBadges skill={s} t={t} />}
-                            actions={(
+                            footer={(
                                 <CardActions
                                     skill={s}
                                     t={t}
@@ -180,39 +181,12 @@ function StoreHeader({ t, shown, total, query, setQuery, tabs, tab, setTab, onCl
                 </button>
             </div>
             )}
-            <div className="relative mb-3">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                <input
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t('skillStore.search', 'Search skills…')}
-                    aria-label={t('skillStore.search', 'Search skills…')}
-                    data-testid="skill-store-search"
-                    className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm focus:outline-none [background:var(--bg-secondary)] [border-color:var(--border-subtle)] [color:var(--text-primary)]!"
-                />
-            </div>
-            {/* Under the filter, on the page as in the overlay: how many of the skills it shows. */}
-            <p className="m-0 -mt-1 mb-2 text-xs text-[var(--text-muted)]" data-testid="skill-store-count">
-                {t('skillStore.count', '{visible} of {total} skills', { visible: shown, total })}
-            </p>
-            <div className="flex items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]" role="tablist">
-                {tabs.map((x) => (
-                    <button
-                        key={x.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === x.key}
-                        onClick={() => setTab(x.key)}
-                        data-testid={`skill-store-tab-${x.key}`}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium shrink-0 border transition-all ${tab === x.key
-                            ? 'bg-[var(--text-primary)] text-[var(--text-on-ink)] border-[var(--text-primary)]'
-                            : 'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)]'}`}
-                    >
-                        {x.label}
-                    </button>
-                ))}
-            </div>
+            <StoreToolbar
+                search={{ value: query, onChange: setQuery, label: t('skillStore.search', 'Search skills…'), placeholder: t('skillStore.search', 'Search skills…'), testId: 'skill-store-search' }}
+                chips={tabs} chip={tab} onChip={setTab} chipsLabel={t('shell_nav.store_show', 'Show')}
+                chipTestId={(key) => `skill-store-tab-${key}`}
+                count={{ text: t('skillStore.count', '{visible} of {total} skills', { visible: shown, total }), testId: 'skill-store-count' }}
+            />
         </div>
     );
 }

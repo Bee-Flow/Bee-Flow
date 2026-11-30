@@ -4,6 +4,7 @@
     "shell_nav.agent_favourite": "Toevoegen aan favoriete agents",
     "shell_nav.agent_unfavourite": "Verwijderen uit favoriete agents",
     "shell_nav.agent_default_description": "Klaar om te helpen.",
+    "shell_nav.store_show": "Toon",
     "shell_nav.store_sort": "Sorteren",
     "shell_nav.store_sort_recommended": "Aanbevolen",
     "shell_nav.store_sort_most_used": "Meest gebruikt",

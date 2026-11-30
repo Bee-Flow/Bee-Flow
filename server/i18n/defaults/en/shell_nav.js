@@ -9,6 +9,7 @@ module.exports = {
     "shell_nav.agent_favourite": "Add to favourite agents",
     "shell_nav.agent_unfavourite": "Remove from favourite agents",
     "shell_nav.agent_default_description": "Ready to help.",
+    "shell_nav.store_show": "Show",
     "shell_nav.store_sort": "Sort",
     "shell_nav.store_sort_recommended": "Recommended",
     "shell_nav.store_sort_most_used": "Most used",

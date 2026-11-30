@@ -58,12 +58,21 @@ describe('AgentMarketplace', () => {
     });
 
     it('has no developer keyword chips, and translated sort labels', async () => {
-        const user = userEvent.setup();
         renderStore();
-        await user.click(screen.getByText('Advanced'));
+        // Sorting is in the toolbar itself: no "Advanced" fold that held it alone.
+        expect(screen.queryByText('Advanced')).toBeNull();
         expect(screen.queryByText('Coding')).toBeNull();
         expect(screen.queryByText('Data & APIs')).toBeNull();
         expect(screen.getByRole('option', { name: 'Recommended' })).toBeTruthy();
         expect(screen.getByLabelText('Sort')).toBeTruthy();
+    });
+
+    it('opens a short list on everything, in one toolbar row with the count and the sort', () => {
+        renderStore();
+        const bar = screen.getByTestId('store-toolbar');
+        expect(bar).toContainElement(screen.getByTestId('marketplace-search'));
+        expect(screen.getByTestId('marketplace-category-all')).toHaveAttribute('aria-selected', 'true');
+        expect(bar).toContainElement(screen.getByTestId('marketplace-count'));
+        expect(bar).toContainElement(screen.getByLabelText('Sort'));
     });
 });
