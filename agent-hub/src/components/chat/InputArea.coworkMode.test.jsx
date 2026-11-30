@@ -104,10 +104,8 @@ describe('InputArea — Cowork mode', () => {
         const user = userEvent.setup();
         const onSendMessage = vi.fn();
         const cowork = makeCowork();
-        render(<Harness cowork={cowork} onSendMessage={onSendMessage} />);
+        render(<Harness cowork={cowork} onSendMessage={onSendMessage} initialMode="cowork" />);
 
-        await user.click(screen.getByTestId('composer-tools-button'));
-        await user.click(await screen.findByTestId('composer-tool-cowork'));
         await user.clear(screen.getByTestId('cowork-brief-input'));
         await user.type(screen.getByTestId('cowork-brief-input'), 'Do the thing');
         await user.click(screen.getByTestId('cowork-send'));
@@ -140,12 +138,13 @@ describe('InputArea — Cowork mode', () => {
         expect(screen.getByLabelText('Cowork brief')).toBeInTheDocument();
     });
 
-    it('offers Cowork in the Tools menu, and no header switch is needed', async () => {
+    it('offers no Cowork in the composer menu, nor a header switch: Cowork starts from the main menu', async () => {
         const user = userEvent.setup();
         render(<Harness cowork={makeCowork()} onSendMessage={vi.fn()} />);
         expect(screen.queryByTestId('cowork-mode-switch')).not.toBeInTheDocument();
         await user.click(screen.getByTestId('composer-tools-button'));
-        expect(await screen.findByTestId('composer-tool-cowork')).toHaveTextContent('Hand it to Cowork');
+        await screen.findByTestId('composer-tools-panel');
+        expect(screen.queryByTestId('composer-tool-cowork')).not.toBeInTheDocument();
     });
 
     it('offers no Cowork when the call site did not wire it up', async () => {

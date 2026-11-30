@@ -1,9 +1,11 @@
 // Where the composer's "+" menu sits against its button, and which of its small menus is open: the state of
 // ComposerToolsMenu that is not about drawing it.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { ToolRow } from './ComposerToolsMenu';
 
 export const FLYOUT_GAP = 8;
+/** The width of a small menu (SubMenu's w-[220px]): a picker opened from one of its rows stands to the right of it. */
+export const SUB_WIDTH = 220;
 
 export interface MenuPlacement {
     flip: boolean;
@@ -55,22 +57,51 @@ export function useSubMenu(items: (boolean | ToolRow | null)[], open: boolean) {
     const rows = (items.filter(Boolean) as ToolRow[]).map((r) => (r.kind === 'menu' ? { ...r, open: r.id === subId } : r));
     const flat = rows.flatMap((r) => [r, ...((r.rows ?? []) as ToolRow[])]);
     // What stands beside the menu: a handed-off picker that is open, or the small menu.
-    const openPanelId = flat.find(r => r.kind === 'panel' && r.open)?.id || subId;
-    return { rows, flat, openPanelId, setSubId, sub: rows.find((r) => r.kind === 'menu' && r.open) };
+    const panelId = flat.find(r => r.kind === 'panel' && r.open)?.id || null;
+    const sub = rows.find((r) => r.kind === 'menu' && r.open);
+    // A picker opened from a row of the open small menu stands beside that menu, which stays open.
+    const pickerInSub = !!panelId && !!sub && ((sub.rows ?? []) as ToolRow[]).some((r) => r.id === panelId);
+    const openPanelId = (pickerInSub ? subId : panelId) || subId;
+    return { rows, flat, openPanelId, panelId, pickerInSub, setSubId, sub };
 }
 
 
 /** The padding of a small menu: its first row then stands level with the row it opened from. */
 const SUB_PADDING = 6;
+const EDGE = 8;
 
 /**
- * How far down (or up) the panel beside the menu moves to stand level with its row: the row of the menu that
- * opened it, or the row whose small menu holds the picker. 0 when that row is not on the page.
+ * Moves a panel beside the menu level with its row and inside the window. The panel is the first
+ * sized box in the flyout (`<div class="relative">` around an absolutely placed panel, as every picker and the small
+ * menu are); `rowOf` finds the row it belongs to. Measured again whenever `key` changes.
  */
-export function besideRow(menu: HTMLElement | null, rows: readonly ToolRow[], openId: string | null | undefined, panelTop: number): number {
-    if (!menu || !openId) return 0;
-    // A picker inside a small menu stands beside the row of that small menu; anything else beside its own row.
+export function useFlyoutNudge(flyoutRef: RefObject<HTMLDivElement | null>, key: string | null, rowOf: () => Element | null): void {
+    const rowRef = useRef(rowOf);
+    useLayoutEffect(() => { rowRef.current = rowOf; });
+    // Written on the element itself: a measurement that set state would draw the panel twice per opening.
+    useLayoutEffect(() => {
+        const box = flyoutRef.current;
+        if (!box) return;
+        box.style.transform = '';
+        const panel = key ? box.querySelector(':scope > div > div') : null;
+        if (!panel) return;
+        const r = panel.getBoundingClientRect();
+        let x = 0;
+        if (r.right > window.innerWidth - EDGE) x = (window.innerWidth - EDGE) - r.right;
+        if (r.left + x < EDGE) x = EDGE - r.left;
+        // Level with its row (a panel at the foot of the menu, far from the row under the pointer, read as a
+        // different menu); then inside the window, pinned to the top when taller than the room (every panel scrolls).
+        const row = rowRef.current();
+        let y = row ? Math.round(row.getBoundingClientRect().top - SUB_PADDING - r.top) : 0;
+        if (r.bottom + y > window.innerHeight - EDGE) y = (window.innerHeight - EDGE) - r.bottom;
+        if (r.top + y < EDGE) y = EDGE - r.top;
+        box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }, [key, flyoutRef]);
+}
+
+/** The row of the menu a panel beside it belongs to: its own row, or the row of the small menu that holds it. */
+export function ownerRow(menu: HTMLElement | null, rows: readonly ToolRow[], openId: string | null | undefined): Element | null {
+    if (!menu || !openId) return null;
     const owner = rows.find((r) => ((r.rows ?? []) as ToolRow[]).some((child) => child.id === openId)) ?? rows.find((r) => r.id === openId);
-    const row = owner ? menu.querySelector(`[data-testid="composer-tool-${owner.id}"]`) : null;
-    return row ? Math.round(row.getBoundingClientRect().top - SUB_PADDING - panelTop) : 0;
+    return owner ? menu.querySelector(`[data-testid="composer-tool-${owner.id}"]`) : null;
 }

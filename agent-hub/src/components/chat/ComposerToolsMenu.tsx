@@ -56,7 +56,7 @@ import useTranslation from '../../hooks/useTranslation';
 import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest, type MenuTriggerLabel } from './ComposerMenuParts';
 import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
-import { FLYOUT_GAP, besideRow, useMenuPlacement, useSubMenu } from './composerMenuState';
+import { FLYOUT_GAP, SUB_WIDTH, ownerRow, useFlyoutNudge, useMenuPlacement, useSubMenu } from './composerMenuState';
 
 export { placeMenu,  } from './composerMenuState';
 
@@ -198,22 +198,36 @@ function SubMenu({ sub, testId, onPick, t }: { sub?: ToolRow; testId: string; on
     );
 }
 
+/**
+ * What stands beside the menu: the small menu, or a picker from a row of the menu, one gap to its right; a picker
+ * from a row of the small menu one more step to the right. useFlyoutNudge moves each level with its row.
+ */
+function Flyouts({ flyoutRef, pickerRef, sub, pickerInSub, testId, onPick, t, children }: {
+    flyoutRef: React.RefObject<HTMLDivElement | null>; pickerRef: React.RefObject<HTMLDivElement | null>; sub?: ToolRow; pickerInSub: boolean;
+    testId: string; onPick: (item: ToolRow) => void; t: RowProps['t']; children: React.ReactNode;
+}) {
+    const box = (left: number) => ({ position: 'absolute' as const, left: `${left}px`, bottom: '100%', width: 0, height: 0 });
+    return (
+        <>
+            {(children || sub) && (
+                <div ref={flyoutRef} data-testid="composer-tools-flyout" style={box(MENU_WIDTH + FLYOUT_GAP)}>
+                    {!pickerInSub && children}
+                    <SubMenu sub={sub} testId={testId} onPick={onPick} t={t} />
+                </div>
+            )}
+            {pickerInSub && <div ref={pickerRef} data-testid="composer-tools-picker" style={box(MENU_WIDTH + FLYOUT_GAP + SUB_WIDTH + FLYOUT_GAP)}>{children}</div>}
+        </>
+    );
+}
+
 export default function ComposerToolsMenu({ items = [], className = '', children = null, trigger, headings, testId = 'composer-tools', menuLabel, openRequest }: ComposerToolsMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
-    const { rows, flat, openPanelId, setSubId, sub } = useSubMenu(items, open);
+    const { rows, flat, openPanelId, panelId, pickerInSub, setSubId, sub } = useSubMenu(items, open);
     const { rootRef, panelRef, placement } = useMenuPlacement(open, rows.length);
     const flyoutRef = useRef<HTMLDivElement>(null);
+    const pickerRef = useRef<HTMLDivElement>(null);
     const hoverTimer = useRef<NodeJS.Timeout | undefined>(undefined);
-    // Correction applied when the flyout would run off an edge of the viewport.
-    // Mirrored in a ref so the next measurement can subtract the offset already
-    // applied — switching pickers measures the new one, not the old placement.
-    const [flyoutNudge, setFlyoutNudge] = useState({ x: 0, y: 0 });
-    const nudgeRef = useRef({ x: 0, y: 0 });
-    useLayoutEffect(() => {
-        nudgeRef.current = flyoutNudge;
-    });
-
 
     // The open rows, in a ref, so the close-everything paths don't have to be
     // rebuilt (and re-bound) on every render of a fresh `items` array.
@@ -240,41 +254,10 @@ export default function ComposerToolsMenu({ items = [], className = '', children
         if (!open) closePanels();
     }, [open, closePanels]);
 
-    // The pickers are ~320px wide and ~400px tall, opening to the right of a
-    // menu that is itself inset from the composer's left edge — and the
-    // composer is not always at the bottom of the window (the empty-chat
-    // welcome screen centres it). Either axis can run off, so measure the
-    // panel once per flyout and pull it back inside.
-    useLayoutEffect(() => {
-        if (!openPanelId) { setFlyoutNudge({ x: 0, y: 0 }); return; }
-        // Every picker here is `<div class="relative">` wrapping its own
-        // absolutely positioned panel — that inner div is the one with a size.
-        const panel = flyoutRef.current?.querySelector(':scope > div > div');
-        if (!panel) return;
-        const m = 8;
-        const r = panel.getBoundingClientRect();
-        // Undo the offset already on the wrapper to get the natural placement.
-        const applied = nudgeRef.current;
-        const left = r.left - applied.x;
-        const right = r.right - applied.x;
-        const top = r.top - applied.y;
-        const bottom = r.bottom - applied.y;
-
-        let x = 0;
-        if (right > window.innerWidth - m) x = (window.innerWidth - m) - right;
-        if (left + x < m) x = m - left;
-
-        // Beside the row it belongs to, its top level with that row (a menu that opened at the foot of this one,
-        // far from the row under the pointer, read as a different menu); then kept inside the window.
-        let y = besideRow(panelRef.current, rowsRef.current, openPanelId, top);
-        if (bottom + y > window.innerHeight - m) y = (window.innerHeight - m) - bottom;
-        // A panel taller than the space above the composer gets pinned to the
-        // top edge rather than pushed off it; overflowing downward over the
-        // composer is the lesser evil, and every picker scrolls internally.
-        if (top + y < m) y = m - top;
-
-        setFlyoutNudge({ x: Math.round(x), y: Math.round(y) });
-    }, [openPanelId, panelRef]);
+    // What stands beside the menu (the small menu, or a picker from a row of the menu) is level with its row; a
+    // picker from a row of the small menu stands to the right of that, level with its own row. Both kept inside the window.
+    useFlyoutNudge(flyoutRef, openPanelId, () => ownerRow(panelRef.current, rowsRef.current, openPanelId));
+    useFlyoutNudge(pickerRef, pickerInSub ? panelId : null, () => flyoutRef.current?.querySelector(`[data-testid="composer-tool-${panelId}"]`) ?? null);
 
     // Hovering a picker row reveals it beside the menu; hovering anything else
     // puts it away again. Debounced so a pass down the list opens nothing.
@@ -300,35 +283,18 @@ export default function ComposerToolsMenu({ items = [], className = '', children
             return;
         }
         if (item.kind === 'panel') {
-            // A picker opened from a small menu takes that menu's place beside this one.
-            setSubId(null);
+            // A picker from a row of the small menu opens to its right, and the small menu stays; any other closes it.
+            if (!sub?.rows?.some((r) => (r as ToolRow).id === item.id)) setSubId(null);
             closePanels(item);
             item.onOpenChange?.(!item.open);
             return;
         }
         if (item.kind !== 'toggle') setOpen(false);
         item.onSelect?.();
-    }, [closePanels, setSubId]);
+    }, [closePanels, setSubId, sub]);
 
 
-    const flyout = (children || sub) && (
-        <div
-            ref={flyoutRef}
-            data-testid="composer-tools-flyout"
-            style={{
-                position: 'absolute',
-                // One gap to the right of the menu…
-                left: `${MENU_WIDTH + FLYOUT_GAP}px`,
-                bottom: '100%',
-                width: 0, height: 0,
-                // …moved level with its row, and back inside the viewport if it does not fit.
-                transform: `translate(${flyoutNudge.x}px, ${flyoutNudge.y}px)`,
-            }}
-        >
-            {children}
-            <SubMenu sub={sub} testId={testId} onPick={pick} t={t} />
-        </div>
-    );
+    const flyout = <Flyouts flyoutRef={flyoutRef} pickerRef={pickerRef} sub={sub} pickerInSub={pickerInSub} testId={testId} onPick={pick} t={t}>{children}</Flyouts>;
 
     // No rows means no button — but the handed-off pickers still need their
     // positioning root, so they are never dropped along with it.

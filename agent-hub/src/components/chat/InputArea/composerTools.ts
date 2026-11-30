@@ -6,7 +6,7 @@
  *   "+"      Add      what goes INTO this chat     (files, a document, a meeting)
  *            Create   what Bee should make         (image, document, template, media)
  *   Tools    Reach    what Bee may draw ON          (knowledge, skills, apps)
- *            Mode     how the next turn behaves     (web search, memory, Cowork)
+ *            Mode     how the next turn behaves     (web search, memory)
  *
  * Each condition is applied here, next to the row it gates, rather than inside
  * the menu — so a row and the panel it hands off to can never disagree about
@@ -20,7 +20,7 @@
  * other closes it inside the same click.
  */
 import {
-    AtSign, BookOpen, Brain, Ellipsis, FilePen, FolderOpen, FolderInput, FileSpreadsheet, FileText, Globe, Handshake, ImagePlus, LayoutGrid, Mic, Paperclip, Presentation, Sparkles, Zap,
+    AtSign, BookOpen, Brain, Ellipsis, FilePen, FolderOpen, FolderInput, FileSpreadsheet, FileText, Globe, ImagePlus, LayoutGrid, Mic, Paperclip, Presentation, Sparkles, Zap,
 } from 'lucide-react';
 
 import { nextMemoryMode } from '@/utils/memoryMode';
@@ -86,8 +86,6 @@ export interface ComposerToolsProps {
     memoryMode: MemoryMode;
     changeMemoryMode: (mode: MemoryMode) => void;
     memoryLock?: MemoryLock;
-    /** "Hand to Cowork": the box becomes the Cowork brief (direct and agent chat alike, before the first message). */
-    onStartCowork?: (() => void) | null;
     /** A team chat: its own short menus instead (teamChatTools). */
     team?: { onMention: () => void; toolRows?: readonly ComposerAddRow[] } | null;
 }
@@ -119,7 +117,7 @@ export interface ComposerTool {
 /**
  * The rows as the "+" menu shows them (sixteen rows under three headings scrolled, and the row
  * someone came for was somewhere in it). What is used on most messages stays one click away: upload, search the
- * internet, knowledge, skills, apps, a project, Cowork. The rest folds into three small menus beside it: where to
+ * internet, knowledge, skills, apps. The rest folds into three small menus beside it: where to
  * add from, what to create, and the rare switches. A fold of one row is that row.
  */
 export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: TranslateFn): ComposerTool[] {
@@ -318,14 +316,6 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             disabled: !!memoryLock,
             hint: memoryHint(t, memoryMode, memoryLock),
             onSelect: () => p.changeMemoryMode(nextMemoryMode(memoryMode)),
-        },
-        // Cowork lives in the composer, the same in a chat with Bee and with an
-        // agent: the box becomes the brief, and the Cowork box has "Back to chat".
-        !!p.onStartCowork && {
-            id: 'cowork', group: 'mode', kind: 'action', icon: Handshake,
-            label: t('chat.composer.tools_cowork', 'Hand it to Cowork'),
-            hint: t('chat.composer.tools_cowork_hint', 'Bee does the work as an assignment, now or on a schedule, and reports back'),
-            onSelect: p.onStartCowork,
         },
     ];
 }

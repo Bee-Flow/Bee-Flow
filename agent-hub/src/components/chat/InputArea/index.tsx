@@ -388,7 +388,7 @@ const InputArea = ({
         canWebSearch, webSearchEnabled, webSearchBlocked, webSearchUnavailable, setWebSearchEnabled,
         simpleMode: false, showTierSlider,
         memoryMode, changeMemoryMode, memoryLock,
-        team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null, onStartCowork: coworkEnabled && !messages?.length ? () => onCoworkModeChange?.('cowork') : null,
+        team: teamChat ? { onMention: mention.start, toolRows: teamChat.toolRows } : null,
     });
     // "@" in a private chat picks from the "+" menu: a row, a knowledge base, an app. A team chat keeps its own.
     const atMenu = useToolMentions(teamChat ? mention : null, toolKeysRef, { input, setInput, textareaRef }, { t, rows: composerTools, openPlus, apps: canPickApps ? availableApps : [], isAppEnabled, toggleApp, knowledge: canShowPills && canPickKBs ? kbClaim : null, attachKnowledge: (ids) => { void commitKBIds(ids); } });

@@ -20,7 +20,7 @@ const openMenu = async (user: UserEvent) => {
 };
 
 describe('ComposerToolsMenu', () => {
-    it('a row of kind menu opens a small menu beside it; an action in it runs and closes both, a picker in it takes its place', async () => {
+    it('a row of kind menu opens a small menu beside it; an action in it runs and closes both, a picker in it opens to its right and the small menu stays', async () => {
         const user = userEvent.setup();
         const onSeed = vi.fn();
         const onOpenChange = vi.fn();
@@ -38,9 +38,8 @@ describe('ComposerToolsMenu', () => {
         expect(screen.getByTestId('composer-tool-create')).toHaveAttribute('aria-expanded', 'true');
         await user.click(screen.getByTestId('composer-tool-fill-template'));
         expect(onOpenChange).toHaveBeenCalledWith(true);
-        expect(screen.queryByTestId('composer-tools-sub-create')).not.toBeInTheDocument();
+        expect(screen.getByTestId('composer-tools-sub-create')).toBeInTheDocument();
         expect(screen.getByTestId('composer-tools-panel')).toBeInTheDocument();
-        await user.click(screen.getByTestId('composer-tool-create'));
         await user.click(screen.getByTestId('composer-tool-create-document'));
         expect(onSeed).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId('composer-tools-panel')).not.toBeInTheDocument();

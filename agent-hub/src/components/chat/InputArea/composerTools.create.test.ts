@@ -61,13 +61,13 @@ describe('a meeting as a chat file', () => {
 describe('the "+" menu as it is shown: what is used most first, the rest in three small menus', () => {
     const shown = (over: Record<string, unknown> = {}) => foldComposerTools(rows(over), t);
 
-    it('keeps upload, search, knowledge and Cowork one click deep and folds the rest', () => {
+    it('keeps upload, search and knowledge one click deep and folds the rest', () => {
         const menu = shown({
             onSeed: vi.fn(), canCreateImage: true, canCreateFiles: true, canFillTemplate: true, onAddMeeting: vi.fn(),
             addRows: [{ id: 'add-document', label: 'From Documents', icon: () => null, onSelect: vi.fn() }],
-            canPickKBs: true, onStartCowork: vi.fn(), showTierSlider: false,
+            canPickKBs: true, showTierSlider: false,
         });
-        expect(menu.map(r => `${r.group}:${r.id}`)).toEqual(['add:attach', 'add:add-from', 'add:create', 'reach:web-search', 'reach:knowledge', 'mode:cowork', 'mode:memory']);
+        expect(menu.map(r => `${r.group}:${r.id}`)).toEqual(['add:attach', 'add:add-from', 'add:create', 'reach:web-search', 'reach:knowledge', 'mode:memory']);
         const inside = (id: string) => menu.find(r => r.id === id)?.rows?.map(r => r.id);
         expect(inside('add-from')).toEqual(['add-document', 'add-meeting']);
         expect(inside('create')).toEqual(['create-image', 'create-document', 'create-spreadsheet', 'create-presentation', 'fill-template']);
