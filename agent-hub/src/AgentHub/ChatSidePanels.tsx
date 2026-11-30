@@ -10,6 +10,7 @@ const WorkspaceNotebook = lazy(() => import('../components/chat/WorkspaceNoteboo
 const GammaPreviewPanel = lazy(() => import('../components/chat/GammaPreviewPanel'));
 const SideWebpagePanel = lazy(() => import('../components/webpages/SideWebpagePanel'));
 const SideDocumentPanel = lazy(() => import('../components/documents/SideDocumentPanel'));
+import ResizableSidePanel from './ResizableSidePanel';
 
 interface IdRef { id?: string | null }
 
@@ -110,17 +111,18 @@ const ChatSidePanels = ({
                     </div>
                 )}
                 {!isMobile && sidePanelDocumentId && !showNotebook && !showGammaPreview && !sidePanelWebpageId && (
-                    <div className={documentWrapperClass}>
+                    <ResizableSidePanel className={documentWrapperClass}>
                         <SideDocumentPanel
                             documentId={sidePanelDocumentId}
                             onClose={closeDocumentPanel}
                             onNavigate={onNavigate}
                             user={user}
                         />
-                    </div>
+                    </ResizableSidePanel>
                 )}
                 {!isMobile && sidePanelWebpageId && !showNotebook && !showGammaPreview && (
-                    <div className={notebookWrapperClass}>
+                    // The same column as a document: a webpage opened beside the chat looks and sizes the same.
+                    <ResizableSidePanel className={documentWrapperClass}>
                         <SideWebpagePanel
                             webpageId={sidePanelWebpageId}
                             onClose={closeWebpagePanel}
@@ -137,7 +139,7 @@ const ChatSidePanels = ({
                             reloadKey={sidePanelReloadKey}
                             onNavigate={onNavigate}
                         />
-                    </div>
+                    </ResizableSidePanel>
                 )}
             </>
         );

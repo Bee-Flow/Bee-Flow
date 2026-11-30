@@ -116,8 +116,8 @@ const AgentHub = ({
     const notebookWrapperClass = isCompact
         ? "w-[min(420px,50%)] min-w-0 flex-shrink flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300"
         : "w-1/2 min-w-[min(400px,50%)] flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
-    // A document beside the chat takes the width that is left: the chat keeps a 400 px column (GUI review 2026-11-30).
-    const documentWrapperClass = "flex-1 min-w-0 flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
+    // A document or webpage beside the chat: a column whose width the person sets (ResizableSidePanel; the chat gets 400 px by default).
+    const documentWrapperClass = "min-w-0 flex flex-col h-full border-l border-[var(--border-subtle)] animate-in slide-in-from-right duration-300";
     // Feature flags
     // Simple Mode also forces notebooks off — the toggle in /settings/simple-mode
     // hides the panel + buttons until the user turns Simple Mode back off.
@@ -173,8 +173,8 @@ const AgentHub = ({
         openWebpageInSidePanel, closeWebpagePanel, clearWebpageSelection,
         openDocumentInSidePanel, closeDocumentPanel,
     } = useSidePanelState();
-    // An open document (its editor, or beside the chat) folds the menu to its rail too.
-    useCollapseForRail(studioFullscreen || workFocused || !!sidePanelDocumentId, sidebarOpen, setSidebarOpen);
+    // An open document or webpage (its editor, or beside the chat) folds the menu to its rail too.
+    useCollapseForRail(studioFullscreen || workFocused || !!sidePanelDocumentId || !!sidePanelWebpageId, sidebarOpen, setSidebarOpen);
     // Same unified entitlements snapshot as the /api/webpages gate (hasLicenseFeature
     // now delegates to EntitlementsContext.can) — mirrors the notebooks gate above.
     const canUseWebpagesSide = !simpleMode && hasLicenseFeature('webpages');

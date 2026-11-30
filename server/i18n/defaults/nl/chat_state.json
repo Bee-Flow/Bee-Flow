@@ -84,7 +84,12 @@
     "chat_state.tier_desc_thinking": "Complexe vraagstukken",
     "chat_state.tier_desc_writer": "Lange teksten",
     "chat_state.tier_desc_deep_thinking": "Geavanceerd redeneren",
-    "chat_state.sources_show_all": "Alle bronnen tonen"
+    "chat_state.sources_show_all": "Alle bronnen tonen",
+    "chat_state.side_panel_resize": "Breedte van het paneel naast de chat",
+    "chat_state.side_panel_resize_hint": "Sleep om de breedte te veranderen; dubbelklik voor de standaardbreedte",
+    "chat_state.side_webpage": "Webpagina",
+    "chat_state.side_webpage_edit": "Bewerken",
+    "chat_state.side_webpage_loading": "Laden…"
   },
   "sameAsEnglish": [
     "chat_state.at_app",
