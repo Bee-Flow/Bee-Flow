@@ -16,6 +16,7 @@ const { z } = require('../../utils/zod');
 const { worded } = require('../../core/http/schemaParts');
 const { createAltPasswordRouter } = require('./altPasswordRoutes.mts');
 
+// nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_password -- the text of a validation message, not a password
 const PASSWORD_TEXT = 'Choose a password.';
 const CODE_TEXT = 'Enter the code from your authenticator app, or one of your recovery codes.';
 const SetBody = z.object({

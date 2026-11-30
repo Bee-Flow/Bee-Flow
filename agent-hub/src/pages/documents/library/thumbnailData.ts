@@ -33,7 +33,7 @@ export type Thumb =
 const BLANK_BELOW = 12;
 
 /** Whether a composed page has (almost) no text: its markup, styles and scripts aside. */
-export function isBlankPage(html: string): boolean {
+function isBlankPage(html: string): boolean {
     const text = html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, '');
     return text.length < BLANK_BELOW && !/<(img|svg|table|canvas)\b/i.test(html);
 }

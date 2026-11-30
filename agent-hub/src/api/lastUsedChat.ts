@@ -9,7 +9,7 @@ export interface LastUsedChat {
 }
 
 /** A value from the server (or storage) as a last chat, or null. */
-export function lastUsedChatOf(value: unknown): LastUsedChat | null {
+function lastUsedChatOf(value: unknown): LastUsedChat | null {
     if (!value || typeof value !== 'object') return null;
     const v = value as { mode?: unknown; agentId?: unknown };
     if (v.mode === 'direct-chat') return { mode: 'direct-chat', agentId: null };

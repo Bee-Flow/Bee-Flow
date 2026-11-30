@@ -13,7 +13,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '../workspace/projectErrorText';
 import { canEditProject } from '../workspace/types';
 
-export type PinnableType = ProjectItem['type'];
+type PinnableType = ProjectItem['type'];
 
 interface PinMenuItem { id: string; label: string; icon: LucideIcon; onSelect: () => void; disabled?: boolean }
 

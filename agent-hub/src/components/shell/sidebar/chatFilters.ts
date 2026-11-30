@@ -15,7 +15,7 @@ function chatPartner(chat: ChatRow): string {
 }
 
 /** The agent's name, from the catalogue or the name the chat row carries. */
-export function agentNameOf(chat: ChatRow, agents: readonly SidebarAgent[]): string | null {
+function agentNameOf(chat: ChatRow, agents: readonly SidebarAgent[]): string | null {
     if (chatPartner(chat) === BEE) return null;
     return agents.find(a => a.id === chat.agent_id)?.name || (chat.agent_name as string | undefined) || null;
 }

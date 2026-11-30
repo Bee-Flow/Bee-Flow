@@ -10,10 +10,10 @@ type Translate = (key: string, fallback?: string, vars?: Record<string, string |
  */
 export const OPEN_NOTIFICATIONS_EVENT = 'beeflow:open-notifications';
 
-export interface OpenNotificationsDetail { group: 'waiting' | 'running' | 'updates' }
+interface OpenNotificationsDetail { group: 'waiting' | 'running' | 'updates' }
 
 /** Ask the notifications drawer to open on a group; true when something took it. */
-export function requestNotifications(group: OpenNotificationsDetail['group']): boolean {
+function requestNotifications(group: OpenNotificationsDetail['group']): boolean {
     const event = new CustomEvent<OpenNotificationsDetail>(OPEN_NOTIFICATIONS_EVENT, { detail: { group }, cancelable: true });
     return !window.dispatchEvent(event);
 }

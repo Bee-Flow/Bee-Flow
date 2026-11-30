@@ -29,12 +29,12 @@ export function useChatListFilter(): ChatListFilter {
     return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
-export const setChatListText = (text: string): void => set({ ...state, text });
+const setChatListText = (text: string): void => set({ ...state, text });
 export const setChatListAgent = (agent: string): void => set({ ...state, agent: agent || ALL_AGENTS });
 export const resetChatListFilter = (): void => set({ text: '', agent: ALL_AGENTS });
 
 /** The agent an old /app/chats?agent=<id> address named, or null. */
-export function agentOfChatsAddress(search: string): string | null {
+function agentOfChatsAddress(search: string): string | null {
     return new URLSearchParams(search).get('agent') || null;
 }
 

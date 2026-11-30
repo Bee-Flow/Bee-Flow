@@ -88,7 +88,7 @@ export default function PastToolbar({ query, onQueryChange, owner, onOwnerChange
 }
 
 /** How many tags show before "+N more". */
-export const VISIBLE_TAGS = 6;
+const VISIBLE_TAGS = 6;
 
 /**
  * The tags as one-click chips with their counts (the old rail's chips): most used first, the chosen tag always

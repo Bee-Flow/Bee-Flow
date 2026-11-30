@@ -4,7 +4,7 @@
 import { SearchField, Select } from '@/ui/fields';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 
-export interface StoreChip { key: string; label: string }
+interface StoreChip { key: string; label: string }
 
 export interface StoreToolbarProps {
     search: { value: string; onChange: (value: string) => void; label: string; placeholder: string; testId: string };

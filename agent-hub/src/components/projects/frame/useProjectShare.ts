@@ -43,7 +43,7 @@ export function memberCountOf(members: ProjectMembers | undefined): number | und
     return new Set([members.ownerId, ...members.members.filter((m) => m.sharedWithType === 'user').map((m) => m.sharedWithId)].filter(Boolean)).size;
 }
 
-export function projectHome(project: Pick<Project, 'name'>, members: ProjectMembers | undefined): ItemHome {
+function projectHome(project: Pick<Project, 'name'>, members: ProjectMembers | undefined): ItemHome {
     return { kind: 'project', projectName: project.name, memberCount: memberCountOf(members) };
 }
 

@@ -25,7 +25,7 @@ export type ChatErrorKind = 'service' | 'account' | 'afterActions';
 const ACCOUNT_WORDS = ['limit', 'subscription', 'suspended', 'cancelled'];
 
 /** Which card an error text gets. `afterActions` wins: the turn did part of its work. */
-export function chatErrorKind(text: string, afterActions: boolean): ChatErrorKind {
+function chatErrorKind(text: string, afterActions: boolean): ChatErrorKind {
     if (afterActions) return 'afterActions';
     return ACCOUNT_WORDS.some((w) => text.includes(w)) ? 'account' : 'service';
 }

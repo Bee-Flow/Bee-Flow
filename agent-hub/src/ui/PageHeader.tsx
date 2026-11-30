@@ -22,7 +22,7 @@ import { usePhoneMenu, useReportPageHeader, useShellSearch } from './shellChrome
  * CONTRACT (redesign round 2): every page uses this; the shell group owns the
  * final look, the props stay as they are.
  */
-export interface Crumb {
+interface Crumb {
     label: string;
     /** Navigates to the parent page; the last crumb has none. */
     onClick?: () => void;

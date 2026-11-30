@@ -7,7 +7,7 @@ import type { IntegrationRowProps, ApiKeyFieldProps, DisconnectButtonProps } fro
 // organisation (the organisation set the link up; the member cannot change it).
 // A dot plus a word, like StatusPill, with the words of a connection.
 // Translations come from the hook, not a `t` prop (callers forgot to pass one).
-export type ConnectionStateKind = 'connected' | 'not_connected' | 'managed';
+type ConnectionStateKind = 'connected' | 'not_connected' | 'managed';
 
 const STATE_DOT: Record<ConnectionStateKind, string> = {
     connected: 'bg-[var(--ui-success)]',
@@ -21,7 +21,7 @@ const STATE_WORD: Record<ConnectionStateKind, [key: string, english: string]> = 
     managed: ['member_settings.state_managed', 'Managed by your organisation'],
 };
 
-export const ConnectionState = ({ state }: { state: ConnectionStateKind }) => {
+const ConnectionState = ({ state }: { state: ConnectionStateKind }) => {
     const { t } = useTranslation();
     const [key, english] = STATE_WORD[state];
     return (

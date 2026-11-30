@@ -137,7 +137,7 @@ export interface NextcloudIntegrationProps {
     last: boolean;
 }
 
-export interface McpCredential {
+interface McpCredential {
     key: string;
     label?: string;
     description?: string;

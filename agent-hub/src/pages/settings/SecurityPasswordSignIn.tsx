@@ -47,6 +47,7 @@ function ChoosePasswordForm({ status, t, onDone, onCancel }: FormProps) {
     const submit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setError(''); setReauth(false);
+        // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack -- two fields of the same form compared in the browser, nothing secret is checked
         if (password !== repeat) { setError(t('password_signin.err_repeat', 'The two passwords are not the same.')); return; }
         setBusy(true);
         try {

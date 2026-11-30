@@ -8,7 +8,7 @@ import type { Dispatch, SetStateAction } from 'react';
  * with an event, so no screen needs a prop threaded down to it.
  */
 
-export const OPEN_SEARCH_EVENT = 'beeflow:open-search';
+const OPEN_SEARCH_EVENT = 'beeflow:open-search';
 
 /** Opens the search overlay (where the hub listens; a no-op outside it). */
 export function openGlobalSearch(): void {

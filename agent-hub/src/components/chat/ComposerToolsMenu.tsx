@@ -58,7 +58,7 @@ import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
 import { FLYOUT_GAP, besideRow, useMenuPlacement, useSubMenu } from './composerMenuState';
 
-export { placeMenu, type MenuPlacement } from './composerMenuState';
+export { placeMenu,  } from './composerMenuState';
 
 const GROUP_ORDER = ['add', 'create', 'reach', 'mode'];
 

@@ -56,7 +56,7 @@ export function AssistantAvatar({ avatar }: { avatar?: string | null }) {
 }
 
 /** A message the guardrail is about to redact or delete. */
-export function GuardrailWarning({ msg, t }: { msg: ChatMessage; t: Translate }) {
+function GuardrailWarning({ msg, t }: { msg: ChatMessage; t: Translate }) {
     return (
         <div className="mb-3 px-4 py-3 rounded-xl bg-red-600 border-2 border-red-400 text-white text-sm font-semibold flex items-center gap-3 shadow-lg" data-testid="msg-guardrail-warning">
             <span className="text-xl">🛡️</span>

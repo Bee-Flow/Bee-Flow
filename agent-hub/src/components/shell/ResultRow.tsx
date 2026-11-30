@@ -14,7 +14,7 @@ const formatDate = (dateStr: string | number | Date | null) => formatRelativeDat
  * The meta line under the title: what it is when the section does not say
  * it, where it lives (the project, once), and when it last changed.
  */
-export function metaOf(kind: string, hit: SearchHit, t: TranslateFn): string {
+function metaOf(kind: string, hit: SearchHit, t: TranslateFn): string {
     const parts: string[] = [];
     if (kind === 'chats') parts.push(hit.agentName || t('search.chat', 'Chat'));
     if (kind === 'projectChats') parts.push(t('find.team_chat', 'Team chat'));

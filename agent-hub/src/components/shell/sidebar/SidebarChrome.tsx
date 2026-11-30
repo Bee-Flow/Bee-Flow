@@ -68,7 +68,7 @@ export function CollapseControl({ t, isMobile, onCollapse }: { t: Translate; isM
 }
 
 /** The platform's shortcut for the one search: ⌘K on a Mac, Ctrl K elsewhere. */
-export function searchShortcut(): string {
+function searchShortcut(): string {
     const platform = typeof navigator === 'undefined' ? '' : navigator.platform || '';
     return /mac|iphone|ipad/i.test(platform) ? '⌘K' : 'Ctrl K';
 }

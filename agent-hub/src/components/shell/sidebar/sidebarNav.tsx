@@ -35,7 +35,7 @@ export interface NavItem {
 }
 
 /** One heading in a flyout panel; `all` is the quiet "Show all" link beside it. */
-export interface FlyoutGroup {
+interface FlyoutGroup {
     key: string;
     label: string;
     children: NavItem[];

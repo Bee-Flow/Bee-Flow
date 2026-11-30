@@ -154,6 +154,7 @@ const AdminBody = z.preprocess((v) => (v === undefined || v === null ? {} : v), 
  * A member's own theme: the three knobs sanitize lets a non-admin set — or no
  * body at all, which clears the override (see the header for why not `null`).
  */
+// nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_username -- the text of a validation message, not a username
 const USER_TEXT = 'Send { preset, palette, highContrast, accent, wallpaperPreset, themeNoticeSeen } — or no body to go back to the organisation theme.';
 const UserBody = z.preprocess((v) => (v === undefined ? null : v), z.object({
     // A member picks light, dark or system; an older client's removed theme

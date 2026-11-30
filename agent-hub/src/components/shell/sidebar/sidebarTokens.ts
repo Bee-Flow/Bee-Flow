@@ -7,14 +7,14 @@ export const ROW = 'w-full flex items-center gap-2.5 px-2.5 h-[34px] pointer-coa
 export const ROW_ACTIVE = 'bg-[var(--ui-bg-selected)]';
 /** A row under the pointer: a veil of the ink, so it shows on the menu's tone and on a white page alike. */
 export const ROW_IDLE = 'hover:bg-[var(--ui-bg-hover)]';
-export const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-pointer select-none';
+const SECTION_HDR = 'flex items-center justify-between px-3 h-9 cursor-pointer select-none';
 // A quiet label over a group of rows, in sentence case.
 export const SECTION_LBL = 'text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)]';
 export const CONV_ROW = 'w-full h-8 pointer-coarse:h-10 flex items-center px-2.5 rounded-[var(--ui-radius-md)] text-left relative cursor-pointer gap-1.5 transition-colors duration-[var(--ui-motion-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
 export const ICON_ACTIVE = 'text-[var(--accent-primary)]';
 export const ICON_IDLE = 'text-[var(--text-tertiary)]';
-export const TEXT_ACTIVE = 'font-medium text-[var(--text-primary)]';
-export const TEXT_IDLE = 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors';
+const TEXT_ACTIVE = 'font-medium text-[var(--text-primary)]';
+const TEXT_IDLE = 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors';
 
 /* How long a Studio section's item list stays fresh. Short, because the things
    that invalidate it (rename, create, delete) all happen inside Studio — the
@@ -64,4 +64,4 @@ export const writeNavHas = (k: string, v: boolean): void => {
 /* ─── Published-app icon colour — the app's accent (validated hex), same
    default as AppList / AppsHomePage. No tile behind it, just the glyph. */
 const APP_DEFAULT_ACCENT = '#0F766E';
-export const appAccent = (accentColor?: string | null): string => (/^#[0-9a-fA-F]{6}$/.test(accentColor || '') ? (accentColor as string) : APP_DEFAULT_ACCENT);
+const appAccent = (accentColor?: string | null): string => (/^#[0-9a-fA-F]{6}$/.test(accentColor || '') ? (accentColor as string) : APP_DEFAULT_ACCENT);

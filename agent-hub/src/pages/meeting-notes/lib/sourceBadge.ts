@@ -6,7 +6,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
  * the old rail had a coloured badge with an icon; Teams, a live recording and an upload had none at all). Colours
  * are theme tokens only, so every theme re-tints them; the product names stay untranslated.
  */
-export type SourceKind = 'teams' | 'meet' | 'talk' | 'nextcloud' | 'recording' | 'upload';
+type SourceKind = 'teams' | 'meet' | 'talk' | 'nextcloud' | 'recording' | 'upload';
 
 export interface SourceBadgeMeta {
     kind: SourceKind;

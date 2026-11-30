@@ -9,7 +9,7 @@ import type { TeamChatMessage } from '@/api/queries/projectChats';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
 /** The reason code in the reader's words, as "Joined because <reason>" finishes it. */
-export function joinReasonText(reason: string | null | undefined, t: TranslateFn): string {
+function joinReasonText(reason: string | null | undefined, t: TranslateFn): string {
     switch (reason) {
         case 'direct_request': return t('project_participation.reason_direct_request', 'someone asked for its help');
         case 'open_question_answerable': return t('project_participation.reason_open_question_answerable', 'a question came up that it could answer');

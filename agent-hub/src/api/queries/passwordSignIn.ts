@@ -22,7 +22,7 @@ export interface PasswordSignInStatus {
 }
 
 const ENDPOINT = `${API_BASE}/auth/password-signin`;
-export const PASSWORD_SIGNIN_QUERY_KEY = ['auth', 'passwordSignIn'] as const;
+const PASSWORD_SIGNIN_QUERY_KEY = ['auth', 'passwordSignIn'] as const;
 
 /** Throws an Error with the server's `code` for a refusal. */
 async function send(init?: Parameters<typeof mutate>[1]): Promise<Response> {

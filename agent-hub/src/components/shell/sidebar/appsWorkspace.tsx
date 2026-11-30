@@ -11,7 +11,7 @@ type Translate = (key: string, fallback?: string) => string;
 type Navigate = ((path: string) => void) | null | undefined;
 
 /** The pages whose sidebar is the Apps side: the Apps tabs, a running app or form, a webpage, the meetings. */
-export const APPS_PAGES: ReadonlySet<string> = new Set([...TOOLBOX_PAGES, 'meetings']);
+const APPS_PAGES: ReadonlySet<string> = new Set([...TOOLBOX_PAGES, 'meetings']);
 
 export const isAppsPage = (page: string | undefined): boolean => !!page && APPS_PAGES.has(page);
 

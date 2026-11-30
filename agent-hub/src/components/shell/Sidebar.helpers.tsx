@@ -21,7 +21,7 @@ const APPS_SIDE_MIN = 3;
  * enough in Apps to fill a side. A member with Chat and, say, the meetings has one menu and no icon rail: a whole
  * panel for one row was a mode switch that hid a daily place.
  */
-export function hasSides(p: ResolvedSidebarProps, s: SidebarState): boolean {
+function hasSides(p: ResolvedSidebarProps, s: SidebarState): boolean {
     return !!studioEntry(p, s) || showsStudioPanel(p, s) || buildAppsSections(appsSectionsOptions(p, s)).length >= APPS_SIDE_MIN;
 }
 

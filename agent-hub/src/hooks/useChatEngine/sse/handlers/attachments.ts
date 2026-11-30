@@ -2,7 +2,7 @@ import type { SseHandlerMap } from '../handlerTypes';
 import type { ChatSourceRecord } from '../../types';
 
 /** What the server says it could read of one file (server: directChat/attachmentFormats.js ReadState). */
-export interface FileReadState {
+interface FileReadState {
     state: 'read' | 'scan' | 'pictures' | 'unreadable';
     pages?: number;
 }

@@ -47,7 +47,7 @@ export interface ShellRailProps {
 const ITEM = 'group relative grid size-10 place-items-center rounded-[var(--ui-radius-md)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
 
 /** The logo on a white tile: the bee is black, and without the tile it vanished on a dark menu. */
-export function BrandMark({ t, brand, className = '' }: { t: Translate; brand: { logoUrl: string; altText: string } | null; className?: string }) {
+function BrandMark({ t, brand, className = '' }: { t: Translate; brand: { logoUrl: string; altText: string } | null; className?: string }) {
     return (
         <img
             src={brand?.logoUrl || beeFlowIcon}

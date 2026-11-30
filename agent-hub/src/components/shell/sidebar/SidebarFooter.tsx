@@ -57,7 +57,7 @@ const MENU_ICON = 'size-4 shrink-0 text-[var(--ui-text-muted)]';
 const nameOf = (user?: FooterUser | null): string => user?.displayName || user?.username || user?.id || 'User';
 
 /** Up to two initials of the name: "Sanne de Vries" is SV, "jan" is J. */
-export function initialsOf(name: string): string {
+function initialsOf(name: string): string {
     const words = name.trim().split(/\s+/).filter(Boolean);
     const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words;
     return letters.map((w) => w[0]).join('').toUpperCase();

@@ -30,7 +30,7 @@ type Translate = (key: string, fallback?: string) => string;
 const ConvRow = ConvRowJs;
 
 /** How many chats the history draws at first, and how many more each time its end is reached. */
-export const HISTORY_PAGE = 40;
+const HISTORY_PAGE = 40;
 
 /** Up to this many pinned rows the Pinned section never scrolls. */
 const PINNED_FREE = 5;
@@ -57,7 +57,7 @@ const stamp = (c: SidebarConversation) => {
 };
 
 /** The pinned chats, and the rest newest first. */
-export function splitSidebarChats(convs: readonly SidebarConversation[]): { pinned: SidebarConversation[]; recent: SidebarConversation[] } {
+function splitSidebarChats(convs: readonly SidebarConversation[]): { pinned: SidebarConversation[]; recent: SidebarConversation[] } {
     const pinned = convs.filter(c => !!c.pinned);
     const recent = convs.filter(c => !c.pinned).sort((a, b) => stamp(b) - stamp(a));
     return { pinned, recent };

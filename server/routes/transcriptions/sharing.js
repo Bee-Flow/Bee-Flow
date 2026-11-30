@@ -29,6 +29,7 @@ const PrincipalsQuery = z.object({
     q: worded(Q_TEXT).trim().min(2, Q_TEXT).max(80, Q_TEXT).optional(),
 }).strict();
 
+// nosemgrep: ajinabraham.njsscan.generic.hardcoded_secrets.node_username -- the text of a validation message, not a username
 const USERS_TEXT = 'userIds is a list of up to 50 user ids.';
 const SharedWithBody = bodyOf({
     userIds: idList(USERS_TEXT).max(audience.MAX_SHARED_WITH, USERS_TEXT),

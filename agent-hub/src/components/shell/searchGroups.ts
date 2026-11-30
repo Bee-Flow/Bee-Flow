@@ -26,7 +26,7 @@ export type SearchFilterKey = SearchScopeKey | 'agents' | 'assignments' | 'toolb
 export type FilterCounts = Record<SearchFilterKey, number>;
 
 /** One kind a section lists, narrowed to some project item types. */
-export interface SearchSource {
+interface SearchSource {
     kind: string;
     itemTypes?: readonly string[];
 }
@@ -97,7 +97,7 @@ export const EXTRA_SCOPES: ReadonlyArray<{ key: Exclude<SearchFilterKey, SearchS
     { key: 'studio', labelKey: 'find.scope.studio', label: 'Studio' },
 ];
 
-export const NO_COUNTS: ScopeCounts = { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 };
+const NO_COUNTS: ScopeCounts = { all: 0, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 };
 
 /** The chip counts of an answer: the server's six, and Agents, Assignments, Toolbox and Studio counted from the rows; zeros while there is none. */
 export const scopeCounts = (answer: SearchAnswer | null, extraChats: SearchHit[] = []): FilterCounts => {
@@ -119,7 +119,7 @@ export interface SearchRow { group: string; kind: string; hit: SearchHit; idx: n
 export interface SearchGroupView { def: SearchGroupDef; rows: SearchRow[]; /** How many it holds when `rows` is the first few of them. */ total?: number }
 
 /** The sections a server kind is listed under. */
-export const groupsOfKind = (kind: string): SearchGroupDef[] => SEARCH_GROUPS.filter((g) => g.kinds.includes(kind));
+const groupsOfKind = (kind: string): SearchGroupDef[] => SEARCH_GROUPS.filter((g) => g.kinds.includes(kind));
 /** The section a row of a kind is listed under (project items by their type). */
 export function groupOfRow(kind: string, hit: SearchHit): SearchGroupDef | undefined {
     return SEARCH_GROUPS.find((g) => g.sources.some((s) => s.kind === kind && (!s.itemTypes || s.itemTypes.includes(String(hit.itemType || '')))));

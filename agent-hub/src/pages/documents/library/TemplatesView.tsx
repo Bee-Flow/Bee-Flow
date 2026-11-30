@@ -23,7 +23,7 @@ import { useStarters, type LibraryRow, type Starter } from '../documentQueries';
 import DocThumbnail from './DocThumbnail';
 import LibraryList, { CategoryChips, useConfirmedActions, useRowActions, useRowMeta, type LibraryListProps } from './LibraryList';
 
-export type TemplatesPart = 'template' | 'section';
+type TemplatesPart = 'template' | 'section';
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
     return (
