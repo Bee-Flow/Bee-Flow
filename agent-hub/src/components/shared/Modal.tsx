@@ -73,6 +73,12 @@ export interface ModalProps {
      * a fixed number: a dialog opened on top of a higher one goes above it.
      */
     zIndex?: number;
+    /**
+     * false leaves the page behind undimmed (a click on it still closes): for a
+     * panel that stands beside the menu as its extension, where a grey veil
+     * over a coloured theme read as another product.
+     */
+    veil?: boolean;
     /** Disables backdrop-click-to-close (use for destructive confirmations). */
     disableBackdropClose?: boolean;
     /**
@@ -121,6 +127,8 @@ const OVERLAY: Record<ModalPlacement, string> = {
     right: 'fixed inset-0 z-50 flex items-stretch justify-end bg-[var(--ui-scrim)] modal-scrim-in',
     bottom: 'fixed inset-0 z-50 flex flex-col justify-end bg-[var(--ui-scrim)] modal-scrim-in',
 };
+
+const VEIL = ' bg-[var(--ui-scrim)] modal-scrim-in';
 
 // Panel shape per placement: corners rounded away from the attached edge. A
 // centred dialog comes up softly, an edge panel slides in; the classes live
@@ -284,6 +292,7 @@ export default function Modal({
     variant = 'panel',
     role = 'dialog',
     zIndex,
+    veil = true,
     disableBackdropClose = false,
     disableEscapeClose = false,
     initialFocus,
@@ -343,7 +352,7 @@ export default function Modal({
             <div
                 role="presentation"
                 onMouseDown={onBackdropClick}
-                className={OVERLAY[placement] ?? OVERLAY.center}
+                className={veil ? (OVERLAY[placement] ?? OVERLAY.center) : (OVERLAY[placement] ?? OVERLAY.center).replace(VEIL, '')}
                 style={zIndex == null && level === DEFAULT_Z_INDEX ? undefined : { zIndex: level }}
             >
                 <div

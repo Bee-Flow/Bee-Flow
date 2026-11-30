@@ -129,7 +129,11 @@ describe('the bell and its drawer', () => {
         const user = userEvent.setup();
         const inMenu = renderWithClient(<aside data-testid="sidebar"><NotificationCenter variant="icon" /></aside>);
         await user.click(await screen.findByRole('button', { name: /Notifications/ }));
-        expect((await screen.findByRole('dialog', { name: 'Notifications' })).className).toContain('ml-[260px]');
+        const beside = await screen.findByRole('dialog', { name: 'Notifications' });
+        expect(beside.className).toContain('ml-[260px]');
+        // The menu's own tone, and no grey veil over the page: it keeps the colours of the reader's theme.
+        expect(beside.querySelector('[data-side="left"]')!.className).toContain('bg-[var(--ui-bg-app)]');
+        expect(beside.parentElement!.className).not.toContain('ui-scrim');
         inMenu.unmount();
         renderWithClient(<nav data-testid="shell-rail"><NotificationCenter variant="icon" /></nav>);
         await user.click(await screen.findByRole('button', { name: /Notifications/ }));

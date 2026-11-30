@@ -33,9 +33,12 @@ const BESIDE = { menu: 'ml-[260px]', rail: 'ml-14' } as const;
 export function Drawer({ open, onClose, title, children, footer, size = 'default', side = 'right', beside = null }: DrawerProps) {
     const { t } = useTranslation();
     const titleId = useId();
+    // Beside the menu it is the menu's extension: the menu's own tone, and the page behind it undimmed, so it keeps
+    // the colours of the reader's theme.
+    const standsBeside = side === 'left' && !!beside;
     return (
-        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement={side} labelledBy={titleId} className={`${size === 'wide' ? 'max-w-[480px]' : 'max-w-[400px]'} ${side === 'left' && beside ? BESIDE[beside] : ''}`}>
-            <div data-side={side} className={`flex h-full flex-col ${side === 'left' ? 'border-r' : 'border-l'} border-[var(--ui-border)] bg-[var(--ui-bg-surface)] text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]`}>
+        <Modal open={open} onClose={onClose} variant="bare" size="auto" placement={side} labelledBy={titleId} veil={!standsBeside} className={`${size === 'wide' ? 'max-w-[480px]' : 'max-w-[400px]'} ${standsBeside && beside ? BESIDE[beside] : ''}`}>
+            <div data-side={side} className={`flex h-full flex-col ${side === 'left' ? 'border-r' : 'border-l'} border-[var(--ui-border)] ${standsBeside ? 'bg-[var(--ui-bg-app)]' : 'bg-[var(--ui-bg-surface)]'} text-[var(--ui-text)] shadow-[var(--ui-shadow-float)]`}>
                 <header className="flex h-[var(--ui-height-header)] shrink-0 items-center justify-between gap-2 border-b border-[var(--ui-border)] pl-4 pr-2">
                     <h2 id={titleId} className="truncate text-[length:var(--ui-text-lg)] font-semibold leading-[var(--ui-leading-lg)]">{title}</h2>
                     <IconButton icon={X} label={t('ui_kit.close', 'Close')} onClick={onClose} />
