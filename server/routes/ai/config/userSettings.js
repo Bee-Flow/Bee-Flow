@@ -44,6 +44,7 @@ const router = express.Router();
 const configStore = require('../../../stores/configStore');
 const { normalizeAfasToken } = require('../../../integrations/afasTools');
 const { SUBDOMAIN_RE: NMBRS_SUBDOMAIN_RE, TOKEN_RE: NMBRS_TOKEN_RE, EMAIL_RE: NMBRS_EMAIL_RE, clearNmbrsPageCacheForUser } = require('../../../integrations/nmbrsTools');
+const { refuseNewSoapSettings } = require('../../../integrations/nmbrsSoapRetired');
 const NMBRS_CLIENT_ID_RE = /^[\x21-\x7E]{4,256}$/; // printable ASCII, no whitespace/CRLF
 const { API_KEY_RE: VPLAN_API_KEY_RE, API_ENV_RE: VPLAN_API_ENV_RE } = require('../../../integrations/vplanTools');
 const { firebirdFields } = require('../../../usecases/ai/config/firebirdFields');
@@ -364,24 +365,6 @@ router.get('/user-settings', requireAuth, async (req, res) => {
     });
 });
 
-const NMBRS_SOAP_FIELDS = ['nmbrsSubdomain', 'nmbrsEmail', 'nmbrsToken'];
-
-/**
- * Nmbrs retires its SOAP API on 2027-03-01 and asks that nothing new is built on it,
- * so a connection that does not use SOAP yet cannot start. One that already holds a
- * SOAP subdomain and token keeps editing it until it moves to REST. Clearing is always
- * allowed. Runs before anything is written.
- * @param {string} userId
- * @param {Record<string, unknown>} body
- */
-async function refuseNewNmbrsSoap(userId, body) {
-    const asksSoap = body.nmbrsApiMode === 'soap' || NMBRS_SOAP_FIELDS.some((f) => !!body[f]);
-    if (!asksSoap) return;
-    const existing = !!(await configStore.getSecret(`nmbrs_subdomain_user_${userId}`)) && !!(await configStore.getSecret(`nmbrs_token_user_${userId}`));
-    if (existing) return;
-    throw new HttpError(400, 'nmbrs_soap_retired', 'Nmbrs retires its SOAP API on 1 March 2027, so a new NMBRS connection uses the REST API (subscription key, client ID and client secret).');
-}
-
 router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }), async (req, res) => {
     const userId = sessionUser(req).id;
     const { enabledApps, simpleMode, retiredSettingsNoticeSeen, memoryEnabled, memorySensitiveOptIn, hasSeenIntroTour, learningProgress, learningProgressReset, learningPath } = req.body;
@@ -407,7 +390,7 @@ router.post('/user-settings', requireAuth, validate({ body: UserSettingsBody }),
         }
     }
 
-    await refuseNewNmbrsSoap(userId, req.body);
+    await refuseNewSoapSettings((key) => configStore.getSecret(key), userId, req.body);
 
     // Integration credentials, each already shape-checked by the schema.
     // Empty string (or null) clears a field — disconnect.
