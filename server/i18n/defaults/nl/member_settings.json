@@ -22,9 +22,6 @@
     "member_settings.enables_microsoft": "Laat Bee je Outlook-agenda en -mail, je OneDrive-bestanden en je Teams-vergaderingen lezen.",
     "member_settings.enables_nextcloud": "Laat Bee de bestanden lezen die je kiest uit Nextcloud.",
     "member_settings.enables_google": "Laat Bee je Google-agenda en -mail lezen en de Drive-bestanden die je kiest.",
-    "member_settings.unavailable_title": "Nog niet voor jou beschikbaar",
-    "member_settings.unavailable_contact": "{systems}. Vraag {contact} om dit voor je aan te zetten.",
-    "member_settings.unavailable_admin": "{systems}. De beheerder van je organisatie kan dit voor je aanzetten.",
     "member_settings.meetings_from_systems": "Vergaderingen uit deze systemen",
     "member_settings.named_connections_hint": "Bewaar meer dan één login per systeem, leen er een uit aan een collega en beheer de HTTP-inloggegevens van je automatiseringen.",
     "member_settings.help_ask_org": "Vraag het je organisatie",
@@ -44,24 +41,11 @@
     "member_settings.advanced_mcp_hint": "MCP-tokens voor Claude Code, Cursor en andere MCP-clients",
     "member_settings.placeholders_title": "Verborgen gegevens (plaatshouders)",
     "member_settings.placeholders_hint": "Voor welk echt gegeven elke plaatshouder van Privacy Shield staat.",
-    "member_settings.unavailable_microsoft": "Outlook, Teams en Microsoft 365",
-    "member_settings.unavailable_google": "Gmail en Google Workspace",
-    "member_settings.unavailable_microsoft_does": "Laat Bee je agenda en mail lezen en meedoen met je Teams-vergaderingen.",
-    "member_settings.unavailable_google_does": "Laat Bee je Gmail, agenda en Drive-bestanden lezen.",
-    "member_settings.unavailable_nextcloud_does": "Laat Bee de bestanden lezen die je kiest uit Nextcloud.",
-    "member_settings.unavailable_who_contact": "Alleen {contact} kan deze voor je inschakelen.",
-    "member_settings.unavailable_who_admin": "De beheerder van je organisatie kan deze voor je inschakelen.",
-    "member_settings.unavailable_ask": "Vraag het mijn beheerder",
-    "member_settings.unavailable_mail_subject": "Wil je {system} voor mij inschakelen?",
-    "member_settings.unavailable_mail_body": "Hallo, kun je {system} voor mij inschakelen in Bee Flow, onder Instellingen, Koppelingen? Alvast bedankt.",
-    "member_settings.unavailable_asked_mail": "Je mailprogramma heeft een bericht klaarstaan.",
-    "member_settings.unavailable_asked_copied": "Het verzoek is gekopieerd. Stuur het naar je beheerder.",
     "member_settings.more_connection_options": "Meer koppelingsopties",
     "member_settings.named_connections_hint_plain": "Bewaar meer dan één login per systeem, leen er een uit aan een collega en beheer de opgeslagen logins die je automatiseringen gebruiken."
   },
   "sameAsEnglish": [
     "member_settings.account",
-    "member_settings.help_title",
-    "member_settings.unavailable_nextcloud"
+    "member_settings.help_title"
   ]
 }
