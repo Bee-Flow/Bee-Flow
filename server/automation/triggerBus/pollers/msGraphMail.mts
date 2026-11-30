@@ -26,6 +26,8 @@
 
 import { createRequire } from 'node:module';
 import type { Mailbox } from '../../../core/integrations/outlookMailbox.mts';
+import type { MailSelection } from './msGraphMailSelection.mts';
+import { mailSelectionOf, selectionRef, resolveFolderId, selectionQuery } from './msGraphMailSelection.mts';
 import {
     parseMailbox, mailboxBase, assertSharedScopes, mapGraphMailboxError, mailboxLogRef, OWN_MAILBOX,
 } from '../../../core/integrations/outlookMailbox.mts';
@@ -42,7 +44,7 @@ const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?Z$/;
 /** `m` is the mailbox's log reference, so a cursor never carries over to another mailbox. */
 export interface MailCursor { t: string; ids: string[]; m?: string }
 
-interface GraphMessageRef { id?: unknown; receivedDateTime?: unknown }
+interface GraphMessageRef { id?: unknown; receivedDateTime?: unknown; lastModifiedDateTime?: unknown }
 type GraphFetch = (path: string, session: unknown) => Promise<{ value?: GraphMessageRef[] } | null | undefined>;
 
 export interface MsGraphPollerCtx {
@@ -91,27 +93,61 @@ export function mailEvent(id: string, receivedDateTime: string | null, mailbox: 
 }
 
 /**
+ * Fire each message of a page once and move the cursor: `at` is the time the cursor runs on (`receivedDateTime` for
+ * new mail, `lastModifiedDateTime` for a selection).
+ */
+function advance(list: GraphMessageRef[], at: (m: GraphMessageRef) => unknown, mailbox: Mailbox, cursor: MailCursor, ref: string) {
+    const seen = new Set(cursor.ids);
+    const events = [];
+    let next: MailCursor = { t: cursor.t, ids: [...cursor.ids], m: ref };
+    for (const msg of list) {
+        if (events.length >= MAX_MESSAGES_PER_TICK) break;
+        const id = typeof msg?.id === 'string' ? msg.id : null;
+        const time = at(msg);
+        const t = typeof time === 'string' && ISO_RE.test(time) ? time : null;
+        if (!id || !t || seen.has(id)) continue;
+        seen.add(id);
+        events.push(mailEvent(id, typeof msg.receivedDateTime === 'string' ? msg.receivedDateTime : null, mailbox));
+        if (t === next.t) next = { ...next, ids: [...next.ids, id].slice(-MAX_CURSOR_IDS) };
+        else if (Date.parse(t) > Date.parse(next.t)) next = { ...next, t, ids: [id] };
+    }
+    return { events, cursor: next };
+}
+
+/**
  * One tick's read: the messages after the cursor, the events they fire and
  * the cursor to store. Pure apart from the Graph call it is handed.
  */
 export async function pollInbox(fetch: (path: string) => ReturnType<GraphFetch>, mailbox: Mailbox, cursor: MailCursor) {
     const base = mailboxBase(mailbox);
     const data = await fetch(`${base}/mailFolders('inbox')/messages?$filter=receivedDateTime ge ${cursor.t}&$orderby=receivedDateTime asc&$top=${MAX_MESSAGES_PER_TICK + cursor.ids.length}&$select=id,receivedDateTime`);
-    const seen = new Set(cursor.ids);
-    const events = [];
-    let next: MailCursor = { t: cursor.t, ids: [...cursor.ids], m: mailboxLogRef(mailbox) };
-    for (const msg of data?.value || []) {
-        if (events.length >= MAX_MESSAGES_PER_TICK) break;
-        const id = typeof msg?.id === 'string' ? msg.id : null;
-        const at = typeof msg?.receivedDateTime === 'string' && ISO_RE.test(msg.receivedDateTime) ? msg.receivedDateTime : null;
-        if (!id || !at || seen.has(id)) continue;
-        seen.add(id);
-        events.push(mailEvent(id, at, mailbox));
-        if (at === next.t) next = { ...next, ids: [...next.ids, id].slice(-MAX_CURSOR_IDS) };
-        else if (Date.parse(at) > Date.parse(next.t)) next = { ...next, t: at, ids: [id] };
-    }
-    return { events, cursor: next };
+    return advance(data?.value || [], (m) => m.receivedDateTime, mailbox, cursor, mailboxLogRef(mailbox));
 }
+
+/** The cursor reference of a trigger: its mailbox, and its selection when it has one. */
+export function cursorRef(mailbox: Mailbox, selection: MailSelection | null): string {
+    return selection ? `${mailboxLogRef(mailbox)}|${selectionRef(selection)}` : mailboxLogRef(mailbox);
+}
+
+/** The words for a folder that is not there (no name: it may be personal, and this ends up in a log line). */
+export const FOLDER_MISSING_TEXT = 'The Outlook folder this trigger watches was not found: check its name (a folder at the top or directly under the Inbox).';
+
+/**
+ * One tick of a selection (a category or a folder, ./msGraphMailSelection.mts): what changed since the cursor and is
+ * in the selection. The folder is looked up by name at every tick, so a renamed folder fails the same way as a missing one.
+ */
+export async function pollSelection(fetch: (path: string) => ReturnType<GraphFetch>, mailbox: Mailbox, selection: MailSelection, cursor: MailCursor) {
+    let folderId: string | null = null;
+    if (selection.kind === 'folder') {
+        folderId = await resolveFolderId(fetch, mailbox, selection.name);
+        if (!folderId) throw new Error(FOLDER_MISSING_TEXT);
+    }
+    const data = await fetch(selectionQuery(mailbox, selection, folderId, cursor.t, MAX_MESSAGES_PER_TICK + cursor.ids.length));
+    return advance(data?.value || [], (m) => m.lastModifiedDateTime, mailbox, cursor, cursorRef(mailbox, selection));
+}
+
+/** Now, in the form a Graph filter takes. */
+const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 
 export function createMsGraphPollers(ctx: MsGraphPollerCtx) {
     return {
@@ -126,9 +162,20 @@ export function createMsGraphPollers(ctx: MsGraphPollerCtx) {
             const { graphFetch } = ctx.msGraphClient();
             const fetch = (path: string) => graphFetch(path, ms);
             try {
+                const selection = mailSelectionOf(sub.filter);
+                const ref = cursorRef(mailbox, selection);
                 const stored = parseCursor(sub.lastCursor);
-                // A cursor of another mailbox (the trigger was pointed elsewhere) starts over.
-                const cursor = stored && stored.m === mailboxLogRef(mailbox) ? stored : null;
+                // A cursor of another mailbox or selection (the trigger was pointed elsewhere) starts over.
+                const cursor = stored && stored.m === ref ? stored : null;
+                if (!cursor && selection) {
+                    // A selection anchors at now: what was marked before the trigger was set up is not replayed.
+                    // The first read is also the access check (and, for a folder, the name check).
+                    const anchor: MailCursor = { t: nowIso(), ids: [], m: ref };
+                    await pollSelection(fetch, mailbox, selection, anchor);
+                    await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify(anchor) });
+                    log.info(`[TriggerBus] msgraph mail selection bootstrap sub ${sub.id} (mailbox ${mailboxLogRef(mailbox)}, ${selection.kind})`);
+                    return [];
+                }
                 if (!cursor) {
                     // First tick: anchor at the newest mail (or now) and fire
                     // nothing, so switching a trigger on never replays the inbox.
@@ -136,18 +183,21 @@ export function createMsGraphPollers(ctx: MsGraphPollerCtx) {
                     const data = await fetch(`${mailboxBase(mailbox)}/mailFolders('inbox')/messages?$top=1&$orderby=receivedDateTime desc&$select=id,receivedDateTime`);
                     const newest = data?.value?.[0];
                     const t = typeof newest?.receivedDateTime === 'string' && ISO_RE.test(newest.receivedDateTime)
-                        ? newest.receivedDateTime : new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+                        ? newest.receivedDateTime : nowIso();
                     const anchor: MailCursor = { t, ids: typeof newest?.id === 'string' && t === newest.receivedDateTime ? [newest.id] : [], m: mailboxLogRef(mailbox) };
                     await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify(anchor) });
                     log.info(`[TriggerBus] msgraph mail bootstrap sub ${sub.id} (mailbox ${mailboxLogRef(mailbox)})`);
                     return [];
                 }
-                const { events, cursor: next } = await pollInbox(fetch, mailbox, cursor);
+                const { events, cursor: next } = selection
+                    ? await pollSelection(fetch, mailbox, selection, cursor)
+                    : await pollInbox(fetch, mailbox, cursor);
                 if (next.t !== cursor.t || next.ids.length !== cursor.ids.length) {
                     await ctx.store().updateSubscription(sub.id, { lastCursor: JSON.stringify(next) });
                 }
                 return events;
             } catch (err) {
+                if ((err as Error)?.message === FOLDER_MISSING_TEXT) throw err;
                 const mapped = mapGraphMailboxError(err, mailbox);
                 // Graph's own text can name the mailbox; on a shared one only
                 // the status goes on (this error is logged and escalated).

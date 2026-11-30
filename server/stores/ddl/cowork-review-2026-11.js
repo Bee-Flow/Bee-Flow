@@ -34,6 +34,10 @@ const RUN_COLUMNS = Object.freeze([
     `ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS run_context_json TEXT`,
     // The subject of the mail that started a mail run, for the review queue.
     `ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS mail_subject TEXT`,
+    // The draft a mail run left in the mailbox (core/cowork/mailDrafts.mts): its id and link, whether it hangs in
+    // the thread, the figures not found in the mail, a fingerprint of its words (a hash and a count, never the text)
+    // and, once checked, what the person did with it (sent unchanged, sent edited, deleted).
+    `ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS mail_draft_json TEXT`,
     `CREATE INDEX IF NOT EXISTS idx_cowork_runs_open_review ON cowork_runs(schedule_id)
         WHERE status = 'needs_review' AND review_resolved_at IS NULL`,
 ]);

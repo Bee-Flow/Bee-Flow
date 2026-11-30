@@ -1861,6 +1861,9 @@
     "GET /api/cowork/:id/hand-over/colleagues": {
       "gate": "auth"
     },
+    "GET /api/cowork/:id/mail-drafts": {
+      "gate": "auth"
+    },
     "GET /api/cowork/:id/memory": {
       "gate": "auth"
     },
@@ -5534,6 +5537,9 @@
       "gate": "auth"
     },
     "POST /api/cowork/:id/hand-over": {
+      "gate": "auth"
+    },
+    "POST /api/cowork/:id/mail-drafts/try": {
       "gate": "auth"
     },
     "POST /api/cowork/:id/memory/clear": {

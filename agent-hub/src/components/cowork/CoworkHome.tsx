@@ -17,6 +17,7 @@ import { ChevronRight, Users } from 'lucide-react';
 import CoworkHomeComposer from './CoworkHomeComposer';
 import CoworkHomeNotices from './CoworkHomeNotices';
 import CoworkNeedCard from './CoworkNeedCard';
+import MailDraftsEntry from './MailDraftsEntry';
 import { NeedsOverview, type TaskFocus } from './CoworkNeedFrame';
 import CoworkTaskRows, { CoworkSharedRows } from './CoworkTaskRows';
 import { ENTER, LEAVE, useLeave } from './coworkMotion';
@@ -223,6 +224,9 @@ export default function CoworkHome({ guided, admin = false, embedded = false, co
                             {sharedRows}
                         </Section>
                     )}
+                    <Section id="mail-drafts" heading={t('cowork.mail_drafts.heading', 'Mail drafts')}>
+                        <MailDraftsEntry items={items} onOpenTask={(id) => onOpenTask(id)} />
+                    </Section>
                     <TeamworkEntry onOpen={() => onOpenPanel({ kind: 'teamwork' })} />
                 </div>}
             </CoworkHomeComposer>

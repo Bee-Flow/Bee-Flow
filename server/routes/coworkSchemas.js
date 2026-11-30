@@ -181,6 +181,14 @@ const ReviewBody = z.object({
     }
 });
 
+// POST /:id/mail-drafts/try (usecases/coworkMailDraftTry.mts): an example mail to try a mail task with.
+const TRY_TEXT = 'subject (at most 300 characters) and body (1 to 20000 characters) are the example mail; from is optional.';
+const MailTryBody = z.object({
+    from: worded(TRY_TEXT).max(300, TRY_TEXT).optional(),
+    subject: worded(TRY_TEXT).max(300, TRY_TEXT),
+    body: worded(TRY_TEXT).trim().min(1, TRY_TEXT).max(20_000, TRY_TEXT),
+}).strict();
+
 // PUT /:id/plan and POST /:id/plan/approve (usecases/coworkPlan.mts): the automation a plan is made
 // from, and the fingerprint of the plan its owner looked at (SHA-256, core/cowork/plan/planPermissions.mts).
 const AUTOMATION_ID_TEXT = 'automationId is the id of one of your automations.';
@@ -199,4 +207,4 @@ const TRUST_TEXT = 'stepId and recipient are text of at most 300 characters; tru
 const trustText = z.string({ error: TRUST_TEXT }).min(1, { error: TRUST_TEXT }).max(300, { error: TRUST_TEXT });
 const TrustBody = z.object({ stepId: trustText, recipient: trustText, trusted: z.boolean({ error: TRUST_TEXT }) }).strict();
 
-module.exports = { CreateBody, UpdateBody, NoBody, ComposeBody, SetupModeBody, RunsQuery, ReviewBody, PlanAttachBody, PlanApproveBody, PlanTryParams, RunTraceParams, IndependenceBody, TrustBody, isKnownTimezone, TRIGGER_TEXT, NEXT_RUN_TEXT };
+module.exports = { CreateBody, UpdateBody, NoBody, ComposeBody, SetupModeBody, RunsQuery, ReviewBody, MailTryBody, PlanAttachBody, PlanApproveBody, PlanTryParams, RunTraceParams, IndependenceBody, TrustBody, isKnownTimezone, TRIGGER_TEXT, NEXT_RUN_TEXT };

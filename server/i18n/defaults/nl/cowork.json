@@ -77,9 +77,37 @@
     "cowork.today.heading": "Vandaag",
     "cowork.today.next": "Komt nog",
     "cowork.today.running": "Draait nu",
-    "cowork.today.waiting": "Wacht op jou"
+    "cowork.today.waiting": "Wacht op jou",
+    "cowork.mail_drafts.agent": "Agent van dit label",
+    "cowork.mail_drafts.agent_hint": "De agent bevat wat bij het label hoort: de kennisbanken, de toon, de instructies en de koppelingen.",
+    "cowork.mail_drafts.agent_pick": "Kies een agent",
+    "cowork.mail_drafts.cancel": "Annuleren",
+    "cowork.mail_drafts.copy_title": "{title} (kopie)",
+    "cowork.mail_drafts.default_instructions": "Maak een antwoord op deze e-mail als concept in Outlook, in het gesprek van de e-mail (outlook_create_draft met replyToMessageId).\nSchrijf professioneel, in de taal van de e-mail en in de toon van dit label.\nGebruik alleen wat in de e-mail, de eerdere berichten en de bronnen die je mag raadplegen staat. Ontbreekt er iets, zeg dan dat het wordt nagekeken.\nVerstuur nooit iets: de collega leest het concept, past het aan en verstuurt het.",
+    "cowork.mail_drafts.entry": "Antwoorden op klantmail voorbereiden",
+    "cowork.mail_drafts.entry_none": "Per label: een concept in Outlook voor elke mail die je kiest. Je controleert en verstuurt het zelf.",
+    "cowork.mail_drafts.entry_some": "{count} mailtaken ingesteld. Voeg er een toe voor een ander label.",
+    "cowork.mail_drafts.heading": "Mailconcepten",
+    "cowork.mail_drafts.instructions": "Instructies voor elk concept",
+    "cowork.mail_drafts.never_sends": "Bee slaat alleen een concept op in Outlook. Een collega leest het, past het aan en verstuurt het.",
+    "cowork.mail_drafts.no_draft_access": "Deze agent mag nog geen concepten opslaan in Outlook: zet Outlook in de agent op \"Concept\".",
+    "cowork.mail_drafts.overlap": "Deze agent leest een kennisbank die {tasks} ook leest, voor een andere mailbox. Feiten van het ene label kunnen zo in de mail van het andere label terechtkomen.",
+    "cowork.mail_drafts.overlap_ok": "Dat is de bedoeling: beide labels delen deze kennis",
+    "cowork.mail_drafts.save": "Concepten gaan voorbereiden",
+    "cowork.mail_drafts.title_placeholder": "Bijvoorbeeld: Klantenservice, merk A",
+    "cowork.mail_selection.all": "Elke nieuwe mail",
+    "cowork.mail_selection.category": "Mails die ik een categorie geef",
+    "cowork.mail_selection.category_hint": "Geef een mail deze categorie in Outlook en de agent maakt er een concept voor, één keer per mail. Wordt om de paar minuten bekeken.",
+    "cowork.mail_selection.category_name": "Naam van de categorie in Outlook",
+    "cowork.mail_selection.folder": "Mails die ik naar een map verplaats",
+    "cowork.mail_selection.folder_hint": "Verplaats een mail naar deze map in Outlook en de agent maakt er een concept voor, één keer per mail. Wordt om de paar minuten bekeken.",
+    "cowork.mail_selection.folder_name": "Naam van de map in Outlook (bovenaan of onder Postvak IN)",
+    "cowork.mail_selection.label": "Welke mails",
+    "cowork.mail_selection.summary_category": "categorie \"{name}\"",
+    "cowork.mail_selection.summary_folder": "map \"{name}\""
   },
   "sameAsEnglish": [
-    "cowork.how.ai"
+    "cowork.how.ai",
+    "cowork.mail_drafts.title"
   ]
 }

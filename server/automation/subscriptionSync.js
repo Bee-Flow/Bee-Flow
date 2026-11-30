@@ -222,8 +222,7 @@ async function syncOneAppEventTrigger(automationId, userId, trig, prior = null) 
 
 /**
  * Own mailbox: a Graph webhook when the install has a public URL, polling
- * otherwise. A shared mailbox is always polled: Graph refuses change
- * notifications on it for delegated access (pollers/msGraphMail.mts).
+ * otherwise. A shared mailbox and a selection are always polled (see below).
  * @param {string} event
  * @param {Record<string, unknown> | null | undefined} filter
  */
@@ -260,18 +259,19 @@ async function provisionGraphWebhook(sub, userId) {
 }
 
 /**
- * Does this msgraph trigger watch a shared mailbox? An address that does not
- * parse counts as one too: polled, the poller then reports it every tick
- * instead of a webhook quietly watching the own inbox.
+ * Must this msgraph trigger be polled? A shared mailbox: Graph refuses change
+ * notifications on it for delegated access (pollers/msGraphMail.mts); an address
+ * that does not parse counts as one, so the poller reports it every tick. A
+ * selection (a category or a folder): a change, which no "new mail" notification reports.
  * @param {string} event
  * @param {Record<string, unknown> | null | undefined} filter
  */
 function watchesSharedMailbox(event, filter) {
-    if (event !== 'mail.new' || !filter || filter.mailbox === undefined || filter.mailbox === null) return false;
-    const { parseMailbox } = require('../core/integrations/outlookMailbox.mts');
-    try { return parseMailbox(filter.mailbox).shared; } catch { return true; }
+    if (event !== 'mail.new' || !filter) return false;
+    if (require('./triggerBus/pollers/msGraphMailSelection.mts').mailSelectionOf(filter)) return true;
+    if (filter.mailbox === undefined || filter.mailbox === null) return false;
+    try { return require('../core/integrations/outlookMailbox.mts').parseMailbox(filter.mailbox).shared; } catch { return true; }
 }
-
 
 // ── Cowork owner: an agent that starts on a new mail ────────────────────────
 //

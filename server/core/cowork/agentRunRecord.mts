@@ -11,6 +11,7 @@
 import { createRequire } from 'node:module';
 import { summariseActivity, offeredToolNames, skillIdsOf } from './runActivity.mts';
 import type { CoworkRunContext } from './runActivity.mts';
+import { mailDraftRecord } from './mailDrafts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { fallback } = nodeRequire('../../utils/bestEffort.js') as { fallback: <T>(label: string, err: unknown, value: T) => T };
@@ -65,13 +66,14 @@ export async function runCloseOf(task: Task, run: RunState, coworkRun: CoworkRun
     const names = await skillNames(skillIdsOf(coworkRun), orgId, task.userId)
         .catch((e: unknown) => fallback('core/cowork/agentRunRecord:runCloseOf', e, new Map<string, string>()));
     const extra = run.parts?.extraMetadata || {};
-    const mt = extra.mailTrigger as { provider?: string; messageId?: string; threadId?: string | null; mailbox?: string | null; readOutside?: boolean } | undefined;
+    const mt = extra.mailTrigger as { provider?: string; messageId?: string; threadId?: string | null; mailbox?: string | null; readOutside?: boolean; outcomes?: unknown } | undefined;
     return {
         runId: run.runId,
         review: coworkRun.review,
         activity: summariseActivity(coworkRun, names),
         conversationId: run.conversationId,
         mailSubject: trigger?.mailSubject || null,
+        mailDraft: mt && typeof mt === 'object' ? mailDraftRecord(mt.provider, mt.mailbox ?? null, mt.outcomes) : null,
         runContext: {
             offeredTools: offeredToolNames(coworkRun),
             unattended: extra.unattended === true,

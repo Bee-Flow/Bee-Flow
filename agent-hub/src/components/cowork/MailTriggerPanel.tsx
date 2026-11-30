@@ -4,7 +4,7 @@
  * Triggers popover.
  *
  * Provider (only the mail apps the account can use), the Outlook mailbox (own or
- * shared) and a few optional filters. It holds no state of its own: the caller owns
+ * shared), which Outlook mails (every new one, a category, a folder) and a few optional filters. It holds no state of its own: the caller owns
  * the trigger and this edits it.
  */
 import React, { useEffect } from 'react';
@@ -12,6 +12,7 @@ import { useCoworkMailProvidersQuery } from '@/api/queries/coworkReads';
 import { useTranslation } from '@/hooks/useTranslation';
 import OutlookMailboxPicker from '@/components/automation/Builder/flow/settings/outlookMailbox/OutlookMailboxPicker';
 import { MAIL_PROVIDERS, defaultMailTrigger, mailProviderLabel } from './mailTrigger';
+import MailSelectionField from './MailSelectionField';
 import type { MailProvider, MailTrigger, MailTriggerFilter } from '@/api/cowork.types';
 
 interface MailTriggerPanelProps {
@@ -87,6 +88,16 @@ export default function MailTriggerPanel({ value, onChange, disabled = false }: 
                     value={filter.mailbox}
                     onChange={(next) => setFilter('mailbox', next)}
                     polled
+                />
+            )}
+            {provider === 'msgraph' && (
+                <MailSelectionField
+                    filter={filter}
+                    disabled={disabled}
+                    onSelection={(next) => {
+                        const { category: _c, folder: _f, ...rest } = filter;
+                        onChange({ ...value, filter: { ...rest, ...next } });
+                    }}
                 />
             )}
             <FilterFields provider={provider} filter={filter} disabled={disabled} setFilter={setFilter} />

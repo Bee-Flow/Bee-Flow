@@ -30,6 +30,8 @@ export type RunClose = {
     conversationId?: string | null;
     runContext?: unknown;
     mailSubject?: string | null;
+    /** The draft a mail run saved (core/cowork/mailDrafts.mts MailDraftRecord). */
+    mailDraft?: Record<string, unknown> | null;
     /** A plan run that waits for its owner's decision: closed as 'waiting', and closed for good when the decision is made. */
     waiting?: boolean;
     /**
@@ -82,11 +84,13 @@ export function makeRunClose({ db = nodeRequire('../db.js') as Db, ready = async
                  review_reason = $10,
                  review_question = $11,
                  review_summary = $12,
-                 outcome_json = COALESCE($13, outcome_json)
+                 outcome_json = COALESCE($13, outcome_json),
+                 mail_draft_json = COALESCE($14, mail_draft_json)
              WHERE id = $5`,
             [o.status, o.result ?? null, o.error ?? null, produced, openRun.id,
                 o.conversationId || null, jsonOrNull(o.activity), jsonOrNull(o.runContext), o.mailSubject || null,
-                o.review?.reason || null, o.review?.question || null, o.review?.summary || null, jsonOrNull(o.outcome)],
+                o.review?.reason || null, o.review?.question || null, o.review?.summary || null, jsonOrNull(o.outcome),
+                jsonOrNull(o.mailDraft)],
         );
         return openRun.id as string;
     }

@@ -5,7 +5,8 @@
  * A Cowork item's Outlook sender / subject filter is the same kind of key: a
  * Graph notification carries only the message id, so the shallow match would
  * refuse every mail. core/cowork/mailTriggerRun.mts checks those two on the
- * fetched message instead.
+ * fetched message instead. Its `category` / `folder` selection was decided by
+ * the poller that fired the event (pollers/msGraphMailSelection.mts).
  */
 
 type Filter = Record<string, unknown>;
@@ -14,7 +15,7 @@ export function matchableFilter(provider: string, sub: { filter?: Filter | null;
     const filter = sub.filter;
     if (!filter || typeof filter !== 'object') return filter;
     if (provider === 'msgraph' && sub.coworkScheduleId) {
-        const { from: _from, subjectContains: _subject, ...rest } = filter;
+        const { from: _from, subjectContains: _subject, category: _category, folder: _folder, ...rest } = filter;
         return rest;
     }
     if (provider !== 'nextcloud' || !Object.hasOwn(filter, 'includeColleagues')) return filter;

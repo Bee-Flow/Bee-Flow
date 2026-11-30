@@ -2,6 +2,8 @@
 /**
  * The review half of /api/cowork (routes/cowork.js mounts it on its own router, behind the same requireAuth):
  *
+ *   GET  /:id/mail-drafts        → the drafts the item's mail runs left in the mailbox, and what became of each
+ *   POST /:id/mail-drafts/try    → { from?, subject, body }: try the item with an example mail (a run; no mailbox)
  *   POST /:id/runs/:runId/review → the owner handles a run that asked for review (cowork_request_review,
  *                                  core/cowork/reviewTool.mts): answer it, and the agent continues in a follow-up
  *                                  run, or close it ("done myself" / "not needed")
@@ -16,7 +18,7 @@
 const { validate } = require('../core/http/validate');
 const coworkStore = require('../stores/coworkStore');
 const { fallback } = require('../utils/bestEffort');
-const { ReviewBody } = require('./coworkSchemas');
+const { ReviewBody, MailTryBody } = require('./coworkSchemas');
 const { loadOwnedItem } = require('../usecases/coworkItems.mts');
 
 /**
@@ -34,6 +36,20 @@ const reviewCountOf = (id) => coworkStore.countOpenReviews(id).catch((e) => fall
 
 /** @param {import('express').Router} router */
 function mountReviewRoutes(router) {
+    // The drafts an item's mail runs left, and what became of them (usecases/coworkMailDrafts.mts).
+    router.get('/:id/mail-drafts', async (req, res) => {
+        const userId = /** @type {NonNullable<Express.Session['user']>} */ (req.session.user).id;
+        const schedule = await loadOwnedItem(req.params.id, userId);
+        const { mailDraftOverview } = require('../usecases/coworkMailDrafts.mts');
+        res.json(await mailDraftOverview(schedule.id, userId));
+    });
+    // Try the task with an example mail: the draft it would save, as a run; nothing in Outlook (usecases/coworkMailDraftTry.mts).
+    router.post('/:id/mail-drafts/try', validate({ body: MailTryBody }), async (req, res) => {
+        const userId = /** @type {NonNullable<Express.Session['user']>} */ (req.session.user).id;
+        const schedule = await loadOwnedItem(req.params.id, userId);
+        const { tryMailDraft } = require('../usecases/coworkMailDraftTry.mts');
+        res.status(202).json(await tryMailDraft(schedule, userId, req.body));
+    });
     router.post('/:id/runs/:runId/review', validate({ body: ReviewBody }), async (req, res) => {
         // Mounted behind routes/cowork.js's requireAuth, which guarantees the session user.
         const userId = /** @type {NonNullable<Express.Session['user']>} */ (req.session.user).id;

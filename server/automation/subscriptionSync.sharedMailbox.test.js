@@ -54,3 +54,10 @@ test('an address that does not parse is polled too, so the poller reports it ins
     assert.strictEqual(created[0].mode, 'polling');
     assert.deepStrictEqual(provisioned, []);
 });
+
+test('a selection (an Outlook category or folder) is polled even on the own inbox: it is a change, not a new mail', async () => {
+    await syncAppEventSubscription('a1', 'u1', def({ category: 'Bee' }));
+    await syncAppEventSubscription('a2', 'u1', def({ mailbox: 'me', folder: 'Bee' }));
+    assert.deepStrictEqual(created.map(s => s.mode), ['polling', 'polling']);
+    assert.deepStrictEqual(provisioned, []);
+});
