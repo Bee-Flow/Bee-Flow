@@ -115,7 +115,7 @@ const asksOwner = (item: StatusItem, waits: boolean | undefined): boolean =>
     waits === true || WAITING_RUN.has(item.lastStatus ?? '') || waitsForSteps(item) || WAITING_OFF.has(offReason(item));
 
 /** What the server's job does with the steps now; null when it is over. */
-export function workOfJob(job: Pick<PlanJob, 'status' | 'kind' | 'phase'> | null | undefined): TaskWork | null {
+function workOfJob(job: Pick<PlanJob, 'status' | 'kind' | 'phase'> | null | undefined): TaskWork | null {
     if (!isMaking(job)) return null;
     if (job?.kind === 'change') return 'changing';
     return job?.phase === 'trying' ? 'testing' : 'making';
