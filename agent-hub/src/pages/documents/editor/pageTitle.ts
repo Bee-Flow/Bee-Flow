@@ -21,8 +21,8 @@ export function firstLineTitle(html: string): string | null {
     return `${(space > 20 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-/** Whether `name` is still a new page's default name, in the language on screen or in English. */
-export const isUntitled = (name: string | undefined, untitled: string): boolean => {
+/** Whether `name` is still a new document's default name, in the language on screen or in English. */
+export const isUntitled = (name: string | undefined, untitled: string, english = 'Untitled page'): boolean => {
     const n = (name || '').trim();
-    return n === untitled || n === 'Untitled page';
+    return n === untitled || n === english;
 };

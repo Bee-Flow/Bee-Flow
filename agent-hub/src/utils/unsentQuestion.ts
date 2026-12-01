@@ -40,3 +40,10 @@ export function peekUnsentQuestion(): string {
     if (!key) return '';
     try { return sessionStorage.getItem(key) ?? ''; } catch (err) { logger.debug('unsent question not read (storage blocked)', err); return ''; }
 }
+
+/** Signing out: no question of anyone stays behind in this tab. */
+export function forgetEveryUnsentQuestion(): void {
+    try {
+        for (const key of Object.keys(sessionStorage)) if (key.endsWith(KEY)) sessionStorage.removeItem(key);
+    } catch (err) { logger.debug('unsent questions not cleared (storage blocked)', err); }
+}

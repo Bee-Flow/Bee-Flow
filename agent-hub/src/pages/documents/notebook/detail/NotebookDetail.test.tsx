@@ -32,7 +32,7 @@ describe('opening a notebook', () => {
         const user = userEvent.setup();
         h.get.mockRejectedValue(httpError(404));
         const onBack = renderDetail();
-        expect(await screen.findByText('This notebook is not available')).toBeInTheDocument();
+        expect(await screen.findByText('Notebook not found.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Back to Documents' }));
         expect(onBack).toHaveBeenCalledTimes(1);

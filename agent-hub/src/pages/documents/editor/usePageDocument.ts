@@ -8,7 +8,7 @@ import type { CollabHandle } from '@/editor/collab/useCollab';
 import useCollab from '@/editor/collab/useCollab';
 import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '@/components/projects/workspace/projectErrorText';
-import { downloadPdf, fetchRendered, getDocument, updateDocument } from '../documentsApi';
+import { downloadDocx, downloadPdf, fetchRendered, getDocument, updateDocument } from '../documentsApi';
 import type { StudioDocument } from '../documentQueries';
 import useDocumentAutosave from '../useDocumentAutosave';
 import usePageRecovery from './usePageRecovery';
@@ -77,14 +77,14 @@ function restoredHandler(live: boolean, autosave: ReturnType<typeof useDocumentA
     };
 }
 
-/** Rename the page: on the newest revision, in the save queue. */
+/** Rename the page: on the newest revision, in the save queue. Answers whether it went through; `quiet` says nothing when not. */
 function useRename({ id, autosave, docRef, apply, onRenamed, onError }: {
     id: string; autosave: ReturnType<typeof useDocumentAutosave>; docRef: React.RefObject<StudioDocument | null>;
     apply: (doc: StudioDocument) => void; onRenamed?: (doc: StudioDocument) => void; onError: (e: unknown) => void;
 }) {
-    return useCallback(async (name: string) => {
+    return useCallback(async (name: string, quiet = false): Promise<boolean> => {
         const trimmed = name.trim();
-        if (!trimmed || trimmed === docRef.current?.name) return;
+        if (!trimmed || trimmed === docRef.current?.name) return true;
         try {
             // A live page moves its revision with every checkpoint: rename on the newest, read in the
             // save queue (a body save still out would otherwise make "newest" stale at once).
@@ -94,12 +94,16 @@ function useRename({ id, autosave, docRef, apply, onRenamed, onError }: {
             });
             apply({ ...docRef.current, ...saved });
             onRenamed?.(saved);
-        } catch (e) { onError(e); }
+            return true;
+        } catch (e) {
+            if (!quiet) onError(e);
+            return false;
+        }
     }, [id, autosave, docRef, apply, onRenamed, onError]);
 }
 
-/** A page still called "Untitled page" is named after its first line once that line is done (pageTitle.ts), once. */
-function useNameAfterFirstLine(docRef: React.RefObject<StudioDocument | null>, rename: (name: string) => Promise<void>) {
+/** A page still called "Untitled page" is named after its first line once that line is done (pageTitle.ts), once; a try that failed is made again with a later save. */
+function useNameAfterFirstLine(docRef: React.RefObject<StudioDocument | null>, rename: (name: string, quiet: boolean) => Promise<boolean>) {
     const { t } = useTranslation();
     const asked = useRef(false);
     return useCallback((html: string) => {
@@ -107,7 +111,7 @@ function useNameAfterFirstLine(docRef: React.RefObject<StudioDocument | null>, r
         const title = firstLineTitle(html);
         if (!title) return;
         asked.current = true;
-        void rename(title);
+        void rename(title, true).then((named) => { if (!named) asked.current = false; });
     }, [docRef, rename, t]);
 }
 
@@ -160,19 +164,20 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
         setMergedUnseen(false);
     }, [autosave, initial.id, editorRef]);
 
-    const render = useCallback(async (how: 'print' | 'download') => {
+    const render = useCallback(async (how: 'print' | 'pdf' | 'docx') => {
         // Opened in the click, before anything is awaited: see printTab.ts.
         const tab = how === 'print' ? openPrintTab() : null;
         setDownloading(true); setError(null);
         try {
             if (!live) await autosave.flush();
             // No tab (the browser blocked it): the PDF is downloaded instead, to print from there.
-            if (how === 'download' || !tab) { await downloadPdf(initial.id, docRef.current?.name, null); return; }
+            if (how === 'docx') { await downloadDocx(initial.id, docRef.current?.name); return; }
+            if (how === 'pdf' || !tab) { await downloadPdf(initial.id, docRef.current?.name, null); return; }
             const { blob } = await fetchRendered(initial.id, null, 'pdf');
             showInPrintTab(tab, blob);
         } catch (e) {
             closePrintTab(tab);
-            setError(errorText(e) || t('documents.pdf_failed', 'Could not render the PDF.'));
+            setError(errorText(e) || (how === 'docx' ? t('documents_editor.download.word_failed', 'Could not make the Word file.') : t('documents.pdf_failed', 'Could not render the PDF.')));
         } finally { setDownloading(false); }
     }, [live, autosave, initial.id, errorText, t]);
 
@@ -192,8 +197,8 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
         /** The page's image uploader: the picture is carried in the page, with one cap however it is saved. */
         uploadImage: (file: File) => fitImage(file, MAX_IMAGE_BYTES),
         doc, docRef, collab, live, readOnly: readOnly || collabError || collab?.status === 'readonly' || !!recovery.reloadError,
-        autosave, onSave, rename, showLatest, downloading,
-        print: () => render('print'), download: () => render('download'),
+        autosave, onSave, rename: async (name: string) => { await rename(name); }, showLatest, downloading,
+        print: () => render('print'), download: (format: 'pdf' | 'docx') => render(format),
         error: error || recovery.reloadError || (autosave.error ? errorText(autosave.error) : null),
         clearError: () => { setError(null); autosave.clearError(); },
         mergedUnseen, dismissMerged: () => setMergedUnseen(false),

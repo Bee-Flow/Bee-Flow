@@ -74,7 +74,7 @@ function SheetCell(p: SheetCellProps) {
             {editing && p.origin === 'grid' ? (
                 <CellInput draft={p.draft ?? ''} label={p.inputLabel} actions={p.actions} />
             ) : (
-                <div className={`px-1.5 truncate leading-7 select-none ${p.numeric ? 'text-right' : 'text-left'} ${p.error ? 'text-[var(--error)] font-medium' : 'text-[var(--text-primary)]'}`}>
+                <div className={`px-1.5 h-[27px] truncate leading-[27px] select-none ${p.numeric ? 'text-right' : 'text-left'} ${p.error ? 'text-[var(--error)] font-medium' : 'text-[var(--text-primary)]'}`}>
                     {editing ? p.draft : p.display}
                     {p.error && <span className="sr-only">{p.errorTip}</span>}
                 </div>

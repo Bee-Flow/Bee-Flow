@@ -14,7 +14,7 @@
  *                            (a presentation: the slide viewer, core/documents/deckDocument.js)
  *   POST   /:id/preview      a presentation drafted but not saved (outline + look) as the viewer
  *   GET    /:id/pdf          the composed document as application/pdf (a presentation: its PDF deck)
- *   GET    /:id/pptx         a presentation as .pptx
+ *   GET    /:id/pptx, /docx  a presentation as .pptx, a page as a Word file (studioDocuments/wordFile.mts)
  *   POST   /:id/unarchive    back from the archive (the owner)
  *   GET    /:id/stream       live transient events of one document (studioDocuments/stream.js)
  *   *      /:id/suggestions  AI suggestions: list, accept, reject (documentSuggestions.js)
@@ -813,7 +813,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
 router.use('/:id/versions', require('./studioDocuments/versions'));
 router.use('/', require('./studioDocuments/presence'));
 router.use('/', require('./studioDocuments/stream'));
-router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter, require('./studioDocuments/libraryItems.mts').libraryItemsRouter);
+router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/wordFile.mts').wordFileRouter, require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter, require('./studioDocuments/libraryItems.mts').libraryItemsRouter);
 router.use('/', notebookLibraryRouter);
 router.use('/', sheetRouter);
 

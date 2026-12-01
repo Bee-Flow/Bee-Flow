@@ -9,7 +9,7 @@ import type React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import type { StudioDocument } from '../documentQueries';
 import EditorBar, { type EditorBarProps, type EditorMenuItem } from '../editor/EditorBar';
-import { useEditorShare, useFilingItem, useRenameItem } from '../editor/editorBarParts';
+import { useEditorShare, useFilingItem, useProjectItem, useRenameItem } from '../editor/editorBarParts';
 
 export interface SheetBarProps {
     initial: StudioDocument;
@@ -40,11 +40,12 @@ export default function SheetBar(props: SheetBarProps) {
     const more: EditorMenuItem[] = [
         ...(rename.item ? [rename.item] : []),
         ...filing.items,
+        ...useProjectItem(initial.projectId, props.isPanel),
         ...(props.onOpenInStudio ? [{ id: 'full-screen', label: t('doc_redesign.menu.full_screen', 'Open full screen'), icon: Maximize2, onSelect: props.onOpenInStudio }] : []),
     ];
     return (
         <div className="shrink-0" data-testid="sheet-bar">
-            <EditorBar name={props.name} isPanel={props.isPanel} onLeave={props.onLeave} status={props.status} {...share.bar}
+            <EditorBar name={props.name} onRename={readOnly ? undefined : props.onRename} isPanel={props.isPanel} onLeave={props.onLeave} status={props.status} {...share.bar}
                 askBee={props.askBee} downloads={downloads} more={more} />
             {share.dialog}
             {rename.dialog}
