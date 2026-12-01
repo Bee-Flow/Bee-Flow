@@ -70,6 +70,8 @@ export default function useConversationLists({ selectedAgentId, directChatMode, 
         allAgentConversations: allQuery.data ?? NO_ROWS,
         modelTiers: tiersQuery.data ?? NO_TIERS,
         setConversations, setDirectConversations, setConversationLabels, setAllAgentConversations,
+        // True until the lists the sidebar draws have answered once: a chat list that is still on its way is not an empty one.
+        chatsLoading: allQuery.isLoading || directQuery.isLoading || conversationsQuery.isLoading,
         loadConversations, loadDirectConversations, loadLabels, loadModelTiers,
     };
 }

@@ -307,7 +307,7 @@ const AgentHub = ({
     const { agents, agentCategories, refreshAgents } = useAgentCatalog();
     const { directChatKbs } = useHubKnowledgeBases(directChatMode);
     const {
-        conversations, directConversations, conversationLabels, allAgentConversations, modelTiers,
+        conversations, directConversations, conversationLabels, allAgentConversations, modelTiers, chatsLoading,
         setConversations, setDirectConversations, setConversationLabels, setAllAgentConversations,
         loadConversations, loadDirectConversations, loadLabels, loadModelTiers,
     } = useConversationLists({ selectedAgentId: selectedAgent?.id, directChatMode, chatHistoryMode });
@@ -588,6 +588,7 @@ const AgentHub = ({
                 onEditLabel={handleEditLabel}
                 chatHistoryMode={chatHistoryMode}
                 allAgentConversations={allAgentConversations}
+                chatsLoading={chatsLoading}
                 onSelectAllChatsConversation={onSelectAllChatsConversation}
             />
             {/* The page: the one main landmark, and where "Skip to content" lands. */}
