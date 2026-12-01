@@ -116,14 +116,15 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
     /**
      * Close runs that cannot be on the go any more, and release the schedule they wedged: a run that said it was alive
      * and has been silent since (a restart, an out-of-memory kill), and one that never said so and has been open
-     * `olderThanMs` (a run from an older server, an early return). `getDueSchedules` leaves 'running' out, so without
+     * `olderThanMs` (a run from an older server, an early return). One that still says so is on the go, however long it
+     * takes: a step that waits may take hours, and every run has its own time limit. `getDueSchedules` leaves 'running' out, so without
      * this that schedule would silently never run again. Called from the runner tick, before it asks what is due.
      */
     async function reapStaleRuns({ olderThanMs = 30 * 60 * 1000, fence }: { olderThanMs?: number; fence?: Fence } = {}): Promise<number> {
         await ready();
         const age = Math.max(60_000, Math.round(Number(olderThanMs) || 0));
         await db.run(FREE_SQL('TRUE'), [INTERRUPTED_TEXT]).catch((e: unknown) => bestEffort('stores/coworkRunLive:free', e));
-        return closeAll(`(${SILENT}) OR started_at < NOW() - ($3::bigint * INTERVAL '1 millisecond')`, age, fence);
+        return closeAll(`(${SILENT}) OR (heartbeat_at IS NULL AND started_at < NOW() - ($3::bigint * INTERVAL '1 millisecond'))`, age, fence);
     }
 
     return { beat, requestStop, releaseSilent, reapStaleRuns };

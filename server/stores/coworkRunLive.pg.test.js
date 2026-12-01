@@ -131,6 +131,14 @@ test('an item says it runs as long as one of its runs is open', async () => {
     assert.strictEqual((await itemOf(r.id)).lastStatus, 'success');
 });
 
+test('a run that says it is alive is left alone, however long it has been going on', async () => {
+    const r = await running();
+    await store.beat(r.runId);
+    await pg.query(`UPDATE cowork_runs SET started_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, [r.runId]);
+    await store.reapStaleRuns({ olderThanMs: 30 * 60_000 });
+    assert.strictEqual((await runOf(r.id)).status, 'running');
+});
+
 test('linking the engine run hears a stop that came before it, and that the row was closed', async () => {
     const r = await running();
     await store.requestStop(r.id);
