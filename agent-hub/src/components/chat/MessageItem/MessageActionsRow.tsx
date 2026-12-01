@@ -34,7 +34,7 @@ interface RetryTierMenuProps {
  * as props.
  */
 
-const RetryTierMenu = ({ idx, onRetry, setShowRetryMenu, retryMenuRef, retryMenuPos, modelTiers, t }: RetryTierMenuProps) => {
+export const RetryTierMenu = ({ idx, onRetry, setShowRetryMenu, retryMenuRef, retryMenuPos, modelTiers, t }: RetryTierMenuProps) => {
     // Reuse TIER_META so the retry menu picks up the same
     // lucide icons and labels as the composer's tier picker.
     const RETRY_KEYS = ['auto', 'fast', 'thinking', 'writer', 'pro'];
@@ -57,7 +57,7 @@ const RetryTierMenu = ({ idx, onRetry, setShowRetryMenu, retryMenuRef, retryMenu
             }}
         >
             <div className="px-3 py-2 border-b border-[var(--border-subtle)]">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-tertiary)]">{t('chat_flow.retry_depth_heading', 'Retry with depth')}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-tertiary)]">{t('chat.msg.retry_other_model', 'Retry with different model')}</span>
             </div>
             {Object.entries(RETRY_TIERS).map(([key, meta]: [string, RetryTierMeta]) => {
                 const isConfigured = key === 'auto' || !!modelTiers[key]?.modelId;

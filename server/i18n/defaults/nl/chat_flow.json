@@ -1,8 +1,8 @@
 {
     "translations": {
+        "chat_flow.approvals_scope": "Welke goedkeuringen",
         "chat_flow.continue": "Ga verder",
         "chat_flow.continue_prompt": "Ga verder waar je gebleven was.",
-        "chat_flow.retry_depth_heading": "Opnieuw met diepgang",
         "chat_flow.stopped": "Gestopt",
         "chat_flow.tok_hint_protected": "Privacybescherming staat aan voor dit gesprek: tokens uit eerdere beurten zijn veilig bewaard",
         "chat_flow.tok_hint_redacted": "Gevoelige gegevens zijn in de vraag vervangen door tokens en in het antwoord teruggezet",

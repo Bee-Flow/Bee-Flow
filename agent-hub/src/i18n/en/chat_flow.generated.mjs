@@ -6,10 +6,10 @@
  */
 
 export default {
+    "chat_flow.approvals_scope": "Whose approvals",
     "chat_flow.stopped": "Stopped",
     "chat_flow.continue": "Continue",
     "chat_flow.continue_prompt": "Please continue where you stopped.",
-    "chat_flow.retry_depth_heading": "Retry with depth",
     "chat_flow.tok_noun_restored": "restored",
     "chat_flow.tok_noun_protected": "protected",
     "chat_flow.tok_noun_redacted": "redacted",
