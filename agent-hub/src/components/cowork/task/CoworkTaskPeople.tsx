@@ -15,7 +15,7 @@ import { fullTimestamp } from '../coworkFormat';
 import { PassBody, TemplateBody, type OpenHandOffDesk } from './TaskPeopleResults';
 import { ROWS } from './taskRows';
 import { BTN_PRIMARY, BTN_QUIET, FIELD, Failure, FoldRow, LABEL, META, ROW_ACTIONS } from './taskUi';
-import { useCoworkColleagues, useCoworkHandOver } from '@/api/coworkHandOver';
+import { useCoworkColleagues, useCoworkHandOver, useHandOverDropsStart } from '@/api/coworkHandOver';
 import { useCoworkShares, type Share, type ShareRole } from '@/api/coworkShares';
 import { useCoworkTrail } from '@/api/coworkTrail';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -57,22 +57,23 @@ function ShareHistory({ coworkId, t }: { coworkId: string; t: TranslateFn }) {
 function AddShare({ free, onAdd, busy, coworkId, t }: { free: Array<{ id: string; name: string }>; onAdd: (share: Share) => void; busy: boolean; coworkId: string; t: TranslateFn }) {
     const [who, setWho] = useState('');
     const [role, setRole] = useState<ShareRole>('viewer');
-    const pick = free.some((c) => c.id === who) ? who : free[0]?.id ?? '';
-    if (!pick) return null;
+    const pick = free.some((c) => c.id === who) ? who : '';
+    if (free.length === 0) return null;
     return (
         <div className="flex flex-wrap items-end gap-2">
             <span className="flex-[1_1_180px] min-w-0 flex flex-col gap-1">
                 <label htmlFor={`cowork-task-share-who-${coworkId}`} className={LABEL}>{t('cowork_task.share.colleague', 'Colleague')}</label>
                 <select id={`cowork-task-share-who-${coworkId}`} className={FIELD} value={pick} onChange={(e) => setWho(e.target.value)}>
+                    <option value="">{t('cowork_teamwork.choose_person', 'Choose a colleague')}</option>
                     {free.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
             </span>
             {/* A grid, not a column of flex items: RoleSelect's 160px is a width, and would be a height in one. */}
             <span className="grid gap-1">
-                <span className={LABEL} aria-hidden="true">{t('cowork_task.share.they', 'They')}</span>
-                <RoleSelect id={`cowork-task-share-role-${coworkId}`} value={role} label={t('cowork_task.share.they', 'They')} onChange={setRole} t={t} />
+                <span className={LABEL} aria-hidden="true">{t('cowork_task.share.access', 'Access')}</span>
+                <RoleSelect id={`cowork-task-share-role-${coworkId}`} value={role} label={t('cowork_task.share.access', 'Access')} onChange={setRole} t={t} />
             </span>
-            <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={() => onAdd({ userId: pick, role })}>{t('cowork_task.share.share', 'Share')}</button>
+            <button type="button" className={BTN_PRIMARY} disabled={busy || !pick} onClick={() => { onAdd({ userId: pick, role }); setWho(''); }}>{t('cowork_task.share.share', 'Share')}</button>
         </div>
     );
 }
@@ -123,13 +124,15 @@ function GiveAwayBody({ coworkId, title, onGone, t }: { coworkId: string; title:
     const [who, setWho] = useState('');
     const [confirming, setConfirming] = useState(false);
     const list = colleagues.data ?? [];
-    const pick = list.some((c) => c.id === who) ? who : list[0]?.id ?? '';
+    const pick = list.some((c) => c.id === who) ? who : '';
+    const dropsStart = useHandOverDropsStart(coworkId, true);
     const name = list.find((c) => c.id === pick)?.name ?? '';
     if (colleagues.isSuccess && list.length === 0) return <p className={META}>{t('cowork_task.give.nobody', 'There is nobody in your organisation to give it to.')}</p>;
     if (confirming) {
         return (
             <div className="flex flex-col gap-2" role="group" aria-label={t('cowork_task.give.go', 'Give it away')} data-testid="cowork-task-give-confirm">
                 <p>{t('cowork_task.give.confirm', "Give '{title}' to {name}? {name} gets a paused copy and approves its steps first. The assignment leaves your list, with its runs.", { title, name })}</p>
+                {dropsStart && <p className={META}>{t('cowork_task.give.drops_start', 'How it starts does not go along: the new owner chooses that.')}</p>}
                 <div className={ROW_ACTIONS}>
                     <button type="button" className={BTN_PRIMARY} disabled={handOver.isPending} onClick={() => handOver.mutate(pick, { onSuccess: onGone })}>{t('cowork_task.give.go', 'Give it away')}</button>
                     <button type="button" className={BTN_QUIET} onClick={() => setConfirming(false)}>{t('cowork_task.keep_it', 'Keep it')}</button>
@@ -143,6 +146,7 @@ function GiveAwayBody({ coworkId, title, onGone, t }: { coworkId: string; title:
             <span className="flex-[1_1_200px] min-w-0 flex flex-col gap-1">
                 <label htmlFor={`cowork-task-give-${coworkId}`} className={LABEL}>{t('cowork_task.hand.new_owner', 'New owner')}</label>
                 <select id={`cowork-task-give-${coworkId}`} className={FIELD} value={pick} onChange={(e) => setWho(e.target.value)}>
+                    <option value="">{t('cowork_teamwork.choose_person', 'Choose a colleague')}</option>
                     {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
             </span>
@@ -155,6 +159,7 @@ function GuidedHandover({coworkId, title, request, onGone, t}: Pick<CoworkTaskPe
     const people = useCoworkColleagues(coworkId, true);
     const transfer = useCoworkHandOver(coworkId);
     const [chosen, setChosen] = useState<string | null>(null);
+    const dropsStart = useHandOverDropsStart(coworkId, true);
     if (people.error) return <Failure error={people.error} t={t} />;
     if (!people.data) return <p role="status" className={META}>{t('cowork_pages.loading', 'Loading…')}</p>;
     if (!people.data.length) return <p className={META}>{t('cowork_task.give.nobody', 'There is nobody in your organisation to give it to.')}</p>;
@@ -169,6 +174,7 @@ function GuidedHandover({coworkId, title, request, onGone, t}: Pick<CoworkTaskPe
         </label>
         {selected && <>
             <p>{t('cowork_task.give.confirm', "Give '{title}' to {name}? {name} gets a paused copy and approves its steps first. The assignment leaves your list, with its runs.", {title, name:selected.name})}</p>
+            {dropsStart && <p className={META}>{t('cowork_task.give.drops_start', 'How it starts does not go along: the new owner chooses that.')}</p>}
             <button type="button" className={BTN_PRIMARY + ' justify-self-start'} disabled={transfer.isPending}
                 onClick={() => transfer.mutate(selected.id, {onSuccess: onGone})}>{t('cowork_task.give.go', 'Give it away')}</button>
         </>}

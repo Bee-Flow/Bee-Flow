@@ -32,6 +32,19 @@ describe('needCards', () => {
         ]);
     });
 
+    it('steps older than the instructions, and steps being tested, are never offered as ready; a test that still has to pass is asked for', () => {
+        const [stale, testing, untested, ready] = needCards([
+            need({ plan: 'first', tried: 'passed', stale: true }),
+            need({ plan: 'first', tried: 'running', blocksApproval: true }),
+            need({ plan: 'first', tried: 'untried', blocksApproval: true }),
+            need({ plan: 'first', tried: 'passed' }),
+        ], ITEMS);
+        expect(stale).toMatchObject({ kind: 'check', stale: true });
+        expect(testing).toMatchObject({ kind: 'check', testing: true });
+        expect(untested.kind).toBe('first_test');
+        expect(ready).toMatchObject({ kind: 'check', untested: false });
+    });
+
     it('a decision is a message to send, with the automation its approval waits in; the rest map one to one', () => {
         const cards = needCards([
             need({ kind: 'decision', runId: 'r1' }),

@@ -84,16 +84,14 @@ export function repeatLabel(value: string | null | undefined, t: TranslateFn | n
 }
 
 /**
- * The weekdays of a spec in the reader's own locale, in week order (never the order the array arrived in): one day by
- * its full name, several by their short names. Noon on the anchor dates, so a DST jump at midnight names no wrong day.
+ * The weekdays of a spec in the reader's own locale, in week order (never the order the array arrived in), by their
+ * full names: "Monday and Tuesday". Noon on the anchor dates, so a DST jump at midnight names no wrong day.
  */
-function dayNames(days: readonly string[]): { one: string | null; list: string } {
+function dayNames(days: readonly string[]): string {
     const set = new Set(days.map(d => String(d).toLowerCase().slice(0, 3)));
     const picked = DOW_TOKENS.map((tok, i) => (set.has(tok) ? new Date(2024, 0, 7 + i, 12) : null)).filter((d): d is Date => d !== null);
     const long = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
-    const short = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-    if (picked.length === 1) return { one: long.format(picked[0]), list: long.format(picked[0]) };
-    return { one: null, list: picked.map(d => short.format(d)).join(', ') };
+    return new Intl.ListFormat(undefined, { type: 'conjunction' }).format(picked.map(d => long.format(d)));
 }
 
 /** The days a weekly item runs on: its own list, or the weekday of its next run for a plain "every week". */
@@ -107,7 +105,7 @@ function runDays(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextR
 }
 
 /**
- * How a repeating item runs, in one line with its day and time: "Every Tuesday 06:30", "Every week on Tue, Thu 06:30",
+ * How a repeating item runs, in one line with its day and time: "Every Tuesday 06:30", "Every Tuesday and Thursday 06:30",
  * "Every 2 weeks on Monday", "Every day 08:00". Shared by the list row (./CoworkRow.tsx) and the detail (./CoworkBrief.tsx).
  * A weekday list wins over the interval, as on the server (aiTaskStore.advanceNextRun): those days, every week.
  */
@@ -116,12 +114,9 @@ export function cadenceLine(item: Pick<CoworkItem, 'repeatInterval' | 'daysOfWee
     const ownDays = Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0;
     let label: string;
     if (days && item.repeatInterval === 'biweekly' && !ownDays) {
-        label = t('cowork.repeat.biweekly_on', 'Every 2 weeks on {days}', { days: dayNames(days).list });
+        label = t('cowork.repeat.biweekly_on', 'Every 2 weeks on {days}', { days: dayNames(days) });
     } else if (days) {
-        const names = dayNames(days);
-        label = names.one
-            ? t('cowork.repeat.every_day_name', 'Every {day}', { day: names.one })
-            : t('cowork.repeat.weekly_on', 'Every week on {days}', { days: names.list });
+        label = t('cowork.repeat.every_day_name', 'Every {day}', { day: dayNames(days) });
     } else {
         label = repeatLabel(item.repeatInterval, t) || '';
     }
@@ -265,7 +260,7 @@ export function describeMoment(value: Date | string | number | null | undefined,
     if (!value) return '—';
     const d = value instanceof Date ? value : new Date(value);
     if (Number.isNaN(d.getTime())) return '—';
-    const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
     if (d.toDateString() === now.toDateString()) return `Today at ${time}`;
@@ -347,22 +342,26 @@ export function titleFromBrief(text: string | null | undefined, { maxLength = 60
 
 type ScheduleFacts = Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind'>;
 
-/** When it runs next, in its own time zone, with the zone named: "Tue 2 Dec, 09:00 (Europe/Amsterdam)". Null when nothing is planned. */
+/**
+ * When it runs next, on its own clock: "Tue 2 Dec, 09:00", with the zone named where that is not the reader's own:
+ * "Tue 2 Dec, 09:00 (Europe/Amsterdam)". Null when nothing is planned.
+ */
 export function nextRunLine(item: Pick<CoworkItem, 'nextRunAt' | 'timezone'>, locale: string, { now = new Date() }: { now?: Date } = {}): string | null {
     const at = item.nextRunAt ? new Date(item.nextRunAt) : null;
     if (!at || Number.isNaN(at.getTime()) || at <= now) return null;
-    const zone = item.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+    const own = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const zone = item.timezone || own;
+    const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
     let text: string;
     try { text = new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(at); } catch { return new Intl.DateTimeFormat(locale, options).format(at); }
-    return `${text} (${zone})`;
+    return zone === own ? text : `${text} (${zone})`;
 }
 
 const lowerFirst = (text: string): string => (text ? text.charAt(0).toLocaleLowerCase() + text.slice(1) : text);
 
 /**
- * What approving does, on its button: "Approve and run every weekday 09:00", "Approve and run on Tue 2 Dec, 09:00
- * (Europe/Amsterdam)". Approving runs nothing by itself; the clock does. A task started by an event says only Approve.
+ * What approving does, on its button: "Approve and run every weekday 09:00", "Approve and run on Tue 2 Dec, 09:00".
+ * Approving runs nothing by itself; the clock does. A task started by an event says only Approve.
  */
 export function approveLabel(item: ScheduleFacts | null | undefined, t: TranslateFn, locale: string, { now = new Date() }: { now?: Date } = {}): string {
     const plain = t('cowork_task.tested.approve', 'Approve');

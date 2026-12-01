@@ -54,12 +54,13 @@ export function usePendingApproval(automationId: string | null | undefined, appr
 export function useDecideApproval() {
     const client = useQueryClient();
     const { t } = useTranslation();
-    return useMutation<unknown, Error, { id: string; decision: 'approve' | 'reject'; reason?: string }>({
+    return useMutation<unknown, Error, { id: string; decision: 'approve' | 'reject'; reason?: string; settle?: boolean }>({
         mutationFn: ({ id, decision, reason }) => apiJson('POST /api/automation/approvals/{id}/decide', { params: { id }, body: {
             decision, ...(decision === 'reject' ? { reason: reason?.trim() || t('cowork_flow.decision.not_sent', 'Not sent by the owner in Cowork.') } : {}),
         } }),
-        onSuccess: () => Promise.all([
-            client.invalidateQueries({ queryKey: ['cowork'] }),
+        // `settle: false`: the card has a question left; Cowork is read again once that is answered.
+        onSuccess: (_answer, { settle = true }) => Promise.all([
+            settle ? client.invalidateQueries({ queryKey: ['cowork'] }) : undefined,
             client.invalidateQueries({ queryKey: ['shell', 'approvals'] }),
         ]),
     });

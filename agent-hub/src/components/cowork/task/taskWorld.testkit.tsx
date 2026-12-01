@@ -45,6 +45,9 @@ export const PLAN_WAITING = {
     triedResult: { stepId: 'tell', title: 'Weekly digest', text: 'Three invoices are overdue.\nTwo meetings moved.' },
 };
 
+/** The same approved steps, when they also send to somebody else: what they do is asked about first. */
+export const PLAN_TO_OTHERS = { ...PLAN, approved: { ...PLAN.approved, permissions: { ...PERMISSIONS, sends: 'others' } } };
+
 /** The task as the AI does it each time: no steps of its own. */
 export const NO_PLAN = { automationId: null, draft: null, approved: null, widens: [], upToDate: false };
 
@@ -66,6 +69,8 @@ export interface World {
     needs?: unknown[];
     testProgress?: () => unknown;
     madePlan?: unknown;
+    /** The answer to "make the steps". */
+    makes?: () => unknown;
     approvePlan?: () => unknown;
     proposals?: unknown[];
     conversation?: (body: unknown) => unknown;
@@ -77,6 +82,13 @@ export interface World {
     automations?: boolean;
     failRuns?: (offset: number) => boolean;
     failItem?: () => boolean;
+    failPlan?: () => boolean;
+    /** The steps are read only once this is settled. */
+    planWaits?: Promise<void>;
+    /** How the steps of its run went. */
+    trace?: unknown;
+    /** Open it again in the same visit: what was typed and said before is still there. */
+    sameVisit?: boolean;
 }
 
 /** What the world answers to a read of one task's own data, by the path after its id. */
@@ -93,6 +105,7 @@ function taskRead(world: World): Record<string, unknown> {
         '/audit': { entries: world.audit ?? [] },
         '/hand-over/colleagues': { colleagues: world.colleagues ?? [] },
         '/shares': { shares: [] },
+        '/runs/r1/trace': world.trace ?? {},
         '/receipts': { verdict: { ok: true, count: 0, problem: null, unsigned: 0 }, missingRuns: 0, keyId: null, receipts: [] },
     };
 }
@@ -120,7 +133,7 @@ function testResponse(world: World, path: string, method: string, body: unknown)
     return null;
 }
 
-const MADE_JOB = { id: 'job-1', kind: 'make', status: 'running', phase: 'thinking', round: 0, steps: [], step: null, tryId: null, startedAt: '2026-11-24T09:00:00.000Z', finishedAt: null, errorCode: null, error: null, summary: '', stale: false };
+export const MADE_JOB = { id: 'job-1', kind: 'make', status: 'running', phase: 'thinking', round: 0, steps: [], step: null, tryId: null, startedAt: '2026-11-24T09:00:00.000Z', finishedAt: null, errorCode: null, error: null, summary: '', stale: false };
 
 function planWriteResponse(world: World, path: string) {
     if (path === TASK + '/plan/make' && world.madePlan) {
@@ -128,6 +141,7 @@ function planWriteResponse(world: World, path: string) {
         world.plan = { ...world.madePlan, job: { ...MADE_JOB, status: 'done', phase: null } };
         return jsonResponse({ job: MADE_JOB });
     }
+    if (path === TASK + '/plan/make' && world.makes) return jsonResponse(world.makes());
     if (path === TASK + '/plan/approve' && world.approvePlan) return jsonResponse(world.approvePlan());
     if (path === TASK + '/plan/try' && world.testProgress) return jsonResponse({ tryId: 'try-1', fingerprint: FINGERPRINT });
     return null;
@@ -142,6 +156,7 @@ function runPage(world: World, url: string) {
 }
 
 function readResponse(world: World, path: string, url: string, reads: ReturnType<typeof taskRead>, others: Record<string, unknown>) {
+    if (path === TASK + '/plan' && world.failPlan?.()) return jsonResponse({ error: 'Not allowed' }, 403);
     if (path === TASK && world.failItem?.()) return jsonResponse({ error: 'Offline' }, 503);
     if (path === TASK + '/runs') return runPage(world, url);
     if (path === TASK && world.item === null) return jsonResponse({ error: 'Forbidden' }, 403);
@@ -160,6 +175,7 @@ function serveTask(world: World = {}) {
         const path = pathOf(url);
         const testReply = testResponse(world, path, method, body);
         if (testReply) return testReply;
+        if (method === 'GET' && path === `${TASK}/plan` && world.planWaits) return world.planWaits.then(() => readResponse(world, path, url, reads, others));
         if (method === 'PUT' && path === `${TASK}/plan/independence`) return jsonResponse({ ...INDEPENDENCE, chosen: (body as { level?: string }).level });
         if (method !== 'GET') return jsonResponse(method === 'DELETE' ? { success: true } : {});
         return readResponse(world, path, url, reads, others);
@@ -177,16 +193,17 @@ function WithAutomations({ children }: { children: ReactNode }) {
 
 /** Open the task's page on the world: with Bee on its Overview, or (`advanced`) as its plain tabs. */
 function openTaskAs(mode: CoworkMode, world: World = {}, panel: CoworkSheetPanel = { kind: 'task', id: 'w1' }) {
+    if (!world.sameVisit) sessionStorage.clear();
     const served = serveTask(world);
     const close = vi.fn();
     const open = vi.fn();
     const fillComposer = vi.fn();
     const props: CoworkSheetPanelProps = { panel, user: null, close, open, fillComposer };
     const page = panel.kind === 'shared' ? <CoworkTaskShared {...props} /> : <CoworkTaskView {...props} />;
-    renderWithClient(<DisplayMode.Provider value={mode}>
+    const { unmount } = renderWithClient(<DisplayMode.Provider value={mode}>
         <CoworkPageFrame label="Cowork" onBack={close} ownBack>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</CoworkPageFrame>
     </DisplayMode.Provider>);
-    return { ...served, close, open, fillComposer, user: userEvent.setup() };
+    return { ...served, leave: unmount, close, open, fillComposer, user: userEvent.setup() };
 }
 
 /** Open the task's page on the world, as most people see it: Bee on Overview. */

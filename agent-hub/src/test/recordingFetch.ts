@@ -16,7 +16,7 @@ export function jsonResponse(body: unknown, status = 200): Response {
 }
 
 /** Stub `fetch`; `answer` gets each call and returns its response. The returned list fills as requests are made. */
-export function stubRecordingFetch(answer: (call: RecordedCall) => Response): RecordedCall[] {
+export function stubRecordingFetch(answer: (call: RecordedCall) => Response | Promise<Response>): RecordedCall[] {
     const calls: RecordedCall[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
         const call: RecordedCall = {

@@ -1,6 +1,6 @@
 /**
  * A task's status as a small label, in the one vocabulary of ./coworkTaskStatus.ts: green Done, red Failed, amber
- * Needs you, a spinner while Running or Testing, quiet grey for Scheduled, Paused and Nothing to do. The home's rows
+ * Needs you, a spinner while Running or Testing, quiet grey for Scheduled, Paused, Stopped and Nothing to do. The home's rows
  * show it, and the opened task's header. When the status changes, the new one fades in (SWAP of ./coworkMotion.ts).
  */
 import { SPIN, SWAP } from './coworkMotion';
@@ -17,6 +17,7 @@ const TONE: Readonly<Record<TaskStatus, string>> = {
     scheduled: TAG_PLAIN,
     nothing: TAG_PLAIN,
     paused: TAG_PLAIN,
+    stopped: TAG_PLAIN,
 };
 
 export default function CoworkStatusPill({ status, animate = true }: { status: TaskStatus; animate?: boolean }) {

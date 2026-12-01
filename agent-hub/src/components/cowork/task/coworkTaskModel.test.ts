@@ -47,7 +47,7 @@ describe('coworkTaskModel', () => {
         ], undefined, { approved: { version: 1, fingerprint: 'e'.repeat(64), approvedAt: null, permissions: { v: 1, grants: [], sends: 'others', ai: true, outsideText: false } }, stepChanges: [{ id: 'draft', title: 'draft', kind: 'fixed', change: 'changed' }] });
         const steps = planSteps(plan, t);
         expect(steps.map((s) => [stepWord(s, t), s.app, s.changed])).toEqual([
-            ['Reads', 'Outlook', false], ['In-between step', null, false], ['Changes', 'Outlook', true], ['AI writes or decides', null, false], ['Sends', 'Outlook', false],
+            ['Reads', 'Outlook', false], ['Prepares the data', null, false], ['Changes', 'Outlook', true], ['AI writes or decides', null, false], ['Sends', 'Outlook', false],
         ]);
     });
 

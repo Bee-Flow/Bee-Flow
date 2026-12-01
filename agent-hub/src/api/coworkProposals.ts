@@ -3,7 +3,7 @@
 // approved fixed step can be undone (POST /api/cowork/:id/plan/restore).
 
 import { useRef, useState, useEffect } from 'react';
-import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { PlanJob, PlanParameter, PlanState } from './coworkPlan.types';
 import { readCoworkReply } from './readCoworkReply';
 import { apiJson, apiRequest } from './typedRequest';
@@ -51,9 +51,6 @@ const listOf = (answer: unknown): CoworkProposal[] => {
 };
 
 const interactionKey = (id: string) => ['cowork', 'task-interaction', id] as const;
-export function useTaskInteractionBusy(id: string) {
-    return useIsMutating({ mutationKey: interactionKey(id) }) > 0;
-}
 
 const coworkProposalsKey = (coworkId: string) => ['cowork', 'proposals', coworkId] as const;
 

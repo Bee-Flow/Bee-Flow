@@ -75,7 +75,7 @@ describe('CoworkHome', () => {
         serve({ outcomes: { w1: 'nothing_to_do' } });
         const { onOpenTask } = home();
         const rows = await screen.findAllByTestId('cowork-task-row');
-        expect(rows.map((r) => within(r).getByTestId('cowork-status').dataset.status)).toEqual(['nothing', 'failed', 'paused']);
+        expect(rows.map((r) => within(r).getByTestId('cowork-status').dataset.status)).toEqual(['scheduled', 'failed', 'paused']);
         expect(rows[0]).toHaveTextContent('Target: Every meeting in it');
         expect(rows[0]).toHaveTextContent(/Next: (Today|Tomorrow), /);
         await userEvent.setup().click(rows[1]);
