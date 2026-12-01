@@ -42228,6 +42228,8 @@ const EN_DEFAULTS = {
     "documents_editor.bee.notebook_draft": "Write a first draft from my sources",
     "documents_editor.bee.notebook_intro": "Bee answers from your sources and can write in this notebook. Ask anything, or start with:",
     "documents_editor.bee.notebook_intro_empty": "Add a source on the left, and Bee answers from it. Bee can also write in this notebook.",
+    "documents_editor.bee.notebook_intro_reader": "Bee answers from the sources of this notebook. Ask anything, or start with:",
+    "documents_editor.bee.notebook_intro_reader_empty": "This notebook has no sources yet for Bee to answer from.",
     "documents_editor.bee.notebook_placeholder": "Ask about your sources",
     "documents_editor.bee.notebook_points": "List the most important points",
     "documents_editor.bee.notebook_summary": "Summarise my sources",
