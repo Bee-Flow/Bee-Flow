@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     agentConversationsOptions, allConversationsOptions, conversationLabelsOptions,
-    directChatTiersOptions, directConversationsOptions,
+    directChatTiersOptions, directConversationsOptions, hubKeys,
 } from '../api/queries/hubData';
 import { useCacheSetter } from './useCacheState';
 import type { ConversationLabel, ConversationRow } from './useConversationMeta';
@@ -50,10 +50,16 @@ export default function useConversationLists({ selectedAgentId, directChatMode, 
     const reload = useCallback(async (read: () => Promise<unknown>, what: string) => {
         try { await read(); } catch (e) { console.error(`Failed to load ${what}:`, e); }
     }, []);
+    // The sidebar reads the timeline in All Chats mode, so a list that changed on the server
+    // (a chat was created, titled, moved) is re-read there too, or the sidebar never shows it.
+    const refreshTimeline = useCallback(() => queryClient.invalidateQueries({ queryKey: hubKeys.allConversations() }), [queryClient]);
     const loadConversations = useCallback(async (agentId: string) => {
-        if (agentId) await reload(() => queryClient.fetchQuery(agentConversationsOptions(agentId)), 'conversations');
-    }, [queryClient, reload]);
-    const loadDirectConversations = useCallback(() => reload(() => queryClient.fetchQuery(directConversationsOptions()), 'direct conversations'), [queryClient, reload]);
+        if (agentId) await reload(() => Promise.all([queryClient.fetchQuery(agentConversationsOptions(agentId)), refreshTimeline()]), 'conversations');
+    }, [queryClient, reload, refreshTimeline]);
+    const loadDirectConversations = useCallback(
+        () => reload(() => Promise.all([queryClient.fetchQuery(directConversationsOptions()), refreshTimeline()]), 'direct conversations'),
+        [queryClient, reload, refreshTimeline],
+    );
     const loadLabels = useCallback(() => reload(() => queryClient.fetchQuery(conversationLabelsOptions()), 'labels'), [queryClient, reload]);
     const loadModelTiers = useCallback(() => reload(() => queryClient.fetchQuery(directChatTiersOptions()), 'model tiers'), [queryClient, reload]);
 
