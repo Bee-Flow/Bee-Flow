@@ -42,7 +42,7 @@ Approvals            its own row under the groups, for someone who takes part in
 
 Meetings are not a Studio section: **Meetings** is a place of its own in the app sidebar
 (`/app/meetings`), and the old Studio addresses forward there. Approvals have no row in the
-app sidebar either: a request waits under **Waiting for you** in Cowork and in the bell, and
+app sidebar either: a request waits under **Needs you** in Cowork and in the bell, and
 `/app/approvals` opens the full queue.
 
 **Modules is the fourth group and the fallback.** An installed add-on can inject its own
