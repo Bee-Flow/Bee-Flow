@@ -48,7 +48,7 @@ export interface OpenTurnInput {
     isHidden: boolean;
     isDirectMode: boolean;
     /** The question is kept for the tab until the answer is done (utils/unsentQuestion). */
-    keepsQuestion: boolean;
+    keepsQuestion?: boolean;
     agent?: { id?: string; name?: string; avatar?: string } | null;
     conversationId: string | undefined;
     /** Server clock minus browser clock, as learned from the last turn. */

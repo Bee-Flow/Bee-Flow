@@ -349,15 +349,12 @@ export default function useChatEngine({
             abortControllerRef.current = null;
         }
         forgetUnsentQuestion();
-        // An explicit stop is the one case that really should end the
-        // generation, so drop it from the registry too — otherwise the
-        // detach-on-unmount path would keep a stream the user just cancelled.
+        // An explicit stop ends the generation: drop it from the registry too, or detach-on-unmount would keep it.
         if (streamKeyRef.current) {
             releaseStream(streamKeyRef.current);
             streamKeyRef.current = null;
         }
-        // Cancel any pending content frame so a late flush can't resurrect
-        // streaming text after the user stopped generation.
+        // A pending content frame must not resurrect streaming text after a stop.
         activeFlusherRef.current?.cancel();
         setIsLoading(false);
         setMessages(prev => prev.map(m =>

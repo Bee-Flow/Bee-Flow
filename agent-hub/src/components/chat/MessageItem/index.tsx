@@ -26,15 +26,8 @@ import { MessageErrorBoundary } from '../../shell/ErrorBoundary';
 import { useReportFromMessage } from './ReportFromMessage';
 import { CHAT_COLUMN } from '../chatColumn';
 
-// C9 — the reading column. Messages and composer belong in ONE column; they
-// stood at two widths one above the other (messages 900px, composer 768px),
-// which reads on screen as a conversation that does not quite sit above its
-// own input. 760px is the measure from the artboard; a large screen gets more (../chatColumn.ts).
-//
-// The composer half of this agreement lives in InputArea.jsx and carries the
-// same measure (CHAT_COLUMN in ../chatColumn.ts). It is one column, written once. Both halves are
-// pinned — here in MessageItem.layout.test.jsx, there in
-// InputArea.footer.test.jsx.
+// C9 — the reading column: messages and composer share ONE measure (CHAT_COLUMN, ../chatColumn.ts), so a
+// conversation sits above its own input. Pinned here in MessageItem.layout.test.jsx, there in InputArea.footer.test.jsx.
 const COLUMN_MAX_W = CHAT_COLUMN;
 
 interface MessageItemProps {
@@ -49,7 +42,7 @@ interface MessageItemProps {
     /** An incognito chat: feedback goes without the conversation snapshot. */
     incognito?: boolean;
     onRetry?: (idx: number, tierKey?: string) => void;
-    /** Asks the answer to go on from where the person stopped it; offered under the last stopped answer. */
+    /** Asks a stopped answer to go on. */
     onContinue?: () => void;
     onEditMessage?: ((idx: number, text: string) => void) | null;
     modelTiers?: RetryModelTiers;
@@ -346,13 +339,6 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
     );
 }
 
-/** Under an answer the person stopped: that it was, and (on the last one) a way to go on. */
-function StoppedFooter({ p, isUser }: { p: MessageItemProps; isUser: boolean }) {
-    const { msg } = p;
-    if (isUser || !msg.stopped || msg.isStreaming || msg.isError) return null;
-    return <StoppedNote onContinue={p.allMessages?.at(-1)?.id === msg.id ? p.onContinue : undefined} />;
-}
-
 /** The bottom of the bubble: attachments, the action row and the feedback form. */
 function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onReport }: {
     p: MessageItemProps;
@@ -371,7 +357,7 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
                 <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
             )}
 
-            <StoppedFooter p={p} isUser={isUser} />
+            {!isUser && <StoppedNote msg={msg} allMessages={p.allMessages} onContinue={p.onContinue} />}
 
             {/* Action Buttons + Timestamp row */}
             {!isUser && !msg.isStreaming && !msg.isError && (

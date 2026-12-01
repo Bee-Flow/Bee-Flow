@@ -1,3 +1,4 @@
+import { logger } from './logger';
 import { getCurrentUser, scopedKey } from './scopedStorage';
 
 /**
@@ -23,19 +24,19 @@ function slot(): string | null {
 export function rememberUnsentQuestion(text: string): void {
     const key = slot();
     if (!key || !text.trim()) return;
-    try { sessionStorage.setItem(key, text.slice(0, MAX_CHARS)); } catch { /* storage blocked or full: the draft is a convenience */ }
+    try { sessionStorage.setItem(key, text.slice(0, MAX_CHARS)); } catch (err) { logger.debug('unsent question not kept (storage blocked or full)', err); }
 }
 
 /** The turn was answered or stopped: nothing to bring back. */
 export function forgetUnsentQuestion(): void {
     const key = slot();
     if (!key) return;
-    try { sessionStorage.removeItem(key); } catch { /* storage blocked */ }
+    try { sessionStorage.removeItem(key); } catch (err) { logger.debug('unsent question not cleared (storage blocked)', err); }
 }
 
 /** The question a turn left behind, or an empty string. Reading does not remove it. */
 export function peekUnsentQuestion(): string {
     const key = slot();
     if (!key) return '';
-    try { return sessionStorage.getItem(key) ?? ''; } catch { return ''; }
+    try { return sessionStorage.getItem(key) ?? ''; } catch (err) { logger.debug('unsent question not read (storage blocked)', err); return ''; }
 }
