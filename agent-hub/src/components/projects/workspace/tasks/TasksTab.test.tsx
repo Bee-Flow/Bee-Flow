@@ -62,16 +62,19 @@ beforeEach(() => {
 });
 
 describe('TasksTab: board and list', () => {
-    it('opens on the board, with a Board / List switch and Planning in the View menu', async () => {
+    it('opens on the board, with a Board / List / Planning switch and the board columns in the View menu', async () => {
         const user = userEvent.setup();
         renderTab();
         expect(await screen.findByTestId('board-task-1')).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Board' })).toHaveAttribute('aria-checked', 'true');
-        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['Board', 'List']);
+        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['Board', 'List', 'Planning']);
         await user.click(screen.getByRole('button', { name: 'View' }));
-        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Planning', 'Board columns…']);
-        await user.click(screen.getByRole('menuitem', { name: 'Planning' }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Board columns…']);
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('radio', { name: 'Planning' }));
         expect(await screen.findByTestId('task-planning')).toBeInTheDocument();
+        // The columns are the board's: away from it, there is nothing left in the View menu, so it is gone.
+        expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
     });
 
     it('adds a task by typing a title under a column and pressing Enter', async () => {
