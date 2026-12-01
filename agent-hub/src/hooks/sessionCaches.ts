@@ -1,4 +1,3 @@
-import { forgetEveryUnsentQuestion } from '../utils/unsentQuestion';
 import { invalidateIntegrationStatus } from './useIntegrationStatus';
 import { invalidateChatSignals } from '../api/queries/chatSignals';
 import { invalidateShieldStatus } from './useShieldStatus';
@@ -71,7 +70,5 @@ export function clearSessionCaches(): void {
     invalidateAllowedModelsCache();
     // The admin dashboard's remembered licence tier (sessionStorage, which logout does not reload away).
     forgetLicenceTier();
-    // A question that was never answered: the text of the person who signs out.
-    forgetEveryUnsentQuestion();
 }
 

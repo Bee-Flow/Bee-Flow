@@ -1,4 +1,4 @@
-// The one status vocabulary of a task (./coworkTaskStatus.ts): Done · Failed · Needs you · Scheduled · Running ·
+// The one status vocabulary of a task (./coworkTaskStatus.ts): Done · Ran · Failed · Needs you · On · Running ·
 // Testing · Paused · Nothing to do, from the task and the cards that wait for its owner.
 import { describe, expect, it } from 'vitest';
 import { taskStatus, taskStatusLabel } from './coworkTaskStatus';
@@ -20,7 +20,7 @@ describe('taskStatus', () => {
         expect(taskStatus(once(), [], { outcome: 'nothing_to_do' })).toBe('nothing');
     });
 
-    it('one that goes on running by itself is Scheduled, however its last run went; one stopped by its owner is no failure', () => {
+    it('one that goes on running by itself is On, however its last run went; one stopped by its owner is no failure', () => {
         expect(taskStatus(item())).toBe('scheduled');
         expect(taskStatus(item({ lastStatus: 'stopped' }))).toBe('scheduled');
         expect(taskStatus(item({ triggerKind: 'app_event', repeatInterval: null }))).toBe('scheduled');
@@ -39,10 +39,20 @@ describe('taskStatus', () => {
         expect(off('choose_time')).toBe('needs');
         expect(off('review')).toBe('needs');
         expect(off('budget')).toBe('needs');
+        expect(off('sign_in')).toBe('failed');
     });
 
     it('steps that wait for their owner are Needs you before the card that says so is read', () => {
         expect(taskStatus(item(), [], { waits: true })).toBe('needs');
+    });
+
+    it('one job whose own moment is still to come is On, also after a run by hand', () => {
+        expect(taskStatus(once({ isActive: true, inactiveReason: null, nextRunAt: new Date(Date.now() + 3_600_000).toISOString() }))).toBe('scheduled');
+    });
+
+    it('its steps are being made on the server: Testing, whatever page started that', () => {
+        const job = { status: 'running', kind: 'make' } as CoworkItem['planJob'];
+        expect(taskStatus(item({ planJob: job }), [card('setup')])).toBe('testing');
     });
 
     it('never ran: Scheduled', () => {
@@ -92,6 +102,6 @@ describe('taskStatus', () => {
 
     it('says each status in the shared words', () => {
         expect(['done', 'failed', 'needs', 'scheduled', 'running', 'testing', 'paused', 'nothing', 'stopped'].map((s) => taskStatusLabel(s as never, t)))
-            .toEqual(['Done', 'Failed', 'Needs you', 'Scheduled', 'Running', 'Testing', 'Paused', 'Nothing to do', 'Stopped']);
+            .toEqual(['Done', 'Failed', 'Needs you', 'On', 'Running', 'Testing', 'Paused', 'Nothing to do', 'Stopped']);
     });
 });

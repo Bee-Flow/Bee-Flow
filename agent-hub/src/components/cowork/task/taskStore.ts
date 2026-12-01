@@ -1,15 +1,16 @@
 /**
  * What its owner was doing with an assignment, kept for the visit (sessionStorage, per account): the sentence being
  * typed to Bee, the conversation, what Bee was told and is not saved yet, and the rows of Settings that were edited.
- * So leaving the page, a reload or Back loses nothing. Gone with the browser tab; storage that is off keeps nothing.
+ * So leaving the page, a reload or Back loses nothing. Gone with the browser tab or at sign-out; storage that is off keeps nothing.
  */
 import { useSyncExternalStore } from 'react';
-import { getCurrentUser } from '@/utils/scopedStorage';
+import { getCurrentUser, scopedKey } from '@/utils/scopedStorage';
 
 const PREFIX = 'cowork-task';
 const listeners = new Set<() => void>();
 
-const keyOf = (id: string, part: string) => `${PREFIX}:${getCurrentUser() ?? ''}:${id}:${part}`;
+// The account's own prefix: signing out sweeps it (scopedStorage.clearUser).
+const keyOf = (id: string, part: string) => scopedKey(getCurrentUser() ?? '', `${PREFIX}:${id}:${part}`);
 
 export function readKept<T>(id: string, part: string): T | null {
     try {

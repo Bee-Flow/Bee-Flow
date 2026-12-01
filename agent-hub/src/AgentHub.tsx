@@ -370,6 +370,7 @@ const AgentHub = ({
         setCurrentConversation, setCurrentDirectConversation, setMessages,
         setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
         updateDirectChatUrl, loadDirectConversations, loadModelTiers, selectConversation,
+        showChat: () => closeAllOverlays(),
     });
 
     // Non-admins without the skills-beta feature get a filtered modelTiers

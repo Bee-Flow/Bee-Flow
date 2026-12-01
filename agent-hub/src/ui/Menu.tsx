@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from 'react';
-import { ChevronDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button, type ButtonSize, type ButtonVariant } from './Button';
@@ -11,7 +11,8 @@ import { cx, TEXT_MD, TEXT_XS } from './cx';
  * actions. Opens below its trigger; the arrow keys move, Enter chooses,
  * Escape or a click outside closes, and the focus goes back to the trigger.
  * A destructive action ("Delete this meeting") lives here, in the danger
- * colour, never as a red link in the content.
+ * colour, never as a red link in the content. A choice between a few (the view
+ * of a page) is a run of items with `checked`, under one group heading.
  *
  * With `button` the trigger is a labelled Button with a caret ("New chat"):
  * for the one action of a page that has a few kinds.
@@ -25,6 +26,8 @@ export interface MenuItem {
     disabled?: boolean;
     /** A heading the item sits under ("Advanced"); a run of items with the same group shares one. */
     group?: string;
+    /** One of a choice (a view): the chosen one carries a tick, the others the room for it. */
+    checked?: boolean;
 }
 
 interface MenuProps {
@@ -69,14 +72,15 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                 aria-label={name}
                 className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-1 shadow-[var(--ui-shadow-float)]"
             >
-                {items.map(({ id, label: text, icon: Icon, onSelect, danger, disabled, group }, i) => (
+                {items.map(({ id, label: text, icon: Icon, onSelect, danger, disabled, group, checked }, i) => (
                     <Fragment key={id}>
                     {group && group !== items[i - 1]?.group && (
                         <div role="presentation" className={cx('mt-1 border-t border-[var(--ui-border)] px-3 pb-1 pt-2 font-medium text-[var(--ui-text-muted)]', TEXT_XS)}>{group}</div>
                     )}
                     <button
                         type="button"
-                        role="menuitem"
+                        role={checked === undefined ? 'menuitem' : 'menuitemradio'}
+                        aria-checked={checked}
                         disabled={disabled}
                         // The trigger takes the focus before the action runs: a dialog the action opens
                         // then remembers the trigger (not this item, gone once the menu closes) as its opener.
@@ -89,7 +93,8 @@ export function Menu({ items, label, icon, button }: MenuProps) {
                         )}
                     >
                         {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-                        <span className="truncate">{text}</span>
+                        <span className="min-w-0 flex-1 truncate">{text}</span>
+                        {checked && <Check aria-hidden="true" className="size-4 shrink-0" />}
                     </button>
                     </Fragment>
                 ))}

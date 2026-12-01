@@ -34,6 +34,24 @@ describe('ui/Menu', () => {
         expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Rename', 'Edit code', 'History']);
     });
 
+    it('a choice is checked items: the chosen one says so, the arrow keys reach them, and choosing one closes the menu', async () => {
+        const user = userEvent.setup();
+        const advanced = vi.fn();
+        render(<Menu items={[
+            { id: 'templates', label: 'Templates', onSelect: () => {} },
+            { id: 'bee', label: 'Talk to Bee', group: 'View', checked: true, onSelect: () => {} },
+            { id: 'advanced', label: 'Advanced', group: 'View', checked: false, onSelect: advanced },
+        ]} />);
+        await user.click(screen.getByRole('button', { name: 'More' }));
+        expect(screen.getByRole('menuitemradio', { name: 'Talk to Bee' })).toBeChecked();
+        expect(screen.getByRole('menuitemradio', { name: 'Advanced' })).not.toBeChecked();
+        await user.keyboard('{ArrowDown}{ArrowDown}');
+        expect(screen.getByRole('menuitemradio', { name: 'Advanced' })).toHaveFocus();
+        await user.keyboard('{Enter}');
+        expect(advanced).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
     it('closes on Escape and gives the focus back to its trigger', async () => {
         const user = userEvent.setup();
         render(<Menu label="Meeting actions" items={[{ id: 'share', label: 'Share', onSelect: () => {} }]} />);

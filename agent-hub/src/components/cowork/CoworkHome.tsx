@@ -3,8 +3,8 @@
  * stands under it (`listBelow`, ./assignments/CoworkLibrary.tsx); the lists below are what Bee shows when asked ("what
  * needs me?", "shared with me"). Without `guided` it is the whole column of before the library, top to bottom:
  *
- *   1. the composer: "What should be done for you?", one confirmation card, then the visible set-up and test of the
- *      new task's steps (./CoworkHomeComposer.tsx), with "Start from a template" in it;
+ *   1. the composer: the sentence, its readback, then the visible set-up and test of the new task's steps
+ *      (./CoworkHomeComposer.tsx, ./CoworkHomeSetup.tsx);
  *   2. the notices: the organisation's budget from 80%, read-only mode (./CoworkHomeNotices.tsx);
  *   3. Needs you: at most three cards (./CoworkNeedCard.tsx), the rest behind "Show N more";
  *   4. Your tasks: title, status, when, next run, goal (./CoworkTaskRows.tsx);
@@ -28,19 +28,21 @@ import { pageName, type CoworkSheetPanel } from './coworkSheetPanels';
 import { ALERT, CARD, LINK_BUTTON, LIST_ROW, META } from './coworkUi';
 import useCoworkList from './useCoworkList';
 import useCoworkNeedCards from './useCoworkNeedCards';
-import useTaskSetup, { type TaskToSetUp } from './useTaskSetup';
+import { OngoingSetups } from './CoworkHomeSetup';
+import type { FollowedTask } from './coworkHomeDraft';
+import useTaskSetup from './useTaskSetup';
 import { taskStatus } from './coworkTaskStatus';
 import { useCoworkHome, type CoworkHome as CoworkHomeData } from '@/api/coworkHome';
 import { useMyDesks } from '@/api/coworkDesks';
 import { useCoworkNeedsYou } from '@/api/coworkNeedsYou';
 import { useSharedWithMe } from '@/api/coworkShares';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 import type { CoworkItem } from '@/api/cowork.types';
 
 const NEEDS_SHOWN = 3;
 const FLASH_MS = 5000;
-const NO_ITEMS: CoworkItem[] = [];
+const NO_LIST: NonNullable<ReturnType<typeof useCoworkList>['data']> = { items: [], maxItems: 10 };
 
 interface NeedsSectionProps {
     cards: readonly NeedCardData[];
@@ -197,71 +199,119 @@ function orEmpty(count: number, content: ReactNode, empty: string) {
     return count ? content : empty;
 }
 
-export default function CoworkHome({ guided, listBelow, admin = false, embedded = false, context, returnHome, onAskTask, onOpenTask, onOpenPanel, seed = null }: CoworkHomeProps) {
-    const { t } = useTranslation();
+/** Something is being said to Bee: typed, dictated or on its way. */
+function isSpeaking(home: HTMLElement): boolean {
+    const composer = home.querySelector<HTMLTextAreaElement>('.cowork-conversation textarea');
+    return !!composer?.value.trim() || !!home.querySelector('[data-bee-pending=true], [data-dictating=true]');
+}
+
+/**
+ * The set-up of the assignment that was made here: followed on the home, and opened when it is ready, unless the member
+ * went elsewhere meanwhile (it then waits here) or is in the middle of a sentence (their next message opens it).
+ */
+function useHomeSetup({ onOpenTask, onAskTask, keep }: Pick<CoworkHomeProps, 'onOpenTask' | 'onAskTask'> & { keep: boolean }) {
     const client = useQueryClient();
-    const list = useCoworkList();
-    const items = list.data?.items ?? NO_ITEMS;
-    const maxItems = list.data?.maxItems ?? 10;
-    const home = useCoworkHome().data;
-    const cards = useCoworkNeedCards(items);
-    const sharedQuery = useSharedWithMe();
-    const needsQuery = useCoworkNeedsYou();
-    const shared = sharedQuery.data ?? [];
-    const [flash, say] = useFlash();
-    const openedDuringSetup = useRef('');
-    const [readyTask, setReadyTask] = useState<TaskToSetUp | null>(null);
     const homeElement = useRef<HTMLDivElement>(null);
-    const finish = useCallback((_message: string, task: TaskToSetUp) => {
+    const openedDuringSetup = useRef('');
+    const dismissSetup = useRef(() => {});
+    const [readyTask, setReadyTask] = useState<FollowedTask | null>(null);
+    const finish = useCallback((task: FollowedTask) => {
         // Home stays mounted behind other pages while setup finishes.
         const home = homeElement.current;
-        if (openedDuringSetup.current === task.id || !home || home.closest('[hidden], [data-bee-embedded=true]')) return;
-        const composer = home.querySelector<HTMLTextAreaElement>('.cowork-conversation textarea');
-        if (composer?.value.trim() || home.querySelector('[data-bee-pending=true], [data-dictating=true]')) setReadyTask(task);
+        if (openedDuringSetup.current === task.id) { dismissSetup.current(); return; }
+        if (!home || home.closest('[hidden], [data-bee-embedded=true]')) return;
+        dismissSetup.current();
+        if (isSpeaking(home)) setReadyTask(task);
         else onOpenTask(task.id);
     }, [onOpenTask]);
-    const { setup, begin } = useTaskSetup(finish);
-    const created = useCallback((item: CoworkItem) => {
+    const { setup, begin, stop, again, dismiss, remove, removeError } = useTaskSetup(finish, { keep });
+    useEffect(() => { dismissSetup.current = dismiss; });
+    const created = useCallback((item: CoworkItem, sentence: string) => {
         openedDuringSetup.current = '';
         setReadyTask(null);
         void client.invalidateQueries({ queryKey: ['cowork'] });
-        void begin(item);
+        void begin({ ...item, sentence });
     }, [client, begin]);
     const openFromBee = (id: string) => { setReadyTask(null); onOpenTask(id); };
+    const open = (id: string) => { if (setup?.status === 'running') openedDuringSetup.current = id; else dismiss(); onOpenTask(id); };
     const askFromBee = (id: string, text: string, isShared?: boolean) => {
         openedDuringSetup.current = id;
         setReadyTask(null);
         onAskTask?.(id, text, isShared);
     };
+    return { homeElement, setup, setupActions: { stop, again, open, aside: dismiss, remove, removeError }, created, readyTask, openFromBee, askFromBee };
+}
+
+interface HomeSectionsProps extends Pick<TasksSectionProps, 'list' | 'cards' | 'home'> {
+    items: CoworkItem[];
+    flash: Flash | null;
+    needs: ReactNode;
+    /** Null when nobody shared anything. */
+    sharedRows: ReactNode;
+    onOpenTask: (itemId: string, focus?: TaskFocus) => void;
+    onOpenPanel: (panel: CoworkSheetPanel) => void;
+}
+
+/** The whole column under the form: notices, what needs the member, their tasks, shared ones, mail drafts, Teamwork. */
+function HomeSections({ flash, needs, list, items, cards, home, sharedRows, onOpenTask, onOpenPanel }: HomeSectionsProps) {
+    const { t } = useTranslation();
+    return <div className="cowork-home-sections flex flex-col gap-9">
+        <FlashLine flash={flash} />
+        <CoworkHomeNotices budgetPercent={home?.budget?.percent} />
+        {needs}
+        <TasksSection list={list} items={items} cards={cards} home={home} testingId={null} onOpen={(id) => onOpenTask(id)} />
+        {sharedRows && <Section id="shared" heading={t('cowork_home.shared.heading', 'Shared with you')}>{sharedRows}</Section>}
+        <Section id="mail-drafts" heading={t('cowork.mail_drafts.heading', 'Mail drafts')}>
+            <MailDraftsEntry items={items} onOpenTask={(id) => onOpenTask(id)} />
+        </Section>
+        <TeamworkEntry onOpen={() => onOpenPanel({ kind: 'teamwork' })} />
+    </div>;
+}
+
+interface Surfaces {
+    list: ReturnType<typeof useCoworkList>;
+    sharedQuery: ReturnType<typeof useSharedWithMe>;
+    needsQuery: ReturnType<typeof useCoworkNeedsYou>;
+    needs: ReactNode;
+    sharedRows: ReactNode;
+    waiting: number;
+    sharedCount: number;
+}
+
+/** What Bee shows when asked for a list: what needs the member, what is shared with them, or that there is nothing yet. */
+function surfacesOf({ list, sharedQuery, needsQuery, needs, sharedRows, waiting, sharedCount }: Surfaces, t: TranslateFn) {
+    const loading = t('cowork_pages.loading', 'Loading…');
+    return {
+        emptyTasks: readSurface(list, <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no assignments yet. What would you like me to do?')}</p>, loading),
+        attention: readSurface(needsQuery, orEmpty(waiting, needs, t('cowork_panels.settings.digest_none', 'Nothing needs you right now.')), loading),
+        shared: readSurface(sharedQuery, orEmpty(sharedCount, sharedRows, t('cowork_home.dialog.no_shared', 'Nobody has shared an assignment with you yet.')), loading),
+    };
+}
+
+export default function CoworkHome({ guided, listBelow, admin = false, embedded = false, context, returnHome, onAskTask, onOpenTask, onOpenPanel, seed = null }: CoworkHomeProps) {
+    const { t } = useTranslation();
+    const list = useCoworkList();
+    const { items, maxItems, stepTypes } = list.data ?? NO_LIST;
+    const home = useCoworkHome().data;
+    const keep = !!guided && !embedded;
+    const cards = useCoworkNeedCards(items);
+    const sharedQuery = useSharedWithMe();
+    const needsQuery = useCoworkNeedsYou();
+    const shared = sharedQuery.data ?? [];
+    const [flash, say] = useFlash();
+    const { homeElement, setup, setupActions, created, readyTask, openFromBee, askFromBee } = useHomeSetup({ onOpenTask, onAskTask, keep });
     const needs = <NeedsSection cards={cards} onOpenTask={onOpenTask} onDone={say} />;
     const sharedRows = <CoworkSharedRows items={shared} onOpen={id => onOpenPanel({kind: 'shared', id})} />;
-    const loading = t('cowork_pages.loading', 'Loading…');
-    const hasSharedTasks = shared.length > 0;
     const destinations = {panel: onOpenPanel, admin, embedded, context, returnHome, sharedItems: shared,
-        emptyTasks: readSurface(list, <p role="status">{t('cowork_home.dialog.no_tasks', 'You have no assignments yet. What would you like me to do?')}</p>, loading),
-        attention: readSurface(needsQuery, orEmpty(cards.length, needs, t('cowork_panels.settings.digest_none', 'Nothing needs you right now.')), loading),
-        shared: readSurface(sharedQuery, orEmpty(shared.length, sharedRows, t('cowork_home.dialog.no_shared', 'Nobody has shared an assignment with you yet.')), loading),
-    };
+        ...surfacesOf({ list, sharedQuery, needsQuery, needs, sharedRows, waiting: cards.length, sharedCount: shared.length }, t)};
     return (
         <div ref={homeElement} className="cowork-home flex flex-col gap-9" data-testid="cowork-home">
-            <CoworkHomeComposer destinations={destinations} guided={guided} openTask={openFromBee} items={items} onAskTask={onAskTask && askFromBee} stepTypes={list.data?.stepTypes} atLimit={items.length >= maxItems} maxItems={maxItems} seed={seed}
-                onTemplates={() => onOpenPanel({ kind: 'templates' })} onCreated={created} setup={setup} readyTask={readyTask}>
+            <CoworkHomeComposer destinations={destinations} guided={guided} openTask={openFromBee} items={items} onAskTask={onAskTask && askFromBee} stepTypes={stepTypes} atLimit={items.length >= maxItems} maxItems={maxItems} seed={seed} keep={keep}
+                onTemplates={() => onOpenPanel({ kind: 'templates' })} onCreated={created} setup={setup} setupActions={setupActions} readyTask={readyTask}>
+                {keep && <OngoingSetups items={items} except={setup?.id} onOpen={(id) => onOpenTask(id)} />}
                 <TasksStrip guided={guided} embedded={embedded} listBelow={listBelow} items={items} cards={cards} home={home} onOpen={(id) => onOpenTask(id)} />
-                {!guided && <div className="cowork-home-sections flex flex-col gap-9">
-                    <FlashLine flash={flash} />
-                    <CoworkHomeNotices budgetPercent={home?.budget?.percent} />
-                    {needs}
-                    <TasksSection list={list} items={items} cards={cards} home={home} testingId={null} onOpen={(id) => onOpenTask(id)} />
-                    {hasSharedTasks && (
-                        <Section id="shared" heading={t('cowork_home.shared.heading', 'Shared with you')}>
-                            {sharedRows}
-                        </Section>
-                    )}
-                    <Section id="mail-drafts" heading={t('cowork.mail_drafts.heading', 'Mail drafts')}>
-                        <MailDraftsEntry items={items} onOpenTask={(id) => onOpenTask(id)} />
-                    </Section>
-                    <TeamworkEntry onOpen={() => onOpenPanel({ kind: 'teamwork' })} />
-                </div>}
+                {!guided && <HomeSections flash={flash} needs={needs} list={list} items={items} cards={cards} home={home}
+                    sharedRows={shared.length > 0 ? sharedRows : null} onOpenTask={onOpenTask} onOpenPanel={onOpenPanel} />}
             </CoworkHomeComposer>
         </div>
     );

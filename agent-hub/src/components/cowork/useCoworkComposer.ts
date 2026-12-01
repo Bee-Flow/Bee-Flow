@@ -20,7 +20,7 @@
  * send keeps what the card showed unless a chip is changed. A send while a
  * draft waits reads the sentence again and replaces the draft.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useCoworkAgents } from '@/api/queries/coworkReads';
 import { composeCowork, createCowork, listCoworkMailProviders } from '../../api/coworkApi';
 import { mailStartOf } from './coworkMailStart';
@@ -87,6 +87,7 @@ export interface UseCoworkComposerReturn {
     scheduleReady: boolean;
     summary: string;
     submit: (brief: string, opts?: SubmitOptions) => Promise<CoworkItem | null>;
+    /** Forget everything, the reading on the go included: what it answers is dropped. */
     reset: () => void;
     /** With `confirm`: what waits for Start or Change; null otherwise. */
     draft: CoworkDraft | null;
@@ -167,6 +168,9 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
     const [draft, setDraft] = useState<CoworkDraft | null>(null);
     const [carried, setCarried] = useState<Carried>(null);
 
+    // Which reading is the current one: one that was stopped (reset) or overtaken answers nobody.
+    const reading = useRef(0);
+
     const { canPickAgent, hasSteps } = useComposerRights();
 
     const agents = useCoworkAgents(enabled && canPickAgent);
@@ -193,6 +197,8 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
     }, []);
 
     const reset = useCallback(() => {
+        reading.current += 1;
+        setSubmitting(false);
         setWhenState(DEFAULT_WHEN);
         setRepeatState('');
         setAgentState('');
@@ -231,6 +237,8 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
         const text = String(brief || '').trim();
         if (!text || submitting) return null;
 
+        const mine = ++reading.current;
+        const stopped = () => reading.current !== mine;
         setSubmitting(true);
         setError(null);
         try {
@@ -257,11 +265,13 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
             try {
                 spec = await composeCowork(text);
             } catch (_) { spec = null; }
+            if (stopped()) return null;
 
             const useRepeat = touched.repeat ? repeatInterval : (spec?.repeatInterval || '');
             const useAgent = touched.agent ? agentId : (spec?.agentId || '');
             // "When a client mail arrives…": a start on each new mail, where that can work; otherwise the clock, and why.
             const mail = touched.when || touched.repeat ? null : await mailStartFor(spec, { text, agentId: useAgent, steps: hasSteps, modelTier, enabledApps });
+            if (stopped()) return null;
             if (mail?.payload) return await finish(mail.payload, spec);
             if (mail?.spec) spec = mail.spec;
             const useDays = carried?.daysOfWeek ?? (touched.when ? null : (spec?.daysOfWeek || null));
@@ -304,7 +314,7 @@ export default function useCoworkComposer({ enabled = true, weeklyOn = null, onC
             setError(createError(err, t));
             return null;
         } finally {
-            setSubmitting(false);
+            if (!stopped()) setSubmitting(false);
         }
     }, [when, repeatInterval, agentId, enabledApps, mailTrigger, touched, submitting, carried, finish, hasSteps, t]);
 

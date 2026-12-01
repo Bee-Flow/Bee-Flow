@@ -1,36 +1,15 @@
 /**
- * The words and numbers of the Cowork library (./CoworkLibrary.tsx), pure: which assignments a filter shows, the one
- * status pill a row carries, "step n of m" of a run that is on the go, and the counts the shell shows on the bell and
- * on the Cowork place (../workCounts.ts). Cowork items are "assignments" in the member's words; the server still calls
- * them schedules or tasks.
+ * The words and numbers of the Cowork library (./CoworkLibrary.tsx), pure: which assignments a filter shows, "step n of
+ * m" of a run that is on the go, and the counts the shell shows on the bell and on the Cowork place (../workCounts.ts).
+ * The status of a row is the one vocabulary of ../coworkTaskStatus.ts. Cowork items are "assignments" in the member's
+ * words; the server still calls them schedules or tasks.
  */
-import { taskStatus, type TaskStatus } from '../coworkTaskStatus';
+import { startsByItself, taskStatus, type TaskStatus } from '../coworkTaskStatus';
 import type { NeedCardData } from '../coworkNeedsModel';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { PlanTryStep } from '@/api/coworkPlan.types';
 
-export type AssignmentFilter = 'all' | 'on' | 'paused' | 'attention';
-
-/** The pill a row shows: the shared StatusPill vocabulary (ui/StatusPill.tsx). */
-export type AssignmentPill = 'running' | 'waiting' | 'done' | 'failed' | 'paused' | 'draft';
-
-const PILL: Readonly<Record<TaskStatus, AssignmentPill>> = {
-    running: 'running',
-    testing: 'running',
-    needs: 'waiting',
-    failed: 'failed',
-    paused: 'paused',
-    done: 'done',
-    nothing: 'done',
-    stopped: 'draft',
-    scheduled: 'draft',
-};
-
-/** The pill of one status; "Scheduled" reads as the quiet draft dot with the word of its own. */
-export const pillOf = (status: TaskStatus): AssignmentPill => PILL[status];
-
-/** Whether a status asks for its owner: a question or a problem. */
-const needsAttention = (status: TaskStatus): boolean => status === 'needs' || status === 'failed';
+export type AssignmentFilter = 'all' | 'on' | 'paused' | 'finished';
 
 type StatusInput = Parameters<typeof taskStatus>[0];
 
@@ -39,15 +18,38 @@ export function statusesOf(items: readonly StatusInput[], cards: readonly NeedCa
     return new Map(items.map((item) => [item.id, taskStatus(item, cards, { outcome: outcomes[item.id] })]));
 }
 
-/** The assignments a filter keeps. "On" is everything that is not paused; "Needs attention" what waits or failed. */
-export function filterAssignments<T extends Pick<CoworkItem, 'id'>>(items: readonly T[], filter: AssignmentFilter, statuses: ReadonlyMap<string, TaskStatus>): T[] {
+type FilterItem = Pick<CoworkItem, 'id' | 'isActive' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'nextRunAt' | 'inactiveReason'>;
+
+/** It does its work (again) by itself: on the go, on a clock that repeats, on an event, or at its one moment to come. */
+function isOn(item: FilterItem, status: TaskStatus): boolean {
+    if (status === 'running' || status === 'testing') return true;
+    if (item.isActive === false) return false;
+    return startsByItself(item) || (!!item.nextRunAt && Date.parse(item.nextRunAt) > Date.now());
+}
+
+/** Its one run is over and nothing of it waits: it will not start again by itself. */
+const isFinished = (status: TaskStatus): boolean => status === 'done' || status === 'nothing' || status === 'stopped';
+
+/** The assignments a filter keeps: On is what will still do something, Finished what did its one job. */
+export function filterAssignments<T extends FilterItem>(items: readonly T[], filter: AssignmentFilter, statuses: ReadonlyMap<string, TaskStatus>): T[] {
     if (filter === 'all') return [...items];
     return items.filter((item) => {
         const status = statuses.get(item.id) ?? 'scheduled';
         if (filter === 'paused') return status === 'paused';
-        if (filter === 'attention') return needsAttention(status);
-        return status !== 'paused';
+        return filter === 'finished' ? isFinished(status) : isOn(item, status);
     });
+}
+
+/**
+ * The assignments a card under "Needs you" already shows, so the list does not show them a second time. One that is on
+ * the go stays in the list: there it says what it does now, and can be stopped.
+ */
+export function shownAsCard(items: readonly Pick<CoworkItem, 'id'>[], cards: readonly NeedCardData[], statuses: ReadonlyMap<string, TaskStatus>): Set<string> {
+    const withCard = new Set(cards.map((card) => card.itemId));
+    return new Set(items.map(({ id }) => id).filter((id) => {
+        const status = statuses.get(id);
+        return withCard.has(id) && (status === 'needs' || status === 'failed');
+    }));
 }
 
 /** "Step 2 of 4" of a run that follows fixed steps: the step that runs now, else the first that has not finished. */
@@ -61,6 +63,3 @@ export function runningStep(steps: ReadonlyArray<Pick<PlanTryStep, 'status'>> | 
 
 /** How many things wait for the member in Cowork: the bell's number and the Cowork place's number. */
 export const waitingCount = (cards: readonly NeedCardData[]): number => new Set(cards.map((c) => c.key)).size;
-
-/** A run of it is on the go now. */
-export const isRunning = (item: Pick<CoworkItem, 'lastStatus' | 'currentRunStartedAt'>): boolean => item.lastStatus === 'running' || !!item.currentRunStartedAt;

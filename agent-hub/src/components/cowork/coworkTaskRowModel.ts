@@ -50,6 +50,13 @@ function dueAt(item: RowItem, now: Date): Date | null {
 
 const repeats = (item: RowItem): boolean => !!item.repeatInterval || (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0);
 
+/** When it last ran: "Ran today, 18:32"; '' when it never did. */
+export function lastLine(item: Pick<CoworkItem, 'lastRunAt'>, t: TranslateFn, locale: string, now: Date = new Date()): string {
+    const at = item.lastRunAt ? new Date(item.lastRunAt) : null;
+    if (!at || Number.isNaN(at.getTime())) return '';
+    return t('cowork_home_flow.row.last', 'Last run: {when}', { when: momentWords(at, t, locale, now) });
+}
+
 /** The right-hand line of a row; empty when there is nothing to say (paused). */
 export function nextLine(item: RowItem, status: TaskStatus, t: TranslateFn, locale: string, now: Date = new Date()): string {
     if (status === 'running' || status === 'testing') return t('cowork_home.next.now', 'Now');
@@ -58,7 +65,7 @@ export function nextLine(item: RowItem, status: TaskStatus, t: TranslateFn, loca
     const event = waitsFor(item, t);
     if (event) return event;
     const due = dueAt(item, now);
-    const finished = status === 'done' || status === 'nothing';
+    const finished = status === 'done' || status === 'nothing' || status === 'stopped';
     if (!due) return finished && !repeats(item) ? t('cowork_home.next.ran_once', 'Ran once') : '';
     return t('cowork_home.next.next', 'Next: {when}', { when: momentWords(due, t, locale, now) });
 }
