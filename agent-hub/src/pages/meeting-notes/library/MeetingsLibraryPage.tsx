@@ -60,20 +60,22 @@ export default function MeetingsLibraryPage({ meetings, loading, error, onRetry,
         />
     );
 
+    const tabs = (
+        <Tabs<View>
+            idPrefix={id}
+            label={t('meetings_page.views', 'Past or upcoming meetings')}
+            value={view}
+            onChange={setView}
+            items={[
+                { id: 'past', label: t('meetings_page.past', 'Past') },
+                { id: 'upcoming', label: upcomingCount ? `${upcomingLabel} ${upcomingCount}` : upcomingLabel },
+            ]}
+        />
+    );
+
     return (
         <>
-            <LibraryPage header={<>{header}{notice}</>}>
-                <Tabs<View>
-                    idPrefix={id}
-                    label={t('meetings_page.views', 'Past or upcoming meetings')}
-                    value={view}
-                    onChange={setView}
-                    items={[
-                        { id: 'past', label: t('meetings_page.past', 'Past') },
-                        { id: 'upcoming', label: upcomingCount ? `${upcomingLabel} ${upcomingCount}` : upcomingLabel },
-                    ]}
-                    className="mb-4"
-                />
+            <LibraryPage header={<>{header}{notice}</>} tabs={tabs}>
                 {view === 'past' && (
                     <div role="tabpanel" id={tabPanelId(id, 'past')} aria-labelledby={tabId(id, 'past')}>
                         <MeetingLibrary

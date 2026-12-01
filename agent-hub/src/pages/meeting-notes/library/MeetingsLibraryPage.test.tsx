@@ -31,6 +31,12 @@ describe('the Meetings list page', () => {
         expect(document.body.textContent).not.toMatch(/Meeting notes/i);
     });
 
+    it('puts its tabs straight under the header, outside the scrolling content, as the other lists do', () => {
+        renderPage();
+        const page = screen.getByTestId('library-page');
+        expect(screen.getByRole('tablist').parentElement?.parentElement).toBe(page);
+    });
+
     it('opens a meeting with one click on its row', async () => {
         const user = userEvent.setup();
         const props = renderPage();

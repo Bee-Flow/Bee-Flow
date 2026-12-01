@@ -320,6 +320,33 @@ describe('Sidebar — More', () => {
         document.removeEventListener('keydown', under);
     });
 
+    it('hands the focus back to More when Tab leaves its last line (or Shift+Tab its first), and closes', async () => {
+        const user = userEvent.setup();
+        renderSidebar();
+        const more = await openMore();
+        more.getByTestId('more-all').focus();
+        await user.tab();
+        expect(screen.queryByTestId('more-panel')).toBeNull();
+        expect(screen.getByTestId('nav-more')).toHaveFocus();
+        const again = await openMore();
+        again.getByTestId('more-meetings').focus();
+        await user.tab({ shift: true });
+        expect(screen.queryByTestId('more-panel')).toBeNull();
+        expect(screen.getByTestId('nav-more')).toHaveFocus();
+    });
+
+    it('puts the focus on the page it opened, not on nothing', async () => {
+        const main = document.createElement('main');
+        main.id = 'main';
+        main.tabIndex = -1;
+        document.body.append(main);
+        renderSidebar({ onNavigate: vi.fn() });
+        const more = await openMore();
+        await userEvent.click(more.getByTestId('more-help'));
+        await waitFor(() => expect(main).toHaveFocus());
+        main.remove();
+    });
+
     it('closes on a press beside it', async () => {
         renderSidebar();
         await openMore();

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { PAGE_ROUTES } from '@/authedApp/appRoutes';
+import { MAIN_ID } from '@/ui/SkipLink';
 import { moreGroups, type MoreId, type MorePlace, type PinnableId } from '@/authedApp/morePlaces';
 import NavLink from '../NavLink';
 import RailTooltip from './RailTooltip';
@@ -109,10 +110,30 @@ function useDismiss(panel: RefObject<HTMLElement | null>, anchor: RefObject<HTML
     }, [panel, anchor, close]);
 }
 
+/** The panel hangs at the end of the document, so Tab off its last line (or Shift+Tab off its first) would land on nothing: the focus goes back to More and the panel closes. */
+function useHandBack(panel: RefObject<HTMLElement | null>, anchor: RefObject<HTMLElement | null>, close: () => void) {
+    useEffect(() => {
+        const element = panel.current;
+        if (!element) return undefined;
+        const onTab = (event: KeyboardEvent) => {
+            if (event.key !== 'Tab') return;
+            const stops = Array.from(element.querySelectorAll<HTMLElement>('a[href], button'));
+            const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+            if (document.activeElement !== edge) return;
+            event.preventDefault();
+            close();
+            anchor.current?.focus();
+        };
+        element.addEventListener('keydown', onTab);
+        return () => element.removeEventListener('keydown', onTab);
+    }, [panel, anchor, close]);
+}
+
 function Panel({ anchor, close, ...p }: MoreMenuProps & { anchor: RefObject<HTMLButtonElement | null>; close: () => void }) {
     const { t, places, pins, active, onTogglePin, onNavigate } = p;
     const ref = useRef<HTMLDivElement>(null);
     useDismiss(ref, anchor, close);
+    useHandBack(ref, anchor, close);
     useLayoutEffect(() => {
         const panel = ref.current;
         const row = anchor.current;
@@ -124,7 +145,12 @@ function Panel({ anchor, close, ...p }: MoreMenuProps & { anchor: RefObject<HTML
     }, [anchor]);
     // The panel hangs at the end of the document: the focus goes in, so Tab walks its lines.
     useEffect(() => { ref.current?.querySelector<HTMLElement>('a')?.focus(); }, []);
-    const open = (page: string) => { close(); onNavigate(page); };
+    // The page that opens takes the focus (its main), not the panel that is gone.
+    const open = (page: string) => {
+        close();
+        onNavigate(page);
+        requestAnimationFrame(() => document.getElementById(MAIN_ID)?.focus());
+    };
     return createPortal(
         <div
             ref={ref}
