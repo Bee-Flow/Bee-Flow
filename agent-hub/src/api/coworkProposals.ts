@@ -13,7 +13,9 @@ type ProposalKind = 'repair' | 'fixed_step';
 type ProposalStatus = 'open' | 'approved' | 'dismissed' | 'stale';
 type StepKind = 'fixed' | 'ai' | 'ask' | 'deliver';
 
-export interface ProposalChange { id: string; title: string; kind: StepKind; change: 'added' | 'changed' | 'removed' }
+/** A changed step's own text (its instruction, a message), before and after. */
+export interface ProposalText { before: string; after: string }
+export interface ProposalChange { id: string; title: string; kind: StepKind; change: 'added' | 'changed' | 'removed'; text?: ProposalText[] }
 
 export interface ProposalReplay { done: boolean; total: number; same: number; differs: number; partial: number; notReplayable: number }
 
@@ -35,6 +37,8 @@ export interface CoworkProposal {
     recipients?: string[];
     parameterChanges?: Array<PlanParameter & { before: string }>;
     wiring?: Array<{ kind: 'waits' | 'reads'; step: string; other: string }>;
+    /** A change its owner asked for, while open: every step as it will be once approved, in the order they run. */
+    steps?: Array<{ id: string; title: string }>;
 }
 
 interface ProposalList { proposals: CoworkProposal[] }

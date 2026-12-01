@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { NEEDS_APPROVAL, openTask, PLAN_WAITING, RUN, readyTaskInput } from './taskWorld.testkit';
+import { ITEM, NEEDS_APPROVAL, openTask, PLAN_WAITING, RUN, readyTaskInput } from './taskWorld.testkit';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -80,6 +80,47 @@ it('keeps the actual output and a pending test preview distinct', async () => {
     await user.click(await screen.findByRole('button', { name: 'Review test preview' }));
     expect(await screen.findByTestId('cowork-task-would-receive-text')).toBeVisible();
 });
+
+it('shows the rebuilt preview and schedule directly after Save and test', async () => {
+    const item = { ...ITEM, repeatInterval: 'weekdays', daysOfWeek: null, timezone: 'Europe/Amsterdam' };
+    const madePlan = { ...PLAN_WAITING, triedResult: { ...PLAN_WAITING.triedResult, text: '1. Read the notes\n2. Write the agenda' } };
+    const { user, sent } = openTask({ item, plan: PLAN_WAITING, madePlan, needs: [NEEDS_APPROVAL] });
+    await user.click(await screen.findByRole('button', { name: 'Review test preview' }));
+    await user.click(await screen.findByRole('button', { name: 'Change something' }));
+    await user.type(await screen.findByLabelText('What should be done?'), ' Use two points.');
+    await user.click(screen.getByRole('button', { name: 'Save and test' }));
+
+    const preview = await screen.findByTestId('cowork-task-would-receive-text');
+    expect(preview).toHaveTextContent('Write the agenda');
+    expect(preview).not.toHaveTextContent('Three invoices');
+    expect(screen.getByRole('button', { name: 'Approve and run every weekday 09:00' })).toBeVisible();
+    expect(screen.getByTestId('cowork-task-next-run')).toHaveTextContent('Europe/Amsterdam');
+    expect(sent('POST', '/api/cowork/w1/plan/try')).toBeUndefined();
+});
+
+it('shows where the result will appear while the approved one-off is waiting to start', async () => {
+    const item = { ...ITEM, repeatInterval: null, daysOfWeek: null, nextRunAt: '2026-11-23T08:00:00.000Z',
+        lastRunAt: null, lastStatus: 'pending', runCount: 0, planId: '' };
+    const plan = { ...PLAN_WAITING };
+    const needs = [NEEDS_APPROVAL];
+    const runs: (typeof RUN)[] = [];
+    const { user } = openTask({ item, plan, needs, runs, approvePlan: () => {
+        item.planId = 'approved';
+        plan.upToDate = true;
+        needs.length = 0;
+        return plan;
+    } });
+    await user.click(await screen.findByRole('button', { name: 'Review test preview' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('Approved · Bee is working on your assignment. Your result will appear in this assignment.')).toBeVisible();
+    expect(screen.getByTestId('cowork-status')).toHaveAttribute('data-status', 'running');
+    expect(screen.queryByText('It starts when what it waits for happens.')).toBeNull();
+
+    runs.push({ ...RUN, result: 'Your meeting checklist is ready.' });
+    Object.assign(item, { lastStatus: 'success', lastRunAt: RUN.startedAt, runCount: 1, isActive: false });
+    expect(await screen.findByTestId('cowork-task-result-text', {}, { timeout: 6000 })).toHaveTextContent(runs[0].result);
+    expect(screen.queryByText(/Bee is working on your assignment/)).toBeNull();
+}, 10000);
 
 it('keeps an explicit clock change in the conversation and saves it only after confirmation', async () => {
     const schedule = { repeatInterval: 'weekly', timeOfDay: '15:00', daysOfWeek: ['fri'], timezone: 'Europe/Amsterdam', nextRunAt: '2099-11-27T14:00:00.000Z' };

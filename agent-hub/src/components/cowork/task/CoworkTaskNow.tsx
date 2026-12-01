@@ -40,28 +40,41 @@ export function RunHistory({itemId, facts, onSteps, t}: {itemId: string; facts: 
     </RunRead>;
 }
 
+function startingMessage(item: CoworkItem, t: TranslateFn) {
+    const status = item.planId
+        ? t('cowork_task.live.approved_running', 'Approved · Bee is working on your assignment.')
+        : t('cowork_task.live.working', 'Working on it');
+    return status + ' ' + t('cowork_task.live.result_here', 'Your result will appear in this assignment.');
+}
+
 export function CurrentActivity({ item, facts, t }: { item: CoworkItem; facts: Facts; t: TranslateFn }) {
     const [observedRunId, setObservedRunId] = useState<string | null>(null);
     if (facts.liveRun && observedRunId !== facts.liveRun.id) setObservedRunId(facts.liveRun.id);
     const latest = facts.latest;
     const completed = latest && latest.id === observedRunId && runStatus(latest) === 'done' ? latest : null;
     if (!facts.live && (!completed || facts.blocked)) return null;
-    return <CoworkTaskLive startingTest={facts.startingTest} coworkId={item.id} making={facts.maker.making} tryState={facts.tryOut.state} liveRun={facts.liveRun ?? completed} runOrder={facts.plan?.draft?.view.runOrder} t={t} />;
+    const run = facts.liveRun ?? completed;
+    const message = facts.firstRun ? startingMessage(item, t) : undefined;
+    return <>
+        {message && run && <p role="status" className={META}>{message}</p>}
+        <CoworkTaskLive startingTest={facts.startingTest} coworkId={item.id} making={facts.maker.making} tryState={facts.tryOut.state}
+            liveRun={run} runOrder={facts.plan?.draft?.view.runOrder} startingMessage={message} t={t} />
+    </>;
 }
 
 /** What waits for the owner, what is on the go, or the latest result; and what it could do cheaper. */
 export function NowOfTask({ item, facts, mayPlan, open, onChange, locale, t }: { item: CoworkItem; facts: Facts; mayPlan: boolean; open: CoworkSheetPanelProps['open']; onChange: () => void; locale: string; t: TranslateFn }) {
     const [done, setDone] = useState<string | null>(null);
-    const onOpenTask = (itemId: string, focus?: 'steps' | 'review') => open({ kind: 'task', id: itemId, ...(focus ? { focus } : {}) });
+    const onOpenTask = (itemId: string, focus?: 'steps' | 'review' | 'result') => open({ kind: 'task', id: itemId, ...(focus ? { focus } : {}) });
     const quiet = !facts.blocked && !facts.live;
     // Steps that wait for approval and whose test left something to show: the owner decides on what they see.
     const check = triedResultOf(facts.plan) ? facts.cards.find((c) => c.kind === 'check' && !!c.fingerprint) : undefined;
     return (
         <>
-            {done && <p role="status" className={META} data-testid="cowork-task-done">{done}</p>}
+            {done && !facts.live && <p role="status" className={META} data-testid="cowork-task-done">{done}</p>}
             {facts.cards.filter((need) => need !== check).map((need) => <CoworkNeedCard key={need.key} need={need} solo onOpenTask={onOpenTask} onDone={setDone} />)}
             {facts.plan && !facts.live && (
-                <CoworkTaskTested coworkId={item.id} plan={facts.plan} fingerprint={check?.fingerprint ?? null} changed={!!check?.changed} onApproved={setDone} onChange={onChange}
+                <CoworkTaskTested coworkId={item.id} plan={facts.plan} fingerprint={check?.fingerprint ?? null} changed={!!check?.changed} schedule={item} onApproved={setDone} onChange={onChange}
                     onTest={() => facts.tryOut.start.mutate()} testing={facts.tryOut.start.isPending || !canTry(facts.plan)} t={t} />
             )}
             <CurrentActivity item={item} facts={facts} t={t} />

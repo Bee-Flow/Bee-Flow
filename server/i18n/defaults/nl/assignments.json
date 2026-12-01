@@ -142,7 +142,11 @@
     "assignments.status.waiting": "Wacht op jou: {count}",
     "assignments.examples.link": "Voorbeelden",
     "assignments.panel.title": "Opdrachten",
-    "assignments.panel.waiting_dot": "Er wacht iets op jou"
+    "assignments.panel.waiting_dot": "Er wacht iets op jou",
+    "assignments.row.review_change": "Wijziging beoordelen",
+    "assignments.row.review_change_label": "De wijziging van “{title}” beoordelen",
+    "assignments.row.view_result": "Bekijk resultaat",
+    "assignments.row.view_result_label": "Het resultaat van “{title}” bekijken"
   },
   "sameAsEnglish": [
     "assignments.drawer.updates"

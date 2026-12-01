@@ -10,7 +10,7 @@ import { toImageQuota, type ImageQuota } from '../../utils/imageLimits';
 export interface ImageModelOption {
     id: string;
     label: string;
-    provider?: 'google' | 'azure';
+    provider?: 'google' | 'azure' | 'openai';
 }
 
 export interface ComposerOrgSettings {
@@ -47,7 +47,7 @@ function toImageModels(value: unknown): ImageModelOption[] | null {
     if (!Array.isArray(value)) return null;
     return value.flatMap((m): ImageModelOption[] => {
         if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.id) return [];
-        const provider = m.provider === 'google' || m.provider === 'azure' ? m.provider : undefined;
+        const provider = m.provider === 'google' || m.provider === 'azure' || m.provider === 'openai' ? m.provider : undefined;
         return [{ id: m.id, label: typeof m.label === 'string' && m.label ? m.label : m.id, ...(provider ? { provider } : {}) }];
     });
 }

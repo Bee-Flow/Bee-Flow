@@ -243,6 +243,22 @@ async function scenarioDesignTimeGate() {
     return { permitted, one, webpageToolsAllowed: allow, mcpIds, appended: appended.map(t => t.function.name) };
 }
 
+test('an OpenAI-only installation gives Nextcloud chat its allowed image models', async () => {
+    reset({
+        secrets: { openai_api_key: 'configured' },
+        org: { id: 'o1', enabledIntegrations: ['image-gen'] },
+        orgActive: ['image-gen'],
+        snapshot: snap(['image-gen']),
+    });
+    const options = { userId: 'u1', session: { user: { id: 'u1' }, oauthProvider: 'nextcloud' } };
+    const { tools } = await mod.getIntegrationTools(options);
+    const generate = tools.find(t => t.function.name === 'generate_image');
+    assert.deepEqual(generate?.function.parameters.properties.model.enum, ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst']);
+
+    S.config.image_allowed_models = ['azure/removed'];
+    assert.equal(names(await mod.getIntegrationTools(options)).includes('generate_image'), false);
+});
+
 test('golden: exported keys', async () => {
     const actual = await collect();
     const golden = loadOrWrite(actual);

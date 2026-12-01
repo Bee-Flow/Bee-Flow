@@ -18,6 +18,7 @@ import type { CoworkItem } from '@/api/cowork.types';
 import { whenLine } from '../coworkOverviewModel';
 import { nextLine } from '../coworkTaskRowModel';
 import type { TaskStatus } from '../coworkTaskStatus';
+import type { TaskFocus } from '../CoworkNeedFrame';
 import { pillOf, runningStep } from './assignmentModel';
 import { SMALL } from './assignmentUi';
 
@@ -59,15 +60,35 @@ function Status({ status }: { status: TaskStatus }) {
     return <StatusPill status={pillOf(status)} />;
 }
 
-export default function AssignmentRow({ item, status, outcome, onOpen }: { item: CoworkItem; status: TaskStatus; outcome?: string; onOpen: () => void }) {
+/** The next thing to do with it, beside its status: its result once it ran, the change that waits for review. */
+function NextAction({ item, status, changeWaits, onOpen }: { item: CoworkItem; status: TaskStatus; changeWaits: boolean; onOpen: (focus: TaskFocus) => void }) {
+    const { t } = useTranslation();
+    const title = item.title || t('assignments.untitled', 'Untitled assignment');
+    if (changeWaits) {
+        return <Button size="sm" variant="secondary" onClick={() => onOpen('review')} aria-label={t('assignments.row.review_change_label', 'Review the change to “{title}”', { title })} data-testid="assignment-review-change">
+            {t('assignments.row.review_change', 'Review change')}
+        </Button>;
+    }
+    if (status !== 'done' && status !== 'nothing') return null;
+    return <Button size="sm" variant="secondary" onClick={() => onOpen('result')} aria-label={t('assignments.row.view_result_label', 'View the result of “{title}”', { title })} data-testid="assignment-view-result">
+        {t('assignments.row.view_result', 'View result')}
+    </Button>;
+}
+
+export default function AssignmentRow({ item, status, outcome, changeWaits = false, onOpen }: {
+    item: CoworkItem; status: TaskStatus; outcome?: string;
+    /** A change its owner asked for waits for their review. */
+    changeWaits?: boolean;
+    onOpen: (focus?: TaskFocus) => void;
+}) {
     const { t, locale } = useTranslation();
     const next = nextLine(item, status, t, locale || 'en');
     const meta = [whenLine(item, t), next].filter(Boolean).join(' · ');
     const running = status === 'running' && item.lastStatus === 'running';
     return (
         <li data-testid="assignment-row" data-status={status} data-outcome={outcome}>
-            <ListRow icon={item.triggerKind === 'app_event' ? Mail : Repeat} title={item.title || t('assignments.untitled', 'Untitled assignment')} meta={meta} onOpen={onOpen}
-                trailing={running ? <RunningStatus item={item} /> : <Status status={status} />} />
+            <ListRow icon={item.triggerKind === 'app_event' ? Mail : Repeat} title={item.title || t('assignments.untitled', 'Untitled assignment')} meta={meta} onOpen={() => onOpen()}
+                trailing={running ? <RunningStatus item={item} /> : <><Status status={status} /><NextAction item={item} status={status} changeWaits={changeWaits} onOpen={onOpen} /></>} />
         </li>
     );
 }

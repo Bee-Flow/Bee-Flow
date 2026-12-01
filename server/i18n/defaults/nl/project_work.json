@@ -1,5 +1,6 @@
 {
   "translations": {
+    "project_work.chats.new_private_reopen": "Alleen jij ziet deze chat. Open hem opnieuw via Chats → Privé in {project}.",
     "project_work.chats.add_from_project": "Uit dit project",
     "project_work.chats.add_from_project_hint": "Noem een document, een vergadering of een taak: Bee leest die voor dit bericht",
     "project_work.chats.bee_always": "na elk bericht",

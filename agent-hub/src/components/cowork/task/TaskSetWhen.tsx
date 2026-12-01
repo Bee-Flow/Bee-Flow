@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import CoworkTimeField from '../CoworkTimeField';
 import MailTriggerPanel from '../MailTriggerPanel';
 import { ENTER, TINT } from '../coworkMotion';
-import { cadenceLine } from '../coworkSchedule';
+import { cadenceLine, nextRunLine } from '../coworkSchedule';
 import { fullTimestamp } from '../coworkFormat';
 import { whenLine } from '../coworkOverviewModel';
 import { DAY_TOKENS, REPEATS, nextRunOf, type Repeat, type StartChoiceKind, type TaskDraft } from './coworkTaskSettingsModel';
@@ -21,7 +21,7 @@ import { BTN_LINK, BTN_PRIMARY, BTN_QUIET, FIELD, LABEL, META, ROW_ACTIONS } fro
 import { useSettingRow, type SettingRowForm } from './useTaskSettingsSave';
 import { useOwnCoworks, useReadableTables, type HookAddress, type StartState } from '@/api/coworkStart';
 import type { CoworkItem } from '@/api/cowork.types';
-import type { TranslateFn } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
 type Set = (patch: Partial<TaskDraft>) => void;
 
@@ -220,12 +220,16 @@ function Kind({ draft, set, id, itemId, onOpenTask, t }: TargetProps) {
 
 export default function TaskSetWhen({ form, onOpenTask, t }: { form: SettingRowForm; onOpenTask: (id: string) => void; t: TranslateFn }) {
     const { draft, set, submit, address, bar } = useSettingRow('when', form);
+    const { locale } = useTranslation();
     const id = `cowork-task-when-${form.itemId}`;
+    // Saved in this browser's time zone (coworkTaskSettingsModel whenChange), so that is the zone it is named in.
+    const next = draft.kind === 'schedule' ? nextRunLine({ nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timezone: null }, locale) : null;
     if (address) return <HookAddressCard address={address} onDone={form.onDone} t={t} />;
     return (
         <form className="flex flex-col gap-3" onSubmit={(e) => { void submit(e); }}>
             <Kind draft={draft} set={set} id={id} itemId={form.itemId} onOpenTask={onOpenTask} t={t} />
             <p className={META} role="status">{t('cowork_task.when.short', 'In short: {when}.', { when: lowerFirst(shortWhen(draft, t)) })}</p>
+            {next && <p className={META} data-testid="cowork-task-when-next">{t('cowork_task.when.next_run', 'Next run: {when}', { when: next })}</p>}
             <SaveBar state={bar} onCancel={form.onDone} t={t} />
         </form>
     );

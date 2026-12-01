@@ -13,6 +13,7 @@
 
 const userStore = require('../../../stores/userStore');
 const log = require('../../../telemetry/log');
+const { projectDescriptionContext } = require('../../../projects/projectDescriptionContext');
 const { resolveMemoryPolicy } = require('../../../core/memory/memoryPolicy');
 const { memoryUsedItems, emitMemoryUsed } = require('../../../core/memory/memoryUsed');
 const { fallback } = require('../../../utils/bestEffort');
@@ -81,13 +82,14 @@ async function emitKbSources({ send = null, kbSources = null }, passages) {
  *   send?: ((event: string, data: unknown) => void) | null, kbSources?: any[] | null }} p
  */
 async function projectContextFor({ req, userId, projectId, message, kbPassagesText, queryLog = null, queryLogs = null, send = null, kbSources = null }) {
-    const out = { stable: '', volatile: '', validProjectId: null, extractMemoriesEnabled: false };
+    const out = { stable: '', volatile: '', descriptionContext: '', validProjectId: null, extractMemoriesEnabled: false };
     if (!projectId) return out;
     const { resolveRequestedProject } = require('../../../auth/projectAccess');
     const resolved = await resolveRequestedProject(userId, projectId);
     if (!resolved) return out;
-    const project = /** @type {{ extractMemories?: boolean, customInstructions?: string, name?: string, knowledgeBaseIds?: string[] }} */ (resolved.project);
+    const project = /** @type {{ extractMemories?: boolean, customInstructions?: string, description?: string, name?: string, knowledgeBaseIds?: string[] }} */ (resolved.project);
     out.validProjectId = resolved.projectId;
+    out.descriptionContext = projectDescriptionContext(project.description);
     out.extractMemoriesEnabled = project.extractMemories === true;
     // Inject custom instructions
     if (project.customInstructions && project.customInstructions.trim()) {

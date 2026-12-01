@@ -11,6 +11,7 @@
  * The caller passes the list in, so this stays a check without I/O.
  */
 
+import type { ImageProvider } from './imageModels.mts';
 import { createRequire } from 'node:module';
 import { imageModelChoices } from './imageModelKeys.mts';
 
@@ -32,6 +33,6 @@ export function assertConfiguredImageModel(models: ReadonlyArray<{ id: string }>
  * Every name a configured model answers to: its short key (what GET
  * /ai/user-settings lists, ./imageModelKeys.mts) and its id.
  */
-export function imageModelNames(models: ReadonlyArray<{ id: string; label: string; provider: 'google' | 'azure'; model?: string }>): Array<{ id: string }> {
+export function imageModelNames(models: ReadonlyArray<{ id: string; label: string; provider: ImageProvider; model?: string }>): Array<{ id: string }> {
     return imageModelChoices(models).flatMap((choice) => [{ id: choice.key }, { id: choice.id }]);
 }

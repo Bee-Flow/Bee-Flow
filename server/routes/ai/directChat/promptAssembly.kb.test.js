@@ -344,6 +344,20 @@ test('a project\'s own bases are not folded into the chat\'s attached list', asy
     assert.ok(searched.some(ids => ids.includes('kb-chat')));
 });
 
+test('a project description reaches the private prompt only after project access resolves', async () => {
+    reset();
+    fx.project = { projectId: 'p1', project: { name: 'Customer portal', description: 'Pilot on 19 December. Maximum 12 people. Codename Maple.', customInstructions: 'Offer a phone fallback.' } };
+
+    const allowed = await runTurn({ projectId: 'p1' });
+    assert.match(allowed.volatileMessage.content, /Maximum 12 people. Codename Maple/);
+    assert.match(allowed.messages[0].content, /PROJECT INSTRUCTIONS[\s\S]*Offer a phone fallback/);
+    assert.equal(allowed.validProjectId, 'p1');
+
+    const denied = await runTurn({ projectId: 'not-mine' });
+    assert.doesNotMatch(promptText(denied), /Codename Maple/);
+    assert.equal(denied.validProjectId, null);
+});
+
 // ═══ BFSF-354: the "own server" block list reaches injected passages ══
 //
 // Passages injected without a tool call reached the model unfiltered, while

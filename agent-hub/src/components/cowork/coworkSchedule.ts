@@ -344,3 +344,31 @@ export function titleFromBrief(text: string | null | undefined, { maxLength = 60
     const lastSpace = cut.lastIndexOf(' ');
     return `${(lastSpace > 20 ? cut.slice(0, lastSpace) : cut).trim()}…`;
 }
+
+type ScheduleFacts = Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind'>;
+
+/** When it runs next, in its own time zone, with the zone named: "Tue 2 Dec, 09:00 (Europe/Amsterdam)". Null when nothing is planned. */
+export function nextRunLine(item: Pick<CoworkItem, 'nextRunAt' | 'timezone'>, locale: string, { now = new Date() }: { now?: Date } = {}): string | null {
+    const at = item.nextRunAt ? new Date(item.nextRunAt) : null;
+    if (!at || Number.isNaN(at.getTime()) || at <= now) return null;
+    const zone = item.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+    let text: string;
+    try { text = new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(at); } catch { return new Intl.DateTimeFormat(locale, options).format(at); }
+    return `${text} (${zone})`;
+}
+
+const lowerFirst = (text: string): string => (text ? text.charAt(0).toLocaleLowerCase() + text.slice(1) : text);
+
+/**
+ * What approving does, on its button: "Approve and run every weekday 09:00", "Approve and run on Tue 2 Dec, 09:00
+ * (Europe/Amsterdam)". Approving runs nothing by itself; the clock does. A task started by an event says only Approve.
+ */
+export function approveLabel(item: ScheduleFacts | null | undefined, t: TranslateFn, locale: string, { now = new Date() }: { now?: Date } = {}): string {
+    const plain = t('cowork_task.tested.approve', 'Approve');
+    if (!item || (item.triggerKind && item.triggerKind !== 'schedule')) return plain;
+    const repeats = !!item.repeatInterval || (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0);
+    if (repeats) return t('cowork_task.tested.approve_repeat', 'Approve and run {cadence}', { cadence: lowerFirst(cadenceLine(item, t)) });
+    const next = nextRunLine(item, locale, { now });
+    return next ? t('cowork_task.tested.approve_at', 'Approve and run on {moment}', { moment: next }) : plain;
+}

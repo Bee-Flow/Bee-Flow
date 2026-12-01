@@ -46,6 +46,7 @@ const { PrivacyBlocked } = require('./chatShield');
 
 const PROJECT = {
     id: 'p1', name: 'Launch', organizationId: 'org1',
+    description: 'Customer portal pilot on 19 December. Maximum 12 participants. Codename Maple.',
     customInstructions: 'Always answer in British English.', knowledgeBaseIds: ['kb1'],
 };
 const USERS = {
@@ -291,6 +292,7 @@ test('a queued answer: context, persona, knowledge, sealed answer, usage, events
     assert.match(user.content, /latest message from Ann/);
     assert.ok(!user.content.includes('bob@example.test') && !system.content.includes('ann@example.test'));
     assert.strictEqual(w.log.protect[0].text, user.content, 'what went out is what the shield saw');
+    assert.match(user.content, /PROJECT DESCRIPTION[\s\S]*Codename Maple/);
 
     const saved = w.log.appended[0];
     assert.strictEqual(saved.authorKind, 'assistant');

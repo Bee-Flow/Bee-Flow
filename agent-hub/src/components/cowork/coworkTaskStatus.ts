@@ -21,13 +21,14 @@
  * One word per state: a task that failed says Failed and nothing beside it, and the server gives every failed task a
  * card under Needs you (usecases/coworkNeedsYou.mts), so the home and the task always agree.
  */
-import { BLOCKS, waitsForSteps, type NeedCardData } from './coworkNeedsModel';
+import { BLOCKS, type NeedCardData } from './coworkNeedsModel';
+import { waitsForSteps, waitingForFirstRun } from '@/utils/coworkTaskState';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 export type TaskStatus = 'done' | 'failed' | 'needs' | 'scheduled' | 'running' | 'testing' | 'paused' | 'nothing';
 
-type StatusItem = Pick<CoworkItem, 'id' | 'isActive' | 'lastStatus' | 'lastRunAt' | 'runCount' | 'currentRunStartedAt' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'setup' | 'planId'>;
+type StatusItem = Pick<CoworkItem, 'id' | 'isActive' | 'lastStatus' | 'lastRunAt' | 'nextRunAt' | 'runCount' | 'currentRunStartedAt' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'setup' | 'planId'>;
 
 export interface TaskStatusFacts {
     /** Cowork is setting up or trying its steps now. */
@@ -63,6 +64,7 @@ function blockOf(itemId: string, cards: readonly StatusCard[]): 'failed' | 'need
 
 /** Where the task's own last run leaves it, when nothing else decides. */
 function fromLastRun(item: StatusItem, outcome: string | null | undefined): TaskStatus {
+    if (waitingForFirstRun(item)) return 'running';
     if (!item.lastRunAt && !item.runCount) return 'scheduled';
     if (item.lastStatus === 'success') return outcome === 'nothing_to_do' ? 'nothing' : 'done';
     return 'scheduled';

@@ -6,6 +6,7 @@
  */
 
 export default {
+    "project_work.chats.new_private_reopen": "Only you can see this chat. Reopen it under Chats → Private in {project}.",
     "project_work.chats.add_from_project": "From this project",
     "project_work.chats.add_from_project_hint": "Mention a document, a meeting or a task: Bee reads it for this message",
     "project_work.chats.bee_always": "after every message",

@@ -66,6 +66,7 @@ const dbStub = {
                 model_tier: params[3], meta_json: '{}', messages_migrated: false,
             };
             if (withKb) row.knowledge_base_ids = JSON.parse(params[4]);
+            row.project_id = withKb ? params[5] : params[4];
             convs.set(row.id, row);
             return { rowCount: 1 };
         }
@@ -139,6 +140,15 @@ test('a new conversation is born carrying the ids it was given', async () => {
     const conv = await store.createDirectConversation('alice', 'fast', ['kb-1', 'kb-2']);
     assert.deepStrictEqual(conv.knowledgeBaseIds, ['kb-1', 'kb-2']);
     assert.deepStrictEqual(convs.get(conv.id).knowledge_base_ids, ['kb-1', 'kb-2']);
+});
+
+test('filing a new conversation in a project keeps its private ownership', async () => {
+    reset();
+    const conv = await store.createDirectConversation('alice', 'fast', [], 'p1');
+    const row = convs.get(conv.id);
+    assert.equal(row.project_id, 'p1');
+    assert.equal(row.user_id, 'alice');
+    assert.notEqual(row.shared_scope, 'project');
 });
 
 test('a new conversation with no ids stores an empty list, not null', async () => {

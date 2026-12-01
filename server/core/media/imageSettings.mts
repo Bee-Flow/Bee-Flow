@@ -7,13 +7,14 @@
  * the icon generator still offers the list.
  */
 
+import type { ImageProvider } from './imageModels.mts';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 
-type ImageModelChoice = { id: string; label: string; provider: 'google' | 'azure' };
+type ImageModelChoice = { id: string; label: string; provider: ImageProvider };
 type Quota = { limits: Record<string, number>; used: Record<string, number> } | null;
-type Allowed = { key: string; label: string; provider: 'google' | 'azure' };
+type Allowed = { key: string; label: string; provider: ImageProvider };
 
 const allowedModels = () => nodeRequire('./imageAllowedModels.mts') as { allowedImageModels(orgId: string | null | undefined): Promise<Allowed[]> };
 const imageQuota = () => nodeRequire('../entitlements/imageQuota.mts') as { getImageQuota(userId: string): Promise<Quota> };

@@ -134,6 +134,28 @@ export function ReviewCard(props: NeedKindProps) {
     return <NeedFrame {...props} title={t('cowork_home.need.review', 'The agent asks you to look at something')} sub={t('cowork_home.need.review_sub', 'It goes on only after you answer.')} extra={extra} actions={actions} error={act.error} />;
 }
 
+/** A change its owner asked for, tested and ready: what the steps will be and what changes, shown at once; approve or discard. */
+export function ChangeCard(props: NeedKindProps) {
+    const { need, onDone } = props;
+    const { t } = useTranslation();
+    const act = useNeedAct(onDone);
+    const proposal = useCoworkProposals(need.itemId).data?.find((p) => p.id === need.repair?.proposalId);
+    const { approve, dismiss } = useCoworkProposalActions(need.itemId);
+    const actions = (
+        <>
+            <button type="button" className={PILL_PRIMARY} disabled={act.isPending || !proposal} onClick={() => proposal && act.mutate({ run: () => approve.mutateAsync({ proposalId: proposal.id, fingerprint: proposal.fingerprint }), done: t('cowork_home.activity.applied', 'Your change has been applied.') })}>
+                {t('cowork_home.need.approve_change', 'Approve the change')}
+            </button>
+            <button type="button" className={PILL_QUIET} disabled={act.isPending || !need.repair} onClick={() => need.repair && act.mutate({ run: () => dismiss.mutateAsync(need.repair?.proposalId ?? ''), done: t('cowork_home.activity.discarded', 'Proposal discarded.') })}>
+                {t('cowork_task.edit.discard', 'Discard proposal')}
+            </button>
+        </>
+    );
+    // What is approved is on the card itself: the steps once approved, and each changed text line by line.
+    const extra = proposal ? <NeedBox><CoworkProposalDetails proposal={proposal} t={t} compact /></NeedBox> : null;
+    return <NeedFrame {...props} title={t('cowork_home.need.change_ready', 'Your change is ready to review')} sub={t('cowork_home.need.repair_sub', 'Nothing changes until you approve it.')} extra={extra} actions={actions} error={act.error} />;
+}
+
 /** A fix Cowork worked out for steps that kept failing: what changes, then approve it or not now. */
 export function RepairCard(props: NeedKindProps) {
     const { need, onDone } = props;

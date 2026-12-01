@@ -23,7 +23,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 
 /** Where a card can take the owner in the task: its steps (a plan to check or fix). */
-export type TaskFocus = 'steps' | 'review';
+export type TaskFocus = 'steps' | 'review' | 'result';
 export const NeedsOverview = createContext(false);
 
 /** What every card of a kind receives. */

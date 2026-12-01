@@ -30,7 +30,7 @@ import ChatMessageList from './ChatMessageList';
 import ChatSearchBar from './ChatSearchBar';
 import { useChatPeople } from './chatPeople';
 import { BEE_ALIASES, BEE_TOKEN, type MentionCandidate } from './mentions';
-import { excerptOf } from './messageGroups';
+import { excerptOf, taskTitleFromMessage } from './messageGroups';
 import TeamChatHeader from './TeamChatHeader';
 import ThreadPanel from './ThreadPanel';
 import TypingIndicator from './TypingIndicator';
@@ -289,7 +289,7 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
         onReply: setReply, onOpenThread: (m) => setThreadId(m.id),
         onCreateTask: onCreateTask ? (m) => onCreateTask(
             [m.threadId ? { kind: 'thread', id: m.threadId, chatId: chat.id } : { kind: 'chat', id: chat.id }],
-            excerptOf(m.content, 120), m.content,
+            taskTitleFromMessage(m.content), m.content,
         ) : undefined, refTitle: names.refTitle, onOpenRef: onOpenItem,
         aiTone: aiToneFor(projectColor), aiIcon: hasProject ? projectIcon(projectIconName) : undefined, onRetry: sender.retry, onDiscard: sender.discard,
         onShowAiSettings: onNavigate ? () => onNavigate('settings/memory') : undefined,

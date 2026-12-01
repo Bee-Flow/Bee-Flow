@@ -6,6 +6,10 @@
  */
 
 export default {
+    "project_frame.list.purpose": "Work towards a goal with Bee, on your own or with colleagues, and keep conversations, tasks and documents together.",
+    "project_frame.overview.plan_with_bee": "Discuss your approach with Bee",
+    "project_frame.description_help": "Bee uses this description as background in team and private chats for this project.",
+    "project_frame.instructions_help": "How you want Bee to work in this project. Set preferences for tone, format or how to handle recurring situations.",
     "project_frame.add.chat": "New chat",
     "project_frame.add.document": "New document",
     "project_frame.add.invite": "Invite people",

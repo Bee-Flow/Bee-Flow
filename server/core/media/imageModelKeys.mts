@@ -11,11 +11,12 @@
  * Pure: the list of configured models (imageModels.mts listImageModels) goes in.
  */
 
+import type { ImageProvider } from './imageModels.mts';
 export interface ConfiguredImageModel {
     /** The id the media layer resolves: a Google model id or `azure/<deployment>`. */
     id: string;
     label: string;
-    provider: 'google' | 'azure';
+    provider: ImageProvider;
     /** The model behind an Azure deployment; absent for Google. */
     model?: string;
 }
@@ -24,7 +25,7 @@ export interface ImageModelChoice {
     /** What the AI passes as `model` and what the admin page lists. */
     key: string;
     id: string;
-    provider: 'google' | 'azure';
+    provider: ImageProvider;
     /** A plain name, without a deployment name. */
     label: string;
     /** One line the AI reads in the tool description. */
@@ -65,7 +66,7 @@ export function imageModelChoices(models: readonly ConfiguredImageModel[]): Imag
     for (const m of models) {
         const google = m.provider === 'google' ? GOOGLE_KEYS[m.id] : undefined;
         const name = google ? google.label : modelName(m);
-        const base = google ? google.key : slug(name);
+        const base = google ? google.key : slug(m.provider === 'openai' ? m.id : name);
         let key = base;
         for (let n = 2; used.has(key); n++) key = `${base}-${n}`;
         used.add(key);

@@ -13,9 +13,13 @@
     "cowork_clarity.uses_agent": "Gebruikt agent {name}",
     "cowork_clarity.strip_more": "En nog {count} onder Geavanceerd.",
     "cowork_clarity.more_options": "Meer opties",
-    "cowork_clarity.options": "Opties"
+    "cowork_clarity.options": "Opties",
+    "cowork_clarity.moment": "Wanneer",
+    "cowork_clarity.moment_now": "Nu",
+    "cowork_clarity.moment_repeat": "Herhalen"
   },
   "sameAsEnglish": [
-    "cowork_clarity.agent_label"
+    "cowork_clarity.agent_label",
+    "cowork_clarity.moment_later"
   ]
 }

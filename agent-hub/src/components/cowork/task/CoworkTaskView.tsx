@@ -7,7 +7,7 @@
  * waits and the latest result, with "Ask Bee" beside the page. The other tabs are the same for everyone, and have
  * "Ask Bee" beside them.
  */
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type SetStateAction, type ReactNode, useEffect, useId, useState } from 'react';
 import { beeTransition } from '../beeTransition';
 import { useCoworkMode } from '../coworkDisplayMode';
 import { canTry } from '../coworkPlanModel';
@@ -260,7 +260,10 @@ function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnPr
     const withBee = useCoworkMode() !== 'advanced';
     const nav = useTaskNavigation(panel, withBee);
     const rebuild = () => {
-        void facts.maker.start(false, facts.plan?.automationId ?? undefined);
+        const making = facts.maker.start(false, facts.plan?.automationId ?? undefined);
+        if (withBee) void making.then(plan => {
+            if (plan?.triedResult && !plan.upToDate) nav.setView(current => current === 'overview' ? 'review' : current);
+        });
         // On the Overview Bee shows the steps being made and tested; elsewhere the old result would stand there unchanged.
         if (withBee) { nav.setTab('overview'); nav.setView('overview'); } else nav.openTab('overview');
     };
@@ -297,13 +300,13 @@ function useTaskNavigation(panel: CoworkSheetPanelProps['panel'], withBee: boole
     const focus = panel.kind === 'task' ? panel.focus : undefined;
     // "At its steps": with Bee they are in her workspace on Overview; advanced has them as a tab.
     const [tab, setTab] = useState<AssignmentTab>(focus === 'steps' && !withBee ? 'steps' : 'overview');
-    const [view, choose] = useState<OrbView>(focus === 'review' ? 'review' : 'overview');
+    const [view, choose] = useState<OrbView>(focus === 'review' ? 'review' : focus === 'result' ? 'result' : 'overview');
     const [saved, setSaved] = useState(false);
     const [setting, setSetting] = useState<SettingRowId | null>(null);
     const [people, setPeople] = useState<PeopleRowId | null>(null);
     const [accessTurn, setAccessTurn] = useState({message: '', n: 0});
     const tabId = useId();
-    const setView = (next: OrbView) => beeTransition(() => { setSaved(false); choose(next); });
+    const setView = (next: SetStateAction<OrbView>) => beeTransition(() => { setSaved(false); choose(next); });
     // Opened by something on the page (a link, a card, the conversation): the focus follows to the tab.
     const openTab = (next: AssignmentTab) => {
         setTab(next);

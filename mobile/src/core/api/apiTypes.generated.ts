@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2054 operations. */
+/** 2056 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -606,6 +606,10 @@ export interface ApiOperations {
     'GET /ai/config/hidden-models': Op;
     'POST /ai/config/hidden-models': Op<NoParams, UndeclaredQuery, {
         modelIds: Array<string>;
+    }>;
+    'GET /ai/config/image-generation': Op;
+    'PUT /ai/config/image-generation': Op<NoParams, UndeclaredQuery, {
+        allowedModels: Array<string>;
     }>;
     'DELETE /ai/config/key/{keyName}': Op<{ keyName: string | number }>;
     'GET /ai/config/memory-extraction-model': Op;

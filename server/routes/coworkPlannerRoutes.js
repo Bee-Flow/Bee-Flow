@@ -35,6 +35,7 @@ const userIdOf = (req) => /** @type {NonNullable<Express.Session['user']>} */ (r
  *   loadItem: typeof loadOwnedItem,
  *   planner: () => Pick<typeof import('../usecases/coworkPlanner.mts'), 'readyToPlan' | 'makePlan'>,
  *   plan: () => Pick<typeof import('../usecases/coworkPlan.mts'), 'planStateOf'>,
+ *   tried: () => Pick<typeof import('../usecases/coworkPlanTryResult.mts'), 'triedResultOf'>,
  *   routine: () => Pick<typeof import('../usecases/coworkRoutine.mts'), 'hintsFor'>,
  *   orgOf: (req: import('express').Request, userId: string) => Promise<string | null>,
  *   makeLimit: import('express').RequestHandler<{ id: string }>,
@@ -53,6 +54,7 @@ const defaults = () => ({
     planner: () => require('../usecases/coworkPlanner.mts'),
     routine: () => require('../usecases/coworkRoutine.mts'),
     plan: () => require('../usecases/coworkPlan.mts'),
+    tried: () => require('../usecases/coworkPlanTryResult.mts'),
     orgOf: (req, userId) => require('../core/llm/modelResolver').resolveEffectiveOrgId(req, { userId })
         .catch((/** @type {unknown} */ e) => fallback('routes/coworkPlannerRoutes:orgOf', e, null)),
     makeLimit: perUserRateLimit({ windowMs: 60_000, max: MAKES_PER_MINUTE, name: 'cowork-plan-make' }),
@@ -81,7 +83,7 @@ function failureOf(err) {
  * @param {Partial<PlannerRouteDeps>} [overrides]
  */
 function mountPlannerRoutes(router, overrides = {}) {
-    const { loadItem, planner, plan, routine, orgOf, makeLimit, moduleGate, record, spendLeft, setup } = { ...defaults(), ...overrides };
+    const { loadItem, planner, plan, tried, routine, orgOf, makeLimit, moduleGate, record, spendLeft, setup } = { ...defaults(), ...overrides };
 
     router.post('/:id/plan/make', moduleGate, makeLimit, validate({ body: PlanMakeBody }), async (req, res) => {
         const userId = userIdOf(req);
@@ -109,7 +111,9 @@ function mountPlannerRoutes(router, overrides = {}) {
             });
             // The trail (usecases/coworkAudit.mts): written here, once the plan exists.
             void record('cowork.plan_made', item.id, { userId, organizationId: userOrgId }, { automationId: made.automationId });
-            const state = await plan().planStateOf({ ...item, planAutomationId: made.automationId });
+            const updated = { ...item, planAutomationId: made.automationId };
+            const { withTriedResult } = require('../usecases/coworkPlanTryResult.mts');
+            const state = await withTriedResult(await plan().planStateOf(updated), updated, tried().triedResultOf);
             stream.send('done', { summary: made.summary, state });
         } catch (err) {
             const failure = failureOf(err);

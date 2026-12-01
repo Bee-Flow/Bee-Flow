@@ -144,7 +144,7 @@ test('the list: the steps that change, what it may newly do, the replay; one tha
     const { deps } = world();
     await propose(ITEM, REPAIR, deps);
     const { proposals: [shown] } = await proposalsOf(ITEM, deps);
-    assert.deepStrictEqual(shown.changes, [{ id: 'orders', title: 'Read the order table', kind: 'fixed', change: 'changed' }]);
+    assert.deepStrictEqual(shown.changes, [{ id: 'orders', title: 'Read the order table', kind: 'fixed', change: 'changed', text: [{ before: 'orders', after: 'open orders' }] }]);
     assert.deepStrictEqual([shown.replay.same, shown.replay.differs, shown.undoVersion], [18, 2, null]);
 
     const later = world({ findings: (def) => (planFingerprint(def) === planFingerprint(REPAIRED) ? [{ code: 'policy', stepId: null, message: 'No.' }] : []) });
@@ -185,7 +185,9 @@ test('an owner edit is tested on the amended copy before it is offered for appro
     assert.equal(await propose(ITEM, request, { ...deps, tryDefinition: testCopy }), 'proposed');
     assert.deepEqual(tested, [REPAIRED]);
     assert.equal(seen.amend[0].ownerRequest, 'Read open orders');
-    assert.equal(await openRepairOf(ITEM, planFingerprint(BASE), deps), null);
+    // It waits for its owner under "Needs you", as a change to review, and nothing is approved yet.
+    const [row] = deps.store.rows.values();
+    assert.deepEqual(await openRepairOf(ITEM, planFingerprint(BASE), deps), { proposalId: row.id, reasonCode: 'owner_request', stepTitle: null });
     assert.deepEqual(seen.approvals, []);
 });
 
@@ -197,6 +199,8 @@ test('editing a known parameter tests exactly the changed literal and shows the 
     assert.equal(await propose(ITEM, request, withTry), 'proposed');
     const { proposals: [proposal] } = await proposalsOf(ITEM, deps);
     assert.deepEqual(proposal.parameterChanges, [request.parameter]);
+    // Every step as it will be once approved, in the order they run, so its owner sees the whole of what they approve.
+    assert.ok(proposal.steps?.length && proposal.steps.every((step) => typeof step.id === 'string' && typeof step.title === 'string'));
     assert.equal(seen.amend.length, 0);
     assert.equal(deps.plans.approved.fingerprint, planFingerprint(BASE));
 });

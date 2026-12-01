@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     resolveWhen, advanceByRepeat, describeMoment, describeSchedule,
-    buildCoworkPayload, titleFromBrief, toDateInput, toTimeInput, repeatLabel, cadenceLine,
+    buildCoworkPayload, titleFromBrief, toDateInput, toTimeInput, repeatLabel, cadenceLine, approveLabel, nextRunLine,
 } from './coworkSchedule';
 
 import { malformed } from '@/test/mocks';
@@ -241,5 +241,28 @@ describe('cadenceLine', () => {
     it('keeps the interval word where no day applies', () => {
         expect(cadenceLine({ repeatInterval: 'weekdays', timeOfDay: '08:00' }, say)).toBe('Every weekday 08:00');
         expect(cadenceLine({ repeatInterval: 'weekly' }, say)).toBe('Every week');
+    });
+});
+
+describe('approveLabel / nextRunLine: what approving sets going, and when it runs next', () => {
+    const t = (_key: string, fallback?: string, vars?: Record<string, unknown>) => (fallback ?? '').replace(/\{(\w+)\}/g, (_m, k: string) => String(vars?.[k] ?? ''));
+    const later = new Date(NOW.getTime() + 2 * 86_400_000).toISOString();
+
+    it('a repeating task says its rhythm on the button', () => {
+        expect(approveLabel({ repeatInterval: 'weekdays', timeOfDay: '09:00', daysOfWeek: null, nextRunAt: later, timezone: 'Europe/Amsterdam', triggerKind: 'schedule' }, t, 'en', { now: NOW }))
+            .toBe('Approve and run every weekday 09:00');
+    });
+
+    it('a task planned once says the moment, in its own zone; one started by an event or with nothing planned says only Approve', () => {
+        expect(approveLabel({ repeatInterval: null, nextRunAt: later, timezone: 'Europe/Amsterdam' }, t, 'en', { now: NOW })).toMatch(/^Approve and run on .+\(Europe\/Amsterdam\)$/);
+        expect(approveLabel({ repeatInterval: null, nextRunAt: later, triggerKind: 'app_event' }, t, 'en', { now: NOW })).toBe('Approve');
+        expect(approveLabel({ repeatInterval: null, nextRunAt: null }, t, 'en', { now: NOW })).toBe('Approve');
+        expect(approveLabel(null, t, 'en')).toBe('Approve');
+    });
+
+    it('names the next run with its time zone, and nothing for a moment that passed', () => {
+        expect(nextRunLine({ nextRunAt: later, timezone: 'Europe/Amsterdam' }, 'en', { now: NOW })).toMatch(/\(Europe\/Amsterdam\)$/);
+        expect(nextRunLine({ nextRunAt: new Date(NOW.getTime() - 1000).toISOString(), timezone: 'UTC' }, 'en', { now: NOW })).toBeNull();
+        expect(nextRunLine({ nextRunAt: later, timezone: 'Not/AZone' }, 'en', { now: NOW })).toBeTruthy();
     });
 });

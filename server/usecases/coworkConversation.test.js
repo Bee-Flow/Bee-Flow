@@ -1,7 +1,7 @@
 // @typecheck strict
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { converse } = require('./coworkConversation');
+const { converse, openChangeFacts } = require('./coworkConversation');
 
 test('questions use the selected steps of the current owned plan and the owner’s model tier', async () => {
     const item = { id: 'c', userId: 'owner', modelTier: 'deep', monthlyBudget: 25, enabledApps: ['fireflies'], isActive: true, title: 'Digest' };
@@ -29,6 +29,31 @@ test('questions use the selected steps of the current owned plan and the owner�
     for (const bad of [{ fingerprint: 'old' }, { stepIds: ['unknown'] }]) {
         await assert.rejects(converse(item, { ...pick, scope: { ...pick.scope, ...bad } }, deps), { code: 'cowork_steps_changed' });
     }
+});
+
+test('a change waiting for approval is in Bee’s facts, so it can tell what the owner is approving', async () => {
+    const item = { id: 'c', userId: 'owner', title: 'Meeting checklist' };
+    const proposal = /** @type {any} */ ({
+        status: 'open', reasonCode: 'owner_request', steps: [{ id: 'list', title: 'Make the checklist' }, { id: 'mail', title: 'Mail it' }],
+        changes: [{ id: 'list', title: 'Make the checklist', kind: 'ai', change: 'changed', text: [{ before: '- Agenda\n- Room\n- Notes', after: '- Agenda\n- Notes' }] }],
+    });
+    const openChange = openChangeFacts(proposal);
+    assert.deepEqual(openChange?.stepsOnceApproved, ['Make the checklist', 'Mail it']);
+    assert.equal(openChangeFacts(undefined), undefined);
+    const deps = {
+        planStateOf: async () => /** @type {any} */ ({ draft: { fingerprint: 'f', view: { steps: [] }, recipients: {} } }),
+        latestRun: async () => null, preview: async () => undefined, user: async () => ({ organizationId: 'org' }),
+        openChange: async () => openChange,
+        /** @param {Parameters<typeof import('../core/cowork/coworkCompose').coworkTextTurn>[0]} turn */
+        coworkTextTurn: async turn => {
+            assert.match(String(turn.messages[0].content), /openChange/);
+            const facts = JSON.parse(String(turn.messages[1].content));
+            assert.deepEqual(facts.openChange.changes[0].text, [{ before: '- Agenda\n- Room\n- Notes', after: '- Agenda\n- Notes' }]);
+            return JSON.stringify({ action: 'answer', answer: 'Two points: Agenda and Notes.' });
+        },
+    };
+    const reply = await converse(item, { message: 'What is in the proposal?', view: 'overview', history: [] }, deps);
+    assert.equal(reply.answer, 'Two points: Agenda and Notes.');
 });
 
 test('Bee proposes a weekly clock in the task timezone, preserving omitted fields and never accepting arbitrary updates', () => {

@@ -118,7 +118,7 @@ async function runSetupPhases(turn, body) {
     const attachmentIntake = await processAttachmentsAndUserMessage({
         req, res: turn.res, send, userId, convId: turn.convId, conversationId, modelTier, message, attachments,
         adapter: turn.adapter, modelId: turn.modelId, config: turn.config, messages: turn.messages, documentScope: turn.documentScope,
-        incognito: turn.incognito,
+        incognito: turn.incognito, validProjectId: turn.validProjectId,
     });
     if (!attachmentIntake) return false;
     Object.assign(turn, attachmentIntake);

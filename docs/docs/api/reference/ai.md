@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/ai`
 
-135 routes, 75 with a request schema. Back to the [endpoint reference](../reference.md).
+137 routes, 76 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `agent-search`
 
@@ -457,6 +457,22 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `modelIds` | array of string | yes |  |
+
+### `GET /ai/config/image-generation`
+
+**Access:** Platform admin
+
+No request schema.
+
+### `PUT /ai/config/image-generation`
+
+**Access:** Platform admin
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `allowedModels` | array of string | yes | min items 1; max items 50 |
 
 ### `DELETE /ai/config/key/:keyName`
 

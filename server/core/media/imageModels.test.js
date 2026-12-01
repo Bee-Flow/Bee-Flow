@@ -5,6 +5,7 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const configStore = require('../../stores/configStore');
+const { allowedImageModels, setServerAllowedIds } = require('./imageAllowedModels.mts');
 const { parseAzureImageModels, listImageModels, resolveImageBackend, isImageGenerationAvailable } = require('./imageModels.mts');
 
 /** Stub what is configured. */
@@ -66,6 +67,7 @@ test('the requested model wins when it is available', async (t) => {
 test('without a request the default is Google, and Azure when Google is not configured', async (t) => {
     configure(t, { google: 'g-key', ...AZURE });
     assert.equal((await resolveImageBackend(null)).model, 'gemini-3.1-flash-image-preview');
+    assert.equal(await resolveImageBackend('azure/gone', { fallback: false }), null);
     assert.equal((await resolveImageBackend('azure/gone')).provider, 'google', 'an unknown deployment falls back');
     configure(t, AZURE);
     const backend = await resolveImageBackend('gemini-3-pro-image-preview');
@@ -82,4 +84,42 @@ test('an unknown model id never reaches Google: it falls back to the default mod
 test('an Azure entry carries the model behind the deployment', async (t) => {
     configure(t, AZURE);
     assert.deepEqual((await listImageModels()).map((m) => m.model), ['gpt-image-1.5', 'MAI-Image-2.6']);
+});
+
+test('a server selection constrains every organisation and keeps deployment keys stable', async (t) => {
+    const models = [
+        { deployment: 'draft', model: 'gpt-image-1.5' },
+        { deployment: 'final', model: 'gpt-image-1.5' },
+    ];
+    t.mock.method(configStore, 'getSecret', async () => 'configured');
+    const config = new Map([
+        ['azure_endpoint', AZURE.endpoint],
+        ['azure_image_models', models],
+        ['image_allowed_models_org_org-fast', ['gemini-3.1-flash-image-preview']],
+    ]);
+    t.mock.method(configStore, 'getConfig', async key => config.get(key));
+    t.mock.method(configStore, 'setConfig', async (key, value) => config.set(key, value));
+
+    await setServerAllowedIds(['azure/final']);
+    const allowed = await allowedImageModels('org-without-selection');
+    assert.deepEqual(allowed.map(model => [model.id, model.key]), [['azure/final', 'gpt-image-1.5-2']]);
+    assert.deepEqual(await allowedImageModels('org-fast'), []);
+    config.set('azure_image_models', models.slice(0, 1));
+    assert.deepEqual(await allowedImageModels(null), [], 'losing the selected deployment does not enable another provider');
+
+    await setServerAllowedIds([]);
+    assert.deepEqual((await allowedImageModels('org-fast')).map(model => model.key), ['fast']);
+});
+
+test('the OpenAI key enables the direct GPT Image models and uses the configured region', async (t) => {
+    t.mock.method(configStore, 'getSecret', async key => key === 'openai_api_key' ? 'configured' : null);
+    t.mock.method(configStore, 'getConfig', async key => key === 'ai'
+        ? { providers: [{ id: 'openai-default', url: 'https://eu.api.openai.com/v1' }] }
+        : null);
+    assert.deepEqual((await listImageModels()).map(({ provider, id }) => [provider, id]), [
+        ['openai', 'gpt-image-2.6-flare'], ['openai', 'gpt-image-2.6-sunburst'],
+    ]);
+    assert.deepEqual(await resolveImageBackend('gpt-image-2.6-sunburst', { fallback: false }), {
+        provider: 'openai', model: 'gpt-image-2.6-sunburst', apiKey: 'configured', euResidency: true,
+    });
 });

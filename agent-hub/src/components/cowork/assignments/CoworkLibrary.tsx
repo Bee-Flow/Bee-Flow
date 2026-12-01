@@ -102,7 +102,7 @@ function SharedRows({ onOpen }: { onOpen: (id: string) => void }) {
     );
 }
 
-function Assignments({ filter, onOpenTask, onNew }: { filter: AssignmentFilter; onOpenTask: (id: string) => void; onNew: () => void }) {
+function Assignments({ filter, onOpenTask, onNew }: { filter: AssignmentFilter; onOpenTask: (id: string, focus?: TaskFocus) => void; onNew: () => void }) {
     const { t } = useTranslation();
     const list = useCoworkList();
     const items = list.data?.items ?? NO_ITEMS;
@@ -110,6 +110,8 @@ function Assignments({ filter, onOpenTask, onNew }: { filter: AssignmentFilter; 
     const outcomes = useCoworkHome().data?.outcomes;
     const statuses = useMemo(() => statusesOf(items, cards, outcomes), [items, cards, outcomes]);
     const shown = filterAssignments(items, filter, statuses);
+    // The tasks with a change of their owner's that waits for review (the change card under Waiting for you).
+    const changes = new Set(cards.filter((c) => c.kind === 'change').map((c) => c.itemId));
     if (list.error) return <Banner tone="danger" message={errorMessage(list.error) ?? t('assignments.load_failed', 'Your assignments could not be loaded.')} />;
     if (list.isPending) return <Skeleton count={3} />;
     if (items.length === 0) {
@@ -120,7 +122,7 @@ function Assignments({ filter, onOpenTask, onNew }: { filter: AssignmentFilter; 
     if (shown.length === 0) return <p className={MUTED}>{t('assignments.filter.none', 'No assignments match this filter.')}</p>;
     return (
         <ul className="m-0 list-none p-0" data-testid="cowork-assignments">
-            {shown.map((item) => <AssignmentRow key={item.id} item={item} status={statuses.get(item.id) ?? 'scheduled'} outcome={outcomes?.[item.id]} onOpen={() => onOpenTask(item.id)} />)}
+            {shown.map((item) => <AssignmentRow key={item.id} item={item} status={statuses.get(item.id) ?? 'scheduled'} outcome={outcomes?.[item.id]} changeWaits={changes.has(item.id)} onOpen={(focus) => onOpenTask(item.id, focus)} />)}
         </ul>
     );
 }

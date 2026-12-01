@@ -37,7 +37,7 @@ function GuidedResult({ item, facts, onChange, t }: { item: CoworkItem; facts: F
     const plan = facts.plan;
     if (!facts.live && !facts.latest && plan && triedResultOf(plan)) {
         const check = facts.cards.find(card => card.kind === 'check');
-        return <>{notice && <p role="status">{notice}</p>}<CoworkTaskTested coworkId={item.id} plan={plan} fingerprint={check?.fingerprint ?? null} changed={check?.changed}
+        return <>{notice && <p role="status">{notice}</p>}<CoworkTaskTested coworkId={item.id} plan={plan} fingerprint={check?.fingerprint ?? null} changed={check?.changed} schedule={item}
             onApproved={setNotice} onChange={onChange} onTest={() => facts.tryOut.start.mutate()} testing={facts.startingTest || !canTry(plan)} t={t} /></>;
     }
     if (facts.latest && runFailed(facts.latest)) return <CoworkTaskRuns

@@ -175,6 +175,8 @@ export default {
     "cowork_task.live.setting_up": "Setting up",
     "cowork_task.live.testing": "Testing it. Nothing is changed or sent.",
     "cowork_task.live.working": "Working on it",
+    "cowork_task.live.approved_running": "Approved · Bee is working on your assignment.",
+    "cowork_task.live.result_here": "Your result will appear in this assignment.",
     "cowork_task.loading": "Opening the assignment…",
     "cowork_task.may.change": "May change",
     "cowork_task.may.label": "What this assignment may do",
@@ -456,4 +458,7 @@ export default {
     "cowork_task.edit.about_steps": "About the steps: {steps}",
     "cowork_task.edit.pending_test": "Got it. Press Save and test: I make the steps again with this change and test them once. That takes a minute or two, and nothing is sent.",
     "cowork_task.edit.pending_save": "Got it. Press Save to keep this in the instructions.",
+    "cowork_task.tested.approve_repeat": "Approve and run {cadence}",
+    "cowork_task.tested.approve_at": "Approve and run on {moment}",
+    "cowork_task.when.next_run": "Next run: {when}",
 };

@@ -5,10 +5,11 @@ const {homeReply, mountHomeIntent} = require('./coworkHomeIntent');
 test('Bee navigation accepts only known destinations and never accepts a model-selected operation', () => {
     assert.throws(() => homeReply('{"action":"forceDelete"}', 1), /could not read/);
     assert.throws(() => homeReply('broken', 1), /could not read/);
-    const reply = homeReply(JSON.stringify({action: 'task', indices: [-1, 1, 1, '0', 5], role: 'owner', responses: ['Approve', 'Cancel']}), 2);
+    const reply = homeReply(JSON.stringify({action: 'task', indices: [-1, 1, 1, '0', 5], role: 'owner', responses: ['Approve', 'Cancel'], clarifiesTask: true}), 2);
     assert.deepEqual(reply.indices, [1]);
     assert.deepEqual(reply.responses, []);
     assert.equal(reply.role, undefined);
+    assert.equal(reply.clarifiesTask, undefined);
 });
 
 test('only explanatory turns offer distinct bounded text answers', () => {
@@ -16,6 +17,7 @@ test('only explanatory turns offer distinct bounded text answers', () => {
     assert.deepEqual(reply.responses, ['One', 'Two']);
     assert.equal(reply.brief, undefined);
     assert.equal(reply.section, undefined);
+    assert.equal(homeReply('{"action":"answer","responses":["Draft an agenda","List decisions"],"clarifiesTask":true}', 0).clarifiesTask, true);
     assert.deepEqual(homeReply('{"action":"answer","responses":["Yes","Yes"]}', 0).responses, []);
 });
 

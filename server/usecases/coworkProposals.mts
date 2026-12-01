@@ -238,6 +238,8 @@ export interface ProposalView {
     recipients?: string[];
     parameterChanges?: ParameterEdit[];
     wiring?: Array<{ kind: 'waits' | 'reads'; step: string; other: string }>;
+    /** A change its owner asked for, while open: every step as it will be once approved, in the order they run. */
+    steps?: Array<{ id: string; title: string }>;
 }
 
 /** What an automatic fix of the wiring changed, against the version Undo brings back, as titles. */
@@ -257,7 +259,11 @@ function ownerChangeDetails(proposal: Proposal, approved: Approved | null, looku
         const old = before.find((b) => b.stepId === param.stepId && b.field === param.field);
         return old && old.value !== param.value ? [{ ...param, before: old.value }] : [];
     });
-    return { parameterChanges, recipients: [...new Set(Object.values(sendsToOf(definition, lookups)))] };
+    const view = planViewOf(definition, lookups);
+    const titles = new Map(view.steps.map((step) => [step.id, step.title]));
+    const order = view.runOrder.length ? view.runOrder : view.steps.map((step) => step.id);
+    const steps = order.flatMap((id) => (titles.has(id) ? [{ id, title: titles.get(id) as string }] : []));
+    return { parameterChanges, recipients: [...new Set(Object.values(sendsToOf(definition, lookups)))], steps };
 }
 
 async function viewOf(item: Item, p: Proposal, approved: Approved | null, deps: ProposalDeps): Promise<ProposalView> {
@@ -328,11 +334,14 @@ export async function dismissProposal({ item, proposalId }: { item: Item; propos
     return proposalsOf(item, deps);
 }
 
-/** The open repair of an item that fits its approved plan, for "Needs you"; null when there is none. */
+/**
+ * The open repair of an item that fits its approved plan, for "Needs you"; null when there is none. A change its owner
+ * asked for (`owner_request`) is one too: it waits for them to review it, so the task waits for them as well.
+ */
 export async function openRepairOf(item: Item, approvedFingerprint: string | null, deps: Pick<ProposalDeps, 'store'> = proposalDeps()): Promise<{ proposalId: string; reasonCode: string; stepTitle: string | null } | null> {
     if (!approvedFingerprint) return null;
     const p = await deps.store.openProposalOf(item.id, 'repair');
-    return p && p.reasonCode !== 'owner_request' && p.baseFingerprint === approvedFingerprint ? { proposalId: p.id, reasonCode: p.reasonCode, stepTitle: p.stepTitle } : null;
+    return p && p.baseFingerprint === approvedFingerprint ? { proposalId: p.id, reasonCode: p.reasonCode, stepTitle: p.stepTitle } : null;
 }
 
 /** The organisation of an item's owner: the model and tiers a change is worked out with. */

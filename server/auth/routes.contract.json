@@ -853,6 +853,10 @@
     "GET /ai/config/hidden-models": {
       "gate": "auth"
     },
+    "GET /ai/config/image-generation": {
+      "gate": "platform",
+      "via": "superAdmin"
+    },
     "GET /ai/config/memory-extraction-model": {
       "gate": "platform",
       "via": "superAdmin"
@@ -7675,6 +7679,10 @@
       "gate": "auth"
     },
     "PUT /ai/agent-search/defaults": {
+      "gate": "platform",
+      "via": "superAdmin"
+    },
+    "PUT /ai/config/image-generation": {
       "gate": "platform",
       "via": "superAdmin"
     },

@@ -108,7 +108,7 @@ it('"Just me and Bee" starts a private chat with the project as its context, fro
     await user.click(screen.getByRole('button', { name: 'New chat' }));
     await user.click(screen.getByRole('menuitem', { name: 'Just me and Bee' }));
     const dialog = await screen.findByRole('dialog', { name: 'Just me and Bee' });
-    expect(dialog).toHaveTextContent('Only you see this chat. Bee uses what Launch plan knows.');
+    expect(dialog).toHaveTextContent('Only you can see this chat. Reopen it under Chats → Private in Launch plan.');
     await user.type(within(dialog).getByTestId('new-private-chat-message'), 'Compare the three quotes');
     await user.click(within(dialog).getByRole('button', { name: 'Start chat' }));
     expect(props.onStartChat).toHaveBeenCalledWith(expect.objectContaining({ message: 'Compare the three quotes', share: false }));
