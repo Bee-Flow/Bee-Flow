@@ -34,9 +34,12 @@ export interface MyTasksGroup {
     items: MyTask[];
 }
 
-/** Every open task of mine in the projects whose tasks are known, with the project it belongs to. */
-export function collectMyTasks(projects: readonly Project[], facts: Record<string, ProjectFacts>): MyTask[] {
-    return projects.flatMap((project) => (facts[project.id]?.myOpenTasks ?? []).map((task) => ({ task, project })));
+/**
+ * Every open task of mine in the projects whose tasks are known, with the project it belongs to; `withDone` also the
+ * recently finished ones (the board's Done column).
+ */
+export function collectMyTasks(projects: readonly Project[], facts: Record<string, ProjectFacts>, withDone = false): MyTask[] {
+    return projects.flatMap((project) => ((withDone ? facts[project.id]?.myTasks : facts[project.id]?.myOpenTasks) ?? []).map((task) => ({ task, project })));
 }
 
 /** The earliest due date first, no date last; then the higher priority; then the title. */

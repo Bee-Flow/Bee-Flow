@@ -15,10 +15,10 @@ import { visibleLabels } from '../workspace/tasks/taskPlanning';
 import { formatDue, isOverdue, statusLabel } from '../workspace/tasks/taskText';
 import type { MyTask, MyTasksGroup } from './myTasksModel';
 
-const readOnlyIn = (project: Project) => project.permission === 'viewer' || project.role === 'viewer' || !!project.archivedAt;
+export const readOnlyIn = (project: Project) => project.permission === 'viewer' || project.role === 'viewer' || !!project.archivedAt;
 
 /** The project a task belongs to, in its own colour: in every row when the list is not grouped by project. */
-function ProjectChip({ project }: { project: Project }) {
+export function ProjectChip({ project }: { project: Project }) {
     return (
         <span className={cx('inline-flex max-w-[180px] items-center gap-1 rounded-[var(--ui-radius-sm)] px-1.5 py-0.5 font-medium', TEXT_XS)}
             style={projectChipStyle(project.color)} title={project.name} data-testid="my-task-project">

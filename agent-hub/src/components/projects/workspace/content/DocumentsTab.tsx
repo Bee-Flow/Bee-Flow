@@ -292,7 +292,7 @@ function DocumentsDialogs({ projectId, projectName, me, picker, inProject, movin
     );
 }
 
-function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpenTab, intent, notebooksEnabled, inLibrary = false }: DocumentsTabProps) {
+function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpenTab, intent, notebooksEnabled, inLibrary }: DocumentsTabProps) {
     const { t } = useTranslation();
     const canEdit = canEditContent(role);
     const notebooksOn = notebooksEnabled !== false;

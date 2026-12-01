@@ -18,6 +18,8 @@ export interface ProjectFacts {
     people: Array<{ id: string; name?: string; color?: string }> | null;
     /** My open tasks in the project, when known. */
     myOpenTasks: ProjectTask[] | null;
+    /** Every task of mine the project's board holds (also the recently finished ones), when known: "My tasks" as a board. */
+    myTasks?: ProjectTask[] | null;
 }
 
 export function useProjectFacts(projects: Project[], me: string | null | undefined): Record<string, ProjectFacts> {
@@ -54,6 +56,7 @@ export function useProjectFacts(projects: Project[], me: string | null | undefin
         out[p.id] = {
             people: ids && m ? ids.map((id) => ({ id, name: m.people[id]?.name, color: m.people[id]?.color })) : null,
             myOpenTasks: tk && me ? tk.tasks.filter((x) => x.status !== 'done' && x.assigneeIds.includes(me)) : null,
+            myTasks: tk && me ? tk.tasks.filter((x) => x.assigneeIds.includes(me)) : null,
         };
     });
     return out;

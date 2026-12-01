@@ -141,4 +141,7 @@ export default {
     "project_frame.my_tasks.by_due": "Due date",
     "project_frame.my_tasks.no_match": "No task of yours matches this filter.",
     "project_frame.my_tasks.show_all": "Show all my tasks",
+    "project_frame.my_tasks.view": "View",
+    "project_frame.my_tasks.view_list": "List",
+    "project_frame.my_tasks.view_board": "Board",
 };

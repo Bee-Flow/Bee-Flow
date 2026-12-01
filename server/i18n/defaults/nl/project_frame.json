@@ -128,7 +128,10 @@
     "project_frame.my_tasks.group_by": "Groeperen op",
     "project_frame.my_tasks.by_due": "Deadline",
     "project_frame.my_tasks.no_match": "Geen van je taken past bij dit filter.",
-    "project_frame.my_tasks.show_all": "Al mijn taken tonen"
+    "project_frame.my_tasks.show_all": "Al mijn taken tonen",
+    "project_frame.my_tasks.view": "Weergave",
+    "project_frame.my_tasks.view_list": "Lijst",
+    "project_frame.my_tasks.view_board": "Bord"
   },
   "sameAsEnglish": [
     "project_frame.kind.spreadsheet",

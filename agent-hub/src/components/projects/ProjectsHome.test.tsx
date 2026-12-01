@@ -58,6 +58,7 @@ beforeEach(() => {
         'GET /api/projects/d/tasks': { tasks: [] },
         'GET /api/projects/a/members': { ownerId: ME, members: [{ id: 's1', sharedWithType: 'user', sharedWithId: 'ilse', permission: 'editor' }], people: { [ME]: { name: 'Lid Testkantoor' }, ilse: { name: 'Ilse Verbeek' } }, groups: {} },
         'PATCH /api/projects/a/tasks/t1': (call: { body: unknown }) => ({ task: { ...task('t1', ME), ...(call.body as object) } }),
+        'PATCH /api/projects/b/tasks/t3': (call: { body: unknown }) => ({ task: { ...task('t3', ME), ...(call.body as object) } }),
     });
     fetchMock.mockReset();
     fetchMock.mockImplementation(api.fetchImpl);
@@ -150,6 +151,20 @@ describe('ProjectsHome — My tasks', () => {
         await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'b');
         expect(screen.queryByText('Task t1')).toBeNull();
         expect(screen.getByText('Task t3')).toBeInTheDocument();
+    });
+
+    it('shows my tasks as a board too: each card names its project, my finished ones are under Done, and a card moves in its own project', async () => {
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await user.click(await screen.findByRole('radio', { name: 'Board' }));
+        const board = await screen.findByTestId('my-tasks-board');
+        expect(within(within(board).getByTestId('board-column-done')).getByText('Task t4')).toBeInTheDocument();
+        const card = within(board).getByTestId('board-task-t3');
+        expect(within(card).getByTestId('my-task-project')).toHaveTextContent('Acme onboarding');
+        await user.click(within(card).getByRole('button', { name: 'Task actions' }));
+        await user.click(within(screen.getByRole('menu', { name: 'Task actions' })).getByRole('menuitem', { name: 'In progress' }));
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/b/tasks/t3')).toHaveLength(1));
+        expect(api.callsTo('PATCH', '/api/projects/b/tasks/t3')[0].body).toEqual({ status: 'doing' });
     });
 
     it('completes a task when it is ticked', async () => {

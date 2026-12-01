@@ -5,7 +5,7 @@
 
 import { useDroppable } from '@dnd-kit/core';
 import { Gauge, MoreHorizontal, PencilLine, Plus, Settings2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { BoardColumn as BoardColumnDef } from '@/api/queries/projectBoard';
 import type { ProjectTask } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -122,6 +122,8 @@ export interface BoardColumnProps {
     onMoveTask: (task: ProjectTask, columnId: string) => void;
     onDeleteTask?: (task: ProjectTask) => void;
     mayDelete?: (task: ProjectTask) => boolean;
+    cardBadge?: (task: ProjectTask) => ReactNode;
+    canEditTask?: (task: ProjectTask) => boolean;
 }
 
 /** The line at the top of a lane, in the colour of its status: three lanes of the same tint read as one block. */
@@ -131,7 +133,7 @@ const LANE_LINE: Record<string, string> = {
     done: 'border-[var(--success)]',
 };
 
-export default function BoardColumn({ column, tasks, total, columns, canEdit, people, dragging, onCreate, onConfigure, onOpenTask, onMoveTask, onDeleteTask, mayDelete }: BoardColumnProps) {
+export default function BoardColumn({ column, tasks, total, columns, canEdit, people, dragging, onCreate, onConfigure, onOpenTask, onMoveTask, onDeleteTask, mayDelete, cardBadge, canEditTask }: BoardColumnProps) {
     const { t } = useTranslation();
     const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}${column.id}` });
     const [adding, setAdding] = useState(false);
@@ -156,7 +158,7 @@ export default function BoardColumn({ column, tasks, total, columns, canEdit, pe
             </header>
             <ul className="list-none m-0 p-0 flex flex-col gap-2">
                 {tasks.map(task => (
-                    <BoardCard key={task.id} task={task} canEdit={canEdit} people={people} columns={columns} columnId={column.id}
+                    <BoardCard key={task.id} task={task} canEdit={canEdit && (!canEditTask || canEditTask(task))} people={people} columns={columns} columnId={column.id} badge={cardBadge?.(task)}
                         onOpen={() => onOpenTask(task)} onMove={id => onMoveTask(task, id)}
                         onDelete={onDeleteTask && (!mayDelete || mayDelete(task)) ? onDeleteTask : undefined} />
                 ))}
