@@ -301,7 +301,8 @@ function lastLine(f: MomentFacts): string {
     const { latest, t } = f;
     if (!latest) return '';
     if (latest.status === 'stopped') return t('cowork_task.moment.stopped', 'You stopped the last run.');
-    return hasOutput(latest) ? t('cowork_task.moment.result_ready', 'Your result is ready.') : short(runLine(latest, t, ''), 160);
+    if (hasOutput(latest)) return startsByItself(f.item) ? t('cowork_task.moment.latest_ready', 'The latest result is ready.') : t('cowork_task.moment.result_ready', 'Your result is ready.');
+    return short(runLine(latest, t, ''), 160);
 }
 
 /** Nothing waits and nothing is wrong: how it went, and what comes next. */
@@ -309,7 +310,8 @@ const atRest: Rule = (f) => {
     const { item, latest, t } = f;
     const last = lastLine(f);
     const next = nextLine(f);
-    const message = [last, next].filter(Boolean).join(' ') || t('cowork_task.moment.ready', 'It has not run yet.');
+    // When it runs next is in the line under its name; here it is said while there is nothing else to say.
+    const message = last || next || t('cowork_task.moment.ready', 'It has not run yet.');
     if (latest?.status === 'stopped' && !next) return say(f, 'stopped', message, { do: 'run', label: t('cowork_home.fix.run_again', 'Run it again') });
     if (hasOutput(latest)) return say(f, next ? 'scheduled' : 'result', message, open('result', t('cowork_task.orb.open_result', 'Open result')), []);
     if (next || latest) return say(f, next ? 'scheduled' : 'result', message);

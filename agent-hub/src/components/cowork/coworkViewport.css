@@ -81,6 +81,9 @@
     z-index: 1;
     padding-block: .5rem;
     background: var(--ui-bg-surface);
+    /* The whole width of the page: what scrolls under it does not show beside it. */
+    box-shadow: 0 0 0 100vmax var(--ui-bg-surface);
+    clip-path: inset(0 -100vmax -100vmax);
 }
 .cowork-viewport .cowork-task-identity > p { justify-content: center; }
 .cowork-viewport .cowork-task-footer:empty { display: none; }

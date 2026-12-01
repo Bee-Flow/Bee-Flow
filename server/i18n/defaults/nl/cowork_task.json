@@ -581,7 +581,8 @@
     "cowork_task.talk.stopped_making": "Gestopt. De stappen zijn zoals ze waren.",
     "cowork_task.talk.stopped_run": "Gestopt. Wat al gedaan was, blijft gedaan.",
     "cowork_task.talk.stopped_test": "De test is gestopt. Er is niets gewijzigd of verstuurd.",
-    "cowork_task.uses.apps_yours": "De opdracht gebruikt de apps die voor jou aan staan. Zet er een uit of aan en ze houdt een eigen lijst bij."
+    "cowork_task.uses.apps_yours": "De opdracht gebruikt de apps die voor jou aan staan. Zet er een uit of aan en ze houdt een eigen lijst bij.",
+    "cowork_task.moment.latest_ready": "Het laatste resultaat is klaar."
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"

@@ -94,7 +94,7 @@ export default function CoworkTaskBee(props: Props) {
     const draft = plan?.draft;
     const marked = useMarkedSteps(item.id, facts);
     const current = viewOf(view, plan);
-    const activity = live ? <CurrentActivity item={item} facts={facts} t={t} /> : undefined;
+    const activity = live ? (actions: ReactNode) => <CurrentActivity item={item} facts={facts} action={actions} t={t} /> : undefined;
     const workspace = <CoworkOrbWorkspace item={item} plan={plan} chat={chat} moment={moment} does={does} live={activity} {...marked} t={t} />;
     const part = usePart(props, current, workspace);
     const steps = <SelectableSteps plan={plan} chat={chat} stopped={marked.stopped} t={t} />;

@@ -587,4 +587,5 @@ module.exports = {
     "cowork_task.talk.stopped_run": "Stopped. What the run had already done stays done.",
     "cowork_task.talk.stopped_test": "Stopped the test. Nothing was changed or sent.",
     "cowork_task.uses.apps_yours": "It uses the apps that are on for you. Switch one off or on and it keeps its own list.",
+    "cowork_task.moment.latest_ready": "The latest result is ready.",
 };

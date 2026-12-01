@@ -99,10 +99,10 @@ export default function CoworkTaskResult({ item, latest, locale = 'en', owned = 
                 </div>
                 {next && <span className={META}>{next}</span>}
             </div>
+            {owned && <ResultActions markdown={markdown} onRuns={onRuns} t={t} />}
             <div key={latest.id} className={`${SWAP} min-w-0 break-words`} data-testid="cowork-task-result-text">
                 {markdown ? <MarkdownRenderer content={markdown} /> : <p className="whitespace-pre-wrap">{runLine(latest, t, markdown)}</p>}
             </div>
-            {owned && <ResultActions markdown={markdown} onRuns={onRuns} t={t} />}
         </section>
     );
 }

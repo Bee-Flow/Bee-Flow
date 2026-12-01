@@ -68,7 +68,7 @@ it('opens the stopped run directly from its plain-language reason', async () => 
 
 it('shows a quiet result inline when a run had nothing to do', async () => {
     openTask({ runs: [{ ...RUN, producedOutput: false, result: '' }] });
-    expect(await screen.findByText(/^Nothing to do this time\. Next run: /)).toBeVisible();
+    expect(await screen.findByText('Nothing to do this time.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open result' })).toBeNull();
 });
 

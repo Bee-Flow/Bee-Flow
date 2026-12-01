@@ -18,8 +18,12 @@ import { latestRunOf, liveRunOf, taskModeOf } from './coworkTaskModel';
 import { aboutLastRun, type LiveKind, type MomentFacts } from './taskMoment';
 import { useOnce } from './useOnce';
 
-/** The cards that hold the task back: a hand-off or an invitation asks about another task's work, and does not. */
-const holding = (cards: readonly NeedCardData[]): NeedCardData[] => cards.filter((c) => c.kind !== 'hand_off' && c.kind !== 'invitation' && !!BLOCKS[c.kind]);
+/**
+ * The cards that hold the task back: not a hand-off or an invitation (they ask about another task's work), nor a change
+ * that waits for a yes (until then the approved steps go on as they are).
+ */
+const ASIDE: ReadonlySet<NeedCardData['kind']> = new Set<NeedCardData['kind']>(['hand_off', 'invitation', 'change']);
+const holding = (cards: readonly NeedCardData[]): NeedCardData[] => cards.filter((c) => !ASIDE.has(c.kind) && !!BLOCKS[c.kind]);
 
 /** Its first steps wait: for a yes, or for a test before that. Known from the steps themselves, not only from a card. */
 const firstApproval = (plan: PlanState | undefined): boolean => !!plan?.draft && !plan.upToDate && !plan.approved;

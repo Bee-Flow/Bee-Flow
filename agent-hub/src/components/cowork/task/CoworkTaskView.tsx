@@ -8,7 +8,7 @@
  * next step, what waits and the latest result, with "Ask Bee" beside the page. The other tabs are the same for
  * everyone, and have "Ask Bee" beside them.
  */
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useCoworkMode } from '../coworkDisplayMode';
 import { canTry } from '../coworkPlanModel';
 import { teamworkRequest } from '../coworkTeamworkRequest';
@@ -214,7 +214,10 @@ const now = ({ item, facts, mayPlan, open, nav, chat, locale, t }: PageParts): R
 );
 
 /** Moments whose line and next step are on a card or a preview on the page already: the advanced view does not say them twice. */
-const ON_A_CARD: ReadonlySet<TaskMoment['kind']> = new Set<TaskMoment['kind']>(['making', 'changing', 'testing', 'running', 'change_ready', 'approve', 'first_test', 'sign_in', 'send', 'review', 'setup', 'fix', 'repair', 'colleague', 'result', 'scheduled', 'pending']);
+const ON_A_CARD: ReadonlySet<TaskMoment['kind']> = new Set<TaskMoment['kind']>(['stale', 'making', 'changing', 'testing', 'running', 'change_ready', 'approve', 'first_test', 'sign_in', 'send', 'review', 'setup', 'fix', 'repair', 'colleague', 'result', 'scheduled', 'pending']);
+
+/** The latest result stands under the line already; what a failed run did is on another tab. */
+const resultBelow = (action: TaskMoment['more'][number], { kind }: TaskMoment): boolean => action.do === 'open' && action.view === 'result' && kind !== 'failed';
 
 /** The advanced view's Overview: the status, the same line and next step as the orb, what waits and the latest result. */
 function PlainOverview({ page }: { page: PageParts }) {
@@ -224,10 +227,11 @@ function PlainOverview({ page }: { page: PageParts }) {
         {isOperation(nav.view) && <Asked page={page} />}
         {!ON_A_CARD.has(moment.kind) && <div className="flex flex-col items-start gap-2" data-moment={moment.kind}>
             <p role="status" className={META}>{moment.message}</p>
-            <MomentActions moment={moment} does={does} t={t} />
+            <MomentActions moment={{ ...moment, more: moment.more.filter((action) => !resultBelow(action, moment)) }} does={does} t={t} />
         </div>}
         {!facts.live && nav.tab === 'overview' && <ProposalReview chat={chat} draft={facts.plan?.draft} t={t} />}
         {now(page)}
+        {ON_A_CARD.has(moment.kind) && <MomentActions moment={{ ...moment, primary: null, more: moment.more.filter((action) => action.do === 'ask') }} does={does} t={t} />}
     </>;
 }
 
@@ -328,10 +332,21 @@ function usePage({ item, facts, panel, open: openPage, close, user, fillComposer
     return { page, withBee, underBee };
 }
 
+/** Back and Forward take what had the focus off the screen with its tab: the tab that is shown then has it. */
+function useTabFocus({ tab, tabId }: Nav) {
+    const was = useRef(tab);
+    useEffect(() => {
+        if (was.current === tab) return;
+        was.current = tab;
+        if (document.activeElement === document.body) document.getElementById(uiTabId(tabId, tab))?.focus({ preventScroll: true });
+    }, [tab, tabId]);
+}
+
 function TaskMain(props: OwnProps & { facts: Facts }) {
     const { page, withBee, underBee } = usePage(props);
     const { item, facts, nav, t } = page;
     const tabs = useTabs(item, t);
+    useTabFocus(nav);
     // Beside Bee nothing is shown twice: only the tab on screen is there. Advanced keeps every tab's place.
     const shown = (id: AssignmentTab) => !withBee || id === nav.tab;
     return (

@@ -16,7 +16,7 @@ interface Props {
     item: CoworkItem; plan?: PlanState; chat: TaskConversation;
     moment: TaskMoment; does: MomentDoes;
     /** What is on the go, in place of the orb at rest. */
-    live?: ReactNode;
+    live?: (actions: ReactNode) => ReactNode;
     /** The step that runs or is tested now; the one the last run or test stopped at. */
     active?: string; stopped?: string;
     t: TranslateFn;
@@ -29,14 +29,14 @@ function orbWork({ item, plan, chat }: Props, thinking: boolean): OrbWork {
     return { flow, apps: item.enabledApps, focus: focus < 0 ? undefined : focus, action: thinking ? 'thinking' : 'rest' };
 }
 
-function StepList({ rows, review, active, stopped, chat, t }: Props & { rows: ReturnType<typeof planSteps>; review: boolean }) {
+function StepList({ rows, review, active, stopped, chat, live, t }: Props & { rows: ReturnType<typeof planSteps>; review: boolean }) {
     const [expanded, setExpanded] = useState(false);
     const railId = useId();
     return <>
         {review && <button type="button" className="cowork-step-disclosure" aria-expanded={expanded} aria-controls={railId} onClick={() => setExpanded(!expanded)}>
             {t('cowork_task.steps.heading', 'Steps')}<ChevronDown size={15} aria-hidden="true" />
         </button>}
-        <div id={railId}><CoworkStepRail steps={rows} selected={chat.selected} onSelect={chat.pick} disabled={chat.dialog.isPending} active={active} stopped={stopped} t={t} /></div>
+        <div id={railId}><CoworkStepRail steps={rows} selected={chat.selected} onSelect={chat.pick} disabled={chat.dialog.isPending} active={active} stopped={stopped} hint={!live} t={t} /></div>
     </>;
 }
 
@@ -66,7 +66,7 @@ export default function CoworkOrbWorkspace(props: Props) {
     return <>
         <div className={'cowork-orb-workspace' + (steps ? ' has-steps' : '') + (review ? ' is-review' : '')}>
             <div ref={caption} data-caption="" tabIndex={-1} className="min-w-0 outline-none" data-moment={moment.kind}>
-                {live ? <>{live}{actions}</> : <CoworkActivity captionAbove captionAction={actions} message={moment.message} tone={thinking ? 'thinking' : 'rest'} work={orbWork(props, thinking)} />}
+                {live ? live(actions) : <CoworkActivity captionAbove captionAction={actions} message={moment.message} tone={thinking ? 'thinking' : 'rest'} work={orbWork(props, thinking)} />}
             </div>
             {steps && <div className="cowork-workspace-steps flex flex-col gap-4"><StepList {...props} rows={rows} review={review} /></div>}
         </div>
