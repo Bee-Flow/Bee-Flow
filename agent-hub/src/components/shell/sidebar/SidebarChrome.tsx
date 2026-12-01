@@ -12,7 +12,7 @@ const RAIL_BUTTON = 'group relative grid place-items-center w-10 h-10 rounded-[v
 const ICON_BUTTON = 'grid place-items-center w-9 h-9 rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
 
 /** White-label override: in self-hosted deploys the org's uploaded logo replaces the Bee Flow logo. */
-export interface OrgBrand { logoUrl: string; altText: string }
+interface OrgBrand { logoUrl: string; altText: string }
 
 /**
  * The header of the menu: the collapse control at the far left, the name of the side

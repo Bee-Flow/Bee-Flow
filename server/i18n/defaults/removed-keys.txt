@@ -3913,3 +3913,5 @@ project_work.knowledge.memory_off
 project_work.knowledge.memory_count_one
 project_work.knowledge.memory_count_other
 project_work.knowledge.files_empty_editor
+apps.access_hint
+apps.footnote
