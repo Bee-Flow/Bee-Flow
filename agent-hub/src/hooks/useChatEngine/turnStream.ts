@@ -92,7 +92,8 @@ function noteWorkItem(turn: ChatTurn, event: string, data: SseEventData): void {
 
 /**
  * Direct-chat specific events. An incognito chat has no conversation to create
- * or rename, and no list entry to refresh.
+ * or rename, and no list entry to refresh. The lists are read again at the start, at the
+ * title and when the answer is done.
  */
 function noteDirectConversation(event: string, data: SseEventData, handlers: TurnStreamHandlers): void {
     if (!handlers.isDirectMode || handlers.incognito) return;
@@ -100,6 +101,9 @@ function noteDirectConversation(event: string, data: SseEventData, handlers: Tur
         handlers.onDirectConversation?.({ conversationId: data.conversationId });
     } else if (event === 'title' && data.title) {
         handlers.onDirectConversation?.({ conversationId: data.conversationId, title: data.title });
+    } else if (event === 'done' && data.conversationId) {
+        // The first answer is stored by now: a chat is listed once it has a message, so the lists are read again.
+        handlers.onDirectConversation?.({ conversationId: data.conversationId });
     }
 }
 

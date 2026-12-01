@@ -51,7 +51,9 @@ describe('applyTurnEvent', () => {
         const direct = handlers({ isDirectMode: true, onDirectConversation });
         applyTurnEvent(newTurn(), 'conversation_created', { conversationId: 'c1' }, direct);
         applyTurnEvent(newTurn(), 'title', { conversationId: 'c1', title: 'T' }, direct);
-        expect(onDirectConversation.mock.calls).toEqual([[{ conversationId: 'c1' }], [{ conversationId: 'c1', title: 'T' }]]);
+        // A chat is listed once its first answer is stored, so the end of the turn reports it as well.
+        applyTurnEvent(newTurn(), 'done', { conversationId: 'c1' }, direct);
+        expect(onDirectConversation.mock.calls).toEqual([[{ conversationId: 'c1' }], [{ conversationId: 'c1', title: 'T' }], [{ conversationId: 'c1' }]]);
     });
 });
 
