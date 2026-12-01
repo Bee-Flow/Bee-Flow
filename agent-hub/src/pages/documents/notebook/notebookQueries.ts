@@ -16,7 +16,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { NotebookSource } from './hooks/useSourcesPolling';
 
-export type NotebookRole = 'owner' | 'editor' | 'viewer';
+type NotebookRole = 'owner' | 'editor' | 'viewer';
 
 interface NotebookRecord {
     id: string;
@@ -70,7 +70,7 @@ export const notebookKeys = {
 };
 
 /** Can this role change the notebook? */
-export const canEditNotebook = (role: NotebookRole | null | undefined): boolean => role === 'owner' || role === 'editor';
+const canEditNotebook = (role: NotebookRole | null | undefined): boolean => role === 'owner' || role === 'editor';
 
 /** A notebook in the archive is only read, by its owner too. */
 export const isReadOnlyNotebook = (nb: Pick<NotebookRecord, 'role' | 'archived'>): boolean => nb.archived === true || !canEditNotebook(nb.role);
