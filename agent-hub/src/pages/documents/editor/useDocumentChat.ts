@@ -13,6 +13,7 @@ import type { ChatMessage } from '@/hooks/useChatEngine/types';
 import { logger } from '@/utils/logger';
 import { hasRenderableContent, normalizeLoadedMessages, type ShapedMessage } from '@/utils/messageShape';
 import scopedStorage from '@/utils/scopedStorage';
+import useUnsentQuestion from '../notebook/hooks/useUnsentQuestion';
 
 const storageId = (documentId: string) => `documentChat:${documentId}`;
 
@@ -56,7 +57,9 @@ export default function useDocumentChat({ documentId, projectId, selectedTier, f
     }, [documentId]);
 
     const directMode = useMemo(() => ({ enabled: true, modelTier: selectedTier }), [selectedTier]);
+    const { keeper, unsent, onUnsentShown } = useUnsentQuestion(`document:${documentId}`);
     const engine = useChatEngine({
+        questionKeeper: keeper,
         selectedAgent: null,
         currentConversation: useMemo(() => (conversationId ? { id: conversationId } : null), [conversationId]),
         activeProject: useMemo(() => (projectId ? { id: projectId } : null), [projectId]),
@@ -91,5 +94,5 @@ export default function useDocumentChat({ documentId, projectId, selectedTier, f
         keep(null);
     }, [stopGenerating, setMessages, keep]);
 
-    return { messages, conversationId, loading, isLoading: engine.isLoading, send, stop: stopGenerating, retry: engine.retryMessage, edit: engine.editAndRegenerate, newChat };
+    return { messages, conversationId, loading, isLoading: engine.isLoading, send, stop: stopGenerating, retry: engine.retryMessage, edit: engine.editAndRegenerate, newChat, unsent, onUnsentShown };
 }

@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
+import { peekUnsentQuestion } from '@/utils/unsentQuestion';
 import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
 
 import DocumentBeePanel from './DocumentBeePanel';
@@ -25,7 +26,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 const open = (over: { projectId?: string | null; flush?: () => Promise<unknown>; readOnly?: boolean } = {}) =>
     renderWithClient(<DocumentBeePanel documentId="d1" projectId={null} readOnly={false} flush={async () => undefined} onClose={vi.fn()} {...over} />);
 
-beforeEach(() => { turns.length = 0; localStorage.clear(); setCurrentUser('me'); vi.spyOn(globalThis, 'fetch').mockImplementation(answer); });
+beforeEach(() => { turns.length = 0; localStorage.clear(); sessionStorage.clear(); setCurrentUser('me'); vi.spyOn(globalThis, 'fetch').mockImplementation(answer); });
 afterEach(() => { setCurrentUser(null); vi.restoreAllMocks(); });
 
 describe('Ask Bee beside a page', () => {
@@ -51,6 +52,30 @@ describe('Ask Bee beside a page', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Make it shorter' }));
         await screen.findByText('Shorter now.');
         expect(turns[0].conversationId).toBeUndefined();
+    });
+
+    it('a question whose answer failed is in the field again after a reload, and in no other chat', async () => {
+        vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => (String(input instanceof Request ? input.url : input).endsWith('/ai/chat/direct/stream')
+            ? Response.json({ error: 'The model is not available' }, { status: 400 }) : answer(input, init)));
+        const view = open();
+        await userEvent.click(screen.getByRole('button', { name: 'Make it shorter' }));
+        expect(await screen.findByText('The model is not available')).toBeInTheDocument();
+        expect(peekUnsentQuestion()).toBe('');
+        view.unmount();
+        const again = open();
+        expect(await screen.findByDisplayValue('Make it shorter')).toBeInTheDocument();
+        again.unmount();
+        open();
+        expect(screen.queryByDisplayValue('Make it shorter')).not.toBeInTheDocument();
+    });
+
+    it('an answered question is not offered again', async () => {
+        const view = open();
+        await userEvent.click(screen.getByRole('button', { name: 'Make it shorter' }));
+        await screen.findByText('Shorter now.');
+        view.unmount();
+        open();
+        expect(screen.queryByDisplayValue('Make it shorter')).not.toBeInTheDocument();
     });
 
     it('forgets a conversation that is gone, and offers a reader no changes', async () => {
