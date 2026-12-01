@@ -2,7 +2,7 @@
  * Bee's input on the Cowork home: the orb, what Bee shows and says above the box, and the box itself. What a sentence
  * leads to is ./useBeeHome.ts; what is typed or open is kept for this tab (./coworkHomeDraft.ts).
  */
-import { useEffect, useEffectEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { TaskMessageInput } from './task/TaskMessageInput';
 import { useTranslation } from '@/hooks/useTranslation';
 import { keepSentence } from './coworkHomeDraft';
@@ -131,11 +131,33 @@ function failureOf(props: BeeInputProps, bee: ReturnType<typeof useBeeHome>) {
 }
 
 /** Escape in Bee's part of the page, unless something in it (a menu, a field) took it. */
-const onEscapeOf = (act: (() => void) | undefined) => (e: KeyboardEvent) => {
-    if (!act || e.key !== 'Escape' || e.defaultPrevented) return;
-    e.preventDefault();
-    act();
-};
+function useEscape(act: (() => void) | undefined) {
+    const box = useRef<HTMLDivElement>(null);
+    const escape = useEffectEvent((e: KeyboardEvent) => {
+        if (!act || e.key !== 'Escape' || e.defaultPrevented) return;
+        e.preventDefault();
+        act();
+    });
+    useEffect(() => {
+        const el = box.current;
+        const listen = (e: KeyboardEvent) => escape(e);
+        el?.addEventListener('keydown', listen);
+        return () => el?.removeEventListener('keydown', listen);
+    }, []);
+    return box;
+}
+
+/** Under the box: an example to start from, or that there is no room for another assignment. */
+function UnderBox({ props, bee }: { props: BeeInputProps; bee: ReturnType<typeof useBeeHome> }) {
+    const { edit, inputRef } = props;
+    if (showsStart(props, bee)) return <StartLine fill={(example) => { edit(example); inputRef.current?.focus(); }} />;
+    // Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about.
+    return props.atLimit && !props.advanced && !props.taskId ? <AtLimitLine count={props.maxItems ?? props.items.length} /> : null;
+}
+
+/** Which box this is: the home's own, or the one of the form with the editable preview. */
+const boxIds = (advanced: boolean | undefined) => (advanced
+    ? { id: 'cowork-bee-message', testId: 'cowork-bee-message' } : { id: 'cowork-brief', testId: 'cowork-brief-input' });
 
 export default function CoworkBeeInput(props: BeeInputProps) {
     const { text, edit, inputRef, error, destinations, onEscape } = props;
@@ -143,9 +165,9 @@ export default function CoworkBeeInput(props: BeeInputProps) {
     const { choices, surface, notice, busy, queued, responses, asked } = bee;
     useHomeTransfer(props, bee.receive);
     useKept(props, bee);
-    const inputIds = props.advanced ? {id: 'cowork-bee-message', testId: 'cowork-bee-message'} : {id: 'cowork-brief', testId: 'cowork-brief-input'};
     const failure = failureOf(props, bee);
-    return <div className="cowork-bee-dialog" onKeyDown={onEscapeOf(busy && asked ? bee.stop : onEscape)}>
+    const dialog = useEscape(busy && asked ? bee.stop : onEscape);
+    return <div ref={dialog} className="cowork-bee-dialog">
         {!destinations?.embedded && <div className="cowork-welcome-orb"><CoworkOrb tone={busy ? 'thinking' : 'rest'} {...props.orb} /></div>}
         <HasTaskOrb.Provider value><div className="cowork-home-context">
             {props.children}
@@ -160,10 +182,8 @@ export default function CoworkBeeInput(props: BeeInputProps) {
         </div></HasTaskOrb.Provider>
         <div className="cowork-conversation" data-bee-pending={Boolean(queued)}>
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void bee.submit(); }} busy={busy || !!queued}
-                {...inputIds} maxLength={4000} />
+                {...boxIds(props.advanced)} maxLength={4000} />
         </div>
-        {showsStart(props, bee) && <StartLine fill={(example) => { edit(example); inputRef.current?.focus(); }} />}
-        {/* Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about. */}
-        {props.atLimit && !props.advanced && !props.taskId && <AtLimitLine count={props.maxItems ?? props.items.length} />}
+        <UnderBox props={props} bee={bee} />
     </div>;
 }

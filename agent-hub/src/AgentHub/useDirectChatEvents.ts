@@ -42,6 +42,13 @@ interface OpenWithContextDetail {
     surface?: string;
 }
 
+/** A finished run's result as the first turn of a chat. */
+function resultTurn(noun: string, title: string | undefined, content: string, timestamp: string, avatar: string): ChatMessage[] {
+    return [
+        { id: generateMessageId(), role: 'user', content: `Show me the result from my ${noun} "${title}"`, timestamp },
+        { id: generateMessageId(), role: 'assistant', content, timestamp, respondingAgentAvatar: avatar },
+    ];
+}
 
 const useDirectChatEvents = ({
     setChatHistoryMode,
@@ -96,13 +103,7 @@ const useDirectChatEvents = ({
                         }
                         const now = new Date().toISOString();
                         setCurrentConversation(null);
-                        setMessages([
-                            { id: generateMessageId(), role: 'user',
-                              content: `Show me the result from my ${noun} "${title}"`, timestamp: now },
-                            { id: generateMessageId(), role: 'assistant',
-                              content, timestamp: now,
-                              respondingAgentAvatar: pickAgentAvatar(agent) || DEFAULT_AGENT_EMOJI },
-                        ]);
+                        setMessages(resultTurn(noun, title, content, now, pickAgentAvatar(agent) || DEFAULT_AGENT_EMOJI));
                         return;
                     }
                 } catch (err) {
@@ -128,12 +129,7 @@ const useDirectChatEvents = ({
 
             const now = new Date().toISOString();
             setTimeout(() => {
-                setMessages([
-                    { id: generateMessageId(), role: 'user',
-                      content: `Show me the result from my ${noun} "${title}"`, timestamp: now },
-                    { id: generateMessageId(), role: 'assistant',
-                      content, timestamp: now, respondingAgentAvatar: '🤖' },
-                ]);
+                setMessages(resultTurn(noun, title, content, now, '🤖'));
             }, 100);
     });
     // The listener is the Effect Event itself (a reference, never called here):

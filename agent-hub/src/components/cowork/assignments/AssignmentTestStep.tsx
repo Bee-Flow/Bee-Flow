@@ -119,23 +119,46 @@ function problemWords({ plan }: Tested, t: TranslateFn): string {
     return t('cowork_home_flow.test.unfinished', 'The test did not finish. Nothing was sent or changed.');
 }
 
-/** What the test of the fixed steps produced: the plan's own test result. */
-function TestedResult({ state, good, t }: { state: Tested; good: boolean; t: TranslateFn }) {
-    const tried = state.plan.tried;
-    const result = state.plan.triedResult;
-    const to = result ? recipientWord(state.plan.draft?.recipients?.[result.stepId], t) : null;
-    const intro = to
-        ? t('assignments.test.would_send', 'From the test, on your real data. It would have gone to {who}. Nothing was sent.', { who: to })
-        : t('assignments.test.nothing_sent', 'From the test, on your real data. Nothing was sent.');
+type PlanOfTest = Tested['plan'];
+
+/** What a test that worked produced, as the member would have received it. */
+function GoodTest({ plan, t }: { plan: PlanOfTest; t: TranslateFn }) {
+    const result = plan.triedResult;
+    const to = result ? recipientWord(plan.draft?.recipients?.[result.stepId], t) : null;
+    const problems = plan.tried?.problems ?? [];
     return (
         <>
-            {!good && <Banner tone="warning" message={problemWords(state, t)} />}
-            {good && <p className={MUTED}>{intro}</p>}
-            <ReadLine reads={tried?.summary?.reads ?? []} t={t} />
+            <p className={MUTED}>{to
+                ? t('assignments.test.would_send', 'From the test, on your real data. It would have gone to {who}. Nothing was sent.', { who: to })
+                : t('assignments.test.nothing_sent', 'From the test, on your real data. Nothing was sent.')}</p>
+            <TestOutput plan={plan} t={t} />
+            {!result?.text && <p className="m-0" data-testid="assignment-test-result">{t('assignments.test.no_output', 'The test went through, but there was nothing to show this time.')}</p>}
+            {problems.length > 0 && <Banner tone="warning" message={problems.join(' ')} />}
+        </>
+    );
+}
+
+/** What was read, what would have been sent or changed, and the text that came out. */
+function TestOutput({ plan, t }: { plan: PlanOfTest; t: TranslateFn }) {
+    const result = plan.triedResult;
+    return (
+        <>
+            <ReadLine reads={plan.tried?.summary?.reads ?? []} t={t} />
             {result && <CoworkEffectPreview effects={result.effects ?? []} t={t} />}
             {result?.text && <ResultText title={result.title} text={result.text} />}
-            {good && !result?.text && <p className="m-0" data-testid="assignment-test-result">{t('assignments.test.no_output', 'The test went through, but there was nothing to show this time.')}</p>}
-            {good ? (tried?.problems ?? []).length > 0 && <Banner tone="warning" message={(tried?.problems ?? []).join(' ')} /> : <Technical lines={tried?.problems ?? []} t={t} />}
+        </>
+    );
+}
+
+/** The test of the fixed steps: what it produced, or what went wrong in plain words. */
+function TestedResult({ state, good, t }: { state: Tested; good: boolean; t: TranslateFn }) {
+    const { plan } = state;
+    if (good) return <GoodTest plan={plan} t={t} />;
+    return (
+        <>
+            <Banner tone="warning" message={problemWords(state, t)} />
+            <TestOutput plan={plan} t={t} />
+            <Technical lines={plan.tried?.problems ?? []} t={t} />
         </>
     );
 }

@@ -179,6 +179,12 @@ function ReviewStep({ review, catalogue, onChoose, onBack, onNext }: {
     );
 }
 
+/** The most assignments there can be, when there is no room for another one; the one this page made and tests is no other. */
+function limitOf(list: ReturnType<typeof useCoworkList>['data'], made: boolean): number | null {
+    if (!list || made) return null;
+    return list.items.length >= list.maxItems ? list.maxItems : null;
+}
+
 /** Each step starts at its own heading (the description at its box), so the keyboard goes on from there. */
 function useStepFocus(step: Step | 'question') {
     const page = useRef<HTMLDivElement>(null);
@@ -199,13 +205,11 @@ export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
     const list = useCoworkList();
     const { selectedTier, setSelectedTier, modelTiers } = useModelTierSelection({ storageKey: 'coworkPreferredTier', legacyStorageKey: 'coworkTier', defaultTier: 'thinking', taskType: 'automation' });
     const { text, setText, choices, setChoices, step, setStep, cowork, read } = useDraftOfSentence(selectedTier);
-    const maxItems = list.data?.maxItems ?? 10;
     const test = useAssignmentTest({
         fallback: t('assignments.test.failed', 'The test did not work. Open the assignment to see why.'),
         onTurnedOn: (id) => { keepSentence('new', ''); open({ kind: 'task', id }); },
     });
-    // At the limit there is no room for another one; the one this page made and tests is no other one.
-    const limit = list.data && list.data.items.length >= maxItems && !test.again ? maxItems : null;
+    const limit = limitOf(list.data, !!test.again);
     const review = reviewOf(cowork.draft, choices, text, catalogue, steps);
     const question = cowork.draft && step === 'review' ? questionOf(cowork.draft, t) : null;
     const page = useStepFocus(question ? 'question' : step);
