@@ -208,6 +208,9 @@ function ReadOnlyNote({ children }: { children: React.ReactNode }) {
  */
 export function ViewerNote({ archived, children }: { archived: boolean; children: React.ReactNode }) {
     const { t } = useTranslation();
+    const inFrame = React.useContext(InProjectFrame);
+    // The project frame says it once, above every tab.
+    if (inFrame) return null;
     return (
         <ReadOnlyNote>
             {archived ? t('project_home.archived.read_only', 'This project is archived and read-only. Restore it to change anything.') : children}
@@ -331,7 +334,8 @@ export const SelectField = React.forwardRef<HTMLSelectElement, SelectFieldProps>
     return (
         <span className={wrapperClassName}>
             <select ref={ref} className={`${own} ${className}`.trim()} {...rest}>{children}</select>
-            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />
+            {/* A bare control nobody may change reads as text: no arrow that promises a choice. */}
+            {!(bare && rest.disabled) && <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]" aria-hidden="true" />}
         </span>
     );
 });

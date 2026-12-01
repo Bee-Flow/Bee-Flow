@@ -58,6 +58,7 @@ export default {
     "documents_library.move.the_project": "the project",
     "documents_library.picker.elsewhere": "In another project",
     "documents_library.picker.elsewhere_confirm": "It is in another project now. Moving it here takes it out of there: people who are only in that project can no longer open it.",
+    "documents_library.picker.in_project": "In the project {project}",
     "documents_library.picker.more": "Show more",
     "documents_library.picker.move_anyway": "Move it here",
     "documents_library.picker.no_match": "Nothing with that name.",
