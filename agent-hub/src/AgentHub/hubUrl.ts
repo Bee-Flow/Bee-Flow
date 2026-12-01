@@ -12,11 +12,11 @@ import { pageFromPath } from '../authedApp/appRoutes';
 
 /**
  * The pages that show above the chat (AgentHub/hubOverlays PAGES_ABOVE_OVERLAYS,
- * plus one app). A chat that opens or clears behind one of them (a stored
+ * plus one app, Settings with the Learning Center and Help in it, and Studio). A chat that opens or clears behind one of them (a stored
  * start agent, a failed send) must not replace that page's address with a
  * chat one; leaving such a page navigates first, so the chat then owns it.
  */
-const PAGES_OVER_CHAT = new Set(['search', 'cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView', 'toolbox', 'webpages']);
+const PAGES_OVER_CHAT = new Set(['search', 'cowork', 'documents', 'meetings', 'apps', 'appRun', 'forms', 'formView', 'toolbox', 'webpages', 'notFound', 'settings', 'studio']);
 const onChatAddress = (): boolean => !PAGES_OVER_CHAT.has(pageFromPath(window.location.pathname));
 
 /** The hub with nothing chosen: the composer of a new direct chat. */

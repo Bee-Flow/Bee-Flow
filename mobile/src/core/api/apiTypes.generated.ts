@@ -974,6 +974,7 @@ export interface ApiOperations {
         learningProgressReset?: boolean;
         memoryEnabled?: boolean;
         memorySensitiveOptIn?: boolean;
+        menuPins?: Array<'meetings' | 'apps' | 'forms' | 'webpages' | 'approvals' | 'learning'>;
         nmbrsApiMode?: string | null;
         nmbrsClientId?: string | null;
         nmbrsClientSecret?: string | null;

@@ -176,8 +176,8 @@ export const TOUR_STEPS: LessonStep[] = [
         icon: '🐝',
         titleKey: 'tour.done.title',
         titleFallback: "You're all set",
-        bodyKey: 'tour.done.body',
-        bodyFallback: 'That covers the basics — and it counts as your first lesson. Keep going in Settings → Learning Center: short hands-on courses with badges and certificates.',
+        bodyKey: 'more_menu.tour_done',
+        bodyFallback: 'That covers the basics, and it counts as your first lesson. Keep going under More → Learning Center: short hands-on courses with badges and certificates.',
     },
 ];
 

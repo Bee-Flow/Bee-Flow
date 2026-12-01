@@ -7,7 +7,6 @@ module.exports = {
     "chat_flow.continue": "Continue",
     "chat_flow.continue_prompt": "Please continue where you stopped.",
     "chat_flow.retry_depth_heading": "Retry with depth",
-    "chat_flow.templates_empty": "No templates yet. Once one is made in your organisation, it shows up here.",
     "chat_flow.tok_noun_restored": "restored",
     "chat_flow.tok_noun_protected": "protected",
     "chat_flow.tok_noun_redacted": "redacted",

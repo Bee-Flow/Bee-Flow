@@ -1,4 +1,4 @@
-import { Check, MoreHorizontal, Pencil, Pin, PinOff, Tag, Trash2, Users, X } from 'lucide-react';
+import { Check, FolderOpen, MoreHorizontal, Pencil, Pin, PinOff, Tag, Trash2, Users, X } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import CreateLabelInline from './CreateLabelInline';
 import DeleteConversationDialog from './DeleteConversationDialog';
@@ -150,12 +150,13 @@ const ConvRow = ({
             title={conv.updated_at ? `${displayChatTitle(conv.title, t)} · ${fmt.dateTime(conv.updated_at)}` : displayChatTitle(conv.title, t)}
             data-testid={`conv-row-${conv.id}`}
         >
-            {conv.pinned && <Pin className="w-3 h-3 text-[var(--accent-primary)] flex-shrink-0 -rotate-45" />}
+            {/* Under Pinned every row starts with one icon of the same width (PinnedPlaces): a chat's is its agent, or the pin. */}
+            {conv.pinned && !agentBadge && <span aria-hidden="true" className="mr-0.5 grid w-5 shrink-0 place-items-center text-[var(--ui-text-subtle)]"><Pin className="size-3.5 -rotate-45" /></span>}
             {/* Label dots */}
             <LabelDots applied={appliedLabels(conv.labels_json, conversationLabels)} />
             {/* Agent avatar to the left */}
             {agentBadge && (
-                <div className={`w-6 h-6 rounded-md flex-shrink-0 overflow-hidden flex items-center justify-center text-[11px] font-bold ring-1 ${agentBadge.avatarUrl ? 'ring-black/8 bg-[var(--bg-tertiary)]' : 'ring-black/8 bg-gradient-to-br from-[var(--accent-primary)]/10 to-[var(--accent-primary)]/25 text-[var(--accent-primary)]'}`}>
+                <div className={`${conv.pinned ? 'mr-0.5 size-5' : 'size-6'} rounded-md flex-shrink-0 overflow-hidden flex items-center justify-center text-[11px] font-bold ring-1 ${agentBadge.avatarUrl ? 'ring-black/8 bg-[var(--bg-tertiary)]' : 'ring-black/8 bg-gradient-to-br from-[var(--accent-primary)]/10 to-[var(--accent-primary)]/25 text-[var(--accent-primary)]'}`}>
                     {agentBadge.avatarUrl ? (
                         <img src={agentBadge.avatarUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                     ) : (
@@ -197,6 +198,7 @@ const ConvRow = ({
                     className={`${showMenu ? 'opacity-100 w-auto p-1' : 'opacity-0 w-0 p-0 overflow-hidden'} group-hover:opacity-100 group-hover:w-auto group-hover:p-1 focus:opacity-100 focus:w-auto focus:p-1 text-[var(--ui-text-subtle)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] rounded-[var(--ui-radius-sm)] transition-opacity flex-shrink-0`}
                     title={t('sidebar.options', 'Options')}
                     aria-label={t('sidebar.options', 'Options')}
+                    aria-expanded={showMenu}
                     data-testid={`conv-options-${conv.id}`}
                 >
                     <MoreHorizontal className="w-4 h-4" />
@@ -274,6 +276,9 @@ const ConvRow = ({
                             {(projects || []).length > 0 && (
                                 <>
                                     <div className="mx-1 my-1 border-t border-[var(--border-subtle)]" />
+                                    <div className="px-2.5 py-1 text-[length:var(--ui-text-xs)] font-medium text-[var(--ui-text-subtle)] flex items-center gap-1.5">
+                                        <FolderOpen className="w-3 h-3" aria-hidden="true" /> {t('shell.chats.move', 'Move to project')}
+                                    </div>
                                     {conv.project_id && (
                                         <button
                                             onClick={(e: React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onMoveToProject?.(conv, null); setShowMenu(false); }}

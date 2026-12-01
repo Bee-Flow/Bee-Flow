@@ -2,14 +2,14 @@
  * Which sidebar place is the selected one (proposal 4.1). Only places can be
  * selected, never an action: "New chat" is a button and is never lit. The
  * selection follows the HOME of what the main column shows: anything that
- * lives in a project selects Projects; a private chat selects nothing (it is lit in the sidebar's chat list), the
- * meetings page Meetings, and so on; Settings and Help select nothing.
+ * lives in a project selects Projects; a private chat selects nothing (it is lit in the sidebar's chat list).
+ * Settings selects nothing. What is behind More lights More or its own row (authedApp/morePlaces moreLit).
  *
  * Decided by what the main column shows, not by a list of pages that switch
  * a row off: such a list misses every page added later, which then has two
  * rows lit at once.
  */
-export type Place = 'projects' | 'meetings' | 'documents' | 'cowork' | 'agents';
+export type Place = 'projects' | 'documents' | 'cowork' | 'agents';
 
 export interface NavSelectionInput {
     currentPage: string;
@@ -41,12 +41,14 @@ function chatIsOpen(p: NavSelectionInput): boolean {
 
 const PAGE_PLACES: Readonly<Record<string, Place>> = {
     projects: 'projects',
-    meetings: 'meetings',
     documents: 'documents',
     cowork: 'cowork',
 };
 
-/** The one selected place, or null (the home of a new chat, Settings, Studio, an app). */
+/** The pages of More: drawn above the Agents page too, so it must not stay lit under one. */
+const ABOVE_OVERLAYS: ReadonlySet<string> = new Set(['toolbox', 'meetings', 'apps', 'forms', 'formView', 'webpages']);
+
+/** The one selected place, or null (the home of a new chat, Settings, Studio, a place behind More). */
 export function selectedPlace(p: NavSelectionInput): Place | null {
     if (p.showSettings) return null;
     // The page on screen wins: Documents opened after the Agents page leaves the marketplace flag set
@@ -54,7 +56,7 @@ export function selectedPlace(p: NavSelectionInput): Place | null {
     // Projects is the exception: the Agents page is drawn above it and its address does not change the page.
     const onPage = PAGE_PLACES[p.currentPage];
     if (onPage && !(p.showMarketplace && p.currentPage === 'projects')) return onPage;
-    if (p.showMarketplace) return 'agents';
+    if (p.showMarketplace && !ABOVE_OVERLAYS.has(p.currentPage)) return 'agents';
     // Approvals keeps its Studio address, but what waits there is Cowork's ("Waiting for you").
     if (p.currentPage === 'studio' && p.studioRoute?.section === 'approvals') return 'cowork';
     if (!chatSurfaceActive(p) || !chatIsOpen(p)) return null;

@@ -1,7 +1,7 @@
 import { FileText, ListChecks, PenLine, Puzzle, Footprints, MousePointerClick, PanelRight, AppWindow, Clapperboard } from 'lucide-react';
 import React from 'react';
 import { STEP_TYPES } from '@/components/onboarding/stepTypes';
-import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { BUTTON_VARIANT_CLASSES } from '@/ui/Button';
 import type { TranslateParams } from '@/hooks/useTranslation';
 import type { CourseBadge } from '@/api/lessons.types';
 
@@ -13,9 +13,8 @@ export type TFn = (key: string | undefined, fallbackOrParams?: string | Translat
  * handoff draws the same emoji tile, level chip, step-kind icon and button
  * shapes, so they live once here.
  *
- * Buttons: the artboard fills its primary action with ink. That fill was
- * rejected for interactive elements (StudioSectionHeader's docblock), so the
- * primary here wears PRIMARY_ACTION_STYLE — the theme's accent recipe.
+ * Buttons: the product's own primary and secondary fills (ui/Button), at this
+ * screen's sizes.
  */
 
 /** Lucide glyph per step kind (artboard 1b "Stappen" column). */
@@ -196,13 +195,13 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     small?: boolean;
 }
 
-/** The 32px filled primary button (accent recipe, never ink). */
+/** The 32px filled primary button. */
 export function PrimaryButton({ children, className = '', small = false, style, ...rest }: ButtonProps) {
     return (
         <button
             type="button"
-            className={`${BTN_BASE} font-semibold ${small ? 'h-[26px] px-2.5 text-[12px] rounded-lg' : 'h-8 px-3 text-[12px]'} ${className}`.trim()}
-            style={{ ...PRIMARY_ACTION_STYLE, ...style }}
+            className={`${BTN_BASE} font-semibold ${BUTTON_VARIANT_CLASSES.primary} ${small ? 'h-[26px] px-2.5 text-[12px] rounded-lg' : 'h-8 px-3 text-[12px]'} ${className}`.trim()}
+            style={style}
             {...rest}
         >
             {children}
@@ -217,20 +216,6 @@ export function SecondaryButton({ children, className = '', small = false, style
             type="button"
             className={`${BTN_BASE} font-medium hover:bg-[var(--bg-tertiary)] ${small ? 'h-[26px] px-2.5 text-[12px] rounded-lg' : 'h-8 px-3 text-[12px]'} ${className}`.trim()}
             style={{ border: '1px solid var(--border-default)', background: 'var(--bg-card)', color: 'var(--text-primary)', ...style }}
-            {...rest}
-        >
-            {children}
-        </button>
-    );
-}
-
-/** 32×32 icon-only outlined button. */
-export function IconSquareButton({ children, className = '', ...rest }: React.ComponentProps<'button'>) {
-    return (
-        <button
-            type="button"
-            className={`grid place-items-center w-8 h-8 rounded-[10px] flex-shrink-0 transition hover:bg-[var(--bg-tertiary)] ${className}`.trim()}
-            style={{ border: '1px solid var(--border-default)', background: 'var(--bg-card)', color: 'var(--text-secondary)' }}
             {...rest}
         >
             {children}

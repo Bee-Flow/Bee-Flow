@@ -51,7 +51,7 @@ export const INVENTORY: Row[] = [
     { page: 'agents', flags: 'initialAgentId', url: '/app/agent/ag1', shows: HOME },
     { page: 'agents', flags: 'initialDirectConvId', url: '/app/d/c1', shows: { testId: 'chat-input-form' } },
     { page: 'agents', flags: 'initialAgentId (legacy bare path)', url: '/a/ag1', shows: HOME },
-    { page: 'agents', flags: 'initialDirectConvId (legacy bare path)', url: '/d/c1', shows: { testId: 'chat-input-form' } },
+    { page: 'agents', flags: 'initialDirectConvId (legacy bare path)', url: '/d/c1', lands: '/app/d/c1', shows: { testId: 'chat-input-form' } },
     // ── Settings, the admin dashboard, organisation settings ──────────────
     { page: 'settings', flags: 'showSettings', url: '/app/settings', shows: { current: 'settings-nav-preferences' }, nav: 'settings' },
     { page: 'settings', flags: 'showSettings', url: '/app/settings/memory', shows: { current: 'settings-nav-memory' }, nav: 'settings/memory' },
@@ -100,10 +100,10 @@ export const INVENTORY: Row[] = [
     { page: 'cowork', flags: 'initialCoworkId (legacy)', url: '/app/work', shows: { testId: 'cowork-page' } },
     { page: 'cowork', flags: 'initialCoworkId (legacy Studio tab)', url: '/app/studio/cowork/cw1', shows: { testId: 'cowork-page' } },
     // ── Meetings (a place of its own; its Studio and older addresses forward) ──
-    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'meetings' },
-    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings/m1', shows: { current: 'nav-meetings' }, nav: 'meetings/m1' },
-    { page: 'meetings', flags: '→ meetings (replace)', url: '/app/studio/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' }, nav: 'studio/meeting-notes', navUrl: '/app/meetings' },
-    { page: 'meetingNotes', flags: '→ meetings (replace)', url: '/app/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-meetings' } },
+    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings', shows: { current: 'nav-more' }, nav: 'meetings' },
+    { page: 'meetings', flags: 'initialMeetingId', url: '/app/meetings/m1', shows: { current: 'nav-more' }, nav: 'meetings/m1' },
+    { page: 'meetings', flags: '→ meetings (replace)', url: '/app/studio/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-more' }, nav: 'studio/meeting-notes', navUrl: '/app/meetings' },
+    { page: 'meetingNotes', flags: '→ meetings (replace)', url: '/app/meeting-notes', lands: '/app/meetings', shows: { current: 'nav-more' } },
     // ── Chats: no place of their own; the sidebar's list is the whole history and the old address forwards ──
     { page: 'agents', flags: '→ home (replace)', url: '/app/chats', lands: '/app', shows: { testId: 'sidebar-history' } },
     // ── Documents, projects, published apps and forms ─────────────────────
@@ -113,7 +113,7 @@ export const INVENTORY: Row[] = [
     { page: 'projects', flags: 'showProjects, initialProjectRoute (create)', url: '/app/projects/new', shows: { testId: 'project-create' }, nav: 'projects/new' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id)', url: '/app/projects/p1', shows: { testId: 'project-workspace' }, nav: 'projects/p1' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id, tab)', url: '/app/projects/p1/chats', shows: { testId: 'project-workspace' }, nav: 'projects/p1/chats' },
-    { page: 'toolbox', url: '/app/apps', shows: { testId: 'apps-start' }, nav: 'toolbox' },
+    { page: 'toolbox', url: '/app/apps', shows: { testId: 'more-overview' }, nav: 'toolbox' },
     { page: 'webpages', flags: 'webpageId (from the address)', url: '/app/apps/webpages', shows: { heading: 'Webpages' }, nav: 'webpages' },
     { page: 'apps', url: '/app/apps/list', shows: { heading: 'Applications' }, nav: 'apps' },
     { page: 'appRun', flags: 'appRunId', url: `/app/apps/${APP_ID}`, shows: { text: 'This app is not available to you' }, nav: `apps/${APP_ID}` },
@@ -122,6 +122,9 @@ export const INVENTORY: Row[] = [
     { page: 'templates', url: '/app/templates', shows: { heading: 'Word Templates' }, nav: 'templates' },
     { page: 'search', url: '/app/search', shows: { testId: 'search-page' }, nav: 'search' },
     { page: 'uiGallery', url: '/app/ui-gallery', shows: { heading: 'Component gallery' }, nav: 'uiGallery' },
+    { page: 'settings', flags: '→ settings/learning (replace)', url: '/app/learn', lands: '/app/settings/learning', shows: { current: 'nav-more' } },
+    { page: 'settings', flags: '→ settings/help_support (replace)', url: '/app/help', lands: '/app/settings/help_support', shows: { current: 'settings-nav-help_support' } },
+    { page: 'notFound', url: '/app/unknown', shows: { testId: 'not-found-page' } },
     { page: 'reports', flags: 'a PAGE_ROUTES key no page renders', url: '/app/reports', shows: HOME, nav: 'reports' },
 ];
 

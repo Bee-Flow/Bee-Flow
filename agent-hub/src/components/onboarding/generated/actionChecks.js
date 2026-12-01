@@ -7,8 +7,8 @@ export const GENERATED_ACTION_CHECKS = {
                 "id": "conversation",
                 "labelKey": "learn.check.chat-first.conversation.label",
                 "labelFallback": "You have a direct conversation of your own",
-                "hintKey": "learn.check.chat-first.conversation.hint",
-                "hintFallback": "Click New chat in the sidebar and send a message; the chat then appears under Recent chats.",
+                "hintKey": "more_menu.lesson.first_chat_hint",
+                "hintFallback": "Click New chat in the sidebar and send a message; the chat then appears there under Today.",
                 "endpoint": "/ai/direct/conversations",
                 "expect": {
                     "kind": "rows"

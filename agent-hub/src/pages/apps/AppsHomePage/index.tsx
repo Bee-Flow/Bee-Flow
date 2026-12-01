@@ -275,10 +275,7 @@ export default function AppsHomePage({ scope }: { scope?: AppDirectoryScope | nu
                     <EmptyState
                         icon={<LayoutGrid className="w-12 h-12" />}
                         title={t('apps.empty_title', 'No apps yet')}
-                        description={t(
-                            'apps.empty_description',
-                            'No apps have been shared with you yet. When someone in your organization publishes an internal tool to you, it will appear here.',
-                        )}
+                        description={t('more_menu.apps_empty', 'When a colleague publishes an application for you, it appears here.')}
                     />
                 ) : hasDirectory ? (
                     <Directory recentlyUsed={recentlyUsed} apps={visibleApps} now={now} noMatches={noMatches} />

@@ -49,7 +49,7 @@ const BOUNCED = [
  */
 const HIDDEN = ['/app/settings/learning', '/app/settings/learning?course=c1'];
 
-/** The web's `/app/*` catch-all: it answers `agents`, which draws the chat — not the page the address names. */
+/** The web's `/app/*` catch-all: it answers `notFound` ("This page does not exist"), not the page the address names. */
 const CATCH_ALL = ['/app/some/future/screen', '/app/a', '/app/settingsx', '/app/workbench'];
 
 describeIfWeb('the web pages a phone is shown', () => {
@@ -84,8 +84,8 @@ describeIfWeb('the web pages a phone is shown', () => {
         expect([...PHONE_WEB_HIDDEN].sort()).toEqual(tabs.map((tab) => `/app/settings/${tab}`).sort());
     });
 
-    it.each(CATCH_ALL.map((p) => [p]))('%s lands in the web’s catch-all chat, which is not the page', (p) => {
-        expect({ page: web.pageFromPath(p), phone: servedOnPhoneWeb(p) }).toEqual({ page: 'agents', phone: false });
+    it.each(CATCH_ALL.map((p) => [p]))('%s lands in the web’s catch-all, which is not the page', (p) => {
+        expect({ page: web.pageFromPath(p), phone: servedOnPhoneWeb(p) }).toEqual({ page: 'notFound', phone: false });
     });
 
     it('lists every table address among the ones checked', () => {

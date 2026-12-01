@@ -2,17 +2,22 @@ import type { ReactNode } from 'react';
 import { useAppRoute } from '../authedApp/useAppRoute';
 import type { ToolboxTab } from '../authedApp/appsAccess';
 import { canCreateWebpages } from '../authedApp/appsAccess';
-import { canOpenMeetings } from '../authedApp/meetingsAccess';
-import AppsStart, { type AppsStartSection } from '../pages/toolbox/AppsStart';
+import { morePlaces } from '../authedApp/morePlaces';
+import { useMoreAccess } from '../authedApp/useMoreAccess';
+import { useStudioPage } from '../authedApp/useStudioPage';
+import { useAdminTabAccess } from '../components/admin/dashboard/useAdminTabAccess';
+import { useMorePins } from '../components/shell/sidebar/useMorePins';
+import { useViewport } from '../hooks/useViewport';
+import MoreOverview from '../pages/toolbox/MoreOverview';
 import { useEntitlements } from '../components/licensing/EntitlementsContext';
 import { useLicenseContext } from '../components/licensing/LicenseContext';
 import NotAvailable from '@/components/shared/NotAvailable';
 import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
-import ToolboxPlace, { useToolboxTabs } from '../pages/toolbox/ToolboxPlace';
+import ToolboxPlace from '../pages/toolbox/ToolboxPlace';
 import { AppsHomePage, FormsHomePage, WebpagesPage } from './hubLazySlots';
 
 type Translate = (key: string, fallback?: string) => string;
-type User = Parameters<typeof useToolboxTabs>[0] & { id?: string; organizationId?: string | null; [key: string]: unknown } | null;
+type User = NonNullable<Parameters<typeof useMoreAccess>[0]['user']> & { id?: string; organizationId?: string | null; featureFlags?: unknown; [key: string]: unknown } | null;
 
 interface ToolboxSlotProps {
     user: User;
@@ -26,9 +31,8 @@ function AppsDirectory({ user, hasPermission, t }: ToolboxSlotProps) {
     return <AppsHomePage scope={user} key={JSON.stringify([user?.id, user?.organizationId])} mayManageApps={hasPermission('manage_apps')} />;
 }
 
-function Place({ tab, props, children, library }: { tab: ToolboxTab; props: ToolboxSlotProps; children: ReactNode; library?: { toolbar?: ReactNode } }) {
-    const { user, hasPermission, onNavigate } = props;
-    return <ToolboxPlace tab={tab} user={user} hasPermission={hasPermission} onNavigate={onNavigate} library={library}>{children}</ToolboxPlace>;
+function Place({ tab, children, library }: { tab: ToolboxTab; children: ReactNode; library?: { toolbar?: ReactNode } }) {
+    return <ToolboxPlace tab={tab} library={library}>{children}</ToolboxPlace>;
 }
 
 /**
@@ -51,37 +55,39 @@ function ToolboxWebpages(props: ToolboxSlotProps) {
             // Apps is for opening a page; making and changing one is Studio's (Studio → Webpages).
             viewOnly
             canCreate={canCreateWebpages({ can, hasLicenseFeature: hasFeature, hasPermission })}
-            frame={(content, toolbar) => <Place tab="webpages" props={props} library={{ toolbar }}>{content}</Place>}
+            frame={(content, toolbar) => <Place tab="webpages" library={{ toolbar }}>{content}</Place>}
         />
     );
 }
 
 function TabContent({ tab, props }: { tab: ToolboxTab; props: ToolboxSlotProps }) {
     if (tab === 'webpages') return <ToolboxWebpages {...props} />;
-    return <Place tab={tab} props={props}>{tab === 'apps' ? <AppsDirectory {...props} /> : <FormsHomePage />}</Place>;
+    return <Place tab={tab}>{tab === 'apps' ? <AppsDirectory {...props} /> : <FormsHomePage />}</Place>;
 }
 
-/** /app/toolbox: the Start page of Apps (what this person has in it), or the refusal when they have nothing. */
-function ToolboxLanding(props: ToolboxSlotProps) {
-    const { user, hasPermission, onNavigate } = props;
-    const tabs = useToolboxTabs(user, hasPermission);
-    const { hasFeature } = useLicenseContext();
-    const meetings = canOpenMeetings({ user, hasLicenseFeature: hasFeature, hasPermission });
-    const sections: AppsStartSection[] = [...tabs, ...(meetings ? ['meetings' as const] : [])];
-    if (sections.length === 0) return <NotAvailable feature={props.t('toolbox.title', 'Apps')} onBack={() => onNavigate('agents')} />;
-    return <AppsStart sections={sections} scope={user} onNavigate={onNavigate} />;
+/** /app/apps: More as a page, fed by the menu's own list. Everyone has at least Help, so it never refuses. */
+function ToolboxLanding({ user, hasPermission, onNavigate, t }: ToolboxSlotProps) {
+    const { isMobile } = useViewport();
+    const { access } = useMoreAccess({ user, hasPermission, isMobile, currentPage: 'toolbox' });
+    const { pins, toggle } = useMorePins();
+    const studioPage = useStudioPage({ user, hasPermission, isMobile });
+    const { canOpenDashboard } = useAdminTabAccess(user);
+    return (
+        <MoreOverview places={morePlaces(t, access)} pins={pins} onTogglePin={toggle} scope={user} studioPage={studioPage}
+            admin={canOpenDashboard && !isMobile && !access.simpleMode} onNavigate={onNavigate} />
+    );
 }
 
 /**
- * The Toolbox in the hub's inline slot (the sidebar stays, like Cowork): the
- * published apps (/app/apps), the forms (/app/forms) and the webpages
- * (/app/toolbox/webpages) as tabs of one page. An app tile links on to the
- * standalone run view at /app/apps/:id; a form opens in this tab at
- * /app/forms/:token.
+ * More and the directories behind it in the hub's inline slot (the sidebar
+ * stays, like Cowork): the overview (/app/apps), the published apps
+ * (/app/apps/list), the forms (/app/forms) and the webpages
+ * (/app/apps/webpages). An app tile links on to the standalone run view at
+ * /app/apps/:id; a form opens in this tab at /app/forms/:token.
  */
 export function toolboxSlot(props: ToolboxSlotProps, tab: ToolboxTab | 'landing') {
     return (
-        <PhoneTopBar title={props.t('toolbox.title', 'Apps')}>
+        <PhoneTopBar title={props.t('more_menu.title', 'More')}>
             {tab === 'landing' ? <ToolboxLanding {...props} /> : <TabContent tab={tab} props={props} />}
         </PhoneTopBar>
     );

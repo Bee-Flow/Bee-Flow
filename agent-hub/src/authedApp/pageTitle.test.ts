@@ -13,6 +13,16 @@ describe('pageTitle', () => {
         expect(pageTitle({ currentPage: 'studio', studioSection: 'approvals' }, t)).toBe('Approvals - Bee Flow');
     });
 
+    it('names each place behind More by its own name', () => {
+        expect(pageTitle({ currentPage: 'toolbox' }, t)).toBe('More - Bee Flow');
+        expect(pageTitle({ currentPage: 'apps' }, t)).toBe('Applications - Bee Flow');
+        expect(pageTitle({ currentPage: 'forms' }, t)).toBe('Forms - Bee Flow');
+        expect(pageTitle({ currentPage: 'webpages' }, t)).toBe('Webpages - Bee Flow');
+        expect(pageTitle({ currentPage: 'settings', showSettings: true, pathname: '/app/settings/learning' }, t)).toBe('Learning Center - Bee Flow');
+        expect(pageTitle({ currentPage: 'settings', showSettings: true, pathname: '/app/settings/memory' }, t)).toBe('Settings - Bee Flow');
+        expect(pageTitle({ currentPage: 'notFound' }, t)).toBe('Page not found - Bee Flow');
+    });
+
     it('uses the chat title in a chat and the project name in a project', () => {
         expect(pageTitle({ currentPage: 'agents', chatTitle: 'Offer for Jansen' }, t)).toBe('Offer for Jansen - Bee Flow');
         expect(pageTitle({ currentPage: 'agents', chatTitle: null }, t)).toBe('New chat - Bee Flow');

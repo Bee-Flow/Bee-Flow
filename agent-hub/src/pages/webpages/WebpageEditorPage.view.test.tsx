@@ -176,13 +176,13 @@ describe('sharing and publishing', () => {
 });
 
 describe('reading and changing a page', () => {
-    it('heads it Apps / Webpages / its name, and the crumbs lead back', async () => {
+    it('heads it More / Webpages / its name, and the crumbs lead back', async () => {
         const user = userEvent.setup();
         const onToolbox = vi.fn();
         const onClose = vi.fn();
         renderEditor({}, { onToolbox, onClose });
         expect(screen.getByRole('heading', { name: 'Offerte-status' })).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Apps' }));
+        await user.click(screen.getAllByRole('button', { name: 'More' })[0]);
         expect(onToolbox).toHaveBeenCalledTimes(1);
         await user.click(screen.getByRole('button', { name: 'Webpages' }));
         expect(onClose).toHaveBeenCalledTimes(1);

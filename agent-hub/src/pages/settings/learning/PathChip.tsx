@@ -1,75 +1,8 @@
-import { ArrowLeft, Check, ChevronDown, Compass } from 'lucide-react';
-import React, { useRef, useState } from 'react';
+import { Check, ChevronDown, Compass } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { LEARNING_PATHS } from '@/components/onboarding/learningPaths';
-import type { StudioSectionHeaderTab } from '@/components/projects/workspace/studioParts';
 import AnchoredMenu from '@/components/shared/AnchoredMenu';
-import SegmentedControl from '@/components/shared/SegmentedControl';
 import type { TranslateParams } from '@/hooks/useTranslation';
-
-/**
- * LearningHeader — the 48px row of every Learning Center screen (handoff
- * artboards 1a/1b/1d): the same measurements as StudioSectionHeader — back
- * arrow 32 · tile 28 · name 14/600 · chips · flex:1 · segment tabs · flex:1 ·
- * actions — composed locally because the tile here is an accent-tinted emoji
- * or lucide glyph rather than a Studio KIND tile.
- *
- * Props
- *   onBack, backLabel     back arrow (course screen)
- *   tile                  a ready 28px tile element
- *   title                 14/600 name
- *   chips                 nodes after the title (level chip, progress chip, path chip)
- *   tabs [{id,label,count}], activeTab, onTab
- *   actions               right-hand cluster
- */
-interface LearningHeaderProps {
-    onBack?: React.MouseEventHandler<HTMLButtonElement>;
-    backLabel?: string;
-    tile: React.JSX.Element;
-    title: string;
-    chips: React.JSX.Element;
-    tabs?: StudioSectionHeaderTab[];
-    activeTab?: string;
-    onTab?: (id: string) => void;
-    actions: boolean | React.JSX.Element | null;
-    t: (key: string | undefined, fallbackOrParams?: string | TranslateParams, params?: TranslateParams) => string;
-}
-
-export default function LearningHeader({ onBack, backLabel, tile, title, chips, tabs, activeTab, onTab, actions, t }: LearningHeaderProps) {
-    const options = (tabs || []).map((tab) => ({ value: tab.id, label: tab.label, badge: tab.count != null ? { count: tab.count, tone: tab.tone } : undefined }));
-    return (
-        <div
-            className="flex items-center gap-x-2.5 gap-y-1.5 px-3 py-2 min-h-12 flex-wrap min-w-0 flex-shrink-0 [background:var(--bg-secondary)] [border-bottom:1px_solid_var(--border-default)]"
-            data-testid="learning-header"
-        >
-            {onBack && (
-                <button type="button" onClick={onBack} title={backLabel} aria-label={backLabel}
-                    className="grid place-items-center w-8 h-8 rounded-lg flex-shrink-0 text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] transition">
-                    <ArrowLeft size={16} aria-hidden="true" />
-                </button>
-            )}
-            {tile}
-            <h1 className="m-0 text-[14px] font-semibold whitespace-nowrap flex-shrink-0 text-[var(--text-primary)]">{title}</h1>
-            {chips}
-            <div className="flex-1 min-w-0" aria-hidden="true" />
-            {options.length > 0 && (
-                <>
-                    <SegmentedControl size="sm" ariaLabel={t('studio.header.tabs', 'Sections')} value={activeTab as string} onChange={onTab as (id: string) => void} options={options} />
-                    <div className="flex-1 min-w-0" aria-hidden="true" />
-                </>
-            )}
-            {actions && <div className="flex items-center gap-2 flex-shrink-0">{actions}</div>}
-        </div>
-    );
-}
-
-/** The 28px accent-tinted tile that opens the header. */
-export function HeaderTile({ icon: Icon, emoji }: { icon?: React.ComponentType<{ style?: React.CSSProperties }> | null; emoji?: string | null }) {
-    return (
-        <div className="grid place-items-center flex-shrink-0 w-[28px] h-[28px] [border-radius:8px] [background:color-mix(in_srgb,var(--accent-primary)_18%,transparent)] [color:var(--accent-primary)] [font-size:15px] [line-height:1]" aria-hidden="true">
-            {emoji || (Icon && <Icon style={{ width: 15, height: 15 }} />)}
-        </div>
-    );
-}
 
 /**
  * "Path: Build agents & automations ▾" — the path chip. A menu, not a

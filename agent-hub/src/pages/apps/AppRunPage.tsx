@@ -1,4 +1,3 @@
-import { CircleSlash, RefreshCw, Users } from 'lucide-react';
 import { persistKeyFor } from '@/components/admin/Studio/AppStudio/runtime/variables/persistedVariables';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppDataScope from '../../components/admin/Studio/AppStudio/runtime/AppDataScope';
@@ -19,8 +18,6 @@ import useRunNavigation from '@/components/admin/Studio/AppStudio/runtime/useRun
 import { openingRoute, previewRoleFor, type ScreenParams } from '@/components/admin/Studio/AppStudio/runtime/screenRoute';
 import { BrowserRunProvider, useBrowserRunStore } from '../../components/admin/Studio/AppStudio/runtime/BrowserRunContext';
 import { studioAppsApi } from '../../components/admin/Studio/AppStudio/studioAppsApi';
-import EmptyState from '../../components/shared/EmptyState';
-import { Button } from '@/ui/Button';
 import RequiredConnectionsBanner from '../../components/shared/RequiredConnectionsBanner';
 import useTranslation from '../../hooks/useTranslation';
 import { isNextcloudEmbed } from '../../utils/helpers';
@@ -30,6 +27,7 @@ import type { ShellDefinition, RuntimePayload, RuntimeLoadError, RunState, Conne
 import { useDataConnectors } from '../../api/queries/apps';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { navigate } from '@/router/history';
+import AppRunError from './AppRunError';
 export type { ShellDefinition } from './AppRunPage.types';
 
 const EMPTY_PROVIDERS: string[] = [];
@@ -336,42 +334,7 @@ export default function AppRunPage({ appId, draft = false }: AppRunPageProps) {
         );
     }
 
-    if (state.status === 'error') {
-        const status = state.error?.status;
-        // The server distinguishes "published to groups you are not in" (403
-        // not_in_audience — you are in the org, the app exists, the owner can
-        // widen it) from the uniform 404 a stranger gets. Inside Nextcloud the
-        // app's icon is instance-wide, so this is the screen a colleague
-        // outside the audience lands on; it has to say what to do about it.
-        const restricted = status === 403 && state.error?.code === 'not_in_audience';
-        const notAvailable = status === 403 || status === 404;
-        let title: string, description: string;
-        if (restricted) {
-            title = t('apps.run.restricted_title', 'This app is shared with specific groups');
-            description = t('apps.run.restricted_body', 'It is published to specific groups in your organization and you are not in one of them. Ask the app’s owner or your administrator to share it with your group.');
-        } else if (notAvailable) {
-            title = t('apps.run.not_available_title', 'This app is not available to you');
-            description = t('apps.run.not_available_body', 'It may be unpublished, or you may not have access. Ask the app’s owner to publish it or share it with your group.');
-        } else {
-            title = t('apps.run.load_failed_title', 'Could not load this app');
-            description = state.error?.message || t('apps.run.load_failed_body', 'Something went wrong while loading the app.');
-        }
-        return (
-            <div className="h-full bg-[var(--bg-primary)]">
-                <EmptyState
-                    icon={restricted ? <Users className="w-12 h-12" /> : <CircleSlash className="w-12 h-12" />}
-                    title={title}
-                    description={description}
-                    action={(
-                        <div className="flex flex-wrap justify-center gap-2">
-                            {!ncAppMenuEmbed && <Button variant={notAvailable ? 'primary' : 'secondary'} onClick={() => navigate('/app/apps')}>{t('meetings_flow.back_to_apps', 'Back to Apps')}</Button>}
-                            <Button variant={notAvailable && !ncAppMenuEmbed ? 'secondary' : 'primary'} icon={RefreshCw} onClick={load}>{t('apps.run.try_again', 'Try again')}</Button>
-                        </div>
-                    )}
-                />
-            </div>
-        );
-    }
+    if (state.status === 'error') return <AppRunError error={state.error} onRetry={load} canLeave={!ncAppMenuEmbed} />;
 
     const design = appDesignProps(definition);
     return (
