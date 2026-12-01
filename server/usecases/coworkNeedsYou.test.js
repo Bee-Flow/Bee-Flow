@@ -134,7 +134,7 @@ test('a set-up that failed or was left is an entry that says why, as a class; on
     });
     assert.deepStrictEqual(list.map((n) => [n.kind, n.itemId, n.cause ?? null, n.plan]), [
         ['setup', 'a', 'no_model', null],
-        ['setup', 'b', 'left', null],
+        ['setup', 'b', 'interrupted', null],
         ['plan', 'd', null, 'first'],
     ]);
 });
@@ -183,4 +183,56 @@ test('a task that waits for its steps says so with its own card; a start it refu
         lastRunFailures: async () => [{ itemId: 'a', id: 'r1', status: 'error', error: 'This task waits for its owner: its steps are not approved yet.', planId: null, outcome: null, since: null }],
     });
     assert.deepStrictEqual(list.map((n) => [n.kind, n.itemId]), [['plan', 'a']]);
+});
+
+// ── One state everywhere ──
+
+const item = (over = {}) => ({ id: 'a', userId: 'u1', title: 'Radar', lastStatus: 'success', planAutomationId: 'auto-1', ...over });
+const one = (over, i = item(), runs = []) => needsYou('u1', { getSchedules: async () => [i], listRunsWaitingForOwner: async () => runs, planStateOf: async () => state(), ...over });
+
+test('while its steps are being made nothing of a task waits for its owner', async () => {
+    const i = item({ planAutomationId: null, planId: null, setup: { steps: 'failed', cause: 'timeout', since: null } });
+    assert.deepStrictEqual(await one({ jobsOf: async () => ({ a: { status: 'running' } }) }, i), []);
+    assert.deepStrictEqual((await one({ jobsOf: async () => ({ a: { status: 'failed' } }) }, i)).map((n) => n.kind), ['setup']);
+});
+
+test('steps that are older than the instructions say so, also when they are approved', async () => {
+    const [first] = await one({ planStateOf: async () => state({ stale: true, tried: { status: 'passed', current: true, blocksApproval: false } }) });
+    assert.deepStrictEqual([first.plan, first.stale, /Make them again/.test(first.reason)], ['first', true, true]);
+    const [running] = await one({ planStateOf: async () => state({ stale: true, approved, upToDate: true, widens: [] }) });
+    assert.deepStrictEqual([running.plan, running.stale], ['changed', true]);
+});
+
+test('a plan whose approval waits for a test says so', async () => {
+    const [need] = await one({ planStateOf: async () => state({ tried: { status: 'running', current: true, blocksApproval: true } }) });
+    assert.deepStrictEqual([need.tried, need.blocksApproval], ['running', true]);
+});
+
+test('a failed run asks nothing any more once newer steps were approved; it can be run again when it can be started by hand', async () => {
+    const failed = { lastRunFailures: async () => [{ itemId: 'a', id: 'r1', status: 'error', error: 'x', planId: 'p', outcome: null, since: '2026-12-01T09:00:00.000Z' }], wordsOfRun: async () => null };
+    const at = (approvedAt) => ({ planStateOf: async () => state({ approved: { ...approved, approvedAt }, upToDate: true, widens: [] }) });
+    assert.deepStrictEqual(await one({ ...failed, ...at('2026-12-01T10:00:00.000Z') }, item({ lastStatus: 'error' })), []);
+    const [need] = await one({ ...failed, ...at('2026-12-01T08:00:00.000Z') }, item({ lastStatus: 'error' }));
+    assert.deepStrictEqual([need.kind, need.canRun], ['failed', true]);
+    const [mail] = await one({ ...failed, ...at('2026-12-01T08:00:00.000Z') }, item({ lastStatus: 'error', triggerKind: 'app_event' }));
+    assert.strictEqual(mail.canRun, false);
+    const problems = { lastRunProblems: async () => [{ itemId: 'a', runId: 'r1', kind: 'incomplete', since: '2026-12-01T09:00:00.000Z' }] };
+    assert.deepStrictEqual(await one({ ...problems, ...at('2026-12-01T10:00:00.000Z') }), []);
+});
+
+test('a decision names its own question; one that was answered already waits for nobody', async () => {
+    const runs = [
+        { runId: 'r1', itemId: 'a', title: 'Radar', status: 'waiting', since: null, reason: null, journeyId: 'j1' },
+        { runId: 'r2', itemId: 'a', title: 'Radar', status: 'waiting', since: null, reason: null, journeyId: 'j2' },
+    ];
+    const quiet = item({ planAutomationId: null });
+    const list = await one({ pendingQuestions: async () => new Map([['j1', { approvalId: 'ap-1', decidedBy: 'Bob' }]]) }, quiet, runs);
+    assert.deepStrictEqual(list.map((n) => [n.kind, n.runId, n.approvalId, n.decidedBy]), [['decision', 'r1', 'ap-1', 'Bob']]);
+    const unread = await one({ pendingQuestions: async () => { throw new Error('down'); } }, quiet, runs);
+    assert.strictEqual(unread.length, 2, 'when the questions cannot be read, the runs still say they wait');
+});
+
+test('a review says whether the agent can go on with an answer', async () => {
+    const [need] = await one({}, item({ planAutomationId: null }), [{ runId: 'r1', itemId: 'a', title: 'Radar', status: 'needs_review', since: null, reason: 'Look.', canContinue: false }]);
+    assert.deepStrictEqual([need.kind, need.canContinue], ['review', false]);
 });

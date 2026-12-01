@@ -13,7 +13,7 @@
 
 import { createRequire } from 'node:module';
 import type { Definition } from '../core/cowork/plan/planTypes.mts';
-import type { PlanState } from './coworkPlan.mts';
+import type { ApproveInput, PlanState } from './coworkPlan.mts';
 import { planFingerprint } from '../core/cowork/plan/planPermissions.mts';
 import { isManagedByStage, planSourceOf, type SourceRow } from '../core/cowork/plan/planSource.mts';
 
@@ -21,8 +21,8 @@ const nodeRequire = createRequire(import.meta.url);
 const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new (status: number, code: string, message: string) => Error };
 const { fallback } = nodeRequire('../utils/bestEffort.js') as { fallback: <T>(label: string, err: unknown, value: T) => T };
 
-interface Item { id: string; userId: string; triggerKind?: string | null; planAutomationId?: string | null; planId?: string | null }
-interface PlanVersion { version: number; definition: unknown; fingerprint: string }
+type Item = ApproveInput['item'];
+interface PlanVersion { version: number; definition: unknown; fingerprint: string; briefHash?: string | null }
 
 export interface VersionDeps {
     store: {
@@ -34,7 +34,7 @@ export interface VersionDeps {
     /** Write a definition into an automation as its owner (stores/automationStore updateAutomation). */
     writeDefinition: (automationId: string, definition: unknown, userId: string) => Promise<unknown>;
     /** ./coworkPlan.mts approvePlan, with all its checks. */
-    approve: (input: { item: Item; fingerprint: string; approvedBy?: string; earlierVersion?: boolean; proven?: boolean }) => Promise<PlanState>;
+    approve: (input: ApproveInput) => Promise<PlanState>;
 }
 
 export function versionDeps(): VersionDeps {
@@ -54,11 +54,17 @@ export function versionDeps(): VersionDeps {
     };
 }
 
+export interface ApproveDefinition {
+    item: Item; definition: Definition; approvedBy?: string; earlierVersion?: boolean;
+    /** The instructions it was made from, and the item's instructions from now on (./coworkPlan.mts ApproveInput). */
+    briefHash?: string | null; brief?: string | null;
+}
+
 /**
  * Write `definition` into the item's plan automation and approve it there. Refused (409) when the item has no plan
  * automation of its owner's, or when that automation holds changes that were never approved.
  */
-export async function approveDefinition({ item, definition, approvedBy, earlierVersion }: { item: Item; definition: Definition; approvedBy?: string; earlierVersion?: boolean }, deps: VersionDeps = versionDeps()): Promise<PlanState> {
+export async function approveDefinition({ item, definition, approvedBy, earlierVersion, briefHash, brief }: ApproveDefinition, deps: VersionDeps = versionDeps()): Promise<PlanState> {
     const automation = await planSourceOf(item.planAutomationId, item.userId, deps);
     if (!automation) throw new HttpError(409, 'cowork_plan_refused', 'This item has no plan to change.');
     const approved = await deps.store.getApprovedPlan(item.id);
@@ -69,7 +75,7 @@ export async function approveDefinition({ item, definition, approvedBy, earlierV
     await deps.writeDefinition(automation.id, definition, item.userId);
     try {
         // What comes this way carries its own proof (a replay, a try-out, an earlier approval): no try-out of the card is asked.
-        return await deps.approve({ item, fingerprint: planFingerprint(definition), ...(approvedBy ? { approvedBy } : {}), ...(earlierVersion ? { earlierVersion } : {}), proven: true });
+        return await deps.approve({ item, fingerprint: planFingerprint(definition), ...(approvedBy ? { approvedBy } : {}), ...(earlierVersion ? { earlierVersion } : {}), ...(briefHash !== undefined ? { briefHash } : {}), ...(brief ? { brief } : {}), proven: true });
     } catch (e) {
         // A refusal changes nothing: the automation goes back to the plan that is approved.
         await deps.writeDefinition(automation.id, before, item.userId).catch((err: unknown) => fallback('usecases/coworkPlanVersions:restore', err, null));
@@ -83,5 +89,5 @@ export async function restoreVersion({ item, version }: { item: Item; version: n
     if (!earlier) throw new HttpError(404, 'cowork_plan_version_not_found', 'That version of the plan does not exist.');
     const approved = await deps.store.getApprovedPlan(item.id);
     if (approved?.fingerprint === earlier.fingerprint) throw new HttpError(409, 'cowork_plan_version_current', 'That version is the plan already.');
-    return approveDefinition({ item, definition: earlier.definition as Definition, earlierVersion: true }, deps);
+    return approveDefinition({ item, definition: earlier.definition as Definition, earlierVersion: true, briefHash: earlier.briefHash ?? null }, deps);
 }

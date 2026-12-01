@@ -13,6 +13,9 @@ const coworkStore = require('../stores/coworkStore');
 const { bestEffort } = require('../utils/bestEffort');
 const log = require('../telemetry/log');
 const { TRIGGER_TEXT, NEXT_RUN_TEXT } = require('./coworkTexts');
+const { DEFAULT_ZONE } = require('../stores/coworkNextRun.mts');
+const { assertMayLoseAgent } = require('./coworkStepsNeeded.mts');
+const { resumeOf, wakeOf, wakeForEvent } = require('./coworkPause.mts');
 
 /**
  * The mail-trigger half of the item, required on first use (subscriptionSync
@@ -56,7 +59,7 @@ function newItemFields(userId, norm, resolvedAgentId, trigger) {
         triggerKind: trigger ? 'app_event' : 'schedule',
         trigger,
         modelTier: norm.modelTier || 'thinking',
-        timezone: norm.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        timezone: norm.timezone || DEFAULT_ZONE,
         agentId: resolvedAgentId ?? null,
         daysOfWeek: norm.daysOfWeek ?? null,
         timeOfDay: norm.timeOfDay ?? null,
@@ -106,6 +109,7 @@ async function planTriggerUpdate({ existing, body, resolvedAgentId, userId, sess
     const kind = body.triggerKind ?? existing.triggerKind;
     const isEvent = kind === 'app_event';
     const trigger = body.trigger !== undefined ? body.trigger : existing.trigger;
+    if (resolvedAgentId === null && existing.agentId && !isEvent) assertMayLoseAgent(existing);
     if (!isEvent && body.trigger) throw new HttpError(400, 'trigger_kind_mismatch', "trigger only goes with triggerKind 'app_event'.");
     /** @type {Record<string, unknown>} */
     let eventFields = {};
@@ -119,7 +123,31 @@ async function planTriggerUpdate({ existing, body, resolvedAgentId, userId, sess
     }
     // An event item has no clock to write; a clock item writes what the body says.
     const clock = isEvent ? {} : { nextRunAt: body.nextRunAt, repeatInterval: body.repeatInterval, daysOfWeek: body.daysOfWeek, timeOfDay: body.timeOfDay };
-    return { kind, trigger: isEvent ? trigger : null, patch: { ...clock, ...eventFields }, syncs: isEvent || existing.triggerKind === 'app_event' || (kind === 'file' && body.isActive !== undefined) };
+    return { kind, trigger: isEvent ? trigger : null, patch: { ...clock, ...eventFields, ...onOrOff(existing, body, isEvent) }, syncs: isEvent || existing.triggerKind === 'app_event' || (kind === 'file' && body.isActive !== undefined) };
+}
+
+/**
+ * What an update does to whether the item is on (./coworkPause.mts): its owner pauses or resumes it, or a new moment
+ * (or a new start) puts one that was over, or that only waited for a moment, on again.
+ * @param {CoworkItem} existing
+ * @param {UpdateInput} body
+ * @param {boolean} isEvent
+ */
+function onOrOff(existing, body, isEvent) {
+    if (body.isActive === undefined) return isEvent ? (existing.triggerKind === 'app_event' ? {} : wakeForEvent(existing)) : wakeOf(existing, body.nextRunAt, new Date());
+    // Resumed with its old moment: one that passed during the pause is not run (resumeOf refuses, or it moves on first).
+    if (body.isActive && !existing.isActive && !isEvent) resumeOf({ ...existing, ...(body.nextRunAt ? { nextRunAt: body.nextRunAt } : {}) }, new Date());
+    return { isActive: body.isActive };
+}
+
+/**
+ * Was it resumed on a moment that passed? Then the clock moves to the next one first, before it is on.
+ * @param {CoworkItem} existing
+ * @param {UpdateInput} body
+ */
+async function moveOnBeforeResume(existing, body) {
+    if (body.isActive !== true || existing.isActive || body.nextRunAt || existing.triggerKind !== 'schedule') return;
+    if (resumeOf(existing, new Date()) === 'move') await coworkStore.moveToNextMoment(existing.id);
 }
 
 /**
@@ -146,4 +174,4 @@ async function startNowRun(schedule, norm) {
     });
 }
 
-module.exports = { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, planTriggerUpdate, startNowRun };
+module.exports = { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, planTriggerUpdate, moveOnBeforeResume, startNowRun };

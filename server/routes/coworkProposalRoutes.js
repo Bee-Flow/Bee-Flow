@@ -22,12 +22,13 @@ const { loadOwnedItem } = require('../usecases/coworkItems.mts');
 const { requireModule } = require('../modules');
 const { perUserRateLimit } = require('../utils/perUserRateLimit');
 const instruction = z.string().trim().min(1).max(2000);
+const background = z.boolean({ error: 'background is true or false.' }).optional();
 const stepSelection = { stepIds: z.array(z.string().min(1).max(200)).min(1).max(100), fingerprint: z.string().length(64) };
 const ChangeBody = z.union([
-    bodyOf({ remove: z.object(stepSelection).strict() }, 'Removing steps from a plan'),
-    bodyOf({ instruction, scope: z.object(stepSelection).strict().optional() }, 'Changing the steps'),
+    bodyOf({ remove: z.object(stepSelection).strict(), background }, 'Removing steps from a plan'),
+    bodyOf({ instruction, scope: z.object(stepSelection).strict().optional(), background }, 'Changing the steps'),
     bodyOf({ parameter: z.object({ stepId: z.string().min(1).max(200), field: z.enum(['query', 'folder', 'path', 'subject', 'to']),
-        before: z.string().max(2000), value: instruction }).strict() }, 'Changing a step setting'),
+        before: z.string().max(2000), value: instruction }).strict(), background }, 'Changing a step setting'),
 ]);
 const FINGERPRINT_TEXT = 'fingerprint is the fingerprint of the proposal you looked at (64 characters).';
 const VERSION_TEXT = 'version is the number of an approved version of the plan.';
@@ -91,7 +92,10 @@ function mountProposalRoutes(router, overrides = {}) {
     router.post('/:id/proposals', requireModule('automation'), limit, validate({ params: ItemParams, body: ChangeBody }), async (req, res) => {
         const item = await loadItem(req.params.id, userIdOf(req));
         await require('../core/cowork/spendGate.mts').assertSpendLeft(item);
-        res.json(await proposals().requestChange(item, req.body));
+        const { background: later, ...edit } = req.body;
+        // With { background: true } the answer is 202 with the job: GET /:id/plan (`job`) says how it goes and ends.
+        const answer = await proposals().requestChange(item, edit, undefined, { background: later === true });
+        res.status(answer.job ? 202 : 200).json(answer);
     });
     router.get('/:id/proposals', validate({ params: ItemParams }), async (req, res) => {
         res.json(await proposals().proposalsOf(await loadItem(req.params.id, userIdOf(req))));

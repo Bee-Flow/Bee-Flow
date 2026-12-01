@@ -232,7 +232,7 @@ test('blokkeren: de run faalt vóór enige model-call met PII Detected', async (
     assert.match(storeErrors[0].message, /PII Detected/, 'dezelfde blokfout als het agent-pad');
     assert.strictEqual(usage.length, 0, 'niets verbruikt vóór de eerste model-call → geen usage-regel');
     const urgent = notifications.find((n) => n.category === 'urgent');
-    assert.ok(urgent && /PII Detected/.test(urgent.message), 'de gebruiker ziet waarom de run faalde');
+    assert.ok(urgent && /Privacy Shield/.test(urgent.message), 'de gebruiker ziet waarom de run faalde');
 });
 
 test('guard stuk, default fail_closed → privacyUnavailable, geen model-call', async () => {

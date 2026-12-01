@@ -156,7 +156,7 @@ test('an unchanged draft is tried once, says what fails, and gets no Approve', a
     const result = await makePlan({ item, userOrgId: null }, deps);
     assert.deepStrictEqual([result.tried.status, result.tried.rounds], ['failed', 1]);
     assert.strictEqual(seen.spends, 1);
-    assert.ok(result.tried.problems.some((p) => p.startsWith('\'Get summaries\' failed')), result.tried.problems.join(' | '));
+    assert.ok(result.tried.problems.some((p) => p.startsWith('\'Get summaries\' did not work')), result.tried.problems.join(' | '));
     assert.ok(!JSON.stringify(result.tried).includes(world.MARKER));
 
     const fresh = await store.getSchedule(item.id);
@@ -180,4 +180,36 @@ test('a bad list reference gets a targeted repair before the first dry run', asy
     const result = await makePlan({ item, onProgress: (p) => p.step ? seen.steps.push({ round: p.round, ...p.step }) : seen.progress.push(p.phase) }, deps);
     assert.deepStrictEqual([result.tried.status, result.tried.rounds], ['passed', 1]);
     assert.deepStrictEqual(seen.progress.slice(seen.progress.indexOf('saving')), ['saving', 'repairing', 'drafted', 'trying']);
+});
+
+test('a making that is cut off while Bee repairs keeps the verdict of its last test: the plan is not approved untested', async () => {
+    const item = await newItem('Cut off');
+    const { deps } = planner([INSPECT, calls(['builder_add_steps', { steps: BATCH }]), DONE, () => { throw new Error('the model did not answer'); }]);
+    const result = await makePlan({ item, userOrgId: null }, deps);
+    assert.deepStrictEqual([result.tried.status, result.tried.rounds], ['failed', 1], 'the steps are answered, with what their test said');
+    const fresh = await store.getSchedule(item.id);
+    const state = await planStateOf(fresh);
+    assert.deepStrictEqual([state.tried.status, state.tried.required, state.tried.blocksApproval], ['failed', true, true]);
+    assert.strictEqual(state.stale, false, 'made from exactly the saved instructions');
+    await store.updateSchedule(item.id, { prompt: 'Something else.' });
+    assert.strictEqual((await planStateOf(await store.getSchedule(item.id))).stale, true);
+});
+
+test('a test that never ran to its end leaves a plan that waits for one, and says so; its owner\'s stop is told to the caller', async () => {
+    const item = await newItem('No verdict');
+    const { deps } = planner([INSPECT, calls(['builder_add_steps', { steps: BATCH }]), DONE]);
+    deps.tries = { ...deps.tries, tryOut: async () => { throw new Error('the engine is down'); } };
+    const result = await makePlan({ item, userOrgId: null }, deps);
+    assert.strictEqual(result.tried.status, 'untried');
+    assert.match(result.tried.problems[0], /did not finish/);
+
+    const stopped = await newItem('Stopped');
+    const control = new AbortController();
+    const second = planner([INSPECT, calls(['builder_add_steps', { steps: BATCH }]), DONE]);
+    second.deps.tries = { ...second.deps.tries, tryOut: async (input) => { input.onRunCreated('run-x'); control.abort(new Error('stopped')); throw control.signal.reason; } };
+    const named = [];
+    await assert.rejects(makePlan({ item: stopped, userOrgId: null, signal: control.signal, onTryId: (id) => named.push(id) }, second.deps), /stopped/);
+    assert.deepStrictEqual(named, ['run-x']);
+    const state = await planStateOf(await store.getSchedule(stopped.id));
+    assert.deepStrictEqual([state.tried.status, state.tried.blocksApproval], ['untried', true]);
 });

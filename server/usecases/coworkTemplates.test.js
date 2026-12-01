@@ -160,7 +160,7 @@ test('a template whose plan has findings is added without its plan; a full list 
 
     const full = world({ count: 10 });
     await savedTemplate(full.deps);
-    await assert.rejects(useTemplate('bob', 'tpl-1', full.deps), refused(400));
+    await assert.rejects(useTemplate('bob', 'tpl-1', full.deps), (e) => e.status === 400 && e.code === 'cowork_limit');
 
     const broken = world();
     await savedTemplate(broken.deps);

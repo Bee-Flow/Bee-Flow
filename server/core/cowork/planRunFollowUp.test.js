@@ -55,13 +55,33 @@ test('a journey that failed after the decision closes as error and always tells 
     const { deps, seen } = world();
     await onRunEnd({ runId: 'leg-2', rootRunId: 'leg-1', status: 'error', error: 'Outlook did not answer.' }, deps);
     assert.deepStrictEqual(seen.closed, [['cw-run-1', { status: 'error', result: null, error: 'Outlook did not answer.' }]]);
-    assert.deepStrictEqual(seen.notes.map((n) => [n.title, n.message, n.link]), [['Cowork failed', 'Supplier radar: Outlook did not answer.', '/app/cowork/s1']]);
+    assert.deepStrictEqual(seen.notes.map((n) => [n.title, n.message, n.link]), [['"Supplier radar" did not finish', 'The run did not finish.', '/app/cowork/s1']]);
 });
 
-test('a rejection or a cancellation is an end too, and says how it ended', async () => {
-    const { deps, seen } = world();
-    await onRunEnd({ runId: 'leg-1', status: 'cancelled' }, deps);
-    assert.match(seen.closed[0][1].error, /ended as "cancelled"/);
+test('what its owner chose themselves is no failure: a message not sent, or a run stopped, ends neutrally and alarms nobody', async () => {
+    const rejected = world();
+    await onRunEnd({ runId: 'leg-1', status: 'error', errorClass: 'ApprovalRejected', error: 'Approval rejected: not now' }, rejected.deps);
+    assert.deepStrictEqual([rejected.seen.closed[0][1].status, rejected.seen.closed[0][1].outcome], ['stopped', { kind: 'rejected' }]);
+    const cancelled = world();
+    await onRunEnd({ runId: 'leg-1', status: 'cancelled' }, cancelled.deps);
+    assert.deepStrictEqual([cancelled.seen.closed[0][1].status, cancelled.seen.closed[0][1].outcome], ['stopped', { kind: 'stopped' }]);
+    assert.deepStrictEqual([rejected.seen.notes, cancelled.seen.notes], [[], []]);
+});
+
+/** A journey's steps as the engine recorded them, for the judging of its end. */
+const recorded = (rows) => ({ getRun: async () => null, getRunStepsForChain: async () => rows.map((r) => ({ runId: 'leg-1', attempts: 1, ...r })), getRunFullOutput: async () => null });
+
+test('after a decision the run is judged as any run: an AI step that says it failed, and a step that failed, keep which', async () => {
+    const definition = planOf([{ id: 'draft', type: 'ai_step', label: 'Write the digest' }, { id: 'send', type: 'set', label: 'File it', fields: {} }]);
+    const failed = world({ plan: { ...PLAN, definition } });
+    failed.deps.recording = recorded([{ stepId: 'draft', status: 'success', output: 'x', verdict: { outcome: 'failed', reason: 'No figures.' } }]);
+    await onRunEnd({ runId: 'leg-2', rootRunId: 'leg-1', status: 'success' }, failed.deps);
+    assert.deepStrictEqual([failed.seen.closed[0][1].status, failed.seen.closed[0][1].outcome], ['error', { kind: 'ai_failed', stepId: 'draft' }]);
+
+    const broken = world({ plan: { ...PLAN, definition } });
+    broken.deps.recording = recorded([{ stepId: 'send', status: 'error', errorClass: 'ToolError' }]);
+    await onRunEnd({ runId: 'leg-2', rootRunId: 'leg-1', status: 'error', error: 'boom' }, broken.deps);
+    assert.deepStrictEqual(broken.seen.closed[0][1].outcome, { kind: 'step_failed', stepId: 'send', errorClass: 'ToolError', sourceStepId: null });
 });
 
 test('a journey that is still going, or waits for a person again, is left alone', async () => {
