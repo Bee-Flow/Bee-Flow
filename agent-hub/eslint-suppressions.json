@@ -8201,9 +8201,6 @@
     },
     "max-statements": {
       "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/components/projects/workspace/tasks/TimelineControls.tsx": {

@@ -211,7 +211,7 @@ function BeeHere({ project, role, onOpenTab, onEditInstructions }: { project: Pr
                     ) : undefined} />
                 <ReadableItemsRow projectId={project.id} />
                 <FilesRow projectId={project.id} canEdit={canEdit} onAdd={() => onOpenTab('knowledge', null, 'upload')} />
-                <KnowsRow testId="knows-memory" text={t('project_flow.knows.memory', 'Remember facts from chats')}
+                <KnowsRow testId="knows-memory" text={t('project_flow.knows.memory', 'Remember facts')}
                     action={<MemoryControls project={project} canEdit={canEdit} />} />
             </ul>
         </Block>

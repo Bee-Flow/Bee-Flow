@@ -52,7 +52,7 @@ describe('describeActivity', () => {
         ['project_restored', {}, 'Ada restored the project from the archive'],
         ['stage_created', { targetType: 'project', targetId: 'p2', details: { stage: 'test' } }, 'Ada added a stage to this Solution'],
         ['stage_paused', {}, 'Ada paused the automations of a stage'],
-    ] as Array<[string, Partial<ProjectActivityItem>, string]>)('%s → %s', (action, over, expected) => {
+    ] as Array<[string, Partial<ActivityEntry>, string]>)('%s → %s', (action, over, expected) => {
         expect(describeActivity(item(action, over), names, t)).toBe(expected);
     });
 
@@ -66,7 +66,7 @@ describe('describeActivity', () => {
         expect(describeActivity(item('kb_added', { actorId: 'left-long-ago' }), loaded, t)).toBe('A former member linked a knowledge base');
         expect(describeActivity(item('member_removed', { targetType: 'user', targetId: 'gone' }), loaded, t)).toBe('Ada removed a former member');
         // No actor at all (the system) and a member list that has not loaded keep the plain wording.
-        expect(describeActivity(item('content.edited', { actorId: undefined, actorKind: 'system', targetType: 'document' } as Partial<ProjectActivityItem>), loaded, t)).toBe('Someone edited a document');
+        expect(describeActivity(item('content.edited', { actorId: undefined, actorKind: 'system', targetType: 'document' } as Partial<ActivityEntry>), loaded, t)).toBe('Someone edited a document');
         expect(describeActivity(item('kb_added', { actorId: 'left-long-ago' }), names, t)).toBe('Someone linked a knowledge base');
     });
 
@@ -92,7 +92,7 @@ describe('describeActivity — content changes', () => {
         ['doc.restored', { details: { itemType: 'document' } }, 'Ada restored an earlier version of a document'],
         ['content.edited', { actorId: undefined, actorKind: 'system', targetType: 'document' }, 'Someone edited a document'],
     ] as Array<[string, Record<string, unknown>, string]>)('%s → %s', (action, over, expected) => {
-        expect(describeActivity(item(action, over as Partial<ProjectActivityItem>), names, t)).toBe(expected);
+        expect(describeActivity(item(action, over as Partial<ActivityEntry>), names, t)).toBe(expected);
     });
 
     it('adds counts to an editing session, and nothing to other entries', () => {
@@ -126,7 +126,7 @@ describe('describeActivity — comments', () => {
         ['comment.mention', { details: { targetType: 'notebook', mentionedUserIds: ['u2'] } }, 'Ada mentioned someone in a comment on a notebook'],
         ['comment.thread.created', { details: {} }, 'Ada commented on an item'],
     ] as Array<[string, Record<string, unknown>, string]>)('%s → %s', (action, over, expected) => {
-        expect(describeActivity(item(action, over as Partial<ProjectActivityItem>), names, t)).toBe(expected);
+        expect(describeActivity(item(action, over as Partial<ActivityEntry>), names, t)).toBe(expected);
     });
 
     it('files comments under content, and not as changes to the content itself', () => {

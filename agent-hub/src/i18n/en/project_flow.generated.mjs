@@ -38,7 +38,7 @@ export default {
     "project_flow.delete.title": "Delete project",
     "project_flow.knows.add": "Add",
     "project_flow.knows.instructions": "Instructions",
-    "project_flow.knows.memory": "Remember facts from chats",
+    "project_flow.knows.memory": "Remember facts",
     "project_flow.list.all_archived": "All your projects are archived.",
     "project_flow.list.archived_hit_one": "1 archived project does match.",
     "project_flow.list.archived_hit_other": "{count} archived projects do match.",
