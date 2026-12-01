@@ -20,7 +20,7 @@ afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 /** A server with one job, which the test moves on; `tried` is what the plan says of its test. */
 function serve(first: PlanJob | null = null, { refuse, tried = null }: { refuse?: { error: string; code: string }; tried?: object | null } = {}) {
-    const world = { job: first };
+    const world: { job: PlanJob | null; approved: object | null; gone: boolean } = { job: first, approved: null, gone: false };
     calls = stubRecordingFetch(({ url, method }) => {
         if (method === 'POST' && url.endsWith('/plan/make')) {
             if (refuse) return jsonResponse(refuse, 409);
@@ -28,7 +28,8 @@ function serve(first: PlanJob | null = null, { refuse, tried = null }: { refuse?
             return jsonResponse({ job: world.job });
         }
         if (method === 'POST' && url.endsWith('/stop')) { world.job = job({ status: 'stopped', phase: null }); return jsonResponse({ stopped: true, what: 'making' }); }
-        if (url.endsWith('/plan')) return jsonResponse({ automationId: 'auto-1', draft: null, approved: null, widens: [], upToDate: false, tried, job: world.job });
+        if (url.endsWith('/plan') && world.gone) return jsonResponse({ error: 'Not found' }, 404);
+        if (url.endsWith('/plan')) return jsonResponse({ automationId: 'auto-1', draft: null, approved: world.approved, widens: [], upToDate: !!world.approved, tried, job: world.job });
         return jsonResponse(url.endsWith('/api/cowork/new') ? { ...TASK, runCount: 0, setup: WAITS } : {});
     });
     return world;
@@ -126,6 +127,21 @@ describe('useTaskSetup', () => {
         expect(onReady).not.toHaveBeenCalled();
         act(() => hook.result.current.dismiss());
         expect(hook.result.current.setup).toBeNull();
+        hook.unmount();
+        expect(follow().hook.result.current.setup).toBeNull();
+    });
+
+    it.each(['approved', 'deleted'] as const)('one that was %s on its own page meanwhile is no longer shown here', async (how) => {
+        const world = serve();
+        const first = follow();
+        await act(async () => { await first.hook.result.current.begin({ ...TASK, setup: WAITS }); });
+        first.hook.unmount();
+        world.job = job({ status: 'done', phase: null });
+        if (how === 'approved') world.approved = { version: 1, fingerprint: 'fp' };
+        else world.gone = true;
+        const { onReady, hook } = follow();
+        await waitFor(() => expect(hook.result.current.setup).toBeNull());
+        expect(onReady).not.toHaveBeenCalled();
         hook.unmount();
         expect(follow().hook.result.current.setup).toBeNull();
     });

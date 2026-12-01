@@ -18,7 +18,7 @@ import { coworkPlanKey, useCoworkPlanActions, useCoworkPlanQuery } from '@/api/q
 import { apiJson } from '@/api/typedRequest';
 import type { OrbStep, PlanJob, PlanState, PlanningTestStep } from '@/api/coworkPlan.types';
 import type { CoworkItem } from '@/api/cowork.types';
-import { errorMessage } from '@/utils/caughtError';
+import { errorMessage, errorStatus } from '@/utils/caughtError';
 import { followedTask, keepFollowed, type FollowedTask } from './coworkHomeDraft';
 
 export interface TaskSetup extends FollowedTask {
@@ -89,6 +89,13 @@ function setupOf(task: FollowedTask, { begun, refused, plan, readError }: { begu
     return { ...task, ...draftOf(job), startedAt: job?.startedAt ?? null, ...fromPlan(plan, job) };
 }
 
+/** Nothing of it is left to follow: its steps were approved meanwhile, or the assignment is gone. */
+function isSettledElsewhere(plan: PlanState | undefined, error: Error | null): boolean {
+    const status = errorStatus(error);
+    if (status === 404 || status === 403) return true;
+    return !!plan?.approved && plan.upToDate && !isMaking(plan.job);
+}
+
 /** Says once that the set-up of a task is over, when this screen saw it going on (not for one that ended elsewhere). */
 function useSettled(setup: TaskSetup | null, onReady: (task: FollowedTask) => void) {
     const seen = useRef('');
@@ -147,7 +154,10 @@ export default function useTaskSetup(onReady: (task: FollowedTask) => void, { ke
         }
     }, [client, follow, onReady]);
 
-    const setup = task ? { ...setupOf(task, { begun, refused, plan: plan.data, readError: !!plan.error }), stopping: stop.isPending, removing: remove.isPending } : null;
+    const settled = !begun && isSettledElsewhere(plan.data, plan.error);
+    useEffect(() => { if (settled) follow(null); }, [settled, follow]);
+
+    const setup = task && !settled ? { ...setupOf(task, { begun, refused, plan: plan.data, readError: !!plan.error }), stopping: stop.isPending, removing: remove.isPending } : null;
     useSettled(setup, onReady);
 
     return {
