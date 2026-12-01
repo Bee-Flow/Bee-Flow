@@ -131,6 +131,9 @@ describe('Studio shell — registry-driven sections', () => {
         expect(await screen.findByTestId('studio-no-access')).toBeTruthy();
         expect(screen.queryByTestId('app-apps')).toBeNull();
         expect(onNavigate).not.toHaveBeenCalled();
+        // Never a dead end: it leads to where the applications are used.
+        await userEvent.click(screen.getByTestId('studio-no-access-go'));
+        expect(onNavigate).toHaveBeenCalledWith('apps');
     });
 
     it('sends a non-builder from Start to their first section', async () => {

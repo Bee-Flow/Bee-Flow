@@ -3,10 +3,8 @@ import { makeCanUse } from '../components/admin/Studio/studioGates';
 type Check = (id: string) => boolean;
 
 /**
- * Who has which tab of the Toolbox (the member place for the published apps,
- * the forms and the webpages). One answer for the sidebar's Toolbox row and
- * for the tabs of the Toolbox page, so the row and the page cannot disagree
- * about what a person has.
+ * Who may open the published apps, the forms and the webpages: one answer for
+ * the menu's More (useMoreAccess), the search and the pages themselves.
  */
 
 /**
@@ -42,12 +40,3 @@ export function canCreateWebpages({ can, hasLicenseFeature, hasPermission }: { c
 }
 
 export type ToolboxTab = 'apps' | 'forms' | 'webpages';
-
-/** The Toolbox tabs this person has, in their order on the page. */
-export function toolboxTabs({ apps, forms, webpages }: { apps: boolean; forms: boolean; webpages: boolean }): ToolboxTab[] {
-    const tabs: ToolboxTab[] = [];
-    if (apps) tabs.push('apps');
-    if (forms) tabs.push('forms');
-    if (webpages) tabs.push('webpages');
-    return tabs;
-}

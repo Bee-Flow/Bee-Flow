@@ -92,7 +92,7 @@ function secondaryOf(t: TranslateFn, p: WebpageViewHeaderProps) {
 }
 
 /**
- * The header of one open webpage (ui/PageHeader): Toolbox / Webpages / the
+ * The header of one open webpage (ui/PageHeader): More / Webpages / the
  * page's name, its home when it is shared, one primary action and the ⋯ menu.
  *
  * The primary is "Ask Bee to change it": a page is changed by asking, in the
@@ -107,8 +107,8 @@ export default function WebpageViewHeader(props: WebpageViewHeaderProps) {
         <PageHeader
             title={props.page.name || t('toolbox.webpages.view.untitled', 'Untitled page')}
             crumbs={[
-                // Apps / Webpages / name in Apps; in Studio (no onToolbox) Webpages / name.
-                ...(props.onToolbox ? [{ label: t('toolbox.title', 'Apps'), onClick: props.onToolbox }] : []),
+                // More / Webpages / name; in Studio (no onToolbox) Webpages / name.
+                ...(props.onToolbox ? [{ label: t('more_menu.title', 'More'), onClick: props.onToolbox }] : []),
                 { label: t('toolbox.tab.webpages', 'Webpages'), onClick: props.onBack },
             ]}
             home={homeOf(t, props.page, props.isOwner ? props.onShare : undefined)}

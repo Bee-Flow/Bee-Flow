@@ -2,10 +2,10 @@ import type React from 'react';
 import FlyoutRow from './sidebar/FlyoutRow';
 import NavRow from './sidebar/NavRow';
 import SidebarFooter from './sidebar/SidebarFooter';
-import type { Workspace, WorkspaceSide } from './sidebar/ShellRail';
-import { buildAppsSections, isAppsPage } from './sidebar/appsWorkspace';
+import MoreMenu from './sidebar/MorePanel';
+import { WorkspaceSwitch, type Workspace, type WorkspaceSide } from './sidebar/ShellRail';
 import { selectedPlace } from './sidebar/navSelection';
-import { buildPlaces, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
+import { buildKeptRows, buildPlaces, buildStudioEntry, type NavItem, type NavRowItem, type StudioEntry } from './sidebar/sidebarNav';
 import { usesStudioRail } from '../../authedApp/appRoutes';
 import { API_BASE } from '../../utils/helpers';
 import { isStudioBuilder } from '../admin/Studio/studioNav';
@@ -13,55 +13,28 @@ import StudioRail from '../admin/Studio/StudioRail';
 import type { SidebarUser, ResolvedSidebarProps } from './Sidebar.types';
 import { type SidebarState } from './Sidebar.types2';
 
-/** From this many sections on, Apps is a side of its own; fewer sit among the places of the one menu. */
-const APPS_SIDE_MIN = 3;
-
-/**
- * Whether this person has sides to switch between (GUI review 2026-11-30): someone who builds, or someone with
- * enough in Apps to fill a side. A member with Chat and, say, the meetings has one menu and no icon rail: a whole
- * panel for one row was a mode switch that hid a daily place.
- */
-function hasSides(p: ResolvedSidebarProps, s: SidebarState): boolean {
-    return !!studioEntry(p, s) || showsStudioPanel(p, s) || buildAppsSections(appsSectionsOptions(p, s)).length >= APPS_SIDE_MIN;
-}
-
-/**
- * The sides of the icon rail: Chat always; Apps for someone with an application, a form, a webpage
- * or the meetings; Studio for someone who builds. Chat alone for someone without sides.
- */
+/** The sides of the switch: Chat always, Studio for someone who builds. */
 export function workspaceSides(p: ResolvedSidebarProps, s: SidebarState): WorkspaceSide[] {
-    if (!hasSides(p, s)) return [{ key: 'chats', onSelect: () => p.onNavigate('agents') }];
     const studio = studioEntry(p, s);
-    const hasApps = buildAppsSections(appsSectionsOptions(p, s)).length > 0;
     return [
         { key: 'chats', onSelect: () => p.onNavigate('agents') },
-        // Apps opens on its Start page, as Studio does.
-        ...(hasApps ? [{ key: 'apps' as const, onSelect: () => p.onNavigate('toolbox') }] : []),
         ...(studio ? [{ key: 'studio' as const, onSelect: studio.onOpen }] : []),
     ];
 }
 
-/** The side on screen: Studio on a Studio page (for someone who has it), Apps on an Apps page, else Chat. */
+/** The switch in the header of the open menu, or null for someone with one side. */
+export function headerSwitch(p: ResolvedSidebarProps, s: SidebarState): React.ReactNode {
+    const sides = workspaceSides(p, s);
+    return sides.length > 1 ? <WorkspaceSwitch t={s.t} value={currentWorkspace(p, s)} sides={sides} layout="header" /> : null;
+}
+
+/** The side on screen: Studio on a Studio page (for someone who has it), else Chat. */
 export function currentWorkspace(p: ResolvedSidebarProps, s: SidebarState): Workspace {
-    if (showsStudioPanel(p, s)) return 'studio';
-    return hasSides(p, s) && isAppsPage(p.currentPage) ? 'apps' : 'chats';
+    return showsStudioPanel(p, s) ? 'studio' : 'chats';
 }
 
 function showsStudioPanel(p: ResolvedSidebarProps, s: SidebarState): boolean {
     return usesStudioRail(p.currentPage, p.studioRoute?.section) && !p.isMobile && s.access.canSeeStudio;
-}
-
-/** What the Apps side holds for this person (the same gates as the Apps page). */
-function appsSectionsOptions(p: ResolvedSidebarProps, s: SidebarState) {
-    const { access } = s;
-    const { data } = access;
-    return {
-        t: s.t, onNavigate: p.onNavigate, currentPage: p.currentPage,
-        apps: data.canSeeApps && data.hasApps,
-        forms: data.canSeeForms && data.hasForms && !p.isMobile,
-        webpages: !!access.toolboxWebpages,
-        meetings: access.canSeeMeetings && !s.simpleMode,
-    };
 }
 
 /**
@@ -82,6 +55,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
             _simpleMode={s.simpleMode}
             currentPage={p.currentPage}
             showSettings={p.showSettings}
+            activeMore={s.more.active}
             onNavigate={p.onNavigate}
             onLogout={p.onLogout}
         />
@@ -90,7 +64,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
 
 /**
  * The Studio menu, or undefined when the side on screen is not Studio (null: an open automation hides the menu
- * altogether). `slots`: the switch for its header and the account for its foot.
+ * altogether). `slots`: the account for its foot.
  *
  * On /app/studio* the panel is Studio's own (H1). Three conditions, each load-bearing:
  *   usesStudioRail(page, section) — the page IS Studio (the Approvals slice included: the panel lists it).
@@ -98,7 +72,7 @@ export function accountFooter(p: ResolvedSidebarProps, s: SidebarState, profileR
  *   canSeeStudio — someone who never had Studio does not get its panel either; a deep link to a section they may
  *     open still renders it, with the panel they know beside it.
  */
-export function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { sides?: React.ReactNode; footer?: React.ReactNode } = {}) {
+export function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { footer?: React.ReactNode } = {}) {
     const { access } = s;
     if (!showsStudioPanel(p, s)) return undefined;
     if (s.studioMenuHidden) return null;
@@ -112,46 +86,49 @@ export function studioPanel(p: ResolvedSidebarProps, s: SidebarState, slots: { s
             onOpenSearch={p.onOpenSearch}
             // Approvals is not a Studio section (hiddenFromNav), so it goes over as its own pair: the panel lists it
             // for someone who is part of an approval, not for everyone who may browse the queue.
-            canBrowseApprovals={access.canBrowseApprovals && access.hasApprovals}
+            canBrowseApprovals={access.more.approvals}
             pendingApprovalCount={access.pendingApprovalCount}
             // Start is a builder's dashboard; someone who has Studio for a section or two gets just those.
             showStart={isStudioBuilder(p.user)}
             onCollapse={p.isMobile ? p.onClose : p.toggleSidebar}
-            sides={slots.sides}
+            sides={headerSwitch(p, s)}
             footer={slots.footer}
         />
     );
 }
 
 /**
- * The nav rows, as data (sidebar/sidebarNav.tsx), for the side on screen. Chat: the places (Agents, Cowork,
- * Documents, Projects), and for someone without sides what they have in Apps (the meetings, an app). Apps (on an
- * Apps page or the meetings): its sections; the page shows what is in them.
- * Apps and forms count only once something is published: a directory of nothing is a dead end.
- * Approvals is not a row (Cowork's count includes what waits there).
+ * The nav rows, as data (sidebar/sidebarNav.tsx): the places (Agents, Cowork, Documents, Projects) and what this
+ * person keeps of More. The same for everyone; exactly one is lit, or More (MoreMenu, which follows them). Approvals
+ * are no place of their own: Cowork's count includes what waits there, and it is lit unless Approvals is kept.
  */
-export function sidebarNav(p: ResolvedSidebarProps, s: SidebarState) {
-    const { t } = s;
-    const sided = hasSides(p, s);
-    const workspace: Workspace = sided && isAppsPage(p.currentPage) ? 'apps' : 'chats';
-    const options = appsSectionsOptions(p, s);
-    const places = workspace === 'apps'
-        ? buildAppsSections({ ...options, start: true })
-        : [
-            ...buildPlaces({
-                t, onNavigate: p.onNavigate, selected: selectedPlace(p),
-                onOpenAgents: p.onOpenMarketplace,
-                coworkWaiting: s.workCounts.waiting,
-                showProjects: s.showProjects,
-            }),
-            // Without sides, what Apps holds for this person (the meetings, an app) is a place like the others.
-            ...(sided ? [] : buildAppsSections(options)),
-        ];
-    return { workspace, places };
+function sidebarNav(p: ResolvedSidebarProps, s: SidebarState): NavRowItem[] {
+    const { kept, lit } = s.more;
+    return [
+        ...buildPlaces({
+            t: s.t, onNavigate: p.onNavigate, selected: lit.pinned ? null : selectedPlace(p),
+            onOpenAgents: p.onOpenMarketplace,
+            coworkWaiting: s.workCounts.waiting,
+            showProjects: s.showProjects,
+        }),
+        ...buildKeptRows(kept, lit.pinned, p.onNavigate),
+    ];
+}
+
+/** The places and More, as rows of the open menu or icons of the rail (by `p.isOpen`). */
+export function menuRows(p: ResolvedSidebarProps, s: SidebarState): React.ReactNode {
+    const { places, pins, togglePin, lit, active } = s.more;
+    return (
+        <>
+            {sidebarNav(p, s).map(navRowRenderer(p, s))}
+            <MoreMenu t={s.t} places={places} pins={pins} onTogglePin={togglePin} onNavigate={p.onNavigate}
+                lit={lit.more} active={active} isOpen={p.isOpen} isMobile={p.isMobile} />
+        </>
+    );
 }
 
 /**
- * The profile menu's Studio line, or null. `studioSections.length` is part of the
+ * The way into Studio, or null. `studioSections.length` is part of the
  * gate: a builder permission says this person may BUILD, the sections say
  * there is something to build with.
  */
@@ -169,7 +146,7 @@ function studioEntry(p: ResolvedSidebarProps, s: SidebarState): StudioEntry | nu
  * this adapter threads Sidebar's state through as props (renderFlyoutRow is
  * also handed to NavRow for its panel).
  */
-export function navRowRenderer(p: ResolvedSidebarProps, s: SidebarState) {
+function navRowRenderer(p: ResolvedSidebarProps, s: SidebarState) {
     const { flyouts, access, t, locale } = s;
     const renderFlyoutRow = (item: NavItem) => (
         <FlyoutRow

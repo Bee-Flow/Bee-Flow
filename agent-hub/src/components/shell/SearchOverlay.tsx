@@ -3,8 +3,6 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { loadRecent, loadRecentItems, saveRecent, saveRecentItem, type RecentItem } from './searchRecents';
 import { matchPlaces, searchPlaces, startPlaces, type SearchPlace } from './searchPlaces';
 import { PlaceRows, SearchStart } from './SearchStart';
-import { isStudioBuilder } from '../admin/Studio/studioNav';
-import { useOptionalSession } from '@/authedApp/SessionContext';
 import useTranslation from '../../hooks/useTranslation';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { ChatScope, SearchAnswer } from '../../api/queries/shellSearch';
@@ -183,12 +181,10 @@ function useWhere(isOpen: boolean) {
 /** Under "All" a section shows this many rows, so every section is in sight; "Show all" opens its scope. */
 const GROUP_CAP = 4;
 
-/** The places of the menu this person has, named in their language. */
-function usePlaces<A extends { id: string }>({ toolbox, meetings }: SearchOverlayProps<A>) {
+/** The places the hub names for this person; in a host that names none, what everyone has. */
+function usePlaces<A extends { id: string }>({ places }: SearchOverlayProps<A>) {
     const { t } = useTranslation();
-    const user = useOptionalSession()?.user;
-    const studio = isStudioBuilder(user);
-    return useMemo(() => searchPlaces(t, { apps: !!toolbox?.apps, forms: !!toolbox?.forms, meetings: !!meetings, studio }), [t, toolbox?.apps, toolbox?.forms, meetings, studio]);
+    return useMemo(() => places ?? searchPlaces(t), [places, t]);
 }
 
 /** The overlay's own state: the words, the chosen row and scope, the recent searches. */

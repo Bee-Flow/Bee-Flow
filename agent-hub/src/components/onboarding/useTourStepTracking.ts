@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { revealForTarget } from './tourAnchors';
+import { elsewhereOf, revealForTarget } from './tourAnchors';
 import { TOUR_ENSURE_SIDEBAR_EVENT, TOUR_OPEN_DESIGNER_SECTION } from './tourSteps';
 import { DEFAULT_TIMEOUT, NAV_TIMEOUT, isShowable, pickShowable } from './tourDom';
 import type { OnboardingTourProps, TargetRect, TourStep } from './OnboardingTour.types';
@@ -58,7 +58,7 @@ export function useTourStepTracking({ active, step, stepIndex, onNavigate, goNex
 
         const frame = () => {
             if (cancelled) return;
-            const el = pickShowable(step.target);
+            const el = pickShowable(step.target) ?? pickShowable(elsewhereOf(step.target) ?? undefined);
 
             if (el) {
                 if (targetElRef.current !== el) {

@@ -31,7 +31,7 @@ describe('hubUrl', () => {
     });
 
     it('leaves the address of another page alone', () => {
-        for (const path of ['/app/documents/d1', '/app/meetings/m1', '/app/cowork']) {
+        for (const path of ['/app/documents/d1', '/app/meetings/m1', '/app/cowork', '/app/settings/learning', '/app/settings/help_support', '/app/studio/agents', '/app/nonsense']) {
             window.history.replaceState({}, '', path);
             updateDirectChatUrl(null);
             updateAgentUrl('ag1', null);

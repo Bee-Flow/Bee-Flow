@@ -12,6 +12,8 @@ import { useState } from 'react';
 import { FileText, Presentation, Search } from 'lucide-react';
 
 import { useMyTemplatesQuery, type MyTemplate } from '@/api/queries/projectContent';
+import { useOptionalSession } from '@/authedApp/SessionContext';
+import { isStudioBuilder } from '@/components/admin/Studio/studioNav';
 import useTranslation from '@/hooks/useTranslation';
 
 interface TemplateFillListProps {
@@ -24,13 +26,16 @@ interface TemplateFillListProps {
 /** The list itself, without the fetch: what it shows for each state, and the search. */
 export function TemplateFillList({ templates, loading, failed, onPick }: TemplateFillListProps) {
     const { t } = useTranslation();
+    const builds = isStudioBuilder(useOptionalSession()?.user);
     const [search, setSearch] = useState('');
     const needle = search.trim().toLowerCase();
     const shown = needle ? templates.filter((tpl) => tpl.name.toLowerCase().includes(needle)) : templates;
     let note: string | null = null;
     if (loading) note = t('chat_templates.loading', 'Loading templates…');
     else if (failed) note = t('chat_templates.load_error', 'Your templates could not be loaded.');
-    else if (templates.length === 0) note = t('chat_templates.empty', 'No templates yet. Make one in Studio → Documents.');
+    else if (templates.length === 0) note = builds
+        ? t('chat_templates.empty', 'No templates yet. Make one in Studio → Documents.')
+        : t('more_menu.templates_empty', 'No templates yet. A colleague who builds in Studio can make one and share it with you.');
     else if (shown.length === 0) note = t('chat_templates.no_match', 'No template matches your search.');
 
     return (

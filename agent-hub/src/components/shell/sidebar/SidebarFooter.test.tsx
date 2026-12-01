@@ -61,6 +61,17 @@ describe('SidebarFooter', () => {
         expect(screen.getByTestId('profile-menu-settings')).toHaveAttribute('href', '/app/settings');
     });
 
+    it('leads to Help, under Settings', async () => {
+        const onNavigate = vi.fn();
+        render(<Harness user={{ id: 'u1', displayName: 'Jan' }} onNavigate={onNavigate} />);
+        await userEvent.click(screen.getByTestId('sidebar-profile'));
+        const rows = [...screen.getByTestId('profile-menu').querySelectorAll('a')].map((a) => a.getAttribute('data-testid'));
+        expect(rows.slice(0, 2)).toEqual(['profile-menu-settings', 'profile-menu-help']);
+        expect(screen.getByTestId('profile-menu-help')).toHaveAttribute('href', '/app/settings/help_support');
+        await userEvent.click(screen.getByTestId('profile-menu-help'));
+        expect(onNavigate).toHaveBeenCalledWith('settings/help_support');
+    });
+
     it('still navigates in-app on a plain click', async () => {
         const onNavigate = vi.fn();
         render(<Harness user={{ id: 'u1', displayName: 'Jan' }} onNavigate={onNavigate} />);

@@ -13,6 +13,7 @@ import { toolboxSlot } from './toolboxSlots';
 import { studioRouteProps, type StudioRoute } from './studioRouteProps';
 import { buildsAgents } from '@/utils/agentRights';
 import NotAvailable from '@/components/shared/NotAvailable';
+import NotFoundPage from '@/pages/NotFoundPage';
 import PhoneTopBar from '@/components/shell/phone/PhoneTopBar';
 import SearchResultsPage from '@/components/search/SearchResultsPage';
 import type { ToolboxSearchAccess } from '@/components/shell/useToolboxSearch';
@@ -346,8 +347,9 @@ export default function HubMainContent(props: HubMainContentProps) {
     );
 }
 
-/** Under the skills panel: the Agents page, the projects, or else the chat. */
+/** Under the skills panel: an address the app has no page for, the Agents page, the projects, or else the chat. */
 function storesOrChatSlot(props: HubMainContentProps) {
+    if (props.currentPage === 'notFound') return <NotFoundPage onNavigate={props.onNavigate} />;
     if (props.showMarketplace) return marketplaceSlot(props);
     if (props.showProjectsStore) return projectsSlot(props);
     return renderHubChat(props.chat);
