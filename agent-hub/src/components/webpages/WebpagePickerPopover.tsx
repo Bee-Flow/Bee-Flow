@@ -4,6 +4,7 @@ import { useWebpageListQuery } from '../../api/queries/webpagesPanels';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { WebpageRow } from '../../api/webpagesWebpageRow.types';
 import { errorMessage } from '../../utils/caughtError';
+import { useMenuAnchor } from '../chat/composerMenuContext';
 
 interface WebpagePickerPopoverProps {
     anchorRef?: React.RefObject<HTMLElement | null>;
@@ -30,6 +31,8 @@ function positionClass(placement: WebpagePickerPopoverProps['placement']): strin
 export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelect, placement }: WebpagePickerPopoverProps) {
     const { t } = useTranslation();
     const popoverRef = useRef<HTMLDivElement>(null);
+    // Beside the composer's "+" menu the whole menu counts as inside, and choosing closes the menu as well.
+    const { anchor, closeMenu } = useMenuAnchor(anchorRef);
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const listQuery = useWebpageListQuery(open);
@@ -53,12 +56,12 @@ export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelec
         if (!open) return;
         const onDoc = (e: MouseEvent) => {
             if (popoverRef.current?.contains(e.target as Node)) return;
-            if (anchorRef?.current?.contains(e.target as Node)) return;
+            if (anchor?.current?.contains(e.target as Node)) return;
             onClose();
         };
         document.addEventListener('mousedown', onDoc);
         return () => document.removeEventListener('mousedown', onDoc);
-    }, [open, onClose, anchorRef]);
+    }, [open, onClose, anchor]);
 
     const filtered = useMemo(() => {
         const q = debouncedSearch.trim().toLowerCase();
@@ -114,7 +117,7 @@ export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelec
                 {filtered.map((w: WebpageRow) => (
                     <button
                         key={w.id}
-                        onClick={() => { onSelect(w.id); onClose(); }}
+                        onClick={() => { onSelect(w.id); onClose(); closeMenu(); }}
                         className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-[var(--bg-secondary)] transition-colors"
                     >
                         <Globe className="w-4 h-4 shrink-0 text-[var(--accent-primary)]" />

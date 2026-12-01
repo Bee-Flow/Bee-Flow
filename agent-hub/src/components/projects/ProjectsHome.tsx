@@ -25,7 +25,7 @@ import MyTasksTab from './frame/MyTasksTab';
 import { useProjectFacts, type ProjectFacts } from './frame/projectFacts';
 import { projectIcon, projectTileStyle } from './workspace/projectVisuals';
 import { RequireTier } from './workspace/studioParts';
-import type { AppUserLike } from './workspace/types';
+import { toWorkspaceUser, type AppUserLike } from './workspace/types';
 import { Avatar, ErrorText, Skeleton } from './workspace/workspaceUi';
 
 export interface ProjectsHomeProps {
@@ -264,8 +264,8 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
                     <ProjectsList list={list} archivedList={archivedList} loading={loading} error={error} user={user} filter={filter} query={query} sort={sort}
                         onClear={() => { setQuery(''); setFilter('all'); }} onSelectProject={onSelectProject} onCreateProject={onCreateProject} />
                 ) : (
-                    <MyTasksTab projects={list} facts={facts}
-                        onOpenTask={(project, taskId) => (onOpenProjectTab ? onOpenProjectTab(project, 'tasks', taskId) : onSelectProject(project))} />
+                    <MyTasksTab projects={list} facts={facts} currentUser={toWorkspaceUser(user)} onOpenProject={onSelectProject}
+                        onOpenProjectTab={(project, tab, sub) => (onOpenProjectTab ? onOpenProjectTab(project, tab, sub) : onSelectProject(project))} />
                 )}
             </LibraryPage>
         </div>

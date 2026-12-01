@@ -31,7 +31,7 @@ import SinceLastVisit from './SinceLastVisit';
 import { canEditProject, normalizeWorkspaceTab, type OpenThreadTarget, type StartChat, type WorkspaceIntent, type WorkspaceTabId, type WorkspaceTabProps } from './types';
 
 type OpenTab = (tab: WorkspaceTabId, sub?: string | null, intent?: WorkspaceIntent | null) => void;
-import { InstructionsDialog } from './content/KnowledgeSections';
+import { InstructionsDialog, MemoryControls } from './content/KnowledgeSections';
 import { LoadingRow } from './workspaceUi';
 
 export interface OverviewTabProps extends WorkspaceTabProps {
@@ -188,28 +188,30 @@ function FilesRow({ projectId, canEdit, onAdd }: { projectId: string; canEdit: b
     );
 }
 
-/** What Bee knows here: instructions and files are changed from here; the rest is one status line each. */
-function WhatBeeKnows({ project, role, onOpenTab }: { project: Project; role: ProjectRole; onOpenTab: OpenTab }) {
+/**
+ * Bee in this project: how Bee works here (the instructions, the memory switch) is set from here; what Bee reads is
+ * the Library, one status line each with the way to add.
+ */
+function BeeHere({ project, role, onOpenTab, onEditInstructions }: { project: Project; role: ProjectRole; onOpenTab: OpenTab; onEditInstructions: () => void }) {
     const { t } = useTranslation();
-    const [editing, setEditing] = useState(false);
     const canEdit = canEditProject(role) && !project.archivedAt;
     const instructions = !!project.customInstructions?.trim();
     return (
-        <Block title={t('project_frame.knows.title', 'What Bee knows here')} testId="overview-knowledge"
-            action={<Button variant="ghost" size="sm" onClick={() => onOpenTab('knowledge')}>{t('project_frame.knows.open', 'Open Knowledge')}</Button>}>
+        <Block title={t('project_work.library.bee_here', 'Bee in this project')} testId="overview-knowledge"
+            action={<Button variant="ghost" size="sm" onClick={() => onOpenTab('library')}>{t('project_work.library.open', 'Open Library')}</Button>}>
             <ul className={cx('m-0 flex list-none flex-col p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 <KnowsRow testId="knows-instructions"
                     text={instructions ? t('project_frame.knows.instructions_set', 'Instructions: set') : t('project_frame.knows.instructions_unset', 'Instructions: not set')}
                     action={canEdit ? (
-                        <Button variant="ghost" size="sm" onClick={() => setEditing(true)} data-testid="knows-instructions-edit">
+                        <Button variant="ghost" size="sm" onClick={onEditInstructions} data-testid="knows-instructions-edit">
                             {instructions ? t('project_frame.knows.edit_instructions', 'Edit') : t('project_frame.knows.add_instructions', 'Add instructions')}
                         </Button>
                     ) : undefined} />
                 <ReadableItemsRow projectId={project.id} />
                 <FilesRow projectId={project.id} canEdit={canEdit} onAdd={() => onOpenTab('knowledge', null, 'upload')} />
-                <KnowsRow text={project.extractMemories ? t('project_frame.knows.memory_on', 'Memory: on') : t('project_frame.knows.memory_off', 'Memory: off')} />
+                <KnowsRow testId="knows-memory" text={project.extractMemories ? t('project_frame.knows.memory_on', 'Memory: on') : t('project_frame.knows.memory_off', 'Memory: off')}
+                    action={<MemoryControls project={project} canEdit={canEdit} />} />
             </ul>
-            {editing && <InstructionsDialog project={project} onClose={() => setEditing(false)} />}
         </Block>
     );
 }
@@ -219,6 +221,8 @@ export default function OverviewTab({
 }: OverviewTabProps) {
     const { t } = useTranslation();
     const addItems = useAddItems(project, role, onOpenTab, () => onOpenTab('members'));
+    // The instructions are edited in a dialog, from "Bee in this project" and from the start checklist alike.
+    const [editingInstructions, setEditingInstructions] = useState(false);
     const openRecent = (e: RecentEntry): (() => void) | undefined => {
         if (e.kind === 'team_chat') return () => onOpenTab('chats', e.id);
         if (e.kind === 'ai_chat') return () => onOpenThread({ id: e.id, type: e.threadType || 'direct', agentId: e.agentId ?? null });
@@ -237,7 +241,7 @@ export default function OverviewTab({
                     <ProjectComposer project={project} role={role} readOnly={readOnly} onStartChat={onStartChat} onOpenTeamChat={(id) => onOpenTab('chats', id)} />
                     <StartChecklist project={project} role={role}
                         onInvite={() => onOpenTab('members')}
-                        onInstructions={() => onOpenTab('knowledge')}
+                        onInstructions={() => setEditingInstructions(true)}
                         onFirstChat={() => onOpenTab('chats', null, 'create')} />
                     {/* What others changed since my last visit; it stays out of the way on a first visit. */}
                     <SinceLastVisit projectId={projectId} role={role} currentUserId={currentUser?.id}
@@ -254,9 +258,10 @@ export default function OverviewTab({
                     )}
                     <MyOpenTasks projectId={projectId} me={currentUser?.id} readOnly={!!readOnly || role === 'viewer'} onOpenTab={onOpenTab} />
                     <ProjectPins onOpenThread={onOpenThread} projectId={projectId} role={role} onOpenTab={onOpenTab} />
-                    <WhatBeeKnows project={project} role={role} onOpenTab={onOpenTab} />
+                    <BeeHere project={project} role={role} onOpenTab={onOpenTab} onEditInstructions={() => setEditingInstructions(true)} />
                 </div>
             </div>
+            {editingInstructions && <InstructionsDialog project={project} onClose={() => setEditingInstructions(false)} />}
         </div>
     );
 }

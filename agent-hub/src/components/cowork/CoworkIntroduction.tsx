@@ -6,7 +6,6 @@ import type { OrbStep } from '@/api/coworkPlan.types';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useTranslation } from '@/hooks/useTranslation';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
-import CoworkIntroDesk from './CoworkIntroDesk';
 import CoworkOrb from './CoworkOrb';
 import CoworkStepRail from './task/CoworkStepRail';
 import type { CoworkMode } from './coworkDisplayMode';
@@ -17,19 +16,18 @@ const LEAVE_MS = 260;
 
 /** Long enough to read the line and what is shown under it, never long enough to wait for. */
 function readingTime(beat: IntroBeat) {
-    const shown = (beat.said ?? beat.sample ?? '').length + (beat.desk === 'invited' ? 80 : beat.desk ? 40 : 0);
+    const shown = (beat.said ?? beat.sample ?? '').length;
     return Math.min(7000, 900 + beat.line.split(/\s+/).length * 210 + shown * 18);
 }
 
 function orbWork(beat: IntroBeat | undefined, flow: OrbStep[]) {
-    return {apps: beat?.id === 'find' ? ['meeting-notes'] : undefined, flow: beat?.step ? flow : undefined,
+    return {flow: beat?.step ? flow : undefined,
         focus: flow.findIndex(step => step.id === beat?.step), action: beat?.action ?? 'rest' as const};
 }
 
 /** What is shown under the line. Two scenes with the same answer keep it in place while the line changes. */
 function evidenceOf(beat?: IntroBeat) {
     if (!beat) return 'choice';
-    if (beat.desk) return 'desk';
     return beat.said || beat.sample ? beat.id : 'none';
 }
 
@@ -78,7 +76,7 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
     // The rail keeps its last step while it fades out, so nothing jumps on its way out.
     const railStep = story.slice(0, scene + 1).reduce((last, item) => item.step ?? last, steps[0].id);
     return <div className="cowork-intro">
-        <small>{t('cowork_home.intro.title', 'Introducing Cowork 2.0')}</small>
+        <small>{t('cowork_home.intro.meet_bee', 'Meet Bee')}</small>
         <div className="cowork-intro-workspace">
           <div className="cowork-intro-orb"><CoworkOrb work={orbWork(beat, flow)} tone={beat?.tone ?? 'rest'} /></div>
           <div className="cowork-intro-rail" data-shown={!!beat?.step} aria-hidden={!beat?.step}><CoworkStepRail steps={steps} active={railStep} t={t}/></div>
@@ -98,7 +96,6 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
 
 function IntroEvidence({beat, choose}: {beat?: IntroBeat; choose: (mode: CoworkMode) => void}) {
     if (!beat) return <IntroChoices choose={choose} />;
-    if (beat.desk) return <CoworkIntroDesk connected={beat.desk === 'connected'}/>;
     if (beat.said) return <p className="cowork-intro-sample cowork-story-said">{beat.said}</p>;
     return beat.sample ? <div className="cowork-intro-sample cowork-story-paper"><MarkdownRenderer content={beat.sample} /></div> : null;
 }
@@ -121,13 +118,12 @@ function IntroFooter({scene, story, go, skip}: {scene: number; story: IntroBeat[
     </div>;
 }
 
-/** The three ways to work with Cowork, each with one line that says what you get. */
+/** The two ways to work with Cowork, each with one line that says what you get: talking with Bee, or the overview. */
 function IntroChoices({choose}: {choose: (mode: CoworkMode) => void}) {
     const {t} = useTranslation();
     const id = useId();
     const options: {mode: CoworkMode; name: string; hint: string}[] = [
-        {mode: 'orb', name: t('cowork_home.intro.orb', 'Chat with the orb'), hint: t('cowork_home.tour.orb_hint', 'I show what I’m doing while we talk.')},
-        {mode: 'chat', name: t('cowork_home.intro.chat', 'Chat only'), hint: t('cowork_home.tour.chat_hint', 'Just the conversation, without the orb.')},
+        {mode: 'orb', name: t('cowork_home.intro.talk', 'Talk to Bee'), hint: t('cowork_home.tour.orb_hint', 'I show what I’m doing while we talk.')},
         {mode: 'advanced', name: t('cowork_overview.advanced', 'Advanced'), hint: t('cowork_home.tour.advanced_hint', 'Your assignments and their settings in one overview.')},
     ];
     return <div className="cowork-intro-choices">{options.map(({mode, name, hint}, index) =>

@@ -209,6 +209,32 @@ export function useUpdateTask(projectId: string) {
     });
 }
 
+/**
+ * Change a task in whichever project it is in ("My tasks" as a board across projects): the status shows at once in
+ * that project's list, the server's answer replaces it, and a refusal puts it back.
+ */
+export function useUpdateAnyTask() {
+    const qc = useQueryClient();
+    type Board = { tasks: ProjectTask[]; role: ProjectRole | null };
+    return useMutation<ProjectTask, Error, { projectId: string; id: string; patch: TaskPatch }, { listKey: readonly unknown[]; previous?: Board }>({
+        mutationFn: async ({ projectId, id, patch }) => {
+            const body = await write('Could not change the task', () => apiClient.patch<{ task?: ProjectTask }>(`${tasksPath(projectId)}/${enc(id)}`, patch));
+            if (!body?.task) throw new Error('Could not change the task');
+            return body.task;
+        },
+        onMutate: async ({ projectId, id, patch }) => {
+            const listKey = projectKeys.tasks(projectId);
+            await qc.cancelQueries({ queryKey: listKey, exact: true });
+            const previous = qc.getQueryData<Board>(listKey);
+            const { beforeId: _beforeId, ...fields } = patch;
+            if (previous) qc.setQueryData(listKey, { ...previous, tasks: previous.tasks.map(t => (t.id === id ? { ...t, ...fields } as ProjectTask : t)) });
+            return { listKey, previous };
+        },
+        onError: (_e, _v, saved) => { if (saved?.previous) qc.setQueryData(saved.listKey, saved.previous); },
+        onSettled: (_d, _e, vars) => { void qc.invalidateQueries({ queryKey: projectKeys.tasks(vars.projectId), exact: true }); },
+    });
+}
+
 export function useDeleteTask(projectId: string) {
     const qc = useQueryClient();
     return useMutation<void, Error, string>({

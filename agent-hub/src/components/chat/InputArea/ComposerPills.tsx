@@ -32,7 +32,7 @@ import ComposerToolsMenu from '../ComposerToolsMenu';
 
 import MediaCreationPanel from './MediaCreationPanel';
 import TemplateFillPicker from './TemplateFillPicker';
-import { foldComposerTools, toolsTriggerOf, type ComposerTool } from './composerTools';
+import { foldComposerTools, PLUS_MENU_ORDER, toolsTriggerOf, type ComposerTool } from './composerTools';
 import type { AppDef } from '../../apps/AppsPicker';
 import type { MyTemplate } from '@/api/queries/projectContent';
 import type { TierClaim } from '../composerClaims';
@@ -158,7 +158,10 @@ const ComposerPills = ({
                     items={foldComposerTools(tools, t)}
                     menuLabel={t('chat_state.plus_menu_all', 'Add, create and tools')}
                     openRequest={plusOpenRequest}
+                    groupOrder={PLUS_MENU_ORDER}
                 >
+                    {/* The pickers rows bring themselves (From Documents, a webpage, From Meetings) */}
+                    {tools.filter((r) => r.panel).map((r) => <React.Fragment key={r.id}>{r.panel}</React.Fragment>)}
                     {/* Music and video — panel only; the row that opens it is in the menu */}
                     <MediaCreationPanel
                         enabled={canCreateMedia}

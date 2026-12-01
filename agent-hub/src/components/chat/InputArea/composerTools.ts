@@ -26,7 +26,7 @@ import {
 import { nextMemoryMode } from '@/utils/memoryMode';
 import scopedStorage from '@/utils/scopedStorage';
 import { memoryHint } from '../memory/memoryModeCopy';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { MemoryLock, MemoryMode } from '@/utils/memoryMode';
 
@@ -37,6 +37,15 @@ export interface ComposerAddRow {
     icon: ComponentType<{ size?: number }>;
     onSelect: () => void;
     hint?: string;
+    /** A picker that opens beside the menu instead of an action (search and choose, the menu stays where it is). */
+    picker?: ComposerPicker | null;
+}
+
+/** A picker a row opens beside the "+" menu: its open state, owned by the page, and the picker itself. */
+export interface ComposerPicker {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    node: ReactNode;
 }
 
 export interface ComposerToolsProps {
@@ -46,8 +55,8 @@ export interface ComposerToolsProps {
     incognito?: boolean;
     /** Rows the page adds under "Add". */
     addRows?: readonly ComposerAddRow[];
-    /** "From Meetings": pick a meeting and add its notes as a file. */
-    onAddMeeting?: (() => void) | null;
+    /** "From Meetings": pick a meeting and add its notes as a file, in a picker beside the menu. */
+    meetingPicker?: ComposerPicker | null;
     /** "Create": an image, a document, a spreadsheet, a presentation — each starts the request in the box. */
     canCreateImage?: boolean;
     canCreateFiles?: boolean;
@@ -101,7 +110,6 @@ export interface ComposerTool {
     note?: string;
     beta?: boolean;
     on?: boolean;
-    dot?: boolean;
     /** A count chip (attached knowledge bases, active skills). */
     badge?: number;
     /** Differs from the default: the Tools button counts it. */
@@ -112,35 +120,42 @@ export interface ComposerTool {
     onSelect?: () => void;
     /** kind 'menu': the rows of a small menu beside this one (foldComposerTools). */
     rows?: ComposerTool[];
+    /** kind 'panel': the picker that opens beside the menu, when the row brings its own (ComposerPills mounts it). */
+    panel?: ReactNode;
 }
 
 /**
  * The rows as the "+" menu shows them (sixteen rows under three headings scrolled, and the row
- * someone came for was somewhere in it). What is used on most messages stays one click away: upload, search the
- * internet, knowledge, skills, apps. The rest folds into three small menus beside it: where to
- * add from, what to create, and the rare switches. A fold of one row is that row.
+ * someone came for was somewhere in it). What is used on most messages stays one click away. The rest folds into
+ * small menus beside it: where to add from, what to create, and the rare switches. A fold of one row is that row.
+ *
+ * From top to bottom, in three groups (PLUS_MENU_ORDER): the switches (memory, web search), then what Bee may draw
+ * on or make (Add from Bee Flow, Create, knowledge, skills, apps), and last, right above the box, Upload files.
  */
 export function foldComposerTools(rows: readonly (ComposerTool | false)[], t: TranslateFn): ComposerTool[] {
     const real = rows.filter((r): r is ComposerTool => !!r);
     const ids = (wanted: (row: ComposerTool) => boolean) => real.filter(wanted);
     const fold = (id: string, group: string, icon: ComposerTool['icon'], label: string, inner: ComposerTool[]): ComposerTool[] => (inner.length < 2
         ? inner.map((row) => ({ ...row, group }))
-        : [{ id, group, kind: 'menu', icon, label, rows: inner, dot: inner.some((r) => r.dot), changed: inner.some((r) => r.changed), badge: undefined }]);
+        : [{ id, group, kind: 'menu', icon, label, rows: inner, changed: inner.some((r) => r.changed), badge: undefined }]);
     const kept = new Set(['attach', 'mention-item']);
     const addFrom = ids((r) => r.group === 'add' && !kept.has(r.id));
     const create = ids((r) => r.group === 'create');
     const rare = ids((r) => r.id === 'memory');
-    const web = ids((r) => r.id === 'web-search').map((r) => ({ ...r, group: 'reach', note: undefined }));
+    const web = ids((r) => r.id === 'web-search').map((r) => ({ ...r, note: undefined }));
     return [
-        ...ids((r) => r.group === 'add' && kept.has(r.id)),
-        ...fold('add-from', 'add', FolderInput, t('chat_state.menu_add_from', 'Add from Bee Flow'), addFrom),
-        ...fold('create', 'add', Sparkles, t('chat_state.menu_create', 'Create'), create),
-        ...web,
-        ...ids((r) => r.group === 'reach'),
-        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory'),
         ...fold('more', 'mode', Ellipsis, t('chat_state.menu_more', 'More'), rare),
+        ...web,
+        ...ids((r) => r.group === 'mode' && r.id !== 'web-search' && r.id !== 'memory'),
+        ...fold('add-from', 'reach', FolderInput, t('chat_state.menu_add_from', 'Add from Bee Flow'), addFrom),
+        ...fold('create', 'reach', Sparkles, t('chat_state.menu_create', 'Create'), create),
+        ...ids((r) => r.group === 'reach'),
+        ...ids((r) => r.group === 'add' && kept.has(r.id)),
     ];
 }
+
+/** The groups of the folded "+" menu from top to bottom: what goes into the message sits last, next to the box. */
+export const PLUS_MENU_ORDER: readonly string[] = ['mode', 'reach', 'add'];
 
 /** The groups of the "+" menu; the rest is the Tools menu. */
 const PLUS_GROUPS = new Set(['add', 'create']);
@@ -197,16 +212,21 @@ function addRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
         },
         ...(p.addRows ?? []).map((row): ComposerTool => ({
             id: row.id, group: 'add', kind: 'action', icon: row.icon, label: row.label, hint: row.hint,
-            ...incognitoAttach(t, incognito), onSelect: row.onSelect,
+            ...incognitoAttach(t, incognito), onSelect: row.onSelect, ...pickerOf(row.picker),
         })),
-        !!p.onAddMeeting && {
+        !!p.meetingPicker && {
             id: 'add-meeting', group: 'add', kind: 'action', icon: Mic,
             label: t('chat_state.add_meeting', 'From Meetings'),
             hint: t('chat_state.add_meeting_hint', 'Add the notes of a meeting to this chat'),
             ...incognitoAttach(t, incognito),
-            onSelect: p.onAddMeeting,
+            ...pickerOf(p.meetingPicker),
         },
     ];
+}
+
+/** A row that brings a picker becomes a `panel` row: choosing it opens the picker beside the menu. */
+function pickerOf(picker: ComposerPicker | null | undefined): Partial<ComposerTool> {
+    return picker ? { kind: 'panel', open: picker.open, onOpenChange: picker.onOpenChange, panel: picker.node, onSelect: undefined } : {};
 }
 
 /** A "Create" row that starts the request in the box: Bee asks nothing first. */
@@ -257,7 +277,7 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             id: 'use-project', group: 'reach', kind: 'toggle', icon: FolderOpen,
             label: t('project_work.use_project.on', 'Use a project: {name}', { name: p.useProject.name }),
             hint: t('project_work.use_project.on_hint', 'Bee uses what this project knows. The chat stays private.'),
-            on: true, dot: true, changed: true,
+            on: true, changed: true,
             onSelect: p.useProject.onToggle,
         },
         !!p.canPickSkills && {
@@ -285,7 +305,6 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             id: 'web-search', group: 'mode', kind: 'toggle', icon: Globe,
             label: t('chat_state.tools_web_search', 'Search the internet'),
             on: webOn,
-            dot: webOn,
             changed: !webSearchEnabled,
             note: webOn
                 ? t('chat.composer.tools_web_search_note_org', 'Search terms go to the internet. Your organisation turned this on.')
@@ -309,7 +328,6 @@ function modeRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
             id: 'memory', group: 'mode', kind: 'toggle', icon: Brain,
             label: t('chat.composer.tools_memory', 'Memory'),
             on: memoryMode === 'on' && !memoryLock,
-            dot: memoryMode !== 'on' || !!memoryLock,
             changed: memoryMode !== 'on' && !memoryLock,
             disabled: !!memoryLock,
             hint: memoryHint(t, memoryMode, memoryLock),

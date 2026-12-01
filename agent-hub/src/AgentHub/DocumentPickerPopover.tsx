@@ -6,6 +6,7 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import useTranslation from '../hooks/useTranslation';
 import { formatRelativeTime } from '../utils/dateFormatters';
 import { notebookRef } from '../pages/documents/notebookRef';
+import { useMenuAnchor } from '../components/chat/composerMenuContext';
 
 interface PickerDocument {
     id: string;
@@ -37,6 +38,8 @@ export default function DocumentPickerPopover({ anchorRef, open, onClose, onSele
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState(false);
     const term = useDebouncedValue(search.trim(), 200);
+    // Beside the composer's "+" menu the whole menu counts as inside, and choosing closes the menu as well.
+    const { anchor, closeMenu } = useMenuAnchor(anchorRef);
 
     const list = useQuery<PickerDocument[], Error>({
         queryKey: ['chat-document-picker', term],
@@ -56,16 +59,16 @@ export default function DocumentPickerPopover({ anchorRef, open, onClose, onSele
         const onDoc = (e: MouseEvent) => {
             const target = e.target as Node;
             if (popoverRef.current?.contains(target)) return;
-            if (anchorRef.current?.contains(target)) return;
+            if (anchor?.current?.contains(target)) return;
             onClose();
         };
         document.addEventListener('mousedown', onDoc);
         return () => document.removeEventListener('mousedown', onDoc);
-    }, [open, onClose, anchorRef]);
+    }, [open, onClose, anchor]);
 
     if (!open) return null;
 
-    const choose = (id: string) => { onSelect(id); onClose(); };
+    const choose = (id: string) => { onSelect(id); onClose(); closeMenu(); };
     // A notebook is listed as a document type, but its id is a notebook's: the
     // document panel would look it up as a document and find nothing. It is
     // handed over as `notebook/<id>`, the reference the Documents library uses

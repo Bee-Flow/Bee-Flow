@@ -19,13 +19,6 @@ export {
     retainDraftStore,
 } from './registry';
 export { automationIdFor, ensureDraftSaved, UnsavedDraftError } from './ensureSaved';
-export {
-    autoMapOnConnect,
-    loadAutoMapPreference,
-    resetAutoMapPreference,
-    setAutoMapOnConnect,
-    useAutoMapOnConnect,
-} from './autoMapPreference';
 export { RETRY_DELAYS_MS, SAVE_DELAY_MS } from './saveActions';
 export { SaveScheduler, type SaveOutcome, type SchedulerOptions } from './scheduler';
 export { classifySaveError, type SaveFailure } from './saveErrors';

@@ -10,6 +10,7 @@
  *   - For fixed steps: "Test, sends nothing" (reads real data, changes and sends nothing) and "Compare with last
  *     month" (no app at all, ./CoworkTaskReplay.tsx).
  */
+import { keptVerdict, testFailed } from './tryVerdict';
 import CoworkTestProgress from './CoworkTestProgress';
 import CoworkTaskFlow from './CoworkTaskFlow';
 import { Check, TriangleAlert } from 'lucide-react';
@@ -55,9 +56,9 @@ function testedOf(mode: TaskMode, plan: PlanState | undefined, tryOut: TryOut, t
     if (mode !== 'steps' || tryOut.error) return null;
     const tryState = tryOut.state;
     if (tryState?.done) {
-        const failed = !!tryState.error || tryState.steps.some((s) => s.status === 'failed' || s.status === 'error');
-        return failed
-            ? { line: t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.'), ok: false, technical: tryState.error }
+        // The verdict is the server's once the plan is read again (./tryVerdict.ts).
+        return testFailed(plan, tryState)
+            ? { line: t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.'), ok: false, technical: tryState.error ?? keptVerdict(plan)?.problems[0] ?? null }
             : { line: t('cowork_task.steps.test_passed', 'Tested just now on your real data. Nothing was changed or sent.'), ok: true, technical: null };
     }
     return lastTestOf(plan?.tried, !!plan?.upToDate, t);

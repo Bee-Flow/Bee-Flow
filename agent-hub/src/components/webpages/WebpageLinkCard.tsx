@@ -3,8 +3,8 @@ import { Globe, ArrowRight } from 'lucide-react';
 
 /**
  * Renders a clickable card for a webpage link inside chat messages: the
- * Toolbox's /app/toolbox/webpages/:id, and the older /app/webpages/:id and
- * /app/studio/webpages/:id the tools minted (both forward to the Toolbox).
+ * Apps' /app/apps/webpages/:id, and the older /app/toolbox/webpages/:id, /app/webpages/:id and
+ * /app/studio/webpages/:id the tools minted (they forward here).
  * Replaces the plain anchor that would otherwise be emitted by MarkdownRenderer.
  *
  * Click behaviour: dispatch a cancellable `beeflow:open-webpage-side` event
@@ -14,7 +14,7 @@ import { Globe, ArrowRight } from 'lucide-react';
  */
 function extractWebpageId(href?: string | null): string | null {
     if (typeof href !== 'string') return null;
-    const m = href.match(/\/app\/(?:studio\/|toolbox\/)?webpages\/([a-zA-Z0-9_-]+)/);
+    const m = href.match(/\/app\/(?:studio\/|toolbox\/|apps\/)?webpages\/([a-zA-Z0-9_-]+)/);
     return m ? m[1] : null;
 }
 
@@ -38,7 +38,7 @@ export default function WebpageLinkCard({ href, label }: WebpageLinkCardProps) {
             if (wasHandled) return;
         }
         // The page's own view in the Toolbox, whatever shape the link had.
-        const target = id ? `/app/toolbox/webpages/${id}` : (href || '/app/toolbox/webpages');
+        const target = id ? `/app/apps/webpages/${id}` : (href || '/app/apps/webpages');
         window.history.pushState({ page: 'webpages' }, '', target);
         window.dispatchEvent(new PopStateEvent('popstate', { state: { page: 'webpages' } }));
     };

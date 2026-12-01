@@ -21,7 +21,7 @@ import {
 } from '@/features/flow-editor/bindings';
 import { buildStepLabelMap, createLayerInDefinition, defaultTriggerLabel, isTerminalStepType, type FlowDefinition, type StepPayload } from '@/features/flow-editor/model';
 import { detachStep, findAtAddress, insertStep, moveStep, stepIdOf, toggleDisabled, togglePin, type AddTarget, type InsertResult, type StepActionId } from '@/features/flow-editor/model/outline';
-import { autoMapOnConnect, loadAutoMapPreference, type DraftStore } from '@/features/flow-editor/state';
+import { type DraftStore } from '@/features/flow-editor/state';
 import { useConfirm } from '@/shared/patterns';
 import { useToast } from '@/shared/ui';
 
@@ -175,9 +175,6 @@ export function useOutlineEditing({ store, catalog, runByStep, runRows, onOpen, 
     const confirm = useConfirm();
     const [menu, setMenu] = useState<string | null>(null);
     const lateAutoMap = useLateAutoMap(store, catalog, runRows);
-    useEffect(() => {
-        void loadAutoMapPreference();
-    }, []);
 
     const apply = (op: (def: FlowDefinition) => FlowDefinition) => store.getState().applyOp(op);
 
@@ -196,7 +193,7 @@ export function useOutlineEditing({ store, catalog, runByStep, runRows, onOpen, 
         apply((d) => {
             const placed = endHere(spliceEveryTrigger(insertStep(d, target, payload), target, d), payload);
             cut = placed.cut;
-            result = autoMapInserted(placed.result, { catalog, realOutputById: realOutputs(d, runRows), autoMap: autoMapOnConnect() });
+            result = autoMapInserted(placed.result, { catalog, realOutputById: realOutputs(d, runRows), autoMap: true });
             return result.definition;
         });
         if (cut > 0) toast(t('mobile.flow.ends_here', 'This step ends the run, so the steps after it are no longer connected to it'), 'success');

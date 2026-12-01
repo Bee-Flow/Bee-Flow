@@ -10,6 +10,7 @@
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { beeTransition } from '../beeTransition';
 import { useCoworkMode } from '../coworkDisplayMode';
+import { canTry } from '../coworkPlanModel';
 import { teamworkRequest } from '../coworkTeamworkRequest';
 import type { CoworkGlobalDestination } from '@/api/coworkProposals';
 import { administersOrg } from '../coworkViewer';
@@ -136,6 +137,17 @@ function needsRecovery(next: OrbView, facts: Facts) {
 }
 
 /** Where what Bee names opens: with Bee under her on Overview, in the advanced view as a tab. */
+/**
+ * "Test it" in the conversation starts the test (it changes and sends nothing), instead of opening a page with a
+ * button that does: Bee shows it running on the Overview. False where the steps cannot be tested now.
+ */
+function startedTest(nav: Nav, withBee: boolean, facts: Facts): boolean {
+    if (!facts.plan || !canTry(facts.plan) || facts.live) return false;
+    facts.tryOut.start.mutate();
+    if (withBee) { nav.setTab('overview'); nav.setView('overview'); } else nav.openTab('overview');
+    return true;
+}
+
 function conversationRoutes({ nav, withBee, facts, goElsewhere, reply }: {
     nav: Nav; withBee: boolean; facts: Facts; goElsewhere: ReturnType<typeof useGlobalRoutes>; reply: (text: string) => void;
 }) {
@@ -146,6 +158,7 @@ function conversationRoutes({ nav, withBee, facts, goElsewhere, reply }: {
             return withBee ? nav.openView('people') : nav.openTab('settings');
         }
         if (next === 'people') nav.setPeople(null);
+        if (next === 'test' && startedTest(nav, withBee, facts)) return;
         if (withBee) {
             nav.setTab('overview');
             return nav.setView(needsRecovery(next, facts) ? 'overview' : next);
@@ -248,8 +261,8 @@ function TaskMain({ item, facts, panel, open, close, user, fillComposer }: OwnPr
     const nav = useTaskNavigation(panel, withBee);
     const rebuild = () => {
         void facts.maker.start(false, facts.plan?.automationId ?? undefined);
-        if (withBee) nav.openView('result');
-        else nav.openTab('overview');
+        // On the Overview Bee shows the steps being made and tested; elsewhere the old result would stand there unchanged.
+        if (withBee) { nav.setTab('overview'); nav.setView('overview'); } else nav.openTab('overview');
     };
     const goElsewhere = useGlobalRoutes({ item, open, user, fillComposer, t });
     const select = conversationRoutes({ nav, withBee, facts, goElsewhere, reply: (text) => chat.setReply(text) });

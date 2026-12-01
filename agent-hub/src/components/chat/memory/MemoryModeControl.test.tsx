@@ -56,8 +56,8 @@ describe('the memory row of the composer tools', () => {
     });
 
     it('is off-dotted for Read only and disabled, with the reason, when locked', () => {
-        expect(row({ memoryMode: 'on' })).toMatchObject({ on: true, dot: false, disabled: false });
-        expect(row({ memoryMode: 'read' })).toMatchObject({ on: false, dot: true, disabled: false });
+        expect(row({ memoryMode: 'on' })).toMatchObject({ on: true, disabled: false });
+        expect(row({ memoryMode: 'read' })).toMatchObject({ on: false, disabled: false });
         expect(row({ memoryMode: 'on', memoryLock: 'org_off' })).toMatchObject({
             on: false, disabled: true, hint: expect.stringMatching(/organisation/),
         });

@@ -104,18 +104,6 @@ export function Directory({ recentlyUsed, apps, now, noMatches }: DirectoryProps
                     </div>
                 )}
             </section>
-            {/* The footnote. Two sentences a first-time reader
-                needs and a returning one never reads again, so it
-                sits at the BOTTOM in a dashed box: present, and
-                never in the way of the grid. */}
-            <p
-                className="mt-6 rounded-[9px] border border-dashed px-[14px] py-[11px] text-[11.5px] leading-[17px] border-[var(--border-subtle)] text-[var(--text-tertiary)]"
-            >
-                {t(
-                    'apps.footnote',
-                    'An app is a small tool someone in your organization built in App Studio — a form to fill in, a lookup, a job you would otherwise do by hand. You only see the apps that have been released to your group.',
-                )}
-            </p>
         </>
     );
 }

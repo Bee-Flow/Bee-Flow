@@ -120,7 +120,6 @@ function SidebarPanel({ p, s, profileRef, scrollRef, slideIn }: SidebarPanelProp
                 title={sides.length > 1 ? workspaceLabel(t, workspace) : (brand?.altText || t('app.shell_logo_alt', 'Bee Flow'))}
                 sides={<WorkspaceSwitch t={t} value={workspace} sides={sides} layout="header" />}
                 isMobile={p.isMobile}
-                brand={brand}
                 onCollapse={p.isMobile ? p.onClose : p.toggleSidebar}
             />
             <SidebarActions

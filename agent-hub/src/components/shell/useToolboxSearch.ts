@@ -18,9 +18,9 @@ type CanSeeFormsUser = Parameters<typeof canSeeForms>[0]['user'];
 
 /** Who may find which Toolbox kind: the Toolbox's own gates. */
 export function useToolboxSearchAccess(user: CanSeeFormsUser, hasPermission: (perm: string) => boolean): ToolboxSearchAccess {
-    const { can } = useEntitlements();
+    const { can, orgHas } = useEntitlements();
     const { hasFeature } = useLicenseContext();
-    return { apps: canSeeApps({ can, hasPermission }), forms: canSeeForms({ user, hasLicenseFeature: hasFeature, hasPermission }) };
+    return { apps: canSeeApps({ can, orgHas, hasPermission }), forms: canSeeForms({ user, hasLicenseFeature: hasFeature, hasPermission }) };
 }
 
 interface Named { id: string; name?: string; title?: string; description?: string | null }

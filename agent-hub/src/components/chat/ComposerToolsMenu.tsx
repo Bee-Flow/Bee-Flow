@@ -37,7 +37,6 @@
  *       onOpenChange fn   (kind: 'panel') open/close the caller's picker
  *       badge    number   count chip, e.g. attached KBs or active skills
  *       beta     bool     renders the beta chip
- *       dot      bool     this state is worth advertising while collapsed
  *       disabled bool     row is inert; `hint` says why
  *       hint     string   title text — never rendered as a second line
  *       onSelect fn       'action' and 'toggle' rows only
@@ -49,18 +48,19 @@
  *     positioned panel, which is what every picker in this codebase already is.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import useOutsideDismiss from '../../hooks/useOutsideDismiss';
 import useTranslation from '../../hooks/useTranslation';
 import { MenuGroups, MenuTrigger, menuNameOf, useOpenRequest, type MenuTriggerLabel } from './ComposerMenuParts';
 import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
+import { ComposerMenuContext } from './composerMenuContext';
 import { FLYOUT_GAP, SUB_WIDTH, ownerRow, useFlyoutNudge, useMenuPlacement, useSubMenu } from './composerMenuState';
 
 export { placeMenu,  } from './composerMenuState';
 
-const GROUP_ORDER = ['add', 'create', 'reach', 'mode'];
+const GROUP_ORDER: readonly string[] = ['add', 'create', 'reach', 'mode'];
 
 const MENU_WIDTH = 236;
 // Long enough that sweeping the pointer down the list doesn't fire four
@@ -122,7 +122,8 @@ function Row({ item, onPick, onHover, t }: RowProps) {
                 display: 'flex', alignItems: 'center', gap: '10px',
                 width: '100%', padding: '7px 9px', borderRadius: '9px',
                 border: 'none', textAlign: 'left',
-                background: isPanel && item.open ? 'var(--bg-tertiary)' : 'transparent',
+                // No background when shut: an inline value would beat the hover rule (.composer-tool-row in app.css).
+                background: isPanel && item.open ? 'var(--bg-tertiary)' : undefined,
                 cursor: item.disabled ? 'not-allowed' : 'pointer',
                 opacity: item.disabled ? 0.45 : 1,
                 color: 'var(--text-primary)',
@@ -177,6 +178,8 @@ interface ComposerToolsMenuProps {
     menuLabel?: string;
     /** Opens the menu from outside (a starter chip): every new value opens it once. */
     openRequest?: number;
+    /** The order of the groups from top to bottom; the "+" menu puts what goes into the message last, next to the box. */
+    groupOrder?: readonly string[];
 }
 
 /** Inside a small menu the pointer opens nothing: its pickers open on a click. */
@@ -221,7 +224,7 @@ function Flyouts({ flyoutRef, pickerRef, sub, pickerInSub, testId, onPick, t, ch
     );
 }
 
-export default function ComposerToolsMenu({ items = [], className = '', children = null, trigger, headings, testId = 'composer-tools', menuLabel, openRequest }: ComposerToolsMenuProps) {
+export default function ComposerToolsMenu({ items = [], className = '', children = null, trigger, headings, testId = 'composer-tools', menuLabel, openRequest, groupOrder = GROUP_ORDER }: ComposerToolsMenuProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const { rows, flat, openPanelId, panelId, pickerInSub, setSubId, sub } = useSubMenu(items, open);
@@ -246,6 +249,9 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
     useOpenRequest(openRequest, setOpen);
+
+    // A picker in the flyout closes the whole menu once something was chosen in it.
+    const menuHandle = useMemo(() => ({ rootRef, close: () => { setOpen(false); closePanels(); } }), [rootRef, closePanels]);
 
     useOutsideDismiss(rootRef, () => { setOpen(false); closePanels(); }, { enabled: open, defer: false });
 
@@ -274,20 +280,22 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     }, [closePanels, setSubId]);
 
     // Toggles and pickers stay inside the menu so you can flip two in a row;
-    // only an action that acts on the message closes behind itself.
+    // only an action that acts on the message closes behind itself. A click on a row that opens something (a small
+    // menu, a picker) opens it and keeps it open, also when hovering opened it a moment before: it never folds it
+    // away again. Another row, a click outside or Escape closes it.
     const pick = useCallback((item: ToolRow) => {
         clearTimeout(hoverTimer.current);
         if (item.disabled) return;
         if (item.kind === 'menu') {
             closePanels();
-            setSubId(item.open ? null : item.id);
+            setSubId(item.id);
             return;
         }
         if (item.kind === 'panel') {
             // A picker from a row of the small menu opens to its right, and the small menu stays; any other closes it.
             if (!sub?.rows?.some((r) => (r as ToolRow).id === item.id)) setSubId(null);
             closePanels(item);
-            item.onOpenChange?.(!item.open);
+            if (!item.open) item.onOpenChange?.(true);
             return;
         }
         if (item.kind !== 'toggle') setOpen(false);
@@ -295,25 +303,22 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     }, [closePanels, setSubId, sub]);
 
 
-    const flyout = <Flyouts flyoutRef={flyoutRef} pickerRef={pickerRef} sub={sub} pickerInSub={pickerInSub} testId={testId} onPick={pick} t={t}>{children}</Flyouts>;
+    const flyout = <ComposerMenuContext.Provider value={menuHandle}><Flyouts flyoutRef={flyoutRef} pickerRef={pickerRef} sub={sub} pickerInSub={pickerInSub} testId={testId} onPick={pick} t={t}>{children}</Flyouts></ComposerMenuContext.Provider>;
 
     // No rows means no button — but the handed-off pickers still need their
     // positioning root, so they are never dropped along with it.
     if (rows.length === 0) return <div className={`relative ${className}`}>{flyout}</div>;
 
-    // Collapsed, the button still has to admit that something is switched on or
-    // differs from the default (a skill, memory off, a project) — otherwise
-    // hiding the row hides the state with it. A labelled trigger says it with
-    // its count instead.
+    // A labelled trigger says with its count what differs from the default; the "+" says nothing, the chips beside it do.
     const name = menuNameOf(t, menuLabel);
 
-    const groups = GROUP_ORDER
+    const groups = groupOrder
         .map(g => rows.filter(r => (r.group || 'mode') === g))
         .filter(g => g.length > 0);
 
     return (
         <div className={`relative ${className}`} ref={rootRef}>
-            <MenuTrigger trigger={trigger} open={open} onToggle={() => { setSubId(null); setOpen(v => !v); }} name={name} testId={testId} showDot={rows.some(r => r.dot || r.changed)} />
+            <MenuTrigger trigger={trigger} open={open} onToggle={() => { setSubId(null); setOpen(v => !v); }} name={name} testId={testId} />
 
             {open && (
                 <div

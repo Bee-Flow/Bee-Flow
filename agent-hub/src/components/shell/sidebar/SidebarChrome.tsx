@@ -11,41 +11,28 @@ type Translate = (key: string, fallback?: string) => string;
 const RAIL_BUTTON = 'group relative grid place-items-center w-10 h-10 rounded-[var(--ui-radius-md)] text-[var(--ui-text-muted)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
 const ICON_BUTTON = 'grid place-items-center w-9 h-9 rounded-[var(--ui-radius-md)] text-[var(--ui-text-subtle)] hover:bg-[var(--ui-bg-hover)] hover:text-[var(--ui-text)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ui-focus)]';
 
-/**
- * White-label override: in self-hosted deploys the org's uploaded logo
- * replaces the Bee Flow logo (with a "Powered by Bee Flow" line below it).
- */
-export interface OrgBrand { logoUrl: string; altText: string }
+/** White-label override: in self-hosted deploys the org's uploaded logo replaces the Bee Flow logo. */
+interface OrgBrand { logoUrl: string; altText: string }
 
 /**
  * The header of the menu: the collapse control at the far left, the name of the side
  * on screen (Chat, Apps, Studio; for someone with one side the product's), and at the right the switch between the
- * sides. In self-hosted white-label mode the "Powered by Bee Flow" line sits under it.
+ * sides. With an organisation's own brand nothing names Bee Flow under it.
  */
-export function PanelHeader({ t, title, sides, isMobile, brand, onCollapse }: {
+export function PanelHeader({ t, title, sides, isMobile, onCollapse }: {
     t: Translate;
     title: string;
     /** The switch between the sides (ShellRail's WorkspaceSwitch), for someone with more than one. */
     sides?: ReactNode;
     isMobile?: boolean;
-    brand: OrgBrand | null;
     onCollapse?: (() => void) | null;
 }) {
     return (
-        <>
-            <div className="flex h-14 flex-shrink-0 items-center gap-1.5 pl-2 pr-3">
-                <CollapseControl t={t} isMobile={isMobile} onCollapse={onCollapse} />
-                <h2 className="m-0 flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]" data-testid="sidebar-panel-title">{title}</h2>
-                {sides}
-            </div>
-            {brand && (
-                <div className="flex-shrink-0 px-4 -mt-2 mb-1 text-[length:var(--ui-text-xs)] text-left text-[var(--ui-text-subtle)]">
-                    <a href="https://beeflow.nl" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--ui-text-muted)] transition-colors">
-                        {t('sidebar.powered_by', 'Powered by Bee Flow')}
-                    </a>
-                </div>
-            )}
-        </>
+        <div className="flex h-14 flex-shrink-0 items-center gap-1.5 pl-2 pr-3">
+            <CollapseControl t={t} isMobile={isMobile} onCollapse={onCollapse} />
+            <h2 className="m-0 flex-1 min-w-0 truncate text-[length:var(--ui-text-lg)] font-semibold tracking-[-0.01em] text-[var(--ui-text)]" data-testid="sidebar-panel-title">{title}</h2>
+            {sides}
+        </div>
     );
 }
 

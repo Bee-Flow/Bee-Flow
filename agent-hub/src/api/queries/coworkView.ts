@@ -5,9 +5,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch, apiRequest } from '../typedRequest';
 
-export type SavedCoworkView = 'orb' | 'chat' | 'advanced';
-const VIEWS: readonly SavedCoworkView[] = ['orb', 'chat', 'advanced'];
-const viewOf = (value: unknown): SavedCoworkView | null => VIEWS.find((view) => view === value) ?? null;
+export type SavedCoworkView = 'orb' | 'advanced';
+const VIEWS: readonly SavedCoworkView[] = ['orb', 'advanced'];
+// "Chat only" is no view any more: whoever stored it talks to Bee.
+const viewOf = (value: unknown): SavedCoworkView | null => (value === 'chat' ? 'orb' : VIEWS.find((view) => view === value) ?? null);
 
 /** Stores the view; a failed save keeps the local choice and is retried with the next one. */
 export function saveCoworkView(view: SavedCoworkView): Promise<unknown> {

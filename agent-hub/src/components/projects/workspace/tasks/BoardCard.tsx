@@ -84,9 +84,11 @@ function CardChips({ task }: { task: ProjectTask }) {
 // Presses on these never start a pointer drag: they are controls of their own.
 const NO_DRAG = 'details, select, input, textarea, a, button:not([data-card-title]), [data-drag-handle], [role="menu"]';
 
-export default function BoardCard({ task, canEdit, people, columns, columnId, onOpen, onMove, onDelete }: {
+export default function BoardCard({ task, canEdit, people, columns, columnId, onOpen, onMove, onDelete, badge }: {
     task: ProjectTask; canEdit: boolean; people: People; columns: BoardColumn[]; columnId: string;
     onOpen: () => void; onMove: (columnId: string) => void; onDelete?: (task: ProjectTask) => void;
+    /** Where the task belongs, on a board across projects. */
+    badge?: React.ReactNode;
 }) {
     const { t } = useTranslation();
     const { setNodeRef: setDragNode, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({ id: task.id, disabled: !canEdit });
@@ -111,6 +113,7 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
                         {task.title || t('project_tasks.untitled', 'Untitled task')}
                     </span>
                 </button>
+                {badge}
                 <CardChips task={task} />
                 <ItemViewers type="task" id={task.id} />
                 {facts ? (

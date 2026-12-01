@@ -7,10 +7,12 @@ import { contentIntentOf, normalizeWorkspaceTab, roleOfProject, toWorkspaceUser 
 describe('normalizeWorkspaceTab', () => {
     it('keeps a known tab and maps the old ids', () => {
         expect(normalizeWorkspaceTab('knowledge')).toBe('knowledge');
+        expect(normalizeWorkspaceTab('library')).toBe('library');
         expect(normalizeWorkspaceTab('general')).toBe('settings');
         expect(normalizeWorkspaceTab('threads')).toBe('chats');
         expect(normalizeWorkspaceTab('resources')).toBe('overview');
-        expect(normalizeWorkspaceTab('memory')).toBe('knowledge');
+        // Memory is a switch on the Overview now.
+        expect(normalizeWorkspaceTab('memory')).toBe('overview');
         expect(normalizeWorkspaceTab('danger')).toBe('settings');
         expect(normalizeWorkspaceTab('nonsense')).toBe('overview');
         expect(normalizeWorkspaceTab(null)).toBe('overview');

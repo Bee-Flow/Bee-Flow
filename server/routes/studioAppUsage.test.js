@@ -191,5 +191,5 @@ test('the mount carries the same module and capability gates as the rest of App 
     const line = INDEX.split('\n').find(l => l.includes("require('./routes/studioAppUsage')"));
     assert.match(line, /app\.use\('\/api\/studio-apps'/);
     assert.match(line, /requireModule\('apps'\)/);
-    assert.match(line, /requireCapability\('app_studio'\)/);
+    assert.match(line, /requireAppsUse/);
 });

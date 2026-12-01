@@ -1,5 +1,3 @@
-import React from 'react';
-import { UserCog } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { readinessStamp, useReadiness } from '@/api/queries/automation/readiness';
 import { useAiActCheck } from '@/api/queries/automation/aiActCheck';
@@ -9,17 +7,6 @@ import type { SettingsAutomation } from './settingsUi';
 import { ReadinessChecklist, readinessItems } from './ReadinessChecklist';
 
 export { agoText } from './ReadinessChecklist';
-
-// Editor preferences live in Settings > Appearance.
-const PREFERENCES_PATH = '/app/settings/appearance';
-
-/** In-app navigation, like the rest of the SPA: push the path, let the shell hear popstate. */
-function openPreferences(e: React.MouseEvent<HTMLAnchorElement>) {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    window.history.pushState({}, '', PREFERENCES_PATH);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-}
 
 function RailStatus({ saved, loading, failed }: { saved: boolean; loading: boolean; failed: boolean }) {
     const { t } = useTranslation();
@@ -33,16 +20,15 @@ function RailStatus({ saved, loading, failed }: { saved: boolean; loading: boole
 /**
  * The right column of Settings (artboard 5b): the AI Act card while Bee is
  * checking or has a question, the "Ready to activate?" checklist from GET
- * /:id/readiness, and the note that "Map fields automatically" moved to the
- * profile.
+ * /:id/readiness.
  */
 export default function ReadinessRail({ automation, onOpenSection, extrasClassName = 'contents' }: {
     automation: SettingsAutomation | null;
     onOpenSection?: (section: string) => void;
     /**
-     * Classes for the parts beyond the checklist (the AI Act card and the
-     * profile note). The Settings page hides them while the rail shares a
-     * column with the table of contents.
+     * Classes for the parts beyond the checklist (the AI Act card). The
+     * Settings page hides them while the rail shares a column with the table
+     * of contents.
      */
     extrasClassName?: string;
 }) {
@@ -68,16 +54,6 @@ export default function ReadinessRail({ automation, onOpenSection, extrasClassNa
                 <h3 className="font-semibold">{t('automations.ready.title', 'Ready to activate?')}</h3>
                 <RailStatus saved={!!id} loading={readiness.isLoading} failed={readiness.isError} />
                 {r && <ReadinessChecklist items={readinessItems(r, t, check.data)} onOpenSection={onOpenSection} />}
-            </div>
-
-            <div className={extrasClassName}>
-                <p className="flex gap-1.5 text-[var(--text-tertiary)] leading-4">
-                    <UserCog className="w-[13px] h-[13px] shrink-0 mt-px" aria-hidden />
-                    <span>
-                        {t('automations.ready.automap_note', '"Map fields automatically" is a personal preference and now lives in your profile under')}{' '}
-                        <a href={PREFERENCES_PATH} onClick={openPreferences} className="underline">{t('automations.ready.automap_link', 'Editor preferences')}</a>.
-                    </span>
-                </p>
             </div>
         </div>
     );

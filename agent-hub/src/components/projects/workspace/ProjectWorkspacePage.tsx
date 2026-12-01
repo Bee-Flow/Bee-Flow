@@ -51,7 +51,7 @@ const ProjectChatsTab = tabChunk<ChatsTabProps>(() => import('./chat/ProjectChat
 const DocumentsTab = tabChunk<ContentTabProps>(() => import('./content/DocumentsTab'));
 const NotebooksTab = tabChunk<ContentTabProps>(() => import('./content/NotebooksTab'));
 const MeetingsTab = tabChunk<ContentTabProps>(() => import('./content/MeetingsTab'));
-const KnowledgeTab = tabChunk<ContentTabProps>(() => import('./content/KnowledgeTab'));
+const LibraryTab = tabChunk<ContentTabProps & { part?: 'documents' | 'reference' | null }>(() => import('./content/LibraryTab'));
 
 interface Route { tab: WorkspaceTabId; sub: string | null; intent: WorkspaceIntent | null }
 
@@ -181,11 +181,13 @@ function TabContent({ route, project, role, props, onSettingsDirty }: {
     switch (route.tab) {
         case 'chats': page = <ProjectChatsTab {...common} onOpenThread={onOpenThread} onStartChat={onStartChat} />; break;
         case 'tasks': page = <TasksTab {...common} />; break;
-        case 'documents': page = <DocumentsTab {...content} />; break;
-        // A notebook is a document: the list is the Documents tab; one notebook opens in place.
-        case 'notebooks': page = route.sub ? <NotebooksTab {...content} /> : <DocumentsTab {...content} />; break;
+        // The Library holds the documents and what Bee looks things up in. One document (or notebook) opened from it
+        // fills the page; the old addresses open the Library on their own part.
+        case 'library': page = <LibraryTab {...content} />; break;
+        case 'documents': page = route.sub ? <DocumentsTab {...content} /> : <LibraryTab {...content} part="documents" />; break;
+        case 'notebooks': page = route.sub ? <NotebooksTab {...content} /> : <LibraryTab {...content} part="documents" />; break;
         case 'meetings': page = <MeetingsTab {...content} />; break;
-        case 'knowledge': page = <KnowledgeTab {...content} />; break;
+        case 'knowledge': page = <LibraryTab {...content} part="reference" />; break;
         default: page = <OverviewTab {...common} onOpenTab={route.go} onStartChat={onStartChat} onOpenThread={onOpenThread} />;
     }
     return (

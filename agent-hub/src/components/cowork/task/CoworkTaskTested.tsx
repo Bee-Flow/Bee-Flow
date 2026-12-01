@@ -5,8 +5,8 @@
  * the owner approves what they have seen.
  *
  * The decision is on the card itself, under what the test produced: what is asked ("The steps are ready and tested.
- * Check them once."), then Approve (the steps on screen, by their fingerprint), "Change something" (opens What in
- * Settings, where the sentence is) and "Test, sends nothing" (once more). The page shows this card in place of the
+ * Check them once."), then, side by side, Approve (the steps on screen, by their fingerprint), "Change something"
+ * (opens What in Settings, where the sentence is) and "Test, sends nothing" (once more). The page shows this card in place of the
  * "check the steps" card of Needs you, so there is one place to decide and one Approve on the page.
  */
 import { useQueryClient } from '@tanstack/react-query';
@@ -77,15 +77,11 @@ export default function CoworkTaskTested({ coworkId, plan, fingerprint, changed 
                         : t('cowork_home.need.check', 'The steps are ready and tested. Check them once.')}
                 </p>
             )}
+            {/* The three answers side by side: approve what was seen, change it, or test once more. */}
             <div className={ROW_ACTIONS}>
                 {fingerprint && <button type="button" className={BTN_PRIMARY} disabled={approve.isPending} onClick={() => onApprove(fingerprint)}>{t('cowork_task.tested.approve', 'Approve')}</button>}
-                <details>
-                    <summary className="w-fit cursor-pointer py-2 text-[13px] text-[var(--text-secondary)]">{t('cowork_overview.advanced', 'Advanced')}</summary>
-                    <div className={ROW_ACTIONS}>
-                        <button type="button" className={BTN_QUIET} onClick={onChange}>{t('cowork_task.tested.change', 'Change something')}</button>
-                        <button type="button" className={BTN_QUIET} disabled={testing || approve.isPending} onClick={onTest}>{t('cowork_task.steps.test', 'Test, sends nothing')}</button>
-                    </div>
-                </details>
+                <button type="button" className={BTN_QUIET} onClick={onChange}>{t('cowork_task.tested.change', 'Change something')}</button>
+                <button type="button" className={BTN_QUIET} disabled={testing || approve.isPending} onClick={onTest}>{t('cowork_task.steps.test', 'Test, sends nothing')}</button>
             </div>
             <Failure error={approve.error} t={t} />
         </section>

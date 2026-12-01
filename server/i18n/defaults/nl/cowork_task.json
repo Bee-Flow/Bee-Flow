@@ -437,7 +437,18 @@
     "cowork_task.drafts.try_started": "De proef loopt. Het concept dat hij zou opslaan verschijnt bij Uitvoeringen; er gaat niets naar Outlook.",
     "cowork_task.drafts.try_subject": "Onderwerp",
     "cowork_task.drafts.waiting": "Bij Concepten",
-    "cowork_task.history.drafts": "Concepten"
+    "cowork_task.history.drafts": "Concepten",
+    "cowork_task.orb.make_failed_why": "Ik kon de stappen niet maken: {why}",
+    "cowork_task.orb.make_failed": "Ik kon de stappen niet maken. Vertel me nog eens wat je nodig hebt, in andere woorden.",
+    "cowork_task.orb.test_not_started": "De test kon niet starten: {why}",
+    "cowork_task.orb.test_failed_at": "De test stopte bij “{step}”. Er is niets gewijzigd of verstuurd.",
+    "cowork_task.orb.see_what_failed": "Bekijk wat er misging",
+    "cowork_task.orb.test_passed_approve": "De test is geslaagd. Er is niets gewijzigd of verstuurd. Bekijk het resultaat en keur het goed.",
+    "cowork_task.orb.review_approve": "Bekijken en goedkeuren",
+    "cowork_task.orb.test_once": "Test het één keer",
+    "cowork_task.edit.about_steps": "Over de stappen: {steps}",
+    "cowork_task.edit.pending_test": "Begrepen. Klik op Opslaan en testen: ik maak de stappen opnieuw met deze wijziging en test ze één keer. Dat duurt een minuut of twee, en er wordt niets verstuurd.",
+    "cowork_task.edit.pending_save": "Begrepen. Klik op Opslaan om dit in de instructies te bewaren."
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"

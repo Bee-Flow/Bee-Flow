@@ -122,7 +122,7 @@ function expectNoOverlay() {
 }
 
 describe('the introduction', () => {
-    it('introduces a new account with sample steps, then remembers its chat-only choice', async () => {
+    it('introduces Bee to a new account in a short story with sample steps, then remembers the choice to talk to her', async () => {
         const user = userEvent.setup();
         const viewer = { id: 'tour-test' };
         localStorage.removeItem('cowork.2.view.tour-test');
@@ -131,28 +131,26 @@ describe('the introduction', () => {
         const first = renderWithClient(<CoworkPage user={viewer} />);
         try {
             // The server is asked first whether this person already saw the introduction.
-            for (let tick = 0; tick < 20 && !screen.queryByText('Introducing Cowork 2.0'); tick++) await act(() => vi.advanceTimersByTimeAsync(0));
-            expect(screen.queryByRole('button', { name: 'Chat only' })).toBeNull();
+            for (let tick = 0; tick < 20 && !screen.queryByText('Meet Bee'); tick++) await act(() => vi.advanceTimersByTimeAsync(0));
+            expect(screen.queryByRole('button', { name: /Talk to Bee/ })).toBeNull();
             const advance = () => { act(() => vi.advanceTimersByTime(30000)); };
             const until = (appears: () => HTMLElement | null) => {
                 for (let scene = 0; scene < 35 && !appears(); scene++) advance();
                 expect(appears()).toBeInTheDocument();
             };
-            until(() => screen.queryByRole('button', { name: /Look back one week/ }));
-            expect(screen.getByRole('button', { name: /Look back one week/ }).closest('li')).toHaveAttribute('aria-current', 'step');
+            until(() => screen.queryByRole('button', { name: /Skip empty notes/ }));
+            expect(screen.getByRole('button', { name: /Skip empty notes/ }).closest('li')).toHaveAttribute('aria-current', 'step');
             expect(screen.getByRole('button', { name: /Read the meeting notes/ })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /Have it ready for you/ })).toBeInTheDocument();
-            until(() => screen.queryByText('Weekly digest', { exact: true }));
-            until(() => screen.queryByText('You · Weekly digest'));
-            until(() => screen.queryByText('Accepted · Starts after the weekly digest'));
-            until(() => screen.queryByRole('button', { name: 'Chat only' }));
+            until(() => screen.queryByRole('button', { name: /Talk to Bee/ }));
+            expect(screen.queryByRole('button', { name: /Chat only/ })).toBeNull();
             expect(screen.queryByRole('button', { name: 'Skip intro' })).toBeNull();
         } finally { vi.useRealTimers(); }
-        await user.click(screen.getByRole('button', { name: 'Chat only' }));
+        await user.click(screen.getByRole('button', { name: /Talk to Bee/ }));
         first.unmount();
         renderWithClient(<CoworkPage user={viewer} />);
         expect(await screen.findByRole('textbox', { name: /Ask Bee/ })).toBeInTheDocument();
-        expect(document.querySelector('.cowork-orb')).toBeNull();
+        expect(document.querySelector('.cowork-orb')).toBeInTheDocument();
     });
 
     it('lets a new account skip the introduction straight to the view choice', async () => {
@@ -160,9 +158,9 @@ describe('the introduction', () => {
         localStorage.removeItem('cowork.2.view.skip-test');
         serve();
         renderWithClient(<CoworkPage user={{ id: 'skip-test' }} />);
-        expect(await screen.findByText('Introducing Cowork 2.0')).toBeInTheDocument();
+        expect(await screen.findByText('Meet Bee')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Skip intro' }));
-        expect(screen.getByRole('button', { name: 'Chat only' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Talk to Bee/ })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull();
     });
 
@@ -170,19 +168,19 @@ describe('the introduction', () => {
         localStorage.removeItem('cowork.2.view.first-test');
         serve();
         renderWithClient(<CoworkPage user={{ id: 'first-test' }} />);
-        expect(await screen.findByText('Introducing Cowork 2.0')).toBeInTheDocument();
+        expect(await screen.findByText('Meet Bee')).toBeInTheDocument();
         const saves = calls.filter((c) => pathOf(c) === '/ai/user-settings' && c.method === 'POST');
         expect(saves.map((c) => c.body)).toEqual([{ coworkView: 'orb' }]);
     });
 
-    it('skips the introduction for a person whose view is stored on the server', async () => {
+    it('skips the introduction for a person whose view is stored on the server; the old "Chat only" talks to Bee', async () => {
         localStorage.removeItem('cowork.2.view.known-test');
         calls = stubRecordingFetch(({ url }) => new URL(url, 'http://x').pathname === '/ai/user-settings'
             ? jsonResponse({ coworkView: 'chat' }) : jsonResponse({}));
         renderWithClient(<CoworkPage user={{ id: 'known-test' }} />);
         expect(await screen.findByRole('textbox', { name: /Ask Bee/ })).toBeInTheDocument();
-        expect(screen.queryByText('Introducing Cowork 2.0')).toBeNull();
-        expect(document.querySelector('.cowork-orb')).toBeNull();
+        expect(screen.queryByText('Meet Bee')).toBeNull();
+        expect(document.querySelector('.cowork-orb')).toBeInTheDocument();
         expect(calls.some((c) => c.method === 'POST' && pathOf(c) === '/ai/user-settings')).toBe(false);
     });
 

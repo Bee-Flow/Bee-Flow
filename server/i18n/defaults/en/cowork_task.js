@@ -442,5 +442,16 @@ module.exports = {
     "cowork_task.drafts.try_started": "The try is running. The draft it would save appears under Runs; nothing goes to Outlook.",
     "cowork_task.drafts.try_subject": "Subject",
     "cowork_task.drafts.waiting": "In Drafts",
-    "cowork_task.history.drafts": "Drafts"
+    "cowork_task.history.drafts": "Drafts",
+    "cowork_task.orb.make_failed_why": "I could not make the steps: {why}",
+    "cowork_task.orb.make_failed": "I could not make the steps. Tell me again what you need, in other words.",
+    "cowork_task.orb.test_not_started": "The test could not start: {why}",
+    "cowork_task.orb.test_failed_at": "The test stopped at “{step}”. Nothing was changed or sent.",
+    "cowork_task.orb.see_what_failed": "See what went wrong",
+    "cowork_task.orb.test_passed_approve": "The test passed. Nothing was changed or sent. Look at the result and approve it.",
+    "cowork_task.orb.review_approve": "Review and approve",
+    "cowork_task.orb.test_once": "Test it once",
+    "cowork_task.edit.about_steps": "About the steps: {steps}",
+    "cowork_task.edit.pending_test": "Got it. Press Save and test: I make the steps again with this change and test them once. That takes a minute or two, and nothing is sent.",
+    "cowork_task.edit.pending_save": "Got it. Press Save to keep this in the instructions.",
 };

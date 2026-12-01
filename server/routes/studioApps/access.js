@@ -10,6 +10,8 @@
 const userStore = require('../../stores/userStore');
 const { resolveAudienceContext } = require('../../auth/audience');
 const { requirePermission } = require('../../auth/permissions');
+const { requireCapability } = require('../../core/entitlements/entitlements');
+const { tagGate, readGate } = require('../../auth/gateMeta');
 // Publish / unpublish / groups, shared with a Solution stage's on/off.
 const appAudience = require('../../appStudio/appAudience');
 const studioAppStore = require('../../stores/studioAppStore');
@@ -18,7 +20,7 @@ const { sessionUser } = require('../../core/http/sessionUser');
 
 // ── Who may BUILD an app, as opposed to use one ──────────────────────
 // The mount in server/index.js gates /api/studio-apps on requireModule('apps')
-// + requireCapability('app_studio'). Those answer "does this installation have
+// + App Studio in the organisation. Those answer "does this installation have
 // App Studio?" — not "may this person build and publish with it". The
 // `manage_apps` permission existed in the registry and had no enforcement site
 // anywhere, so any signed-in member of an org with the capability could create
@@ -39,10 +41,34 @@ const { sessionUser } = require('../../core/http/sessionUser');
 // carry it and a plain member does not. routes/writeGates.test.js pins both
 // halves: the gate on the routes AND a grant in the policy.
 //
-// Applied to the WRITE and PUBLISH routes only. Reading and running an app stay
-// on the capability: using what somebody else built is the ordinary case, and
-// the runtime routes have their own per-app access rules.
-const requireManageApps = requirePermission('manage_apps');
+// Applied to the WRITE and PUBLISH routes only. Reading and running an app need
+// App Studio in the organisation only (server/index.js requireAppsUse): using
+// what somebody else built is the ordinary case, and the runtime routes have
+// their own per-app access rules.
+const manageAppsPermission = requirePermission('manage_apps');
+// The mount lets anyone in an organisation WITH App Studio through (requireAppsUse below), so the people
+// an app is published to need no App Studio grant of their own. Building does: the role's manage_apps AND
+// the person's own grant (the org admin's "App Studio" toggle for a group). server/index.js hands that gate
+// in at boot (useBuildGrant); a router mounted on its own in a test builds on the permission alone, as before.
+/** @type {(req: import('express').Request<{ id: string }>, res: import('express').Response, next: import('express').NextFunction) => unknown} */
+let buildGrant = (_req, _res, next) => next();
+/** @param {typeof buildGrant} gate */
+function useBuildGrant(gate) { buildGrant = gate; }
+// Using an app (server/index.js mounts /api/studio-apps behind it): App Studio in the ORGANISATION. An org admin
+// gives App Studio to the group that builds; everybody an app is published to opens it.
+const requireAppsUse = requireCapability('app_studio', { orgWide: true });
+/**
+ * Both gates in one middleware: the permission first, then the grant. Tagged as the permission gate it starts
+ * with, so the route walk (auth/routeContract.js) keeps reading these routes as permission-gated.
+ * @param {(req: import('express').Request<{ id: string }>, res: import('express').Response, next: import('express').NextFunction) => unknown} permissionGate
+ * @param {(req: import('express').Request<{ id: string }>, res: import('express').Response, next: import('express').NextFunction) => unknown} grantGate
+ */
+function bothGates(permissionGate, grantGate) {
+    return tagGate(function requireManageApps(/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res, /** @type {import('express').NextFunction} */ next) {
+        permissionGate(req, res, (/** @type {unknown} */ err) => (err ? next(err) : grantGate(req, res, next)));
+    }, readGate(permissionGate) || { axis: 'rbac', anyOf: ['manage_apps', 'all'] });
+}
+const requireManageApps = bothGates(manageAppsPermission, (req, res, next) => buildGrant(req, res, next));
 
 // The orgs the caller is a MEMBER of, as a plain array for the store predicates
 // (auth/audience resolveAudienceContext, memberOrgIds): a super-admin sees what is published to their
@@ -108,6 +134,9 @@ async function gateOwnedApp(req, res, next) {
 
 module.exports = {
     requireManageApps,
+    requireAppsUse,
+    useBuildGrant,
+    bothGates,
     gateOwnedApp,
     audienceFor,
     refuseRead,

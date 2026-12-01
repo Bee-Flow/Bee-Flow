@@ -24,6 +24,8 @@ interface EntitlementsState {
     superAdmin: boolean;
     effective: CapabilitySets;
     ceiling: CapabilitySets;
+    /** What the organisation has (its plan, narrowed by its access menu), granted to this person or not. */
+    orgAvailable: CapabilitySets;
     reasons: Record<string, string>;
     registry: CapabilityRegistryEntry[];
     error: string | null | undefined;
@@ -40,6 +42,11 @@ export interface EntitlementsValue {
     registry?: CapabilityRegistryEntry[];
     error?: string | null;
     can: (id: string) => boolean;
+    /**
+     * The organisation has it, granted to this person or not: for USING what somebody with the grant made (a
+     * published app). The server's requireOrgCapability gives the same answer.
+     */
+    orgHas?: (id: string) => boolean;
     inCeiling: (id: string) => boolean;
     lockReason: (id: string) => string | null;
     hasTier: (req: string) => boolean;
@@ -70,6 +77,7 @@ const EntitlementsContext = createContext<EntitlementsValue>({
     effective: EMPTY,
     ceiling: EMPTY,
     can: () => false,
+    orgHas: () => false,
     inCeiling: () => false,
     lockReason: () => null,
     hasTier: () => false,
@@ -88,6 +96,7 @@ interface EntitlementsAnswer {
     superAdmin?: boolean;
     effective?: CapabilitySets;
     ceiling?: CapabilitySets;
+    orgAvailable?: CapabilitySets;
     reasons?: Record<string, string>;
     registry?: unknown;
 }
@@ -100,6 +109,7 @@ const INITIAL: EntitlementsState = {
     superAdmin: false,
     effective: EMPTY,
     ceiling: EMPTY,
+    orgAvailable: EMPTY,
     reasons: {},
     registry: [],
     error: null,
@@ -115,12 +125,22 @@ function stateOf(j: EntitlementsAnswer | undefined, error: Error | null, answere
         superAdmin: !!j.superAdmin,
         effective: j.effective || EMPTY,
         ceiling: j.ceiling || EMPTY,
+        orgAvailable: j.orgAvailable || EMPTY,
         reasons: j.reasons || {},
         registry: Array.isArray(j.registry) ? j.registry as CapabilityRegistryEntry[] : [],
         error: null,
     } : INITIAL;
     if (!error) return answered ? { ...base, loading: false } : base;
     return { ...base, loading: false, error: error instanceof RefusedError ? `HTTP ${error.status}` : errorMessage(error) };
+}
+
+/** One capability bucket as Sets; a legacy `mcp` bucket (an older backend) folds into integration. */
+function kindSets(sets: CapabilitySets) {
+    return {
+        core: new Set(sets.core || []),
+        beta: new Set(sets.beta || []),
+        integration: new Set([...(sets.integration || []), ...(sets.mcp || [])]),
+    };
 }
 
 export function EntitlementsProvider({ children }: EntitlementsProviderProps) {
@@ -145,20 +165,13 @@ export function EntitlementsProvider({ children }: EntitlementsProviderProps) {
     const value = useMemo(() => {
         // Defensive: fold any legacy `mcp` bucket (older backend payload) into
         // integration so frontend/backend deploy order can't break gating.
-        const effSets = {
-            core: new Set(state.effective.core || []),
-            beta: new Set(state.effective.beta || []),
-            integration: new Set([...(state.effective.integration || []), ...(state.effective.mcp || [])]),
-        };
-        const ceilSets = {
-            core: new Set(state.ceiling.core || []),
-            beta: new Set(state.ceiling.beta || []),
-            integration: new Set([...(state.ceiling.integration || []), ...(state.ceiling.mcp || [])]),
-        };
+        const effSets = kindSets(state.effective);
+        const ceilSets = kindSets(state.ceiling);
         // Accept either a capability id OR a legacy licence-feature name: map
         // licence-feature → capability id so every hasFeature('X')/can('X') call
         // site resolves to the same effective set the server's requireCapability
         // uses, regardless of which namespace the caller passes.
+        const orgSets = kindSets(state.orgAvailable);
         const featureToCapId: Record<string, string> = {};
         for (const c of (state.registry || [])) {
             if (!c || !c.id) continue;
@@ -178,6 +191,7 @@ export function EntitlementsProvider({ children }: EntitlementsProviderProps) {
             registry: state.registry,
             error: state.error,
             can: (id: string) => has(effSets, id),
+            orgHas: (id: string) => has(effSets, id) || has(orgSets, id),
             inCeiling: (id: string) => has(ceilSets, id),
             lockReason: (id: string) => (has(effSets, id) ? null : (has(ceilSets, id) ? 'not_granted' : (state.reasons[resolveId(id)] || 'ceiling'))),
             hasTier: (req: string) => (TIER_RANK[state.tier] ?? -1) >= (TIER_RANK[normalizeTier(req)] ?? 99),
