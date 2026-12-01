@@ -1,4 +1,4 @@
-import { tierLabel } from '../../licensing/tierMeta';
+import { TIER_META, tierI18nKey, tierLabel } from '../../licensing/tierMeta';
 import { nOf } from '../../admin/Studio/KnowledgeStudio/plural';
 import type { KbSource, TokenisationInfo } from '@/hooks/useChatEngine/types';
 import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
@@ -47,6 +47,8 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
     const visibleTools = (msg.toolHistory as ToolEntry[] | undefined)?.filter((t: ToolEntry) => t.name !== 'sequentialthinking') || [];
     const totalMs = visibleTools.reduce((acc: number, t: ToolEntry) => acc + (t.endTime && t.startTime ? t.endTime - t.startTime : 0), 0);
     const totalSec = totalMs > 0 ? (totalMs / 1000).toFixed(1) : null;
+    // A built-in depth in the person's language; a custom tier carries its own name.
+    const depthName = (key: string) => (TIER_META[key] ? t(tierI18nKey(key), tierLabel(key)) : tierLabel(key));
     return (
     <div className="mt-3 pt-3 p-3 rounded-lg [background-color:rgba(0,0,0,0.018)] [border:1px_solid_rgba(0,0,0,0.05)]">
         <details className="group/reasoning">
@@ -70,25 +72,25 @@ const HowIGotThisAnswer = ({ msg, idx, allMessages, hasPrivacyInfo, t: tProp, sh
                     )}
                     {msg.autoSelectedTier ? (
                         <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={msg.modelId || ''}>
-                            {t('chat.msg.auto_picked', 'Auto → {tier}', { tier: tierLabel(msg.autoSelectedTier) })}
+                            {t('chat.msg.auto_picked', 'Auto → {tier}', { tier: depthName(msg.autoSelectedTier) })}
                         </span>
                     ) : msg.modelTier ? (
                         <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)]" title={msg.modelId || ''}>
-                            {tierLabel(msg.modelTier)}
+                            {depthName(msg.modelTier)}
                         </span>
                     ) : null}
                     {(msg.tokenisationInfo?.count as number) > 0 && (() => {
                         const _act = (msg.tokenisationInfo as TokenisationInfo).action;
                         const _noun = t(
-                            _act === 'restore' ? 'chat.msg.tok_noun_restored'
-                                : _act === 'protected' ? 'chat.msg.tok_noun_protected'
-                                    : 'chat.msg.tok_noun_redacted',
+                            _act === 'restore' ? 'chat_flow.tok_noun_restored'
+                                : _act === 'protected' ? 'chat_flow.tok_noun_protected'
+                                    : 'chat_flow.tok_noun_redacted',
                             _act === 'restore' ? 'restored' : _act === 'protected' ? 'protected' : 'redacted',
                         );
                         const _title = t(
-                            _act === 'restore' ? 'chat.msg.tok_hint_restored'
-                                : _act === 'protected' ? 'chat.msg.tok_hint_protected'
-                                    : 'chat.msg.tok_hint_redacted',
+                            _act === 'restore' ? 'chat_flow.tok_hint_restored'
+                                : _act === 'protected' ? 'chat_flow.tok_hint_protected'
+                                    : 'chat_flow.tok_hint_redacted',
                             _act === 'restore'
                                 ? 'Tokens from earlier turns appeared in this reply and were restored to real values before display'
                                 : _act === 'protected'

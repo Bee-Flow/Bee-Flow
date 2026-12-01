@@ -4,7 +4,18 @@
     "chat_flow.continue_prompt": "Ga verder waar je gebleven was.",
     "chat_flow.retry_depth_heading": "Opnieuw met diepgang",
     "chat_flow.stopped": "Gestopt",
-    "chat_flow.templates_empty": "Nog geen sjablonen. Zodra er een is gemaakt in je organisatie, staat het hier."
+    "chat_flow.templates_empty": "Nog geen sjablonen. Zodra er een is gemaakt in je organisatie, staat het hier.",
+    "chat_flow.tok_hint_protected": "Privacybescherming staat aan voor dit gesprek: tokens uit eerdere beurten zijn veilig bewaard",
+    "chat_flow.tok_hint_redacted": "Gevoelige gegevens zijn in de vraag vervangen door tokens en in het antwoord teruggezet",
+    "chat_flow.tok_hint_restored": "Tokens uit eerdere beurten kwamen in dit antwoord voor en zijn vóór het tonen teruggezet naar de echte waarden",
+    "chat_flow.tok_noun_protected": "beschermd",
+    "chat_flow.tok_noun_redacted": "afgeschermd",
+    "chat_flow.tok_noun_restored": "hersteld",
+    "chat_flow.tool_document_add_to_project": "Het document aan het project toegevoegd",
+    "chat_flow.tool_document_download": "Het document klaargezet om te downloaden",
+    "chat_flow.tool_document_edit": "Het document aangepast",
+    "chat_flow.tool_document_read": "Het document gelezen",
+    "chat_flow.tool_document_write": "Het document geschreven"
   },
   "sameAsEnglish": []
 }
