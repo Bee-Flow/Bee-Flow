@@ -40,7 +40,7 @@ export function collectMyTasks(projects: readonly Project[], facts: Record<strin
 }
 
 /** The earliest due date first, no date last; then the higher priority; then the title. */
-export function compareMyTasks(a: MyTask, b: MyTask): number {
+function compareMyTasks(a: MyTask, b: MyTask): number {
     const due = (a.task.dueDate || '9999-12-31').localeCompare(b.task.dueDate || '9999-12-31');
     if (due) return due;
     const rank = priorityRank(b.task.priority) - priorityRank(a.task.priority);

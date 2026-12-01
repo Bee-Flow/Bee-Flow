@@ -52,7 +52,7 @@ export default function LibraryTab(props: ContentTabProps & { part?: LibraryPart
                             {t('project_work.library.documents_desc', 'What you work on together: documents, notebooks and spreadsheets. Everyone in the project can open them.')}
                         </p>
                     </div>
-                    <DocumentsTab {...props} sub={null} intent={part === 'documents' ? props.intent : null} />
+                    <DocumentsTab {...props} sub={null} intent={part === 'documents' ? props.intent : null} inLibrary />
                 </section>
             )}
             {show !== 'documents' && (

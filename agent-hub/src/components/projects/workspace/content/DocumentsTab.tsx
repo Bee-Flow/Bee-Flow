@@ -292,7 +292,7 @@ function DocumentsDialogs({ projectId, projectName, me, picker, inProject, movin
     );
 }
 
-function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpenTab, intent, notebooksEnabled }: ContentTabProps) {
+function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpenTab, intent, notebooksEnabled, inLibrary = false }: DocumentsTabProps) {
     const { t } = useTranslation();
     const canEdit = canEditContent(role);
     const notebooksOn = notebooksEnabled !== false;
@@ -325,6 +325,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
             <SectionToolbar
                 kind="document"
                 title={t('project_content.documents_title', 'Documents')}
+                headed={!inLibrary}
                 count={section.status === 'ok' ? total : null}
                 search={search} onSearch={total === 0 ? undefined : setSearch}
                 searchLabel={t('find.filter.documents', 'Filter documents')}
@@ -354,7 +355,10 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     );
 }
 
-export default function DocumentsTab(props: ContentTabProps) {
+/** `inLibrary`: shown as a part of the Library, which gives it its heading. */
+type DocumentsTabProps = ContentTabProps & { inLibrary?: boolean };
+
+export default function DocumentsTab(props: DocumentsTabProps) {
     if (props.sub) return <DocumentPane projectId={props.projectId} documentId={props.sub} onOpenSub={props.onOpenSub} currentUser={props.currentUser} />;
     return <DocumentsList {...props} />;
 }
