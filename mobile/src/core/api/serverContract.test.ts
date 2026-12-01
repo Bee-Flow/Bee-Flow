@@ -311,11 +311,11 @@ describe('notification rows (server/stores/notificationStore.js)', () => {
     });
 });
 
-describe('conversation list rows (server/stores/agent/directConversations.js)', () => {
+describe('conversation list rows (server/stores/agent/directConversationList.js)', () => {
     // Mirrored by ConversationSummary in src/features/chat/model/types.ts. The list
     // SELECT names its columns, so the pin is on that projection.
-    it('listDirectConversations still selects every column the sidebar reads', () => {
-        const slice = functionSlice(read('stores/agent/directConversations.js'), 'listDirectConversations');
+    it('listDirectRows still selects every column the sidebar reads', () => {
+        const slice = functionSlice(read('stores/agent/directConversationList.js'), 'listDirectRows');
         expect(
             absentTokens(slice, [
                 'id', 'title', 'model_tier', 'project_id', 'shared_scope',
