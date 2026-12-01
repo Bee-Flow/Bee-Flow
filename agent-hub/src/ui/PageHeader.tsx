@@ -1,6 +1,7 @@
 import type React from 'react';
 import { ChevronLeft, Menu as MenuIcon, Search } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
+import { EditableTitle } from './EditableTitle';
 import { IconButton } from './IconButton';
 import { cx, FOCUS_RING, PAGE_COLUMN, TEXT_SM } from './cx';
 import { usePhoneMenu, useReportPageHeader, useShellSearch } from './shellChrome';
@@ -39,6 +40,8 @@ export interface PageHeaderProps {
     titleAction?: React.ReactNode;
     /** Shown as the tooltip of the title (a one-line explanation that does not need a line on the page). */
     titleHint?: string;
+    /** Renames the item where its title stands; without it the title is plain text. */
+    onRename?: (name: string) => void;
     /** At most one primary Button. */
     primary?: React.ReactNode;
     /** At most two secondary Buttons/IconButtons. */
@@ -48,7 +51,25 @@ export interface PageHeaderProps {
     className?: string;
 }
 
-export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, primary, secondary, more, className }: PageHeaderProps) {
+function PageTitle({ title, nested, hint, onRename }: { title: string; nested: boolean; hint?: string; onRename?: (name: string) => void }) {
+    return (
+        <h1
+            className={cx(
+                'm-0 font-semibold text-[var(--ui-text)]',
+                onRename ? 'min-w-0' : 'truncate',
+                nested
+                    ? 'text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]'
+                    : 'text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] tracking-[-0.01em] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]',
+            )}
+            aria-current={nested ? 'page' : undefined}
+            title={onRename ? undefined : hint ?? title}
+        >
+            {onRename ? <EditableTitle title={title} onRename={onRename} /> : title}
+        </h1>
+    );
+}
+
+export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, onRename, primary, secondary, more, className }: PageHeaderProps) {
     const { t } = useTranslation();
     const openMenu = usePhoneMenu();
     const openSearch = useShellSearch();
@@ -84,18 +105,7 @@ export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, p
                             </li>
                         ))}
                         <li className="flex min-w-0 items-center gap-0.5">
-                            <h1
-                                className={cx(
-                                    'm-0 truncate font-semibold text-[var(--ui-text)]',
-                                    crumbs.length > 0
-                                        ? 'text-[length:var(--ui-text-lg)] leading-[var(--ui-leading-lg)]'
-                                        : 'text-[length:var(--ui-text-xl)] leading-[var(--ui-leading-xl)] tracking-[-0.01em] md:text-[length:var(--ui-text-2xl)] md:leading-[var(--ui-leading-2xl)]',
-                                )}
-                                aria-current={crumbs.length > 0 ? 'page' : undefined}
-                                title={titleHint ?? title}
-                            >
-                                {title}
-                            </h1>
+                            <PageTitle title={title} nested={crumbs.length > 0} hint={titleHint} onRename={onRename} />
                             {titleAction ? <span className="hidden shrink-0 md:inline-flex">{titleAction}</span> : null}
                         </li>
                     </ol>

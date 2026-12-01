@@ -29,7 +29,7 @@ function fakeEditor({ active = {} } = {}) {
 
 const baseProps = (editor) => ({
   editor,
-  t: (k, fb) => fb || k,
+  t: (k, fb, params) => (fb || k).replace('{count}', params?.count),
   insertItems: [{ key: 'h1', icon: () => null, label: 'Heading 1', apply: (c) => c.toggleHeading({ level: 1 }) }],
   onInsert: vi.fn(),
   wordCount: 42,
@@ -105,18 +105,20 @@ describe('EditorToolbar', () => {
     // proof has to be a dictionary that answers something else. Both labels
     // must come back in that dictionary's words, and the count itself must
     // still be the caller's number.
-    const dict = { 'notebooks.words': 'woorden', 'notebooks.saving': 'Opslaan…' };
-    const t = (k, fb) => (k in dict ? dict[k] : (typeof fb === 'string' ? fb : k));
+    const dict = { 'notebooks.n_words': '{count} woorden', 'notebooks.n_words_one': '{count} woord', 'notebooks.saving': 'Opslaan…' };
+    const t = (k, fb, params) => (k in dict ? dict[k] : (typeof fb === 'string' ? fb : k)).replace('{count}', params?.count);
     const { editor } = fakeEditor();
-    render(<EditorToolbar {...baseProps(editor)} t={t} saving />);
-    expect(screen.getByText(/42\s+woorden/)).toBeTruthy();
+    const { rerender } = render(<EditorToolbar {...baseProps(editor)} t={t} saving />);
+    expect(screen.getByText('42 woorden')).toBeTruthy();
+    rerender(<EditorToolbar {...baseProps(editor)} t={t} saving wordCount={1} />);
+    expect(screen.getByText('1 woord')).toBeTruthy();
     expect(screen.getByText('Opslaan…')).toBeTruthy();
   });
 
   it('falls back to English when the dictionary has neither label', () => {
     const { editor } = fakeEditor();
     render(<EditorToolbar {...baseProps(editor)} saving />);
-    expect(screen.getByText(/42\s+Words/)).toBeTruthy();
+    expect(screen.getByText('42 words')).toBeTruthy();
     expect(screen.getByText('Saving\u2026')).toBeTruthy();
   });
 });
