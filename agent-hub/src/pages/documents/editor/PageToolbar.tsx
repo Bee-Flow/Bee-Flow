@@ -74,14 +74,14 @@ function SuggestionsChip({ count, open, onToggle }: { count: number; open: boole
 export default function PageToolbar(props: PageToolbarProps) {
     const { t } = useTranslation();
     const { doc, isPanel } = props;
-    const filing = useFilingItem(doc, props.currentUserId ?? null);
+    const filing = useFilingItem(doc, props.currentUserId ?? null, { isPanel, onLeave: props.onLeave });
     const share = useEditorShare(doc, props.currentUserId ?? null, filing.open);
     const rename = useRenameItem(doc.name, !props.readOnly, props.onRename);
     const downloads: EditorMenuItem[] = [
         { id: 'pdf', label: t('documents.download_pdf', 'Download PDF'), icon: FileDown, disabled: props.downloading, onSelect: props.onDownload },
         { id: 'print', label: t('documents.print', 'Print'), icon: Printer, disabled: props.downloading, onSelect: props.onPrint },
     ];
-    const more = [...(rename.item ? [rename.item] : []), ...useMoreItems(props), ...(filing.item ? [filing.item] : [])];
+    const more = [...(rename.item ? [rename.item] : []), ...useMoreItems(props), ...filing.items];
     const status = (
         <>
             {props.live

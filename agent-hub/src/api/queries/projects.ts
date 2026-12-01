@@ -310,8 +310,9 @@ export function useAttachResource(projectId: string) {
             qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) });
             qc.invalidateQueries({ queryKey: projectKeys.detail(projectId) });
             qc.invalidateQueries({ queryKey: projectKeys.activity(projectId) });
-            // The pickers say "in another project" from these lists.
-            qc.invalidateQueries({ queryKey: ['project-content', 'mine'] });
+            // The pickers say "in another project" from these lists; the library and the meetings
+            // say where each item lives.
+            for (const queryKey of [['project-content', 'mine'], ['studio-documents'], ['meeting-library']]) qc.invalidateQueries({ queryKey });
         },
     });
 }

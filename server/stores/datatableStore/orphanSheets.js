@@ -13,8 +13,9 @@
  * leaves a table nobody can open, still counted against its owner.
  *
  * ── WHAT COUNTS AS "NO DOCUMENT POINTS AT IT" ───────────────────────
- * Documents are archived, never deleted, so a deleted spreadsheet's tables
- * are still pointed at (a restore brings them back) and are NEVER orphans.
+ * An archived spreadsheet's tables are still pointed at (a restore brings them
+ * back) and are NEVER orphans; one deleted for good takes its tables along
+ * (usecases/documentDelete.mts), and what that leaves behind is one.
  * A table is kept when ANY of these names it:
  *   - `studio_sheet_documents`, the table → document link every create and
  *     every save of a spreadsheet writes (stores/lib/sheetCrypto.attach) and

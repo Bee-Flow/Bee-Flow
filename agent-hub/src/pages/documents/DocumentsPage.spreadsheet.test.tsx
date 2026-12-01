@@ -27,6 +27,7 @@ const { default: DocumentsPage } = await import('./DocumentsPage');
 const sheetRow = { id: 's1', name: 'Budget', userId: 'me', docType: 'spreadsheet', kind: 'document', versionId: 'v1', updatedAt: new Date().toISOString() };
 
 beforeEach(() => {
+    sessionStorage.clear();
     for (const fn of Object.values(api)) fn.mockReset();
     client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
     api.documentRequest.mockImplementation(async (path: string) => {
@@ -54,10 +55,10 @@ describe('DocumentsPage: spreadsheets', () => {
         api.createSpreadsheet.mockResolvedValue({ id: 's-new' });
         renderPage();
         const u = userEvent.setup();
-        await u.click(await screen.findByRole('button', { name: /Finance/ }));
+        await u.click(await screen.findByRole('button', { name: 'Finance' }));
         await u.click(screen.getByTestId('documents-new'));
         await u.click(await screen.findByTestId('documents-new-spreadsheet'));
-        await waitFor(() => expect(api.createSpreadsheet).toHaveBeenCalledWith({ name: 'Untitled spreadsheet', folderId: 'f1' }));
+        await waitFor(() => expect(api.createSpreadsheet).toHaveBeenCalledWith({ name: 'Untitled spreadsheet', folderId: 'f1', reuseBlank: true }));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor s-new');
     });
 

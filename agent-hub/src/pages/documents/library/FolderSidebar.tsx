@@ -1,12 +1,13 @@
-// The library's folders: all documents, the root, the folders of the folder
-// being looked at, and deleting one (after a confirmation that says its
-// documents move up, not away). A new folder is made from the page's menu:
-// the column shows once there is a folder (GUI review 2026-11-30).
+// The library's folders, all of them as a tree: the chosen one is marked, opening one leaves the others in sight, and
+// each has a menu to add a folder in it, rename it or delete it (after a confirmation that says its documents move up,
+// not away). The first folder is made from the page's menu: the column shows once there is one.
 
-import { ChevronRight, Folder, Trash2 } from 'lucide-react';
+import { Folder, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import useTranslation from '@/hooks/useTranslation';
+import { cx, FOCUS_RING } from '@/ui/cx';
+import { Dialog } from '@/ui/Dialog';
+import { Menu } from '@/ui/Menu';
 import type { Folder as FolderRow } from '../documentQueries';
 
 export interface FolderSidebarProps {
@@ -14,50 +15,73 @@ export interface FolderSidebarProps {
     folderId: string | undefined;
     onFolder: (id: string | undefined) => void;
     onDelete: (folder: FolderRow) => Promise<unknown>;
+    onRename: (folder: FolderRow) => void;
+    /** A new folder inside this one. */
+    onNew: (parent: FolderRow) => void;
 }
 
-const ROW = 'w-full flex items-center gap-2 px-2.5 h-[34px] rounded-[var(--ui-radius-md)] text-[length:var(--ui-text-md)] text-left text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ui-focus)]';
+const ROW = cx('flex h-[34px] w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-md)] px-2.5 text-left text-[length:var(--ui-text-md)] text-[var(--ui-text)] hover:bg-[var(--ui-bg-hover)]', FOCUS_RING);
 const ACTIVE = 'bg-[var(--ui-bg-selected)] font-medium';
+const INDENT = ['', 'pl-4', 'pl-8', 'pl-12'];
 
-export default function FolderSidebar({ folders, folderId, onFolder, onDelete }: FolderSidebarProps) {
+interface TreeNode { folder: FolderRow; depth: number }
+
+/** The folders in reading order, children under their parent; one whose parent is gone stands at the top. */
+function folderTree(folders: FolderRow[]): TreeNode[] {
+    const known = new Set(folders.map((f) => f.id));
+    const seen = new Set<string>();
+    const under = (parentId: string | null, depth: number): TreeNode[] => folders
+        .filter((f) => (f.parentId && known.has(f.parentId) ? f.parentId : null) === parentId && !seen.has(f.id))
+        .flatMap((folder) => { seen.add(folder.id); return [{ folder, depth }, ...under(folder.id, depth + 1)]; });
+    return under(null, 0);
+}
+
+function FolderItem({ node, active, props, onAskDelete }: { node: TreeNode; active: boolean; props: FolderSidebarProps; onAskDelete: () => void }) {
+    const { t } = useTranslation();
+    const { folder, depth } = node;
+    const Icon = active ? FolderOpen : Folder;
+    return (
+        <li className={cx('group/folder relative', INDENT[Math.min(depth, INDENT.length - 1)])}>
+            <button type="button" className={cx(ROW, 'pr-9', active && ACTIVE)} aria-current={active ? 'true' : undefined} onClick={() => props.onFolder(folder.id)} title={folder.name}>
+                <Icon className="size-[15px] shrink-0" aria-hidden="true" /><span className="truncate">{folder.name}</span>
+            </button>
+            <span className={cx('absolute right-0.5 top-0.5 focus-within:opacity-100 group-hover/folder:opacity-100 pointer-coarse:opacity-100', !active && 'opacity-0')}>
+                <Menu label={t('documents_library.folders.actions', 'Actions for folder {name}', { name: folder.name })} items={[
+                    { id: 'new', label: t('documents_library.folders.new_inside', 'New folder inside'), icon: FolderPlus, onSelect: () => props.onNew(folder) },
+                    { id: 'rename', label: t('doc_redesign.menu.rename', 'Rename'), icon: Pencil, onSelect: () => props.onRename(folder) },
+                    { id: 'delete', label: t('documents.library.delete_folder_confirm', 'Delete folder'), icon: Trash2, danger: true, onSelect: onAskDelete },
+                ]} />
+            </span>
+        </li>
+    );
+}
+
+export default function FolderSidebar(props: FolderSidebarProps) {
+    const { folders, folderId, onFolder, onDelete } = props;
     const { t } = useTranslation();
     const [confirming, setConfirming] = useState<FolderRow | null>(null);
-    const parent = folders.find((f) => f.id === folderId);
-    const visible = folders.filter((f) => (f.parentId || null) === (folderId || null));
+    const [deleting, setDeleting] = useState(false);
+    const remove = async (folder: FolderRow) => {
+        setDeleting(true);
+        // Only a folder that is gone is left; a refused delete stays where it is (the page says why).
+        const deleted = await onDelete(folder).then(() => true, () => false);
+        setDeleting(false);
+        setConfirming(null);
+        if (deleted && folderId === folder.id) onFolder(folder.parentId || undefined);
+    };
     return (
-        <aside className="space-y-0.5" aria-label={t('documents.library.folders', 'Folders')}>
-            <button type="button" className={`${ROW} ${folderId === undefined ? ACTIVE : ''}`} onClick={() => onFolder(undefined)}>{t('documents.library.all', 'All documents')}</button>
-            <button type="button" className={`${ROW} ${folderId === '' ? ACTIVE : ''}`} onClick={() => onFolder('')}>{t('documents.library.root', 'Not in a folder')}</button>
-            {parent && (
-                <div className="flex items-center gap-1 px-2 text-sm text-[var(--text-primary)]">
-                    <button type="button" className="underline text-[var(--text-tertiary)]" onClick={() => onFolder(parent.parentId || '')}>{t('documents.library.up', 'Up')}</button>
-                    <ChevronRight size={14} aria-hidden="true" />
-                    <span className="truncate flex-1">{parent.name}</span>
-                    <button type="button" className="p-1 rounded hover:bg-[var(--item-hover-bg)]" aria-label={t('documents.library.delete_folder', 'Delete folder {name}', { name: parent.name })} onClick={() => setConfirming(parent)}>
-                        <Trash2 size={13} aria-hidden="true" />
-                    </button>
-                </div>
-            )}
-            {visible.map((f) => (
-                <button type="button" className={ROW} key={f.id} onClick={() => onFolder(f.id)}><Folder size={15} aria-hidden="true" />{f.name}</button>
-            ))}
-            <ConfirmDialog
-                open={!!confirming}
+        <aside className="min-w-0" aria-label={t('documents.library.folders', 'Folders')}>
+            <button type="button" className={cx(ROW, folderId === undefined && ACTIVE)} aria-current={folderId === undefined ? 'true' : undefined} onClick={() => onFolder(undefined)}>{t('documents.library.all', 'All documents')}</button>
+            <button type="button" className={cx(ROW, folderId === '' && ACTIVE)} aria-current={folderId === '' ? 'true' : undefined} onClick={() => onFolder('')}>{t('documents.library.root', 'Not in a folder')}</button>
+            <ul className="m-0 mt-1 list-none p-0">
+                {folderTree(folders).map((node) => (
+                    <FolderItem key={node.folder.id} node={node} active={folderId === node.folder.id} props={props} onAskDelete={() => setConfirming(node.folder)} />
+                ))}
+            </ul>
+            <Dialog open={!!confirming} onClose={() => setConfirming(null)}
                 title={t('documents.library.delete_folder_title', 'Delete this folder?')}
                 description={t('documents.library.delete_folder_desc', 'The documents and folders in "{name}" move up one level. Nothing else is deleted.', { name: confirming?.name || '' })}
-                confirmLabel={t('documents.library.delete_folder_confirm', 'Delete folder')}
-                cancelLabel={t('documents.cancel', 'Cancel')}
-                destructive
-                onConfirm={async () => {
-                    const f = confirming;
-                    if (!f) return;
-                    // Only a folder that is gone is left; a refused delete stays where it is (the page says why).
-                    const deleted = await onDelete(f).then(() => true, () => false);
-                    setConfirming(null);
-                    if (deleted) onFolder(f.parentId || '');
-                }}
-                onCancel={() => setConfirming(null)}
-            />
+                primary={{ label: t('documents.library.delete_folder_confirm', 'Delete folder'), onClick: () => { if (confirming) void remove(confirming); }, busy: deleting, tone: 'danger' }} />
         </aside>
     );
 }

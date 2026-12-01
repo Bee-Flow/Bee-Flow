@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-71 routes, 44 with a request schema. Back to the [endpoint reference](../reference.md).
+74 routes, 46 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -27,10 +27,12 @@ toc_max_heading_level: 2
 | `visibility` | one of `"private"`, `"team"`, `"restricted"`, `"organisation"` |  |  |
 | `folderId` | string |  | max length 200 |
 | `category` | string |  | max length 200 |
-| `sort` | one of `"updated"`, `"name"` |  |  |
+| `sort` | one of `"updated"`, `"oldest"`, `"created"`, `"name"` |  |  |
 | `limit` | integer |  | min 0; max 9007199254740991 |
 | `offset` | integer |  | min 0; max 9007199254740991 |
 | `archived` | one of `"0"`, `"1"` |  |  |
+| `mine` | one of `"1"` |  |  |
+| `notebooks` | one of `"0"` |  |  |
 
 ### `POST /api/studio-documents`
 
@@ -135,6 +137,12 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `versionId` | string |  | max length 200 |
+
+### `DELETE /api/studio-documents/:id/permanently`
+
+**Access:** Signed-in user
+
+No request schema.
 
 ### `GET /api/studio-documents/:id/pptx`
 
@@ -494,6 +502,16 @@ No request schema.
 | `name` | string | yes | max length 200 |
 | `parentId` | string or null |  |  |
 
+### `PATCH /api/studio-documents/folders/:folderId`
+
+**Access:** Signed-in user
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `name` | string | yes | min length 1; max length 200 |
+
 ### `DELETE /api/studio-documents/folders/:folderId`
 
 **Access:** Signed-in user
@@ -542,6 +560,19 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `file` | object | yes |  |
+| `folderId` | string |  | max length 200 |
+
+## `import-file`
+
+### `POST /api/studio-documents/import-file`
+
+**Access:** Signed-in user · middleware `uploadGuardMiddleware`
+
+**Body**
+
+| Field | Type | Required | Notes |
+|-------|------|:--------:|-------|
+| `name` | string |  | max length 400 |
 | `folderId` | string |  | max length 200 |
 
 ## `notebooks`
@@ -612,6 +643,7 @@ No request schema.
 |-------|------|:--------:|-------|
 | `name` | string |  | max length 200 |
 | `folderId` | string or null |  |  |
+| `reuseBlank` | boolean |  |  |
 
 ## `starters`
 
@@ -641,6 +673,6 @@ No request schema.
 | `visibility` | one of `"private"`, `"team"`, `"restricted"`, `"organisation"` |  |  |
 | `folderId` | string |  | max length 200 |
 | `category` | string |  | max length 200 |
-| `sort` | one of `"updated"`, `"name"` |  |  |
+| `sort` | one of `"updated"`, `"oldest"`, `"created"`, `"name"` |  |  |
 | `limit` | integer |  | min 0; max 9007199254740991 |
 

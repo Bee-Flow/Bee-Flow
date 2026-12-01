@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '../../test/queryWrapper';
+import { announceMoved } from './documentEvents';
 
 /**
  * The designed-document editor as a person meets it: always editable for an
@@ -111,6 +112,19 @@ describe('DocumentEditor: opening', () => {
     it('hands a page to the page editor', async () => {
         open({ docType: 'page', name: 'Minutes' });
         expect(await screen.findByTestId('page-editor-stub')).toHaveTextContent('page Minutes');
+    });
+});
+
+describe('DocumentEditor: moved into or out of a project', () => {
+    it('reads the open document again, so what it says about its home and who may change it is today\'s', async () => {
+        open();
+        await screen.findByTestId('fake-canvas');
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
+        api.getDocumentView.mockResolvedValue({ document: { ...DOC, projectId: 'p1' }, people: {} });
+        await act(async () => { announceMoved('other'); });
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Private');
+        await act(async () => { announceMoved('d1'); });
+        await waitFor(() => expect(screen.getByTestId('home-chip')).toHaveTextContent('In a project'));
     });
 });
 

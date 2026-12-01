@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { withQueryClient } from '@/test/queryWrapper';
+import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
 import { EDITOR_ID, getRouter, MEMBERS, OWNER_ID, pending, tabProps, type RouteAnswer } from './contentTestKit';
 import type { ContentTabProps } from './types';
 
@@ -39,6 +39,7 @@ function routes(documents: RouteAnswer, extra: Record<string, RouteAnswer> = {})
     return getRouter({
         '/api/projects/p1/resources': typeof documents === 'function' || documents instanceof Error ? documents : { role: 'editor', documents },
         '/api/projects/p1/members': MEMBERS,
+        '/api/projects/p1': { id: 'p1', name: 'Launch plan', ownerId: OWNER_ID, kind: 'workspace' },
         ...extra,
     });
 }
@@ -84,7 +85,7 @@ describe('DocumentsTab: states', () => {
         client.get.mockImplementation(routes([]));
         renderTab('editor');
         expect(await screen.findByText('No documents yet')).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: 'New document' }).length).toBeGreaterThan(0);
+        expect(screen.getAllByRole('button', { name: 'New document' })).toHaveLength(1);
     });
 
     it('explains an archived project instead of asking for editor access', async () => {
@@ -122,7 +123,7 @@ describe('DocumentsTab: list', () => {
         const row = await screen.findByTestId('project-document-d-theirs');
         expect(row).toHaveTextContent(/Presentation/);
         expect(row).toHaveTextContent(/Olivia Owner/);
-        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Document/);
+        expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/Customer document/);
         expect(screen.getByTestId('project-document-d-mine')).toHaveTextContent(/You/);
         await user.click(within(row).getByRole('button', { name: 'Kick-off deck' }));
         expect(onOpenSub).toHaveBeenCalledWith('d-theirs');
@@ -153,13 +154,15 @@ describe('DocumentsTab: list', () => {
     it('moves a document out after a confirmation, never deleting it', async () => {
         const user = userEvent.setup();
         renderTab('owner');
-        await user.click(await screen.findByRole('button', { name: 'Actions for Kick-off deck' }));
+        await user.click(await screen.findByRole('button', { name: 'Actions for Budget 2027' }));
         await user.click(screen.getByRole('menuitem', { name: 'Move out of project' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Move "Kick-off deck" out of Launch plan?' });
+        const dialog = await screen.findByRole('dialog', { name: 'Move "Budget 2027" out of Launch plan?' });
+        // It is a colleague's: the owner of the project loses it, and it says to whom it goes back.
+        await waitFor(() => expect(dialog).toHaveTextContent('you too, will no longer see this. It goes back to Eddie Editor'));
         expect(client.put).not.toHaveBeenCalled();
         await user.click(within(dialog).getByRole('button', { name: 'Move out of project' }));
         await waitFor(() => expect(client.put).toHaveBeenCalledWith(
-            '/api/projects/p1/resources', { kind: 'document', id: 'd-theirs', attach: false },
+            '/api/projects/p1/resources', { kind: 'document', id: 'd-mine', attach: false },
         ));
         expect(client.delete).not.toHaveBeenCalled();
     });
@@ -168,10 +171,10 @@ describe('DocumentsTab: list', () => {
         const user = userEvent.setup();
         renderTab('editor');
         await screen.findByText('Budget 2027');
-        await user.click(screen.getByRole('button', { name: 'Presentation' }));
+        await user.click(screen.getByRole('button', { name: 'Presentations' }));
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         expect(screen.getByText('Kick-off deck')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Presentation' }));
+        await user.click(screen.getByRole('button', { name: 'Presentations' }));
         await user.type(screen.getByRole('searchbox', { name: 'Filter documents' }), 'budget');
         expect(screen.queryByText('Kick-off deck')).not.toBeInTheDocument();
         expect(screen.getByText('Budget 2027')).toBeInTheDocument();
@@ -188,10 +191,73 @@ describe('DocumentsTab: list', () => {
         const row = await screen.findByTestId('project-notebook-nb1');
         expect(row).toHaveTextContent(/Notebook/);
         expect(row).toHaveTextContent(/You/);
-        await user.click(screen.getByRole('button', { name: 'Notebook' }));
+        await user.click(screen.getByRole('button', { name: 'Notebooks' }));
         expect(screen.queryByText('Budget 2027')).not.toBeInTheDocument();
         await user.click(within(row).getByRole('button', { name: 'Interviews' }));
         expect(onOpenTab).toHaveBeenCalledWith('notebooks', 'nb1');
+    });
+});
+
+describe('DocumentsTab: the same actions as in the library', () => {
+    const open = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+        await user.click(await screen.findByRole('button', { name: `Actions for ${name}` }));
+        return screen.getAllByRole('menuitem').map((m) => m.textContent);
+    };
+
+    it('offers the owner of a document everything, and an editor of a colleague\'s what an editor may', async () => {
+        const user = userEvent.setup();
+        renderTab('editor');
+        expect(await open(user, 'Budget 2027')).toEqual(['Open', 'Pin for everyone', 'Share', 'Rename', 'Make a copy', 'Move out of project', 'Put in a project folder…', 'Archive']);
+        await user.keyboard('{Escape}');
+        expect(await open(user, 'Kick-off deck')).toEqual(['Open', 'Pin for everyone', 'Share', 'Rename', 'Make a copy', 'Put in a project folder…']);
+    });
+
+    it('offers a viewer to open, see who can open it, and copy', async () => {
+        const user = userEvent.setup();
+        renderTab('viewer');
+        expect(await open(user, 'Budget 2027')).toEqual(['Open', 'Share', 'Make a copy']);
+    });
+
+    it('keeps the chosen kind in sight when its last document goes, so it can be let go of', async () => {
+        const user = userEvent.setup();
+        let documents = [...DOCS];
+        client.get.mockImplementation(routes(() => ({ role: 'editor', documents })));
+        const queries = testQueryClient();
+        render(withQueryClient(<DocumentsTab {...tabProps('editor', { onOpenSub: vi.fn(), onNavigate: vi.fn() })} />, queries));
+        await user.click(await screen.findByRole('button', { name: 'Presentations' }));
+        documents = [DOCS[0]];
+        await queries.invalidateQueries();
+        expect(await screen.findByText('Nothing matches these filters.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Presentations' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(screen.getByRole('button', { name: 'Show everything' }));
+        expect(await screen.findByText('Budget 2027')).toBeInTheDocument();
+    });
+
+    it('searches the picker on the server, without notebooks, and shows more than the first page', async () => {
+        const user = userEvent.setup();
+        const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: `x${from + i}`, name: `Doc ${from + i}`, userId: EDITOR_ID }));
+        const asked: Array<Record<string, unknown>> = [];
+        const base = routes(DOCS);
+        client.get.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
+            if (path !== '/api/studio-documents') return base(path);
+            asked.push(options?.query || {});
+            if (options?.query?.query) return Promise.resolve({ documents: [{ id: 'old', name: 'Old offer', userId: EDITOR_ID, projectId: 'p-other' }] });
+            return Promise.resolve({ documents: options?.query?.offset ? page(100, 3) : page(0, 100) });
+        });
+        renderTab('editor', { intent: 'add' });
+        const dialog = await screen.findByRole('dialog', { name: 'Move a document here' });
+        await user.click(await within(dialog).findByRole('button', { name: 'Show more' }));
+        expect(await within(dialog).findByText('Doc 102')).toBeInTheDocument();
+        expect(asked[0]).toMatchObject({ mine: '1', notebooks: '0' });
+        await user.type(within(dialog).getByRole('searchbox'), 'old offer');
+        expect(await within(dialog).findByText('Old offer')).toBeInTheDocument();
+        expect(asked.at(-1)).toMatchObject({ query: 'old offer', offset: 0 });
+        // It leaves another project: said and asked before anything moves.
+        await user.click(within(dialog).getByRole('button', { name: 'Move Old offer here' }));
+        expect(within(dialog).getByText(/Moving it here takes it out of there/)).toBeInTheDocument();
+        expect(client.put).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Move it here' }));
+        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/projects/p1/resources', { kind: 'document', id: 'old', attach: true }));
     });
 });
 
@@ -258,7 +324,7 @@ describe('DocumentsTab: new document gallery', () => {
         await user.click(await screen.findByTestId('documents-new'));
         await user.click(await screen.findByTestId('documents-new-page'));
         await waitFor(() => expect(onOpenSub).toHaveBeenCalledWith('d-new'));
-        expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled page', docType: 'page' });
+        expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled page', docType: 'page', reuseBlank: true });
     });
 
     it('creates a presentation and a spreadsheet when chosen', async () => {
@@ -268,10 +334,10 @@ describe('DocumentsTab: new document gallery', () => {
         await user.click(await screen.findByTestId('documents-new'));
         await user.click(await screen.findByTestId('documents-new-presentation'));
         await waitFor(() => expect(onOpenSub).toHaveBeenCalledWith('d-new'));
-        expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled presentation', docType: 'presentation' });
+        expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled presentation', docType: 'presentation', reuseBlank: true });
         await user.click(await screen.findByTestId('documents-new'));
         await user.click(await screen.findByTestId('documents-new-spreadsheet'));
-        await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled spreadsheet', docType: 'spreadsheet', locale: 'en' }));
+        await waitFor(() => expect(client.post).toHaveBeenCalledWith('/api/projects/p1/documents', { name: 'Untitled spreadsheet', docType: 'spreadsheet', locale: 'en', reuseBlank: true }));
     });
 
     it('copies one of my own templates', async () => {

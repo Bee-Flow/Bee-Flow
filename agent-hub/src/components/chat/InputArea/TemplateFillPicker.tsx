@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { FileText, Presentation, Search } from 'lucide-react';
 
-import { useMyTemplatesQuery, type MyTemplate } from '@/api/queries/projectContent';
+import { useMyTemplatesQuery, type MyTemplate } from '@/api/queries/projectPickers';
 import useTranslation from '@/hooks/useTranslation';
 
 interface TemplateFillListProps {

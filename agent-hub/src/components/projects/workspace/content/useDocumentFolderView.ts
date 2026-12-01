@@ -24,8 +24,8 @@ export function useDocumentFolderView<T extends { id: string }>(projectId: strin
     const folders = useMemo(() => query.data?.folders ?? [], [query.data]);
     const placements = useMemo(() => query.data?.placements ?? {}, [query.data]);
     const view = useMemo(() => folderView(items, placements, folders, selected), [items, placements, folders, selected]);
-    const busy = actions.create.isPending || actions.rename.isPending || actions.remove.isPending || actions.place.isPending;
-    const failed = actions.create.isError || actions.rename.isError || actions.remove.isError || actions.place.isError;
+    const busy = actions.create.isPending || actions.rename.isPending || actions.remove.isPending;
+    const failed = actions.create.isError || actions.rename.isError || actions.remove.isError;
     return {
         folders, placements, busy, failed, ...view,
         select: setSelected,
@@ -37,6 +37,5 @@ export function useDocumentFolderView<T extends { id: string }>(projectId: strin
         }),
         rename: (folderId: string, name: string) => actions.rename.mutate({ folderId, name }),
         remove: (folder: DocumentFolder) => actions.remove.mutate(folder.id, { onSuccess: () => setSelected(null) }),
-        move: (documentId: string, folderId: string | null) => actions.place.mutate({ documentId, folderId }),
     };
 }

@@ -27,6 +27,7 @@ const NewDocumentBody = bodyOf({
         .max(100, 'templateId is the id of one of your templates.').optional(),
     locale: worded('locale is a language code, like en or nl.').trim().min(2, 'locale is a language code, like en or nl.')
         .max(20, 'locale is a language code, like en or nl.').optional(),
+    reuseBlank: z.boolean({ error: 'reuseBlank is true to open the one you started here and never touched instead of a second one.' }).optional(),
 }, 'A new project document');
 
 const DESCRIPTION_TEXT = 'description is text of at most 1000 characters.';

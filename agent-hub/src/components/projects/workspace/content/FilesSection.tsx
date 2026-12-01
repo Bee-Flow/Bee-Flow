@@ -173,11 +173,11 @@ export default function FilesSection({ projectId, canEdit, uploaderName, uploadR
 
     return (
         <KnowledgeSection testId="project-files-section"
-            title={count == null ? t('project_work.knowledge.files_title', 'Reference files') : t('project_work.knowledge.files_title_count', 'Reference files ({count})', { count })}
+            title={count == null ? t('documents_library.reference.title', 'Reference files') : t('documents_library.reference.title_count', 'Reference files ({count})', { count })}
             description={t('project_work.knowledge.files_desc', 'Files only Bee reads, such as a contract or a handbook. Up to 20 MB each.')}>
             {canEdit && (
                 <input ref={input} type="file" multiple className="hidden" data-testid="project-files-input"
-                    aria-label={t('project_work.knowledge.add_files', 'Upload reference files')}
+                    aria-label={t('documents_library.reference.upload', 'Upload reference files')}
                     onChange={(e) => { const picked = Array.from(e.target.files || []); e.target.value = ''; uploads.add(picked); }} />
             )}
             <UploadRows rows={uploads.rows} onDismiss={uploads.dismiss} />
@@ -186,7 +186,7 @@ export default function FilesSection({ projectId, canEdit, uploaderName, uploadR
                     status={status} files={query.data?.files || []} onRetry={() => { query.refetch(); }}
                     emptyText={canEdit
                         ? t('project_work.library.files_empty_editor', 'Drop files here or use Add reference.')
-                        : t('project_work.knowledge.files_empty', 'No reference files yet.')}
+                        : t('documents_library.reference.empty', 'No reference files yet.')}
                     row={(file) => (
                         <FileRow onOpen={() => onOpen?.(file.id)} key={file.id} file={file} uploader={uploaderName(file.uploadedBy)} canDelete={canEdit}
                             deleting={removal.deletingId === file.id} onDelete={() => removal.run(file)} />

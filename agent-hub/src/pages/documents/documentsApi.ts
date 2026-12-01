@@ -69,6 +69,8 @@ export async function listDocumentsPage(filters: Partial<Omit<LibraryFilters, 'a
     return {
         documents: body.documents || [], total: Number(body.total) || 0, people: body.people || {},
         notebooks: body.notebooks === true, spreadsheets: body.spreadsheets === true,
+        // Every category in use, not only those on this page.
+        categories: Array.isArray(body.categories) ? (body.categories as string[]) : undefined,
     };
 }
 
@@ -76,13 +78,15 @@ export async function listDocumentsPage(filters: Partial<Omit<LibraryFilters, 'a
 interface CreateSpreadsheetArgs {
     name?: string;
     folderId?: string | undefined;
+    /** Open the one started here before and never touched, instead of a second one. */
+    reuseBlank?: boolean;
 }
 
-export async function createSpreadsheet({ name, folderId }: CreateSpreadsheetArgs = {}) {
+export async function createSpreadsheet({ name, folderId, reuseBlank }: CreateSpreadsheetArgs = {}) {
     const res = await authFetch(`${BASE}/sheets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, ...(folderId ? { folderId } : {}) }),
+        body: JSON.stringify({ name, ...(folderId ? { folderId } : {}), ...(reuseBlank ? { reuseBlank } : {}) }),
     });
     return (await asJson(res, 'The spreadsheet could not be started')).document;
 }

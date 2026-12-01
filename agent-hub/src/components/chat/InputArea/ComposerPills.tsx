@@ -34,7 +34,7 @@ import MediaCreationPanel from './MediaCreationPanel';
 import TemplateFillPicker from './TemplateFillPicker';
 import { foldComposerTools, PLUS_MENU_ORDER, toolsTriggerOf, type ComposerTool } from './composerTools';
 import type { AppDef } from '../../apps/AppsPicker';
-import type { MyTemplate } from '@/api/queries/projectContent';
+import type { MyTemplate } from '@/api/queries/projectPickers';
 import type { TierClaim } from '../composerClaims';
 
 interface ComposerPillsProps {

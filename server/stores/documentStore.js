@@ -332,6 +332,7 @@ function accessSql(alias = 'd', write = false) {
 const LIBRARY_COLUMNS = `d.id, d.user_id, d.name, d.doc_type, d.description, d.kind, ${visibilitySql('d')} AS visibility, d.folder_id, d.categories,
     d.version_id, OCTET_LENGTH(d.body_html) AS html_size, d.project_id, d.updated_by, d.archived, d.created_at, d.updated_at,
     NULL::int AS source_count, d.solution_project_id, ${audienceSql('d')} AS audience`;
+const LIBRARY_ORDERS = { updated: 'u.updated_at DESC, u.id', oldest: 'u.updated_at ASC, u.id', created: 'u.created_at DESC, u.id', name: 'LOWER(u.name) ASC, u.id' };
 const PROJECT_DOCUMENT_SQL = `d.project_id IS NOT NULL AND d.kind = 'document' AND d.archived = false`;
 
 /**
@@ -391,6 +392,7 @@ async function listDocumentsPage(context, options = {}) {
     const search = librarySearch(query, options.onlyFillable === true, bind);
     where.push(...search.clauses);
     shared.query = search.phrase;
+    if (options.mine) where.push('d.user_id = $2');
     if (kind) where.push(`d.kind = ${bind(kind)}`);
     else if (options.onlyFillable) where.push("d.kind != 'section'");
     if (options.onlyFillable) where.push(`d.doc_type <> ${bind(SHEET_DOC_TYPE)}`); // nothing in a sheet is filled in
@@ -419,7 +421,7 @@ async function listDocumentsPage(context, options = {}) {
         + (withNotebooks ? ` UNION ALL ${notebookLibrary.notebookBranchSql(shared)}` : '');
     params[0] = Math.min(Math.max(Number(limit) || 50, 1), 200);
     const offsetAt = bind(Math.max(Number(offset) || 0, 0));
-    const order = sort === 'name' ? 'u.name ASC, u.id' : 'u.updated_at DESC, u.id';
+    const order = LIBRARY_ORDERS[sort] || LIBRARY_ORDERS.updated;
     const rows = await getAll(`SELECT u.*, COUNT(*) OVER() AS total_count FROM (${from}) u
         ORDER BY ${order} LIMIT $1 OFFSET ${offsetAt}`, params);
     // An offset past the end answers no rows and so no window count; ask once.
@@ -695,6 +697,8 @@ const projectDocuments = require('./document/projectDocuments.mts').makeProjectD
 });
 const { setDocumentProject, detachDocumentFromProject, listProjectDocuments, countProjectDocuments, clearProjectFromDocuments } = projectDocuments;
 
+const libraryExtras = require('./document/libraryExtras.mts').makeLibraryExtras({ initDB, run, getAll, getOne, accessSql: () => accessSql(), notebooksReady: () => notebookLibrary.ready() });
+
 // ── Search in the text ───────────────────────────────────────────────
 //
 // The one search (routes/globalSearch.mts) looks inside bodies: in
@@ -766,7 +770,7 @@ module.exports = {
     listProjectDocuments,
     countProjectDocuments,
     clearProjectFromDocuments,
-    searchDocumentBodies,
+    searchDocumentBodies, ...libraryExtras,
     mapRow, assertWithinCaps,
     _test: { mapRow, mapListRow, mapProjectCard, normaliseType, assertWithinCaps, sanitizePageBody },
 };
