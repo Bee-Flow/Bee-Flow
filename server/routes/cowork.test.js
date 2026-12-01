@@ -300,7 +300,7 @@ test('the schedule limit is enforced before anything is created', async () => {
     state.count = 10;
     const r = await call('', { method: 'POST', body: BASE });
     assert.strictEqual(r.status, 400);
-    assert.match(r.json.error, /Maximum number/);
+    assert.match(r.json.error, /the most you can have/);
     assert.deepStrictEqual(state.created, []);
 });
 

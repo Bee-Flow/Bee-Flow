@@ -77,6 +77,8 @@ function actionOf(method, path, body) {
         'PUT goal': 'cowork.goal_set', 'POST goal/approve': 'cowork.goal_check_approved', 'DELETE goal': 'cowork.goal_removed',
         'PUT setup': setupActionOf(body),
     };
+    // A change its owner asked for, or a repair, approved: the plan of the item is another version from then on.
+    if (method === 'POST' && rest.length === 3 && rest[0] === 'proposals' && rest[2] === 'approve') return { action: 'cowork.plan_approved', id };
     const direct = byRoute[`${method} ${tail}`];
     if (direct) return { action: direct, id };
     if (method === 'POST' && rest.length === 3 && rest[0] === 'runs' && rest[2] === 'review') return { action: 'cowork.review_handled', id };
@@ -97,8 +99,11 @@ function idInAnswer(body) {
  * @returns {Record<string, unknown>}
  */
 function approvedIn(answer) {
-    const approved = /** @type {{ approved?: { version?: unknown, fingerprint?: unknown } | null } | null} */ (answer && typeof answer === 'object' ? answer : null)?.approved;
-    return approved && typeof approved.version === 'number' ? { version: approved.version, fingerprint: approved.fingerprint } : {};
+    const said = /** @type {{ approved?: { version?: unknown, fingerprint?: unknown } | null, briefChanged?: unknown } | null} */ (answer && typeof answer === 'object' ? answer : null);
+    const approved = said?.approved;
+    if (!approved || typeof approved.version !== 'number') return {};
+    // Its instructions changed with it: named, never copied (usecases/coworkAudit.mts).
+    return { version: approved.version, fingerprint: approved.fingerprint, ...(said?.briefChanged === true ? { prompt: true } : {}) };
 }
 
 /**

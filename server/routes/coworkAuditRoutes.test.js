@@ -43,6 +43,8 @@ const EARLIER = 'c'.repeat(64);
 router.post('/:id/plan/approve', (req, res) => { if (req.body.fingerprint === SEEN) res.json({ approved: { version: 3, fingerprint: SEEN } }); else res.status(409).json({ error: 'changed' }); });
 // Bringing version 1 back approves it again, as version 4.
 router.post('/:id/plan/restore', (req, res) => { res.json({ approved: { version: 4, fingerprint: EARLIER } }); });
+// A change its owner asked for, approved: version 5, and the instructions with it.
+router.post('/:id/proposals/:proposalId/approve', (req, res) => { res.json({ proposals: [], approved: { version: 5, fingerprint: EARLIER }, briefChanged: true }); });
 router.post('/:id/runs/:runId/review', (req, res) => { res.json({ ok: true }); });
 router.get('/:id/runs', (req, res) => { res.json({ runs: [] }); });
 const api = serve('/api/cowork', router, { user: { id: 'u1', organizationId: 'org-1' } });
@@ -114,4 +116,12 @@ test('the action is read from the method and the path; anything else is no chang
     ]);
     for (const [method, path, expected] of cases) assert.deepStrictEqual(actionOf(method, path, { scheduleId: 'cw-1' }), expected, `${method} ${path}`);
     assert.strictEqual(actionOf('POST', '/desks/d1/members', {}), null, 'a desk join that names no cowork is no entry');
+});
+
+test('a change that is approved is on the trail as an approval, with the version "Restore" brings back; its text is only named', async () => {
+    written = [];
+    await api.call('POST', '/api/cowork/cw-1/proposals/pr-1/approve', { body: { fingerprint: EARLIER } });
+    await settled();
+    assert.deepStrictEqual(written.map(([action, id, , fields]) => [action, id, fields]), [['cowork.plan_approved', 'cw-1', { fingerprint: EARLIER, version: 5, prompt: true }]]);
+    assert.strictEqual(actionOf('POST', '/cw-1/proposals/pr-1/dismiss'), null, 'putting one aside changes no plan');
 });

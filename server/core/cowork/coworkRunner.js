@@ -20,6 +20,8 @@ const log = require('../../telemetry/log');
 const { bestEffort, fallback } = require('../../utils/bestEffort');
 const { runMaxMs } = require('./runDeadline.mts');
 const { isRepeating } = require('./runShared.mts');
+const { RunCodeError } = require('./runCodes.mts');
+const { withHeartbeat } = require('./runHeartbeat.mts');
 const { heldForSetup, briefWithRecipients } = require('./taskSetup.mts');
 
 const RUNNER_INTERVAL_MS = 60_000;
@@ -30,16 +32,16 @@ const MAX_CONCURRENT = 5;
  * the owner sees why. A mail run already holds its row (`runId`).
  * @param {Parameters<typeof executeTask>[0]} task
  * @param {string} reason
- * @param {{ manual: boolean, due: boolean, runId: string | null, quiet?: boolean }} opts
+ * @param {{ manual: boolean, due: boolean, runId: string | null, quiet?: boolean, code?: import('./runCodes.mts').RunCode }} opts
  */
-async function refuseTask(task, reason, { manual, due, runId, quiet = false }) {
+async function refuseTask(task, reason, { manual, due, runId, quiet = false, code = 'policy' }) {
     // A run that holds its own row (a mail, an event, a follow-up) is not the item's moment: refusing it neither moves
     // the clock nor switches a one-off item off. Already told this month: its row closes without a second notice.
-    if (runId && quiet) return coworkStore.markError(task.id, reason, { runId });
+    if (runId && quiet) return coworkStore.markError(task.id, reason, { runId, outcome: { kind: code } });
     const attempt = runId ? { runId } : await claimAttempt(coworkStore, task, { manual, due });
     // failRun is untyped JavaScript; this is the shape its `close` option takes.
     const fail = /** @type {(t: typeof task, e: Error, o: { manual: boolean, store: typeof coworkStore, close: { runId: string | null } }) => Promise<unknown>} */ (/** @type {unknown} */ (failRun));
-    if (attempt) await fail(task, new Error(reason), { manual: manual || !!runId, store: coworkStore, close: { runId: attempt.runId } });
+    if (attempt) await fail(task, new RunCodeError(code, reason), { manual: manual || !!runId, store: coworkStore, close: { runId: attempt.runId } });
 }
 
 /**
@@ -52,16 +54,16 @@ async function refuseTask(task, reason, { manual, due, runId, quiet = false }) {
  * the item pauses itself).
  * @param {Parameters<typeof executeTask>[0]} schedule
  * @param {StartDeps} deps
- * @returns {Promise<{ ownerPolicy: import('../entitlements/coworkPolicy.mts').CoworkPolicy, refusal: string | null, quiet: boolean }>}
+ * @returns {Promise<{ ownerPolicy: import('../entitlements/coworkPolicy.mts').CoworkPolicy, refusal: string | null, quiet: boolean, code: import('./runCodes.mts').RunCode }>}
  */
 async function startRefusal(schedule, deps) {
     const policy = require('../entitlements/coworkPolicy.mts');
     const ownerPolicy = await (deps.policyOf || policy.policyOfOwner)(schedule.userId);
     const policyRefusal = policy.runRefusalOf(ownerPolicy);
-    if (policyRefusal) return { ownerPolicy, refusal: policyRefusal, quiet: false };
+    if (policyRefusal) return { ownerPolicy, refusal: policyRefusal, quiet: false, code: 'policy' };
     const org = await (deps.orgRefusal || require('./orgBudget.mts').orgBudgetRefusal)(schedule, ownerPolicy.monthlyBudget ?? null);
-    if (org) return { ownerPolicy, refusal: org.reason, quiet: org.quiet };
-    return { ownerPolicy, refusal: await (deps.budgetRefusal || require('./runBudget.mts').budgetRefusal)(schedule), quiet: false };
+    if (org) return { ownerPolicy, refusal: org.reason, quiet: org.quiet, code: 'budget' };
+    return { ownerPolicy, refusal: await (deps.budgetRefusal || require('./runBudget.mts').budgetRefusal)(schedule), quiet: false, code: 'budget' };
 }
 
 /**
@@ -127,11 +129,11 @@ function taskOfRun(schedule, ownerPolicy) {
  * @param {StartDeps} deps
  */
 async function startCowork(schedule, { manual, due, trigger }, deps) {
-    const { ownerPolicy, refusal, quiet } = await startRefusal(schedule, deps);
+    const { ownerPolicy, refusal, quiet, code } = await startRefusal(schedule, deps);
     const silent = quiet && due && !trigger && isRepeating(schedule);
     if (silent) return coworkStore.advanceSchedule(schedule.id, schedule.nextRunAt, schedule.repeatInterval, schedule.daysOfWeek);
-    if (refusal) return refuseTask(schedule, refusal, { manual, due, runId: trigger?.runId ?? null, quiet });
-    await (deps.executeTask || executeTask)(taskOfRun(schedule, ownerPolicy), { manual, due, store: coworkStore, ...(trigger ? { trigger } : {}) });
+    if (refusal) return refuseTask(schedule, refusal, { manual, due, runId: trigger?.runId ?? null, quiet, code });
+    await withHeartbeat(schedule.id, () => (deps.executeTask || executeTask)(taskOfRun(schedule, ownerPolicy), { manual, due, store: coworkStore, ...(trigger ? { trigger } : {}) }));
     await announceEnd(schedule);
 }
 
@@ -152,6 +154,10 @@ async function processDueCowork() {
         // without this sweep that schedule never runs again. Reaping before
         // the query means a wedged item recovers on the very next tick.
         await coworkStore.reapStaleRuns({ olderThanMs: staleAfterMs() }).catch((e) => bestEffort('core/cowork/coworkRunner:processDueCowork', e));
+
+        // Makings of steps whose server stopped are closed, so their task says so instead of "being set up" (stores/coworkPlanJobs.mts).
+        // Beside the tick, never in front of it: what is due does not wait for it.
+        require('../../stores/coworkPlanJobs.mts').coworkPlanJobs().closeSilent().catch((/** @type {unknown} */ e) => bestEffort('core/cowork/coworkRunner:planJobs', e));
 
         const due = await coworkStore.getDueSchedules();
         if (due.length === 0) return;

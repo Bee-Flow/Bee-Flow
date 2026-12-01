@@ -11,8 +11,11 @@
  *
  * However it ends, the item keeps the outcome (stores/coworkPlanTries.mts) with `required`: the plan is approved from
  * its card only after a try-out of exactly that plan passed. A plan that never passed says honestly what still fails.
+ * It keeps it at every moment, too: the try-out that runs, then every round that failed. Making the steps can be cut
+ * off at any point (stopped, the AI does not answer, the time is up), and then the steps and the last verdict stand.
  */
 
+import { createRequire } from 'node:module';
 import { planViewOf } from '../core/cowork/plan/planView.mts';
 import { planFingerprint } from '../core/cowork/plan/planPermissions.mts';
 import { REF_FINDING } from './coworkPlanRefs.mts';
@@ -25,6 +28,9 @@ import { draftWithin, progressSteps } from './coworkDraftLoop.mts';
 import { tryReport } from '../core/cowork/plan/planTryFacts.mts';
 import { recordFor, untriedRecord, type TryVerdict } from './coworkPlanTryOut.mts';
 
+const nodeRequire = createRequire(import.meta.url);
+const log = nodeRequire('../telemetry/log.js') as { warn: (msg: string) => void };
+
 /** Try-outs the making of one plan may take. */
 export const MAX_TRY_ROUNDS = 3;
 /** Rounds of the model after a try-out, to repair what it found. */
@@ -35,7 +41,7 @@ interface Item { id: string; userId: string; monthlyBudget?: number | null }
 /** What the try rounds need besides the draft loop. */
 export interface TryRoundDeps extends LoopDeps {
     /** Run the definition of the plan automation once in test mode, wait for it and judge it. */
-    tryOut: (input: { item: Item; automation: SourceRow; definition: Definition; onDryRunStep?: (id: string) => void }) => Promise<TryVerdict>;
+    tryOut: (input: { item: Item; automation: SourceRow; definition: Definition; onDryRunStep?: (id: string) => void; onRunCreated?: (tryId: string) => void }) => Promise<TryVerdict>;
     getAutomation: (id: string) => Promise<SourceRow | null>;
     /** Throws when the item's or the organisation's budget is used up. */
     spendLeft: (item: Item) => Promise<void>;
@@ -55,6 +61,8 @@ export interface TryRoundsInput {
     blockingOf: (def: Definition) => Promise<PlanFinding[]>;
     signal?: AbortSignal | null;
     onProgress?: (progress: TryProgress) => void;
+    /** The automation run of a try-out, as soon as it exists. */
+    onTryId?: (tryId: string) => void;
 }
 
 export interface TriedPlan {
@@ -99,24 +107,46 @@ function testObserver(input: TryRoundsInput, round: number, deps: TryRoundDeps) 
     };
 }
 
+/** Told when a test was cut off before it said anything. */
+export const NOT_FINISHED = 'The test did not finish. Test the steps again.';
+const extraOf = (rounds: number) => ({ required: true, rounds });
+
+/** One try-out of the draft as it is, kept on the item as it starts and as it ends. */
+async function tryRound(input: TryRoundsInput, automation: SourceRow, round: number, deps: TryRoundDeps): Promise<TryVerdict> {
+    const def = input.draft.def;
+    const running = (tryId: string | null): PlanTryRecord => ({ ...untriedRecord(input.automationId, def, [], extraOf(round)), status: 'running', tryId });
+    await deps.recordTry(input.item.id, running(null));
+    let named: Promise<void> = Promise.resolve();
+    const verdict = await deps.tryOut({
+        item: input.item, automation, definition: def, onDryRunStep: testObserver(input, round, deps),
+        onRunCreated: (tryId) => {
+            input.onTryId?.(tryId);
+            named = deps.recordTry(input.item.id, running(tryId)).catch(() => undefined);
+        },
+    });
+    await named;
+    await deps.recordTry(input.item.id, recordFor(input.automationId, def, verdict, extraOf(round)));
+    return verdict;
+}
+
+/** What stops the draft from being tried as it is: findings the planner cannot repair, or the budget. Null: nothing. */
+async function notTried(input: TryRoundsInput, blocking: PlanFinding[], repairable: boolean, deps: TryRoundDeps): Promise<string[] | null> {
+    if (blocking.length && !repairable) return blocking.map((f) => f.message);
+    try { await deps.spendLeft(input.item); } catch (e) { return [`Not tried: ${(e as Error).message}`]; }
+    return null;
+}
+
 /** Try the stored draft, repair it from what the try-out found, and try again; at most MAX_TRY_ROUNDS try-outs. */
-export async function tryAndRepair(input: TryRoundsInput, deps: TryRoundDeps): Promise<TriedPlan> {
-    const extra = (rounds: number) => ({ required: true, rounds });
-    let last: TryVerdict | null = null;
-    let tried = 0;
+async function rounds(input: TryRoundsInput, at: { tried: number; last: TryVerdict | null }, deps: TryRoundDeps): Promise<TriedPlan> {
     let attemptedStaticRepair = false;
-    while (tried < MAX_TRY_ROUNDS) {
-        const round = tried + 1;
+    while (at.tried < MAX_TRY_ROUNDS) {
+        const round = at.tried + 1;
         input.signal?.throwIfAborted();
         const def = input.draft.def;
         const blocking = await input.blockingOf(def);
         const report = blocking.every((f) => f.code === REF_FINDING || f.code === 'step.chat_notebook') ? planReport([], blocking) : null;
-        if (blocking.length && (!report || attemptedStaticRepair)) {
-            return kept(input, untriedRecord(input.automationId, def, blocking.map((f) => f.message), extra(tried)), deps);
-        }
-        try { await deps.spendLeft(input.item); } catch (e) {
-            return kept(input, untriedRecord(input.automationId, def, [`Not tried: ${(e as Error).message}`], extra(tried)), deps);
-        }
+        const why = await notTried(input, blocking, !!report && !attemptedStaticRepair, deps);
+        if (why) return kept(input, untriedRecord(input.automationId, def, why, extraOf(at.tried)), deps);
         if (report) {
             attemptedStaticRepair = true;
             await repair(input, report, round, deps);
@@ -124,12 +154,32 @@ export async function tryAndRepair(input: TryRoundsInput, deps: TryRoundDeps): P
             continue;
         }
         const automation = await deps.getAutomation(input.automationId);
-        if (!automation) return kept(input, untriedRecord(input.automationId, def, ['The plan could not be tried: its automation is gone.'], extra(tried)), deps);
+        if (!automation) return kept(input, untriedRecord(input.automationId, def, ['The plan could not be tried: its automation is gone.'], extraOf(at.tried)), deps);
         input.onProgress?.({ phase: 'trying', round });
-        last = await deps.tryOut({ item: input.item, automation, definition: def, onDryRunStep: testObserver(input, round, deps) });
-        tried = round;
-        if (last.passed || round === MAX_TRY_ROUNDS) break;
-        if (!await repair(input, tryReport(last.facts), round, deps)) break;
+        at.last = await tryRound(input, automation, round, deps);
+        at.tried = round;
+        if (at.last.passed || round === MAX_TRY_ROUNDS) break;
+        if (!await repair(input, tryReport(at.last.facts), round, deps)) break;
     }
-    return kept(input, recordFor(input.automationId, input.draft.def, last as TryVerdict, extra(tried)), deps);
+    return kept(input, recordFor(input.automationId, input.draft.def, at.last as TryVerdict, extraOf(at.tried)), deps);
+}
+
+/**
+ * The try-outs of a stored draft. Cut off before they were over (the AI did not answer, the time is up), the steps stand
+ * with the last verdict there is; a stop by their owner says so to the caller as well.
+ */
+export async function tryAndRepair(input: TryRoundsInput, deps: TryRoundDeps): Promise<TriedPlan> {
+    const at: { tried: number; last: TryVerdict | null } = { tried: 0, last: null };
+    try {
+        return await rounds(input, at, deps);
+    } catch (e) {
+        const last = at.last && !at.last.passed ? { ...at.last, problems: at.last.problems.length > 0 ? at.last.problems : [NOT_FINISHED] } : null;
+        const record = last
+            ? recordFor(input.automationId, input.draft.def, last, extraOf(at.tried))
+            : untriedRecord(input.automationId, input.draft.def, [NOT_FINISHED], extraOf(at.tried));
+        const ended = await kept(input, record, deps);
+        if (input.signal?.aborted) throw e;
+        log.warn(`[CoworkPlanner] ${input.item.id}: the test was cut off: ${(e as Error).message}`);
+        return ended;
+    }
 }

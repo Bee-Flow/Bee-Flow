@@ -75,17 +75,27 @@ export function makeCoworkPlanTries({ db = nodeRequire('../db.js') as Db, ready 
         return row ? recordOf(row.plan_try_json) : null;
     }
 
-    async function setPlanTry(scheduleId: string, record: PlanTryRecord): Promise<void> {
+    /** Keep it; with `jobId` only while that making of the steps is the item's running one (./coworkPlanJobs.mts). */
+    async function setPlanTry(scheduleId: string, record: PlanTryRecord, { jobId = null }: { jobId?: string | null } = {}): Promise<void> {
         await ready();
-        await db.run('UPDATE cowork_schedules SET plan_try_json = $2 WHERE id = $1', [scheduleId, JSON.stringify(clean(record))]);
+        await db.run(
+            `UPDATE cowork_schedules SET plan_try_json = $2
+              WHERE id = $1 AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM cowork_plan_jobs j WHERE j.schedule_id = $1 AND j.job_id = $3 AND j.status = 'running'))`,
+            [scheduleId, JSON.stringify(clean(record)), jobId],
+        );
     }
 
-    /** Close the try-out `tryId` as it ended, when it is still the item's last one and still running. */
-    async function closePlanTry(scheduleId: string, tryId: string, ended: Pick<PlanTryRecord, 'status' | 'summary' | 'problems'>): Promise<boolean> {
+    /** Close the running try-out `tryId` (null: one without a run) as it ended, when it is still the item's last one. One statement. */
+    async function closePlanTry(scheduleId: string, tryId: string | null, ended: Pick<PlanTryRecord, 'status' | 'summary' | 'problems'>): Promise<boolean> {
         const now = await getPlanTry(scheduleId);
         if (!now || now.tryId !== tryId || now.status !== 'running') return false;
-        await setPlanTry(scheduleId, { ...now, ...ended, at: new Date().toISOString() });
-        return true;
+        const row = await db.getOne(
+            `UPDATE cowork_schedules SET plan_try_json = $2
+              WHERE id = $1 AND plan_try_json::jsonb ->> 'status' = 'running' AND plan_try_json::jsonb ->> 'at' = $3
+                AND plan_try_json::jsonb ->> 'tryId' IS NOT DISTINCT FROM $4 RETURNING id`,
+            [scheduleId, JSON.stringify(clean({ ...now, ...ended, at: new Date().toISOString() })), now.at, tryId],
+        );
+        return !!row;
     }
 
     return { getPlanTry, setPlanTry, closePlanTry };

@@ -18,6 +18,7 @@
 
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
+import { wakeForEvent } from './coworkPause.mts';
 import { ownerCanRead } from '../core/cowork/tableStart.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -27,6 +28,7 @@ const { HttpError } = nodeRequire('../core/http/errors.js') as { HttpError: new 
 interface Item {
     id: string; userId: string; title?: string | null; triggerKind?: string | null; trigger?: Record<string, unknown> | null;
     agentId?: string | null; planAutomationId?: string | null; nextRunAt?: string | null; isActive?: boolean | null;
+    inactiveReason?: string | null; repeatInterval?: string | null; daysOfWeek?: string[] | null; lastRunAt?: string | null;
 }
 
 export type StartChoice =
@@ -39,6 +41,8 @@ export type StartChoice =
 export interface StartDeps {
     getSchedule: (id: string) => Promise<Item | null>;
     setStart: (scheduleId: string, kind: string, trigger: Record<string, unknown> | null) => Promise<void>;
+    /** A task that was over, or only waited for a moment, can start again with its new start (./coworkPause.mts). */
+    wake?: (item: Item, kind: string) => Promise<unknown>;
     syncSubscription: (item: Item) => Promise<unknown>;
     canReadTable: (userId: string, datatableId: string) => Promise<boolean>;
     clientHost: () => string;
@@ -64,6 +68,10 @@ async function askLeaderOwner(item: Item, leader: Item): Promise<void> {
 const defaults = (): StartDeps => ({
     getSchedule: (id) => (nodeRequire('../stores/coworkStore.js') as { getSchedule: StartDeps['getSchedule'] }).getSchedule(id),
     setStart: (id, kind, trigger) => (nodeRequire('../stores/coworkStarts.mts') as typeof import('../stores/coworkStarts.mts')).coworkStarts().setStart(id, kind, trigger),
+    wake: async (item, kind) => {
+        const updates = kind === 'schedule' ? {} : wakeForEvent(item);
+        if (Object.keys(updates).length > 0) await (nodeRequire('../stores/coworkStore.js') as { updateSchedule: (id: string, u: unknown) => Promise<unknown> }).updateSchedule(item.id, updates);
+    },
     syncSubscription: (item) => (nodeRequire('../automation/subscriptionSync.js') as { syncCoworkMailTrigger: (s: Item) => Promise<unknown> }).syncCoworkMailTrigger(item),
     canReadTable: ownerCanRead,
     clientHost: () => (nodeRequire('../utils/appPaths.js') as { clientHost: () => string }).clientHost(),
@@ -149,9 +157,10 @@ export async function chooseStart({ item, choice }: { item: Item; choice: StartC
     }
     const { trigger, address, leader } = await triggerFor(item, choice, deps);
     await deps.setStart(item.id, choice.kind, trigger);
+    await deps.wake?.(item, choice.kind);
     // Across owners the other owner decides whether their result goes along; a notice that does not go out changes nothing.
     if (leader && leader.userId !== item.userId && deps.askLeader) await deps.askLeader(item, leader).catch((e: unknown) => fallback('usecases/coworkStart:askLeader', e, null));
-    const updated: Item = { ...item, triggerKind: choice.kind, trigger };
+    const updated: Item = { ...item, ...(choice.kind === 'schedule' ? {} : wakeForEvent(item)), triggerKind: choice.kind, trigger };
     // The subscription follows the start: a new mail or a folder has one, anything else none.
     await deps.syncSubscription(updated);
     return { ...(await startOf(updated, deps)), address };

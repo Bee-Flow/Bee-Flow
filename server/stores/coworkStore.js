@@ -12,8 +12,7 @@
  * everything extra — the per-run history rows — is a side effect of those same
  * three mark* calls, so the runner never has to know history exists.
  *
- * Scheduling maths (advanceNextRun) is reused from aiTaskStore rather than
- * re-derived: two implementations of "what is next Tuesday" is one too many.
+ * When an item runs next is ./coworkClock.mts, on the item's own calendar (./coworkNextRun.mts).
  */
 
 const crypto = require('crypto');
@@ -21,14 +20,15 @@ const { run, getOne, getAll } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
 const { buildUpdate } = require('./lib/sqlBuilder');
 const { runDdl } = require('./lib/_ddl');
-const { advanceNextRun } = require('./aiTaskStore');
-const { nextRunAfter } = require('./coworkNextRun.mts');
 const log = require('../telemetry/log');
 const { SCHEDULE_FIELDS, rowToSchedule, rowToRun, deriveProducedOutput, insertValues } = require('./coworkRows');
 const { HELD_ONE_OFF } = require('./coworkSetup.mts');
+const { NEUTRAL_ENDS, STOPPED_STATUS } = require('./coworkRunCodes.mts');
 const coworkReviews = require('./coworkReviews.mts').makeCoworkReviews({ ready: () => initDB() });
 const coworkMailDrafts = require('./coworkMailDrafts.mts').makeCoworkMailDrafts({ ready: () => initDB() });
 const runClose = require('./coworkRunClose.mts').makeRunClose({ ready: () => initDB() });
+const coworkClock = require('./coworkClock.mts').makeCoworkClock({ ready: () => initDB() }); // its next moment, and the end of a one-off
+const coworkRunLive = require('./coworkRunLive.mts').makeCoworkRunLive({ ready: () => initDB() }); // what is on the go, and its Stop
 // The claim of one attempt, and giving it back (./coworkClaims.mts).
 const { markRunning, releaseRun } = require('./coworkClaims.mts').makeCoworkClaims({ ready: () => initDB() });
 const { RUN_COLUMNS } = require('./ddl/cowork-review-2026-11');
@@ -107,14 +107,29 @@ async function getSchedules(userId) {
     return rows.map(rowToSchedule);
 }
 
+/**
+ * What an update writes besides its own fields: an item that is switched on has no reason to be off and no sign-in to
+ * wait for; one that is switched off says why (its owner did, unless the caller says otherwise); and a new moment is
+ * the one its day of the month is counted from.
+ * @param {{ isActive?: boolean, lastStatus?: string, inactiveReason?: string | null, nextRunAt?: unknown }} updates
+ */
+function extraSetOf(updates) {
+    /** @type {string[]} */
+    const set = [];
+    if (updates.isActive === true && updates.lastStatus === undefined) set.push("last_status = CASE WHEN last_status = 'needs_reauth' THEN 'pending' ELSE last_status END");
+    if (updates.isActive === true) set.push('inactive_reason = NULL');
+    else if (updates.isActive === false && updates.inactiveReason === undefined) set.push(`inactive_reason = '${updates.lastStatus === 'needs_reauth' ? 'sign_in' : 'owner'}'`);
+    if (updates.nextRunAt !== undefined) set.push('anchor_day = NULL');
+    return set;
+}
+
 async function updateSchedule(id, updates) {
     await initDB();
     const built = buildUpdate({
         table: 'cowork_schedules',
         updates,
         columnMap: SCHEDULE_FIELDS,
-        extraSet: updates.isActive === true && updates.lastStatus === undefined
-            ? ["last_status = CASE WHEN last_status = 'needs_reauth' THEN 'pending' ELSE last_status END"] : [],
+        extraSet: extraSetOf(updates),
         where: [{ col: 'id', value: id }],
         quoteCols: true,
     });
@@ -176,7 +191,7 @@ async function resumeNeedsReauthForUser(userId, syncMailTrigger = mailTriggerSyn
     // sync (best effort), and stays paused when that fails.
     const { rowCount } = await run(
         `UPDATE cowork_schedules
-         SET is_active = TRUE, last_status = 'pending'
+         SET is_active = TRUE, last_status = 'pending', inactive_reason = NULL
          WHERE user_id = $1 AND is_active = FALSE AND last_status = 'needs_reauth'
            AND trigger_kind IS DISTINCT FROM 'app_event'`,
         [userId],
@@ -194,7 +209,7 @@ async function resumeNeedsReauthForUser(userId, syncMailTrigger = mailTriggerSyn
         try {
             await syncMailTrigger({ ...schedule, isActive: true });
             await run(
-                `UPDATE cowork_schedules SET is_active = TRUE, last_status = 'pending' WHERE id = $1`,
+                `UPDATE cowork_schedules SET is_active = TRUE, last_status = 'pending', inactive_reason = NULL WHERE id = $1`,
                 [row.id],
             );
             resumed += 1;
@@ -296,7 +311,7 @@ async function getRunStats(scheduleId) {
     const r = await getOne(
         `SELECT COUNT(*)::int AS total,
                 COUNT(*) FILTER (WHERE status = 'success')::int AS success,
-                COUNT(*) FILTER (WHERE finished_at IS NOT NULL AND status NOT IN ('success', 'needs_review', 'waiting'))::int AS failed,
+                COUNT(*) FILTER (WHERE finished_at IS NOT NULL AND status NOT IN ('success', 'needs_review', 'waiting', 'stopped'))::int AS failed,
                 COUNT(*) FILTER (WHERE status = 'needs_review')::int AS needs_review,
                 AVG(duration_ms) FILTER (WHERE finished_at IS NOT NULL) AS avg_duration_ms
            FROM cowork_runs
@@ -335,51 +350,6 @@ async function getRunCount(scheduleId) {
  * @param {import('./coworkRunClose.mts').CloseOpts} opts
  */
 const _closeOpenRun = (scheduleId, opts) => runClose.closeOpenRun(scheduleId, opts);
-
-/**
- * Close runs that have been open far longer than any run could legitimately
- * take, and release the schedule they wedged.
- *
- * A process restart, an OOM kill, or the early `return` in the runner's
- * degraded-beta path all leave `last_status = 'running'` plus a `cowork_runs`
- * row with no `finished_at`. `getDueSchedules` filters out 'running', so that
- * schedule silently stops for good and the history shows a run that never
- * ends. Called from the runner tick, before it asks what is due.
- *
- * The default is generous on purpose: the ceiling on a real run is the tool
- * loop, and a slow agent with a large context can genuinely take many minutes.
- */
-async function reapStaleRuns({ olderThanMs = 30 * 60 * 1000 } = {}) {
-    await initDB();
-    const seconds = Math.max(60, Math.round(Number(olderThanMs) / 1000));
-    const message = 'This run was interrupted — the server stopped before it finished.';
-
-    // The runs and their schedules in one statement, so a reaped run never leaves its schedule
-    // claiming to run. Only the schedules that still claim it: a manual retry may already have
-    // moved one on, and overwriting that would be worse than the stale row this comes to fix.
-    const { rows } = await run(
-        `WITH r AS (
-            UPDATE cowork_runs
-               SET status = 'error',
-                   error = $2,
-                   produced_output = FALSE,
-                   finished_at = NOW(),
-                   duration_ms = GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000)::int
-             WHERE finished_at IS NULL
-               AND started_at < NOW() - ($1 || ' seconds')::interval
-             RETURNING schedule_id
-         ), s AS (
-            UPDATE cowork_schedules
-               SET last_status = 'error', last_result = $2
-             WHERE id IN (SELECT schedule_id FROM r) AND last_status = 'running'
-         )
-         SELECT schedule_id FROM r`,
-        [String(seconds), message],
-    );
-    if (rows.length === 0) return 0;
-    log.warn(`[CoworkStore] Reaped ${rows.length} stale run(s)`);
-    return rows.length;
-}
 
 /**
  * Retention: delete closed history rows older than the cutoff, one bounded
@@ -472,7 +442,7 @@ async function markError(id, error, close = {}) {
     const msg = typeof error === 'string' ? error : error?.message || 'Unknown error';
     // Same convention as aiTaskStore: an expired integration is its own status
     // so the UI can offer "reconnect" instead of a generic failure.
-    const status = msg.startsWith('needs_reauth') ? 'needs_reauth' : 'error';
+    const status = msg.startsWith('needs_reauth') ? 'needs_reauth' : NEUTRAL_ENDS.has(close.outcome?.kind ?? '') ? STOPPED_STATUS : 'error';
     await run(
         `UPDATE cowork_schedules
          SET last_status = $1,
@@ -485,28 +455,6 @@ async function markError(id, error, close = {}) {
     // A failed run has by definition produced nothing — no inference,
     // no doubt: false.
     await _closeOpenRun(id, { ...close, review: null, status, error: msg, producedOutput: false });
-}
-
-/**
- * Move a repeating schedule to its next moment, or switch a one-off off.
- *
- * The next moment is the first one still ahead (./coworkNextRun.mts): after
- * downtime the item has just run once, and the moments it missed are skipped
- * rather than replayed one per minute tick.
- * @param {string} id
- * @param {string | number | Date} currentNextRun
- * @param {string | null | undefined} interval
- * @param {string[] | null} [daysOfWeek]
- */
-async function advanceSchedule(id, currentNextRun, interval, daysOfWeek = null) {
-    await initDB();
-    const next = nextRunAfter(currentNextRun, interval, daysOfWeek, advanceNextRun);
-    if (next) {
-        await run('UPDATE cowork_schedules SET next_run_at = $1 WHERE id = $2', [next, id]);
-        return next;
-    }
-    await run('UPDATE cowork_schedules SET is_active = FALSE WHERE id = $1', [id]);
-    return null;
 }
 
 module.exports = {
@@ -525,7 +473,7 @@ module.exports = {
     getOpenRunStart,
     getOpenRunStarts,
     deriveProducedOutput,
-    reapStaleRuns,
+    ...coworkRunLive, // beat, requestStop, releaseSilent, reapStaleRuns
     deleteRunsOlderThan,
     getDueSchedules,
     // The review queue and the runs waiting for their owner (./coworkReviews.mts).
@@ -541,7 +489,7 @@ module.exports = {
     releaseRun,
     markCompleted,
     markError,
-    advanceSchedule,
+    ...coworkClock, // advanceSchedule, finishOneOff, moveToNextMoment
     updateTask: updateSchedule,
     // Awaitbare init-ingang voor migrateDb (memoised — zelfde promise als de load-time init).
     initDB,

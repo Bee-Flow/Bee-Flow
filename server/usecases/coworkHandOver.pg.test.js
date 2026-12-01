@@ -88,3 +88,15 @@ test('the new item is never due in the moment before its pause; half a hand-over
     assert.ok(await store.getSchedule(other.id), 'Ann keeps her item');
     assert.strictEqual((/** @type {any[]} */ (await store.getSchedules('bob'))).length, before, 'no half-made item for Bob');
 });
+
+test('its owner\'s choices go along; a start on an event does not, and the new owner is told to choose one', async () => {
+    const item = { ...(await annsItem()), triggerKind: 'webhook', monthlyBudget: 5, setup: { sendsTo: { me: true, others: ['sam@example.com'] }, askFirst: true } };
+    const w = deps();
+    const { itemId } = await handOver({ item, toUserId: 'bob' }, w.deps);
+    const fresh = /** @type {any} */ (await store.getSchedule(itemId));
+    assert.deepStrictEqual([fresh.triggerKind, fresh.inactiveReason, fresh.monthlyBudget, fresh.setup.sendsTo, fresh.setup.askFirst], ['schedule', 'choose_time', 5, { me: true, others: ['sam@example.com'] }, true]);
+    assert.match(w.bells[0].message, /Choose when it starts/);
+    const plain = deps();
+    const second = await handOver({ item: await annsItem(), toUserId: 'bob' }, plain.deps);
+    assert.strictEqual(/** @type {any} */ (await store.getSchedule(second.itemId)).inactiveReason, 'review', 'approving its steps puts it on');
+});

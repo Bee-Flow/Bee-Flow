@@ -29,7 +29,7 @@ const run = (id, scheduleId, status, startedAt, outcome, finished = true, more =
 
 before(async () => {
     await pg.exec(`CREATE TABLE cowork_schedules (id TEXT PRIMARY KEY, user_id TEXT);
-        CREATE TABLE cowork_runs (id TEXT PRIMARY KEY, schedule_id TEXT, status TEXT, started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, outcome_json TEXT, error TEXT, plan_id TEXT)`);
+        CREATE TABLE cowork_runs (id TEXT PRIMARY KEY, schedule_id TEXT, status TEXT, started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, outcome_json TEXT, error TEXT, plan_id TEXT, review_resolution TEXT)`);
     for (const [id, user] of [['w1', 'ann'], ['w2', 'ann'], ['w3', 'ann'], ['w4', 'bob'], ['w5', 'ann'], ['w6', 'ann']]) await pg.query('INSERT INTO cowork_schedules (id, user_id) VALUES ($1, $2)', [id, user]);
     await run('r1', 'w1', 'success', '2026-11-23T07:00:00Z', { kind: 'done' });
     await run('r2', 'w1', 'success', '2026-11-24T07:00:00Z', { kind: 'nothing_to_do' });

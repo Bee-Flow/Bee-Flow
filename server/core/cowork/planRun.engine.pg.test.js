@@ -201,7 +201,7 @@ test('asking before sending: a run stops at the question in front of the mail; a
     };
     try {
         const stopped = await journey('u-plan-asks-no', 'reject');
-        assert.strictEqual(stopped.closed.status, 'error', 'a rejected question ends the run');
+        assert.strictEqual(stopped.closed.status, 'stopped', 'a rejected question ends the run, and is no failure');
         assert.deepStrictEqual(stopped.trace.steps.filter((x) => x.id === 'send' || x.id === 'tell').map((x) => x.status), ['not_reached', 'not_reached'], 'nothing after the question ran');
 
         const went = await journey('u-plan-asks-yes', 'approve');
