@@ -77,7 +77,7 @@ describe('LibraryTab', () => {
         expect(navigate).toHaveBeenLastCalledWith('documents', doc.id);
         expect(screen.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
 
-        await user.click(within(editor).getByRole('button', { name: 'Documents' }));
+        await user.click(within(editor).getByRole('button', { name: 'Library' }));
         const library = await screen.findByTestId('project-library-tab');
         expect(navigate).toHaveBeenLastCalledWith('library', null);
         expect(within(library).getByRole('radio', { name: 'All' })).toBeChecked();
@@ -86,7 +86,7 @@ describe('LibraryTab', () => {
         await user.click(await screen.findByRole('button', { name: doc.name }));
         expect(await screen.findByTestId('designed-editor')).toBeInTheDocument();
 
-        await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Documents' }));
+        await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Library' }));
         expect(navigate).toHaveBeenLastCalledWith('documents', null);
         await user.click(await screen.findByRole('radio', { name: 'All' }));
         expect(navigate).toHaveBeenLastCalledWith('library', null);

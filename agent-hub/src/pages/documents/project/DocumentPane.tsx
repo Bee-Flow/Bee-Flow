@@ -7,6 +7,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { lazy } from '@/utils/lazyWithReload';
 import { useMarkSeenWhenOpen, useProjectUnread } from '@/components/projects/workspace/useProjectUnread';
 import { LoadingRow } from '@/components/projects/workspace/workspaceUi';
+import { DocumentPlaceProvider } from '../editor/documentPlace';
 import type { ContentTabProps } from '@/components/projects/workspace/content/types';
 
 const DocumentEditor = lazy(() => import('../DocumentEditor'));
@@ -21,14 +22,14 @@ export default function DocumentPane({ projectId, documentId, onBack, currentUse
     return (
         <div className="h-full min-h-0" data-testid="project-document-pane">
             <Suspense fallback={<LoadingRow centered label={t('project_content.document_loading', 'Opening the document…')} />}>
-                <DocumentEditor
+                <DocumentPlaceProvider value="project"><DocumentEditor
                     key={documentId}
                     documentId={documentId}
                     variant="page"
                     onBack={() => { refresh(); onBack(); }}
                     onRenamed={refresh}
                     currentUser={currentUser ? { id: currentUser.id, name: currentUser.name } : null}
-                />
+                /></DocumentPlaceProvider>
             </Suspense>
         </div>
     );

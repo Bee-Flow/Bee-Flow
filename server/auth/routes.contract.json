@@ -3249,6 +3249,9 @@
     "GET /api/studio-documents/:id/contract": {
       "gate": "auth"
     },
+    "GET /api/studio-documents/:id/docx": {
+      "gate": "auth"
+    },
     "GET /api/studio-documents/:id/export": {
       "gate": "auth"
     },

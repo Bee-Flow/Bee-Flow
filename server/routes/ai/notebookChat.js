@@ -346,7 +346,7 @@ router.post('/chat/notebook/stream', requireAuth, validate({ body: NotebookTurnB
 
         await persistTurn({
             req, message, attachments, notebookId, userId, piiTokenMap, _userPiiCategories,
-            fullContent, modelId, modelTier, _assistantTokenisationInfo, send,
+            fullContent, modelId, modelTier, _assistantTokenisationInfo, send, citations: kb.citations,
         });
 
         // KB query log: every search of this turn (context and tool calls) gets the final answer.

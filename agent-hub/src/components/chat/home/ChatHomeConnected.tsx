@@ -2,7 +2,7 @@
 // (the composer settings say so; the same answer gates the "+" menu's Image row), and "Fill in a template" only
 // once there is a template to fill in (the picker reads the same query).
 import { useComposerOrgSettings } from '@/api/queries/composerSettings';
-import { useMyTemplatesQuery } from '@/api/queries/projectContent';
+import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import ChatHome, { type ChatHomeProps } from './ChatHome';
 
 export default function ChatHomeConnected(props: Omit<ChatHomeProps, 'canCreateImage' | 'canFillTemplate'>) {

@@ -134,6 +134,7 @@ async function houseFactsFor(orgId) {
  * @returns {string[]}
  */
 function createdDocumentLines(doc, house) {
+    if (doc.docType === 'page') return [`Created page "${doc.name}". Now write it with document_write({ documentId: "${doc.id}", bodyHtml }) — plain semantic HTML (<h1>, <h2>, <p>, <ul>, <ol>, <table>), no css, no classes: the page wears the house style by itself. Reply with a clickable link "[${doc.name}](${documentUrl(doc.id)})".`];
     const deck = doc.docType === 'presentation';
     const lines = deck
         ? [`Created presentation "${doc.name}". Now write its outline with document_write({ documentId: "${doc.id}", bodyHtml: <outline> }) — markdown: "# Title" once, "## " per slide, "- " bullets, "### Card {icon: name}" blocks (2–6 per slide), \`\`\`chart and \`\`\`stats blocks, "<!-- layout: timeline|closing -->", "Notes: …" for speaker notes, {{placeholders}} where an automation fills values. No HTML, no css: the house style (colours, fonts, logo) is applied automatically. Reply with a clickable link "[${doc.name}](${documentUrl(doc.id)})" — it opens the slides in Bee Flow.`]
@@ -188,7 +189,7 @@ async function createDocument(args, ctx, userId) {
     // composer injects (nothing to do); the FACTS are content, so they have
     // to be written into the body — which is also what lets the user
     // correct them by hand on this one invoice afterwards.
-    const house = args.useHouseStyle !== false ? await houseFactsFor(ctx.orgId) : null;
+    const house = args.useHouseStyle !== false && doc.docType !== 'page' ? await houseFactsFor(ctx.orgId) : null;
     const lines = createdDocumentLines(doc, house);
 
     // Made in this chat: the model may carry on with it for the rest of the turn.

@@ -2,16 +2,17 @@
 // chip (who can open the document, in the one Share dialog, with its move to
 // or out of a project), Share (the owner's audience: private, some people or
 // groups, the whole organisation), Rename and the actions its card in the
-// library has too (copy, move, folder, archive) from the three-dot menu, and "Ask Bee" for a page: the page beside a new chat, where Bee reads
-// it and proposes changes.
+// library has too (copy, move, folder, archive) and the way to its project
+// from the three-dot menu.
 
-import { PencilLine } from 'lucide-react';
+import { FolderKanban, PencilLine } from 'lucide-react';
 import { useState } from 'react';
 import { useProjectQuery } from '@/api/queries/projects';
 import ItemHomeControl, { type HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import useTranslation from '@/hooks/useTranslation';
 import { Dialog } from '@/ui/Dialog';
 import { HomeChip } from '@/ui/HomeChip';
+import { projectRoutePath } from '@/utils/projectRoutes';
 import { announceMoved, announceUpdated } from '../documentEvents';
 import { useSessionUser, type StudioDocument } from '../documentQueries';
 import { openLibraryDocument } from '@/components/chat/MessageItem/openLibraryDocument';
@@ -19,6 +20,7 @@ import { useDocumentMenu, type DocumentRef } from '../library/documentMenu';
 import useDocumentDialogs from '../library/useDocumentDialogs';
 import DocumentSharingDialog from '../library/DocumentSharingDialog';
 import { homeOf, type EditorBarProps, type EditorMenuItem } from './EditorBar';
+import { useDocumentPlace } from './documentPlace';
 import { useAudiencePeople } from './useAudiencePeople';
 
 type ShareDoc = Pick<StudioDocument, 'id' | 'name' | 'docType' | 'kind' | 'userId' | 'sharing' | 'projectId' | 'projectRole'>;
@@ -86,7 +88,7 @@ export function useEditorShare(doc: ShareDoc, currentUserId: string | null, onMo
     return { bar, dialog };
 }
 
-/** "Rename" in the three-dot menu: the name is the header's title, no longer a text field in the bar. */
+/** "Rename" in the three-dot menu, beside the header's own title that is edited where it stands. */
 export function useRenameItem(name: string, canRename: boolean, onRename: (name: string) => unknown) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState<string | null>(null);
@@ -134,27 +136,21 @@ export function useFilingItem(doc: ShareDoc & { editable?: boolean }, currentUse
     return { items, dialog: documents.dialogs, open: may && !doc.projectId ? () => move(ref) : undefined };
 }
 
-/** How many animation frames "Ask Bee" waits for the chat to be there to take the page beside it. */
-const ASK_FRAMES = 120;
+/** Open the project's Library inside the app (the app routes on the URL, like the back button). */
+function openProjectLibrary(projectId: string) {
+    window.history.pushState({ page: 'projects' }, '', projectRoutePath(projectId, 'documents'));
+    window.dispatchEvent(new PopStateEvent('popstate'));
+}
 
-/**
- * Ask Bee about a page: open a new chat with the page in the panel beside it (the chat shell takes the
- * `beeflow:open-document-side` event once it is there). Beside a chat already, the composer gets the
- * focus. On a phone, where no panel fits, the new chat opens and the page stays one tap away in Documents.
- */
-export function askBeeBeside(documentId: string, isPanel: boolean): void {
-    if (isPanel) {
-        document.querySelector<HTMLElement>('[data-testid="composer-column"] textarea')?.focus();
-        return;
-    }
-    window.history.pushState({ page: 'chat' }, '', '/app');
-    window.dispatchEvent(new PopStateEvent('popstate', { state: { page: 'chat' } }));
-    let frames = 0;
-    const offer = () => {
-        const evt = new CustomEvent('beeflow:open-document-side', { detail: { id: documentId, href: `/app/studio/documents/${documentId}` }, cancelable: true });
-        const claimed = !window.dispatchEvent(evt);
-        frames += 1;
-        if (!claimed && frames < ASK_FRAMES && typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(offer);
-    };
-    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(offer);
+/** "Open the project" for a project's document opened from outside it (the library, a search, a link). */
+export function useProjectItem(projectId: string | null | undefined, isPanel: boolean, onOpen: (projectId: string) => void = openProjectLibrary): EditorMenuItem[] {
+    const { t } = useTranslation();
+    const place = useDocumentPlace();
+    if (!projectId || isPanel || place === 'project') return [];
+    return [{ id: 'project', label: t('documents_editor.menu.open_project', 'Open the project'), icon: FolderKanban, onSelect: () => onOpen(projectId) }];
+}
+
+/** Beside a chat that chat is where Bee answers: "Ask Bee" puts the cursor in it. */
+export function focusChatComposer(): void {
+    document.querySelector<HTMLElement>('[data-testid="composer-column"] textarea')?.focus();
 }

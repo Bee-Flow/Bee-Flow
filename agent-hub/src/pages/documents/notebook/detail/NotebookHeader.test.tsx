@@ -1,31 +1,92 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import NotebookHeaderStatus from './NotebookHeaderStatus';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { queryWrapper } from '@/test/queryWrapper';
+import { DocumentPlaceProvider } from '../../editor/documentPlace';
+import { useRenameItem } from '../../editor/editorBarParts';
+import NotebookBar, { type NotebookBarProps } from './NotebookBar';
 import NotebookSaveStatus from './NotebookSaveStatus';
 
 const PROJECT = { id: 'p1', name: 'Launch plan', kind: 'workspace' as const, color: null, icon: null, role: 'editor' as const };
 
-afterEach(cleanup);
+beforeEach(() => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ sharing: { audience: 'private' }, members: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe('NotebookHeaderStatus', () => {
-    it('a viewer sees "View only" and the project it belongs to, with a link', async () => {
-        const user = userEvent.setup();
-        const onOpenProject = vi.fn();
-        render(<NotebookHeaderStatus readOnly project={PROJECT} onOpenProject={onOpenProject} />);
-        expect(screen.getByTestId('notebook-view-only')).toHaveTextContent('View only');
-        const chip = screen.getByTestId('notebook-project-chip');
-        expect(chip).toHaveAttribute('href', '/app/projects/p1/notebooks');
-        await user.click(chip);
-        expect(onOpenProject).toHaveBeenCalledWith('p1');
+const toggle = (open = false) => ({ open, toggle: vi.fn() });
+
+function barProps(over: Partial<NotebookBarProps> = {}): Omit<NotebookBarProps, 'rename'> {
+    return {
+        data: { notebook: { id: 'nb1', userId: 'me', name: 'Research', documentContent: '', version: 1, projectId: null, role: 'owner' }, sources: [], project: null, collab: { eligible: false } },
+        me: { id: 'me', name: 'Mia' }, readOnly: false, isPanel: false, onLeave: vi.fn(), onRename: vi.fn(), status: <span>Saved</span>, meta: '2 sources',
+        bee: toggle(true), sources: toggle(true), outline: toggle(), history: toggle(), comments: null, onPalette: vi.fn(),
+        onOpenProject: vi.fn(), onChanged: vi.fn(), exports: { hasContent: true, busy: false, onExport: vi.fn() }, ...over,
+    };
+}
+
+/** The bar with its Rename, as the notebook page puts them together. */
+function Bar(props: Omit<NotebookBarProps, 'rename'>) {
+    const rename = useRenameItem(props.data.notebook.name, !props.readOnly, props.onRename);
+    return <NotebookBar {...props} rename={rename} />;
+}
+
+const inProject = () => ({ ...barProps().data, notebook: { ...barProps().data.notebook, userId: 'alice', projectId: 'p1', role: 'viewer' as const }, project: PROJECT });
+const menu = async (name: string) => {
+    await userEvent.click(screen.getByRole('button', { name }));
+    return screen.getAllByRole('menuitem').map((m) => m.textContent);
+};
+
+describe('NotebookBar', () => {
+    it('has the controls of every document: back, the name, Ask Bee, Share, Download and More', async () => {
+        const p = barProps();
+        render(<Bar {...p} />, { wrapper: queryWrapper() });
+        const names = within(screen.getByTestId('page-header')).getAllByRole('button')
+            .filter((b) => b.dataset.testid !== 'home-chip' && b.dataset.testid !== 'page-header-back').map((b) => b.getAttribute('aria-label') || b.textContent);
+        expect(names).toEqual(['Documents', 'Research', 'Ask Bee', 'Share', 'Download', 'More']);
+        await userEvent.click(screen.getByRole('button', { name: 'Ask Bee' }));
+        expect(p.bee.toggle).toHaveBeenCalled();
+        await userEvent.click(screen.getByRole('button', { name: 'Sources' }));
+        expect(p.sources?.toggle).toHaveBeenCalled();
+        expect(await menu('Download')).toEqual(['Download Word', 'Download PDF']);
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Download Word' }));
+        expect(p.exports.onExport).toHaveBeenCalledWith('docx');
+        expect(await menu('More')).toEqual(['Rename', 'Outline', 'History', 'All commands', 'Move to a project']);
+        expect(screen.getByTestId('notebook-meta')).toHaveTextContent('2 sources');
     });
 
-    it('an editor in no project sees neither chip, but the facts and the save status', () => {
-        render(<NotebookHeaderStatus readOnly={false} project={null} meta="2 sources" saveStatus={<span>Saved</span>} />);
-        expect(screen.queryByTestId('notebook-view-only')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('notebook-project-chip')).not.toBeInTheDocument();
-        expect(screen.getByTestId('notebook-meta')).toHaveTextContent('2 sources');
-        expect(screen.getByText('Saved')).toBeInTheDocument();
+    it('renames where the name stands', async () => {
+        const p = barProps();
+        render(<Bar {...p} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'Research' }));
+        await userEvent.clear(screen.getByRole('textbox', { name: 'Name' }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Interviews{Enter}');
+        expect(p.onRename).toHaveBeenCalledWith('Interviews');
+    });
+
+    it('Share opens who can read it, in the same dialog as the chip', async () => {
+        render(<Bar {...barProps()} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByTestId('document-share'));
+        expect(await screen.findByRole('dialog', { name: 'Share Research' })).toBeInTheDocument();
+    });
+
+    it('a viewer sees "View only" and the project it belongs to, with the way there', async () => {
+        const p = barProps({ readOnly: true, data: inProject(), comments: toggle() });
+        render(<Bar {...p} />, { wrapper: queryWrapper() });
+        expect(screen.getByTestId('notebook-view-only')).toHaveTextContent('View only');
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Launch plan');
+        expect(screen.queryByTestId('editable-title')).not.toBeInTheDocument();
+        expect(await menu('More')).toEqual(['Outline', 'Comments', 'History', 'All commands', 'Open the project']);
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Open the project' }));
+        expect(p.onOpenProject).toHaveBeenCalledWith('p1');
+    });
+
+    it('inside its project goes back to the Library and offers no way to where the reader already is', async () => {
+        const p = barProps({ data: inProject() });
+        render(<DocumentPlaceProvider value="project"><Bar {...p} /></DocumentPlaceProvider>, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'Library' }));
+        expect(p.onLeave).toHaveBeenCalled();
+        expect(await menu('More')).not.toContain('Open the project');
     });
 });
 

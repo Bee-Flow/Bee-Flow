@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2059 operations. */
+/** 2060 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -5685,6 +5685,7 @@ export interface ApiOperations {
     'GET /api/studio-documents/{id}/contract': Op<{ id: string | number }, {
         versionId?: string;
     }>;
+    'GET /api/studio-documents/{id}/docx': Op<{ id: string | number }>;
     'POST /api/studio-documents/{id}/duplicate': Op<{ id: string | number }, UndeclaredQuery, {
         kind?: 'document' | 'template' | 'section';
         name?: string;

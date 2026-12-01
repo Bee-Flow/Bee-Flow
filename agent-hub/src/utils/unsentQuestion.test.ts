@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setCurrentUser } from './scopedStorage';
-import { forgetUnsentQuestion, peekUnsentQuestion, rememberUnsentQuestion } from './unsentQuestion';
+import { forgetEveryUnsentQuestion, forgetUnsentQuestion, peekUnsentQuestion, rememberUnsentQuestion } from './unsentQuestion';
 
 beforeEach(() => {
     sessionStorage.clear();
@@ -8,6 +8,12 @@ beforeEach(() => {
 });
 
 describe('unsentQuestion', () => {
+    it('leaves nothing behind in the tab after signing out', () => {
+        rememberUnsentQuestion('question');
+        forgetEveryUnsentQuestion();
+        expect(peekUnsentQuestion()).toBe('');
+    });
+
     it('hands back the question of a turn that was never answered', () => {
         rememberUnsentQuestion('What is the notice period for Anna Jansen?');
         expect(peekUnsentQuestion()).toBe('What is the notice period for Anna Jansen?');

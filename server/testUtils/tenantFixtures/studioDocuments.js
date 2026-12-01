@@ -54,6 +54,8 @@ const FIXTURES = [
             'PUT /api/studio-documents/:id/values',
             // The document as a .bftemplate file.
             'GET /api/studio-documents/:id/export',
+            // The document as a Word file: a letter is refused (400) for its owner.
+            'GET /api/studio-documents/:id/docx',
             // Asking colleagues in a project for a filled-in template's fields, and closing that request.
             'POST /api/studio-documents/:id/value-requests', 'POST /api/studio-documents/:id/value-requests/:requestId/close',
             // The assistant's final check of what is filled in, and the notes people leave each other at the fields.

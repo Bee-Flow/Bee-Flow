@@ -15,6 +15,7 @@ import {
     useCreateProjectNotebook, useProjectSection, type ProjectNotebook,
 } from '@/api/queries/projectContent';
 import { projectKeys } from '@/api/queries/projects';
+import { DocumentPlaceProvider } from '@/pages/documents/editor/documentPlace';
 import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '../projectErrorText';
 import SectionToolbar from '../SectionToolbar';
@@ -43,7 +44,7 @@ function NotebookPane({ projectId, notebookId, currentUser, onBack }: {
     return (
         <div className="h-full min-h-0" data-testid="project-notebook-pane">
             <Suspense fallback={<div className="p-6 text-sm text-[var(--text-tertiary)]" role="status">{t('project_content.notebook_loading', 'Opening the notebook…')}</div>}>
-                <NotebookDetail
+                <DocumentPlaceProvider value="project"><NotebookDetail
                     key={notebookId}
                     notebookId={notebookId}
                     user={currentUser}
@@ -51,7 +52,7 @@ function NotebookPane({ projectId, notebookId, currentUser, onBack }: {
                     onListChanged={refresh}
                     // The notebook is already open inside its project.
                     onOpenProject={() => { refresh(); onBack(); }}
-                />
+                /></DocumentPlaceProvider>
             </Suspense>
         </div>
     );
