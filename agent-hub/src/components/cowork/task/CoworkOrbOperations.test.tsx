@@ -34,8 +34,14 @@ it('keeps a blocked run on its recovery action', async () => {
     expect(all('POST','/api/cowork/w1/run-now')).toHaveLength(0);
 });
 
+it('starts the test when asked for it in the conversation: it changes and sends nothing, so there is no second click', async () => {
+    const {user, all} = openTask({testProgress: () => ({done: true, status: 'passed', steps: []}), conversation: () => ({action: 'test', answer: 'Testing.', instruction: ''})});
+    await user.type(await readyTaskInput(), 'test{Enter}');
+    await waitFor(() => expect(all('POST', '/api/cowork/w1/plan/try')).toHaveLength(1));
+    expect(all('POST', '/api/cowork/w1/plan/replay')).toHaveLength(0);
+});
+
 it.each([
-    ['test', 'Test, sends nothing', 'Compare with last month', 'try'],
     ['compare', 'Compare with last month', 'Test, sends nothing', 'replay'],
 ] as const)('opens only the requested %s control and waits for a decision', async (action, label, other, endpoint) => {
     const {user, all} = openTask({testProgress: () => ({done: true, status: 'passed', steps: []}), conversation: () => ({action, answer: 'Ready.', instruction: ''})});

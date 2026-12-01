@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { makeCoworkPlan } from '../api/coworkPlanMake';
-import { coworkPlanKey } from '../api/queries/coworkPlan';
+import { COWORK_NEEDS_KEY, coworkPlanKey } from '../api/queries/coworkPlan';
 import type { PlanMakeProgress, PlanningTestStep, PlanStep } from '../api/coworkPlan.types';
 
 /**
@@ -53,6 +53,8 @@ export default function useCoworkPlanMaker(coworkId: string) {
             const outcome = await makeCoworkPlan(coworkId, { signal: stop.signal, fromRuns, replaceId, onProgress: (progress) => { if (!stop.signal.aborted) setMaking((m) => afterProgress(m, progress)); } });
             if (stopRef.current !== stop) return;
             if (outcome.state) client.setQueryData(coworkPlanKey(coworkId), outcome.state);
+            // What waits for the owner follows from the new plan (a first test, an approval).
+            void client.invalidateQueries({ queryKey: COWORK_NEEDS_KEY });
             setMaking((m) => ({ ...m, running: false, phase: null, summary: outcome.summary, error: outcome.error }));
         } catch (e) {
             // A stop is not a failure, and a making that was replaced no longer owns the state.

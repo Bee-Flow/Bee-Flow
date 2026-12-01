@@ -13,6 +13,22 @@ interface Options {
     openTask: (id: string, shared?: boolean) => void; select: (view: OrbView | CoworkGlobalDestination | CoworkPeopleDestination, message?: string, section?: string) => void; rebuild: () => void; t: TranslateFn;
 }
 
+/**
+ * Before the first approval a change is a new line in the instructions, and the steps are made again from them. The
+ * steps it is about are named by their titles (an id means nothing to the next plan); a second change adds to the
+ * first one instead of replacing it.
+ */
+function pendingPrompt(base: string, plan: PlanState | undefined, selected: readonly string[], instruction: string, t: TranslateFn): string {
+    const steps = plan?.draft?.view.steps.filter(s => selected.includes(s.id)) ?? [];
+    const about = steps.length ? t('cowork_task.edit.about_steps', 'About the steps: {steps}', { steps: steps.map(s => s.title).join(', ') }) : '';
+    return [base, about, instruction].filter(Boolean).join('\n\n');
+}
+
+/** What Bee says while a change waits for Save: what pressing it does, and that it sends nothing. */
+const pendingReply = (plan: PlanState | undefined, t: TranslateFn) => (plan?.draft
+    ? t('cowork_task.edit.pending_test', 'Got it. Press Save and test: I make the steps again with this change and test them once. That takes a minute or two, and nothing is sent.')
+    : t('cowork_task.edit.pending_save', 'Got it. Press Save to keep this in the instructions.'));
+
 export default function useTaskConversation({ item, plan, view, live, select, openTask, rebuild, t }: Options) {
     const [text, setText] = useState('');
     const [history, setHistory] = useState<CoworkMessage[]>([]);
@@ -46,9 +62,8 @@ export default function useTaskConversation({ item, plan, view, live, select, op
                 onError: err => setHistory(prev => [...prev.slice(-5), {role: 'assistant', text: err.message.slice(0, 2000)}]),
             });
         } else {
-            const steps = plan?.draft?.view.steps.filter(s => selected.includes(s.id)) ?? [];
-            const context = steps.map(s => s.title + ' [' + s.id + ']').join(', ');
-            setPendingBrief({ prompt: [item.prompt, context, instruction].filter(Boolean).join('\n\n'), fingerprint });
+            setPendingBrief({ prompt: pendingPrompt(pendingBrief?.prompt ?? item.prompt, plan, selected, instruction, t), fingerprint });
+            setReply(pendingReply(plan, t));
         }
     };
     const send = (messageOverride?: string, options?: {keepDraft: boolean}) => {
@@ -81,7 +96,9 @@ export default function useTaskConversation({ item, plan, view, live, select, op
         select('overview');
     };
     const saveBrief = () => {
-        if (!pendingBrief || live || busy || pendingBrief.fingerprint !== fingerprint) return;
+        if (!pendingBrief) return;
+        if (live || busy) return setReply(t('cowork_task.orb.wait_edit', 'I can change the steps when the current work finishes.'));
+        if (pendingBrief.fingerprint !== fingerprint) return setReply(t('cowork_task.orb.steps_changed', 'The steps changed. Select them again.'));
         update.mutate({ prompt: pendingBrief.prompt }, { onSuccess: () => {
             setPendingBrief(null);
             setReply(t('cowork_task.edit.saved', 'Saved'));
