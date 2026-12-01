@@ -344,7 +344,7 @@ const RAW_KINDS = [
         detaches: true,
         projectOf: projectColumnOf('notebooks'),
         ownerOf: ownerColumnOf('notebooks', 'user_id'),
-        list: (projectId) => require('../stores/notebookStore').listProjectNotebooks(projectId),
+        list: (projectId) => require('./catalogue').allPages((options) => require('../stores/notebookStore').listProjectNotebooks(projectId, options)),
         countIn: (projectIds) => require('../stores/notebookStore').countProjectNotebooks(projectIds),
         setProject: (id, userId, projectId, ctx) => fileOwnedContent(notebooks(), id, userId, projectId, ctx),
         clearProject: (projectId) => require('../stores/notebookStore').clearProjectFromNotebooks(projectId),
@@ -356,7 +356,7 @@ const RAW_KINDS = [
         detaches: true,
         projectOf: projectColumnOf('studio_documents'),
         ownerOf: ownerColumnOf('studio_documents', 'user_id'),
-        list: (projectId) => require('../stores/documentStore').listProjectDocuments(projectId),
+        list: (projectId) => require('./catalogue').allPages((options) => require('../stores/documentStore').listProjectDocuments(projectId, options)),
         countIn: (projectIds) => require('../stores/documentStore').countProjectDocuments(projectIds),
         setProject: (id, userId, projectId, ctx) => fileOwnedContent(documents(), id, userId, projectId, ctx),
         clearProject: (projectId) => require('../stores/documentStore').clearProjectFromDocuments(projectId),
@@ -368,7 +368,7 @@ const RAW_KINDS = [
         detaches: true,
         projectOf: projectColumnOf('transcriptions'),
         ownerOf: ownerColumnOf('transcriptions', 'user_id'),
-        // Every page, not the store's first 100: the Meetings tab counts, searches and marks "filed" over all.
+        // Every page, not the store's first 100 (documents and notebooks too): a tab counts, searches and marks "filed" over all.
         list: (projectId) => require('./catalogue').allPages((options) => require('../stores/transcriptionStore').listProjectMeetings(projectId, options)),
         countIn: (projectIds) => require('../stores/transcriptionStore').countProjectMeetings(projectIds),
         setProject: (id, userId, projectId, ctx) => fileOwnedContent(meetings(), id, userId, projectId, ctx),
