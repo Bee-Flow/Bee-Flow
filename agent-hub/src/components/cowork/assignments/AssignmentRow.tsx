@@ -86,19 +86,22 @@ function NextAction({ item, status, changeWaits, onOpen }: { item: CoworkItem; s
     </Button>;
 }
 
-export default function AssignmentRow({ item, status, outcome, changeWaits = false, onOpen }: {
+export default function AssignmentRow({ item, status, outcome, changeWaits = false, showLast = false, onOpen }: {
     item: CoworkItem; status: TaskStatus; outcome?: string;
     /** A change its owner asked for waits for their review. */
     changeWaits?: boolean;
+    /** Say when it last ran, where a line has room for it. */
+    showLast?: boolean;
     onOpen: (focus?: TaskFocus) => void;
 }) {
     const { t, locale } = useTranslation();
     const language = locale || 'en';
-    const next = nextLine(item, status, t, language);
-    // Its one run is said by "Ran once"; one that comes back says when it was last.
-    const last = startsByItself(item) ? lastLine(item, t, language) : '';
-    const meta = [whenLine(item, t, false, language), next, last].filter(Boolean).join(' · ');
     const live = isMaking(item.planJob) || (status === 'running' && isRunning(item));
+    // Beside a status that says it is on the go, "Now" says nothing more.
+    const next = live ? '' : nextLine(item, status, t, language);
+    // Its one run is said by "Ran once"; one that comes back says when it was last.
+    const last = showLast && !live && startsByItself(item) ? lastLine(item, t, language) : '';
+    const meta = [whenLine(item, t, false, language), next, last].filter(Boolean).join(' · ');
     const Icon = item.triggerKind === 'app_event' ? Mail : startsByItself(item) ? Repeat : CalendarClock;
     return (
         <li data-testid="assignment-row" data-status={status} data-outcome={outcome}>

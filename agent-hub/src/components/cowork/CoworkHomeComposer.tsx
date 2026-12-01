@@ -456,7 +456,7 @@ export default function CoworkHomeComposer(props: CoworkHomeComposerProps) {
     return <CoworkBeeInput key={inputKey(props)} advanced={!props.guided} seed={props.seed} text={message} edit={setMessage} go={brief.go}
         inputRef={input} orb={activityOrb(activity, setup, draft, t)} preparing={submitting} taskId={openTaskId(props, setup)}
         pendingDraft={draftContext(draft, brief.text)} onRefine={draft ? brief.clarify : undefined} onEscape={open ? () => toBox() : undefined}
-        openSentence={openSentenceOf(brief)} failure={failureOf(editor)} keep={props.keep}
+        openSentence={openSentenceOf(brief)} engaged={!!details} failure={failureOf(editor)} keep={props.keep}
         destinations={props.destinations} tier={brief.selectedTier} items={props.items ?? []}
         ask={props.onAskTask} open={props.openTask} error={props.guided && draft ? null : error} atLimit={props.atLimit} maxItems={props.maxItems}>
         <ComposerScene scene={sceneOf(activity, setup, draft)} details={details}>{props.children}</ComposerScene>

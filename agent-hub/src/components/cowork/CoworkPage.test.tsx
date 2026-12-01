@@ -475,7 +475,7 @@ describe('Bee on the Cowork home', () => {
 
     it('while it works Bee is free for something else, and it shows as one line meanwhile', async () => {
         const making = { ...CREATED, planJob: JOB };
-        serve({ items: [making as CoworkItem], homeIntent: () => jsonResponse({ action: 'create' }), planOf: () => ({ ...NO_PLAN, job: JOB }) });
+        serve({ items: [making as unknown as CoworkItem], homeIntent: () => jsonResponse({ action: 'create' }), planOf: () => ({ ...NO_PLAN, job: JOB }) });
         const { user } = renderPage();
         await user.click((await ask(user)).getByRole('button', { name: 'Set up and test' }));
         await user.click(await screen.findByRole('button', { name: 'Ask something else meanwhile' }));
@@ -508,14 +508,14 @@ describe('Bee on the Cowork home', () => {
         expect(calls.filter((call) => call.method === 'POST').map(pathOf)).toEqual(['/api/cowork/w1/conversation']);
     });
 
-    it('a request passed on from an assignment is read on the home, and leaves what was being typed there alone', async () => {
-        serve({ homeIntent: () => jsonResponse({ action: 'answer', answer: 'Two things need you.' }), taskReply: () => jsonResponse({ action: 'home', answer: '' }) });
+    it('a request passed on from an assignment is shown on the home, and leaves what was being typed there alone', async () => {
+        serve({ taskReply: () => jsonResponse({ action: 'attention', answer: 'Here are your requests.' }) });
         const { user } = renderPage();
         await user.type(await screen.findByTestId('cowork-brief-input'), 'Half a sentence');
         await user.click(await (await openAssignments(user)).findByRole('button', { name: 'Weekly digest' }));
         const task = await screen.findByTestId('cowork-task-view');
         await user.type(within(task).getByRole('textbox', { name: 'Ask Bee…' }), 'What else needs me today?{Enter}');
-        expect(await screen.findByText('Two things need you.')).toBeVisible();
+        expect(await screen.findByText('Nothing needs you right now.')).toBeVisible();
         expect(beeInput()).toHaveValue('Half a sentence');
         // The home was asked something: the panel does not come over it.
         expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull();
@@ -761,7 +761,7 @@ describe('New assignment', () => {
         await user.click(await screen.findByRole('button', { name: 'Start the test' }));
         const test = within(await screen.findByTestId('assignment-test'));
         expect(await test.findByText('You have 10 assignments, the most you can have.')).toBeVisible();
-        expect(test.getByRole('heading', { name: 'The test did not work' })).toBeVisible();
+        expect(test.getByRole('heading', { name: 'It could not be created' })).toBeVisible();
         await user.click(test.getByRole('button', { name: 'Back' }));
         expect(screen.getByTestId('assignment-review-name')).toHaveValue('My own name');
         await user.click(screen.getByRole('button', { name: 'Next: test' }));

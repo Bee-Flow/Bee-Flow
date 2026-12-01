@@ -53,6 +53,7 @@
     "cowork_home_flow.test.bad_heading": "De test is niet gelukt",
     "cowork_home_flow.test.blocked": "De stappen kunnen zo niet draaien. Probeer het opnieuw, of zeg het met andere woorden.",
     "cowork_home_flow.test.failed": "De test is bij een stap gestopt. Er is niets verstuurd of gewijzigd.",
+    "cowork_home_flow.test.refused_heading": "De opdracht kon niet worden gemaakt",
     "cowork_home_flow.test.stopped": "Je hebt de test gestopt. De opdracht heeft nog geen stappen en draait dus niet.",
     "cowork_home_flow.test.stopped_heading": "Gestopt",
     "cowork_home_flow.test.technical": "Technische details",

@@ -164,11 +164,11 @@ function Result({ state, verdict, t }: { state: TestPhase; verdict: Verdict; t: 
     return null;
 }
 
-function Heading({ verdict, t }: { verdict: Verdict; t: TranslateFn }) {
+function Heading({ verdict, created, t }: { verdict: Verdict; created: boolean; t: TranslateFn }) {
     if (verdict === null) return <>{t('assignments.test.heading', 'Test it once')}</>;
     const words: Record<NonNullable<Verdict>, string> = {
         good: t('assignments.test.result_heading', 'Test result'),
-        bad: t('cowork_home_flow.test.bad_heading', 'The test did not work'),
+        bad: created ? t('cowork_home_flow.test.bad_heading', 'The test did not work') : t('cowork_home_flow.test.refused_heading', 'It could not be created'),
         waits: t('cowork_home_flow.test.waits_heading', 'It waits for you'),
         stopped: t('cowork_home_flow.test.stopped_heading', 'Stopped'),
     };
@@ -223,7 +223,7 @@ export default function AssignmentTestStep(props: AssignmentTestStepProps) {
     const stoppable = !!progress && state.phase !== 'creating';
     return (
         <section className={`${PANEL} flex flex-col gap-4 p-4 sm:p-6`} aria-labelledby="assignment-test-heading" data-testid="assignment-test" data-verdict={verdict ?? undefined}>
-            <h2 id="assignment-test-heading" tabIndex={-1} className="m-0 text-[length:var(--ui-text-lg)] font-semibold outline-none"><Heading verdict={verdict} t={t} /></h2>
+            <h2 id="assignment-test-heading" tabIndex={-1} className="m-0 text-[length:var(--ui-text-lg)] font-semibold outline-none"><Heading verdict={verdict} created={!('id' in state && state.id === null)} t={t} /></h2>
             {state.phase === 'idle' && <Intro {...props} t={t} />}
             {progress && <Progress message={progress} onStop={stoppable ? onStop : null}
                 hint={steps && stoppable ? t('cowork_home_flow.test.time', 'This usually takes 1 to 2 minutes. You can leave this page: it goes on, and you find it under Assignments.') : null} />}

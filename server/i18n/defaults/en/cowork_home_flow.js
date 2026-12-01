@@ -58,6 +58,7 @@ module.exports = {
     "cowork_home_flow.test.bad_heading": "The test did not work",
     "cowork_home_flow.test.blocked": "The steps cannot run like this. Try again, or say it in other words.",
     "cowork_home_flow.test.failed": "The test stopped at a step. Nothing was sent or changed.",
+    "cowork_home_flow.test.refused_heading": "It could not be created",
     "cowork_home_flow.test.stopped": "You stopped the test. The assignment has no steps yet, so it does not run.",
     "cowork_home_flow.test.stopped_heading": "Stopped",
     "cowork_home_flow.test.technical": "Technical details",

@@ -10,7 +10,7 @@ import NotificationCenter from './NotificationCenter';
 
 const NOW = new Date().toISOString();
 
-function serve({ needs = [] as unknown[], unread = 0, approvals = { pending: 0 } as Record<string, number>, meetings = [] as unknown[] } = {}) {
+function serve({ needs = [] as unknown[], unread = 0, approvals = { pending: 0 } as Record<string, number>, meetings = [] as unknown[], updates = null as unknown[] | null } = {}) {
     stubRecordingFetch(({ url }) => {
         const path = new URL(url, 'http://x').pathname;
         if (path === '/api/cowork') {
@@ -23,7 +23,7 @@ function serve({ needs = [] as unknown[], unread = 0, approvals = { pending: 0 }
         if (path === '/api/transcriptions') return jsonResponse({ transcriptions: meetings });
         if (path === '/api/automation/approvals/facets') return jsonResponse({ facets: { status: approvals } });
         if (path === '/api/notifications/unread-count') return jsonResponse({ count: unread });
-        if (path === '/api/notifications') return jsonResponse({ notifications: unread ? [{ id: 'n1', title: 'Notes are ready', message: 'Overleg', category: 'info', read: false, created_at: NOW }] : [] });
+        if (path === '/api/notifications') return jsonResponse({ notifications: updates ?? (unread ? [{ id: 'n1', title: 'Notes are ready', message: 'Overleg', category: 'info', read: false, created_at: NOW }] : []) });
         return jsonResponse({});
     });
 }
@@ -88,6 +88,33 @@ describe('the bell and its drawer', () => {
         const empty = await screen.findByRole('dialog', { name: 'Notifications' });
         await within(empty).findByText('No updates yet.');
         expect(within(empty).queryByRole('button', { name: 'Approvals' })).toBeNull();
+    });
+
+    it('a Cowork result is Cowork’s: its line is plain words, it names its assignment, and it opens there', async () => {
+        serve({ updates: [{ id: 'n1', title: 'Your week', message: '- [ ] **Call Sam** about [the offer](https://example.com)\n- Order paper', category: 'cowork', task_id: 'w1', link: null, read: true, created_at: NOW }] });
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        await user.click(await within(drawer).findByText('Call Sam about the offer'));
+        expect(await within(drawer).findByText('Weekly digest')).toBeVisible();
+        expect(within(drawer).queryByText('Automation')).toBeNull();
+        // The result itself is read as it was written: Markdown, not its marks.
+        expect(within(drawer).getByRole('link', { name: 'the offer' })).toBeVisible();
+        await user.click(within(drawer).getByRole('button', { name: 'Open in Cowork' }));
+        expect(window.location.pathname).toBe('/app/cowork/w1');
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull());
+    });
+
+    it('an assignment whose steps are being made is running too, and says what Bee does', async () => {
+        stubRecordingFetch(({ url }) => jsonResponse(new URL(url, 'http://x').pathname === '/api/cowork'
+            ? { schedules: [{ id: 'm1', title: 'New leads', prompt: 'p', runCount: 0, setup: { steps: 'wanted' }, planJob: { id: 'j', kind: 'make', status: 'running' } }], maxSchedules: 10 } : {}));
+        const user = userEvent.setup();
+        renderWithClient(<NotificationCenter variant="icon" />);
+        await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+        const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
+        expect(await within(drawer).findByRole('heading', { name: 'Running (1)' })).toBeVisible();
+        expect(within(drawer).getByText('Making and testing the steps')).toBeVisible();
     });
 
     it('lists the meetings being transcribed under Running, and one opens where it lives', async () => {

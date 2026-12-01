@@ -51,6 +51,8 @@ export interface BeeInputProps {
     failure?: { sentence: string; retry: () => void; drop: () => void } | null;
     /** The sentence that is open outside the box: being worked out, or waiting for its readback. */
     openSentence?: string;
+    /** Bee shows something above the box (a set-up, a question): the box needs no example. */
+    engaged?: boolean;
     /** Escape: leave the readback or the reading, with the sentence back in the box. */
     onEscape?: () => void;
     /** Keep what is typed or open for this tab (./coworkHomeDraft.ts). */

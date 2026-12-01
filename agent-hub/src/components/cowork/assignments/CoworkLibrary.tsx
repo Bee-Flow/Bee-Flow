@@ -109,7 +109,7 @@ export default function CoworkLibrary({ admin, bee, shown, asked, onOpenTask, on
     const header = <PageHeader title={t('sidebar.cowork', 'Cowork')} secondary={onPage ? undefined : opener} more={<Menu items={more} />}
         titleHint={t('assignments.description_plain', 'An assignment is a job you give Bee once and Bee then does for you: on a schedule, or when something happens.')} />;
     const list = <AssignmentsPanel filter={panel.filter} onFilter={panel.setFilter} onOpenTask={panel.visit(onOpenTask)}
-        onOpenShared={panel.visit((id: string) => onOpenPanel({ kind: 'shared', id }))} onAskBee={askBee} onNew={() => askBee()} />;
+        onOpenShared={panel.visit((id: string) => onOpenPanel({ kind: 'shared', id }))} onAskBee={askBee} onNew={() => askBee()} wide={onPage} />;
     return (
         <LibraryPage header={header}>
             <section aria-label={t('assignments.ask_bee', 'Ask Bee')} className="cowork-hero" data-testid="cowork-bee" data-tour="cowork-composer">

@@ -108,8 +108,8 @@ function useFiltered({ items, cards }: Work) {
     }, [items, cards, outcomes]);
 }
 
-function Assignments({ filter, work, list, onOpenTask, onNew }: {
-    filter: AssignmentFilter; work: Work; list: ReturnType<typeof useFiltered>; onOpenTask: (id: string, focus?: TaskFocus) => void; onNew: () => void;
+function Assignments({ filter, work, list, wide, onOpenTask, onNew }: {
+    filter: AssignmentFilter; wide: boolean; work: Work; list: ReturnType<typeof useFiltered>; onOpenTask: (id: string, focus?: TaskFocus) => void; onNew: () => void;
 }) {
     const { t } = useTranslation();
     const read = useCoworkList();
@@ -128,7 +128,7 @@ function Assignments({ filter, work, list, onOpenTask, onNew }: {
     }
     return (
         <ul className="m-0 list-none p-0" data-testid="cowork-assignments">
-            {shown.map((item) => <AssignmentRow key={item.id} item={item} status={list.statuses.get(item.id) ?? 'scheduled'} outcome={list.outcomes?.[item.id]} changeWaits={changes.has(item.id)} onOpen={(focus) => onOpenTask(item.id, focus)} />)}
+            {shown.map((item) => <AssignmentRow key={item.id} item={item} status={list.statuses.get(item.id) ?? 'scheduled'} outcome={list.outcomes?.[item.id]} changeWaits={changes.has(item.id)} showLast={wide} onOpen={(focus) => onOpenTask(item.id, focus)} />)}
         </ul>
     );
 }
@@ -153,9 +153,11 @@ export interface AssignmentsPanelProps {
     onOpenShared: (id: string) => void;
     onAskBee: (sentence?: string) => void;
     onNew: () => void;
+    /** There is room for a longer line per assignment (the page itself, not the drawer). */
+    wide?: boolean;
 }
 
-export default function AssignmentsPanel({ filter, onFilter, onOpenTask, onOpenShared, onAskBee, onNew }: AssignmentsPanelProps) {
+export default function AssignmentsPanel({ filter, onFilter, onOpenTask, onOpenShared, onAskBee, onNew, wide = false }: AssignmentsPanelProps) {
     const { t } = useTranslation();
     const [flash, setFlash] = useState('');
     const work = useWork();
@@ -167,18 +169,18 @@ export default function AssignmentsPanel({ filter, onFilter, onOpenTask, onOpenS
     const some = work.items.length > 0;
     return (
         <div className="flex flex-col" data-testid="cowork-assignments-panel">
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-                <div role="group" aria-label={t('cowork_home_flow.filter.label', 'Show')} className="flex flex-1 flex-wrap items-center gap-1">
-                    {OWN_FILTERS.map((id) => chip(id, list.counts[id]))}
-                    {chip('shared', shared)}
-                </div>
-                {some && <Button size="sm" variant="secondary" icon={Plus} onClick={onNew}>{t('assignments.new.title', 'New assignment')}</Button>}
+            <div role="group" aria-label={t('cowork_home_flow.filter.label', 'Show')} className="mb-4 flex flex-wrap items-center gap-1">
+                {OWN_FILTERS.map((id) => chip(id, list.counts[id]))}
+                {chip('shared', shared)}
             </div>
             {flash && <p role="status" className={`mb-4 ${MUTED}`} data-testid="cowork-flash">{flash}</p>}
             {filter === 'all' && <NeedsYou cards={work.cards} waiting={work.waiting} onOpenTask={onOpenTask} onDone={setFlash} />}
             <section aria-labelledby="cowork-assignments-heading" className="mb-8 flex flex-col gap-2">
-                <h3 id="cowork-assignments-heading" className={SECTION_HEAD}>{filter === 'shared' ? filterName('shared', t) : t('assignments.mine.heading', 'Your assignments')}</h3>
-                {filter === 'shared' ? <SharedRows onOpen={onOpenShared} /> : <Assignments filter={filter} work={work} list={list} onOpenTask={onOpenTask} onNew={onNew} />}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 id="cowork-assignments-heading" className={SECTION_HEAD}>{filter === 'shared' ? filterName('shared', t) : t('assignments.mine.heading', 'Your assignments')}</h3>
+                    {some && <Button size="sm" variant="secondary" icon={Plus} onClick={onNew}>{t('assignments.new.title', 'New assignment')}</Button>}
+                </div>
+                {filter === 'shared' ? <SharedRows onOpen={onOpenShared} /> : <Assignments filter={filter} work={work} list={list} wide={wide} onOpenTask={onOpenTask} onNew={onNew} />}
             </section>
             <Examples onPick={(sentence) => onAskBee(sentence)} />
         </div>
