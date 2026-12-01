@@ -45,4 +45,24 @@ async function describePeople(ids, orgId, deps = {}) {
     return people;
 }
 
-module.exports = { describePeople, displayNameOf };
+/**
+ * The organisation a reader's names come from: the session's, else the stored
+ * account's (a password sign-in keeps none on its session).
+ * @param {{ connectorOrgId?: string|null, user?: { id?: string, organizationId?: string|null } | null }} session
+ * @param {{ getUser?: (id: string) => Promise<any>, log?: { warn: Function } }} [deps]
+ * @returns {Promise<string|null>}
+ */
+async function readerOrgId(session, deps = {}) {
+    const known = session.connectorOrgId || session.user?.organizationId;
+    if (known || !session.user?.id) return known || null;
+    const getUser = deps.getUser || ((id) => require('../../stores/userStore').getUser(id));
+    const log = deps.log || require('../../telemetry/log');
+    try {
+        return (await getUser(session.user.id))?.organizationId || null;
+    } catch (err) {
+        log.warn('[Documents] organisation lookup failed:', err && /** @type {Error} */ (err).message);
+        return null;
+    }
+}
+
+module.exports = { describePeople, displayNameOf, readerOrgId };

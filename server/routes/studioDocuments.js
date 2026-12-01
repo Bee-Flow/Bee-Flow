@@ -80,7 +80,7 @@ const { z, worded, bodyOf, queryOf, choice, wholeNumber, typeError } = require('
 const { forCompose } = require('../core/documents/pageDocument');
 const { mergeBodies } = require('../core/documents/sectionMerge');
 const documentFeed = require('../core/documents/documentFeed');
-const { describePeople } = require('../core/documents/documentPeople');
+const { describePeople, readerOrgId } = require('../core/documents/documentPeople');
 const { wordStats } = require('../stores/lib/documentText');
 const notebookLibraryRouter = require('./studioDocuments/notebooks');
 const sheetRouter = require('./studioDocuments/sheet');
@@ -392,7 +392,7 @@ router.get('/', requireAuth, validate({ query: ListQuery }), async (req, res) =>
         const spreadsheets = await sheetRouter.sheetsVisible(req);
         const { documents, total } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0' });
         // Owner and last editor are shown by name; the reader's organisation only.
-        const people = await describePeople(documents.flatMap(d => [d.userId, d.updatedBy]), orgIdOf(req));
+        const people = await describePeople(documents.flatMap(d => [d.userId, d.updatedBy]), await readerOrgId(req.session));
         res.json({ documents, total, people, notebooks, spreadsheets, categories: await documentStore.listCategories(req.session.user.id, { archived: archived === '1', notebooks }) });
     } catch (err) {
         sendStoreError(res, err, 'Failed to list documents');
@@ -576,7 +576,7 @@ router.get('/:id', requireAuth, async (req, res) => {
         const deletable = doc.userId === userId || (doc.visibility === 'team' && await hasPermission(userId, 'org_admin', req.session));
         const managed = await require('../stores/document/solutionTemplates').managedOf(doc.id);
         const editable = !managed && (deletable || doc.projectRole === 'editor' || doc.projectRole === 'owner' || doc.sharingRole === 'editor');
-        const people = await describePeople([doc.userId, doc.updatedBy], orgIdOf(req));
+        const people = await describePeople([doc.userId, doc.updatedBy], await readerOrgId(req.session));
         res.json({ document: { ...doc, editable, deletable: deletable && !managed, managed, contract: getContract(doc) }, people });
     } catch (err) {
         sendStoreError(res, err, 'Failed to load document');
