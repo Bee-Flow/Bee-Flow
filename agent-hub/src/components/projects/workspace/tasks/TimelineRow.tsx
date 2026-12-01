@@ -30,6 +30,8 @@ const TONE = {
 type RowProps = {
     task: ProjectTask; shown: Dates | ProjectTask; timeline: Timeline; people: ReturnType<typeof useChatPeople>; tooltip: string;
     canEdit: boolean; busy: boolean; previewing: boolean; onOpen: () => void; onDependency?: (task: ProjectTask, predecessor: ProjectTask) => void;
+    /** Shown beside the title: the task's project on My tasks. */
+    badge?: React.ReactNode;
 };
 
 /** The knob on a bar's right edge: starts a dependency, or makes this task depend on the one picked first. */
@@ -81,7 +83,7 @@ function TimelineBar({ task, timeline, canEdit, busy, previewing, position, date
     );
 }
 
-export default function TimelineRow({ task, shown, timeline, people, tooltip, canEdit, busy, previewing, onOpen, onDependency }: RowProps) {
+export default function TimelineRow({ task, shown, timeline, people, tooltip, canEdit, busy, previewing, onOpen, onDependency, badge }: RowProps) {
     const { first, count, dayWidth, format, connectFrom, setConnectFrom, setFirst } = timeline;
     const range = taskRange(shown)!;
     const position = rangePlacement(range.start, range.end, first, count);
@@ -99,6 +101,7 @@ export default function TimelineRow({ task, shown, timeline, people, tooltip, ca
                 className="sticky left-0 z-20 w-[220px] sm:w-[260px] shrink-0 flex items-center gap-2 px-3 bg-[var(--bg-card)] group-hover/row:bg-[var(--bg-secondary)] text-left border-r border-[var(--border-subtle)] transition-colors">
                 <StatusDot status={task.status} />
                 <span className="flex-1 min-w-0 truncate text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
+                {badge && <span className="flex min-w-0 max-w-[45%] shrink">{badge}</span>}
                 <Faces ids={task.assigneeIds} people={people} />
             </button>
             <div className={`relative shrink-0 h-10 transition-colors ${candidate ? 'group-hover/row:bg-[color-mix(in_srgb,var(--accent-primary)_6%,transparent)]' : ''}`} style={lane}>

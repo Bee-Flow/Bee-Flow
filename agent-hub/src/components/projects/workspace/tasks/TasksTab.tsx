@@ -1,6 +1,6 @@
 // The Tasks tab of a project: what needs doing, who has it and when. A board
-// you drag cards on, or a list; Planning (a calendar of the tasks) is in the
-// View menu. A task opens in a drawer next to the board and saves by itself.
+// you drag cards on, a list, or Planning (a calendar of the tasks), one switch.
+// A task opens in a drawer next to the board and saves by itself.
 // "New task" is one button; its caret turns the action items of a meeting
 // into tasks.
 //

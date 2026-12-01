@@ -2,6 +2,7 @@
 // strip and a 40px row per scheduled task, with relationship connectors drawn
 // over the rows. Tasks without dates follow underneath as a compact list.
 
+import type React from 'react';
 import { useId, useRef, useState } from 'react';
 import { CalendarDays, ChevronRight, Info } from 'lucide-react';
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type KeyboardCoordinateGetter } from '@dnd-kit/core';
@@ -17,6 +18,8 @@ import type { Dates, Timeline } from './TimelineControls';
 type Props = {
     tasks: ProjectTask[]; timeline: Timeline; canEdit: boolean; busy: boolean; people: ReturnType<typeof useChatPeople>;
     onOpen: (task: ProjectTask) => void; onDates: (task: ProjectTask, dates: Dates) => void; onDependency?: (task: ProjectTask, predecessor: ProjectTask) => void;
+    /** Across projects (My tasks): whether this one task may be moved, and what to show beside its title (its project). */
+    canEditTask?: (task: ProjectTask) => boolean; badge?: (task: ProjectTask) => React.ReactNode;
 };
 
 const LEFT = 'sticky left-0 shrink-0 w-[220px] sm:w-[260px] bg-[var(--bg-card)] border-r border-[var(--border-subtle)]';
@@ -145,7 +148,8 @@ function DayLayer({ timeline }: { timeline: Timeline }) {
     );
 }
 
-export default function TaskTimeline({ tasks, timeline, canEdit, busy, people, onOpen, onDates, onDependency }: Props) {
+export default function TaskTimeline({ tasks, timeline, canEdit, busy, people, onOpen, onDates, onDependency, canEditTask, badge }: Props) {
+    const mayEdit = (task: ProjectTask) => canEdit && (canEditTask ? canEditTask(task) : true);
     const { t } = useTranslation();
     const { today, first, count, dayWidth, days, format, hideDone, showLoad, showLinks, connectFrom, setConnectFrom } = timeline;
     const [preview, setPreview] = useState<{ id: string; dates: Dates } | null>(null);
@@ -181,7 +185,7 @@ export default function TaskTimeline({ tasks, timeline, canEdit, busy, people, o
                 if (dates) setPreview({ id: data.task.id, dates });
             }} onDragCancel={() => { dragging.current = null; setPreview(null); }} onDragEnd={({ delta }) => {
                 setPreview(null); const data = dragging.current; dragging.current = null; const offset = Math.round(delta.x / dayWidth);
-                if (!data || !offset || busy || !canEdit) return;
+                if (!data || !offset || busy || !mayEdit(data.task)) return;
                 const dates = moveDates(data.task, data.mode, offset); if (dates) onDates(data.task, dates);
             }}>
                 {/* The frame clips, the scroller inside it scrolls: square scrollbars and their corner
@@ -197,7 +201,7 @@ export default function TaskTimeline({ tasks, timeline, canEdit, busy, people, o
                                     {showLinks && <Relations edges={edges} timeline={timeline} rows={scheduled.length} />}
                                     {scheduled.map(task => (
                                         <TimelineRow key={task.id} task={task} shown={preview?.id === task.id ? preview.dates : task} timeline={timeline} people={people}
-                                            tooltip={tooltip(task)} canEdit={canEdit} busy={busy} previewing={preview?.id === task.id}
+                                            tooltip={tooltip(task)} canEdit={mayEdit(task)} busy={busy} previewing={preview?.id === task.id} badge={badge?.(task)}
                                             onOpen={() => onOpen(task)} onDependency={onDependency} />
                                     ))}
                                 </div>
