@@ -17,9 +17,3 @@ export async function setMeetingSharedWith(id: string, userIds: string[]): Promi
         sharedWithPeople: Array.isArray(body?.sharedWithPeople) ? body.sharedWithPeople as MeetingPerson[] : [],
     };
 }
-
-/** Colleagues of the note's organisation whose name contains `q` (2+ characters), for the owner's people picker. */
-export async function searchMeetingColleagues(id: string, q: string, signal?: AbortSignal): Promise<MeetingPerson[]> {
-    const body = await apiClient.get<{ users?: unknown }>(`/api/transcriptions/${enc(id)}/principals`, { signal, query: { q } });
-    return Array.isArray(body?.users) ? body.users as MeetingPerson[] : [];
-}
