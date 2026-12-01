@@ -188,6 +188,7 @@ No request schema.
 | `aiMode` | one of `"off"`, `"mention"`, `"auto"`, `"always"` |  |  |
 | `agentId` | string or null |  |  |
 | `message` | string |  | max length 20000 |
+| `askAi` | boolean |  |  |
 | `refs` | array of object |  | max items 10 |
 | `refs[].kind` | one of `"document"`, `"notebook"`, `"meeting"`, `"task"` | yes |  |
 | `refs[].id` | string | yes | min length 1; max length 200 |
