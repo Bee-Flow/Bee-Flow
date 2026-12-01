@@ -1,10 +1,9 @@
 // The Library of a project: everything the project works with, in one place, in two parts that say how they differ.
 //   Documents          what the team works on together (documents, notebooks, spreadsheets), opened and edited here
 //   Reference for Bee  what Bee looks things up in and nobody edits here (reference files, linked knowledge bases)
-// Bee can read both. A filter shows one part; the old addresses (`documents`, `knowledge`) open the Library on
-// their own part, and a document opened from it still fills the page (./DocumentsTab.tsx).
+// Bee can read both. Each part uses its own item route so project links, browser history and editor Back agree.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { cx, TEXT_MD } from '@/ui/cx';
@@ -13,16 +12,21 @@ import ReferenceSection from './ReferenceSection';
 import type { ContentTabProps } from './types';
 
 export type LibraryPart = 'documents' | 'reference';
-type Show = 'all' | LibraryPart;
+const LIBRARY_ROUTES = { all: 'library', documents: 'documents', reference: 'knowledge' } as const;
 
-export default function LibraryTab(props: ContentTabProps & { part?: LibraryPart | null }) {
-    const { part = null, sub } = props;
+export interface LibraryTabProps extends ContentTabProps {
+    part?: LibraryPart | null;
+    onOpenTab: NonNullable<ContentTabProps['onOpenTab']>;
+}
+
+export default function LibraryTab(props: LibraryTabProps) {
+    const { part = null, sub, onOpenTab } = props;
     const { t } = useTranslation();
-    const [show, setShow] = useState<Show>('all');
+    const show = part ?? 'all';
     const reference = useRef<HTMLDivElement>(null);
-    // Arriving for the reference part (a link to a file, "Add reference files" elsewhere): it is scrolled into view.
+    // A reference file opens above the list, which may have been scrolled down.
     useEffect(() => {
-        if (part === 'reference') reference.current?.scrollIntoView?.({ block: 'start' });
+        if (part === 'reference' && sub) reference.current?.scrollIntoView?.({ block: 'start' });
     }, [part, sub]);
     return (
         <div className="flex flex-col gap-10" data-testid="project-library-tab">
@@ -35,7 +39,7 @@ export default function LibraryTab(props: ContentTabProps & { part?: LibraryPart
                         {t('project_work.library.intro', 'Everything this project works with. Bee can read all of it.')}
                     </p>
                 </div>
-                <SegmentedControl label={t('project_work.library.show', 'Show')} value={show} onChange={setShow}
+                <SegmentedControl label={t('project_work.library.show', 'Show')} value={show} onChange={(next) => onOpenTab(LIBRARY_ROUTES[next])}
                     options={[
                         { id: 'all', label: t('project_work.library.show_all', 'All') },
                         { id: 'documents', label: t('project_work.library.documents_title', 'Documents') },
@@ -52,12 +56,12 @@ export default function LibraryTab(props: ContentTabProps & { part?: LibraryPart
                             {t('project_work.library.documents_desc', 'What you work on together: documents, notebooks and spreadsheets. Everyone in the project can open them.')}
                         </p>
                     </div>
-                    <DocumentsTab {...props} sub={null} intent={part === 'documents' ? props.intent : null} inLibrary />
+                    <DocumentsTab {...props} sub={null} onOpenSub={(id) => onOpenTab('documents', id)} intent={part === 'documents' ? props.intent : null} inLibrary />
                 </section>
             )}
             {show !== 'documents' && (
                 <div ref={reference} className="scroll-mt-4">
-                    <ReferenceSection {...props} sub={part === 'reference' ? sub : null} intent={part === 'reference' ? props.intent : null} />
+                    <ReferenceSection {...props} sub={part === 'reference' ? sub : null} onOpenSub={(id) => onOpenTab('knowledge', id)} intent={part === 'reference' ? props.intent : null} />
                 </div>
             )}
         </div>

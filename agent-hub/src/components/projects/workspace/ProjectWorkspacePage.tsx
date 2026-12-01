@@ -39,6 +39,7 @@ import { Drawer } from '@/ui/Drawer';
 import { Menu } from '@/ui/Menu';
 import { useAddItems, type GoTo } from '../frame/addMenu';
 import { frameTabOf, overlayOf, OVERLAY_ROUTE, type FrameTabId } from '../frame/frameTabs';
+import type { LibraryTabProps } from './content/LibraryTab';
 import ProjectFrame from '../frame/ProjectFrame';
 import { ProjectShareDialog } from '../frame/ProjectShareExtras';
 
@@ -51,7 +52,7 @@ const ProjectChatsTab = tabChunk<ChatsTabProps>(() => import('./chat/ProjectChat
 const DocumentsTab = tabChunk<ContentTabProps>(() => import('./content/DocumentsTab'));
 const NotebooksTab = tabChunk<ContentTabProps>(() => import('./content/NotebooksTab'));
 const MeetingsTab = tabChunk<ContentTabProps>(() => import('./content/MeetingsTab'));
-const LibraryTab = tabChunk<ContentTabProps & { part?: 'documents' | 'reference' | null }>(() => import('./content/LibraryTab'));
+const LibraryTab = tabChunk<LibraryTabProps>(() => import('./content/LibraryTab'));
 
 interface Route { tab: WorkspaceTabId; sub: string | null; intent: WorkspaceIntent | null }
 
@@ -166,15 +167,15 @@ function TabContent({ route, project, role, props, onSettingsDirty }: {
     // can still restore, transfer or delete.
     const readOnly = !!project.archivedAt;
     const overlay = overlayOf(route.tab);
-    const common: WorkspaceTabProps = {
+    const common = {
         projectId, project, role: readOnly ? 'viewer' : role, readOnly, currentUser, onNavigate,
         notebooksEnabled: props.notebooksEnabled !== false,
         sub: route.sub,
         onOpenSub: (sub) => route.go(route.tab, sub),
         onOpenTab: route.go,
         intent: route.intent,
-    };
-    const content: ContentTabProps = { ...common, intent: contentIntentOf(route.intent) };
+    } satisfies WorkspaceTabProps;
+    const content = { ...common, intent: contentIntentOf(route.intent) } satisfies ContentTabProps;
     const onLeft = () => onDeleted?.(projectId);
     const back = () => route.go('overview');
     let page: React.ReactNode;
