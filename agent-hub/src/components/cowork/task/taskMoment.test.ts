@@ -5,7 +5,7 @@ import type { CoworkItem, CoworkRun } from '@/api/cowork.types';
 import type { PlanJob, PlanState, PlanTryState } from '@/api/coworkPlan.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { NeedCardData } from '../coworkNeedsModel';
-import { taskStatus, type TaskStatus } from '../coworkTaskStatus';
+import { taskStatus, type TaskStatus, type TaskWork } from '../coworkTaskStatus';
 import { taskMoment, type MomentFacts, type MomentKind } from './taskMoment';
 
 const t = ((_key: string, fallback?: string, vars?: Record<string, unknown>) =>
@@ -27,21 +27,25 @@ const tested = (status: 'passed' | 'failed' | 'running' | 'untried', over: Parti
 const job = (over: Partial<PlanJob>): PlanJob => ({ id: 'j1', kind: 'make', status: 'failed', phase: null, round: 1, steps: [], step: null, tryId: null, startedAt: '2026-11-24T08:00:00.000Z', finishedAt: '2026-11-24T08:01:00.000Z', errorCode: null, error: 'No plan came out of it.', summary: null, stale: false, ...over });
 const need = (over: Partial<NeedCardData>): NeedCardData => ({ key: 'k', kind: 'check', itemId: 'w1', title: 'Weekly', ...over });
 const failed = run({ status: 'error', result: '', plain: 'The mailbox needs another sign-in.' });
+const due = item({ ...fresh, repeatInterval: null, nextRunAt: '2026-11-23T08:00:00.000Z' });
+const waits = run({ status: 'waiting', result: 'This run is waiting for a decision. It continues when you have decided, under Approvals.' });
 const tryState = (over: Partial<PlanTryState> = {}): PlanTryState => ({ tryId: 'x', status: 'success', done: true, summary: null, error: null, durationMs: 1, steps: [], ...over });
 
 const facts = (over: Partial<MomentFacts> = {}): MomentFacts => ({ item: item(), plan: approved, latest: run(), t, ...over });
 /** The status word of the same facts, as the page works it out. */
 const statusOf = ({ item: it, plan, needs = [], live }: MomentFacts): TaskStatus => taskStatus(live === 'running' ? { ...it, running: true } : it, needs, {
-    testing: live === 'making' || live === 'changing' || live === 'testing', waits: (!!plan?.draft && !plan.upToDate && !plan.approved) || (!!plan?.draft && plan.stale === true),
+    work: live && live !== 'running' && live !== 'starting' ? live satisfies TaskWork : null, waits: (!!plan?.draft && !plan.upToDate && !plan.approved) || (!!plan?.draft && plan.stale === true),
 });
 
 type Row = [name: string, over: Partial<MomentFacts>, kind: MomentKind, status: TaskStatus, message: RegExp, next: string | null];
 
 const ROWS: Row[] = [
-    ['the steps are being made', { plan: first, live: 'making' }, 'making', 'testing', /making the steps/, 'Stop'],
-    ['a change is worked out', { live: 'changing' }, 'changing', 'testing', /testing your change/, 'Stop'],
+    ['the steps are being made', { plan: first, live: 'making' }, 'making', 'making', /making the steps/, 'Stop'],
+    ['a change is worked out', { live: 'changing' }, 'changing', 'changing', /testing your change/, 'Stop'],
     ['a test runs, whoever started it', { plan: tested('running'), needs: [need({ testing: true })], live: 'testing' }, 'testing', 'testing', /testing the steps once/, 'Stop'],
     ['a run is on the go, over a card of the run before', { live: 'running', needs: [need({ kind: 'fix', problem: 'failed' })] }, 'running', 'running', /Working on it/, 'Stop'],
+    ['its one start is due and no run of it has begun', { item: due, latest: null, live: 'starting' }, 'starting', 'starting', /starts in a moment/, null],
+    ['Stop was pressed and it has not ended yet', { live: 'stopping' }, 'stopping', 'stopping', /stopping it/, null],
     ['the steps cannot be read', { plan: undefined, planFailed: true }, 'unknown', 'scheduled', /could not load the steps/, 'Try again'],
     ['a change waits for a yes', { change: true, needs: [need({ kind: 'change' })] }, 'change_ready', 'needs', /Your change is ready/, 'Look at the change'],
     ['Bee was told something that is not saved', { plan: tested('passed'), pending: 'test', needs: [need({})] }, 'pending', 'needs', /not in the steps yet/, 'Save and test'],
@@ -52,7 +56,8 @@ const ROWS: Row[] = [
     ['a message waits for somebody else', { needs: [need({ kind: 'send', decidedBy: 'Noor' })] }, 'send', 'needs', /waits for Noor/, null],
     ['the agent asks something', { needs: [need({ kind: 'review', reason: 'Is this right?' })] }, 'review', 'needs', /Is this right/, 'Look and answer'],
     ['the set-up did not work', { plan: undefined, item: item({ ...fresh, setup: { steps: 'failed', cause: 'unclear' } as CoworkItem['setup'] }), needs: [need({ kind: 'setup', cause: 'unclear' })], latest: null }, 'setup', 'needs', /could not make the steps yet\. .*step by step/, 'Try again'],
-    ['the set-up was stopped by its owner', { plan: undefined, item: item(fresh), needs: [need({ kind: 'setup', cause: 'stopped' })], latest: null }, 'setup', 'needs', /You stopped it/, 'Try again'],
+    ['the set-up was stopped by its owner', { plan: undefined, item: item(fresh), needs: [need({ kind: 'setup', cause: 'stopped' })], latest: null }, 'setup', 'needs', /^You stopped me before the steps were ready\.$/, 'Make the steps'],
+    ['its steps were never begun', { plan: { ...first, automationId: null, draft: null }, item: item({ ...fresh, setup: { steps: 'wanted' } as CoworkItem['setup'] }), latest: null }, 'not_made', 'needs', /not made yet/, 'Make the steps'],
     ['making the steps again failed', { plan: { ...tested('passed'), stale: true, job: job({}) }, needs: [need({ stale: true })] }, 'make_failed', 'needs', /No plan came out/, 'Make the steps again'],
     ['the steps are older than the instructions', { plan: { ...tested('passed'), stale: true }, needs: [need({ stale: true })] }, 'stale', 'needs', /not in these steps yet/, 'Make the steps again'],
     ['the same for approved steps', { plan: { ...approved, stale: true } }, 'stale', 'needs', /not in these steps yet/, 'Make the steps again'],
@@ -62,6 +67,9 @@ const ROWS: Row[] = [
     ['the last run failed', { latest: failed, item: item({ lastStatus: 'error' }), needs: [need({ kind: 'fix', problem: 'step', runId: 'r1' })] }, 'fix', 'failed', /needs another sign-in/, 'Run it again'],
     ['one only an event starts failed', { latest: failed, item: item({ lastStatus: 'error', triggerKind: 'app_event' }), needs: [need({ kind: 'fix', problem: 'step', runId: 'r1', canRun: false })] }, 'fix', 'failed', /needs another sign-in/, 'See what happened'],
     ['a run was cut off', { latest: run({ id: 'r2', status: 'error', result: '' }), item: item({ lastStatus: 'error' }), needs: [need({ kind: 'fix', problem: 'failed', code: 'interrupted', runId: 'r1' })] }, 'fix', 'failed', /cut off/, 'Run it again'],
+    ['a run stopped for a decision, with its card', { latest: waits, item: item({ lastStatus: 'waiting' }), needs: [need({ kind: 'send', runId: 'r1' })] }, 'send', 'needs', /A message waits for you/, 'Look at the message'],
+    ['the same before its card is read', { latest: waits, item: item({ lastStatus: 'waiting' }) }, 'waits', 'needs', /^Waits for your decision\.$/, 'See what happened'],
+    ['a run was ended with Don’t send', { latest: run({ status: 'stopped', result: '', plain: 'You chose not to send it, so the run ended there.', outcome: { kind: 'rejected', stepId: null, sourceStepId: null } }), item: once({ lastStatus: 'stopped' }) }, 'stopped', 'stopped', /^You chose not to send it/, 'Run it again'],
     ['Bee worked out a fix', { needs: [need({ kind: 'repair' })] }, 'repair', 'failed', /worked out a fix/, 'Look at the fix'],
     ['it has to be tested once', { plan: tested('untried'), item: item(fresh), latest: null, needs: [need({ kind: 'first_test' })] }, 'first_test', 'needs', /Test it once/, 'Test it once'],
     ['the same before its card is read', { plan: tested('untried'), item: item(fresh), latest: null }, 'first_test', 'needs', /Test it once/, 'Test it once'],
@@ -100,6 +108,29 @@ describe('taskMoment', () => {
     it('a result that is there can always be opened beside the next step', () => {
         expect(taskMoment(facts({ plan: tested('passed'), needs: [need({})] })).more).toEqual([{ do: 'open', view: 'result', label: 'Open result' }]);
         expect(taskMoment(facts({ plan: tested('passed'), latest: null, needs: [need({})] })).more).toEqual([]);
+    });
+
+    it('a run that waits is never a result, whatever the server says there is to read', () => {
+        for (const needs of [[], [need({ kind: 'send', runId: 'r1' })]]) {
+            const moment = taskMoment(facts({ latest: waits, needs }));
+            expect([moment.primary, ...moment.more].map((action) => action?.label)).not.toContain('Open result');
+            expect(moment.message).not.toMatch(/ready|under Approvals/);
+        }
+    });
+
+    it('other ways are offered only where there are any', () => {
+        const more = (cause: NeedCardData['cause']) => taskMoment(facts({ plan: undefined, latest: null, needs: [need({ kind: 'setup', cause })] })).more.map((action) => action.label);
+        expect(more('unclear')).toEqual(['Other ways']);
+        expect(more('no_model')).toEqual([]);
+    });
+
+    it('a test that failed names its step and why, also when it is read again much later', () => {
+        const plan = tested('failed', { tried: { ...tested('failed').tried!, problems: ["'Read the mail' did not work."] } });
+        const failedTest = tryState({ status: 'error', steps: [{ id: 'read', title: 'Read the mail', status: 'error' }] as PlanTryState['steps'] });
+        const later = taskMoment(facts({ plan, failedTest }));
+        expect(later.message).toBe('The test stopped at “Read the mail”. Nothing was changed or sent.');
+        expect(later.about).toBe("The test stopped at “Read the mail”. Nothing was changed or sent. 'Read the mail' did not work.");
+        expect(later).toEqual(taskMoment(facts({ plan, here: { tryState: failedTest } })));
     });
 
     it('a failed run offers what happened and Bee beside running it again', () => {

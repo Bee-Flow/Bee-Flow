@@ -8,16 +8,16 @@
  * next step, what waits and the latest result, with "Ask Bee" beside the page. The other tabs are the same for
  * everyone, and have "Ask Bee" beside them.
  */
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useCoworkMode } from '../coworkDisplayMode';
 import { canTry } from '../coworkPlanModel';
 import { teamworkRequest } from '../coworkTeamworkRequest';
 import type { CoworkGlobalDestination } from '@/api/coworkProposals';
 import { administersOrg } from '../coworkViewer';
-import { TaskBack } from '../CoworkPageFrame';
 import CoworkPendingPage from '../CoworkPendingPage';
 import { useTakePendingQuestion } from '../usePendingBeeDraft';
-import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
+import { pageName, type CoworkSheetPanelProps } from '../coworkSheetPanels';
 import CoworkOrbComposer from './CoworkOrbComposer';
 import useTaskConversation, { type TaskConversation } from './useTaskConversation';
 import CoworkTaskBee from './CoworkTaskBee';
@@ -31,16 +31,17 @@ import CoworkTaskPeople, { type PeopleRowId } from './CoworkTaskPeople';
 import CoworkTaskSettings, { SETTING_DRAFTS } from './CoworkTaskSettings';
 import CoworkTaskShared from './CoworkTaskShared';
 import CoworkTaskSteps from './CoworkTaskSteps';
-import type { TaskTab } from './CoworkTaskTabs';
+import type { TaskTab } from './orbViews';
 import MomentActions, { type MomentDoes } from './MomentActions';
 import ProposalReview from './ProposalReview';
 import { MoreActions, QuickButtons } from './TaskQuickActions';
 import type { TaskMoment } from './taskMoment';
+import { onACard, resultBelow } from './plainMoments';
 import { forgetTask, useIsKept } from './taskStore';
 import { useTaskActions, type TaskActions } from './useTaskActions';
 import useTaskFacts, { type Facts } from './useTaskFacts';
 import { useMoment } from './useMoment';
-import { useTaskNavigation, type AssignmentTab, type Nav } from './useTaskNavigation';
+import { showsChange, useTaskNavigation, type AssignmentTab, type Nav } from './useTaskNavigation';
 import { META } from './taskUi';
 import { useEntitlements } from '../../licensing/EntitlementsContext';
 import { useCoworkItem } from '@/api/coworkTask';
@@ -54,7 +55,8 @@ import { ItemPage } from '@/ui/PageTemplates';
 import { PageHeader } from '@/ui/PageHeader';
 import { Tabs, tabId as uiTabId, tabPanelId } from '@/ui/Tabs';
 
-type OwnProps = CoworkSheetPanelProps & { item: CoworkItem };
+/** `onGone`: it is deleted or given away, so nothing of it is read any more. */
+type OwnProps = CoworkSheetPanelProps & { item: CoworkItem; onGone: () => void };
 
 /** Whether the organisation has automations: then a task may get fixed steps. */
 function useMayPlan(): boolean {
@@ -101,14 +103,19 @@ function useTabs(item: CoworkItem, t: TranslateFn): Array<{ id: AssignmentTab; l
     ];
 }
 
+/** A row of Settings that was asked for has the focus: after the menu it was asked from gave it back. */
+function focusRow(id: string) {
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus({ preventScroll: true }), 0);
+}
+
 /** What the header's menu opens. */
 function openFromMenu({ nav }: PageParts, what: Parameters<Parameters<typeof MoreActions>[0]['onOpen']>[0]) {
     switch (what) {
         case 'delete': return nav.setView('delete');
         case 'runs': return nav.openTab('runs');
         case 'settings': return nav.openTab('settings');
-        case 'when': nav.setSetting('when'); return nav.openTab('settings');
-        default: nav.setPeople(what); return nav.openTab('settings');
+        case 'when': nav.setSetting('when'); nav.openTab('settings'); return focusRow('when');
+        default: nav.setPeople(what); nav.openTab('settings'); return focusRow(what);
     }
 }
 
@@ -209,29 +216,24 @@ function Asked({ page: { item, facts, nav, actions, gone, t } }: { page: PagePar
 const now = ({ item, facts, mayPlan, open, nav, chat, locale, t }: PageParts): ReactNode => (
     <NowOfTask item={item} facts={facts} mayPlan={mayPlan} open={open} locale={locale} t={t}
         // Said and done: what was decided on is gone, so Bee is shown with where it stands now.
-        say={(line) => { chat.say(line); if (nav.view === 'review') nav.setView('overview'); }}
+        say={(line) => { chat.say(line); if (nav.view === 'review' || nav.view === 'result') nav.setView('overview'); }}
         onRuns={() => nav.openTab('runs')} onChange={() => nav.openSetting('what')} />
 );
-
-/** Moments whose line and next step are on a card or a preview on the page already: the advanced view does not say them twice. */
-const ON_A_CARD: ReadonlySet<TaskMoment['kind']> = new Set<TaskMoment['kind']>(['stale', 'making', 'changing', 'testing', 'running', 'change_ready', 'approve', 'first_test', 'sign_in', 'send', 'review', 'setup', 'fix', 'repair', 'colleague', 'result', 'scheduled', 'pending']);
-
-/** The latest result stands under the line already; what a failed run did is on another tab. */
-const resultBelow = (action: TaskMoment['more'][number], { kind }: TaskMoment): boolean => action.do === 'open' && action.view === 'result' && kind !== 'failed';
 
 /** The advanced view's Overview: the status, the same line and next step as the orb, what waits and the latest result. */
 function PlainOverview({ page }: { page: PageParts }) {
     const { item, facts, nav, chat, moment, does, t } = page;
+    const carded = onACard(moment.kind, facts);
     return <>
         <StatusLine item={item} facts={facts} testId="cowork-task-header" t={t} />
         {isOperation(nav.view) && <Asked page={page} />}
-        {!ON_A_CARD.has(moment.kind) && <div className="flex flex-col items-start gap-2" data-moment={moment.kind}>
+        {!carded && <div className="flex flex-col items-start gap-2" data-moment={moment.kind}>
             <p role="status" className={META}>{moment.message}</p>
             <MomentActions moment={{ ...moment, more: moment.more.filter((action) => !resultBelow(action, moment)) }} does={does} t={t} />
         </div>}
         {!facts.live && nav.tab === 'overview' && <ProposalReview chat={chat} draft={facts.plan?.draft} t={t} />}
         {now(page)}
-        {ON_A_CARD.has(moment.kind) && <MomentActions moment={{ ...moment, primary: null, more: moment.more.filter((action) => action.do === 'ask') }} does={does} t={t} />}
+        {carded && <MomentActions moment={{ ...moment, primary: null, more: moment.more.filter((action) => action.do === 'ask') }} does={does} t={t} />}
     </>;
 }
 
@@ -250,7 +252,7 @@ function BeeOverview({ page }: { page: PageParts }) {
         settings: <CoworkTaskSettings item={item} mode={facts.mode} plan={facts.plan} mayPlan={mayPlan} focused open={guidedSetting(view)} onOpen={row => { nav.setSetting(row); if (!row) setView('overview'); }} onSaved={saved} onRecipients={chat.askRecipient}
             onRebuild={rebuild} onOpenTask={(id) => open({ kind: 'task', id })} live={facts.live} locale={locale} t={t} />,
         steps: <CoworkTaskSteps coworkId={item.id} mode={facts.mode} plan={facts.plan} latestRun={facts.latest} runs={facts.runs.length} t={t} requested={view === 'test' || view === 'compare' ? view : undefined} live={facts.live} readOnly={false}
-            controlsOnly={!!facts.plan?.draft} onRebuild={rebuild} agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} />,
+            controlsOnly={!!facts.plan?.draft} onRebuild={rebuild} agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} lastTest={facts.lastTest} />,
         people: access(page, true, () => { setView('overview'); chat.say(t('cowork_task.share.saved', 'Access updated.')); }),
         history: <CoworkTaskHistory item={item} plan={facts.plan} t={t}>
             <RunHistory itemId={item.id} facts={facts} onSteps={() => openView('steps')} t={t} />
@@ -273,7 +275,7 @@ function StepsTab({ page: { item, facts, nav, agentName, rebuild, chat, t } }: {
     return <>
         {nav.tab === 'steps' && <CoworkTaskChange chat={chat} draft={facts.plan?.draft} approved={!!facts.plan?.upToDate} live={facts.live} t={t} />}
         <CoworkTaskSteps coworkId={item.id} mode={facts.mode} plan={facts.plan} latestRun={facts.latest} runs={facts.runs.length} t={t} live={facts.live} readOnly={false} controlsOnly={false} onRebuild={rebuild}
-            agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} />
+            agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} lastTest={facts.lastTest} />
     </>;
 }
 
@@ -307,7 +309,7 @@ function useRebuild(facts: Facts, nav: Nav, withBee: boolean) {
 }
 
 /** Everything the parts of the page work with, put together once. */
-function usePage({ item, facts, panel, open: openPage, close, user, fillComposer }: OwnProps & { facts: Facts }) {
+function usePage({ item, facts, panel, open: openPage, close, user, fillComposer, onGone }: OwnProps & { facts: Facts }) {
     const { t, locale } = useTranslation();
     const mayPlan = useMayPlan();
     const agents = useCoworkAgents(facts.mode === 'agent');
@@ -320,14 +322,14 @@ function usePage({ item, facts, panel, open: openPage, close, user, fillComposer
     const goElsewhere = useGlobalRoutes({ item, open, user, fillComposer, t });
     const select = conversationRoutes({ nav, withBee, facts, goElsewhere, reply: (text) => chat.say(text) });
     const underBee = withBee && nav.tab === 'overview';
-    const chat = useTaskConversation({ item, plan: facts.plan, job: facts.job, view: underBee || isOperation(nav.view) ? nav.view : VIEW_OF[nav.tab], live: facts.live,
+    const chat = useTaskConversation({ item, plan: facts.plan, job: facts.job, view: underBee || isOperation(nav.view) ? nav.view : VIEW_OF[nav.tab], live: facts.live, changeShown: showsChange(nav, underBee),
         select, openTask: (id, shared) => open({kind: shared ? 'shared' : 'task', id}), rebuild, t });
     usePendingQuestion(panel, chat, facts.planReady);
     const actions = useTaskActions({ item, facts, nav, withBee, say: chat.say });
     const { moment, does } = useMoment({ item, facts, nav, chat, actions, withBee, rebuild });
     const page: PageParts = { item, facts, nav, chat, moment, does, actions, mayPlan, locale, t, open, close, rebuild, select,
-        gone: () => { forgetTask(item.id); close(); },
-        share: () => { nav.setPeople('share'); nav.openTab('settings'); },
+        gone: () => { forgetTask(item.id); onGone(); close(); },
+        share: () => { nav.setPeople('share'); nav.openTab('settings'); focusRow('share'); },
         agentName: agents.find((a) => a.id === item.agentId)?.name ?? null };
     return { page, withBee, underBee };
 }
@@ -375,13 +377,19 @@ function CoworkTaskView(props: CoworkSheetPanelProps) {
     const { t } = useTranslation();
     const id = props.panel.kind === 'task' ? props.panel.id : '';
     const item = useCoworkItem(id);
-    const back = <TaskBack onBack={props.close} />;
+    const [gone, setGone] = useState('');
+    const page = (content: ReactNode) => (
+        <ItemPage header={<PageHeader title={pageName('task', t)} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: props.close }]} />}>{content}</ItemPage>
+    );
     const ask = (message: string) => props.fillComposer(message, 'ask');
-    if (item.isPending) return <CoworkPendingPage waitForTask message={t('cowork_task.loading', 'Opening the assignment…')} ask={ask}>{back}</CoworkPendingPage>;
+    // At once, before everything of Cowork is read again: what is not shown any more is not read, and answers no "not found".
+    const leave = () => flushSync(() => setGone(id));
+    if (gone && gone === id) return page(null);
+    if (item.isPending) return page(<CoworkPendingPage waitForTask message={t('cowork_task.loading', 'Opening the assignment…')} ask={ask} />);
     // Not the reader's own: a task a colleague shared with them, or one that is gone.
     if (item.data === null) return <CoworkTaskShared {...props} />;
-    if (!item.data) return <CoworkPendingPage key="unavailable" message={t('cowork_task.load_failed', 'I couldn’t open this assignment.')} ask={ask} retry={() => { void item.refetch(); }}>{back}</CoworkPendingPage>;
-    return <OwnTask key={id} {...props} item={item.data} />;
+    if (!item.data) return page(<CoworkPendingPage key="unavailable" message={t('cowork_task.load_failed', 'I couldn’t open this assignment.')} ask={ask} retry={() => { void item.refetch(); }} />);
+    return <OwnTask key={id} {...props} item={item.data} onGone={leave} />;
 }
 
 export default CoworkTaskView;

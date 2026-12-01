@@ -76,4 +76,9 @@ export default {
     "cowork_home_flow.when.moment": "Choose when I do this.",
     "cowork_home_flow.when.past": "That moment has passed. Choose a later date or time.",
     "cowork_home_flow.when.time": "Choose the time.",
+    "cowork_home_flow.unread": "I could not read your request just now. Try again, or set it up yourself.",
+    "cowork_home_flow.review.unread": "Bee could not read your description just now. Fill in what is open here, or try again.",
+    "cowork_home_flow.review.unread_heading": "Fill in the rest yourself",
+    "cowork_home_flow.review.unread_when": "Bee could not read when. Choose it here.",
+    "cowork_home_flow.review.unread_who": "Bee could not read who gets the result. Choose it here, or leave it: you then find it in this assignment.",
 };

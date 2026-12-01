@@ -17,16 +17,25 @@ import CoworkTaskOffer from './CoworkTaskOffer';
 import CoworkTaskResult, { AutoFixNote } from './CoworkTaskResult';
 import CoworkTaskRuns from './CoworkTaskRuns';
 import CoworkTaskTested, { triedResultOf } from './CoworkTaskTested';
-import { nextMoment, runStatus } from './coworkTaskModel';
+import { nextMoment, runFailed, runStatus } from './coworkTaskModel';
 import { META } from './taskUi';
 import type { Facts } from './useTaskFacts';
 import type { CoworkItem } from '@/api/cowork.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
+/**
+ * Its next run is in the line: while it goes on by itself, also after a run that failed. Before its first run that is
+ * what Bee says above the orb (./taskMoment.ts), and not said twice.
+ */
+function saysNext(item: CoworkItem, { status, latest }: Facts): boolean {
+    if (!latest || !startsByItself(item)) return false;
+    return status === 'scheduled' || (status === 'failed' && runFailed(latest));
+}
+
 /** The status, when it runs, and what comes next or came last: the line under the assignment's name. */
 export function StatusLine({ item, facts, testId, t }: { item: CoworkItem; facts: Facts; testId?: string; t: TranslateFn }) {
     const { locale } = useTranslation();
-    const next = facts.status === 'scheduled' && startsByItself(item) ? nextMoment(item, t, locale) : null;
+    const next = saysNext(item, facts) ? nextMoment(item, t, locale) : null;
     const last = facts.latest && !facts.live ? fullTimestamp(facts.latest.startedAt, t) : null;
     const parts = [
         whenLine(item, t),
@@ -53,7 +62,9 @@ export function RunHistory({itemId, facts, onSteps, t}: {itemId: string; facts: 
     </RunRead>;
 }
 
-function startingMessage(item: CoworkItem, t: TranslateFn) {
+/** While the first run of an approved one-off is on the go; nothing at any other time. */
+function startingMessage(item: CoworkItem, { firstRun, liveKind }: Facts, t: TranslateFn): string | undefined {
+    if (!firstRun || liveKind !== 'running') return undefined;
     const status = item.planId
         ? t('cowork_task.live.approved_running', 'Approved · Bee is working on your assignment.')
         : t('cowork_task.live.working', 'Working on it');
@@ -67,7 +78,7 @@ export function CurrentActivity({ item, facts, action, t }: { item: CoworkItem; 
     const completed = latest && latest.id === observedRunId && runStatus(latest) === 'done' ? latest : null;
     if (!facts.live && (!completed || facts.blocked)) return null;
     const run = facts.liveRun ?? completed;
-    const message = facts.firstRun ? startingMessage(item, t) : undefined;
+    const message = startingMessage(item, facts, t);
     return <>
         {message && run && <p role="status" className={META}>{message}</p>}
         <CoworkTaskLive action={action} startingTest={facts.startingTest} coworkId={item.id} kind={facts.liveKind} prompt={item.prompt} making={facts.maker.making} job={facts.job} tryState={facts.tryOut.state}

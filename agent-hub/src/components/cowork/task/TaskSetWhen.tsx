@@ -13,7 +13,7 @@ import CoworkTimeField from '../CoworkTimeField';
 import MailTriggerPanel from '../MailTriggerPanel';
 import { ENTER, TINT } from '../coworkMotion';
 import { cadenceLine, nextRunLine } from '../coworkSchedule';
-import { fullTimestamp } from '../coworkFormat';
+import { midSentence, momentInSentence } from '../coworkFormat';
 import { whenLine } from '../coworkOverviewModel';
 import { DAY_TOKENS, REPEATS, nextRunOf, type Repeat, type StartChoiceKind, type TaskDraft } from './coworkTaskSettingsModel';
 import { CHOICE_OFF, CHOICE_ON, SaveBar } from './taskRows';
@@ -182,14 +182,12 @@ function HookAddressCard({ address, onDone, t }: { address: HookAddress; onDone:
     );
 }
 
-const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
-
 /** "In short: every Monday 09:00." */
-function shortWhen(draft: TaskDraft, t: TranslateFn): string {
+function shortWhen(draft: TaskDraft, t: TranslateFn, locale: string): string {
     if (draft.kind !== 'schedule') return kindWords(draft.kind, t);
     if (draft.repeat === '') {
         const at = nextRunOf(draft);
-        return t('cowork_task.when.once_at', 'Once, {when}', { when: at ? fullTimestamp(at, t) : '' });
+        return t('cowork_task.when.once_at', 'Once, {when}', { when: at ? momentInSentence(at, t, locale) : '' });
     }
     return cadenceLine({ repeatInterval: draft.repeat, daysOfWeek: draft.repeat === 'weekly' ? draft.days : null, nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timeOfDay: draft.repeat === 'hourly' ? null : draft.time }, t);
 }
@@ -223,12 +221,12 @@ export default function TaskSetWhen({ form, onOpenTask, t }: { form: SettingRowF
     const { locale } = useTranslation();
     const id = `cowork-task-when-${form.itemId}`;
     // Saved in this browser's time zone (coworkTaskSettingsModel whenChange), so that is the zone it is named in.
-    const next = draft.kind === 'schedule' ? nextRunLine({ nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timezone: null }, locale) : null;
+    const next = draft.kind === 'schedule' ? nextRunLine({ nextRunAt: nextRunOf(draft)?.toISOString() ?? null, timezone: null }, t, locale) : null;
     if (address) return <HookAddressCard address={address} onDone={form.onDone} t={t} />;
     return (
         <form className="flex flex-col gap-3" onSubmit={(e) => { void submit(e); }}>
             <Kind draft={draft} set={set} id={id} itemId={form.itemId} onOpenTask={onOpenTask} t={t} />
-            <p className={META} role="status">{t('cowork_task.when.short', 'In short: {when}.', { when: lowerFirst(shortWhen(draft, t)) })}</p>
+            <p className={META} role="status">{t('cowork_task.when.short', 'In short: {when}.', { when: midSentence(shortWhen(draft, t, locale)) })}</p>
             {next && <p className={META} data-testid="cowork-task-when-next">{t('cowork_task.when.next_run', 'Next run: {when}', { when: next })}</p>}
             <SaveBar state={bar} onCancel={form.onDone} t={t} />
         </form>

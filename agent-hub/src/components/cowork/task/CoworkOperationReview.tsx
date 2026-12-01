@@ -3,6 +3,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { heldWords, type HeldBy } from './CoworkTaskHeader';
 import { runEffectWords } from './actionWords';
 import { BTN_PRIMARY, BTN_QUIET, META, ROW_ACTIONS } from './taskUi';
+import { useAsked } from './useAsked';
 import type { TaskActions } from './useTaskActions';
 import type { PlanState } from '@/api/coworkPlan.types';
 
@@ -36,8 +37,9 @@ function question(operation: TaskOperation, title: string, t: TranslateFn) {
 export default function CoworkOperationReview({operation, item, plan, heldBy, actions, onDone, t}: {
     operation: TaskOperation; item: CoworkItem; plan: PlanState | undefined; heldBy: HeldBy; actions: TaskActions; onDone: () => void; t: TranslateFn;
 }) {
+    const asked = useAsked(onDone);
     const why = unavailable(operation, item, heldBy, t);
-    if (why) return <div className="grid justify-items-start gap-3">
+    if (why) return <div {...asked} className="grid justify-items-start gap-3 outline-none">
         <p role="status">{why}</p>
         <button className={BTN_QUIET} onClick={onDone}>{t('cowork_task.close', 'Close')}</button>
     </div>;
@@ -46,7 +48,7 @@ export default function CoworkOperationReview({operation, item, plan, heldBy, ac
         ({ run: actions.start, pause: actions.pause, resume: actions.resume })[operation]();
         onDone();
     };
-    return <div className="grid gap-3" role="group" aria-label={operationLabel(operation, t)}>
+    return <div {...asked} className="grid gap-3 outline-none" role="group" aria-label={operationLabel(operation, t)}>
         <p className="m-0">{question(operation, item.title, t)}</p>
         {effect && <p className={META}>{effect}</p>}
         <div className={ROW_ACTIONS}>

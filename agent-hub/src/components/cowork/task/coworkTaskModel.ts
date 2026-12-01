@@ -12,7 +12,7 @@
 import { parseJsonText } from '@shared/expr/path.mjs';
 import { appLabel, appsByEffect } from '../coworkPlanModel';
 import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
-import { momentWords } from '../coworkTaskRowModel';
+import { momentInSentence, momentWords } from '../coworkFormat';
 import { endedByOwner } from '@/api/coworkState';
 import { recipientWord } from './coworkTaskSendsModel';
 import type { TaskStatus } from '../coworkTaskStatus';
@@ -189,10 +189,16 @@ function firstLine(text: string | null | undefined): string {
 }
 
 /** "Tomorrow, 08:00": its next start, while it is on and that start is still to come; null otherwise. */
-export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string): string | null {
+export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string, words = momentWords): string | null {
     if (item.isActive === false || !item.nextRunAt || Date.parse(item.nextRunAt) <= Date.now()) return null;
-    return momentWords(new Date(item.nextRunAt), t, locale);
+    return words(new Date(item.nextRunAt), t, locale);
 }
+
+/** The same inside a sentence: "tomorrow, 08:00". */
+export const nextInSentence = (item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string): string | null => nextMoment(item, t, locale, momentInSentence);
+
+/** It stopped for a decision before something is sent or done, and goes on once that is made. */
+const UNDECIDED: ReadonlySet<string> = new Set(['waiting', 'awaiting_approval']);
 
 /** A stored result may be the JSON output of an AI step bound as a whole to the message. */
 function resultMarkdown(text: string): string {
@@ -200,12 +206,19 @@ function resultMarkdown(text: string): string {
     return typeof answer === 'string' && answer.trim() ? answer : text;
 }
 
+/** A run as it is read; `ofOther`: by a colleague it is shared with, who neither decides nor stops anything of it. */
+export type ReadRun = CoworkRun & { ofOther?: boolean };
+
+/** It left no text of its own: it failed, it waits for a decision, or it was ended before it wrote anything. What stands there is what the server says about it. */
+const withoutText = (run: CoworkRun): boolean =>
+    runFailed(run) || UNDECIDED.has(run.status) || (endedByOwner(run.status) && run.producedOutput !== true);
+
 export function runMarkdown(run: CoworkRun): string {
-    if (runFailed(run) || !run.result?.trim()) return '';
+    if (withoutText(run) || !run.result?.trim()) return '';
     return resultMarkdown(run.result);
 }
 
-const WAITING: ReadonlySet<string> = new Set(['waiting', 'needs_review', 'awaiting_approval']);
+const WAITING: ReadonlySet<string> = new Set([...UNDECIDED, 'needs_review']);
 
 /** A run in the one status vocabulary (../coworkTaskStatus.ts): Running, Needs you, Failed, Stopped, Nothing to do or Done. */
 export function runStatus(run: Pick<CoworkRun, 'status' | 'review' | 'producedOutput'>): TaskStatus {
@@ -217,20 +230,21 @@ export function runStatus(run: Pick<CoworkRun, 'status' | 'review' | 'producedOu
 }
 
 /** A run that is still open, in a line; null for one that is over. */
-function openLine(run: CoworkRun, t: TranslateFn): string | null {
+function openLine(run: ReadRun, t: TranslateFn): string | null {
     if (run.status === 'running') return t('cowork_task.run.running', 'Running now…');
-    if (run.status === 'waiting') return t('cowork_task.run.waiting', 'Waits for your decision.');
+    if (run.ofOther && runStatus(run) === 'needs') return t('cowork_task.run.waits_owner', 'Waits for a decision.');
+    if (UNDECIDED.has(run.status)) return t('cowork_task.run.waiting', 'Waits for your decision.');
     if (run.review && !run.review.resolution) return t('cowork_task.run.review', 'Waits for your check: {reason}', { reason: firstLine(run.review.reason) });
     return null;
 }
 
 /** One plain line for a run: the server's own sentence when it has one, else what came out of it, or that it stopped. */
-export function runLine(run: CoworkRun, t: TranslateFn, markdown = runMarkdown(run)): string {
+export function runLine(run: ReadRun, t: TranslateFn, markdown = runMarkdown(run)): string {
     const open = openLine(run, t);
     if (open) return open;
     const plain = firstLine(run.plain);
     if (plain) return plain;
-    if (endedByOwner(run.status)) return t('cowork_task.run.by_you', 'You stopped it.');
+    if (endedByOwner(run.status)) return run.ofOther ? t('cowork_task.run.by_owner', 'Its owner stopped it.') : t('cowork_task.run.by_you', 'You stopped it.');
     if (run.error || runFailed(run)) return t('cowork_task.run.stopped', 'It stopped before it was done.');
     if (run.producedOutput === false) return t('cowork_task.run.nothing', 'Nothing to do this time.');
     return firstLine(markdown) || t('cowork_task.run.no_text', 'It finished without a text.');
@@ -240,7 +254,8 @@ export function runLine(run: CoworkRun, t: TranslateFn, markdown = runMarkdown(r
  * Why a run went the way it did, for its opened row: the review's reason where there is one, else the server's plain
  * sentence, else a general one. Its raw error goes under "Technical details" (./CoworkTaskRuns.tsx), never here.
  */
-export function runReason(run: CoworkRun, t: TranslateFn): string {
+export function runReason(run: ReadRun, t: TranslateFn): string {
+    if (run.ofOther && (endedByOwner(run.status) || runStatus(run) === 'needs')) return runLine(run, t);
     if (run.review?.reason) return run.review.reason;
     const plain = run.plain?.trim();
     if (plain) return plain;

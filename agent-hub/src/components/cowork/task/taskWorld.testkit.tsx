@@ -3,7 +3,7 @@
 // on it. A test replaces only the part of the world it is about.
 import type { ReactNode } from 'react';
 import { screen } from '@testing-library/react';
-import CoworkPageFrame from '../CoworkPageFrame';
+import { createPendingBeeDraft, PendingBeeDraft } from '../usePendingBeeDraft';
 import { vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithClient } from '@/test/render';
@@ -73,6 +73,8 @@ export interface World {
     makes?: () => unknown;
     approvePlan?: () => unknown;
     proposals?: unknown[];
+    /** The answer to the yes or no to a change. */
+    decide?: () => Response;
     conversation?: (body: unknown) => unknown;
     shared?: unknown;
     independence?: unknown;
@@ -128,6 +130,7 @@ function testResponse(world: World, path: string, method: string, body: unknown)
         const reply = world.conversation(body);
         return reply instanceof Response ? reply : jsonResponse(reply);
     }
+    if (method === 'POST' && path.startsWith(TASK + '/proposals/') && world.decide) return world.decide();
     if (method === 'POST' && path.startsWith(TASK + '/plan/')) return planWriteResponse(world, path);
     if (world.testProgress && path === TASK + '/plan/try/try-1') return jsonResponse(world.testProgress());
     return null;
@@ -200,8 +203,9 @@ function openTaskAs(mode: CoworkMode, world: World = {}, panel: CoworkSheetPanel
     const fillComposer = vi.fn();
     const props: CoworkSheetPanelProps = { panel, user: null, close, open, fillComposer };
     const page = panel.kind === 'shared' ? <CoworkTaskShared {...props} /> : <CoworkTaskView {...props} />;
+    const draft = createPendingBeeDraft();
     const { unmount } = renderWithClient(<DisplayMode.Provider value={mode}>
-        <CoworkPageFrame label="Cowork" onBack={close} ownBack>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</CoworkPageFrame>
+        <PendingBeeDraft.Provider value={draft}>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</PendingBeeDraft.Provider>
     </DisplayMode.Provider>);
     return { ...served, leave: unmount, close, open, fillComposer, user: userEvent.setup() };
 }

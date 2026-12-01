@@ -9,7 +9,7 @@ import { readCoworkReply } from './readCoworkReply';
 import { apiJson, apiRequest } from './typedRequest';
 import { getCoworkPlan } from './coworkPlanApi';
 import { isMaking } from './coworkState';
-import { coworkPlanKey } from './queries/coworkPlan';
+import { coworkPlanKey, QUIET_PLAN_POLL_MS } from './queries/coworkPlan';
 
 type ProposalKind = 'repair' | 'fixed_step';
 type ProposalStatus = 'open' | 'approved' | 'dismissed' | 'stale';
@@ -90,6 +90,9 @@ export function useCoworkProposals(coworkId: string) {
         queryFn: async () => listOf(await readProposals(coworkId)),
         staleTime: 15_000,
         retry: false,
+        // Decided, or worked out, in another tab: it shows here too.
+        refetchInterval: QUIET_PLAN_POLL_MS,
+        refetchOnWindowFocus: 'always',
     });
 }
 
@@ -104,17 +107,21 @@ export function useCoworkProposalActions(coworkId: string) {
         // An approved change adds to the instructions, and a version brought back brings its own back.
         void client.invalidateQueries({ queryKey: ['cowork', 'item', coworkId] });
     };
+    // Refused: it was decided elsewhere, or it is about steps that are gone. Nothing that is over is asked again.
+    const refused = () => client.invalidateQueries({ queryKey: ['cowork'] });
     const approve = useMutation<ProposalList, Error, { proposalId: string; fingerprint: string }>({
         mutationKey: interactionKey(coworkId),
         mutationFn: ({ proposalId, fingerprint }) => apiJson<'POST /api/cowork/{id}/proposals/{proposalId}/approve', ProposalList>(
             'POST /api/cowork/{id}/proposals/{proposalId}/approve', { params: { id: coworkId, proposalId }, body: { fingerprint } }),
         onSuccess: settle,
+        onError: refused,
     });
     const dismiss = useMutation<ProposalList, Error, string>({
         mutationKey: interactionKey(coworkId),
         mutationFn: (proposalId) => apiJson<'POST /api/cowork/{id}/proposals/{proposalId}/dismiss', ProposalList>(
             'POST /api/cowork/{id}/proposals/{proposalId}/dismiss', { params: { id: coworkId, proposalId }, body: {} }),
         onSuccess: settle,
+        onError: refused,
     });
     /** Bring an earlier version back, with the instructions it went with (the answer says whether: `instructions`). */
     const restore = useMutation<PlanState, Error, number>({

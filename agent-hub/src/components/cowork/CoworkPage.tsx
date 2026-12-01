@@ -28,6 +28,7 @@ import { DisplayMode, rememberMode, savedMode, useCoworkMode, type CoworkMode } 
 import { GuidedPanelContext } from './panels/panelGuidance';
 import { COWORK_SHEET_PANELS, pageName, pageOfSegment, pageSegment, samePage, type ComposerSeed, type CoworkSheetPanel, type HomeTransfer } from './coworkSheetPanels';
 import { administersOrg } from './coworkViewer';
+import useKeepFocus from './useKeepFocus';
 import { createPendingBeeDraft, PendingBeeDraft } from './usePendingBeeDraft';
 import type { TaskFocus } from './CoworkNeedFrame';
 import './coworkViewport.css';
@@ -113,12 +114,22 @@ function useHomePlace(pageKey: string | null) {
     return { root, remember, pressed };
 }
 
-/** When a page opens, the focus goes to its heading, so a screen reader says where the reader is. */
+/** When a page opens, the focus goes to its heading, as soon as that is there, so a screen reader says where the reader is. */
 function usePageHeadingFocus(root: RefObject<HTMLDivElement | null>, pageKey: string | null) {
     const first = useRef(true);
     useEffect(() => {
-        if (first.current) { first.current = false; return; }
-        if (pageKey !== null) focusHeading(root.current?.querySelector<HTMLElement>('[data-testid="cowork-page-frame"] h1'));
+        if (first.current) { first.current = false; return undefined; }
+        const page = root.current;
+        if (pageKey === null || !page) return undefined;
+        const heading = () => page.querySelector<HTMLElement>('[data-testid="cowork-page-frame"] h1');
+        if (heading()) { focusHeading(heading()); return undefined; }
+        const watch = new MutationObserver(() => {
+            if (!heading()) return;
+            watch.disconnect();
+            if (document.activeElement === document.body) focusHeading(heading());
+        });
+        watch.observe(page, { childList: true, subtree: true });
+        return () => watch.disconnect();
     }, [pageKey, root]);
 }
 
@@ -159,6 +170,7 @@ function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, view
     const pageKey = page ? pageSegment(page) : null;
     const { root, remember, pressed } = useHomePlace(pageKey);
     usePageHeadingFocus(root, pageKey);
+    useKeepFocus(root, pageKey);
     // The home mounts when it is first shown, and then stays: a page opened by its address ("Set it up yourself" with a
     // sentence handed over from chat) is the one that takes what was handed over (./coworkHandedBrief.ts).
     const [homeShown, setHomeShown] = useState(page === null);

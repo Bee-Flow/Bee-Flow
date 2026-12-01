@@ -31,7 +31,7 @@ function pendingOf(facts: Facts, chat: TaskConversation): MomentFacts['pending']
 
 function factsOf({ item, facts, chat }: Page, t: TranslateFn, locale: string): MomentFacts {
     return {
-        item, plan: facts.plan, planFailed: facts.planFailed, latest: facts.latest, live: liveOf(facts, chat), needs: facts.cards,
+        item, plan: facts.plan, planFailed: facts.planFailed, latest: facts.latest, failedTest: facts.lastTest, live: liveOf(facts, chat), needs: facts.cards,
         change: !!chat.proposal, pending: pendingOf(facts, chat), asking: askingOf(chat), here: facts.here, locale, t,
     };
 }
@@ -62,7 +62,7 @@ export function useMoment(page: Page): { moment: TaskMoment; does: MomentDoes } 
     const wiring = useWiringFix(item.id, chat.say, t);
     const moment = taskMoment(factsOf(page, t, locale));
     const askToFix = () => {
-        chat.suggest(t('cowork_task.talk.fix_this', 'Fix this: {what}', { what: moment.message }));
+        chat.suggest(t('cowork_task.talk.fix_this', 'Fix this: {what}', { what: moment.about ?? moment.message }));
         document.querySelector<HTMLTextAreaElement>('.cowork-conversation textarea')?.focus();
     };
     const does: MomentDoes = {

@@ -22,7 +22,7 @@ import { useCoworkPlanActions } from '@/api/queries/coworkPlan';
 import type { PlanState } from '@/api/coworkPlan.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
-import { approveLabel, nextRunLine } from '../coworkSchedule';
+import { approveLabel, nextRunLine, staysPaused } from '../coworkSchedule';
 
 /** The test's result while approval waits; null once the steps are approved, or when the test produced nothing to show. */
 export function triedResultOf(plan: PlanState | undefined) {
@@ -46,7 +46,7 @@ interface CoworkTaskTestedProps {
     /** Open What in Settings. */
     onChange: () => void;
     /** The task's clock: Approve says when it then runs, and the next run is named with it. */
-    schedule?: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind' | 'isActive'> | null;
+    schedule?: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind' | 'isActive'> & Partial<Pick<CoworkItem, 'inactiveReason'>> | null;
     t: TranslateFn;
 }
 
@@ -81,13 +81,17 @@ function askOf(plan: PlanState, changed: boolean, t: TranslateFn): string | null
         : t('cowork_home.need.check', 'The steps are ready and tested. Check them once.');
 }
 
+/** When it runs next once it is approved; nothing of one that stays paused. */
+const nextOf = (schedule: CoworkTaskTestedProps['schedule'], t: TranslateFn, locale: string): string | null =>
+    (schedule && !staysPaused(schedule) ? nextRunLine(schedule, t, locale) : null);
+
 /** The yes or no to what the test produced. */
 function Decision({ coworkId, plan, changed = false, onApproved, onChooseTime, onTest, onMakeAgain, onChange, schedule = null, t }: CoworkTaskTestedProps) {
     const { locale } = useTranslation();
     const { approve } = useCoworkPlanActions(coworkId);
     const once = useOnce();
     const fingerprint = canApprove(plan) ? plan.draft?.fingerprint ?? null : null;
-    const next = schedule ? nextRunLine(schedule, locale) : null;
+    const next = nextOf(schedule, t, locale);
     const ask = askOf(plan, changed, t);
     const onApprove = (print: string) => once(() => approve.mutateAsync(print).then(({ activation }) => {
         onApproved(approvedWords(activation, schedule, t, locale));

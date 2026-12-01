@@ -1,11 +1,15 @@
 /**
  * The one status vocabulary of a task, everywhere it is shown (the home's rows, the task's header, its runs):
  *
- *   Done · Stopped · Failed · Needs you · On · Running · Testing · Paused · Nothing to do
+ *   Done · Stopped · Failed · Needs you · On · Starting · Running · Making the steps · Working on a change · Testing ·
+ *   Stopping · Paused · Nothing to do
  *
  * One function decides it, from the task and the cards that wait for its owner (./coworkNeedsModel.ts). In order:
  *
- *   Testing      Cowork is making its steps and trying them right now (the server's job, or a try-out on screen);
+ *   Stopping     its owner pressed Stop and it has not ended yet (./stopping.ts);
+ *   Making the steps, Working on a change, Testing
+ *                its steps are being made, a change of them is worked out, or they are tried (the server's job, or a
+ *                test on screen);
  *   Running      a run is on the go (api/coworkState.ts `isRunning`);
  *   Failed       a card that says something is wrong (a fix, a repair, a sign-in), a sign-in that ran out, or
  *                a last run that failed. Before Paused: the server pauses a task by itself when an app needs a
@@ -15,6 +19,7 @@
  *                to send, a review, ...), a run that waits for a decision, or a task that waits for its steps, for its
  *                owner's look, for a time or for a higher limit before it runs;
  *   On           it starts by itself again (a clock that repeats, an event), or its one start is still to come;
+ *   Starting     its one start is due and no run of it has begun yet;
  *   Nothing to do  its one run checked and found nothing to do (its outcome, server core/cowork/runOutcome.mts);
  *   Done         its one run went well;
  *   Stopped      its one run was ended by its owner's own choice (Stop, Don't send): neither good nor bad.
@@ -26,16 +31,24 @@ import { BLOCKS, type NeedCardData } from './coworkNeedsModel';
 import { endedByOwner, isMaking, isRunning } from '@/api/coworkState';
 import { waitsForSteps, waitingForFirstRun } from '@/utils/coworkTaskState';
 import type { CoworkItem } from '@/api/cowork.types';
+import type { PlanJob } from '@/api/coworkPlan.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
-export type TaskStatus = 'done' | 'failed' | 'needs' | 'scheduled' | 'running' | 'testing' | 'paused' | 'nothing' | 'stopped';
+/** What is done with its steps now, or that all of it is being stopped. */
+export type TaskWork = 'making' | 'changing' | 'testing' | 'stopping';
+
+export type TaskStatus = 'done' | 'failed' | 'needs' | 'scheduled' | 'starting' | 'running' | TaskWork | 'paused' | 'nothing' | 'stopped';
+
+/** It is on the go: nothing new can be started until that is over. */
+const LIVE: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['starting', 'running', 'making', 'changing', 'testing', 'stopping']);
+export const isLiveStatus = (status: TaskStatus): boolean => LIVE.has(status);
 
 type StatusItem = Pick<CoworkItem, 'id' | 'isActive' | 'lastStatus' | 'lastRunAt' | 'nextRunAt' | 'runCount' | 'currentRunStartedAt' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'setup' | 'planId'>
     & Partial<Pick<CoworkItem, 'running' | 'inactiveReason' | 'planJob'>>;
 
 export interface TaskStatusFacts {
-    /** Cowork is setting up or trying its steps now. */
-    testing?: boolean;
+    /** What is done with its steps now, where the screen knows more than the item says; or that it is being stopped. */
+    work?: TaskWork | null;
     /** The steps on screen wait for its owner, also while the card that says so is not read yet. */
     waits?: boolean;
     /** The outcome code of its newest finished run (GET /api/cowork/home `outcomes`). */
@@ -43,6 +56,8 @@ export interface TaskStatusFacts {
 }
 
 const FAILED_RUN = new Set(['error', 'failed', 'needs_reauth', 'incomplete', 'timeout', 'cancelled']);
+/** Its last run failed, whatever the reason but a sign-in. */
+export const runStatusFailed = (status: string | null | undefined): boolean => status !== 'needs_reauth' && FAILED_RUN.has(status ?? '');
 const WAITING_RUN = new Set(['needs_review', 'waiting', 'awaiting_approval']);
 
 /** It waits for its owner before it is on (again): their first look, a time, a higher limit. */
@@ -85,7 +100,7 @@ function startToCome(item: StatusItem): boolean {
 
 /** Where its own runs leave it, when nothing else decides. */
 function fromLastRun(item: StatusItem, outcome: string | null | undefined): TaskStatus {
-    if (waitingForFirstRun(item)) return 'running';
+    if (waitingForFirstRun(item)) return 'starting';
     if (item.isActive !== false && (startsByItself(item) || startToCome(item))) return 'scheduled';
     if (!item.lastRunAt && !item.runCount) return 'scheduled';
     if (endedByOwner(item.lastStatus)) return 'stopped';
@@ -99,8 +114,16 @@ const offReason = (item: StatusItem): string => (item.isActive === false ? item.
 const asksOwner = (item: StatusItem, waits: boolean | undefined): boolean =>
     waits === true || WAITING_RUN.has(item.lastStatus ?? '') || waitsForSteps(item) || WAITING_OFF.has(offReason(item));
 
+/** What the server's job does with the steps now; null when it is over. */
+function workOfJob(job: Pick<PlanJob, 'status' | 'kind' | 'phase'> | null | undefined): TaskWork | null {
+    if (!isMaking(job)) return null;
+    if (job?.kind === 'change') return 'changing';
+    return job?.phase === 'trying' ? 'testing' : 'making';
+}
+
 export function taskStatus(item: StatusItem, cards: readonly StatusCard[] = [], facts: TaskStatusFacts = {}): TaskStatus {
-    if (facts.testing || isMaking(item.planJob)) return 'testing';
+    const work = facts.work ?? workOfJob(item.planJob);
+    if (work) return work;
     if (isRunning(item)) return 'running';
     const block = blockOf(item.id, cards);
     if (block === 'paused' || block === 'failed') return block;
@@ -116,6 +139,10 @@ const WORDS: Readonly<Record<TaskStatus, readonly [string, string]>> = {
     needs: ['cowork_home.status.needs', 'Needs you'],
     scheduled: ['cowork_home_flow.status.on', 'On'],
     running: ['cowork_home.status.running', 'Running'],
+    starting: ['cowork_task.status.starting', 'Starting'],
+    making: ['cowork_task.status.making', 'Making the steps'],
+    changing: ['cowork_task.status.changing', 'Working on a change'],
+    stopping: ['cowork_task.status.stopping', 'Stopping'],
     testing: ['cowork_home.status.testing', 'Testing'],
     paused: ['cowork_home.status.paused', 'Paused'],
     nothing: ['cowork_home.status.nothing', 'Nothing to do'],

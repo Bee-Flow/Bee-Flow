@@ -8,7 +8,7 @@
  * a prompt the AI runs on its own; that one says nothing about sending.
  */
 import { cadenceLine } from './coworkSchedule';
-import { momentWords } from './coworkTaskRowModel';
+import { momentInSentence } from './coworkFormat';
 import { isMailTriggerItem, mailProviderLabel } from './mailTrigger';
 import type { Independence } from '@/api/coworkIndependence';
 import type { PlanPermissions, PlanStepKind } from '@/api/coworkPlan.types';
@@ -70,7 +70,7 @@ function whenPart(facts: OverviewFacts, t: TranslateFn): string {
     if (isRecurring(item)) return cadenceLine(item, t);
     if (facts.startsNow) return t('cowork_overview.when.now', 'Right away');
     const at = item.nextRunAt && item.isActive !== false ? new Date(item.nextRunAt) : null;
-    if (at && !Number.isNaN(at.getTime())) return t('cowork_overview.when.once_at', 'Once, {when}', { when: momentWords(at, t, facts.locale) });
+    if (at && !Number.isNaN(at.getTime())) return t('cowork_overview.when.once_at', 'Once, {when}', { when: momentInSentence(at, t, facts.locale) });
     return t('cowork_overview.when.once', 'Once');
 }
 

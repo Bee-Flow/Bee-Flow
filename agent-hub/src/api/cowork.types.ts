@@ -223,6 +223,8 @@ export interface CoworkAgent {
 
 /** What POST /api/cowork/compose answers; every field may be missing. */
 export interface CoworkSpec {
+    /** False: the sentence could not be read (no AI, or it failed), so nothing in here was understood from it. */
+    composed?: boolean;
     timeIsSuggested?: boolean;
     firstRunDate?: string;
     oneOff?: 'now' | 'scheduled';

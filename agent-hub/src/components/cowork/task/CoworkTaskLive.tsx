@@ -25,9 +25,10 @@ function RunLive({ coworkId, run, runOrder, action, t }: { coworkId: string; run
     if (run.status !== 'running') return <div data-testid="cowork-task-live"><CoworkActivity captionAbove captionAction={action} tone="rest" work={{ flow: steps, action: 'rest' }}
         message={t('cowork_task.run.reason_done', 'Every step finished as planned.')} /></div>;
     const active = steps.findLast((step) => step.status === 'running');
+    const at = active && t('cowork_task.live.step', 'I’m at step {number} of {total}: {title}', { number: steps.indexOf(active) + 1, total: steps.length, title: plainStepTitle(active, t) });
     return <div data-testid="cowork-task-live"><CoworkActivity captionAbove captionAction={action} title={t('cowork_task.live.running', 'Running now')}
         work={{ action: 'executing', apps: [active?.app], stepType: active?.type, flow: steps, focus: active ? steps.indexOf(active) : undefined }} tone={active?.kind === 'ai' ? 'thinking' : 'executing'} testId="cowork-task-progress"
-        message={active ? plainStepTitle(active, t) : t('cowork_task.live.working', 'Working on it')} /></div>;
+        message={at ?? t('cowork_task.live.working', 'Working on it')} /></div>;
 }
 
 interface CoworkTaskLiveProps {
@@ -61,7 +62,15 @@ function StepsLive({ kind, making, job, prompt, action, t }: Pick<CoworkTaskLive
     return <CoworkActivity captionAbove captionAction={<>{asked}{action}</>} testId="cowork-task-live" {...activity} message={message} />;
 }
 
+/** It has not begun, or it is being stopped: a line, without the parts of the work. */
+const waitWords = (kind: LiveKind | null, t: TranslateFn): string | null => {
+    if (kind === 'starting') return t('cowork_task.moment.starting', 'It starts in a moment. The result appears here.');
+    return kind === 'stopping' ? t('cowork_task.moment.stopping', 'I’m stopping it.') : null;
+};
+
 export default function CoworkTaskLive({ action, startingTest, startingMessage, coworkId, kind, prompt, making, job, tryState, liveRun, runOrder, t }: CoworkTaskLiveProps) {
+    const wait = waitWords(kind, t);
+    if (wait) return <CoworkActivity captionAbove captionAction={action} tone="rest" testId="cowork-task-live" message={wait} />;
     if (kind === 'making' || kind === 'changing') return <StepsLive kind={kind} making={making} job={job} prompt={prompt} action={action} t={t} />;
     if (kind === 'testing' || startingTest) return <CoworkTestProgress state={tryState?.done ? null : tryState} runOrder={runOrder} action={action} t={t} />;
     if (liveRun) return <RunLive coworkId={coworkId} run={liveRun} runOrder={runOrder} action={action} t={t} />;
