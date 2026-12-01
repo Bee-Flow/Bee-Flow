@@ -49,6 +49,7 @@ const FOLDERS = [{ id: 'f1', name: 'Customers', parentId: null }, { id: 'f2', na
 
 beforeEach(() => {
     sessionStorage.clear();
+    window.history.replaceState(null, '', '/app/documents');
     localStorage.clear();
     for (const fn of Object.values(api)) fn.mockReset();
     folders = FOLDERS;
@@ -189,6 +190,31 @@ describe('the folders', () => {
         folders = [FOLDERS[2]];
         renderPage();
         await waitFor(() => expect(screen.getByRole('button', { name: 'All documents' })).toHaveAttribute('aria-current', 'true'));
+    });
+
+    it('walks back through folders, the archive and the tabs with the browser\'s Back', async () => {
+        renderPage();
+        const u = userEvent.setup();
+        await u.click(await screen.findByRole('button', { name: 'Customers' }));
+        expect(window.location.search).toBe('?folder=f1');
+        await u.click(screen.getByRole('button', { name: 'More' }));
+        await u.click(screen.getByRole('menuitem', { name: 'Archived documents' }));
+        expect(window.location.search).toBe('?archived=1');
+        await u.click(screen.getByRole('tab', { name: 'Templates' }));
+        expect(window.location.search).toBe('?tab=templates');
+        window.history.back();
+        expect(await screen.findByTestId('documents-archive-heading')).toBeInTheDocument();
+        window.history.back();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-current', 'true'));
+        expect(lastFilter()).toMatchObject({ folderId: 'f1' });
+        window.history.back();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'All documents' })).toHaveAttribute('aria-current', 'true'));
+    });
+
+    it('keeps the archive over a reload', async () => {
+        window.history.replaceState(null, '', '/app/documents?archived=1');
+        renderPage();
+        expect(await screen.findByTestId('documents-archive-heading')).toBeInTheDocument();
     });
 
     it('renames a folder from its menu, and makes one inside it', async () => {

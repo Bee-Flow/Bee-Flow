@@ -72,3 +72,12 @@ describe('Skeleton', () => {
         expect(s.textContent).toBe('');
     });
 });
+
+describe('SelectField', () => {
+    it('has no arrow when it is plain text that nobody may change', () => {
+        const { container, rerender } = render(<SelectField bare aria-label="Status"><option>To do</option></SelectField>);
+        expect(container.querySelector('svg')).not.toBeNull();
+        rerender(<SelectField bare disabled aria-label="Status"><option>To do</option></SelectField>);
+        expect(container.querySelector('svg')).toBeNull();
+    });
+});

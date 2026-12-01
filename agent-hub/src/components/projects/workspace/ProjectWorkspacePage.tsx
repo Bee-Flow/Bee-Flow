@@ -334,7 +334,7 @@ function Workspace(props: WorkspaceProps) {
                 hidden={hidden}
                 fill={fill} itemOpen={openTab === 'chats' && !!openSub}
                 addMenu={<AddMenu project={project} role={role} go={go} />}
-                bands={<Bands project={project} role={role} onNavigate={onNavigate} chatOpen={openTab === 'chats' && !!openSub} />}
+                bands={<Bands fill={fill} project={project} role={role} onNavigate={onNavigate} chatOpen={openTab === 'chats' && !!openSub} />}
             >
                 <Suspense fallback={<LoadingRow label={t('project_home.loading', 'Loading…')} />}>
                     <TabContent key={frameTabOf(openTab)} route={{ ...plainRoute, go }} project={project} role={role} props={{ ...props, onDeleted: deleted }} onSettingsDirty={onSettingsDirty} />
@@ -348,25 +348,29 @@ function Workspace(props: WorkspaceProps) {
 const FILL_WITH_ITEM: ReadonlySet<WorkspaceTabId> = new Set(['chats', 'library', 'documents', 'notebooks', 'meetings']);
 
 /** The bands above a tab: the connection, the project's kind, archived, and a viewer's note. */
-function Bands({ project, role, onNavigate, chatOpen }: { project: Project; role: ProjectRole; onNavigate: (page: string) => void; chatOpen: boolean }) {
+function Bands({ fill, project, role, onNavigate, chatOpen }: { fill: boolean; project: Project; role: ProjectRole; onNavigate: (page: string) => void; chatOpen: boolean }) {
     const { t } = useTranslation();
+    // A page has its column already: the band sits in it, clear of the tab's content. A full-width view pads its own.
+    const place = fill ? 'px-4 pt-3 sm:px-8' : 'pb-5';
     return (
         <>
             {/* An open team chat shows its own band above its composer. */}
-            {!chatOpen && <ConnectionBand className="px-4 pt-3" />}
+            {!chatOpen && <ConnectionBand className={place} />}
             {(project.kind === null || project.kind === 'solution') && (
-                <div className="px-4 pt-3">
+                <div className={place}>
                     <KindNotice project={project} role={role} onNavigate={onNavigate} />
                 </div>
             )}
             {project.archivedAt && (
-                <div className="px-4 pt-3">
+                <div className={place}>
                     <ArchivedBand project={project} isOwner={role === 'owner'} />
                 </div>
             )}
             {!project.archivedAt && role === 'viewer' && (
-                <div className="px-4 pt-3" data-testid="project-viewer-banner">
-                    <Banner message={t('project_frame.viewer_banner', 'You can read everything in this project. Ask an owner if you need to edit.')} />
+                <div className={place} data-testid="project-viewer-banner">
+                    <div className="overflow-hidden rounded-[var(--ui-radius-md)]">
+                        <Banner message={t('project_frame.viewer_banner', 'You can read everything in this project. Ask an owner if you need to edit.')} />
+                    </div>
                 </div>
             )}
         </>

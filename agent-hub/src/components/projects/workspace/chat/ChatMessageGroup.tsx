@@ -35,7 +35,8 @@ export default function ChatMessageGroup({ group, ctx }: { group: MessageGroup; 
         return (
             <>
                 {group.items.map(item => (item.type === 'message'
-                    ? <SystemNotice key={item.key} message={item.message} nameOf={ctx.nameOf} currentUserId={ctx.currentUserId} onShowAiSettings={ctx.onShowAiSettings} />
+                    ? <SystemNotice key={item.key} message={item.message} nameOf={ctx.nameOf} currentUserId={ctx.currentUserId} onShowAiSettings={ctx.onShowAiSettings}
+                        onTryAgain={ctx.tryAgain?.get(item.message.id)} />
                     : null))}
             </>
         );

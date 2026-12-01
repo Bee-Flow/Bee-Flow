@@ -83,7 +83,7 @@ function recentLook(e: RecentEntry, kindLabel: (kind: RecentKind) => string, t: 
 }
 
 /** Recent: one feed of the project's items with their latest change; "See all activity" opens the Activity drawer. */
-function Recent({ projectId, onOpen, onAllActivity }: { projectId: string; onOpen: (e: RecentEntry) => (() => void) | undefined; onAllActivity: () => void }) {
+function Recent({ projectId, canEdit, onOpen, onAllActivity }: { projectId: string; canEdit: boolean; onOpen: (e: RecentEntry) => (() => void) | undefined; onAllActivity: () => void }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
     const kindLabel = useKindLabel();
@@ -99,7 +99,9 @@ function Recent({ projectId, onOpen, onAllActivity }: { projectId: string; onOpe
     let body: React.ReactNode;
     if (sources.every((q) => q.isPending)) body = <LoadingRow label={t('project_home.loading', 'Loading…')} />;
     else if (failed === sources.length) body = <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} role="alert">{t('project_home.recent.failed', 'Could not load what happened recently.')}</p>;
-    else if (entries.length === 0) body = <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="recent-empty">{t('project_home.recent.empty', 'Nothing here yet. Start a chat above, or add a document or a meeting.')}</p>;
+    else if (entries.length === 0) body = <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="recent-empty">{canEdit
+        ? t('project_home.recent.empty', 'Nothing here yet. Start a chat above, or add a document or a meeting.')
+        : t('project_flow.recent.empty_viewer', 'Nothing here yet.')}</p>;
     else {
         body = (
             <div className="-mx-3 flex flex-col">
@@ -254,7 +256,7 @@ export default function OverviewTab({
                         onOpenItem={(type, id) => openRecent({ kind: type, id, title: '', at: null })?.()}
                         canOpen={(kind) => kind !== 'notebook' || notebooksEnabled}
                         onOpenChat={(id) => onOpenTab('chats', id)} />
-                    <Recent projectId={projectId} onOpen={openRecent} onAllActivity={() => onOpenTab('activity')} />
+                    <Recent projectId={projectId} canEdit={!readOnly && canEditProject(role)} onOpen={openRecent} onAllActivity={() => onOpenTab('activity')} />
                 </div>
                 <div className="flex min-w-0 flex-col gap-5">
                     {addItems.length > 0 && (

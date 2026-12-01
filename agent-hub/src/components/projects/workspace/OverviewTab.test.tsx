@@ -101,7 +101,7 @@ describe('OverviewTab — the shared project composer', () => {
     });
     it('does not offer a composer to viewers', () => {
         renderOverview('viewer');
-        expect(screen.getByTestId('composer-readonly')).toBeInTheDocument();
+        expect(screen.getByTestId('overview-recent')).toBeInTheDocument();
         expect(screen.queryByTestId('composer-input')).not.toBeInTheDocument();
     });
     it('does not offer a composer in a Studio Solution', () => {

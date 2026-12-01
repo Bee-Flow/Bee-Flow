@@ -27,6 +27,7 @@ import { beeAnswersText, effectiveMode } from './BeeAnswersDialog';
 import TeamChatComposer, { type ComposerDraft } from './TeamChatComposer';
 import { Intro, sourcesOf } from './teamChatParts';
 import { takeFirstAnswer } from './firstAnswer';
+import { useAskAgain } from './unanswered';
 import ChatMessageList from './ChatMessageList';
 import ChatSearchBar from './ChatSearchBar';
 import { useChatPeople } from './chatPeople';
@@ -277,6 +278,8 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
         wasAnswering.current = live.ai.answering;
     }, [live.ai.answering, clearNotice]);
 
+    const { tryAgain, saidInChat } = useAskAgain(allMessages, me, canPost && !chat.archived && chat.aiMode !== 'off' && !live.ai.answering, sender.askNow);
+
     const projectColor = project?.color;
     const projectIconName = project?.icon;
     const hasProject = !!project;
@@ -291,14 +294,14 @@ function TeamChatView({ chat, projectId, project, role, currentUser, onBack, onN
         aiTone: aiToneFor(projectColor), aiIcon: hasProject ? projectIcon(projectIconName) : undefined, onRetry: sender.retry, onDiscard: sender.discard,
         onShowAiSettings: onNavigate ? () => onNavigate('settings/memory') : undefined,
         highlight: searchOpen && search.query.trim() ? { query: search.query.trim(), activeMessageId: search.activeId } : undefined,
-        editRequest,
+        editRequest, tryAgain,
     }), [me, role, canPost, chat.archived, chat.id, projectColor, projectIconName, hasProject, names, sender.retry, sender.discard, onNavigate, onOpenItem, onCreateTask,
-        searchOpen, search.query, search.activeId, editRequest]);
+        searchOpen, search.query, search.activeId, editRequest, tryAgain]);
     // Inside a thread there is no second thread and no quoting.
     const threadBase = useMemo<BaseMessageContext>(() => ({ ...base, onReply: undefined, onOpenThread: undefined }), [base]);
 
     const typers = (typing[chat.id] || []).map(id => names.nameOf(id));
-    const mainNotice = sender.notice?.threadId ? null : sender.notice?.text || problemNotice(live.ai.problem, t);
+    const mainNotice = sender.notice?.threadId ? null : sender.notice?.text || (saidInChat ? null : problemNotice(live.ai.problem, t));
     const threadNotice = threadId && sender.notice?.threadId === threadId ? sender.notice.text : null;
     const pending = sender.notice;
     const onAsk = pending?.askLater && canPost && !chat.archived && chat.aiMode !== 'off' ? () => sender.askNow(pending) : undefined;

@@ -44,6 +44,17 @@ beforeEach(() => {
 });
 
 describe('NotebooksTab: states', () => {
+    it('names the project a notebook is in when the reader can see it', async () => {
+        client.get.mockImplementation(routes(NOTEBOOKS, {
+            '/api/notebooks': { notebooks: [{ id: 'nb-9', name: 'Old notes', projectId: 'p-other' }] },
+            '/api/projects': [{ id: 'p-other', name: 'Office move', kind: 'workspace', role: 'editor' }],
+        }));
+        renderTab('editor');
+        await userEvent.click(await screen.findByTestId('notebooks-add-existing'));
+        const dialog = await screen.findByRole('dialog', { name: 'Move a notebook here' });
+        expect(await within(dialog).findByText(/In the project Office move/)).toBeInTheDocument();
+    });
+
     it('shows placeholder cards while loading', () => {
         client.get.mockImplementation(routes(() => pending()));
         renderTab('editor');

@@ -313,7 +313,7 @@ function pagesSlot(props: HubMainContentProps) {
                 mode="workspace"
                 user={user}
                 initialDocumentId={initialDocumentId}
-                onDocumentChange={(id: string | null) => onNavigate(id ? `documents/${id}` : 'documents')}
+                onDocumentChange={(id: string | null, search = '') => onNavigate(id ? `documents/${id}` : `documents${search}`)}
             />
         </PhoneTopBar>
     ) : currentPage === 'meetings' ? (

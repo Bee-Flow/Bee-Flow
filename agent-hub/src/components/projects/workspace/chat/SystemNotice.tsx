@@ -16,11 +16,15 @@ export function noticeExcerpt(notice: string | null | undefined, t: TranslateFn)
     return t('project_participation.notice_other', 'The chat settings changed');
 }
 
-export default function SystemNotice({ message, nameOf, currentUserId, onShowAiSettings }: {
+const LINK = 'underline underline-offset-2 text-[var(--text-primary)] hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] rounded';
+
+export default function SystemNotice({ message, nameOf, currentUserId, onShowAiSettings, onTryAgain }: {
     message: TeamChatMessage;
     nameOf: (userId: string | null | undefined) => string;
     currentUserId: string | null;
     onShowAiSettings?: () => void;
+    /** Asks Bee the unanswered question again; absent when that is not this reader's, or not the last thing said. */
+    onTryAgain?: () => void;
 }) {
     const { t } = useTranslation();
     if (message.deleted) return null;
@@ -40,10 +44,11 @@ export default function SystemNotice({ message, nameOf, currentUserId, onShowAiS
                 <Icon className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${unanswered ? 'text-[var(--warning)]' : 'text-[var(--accent-primary)]'}`} aria-hidden="true" />
                 <p className="m-0">
                     {text}
+                    {onTryAgain && <> <button type="button" onClick={onTryAgain} className={LINK}>{t('project_flow.chats.ask_again', 'Try again')}</button></>}
                     {message.notice === 'ai_auto_on' && (
                         onShowAiSettings
                             ? <> <button type="button" onClick={onShowAiSettings}
-                                className="underline underline-offset-2 text-[var(--text-primary)] hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] rounded">
+                                className={LINK}>
                                 {t('project_participation.notice_opt_out_link', 'Your AI settings')}
                             </button></>
                             : <> {t('project_participation.notice_opt_out_hint', 'You can keep it from joining after your own messages in Settings, Preferences.')}</>
