@@ -104,6 +104,12 @@ test('the newest untouched document is offered again; a nameless start never is'
     assert.equal(await findUntouched({ ...place, name: '  ' }, 'page', deps), null);
 });
 
+test('a document that was made with something in it is not untouched', async () => {
+    const page = (id, bodyHtml) => ({ id, userId: 'me', docType: 'page', bodyHtml });
+    const deps = finding([page('text', '<p>Three pages of text</p>'), page('picture', '<p><img src="data:image/png;base64,AA"></p>'), page('empty', '<p></p>')]);
+    assert.equal((await findUntouched(place, 'page', deps)).id, 'empty');
+});
+
 test('a spreadsheet with anything in a cell, or whose cells cannot be read, is not untouched', async () => {
     const sheet = (id) => ({ id, userId: 'me', docType: 'spreadsheet' });
     assert.equal((await findUntouched(place, 'spreadsheet', finding([sheet('a'), sheet('b')], { 't-a': { A1: 'x' }, 't-b': { A1: '' } }))).id, 'b');
