@@ -7,7 +7,7 @@
  * page and Forward to the page again, both through popstate. Then the history
  * edges. Part one (navigation.deepLinks.test.tsx) is the cold load.
  */
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOME, MEMBER, QUICK, WAIT, back, bootAt, expectAt, expectShows, forward, onAPhone } from './navigationHarness';
@@ -49,7 +49,7 @@ describe('the history edges', () => {
     it('a page of Cowork opened from the Cowork home has its own address; Back returns to the home, Forward to the page', async () => {
         await bootAt('/app/cowork', { testId: 'cowork-page' });
         const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'More' }));
+        await user.click(await within(screen.getByRole('main')).findByRole('button', { name: 'More' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Cowork preferences' }));
         await expectAt('/app/cowork/preferences');
         await expectShows({ testId: 'cowork-settings-panel' });

@@ -80,8 +80,8 @@ function isAppPath(path: string): boolean {
  * its pageFromPath maps onto that page — `/x` is the address itself, `/x/`
  * anything under it. On every other page the web's MobileRouteGuard sends a
  * phone to the Agents chat, and it does so after a sign-in, because a Custom
- * Tab does not share this app's session. So is the web's `/app/*` catch-all,
- * which draws the chat rather than the page a link names: it is not listed.
+ * Tab does not share this app's session. The web's `/app/*` catch-all says
+ * that the page does not exist, whatever a link names: it is not listed.
  * Pinned to the web by links.lockstep.test.ts.
  */
 export const PHONE_WEB_PAGES: readonly (readonly [page: string, address: string])[] = [

@@ -8552,11 +8552,6 @@
       "count": 1
     }
   },
-  "src/components/shell/sidebar/useStudioSectionData.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/components/skills/SkillCard.tsx": {
     "complexity": {
       "count": 1
@@ -9578,9 +9573,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "max-statements": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -10480,14 +10472,6 @@
     }
   },
   "src/pages/settings/learning/CertificateDrawer.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/pages/settings/learning/LearningRail.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

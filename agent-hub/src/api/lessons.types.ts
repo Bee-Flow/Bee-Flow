@@ -293,6 +293,8 @@ export interface SurfaceGate {
 
 export interface TourAnchor {
     selector: string;
+    /** Used when nothing on screen carries the selector. */
+    elsewhere?: string;
     owner: string;
     reveal: { sidebar?: boolean; designerSection?: string };
     ephemeral?: boolean;

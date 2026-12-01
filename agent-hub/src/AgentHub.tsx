@@ -43,6 +43,7 @@ import { sidebarConversations } from './components/shell/sidebar/sidebarConversa
 import { ShellSearchContext } from './ui/shellChrome';
 import { MAIN_ID, SkipLink } from './ui/SkipLink';
 import { useHubPageTitle } from './authedApp/pageTitle';
+import { useSearchPlaces } from './components/shell/useSearchPlaces';
 import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
 
 declare global {
@@ -135,6 +136,7 @@ const AgentHub = ({
     const meetingsAllowed = canOpenMeetings({ user, hasLicenseFeature, hasPermission });
     // What of the Toolbox the search may find for this person: the Toolbox's own gates.
     const toolboxSearch = useToolboxSearchAccess(user, hasPermission);
+    const searchPlaces = useSearchPlaces({ user, hasPermission, isMobile, currentPage });
     // The pages behind the sidebar, loaded once the app is idle: a first click opens them at once.
     useEffect(() => preloadPlacePages([ProjectsHome]), []);
     // Core State
@@ -635,7 +637,7 @@ const AgentHub = ({
                 isOpen={showSearch} onClose={() => setShowSearch(false)}
                 onSelectResult={handleSearchResultSelect} agents={agents} onSelectAgent={handleSelectAgent}
                 onOpenThread={openProjectThread} onNavigate={onNavigate}
-                toolbox={toolboxSearch} meetings={meetingsAllowed}
+                toolbox={toolboxSearch} places={searchPlaces}
             />
             {/* Memory Panel */}
             {

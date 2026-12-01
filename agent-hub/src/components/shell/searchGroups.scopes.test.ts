@@ -60,6 +60,13 @@ describe('the Toolbox scope (every item of the Toolbox is found)', () => {
         expect(sections(buildGroups(TOOLBOX, [], 'toolbox'))).toEqual(['toolboxApps', 'forms', 'webpages']);
     });
 
+    it('counts under All what All lists: the apps and forms matched here come on top of the server\'s count', () => {
+        // The server counted the webpage and the automation; it never sees the app and the form.
+        const answer = { ...(TOOLBOX as object), scopes: { all: 2, chats: 0, meetings: 0, documents: 0, projects: 0, tasks: 0 } } as never;
+        expect(scopeCounts(answer).all).toBe(4);
+        expect(scopeCounts(answer, [{ id: 'c9', name: 'Older chat' }])).toMatchObject({ all: 5, chats: 1 });
+    });
+
     it('opens each where the Toolbox opens it: an app to run, a form to fill in, a webpage to view', () => {
         expect(targetOf('toolboxApps', { id: 'a1', name: 'Invoice check' })).toEqual({ type: 'page', page: 'apps/a1' });
         expect(targetOf('forms', { id: 'f1', name: 'Invoice request' })).toEqual({ type: 'page', page: 'forms/f1' });

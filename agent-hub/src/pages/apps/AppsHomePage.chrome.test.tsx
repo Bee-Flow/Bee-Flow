@@ -111,7 +111,7 @@ describe('AppsHomePage header', () => {
 
     it('counts nothing when there is nothing to count', async () => {
         render(<AppsHomePage />);
-        await screen.findByText(/No apps have been shared with you yet/i);
+        await screen.findByText(/When a colleague publishes an application for you/i);
         expect(screen.queryByText(/published/)).not.toBeInTheDocument();
     });
 });
