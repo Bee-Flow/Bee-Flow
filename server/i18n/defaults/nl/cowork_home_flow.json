@@ -67,7 +67,12 @@
     "cowork_home_flow.when.how_often": "Kies hoe vaak ik dit doe.",
     "cowork_home_flow.when.moment": "Kies wanneer ik dit doe.",
     "cowork_home_flow.when.past": "Dat moment is al voorbij. Kies een latere datum of tijd.",
-    "cowork_home_flow.when.time": "Kies de tijd."
+    "cowork_home_flow.when.time": "Kies de tijd.",
+    "cowork_home_flow.unread": "Ik kon je vraag nu niet lezen. Probeer het opnieuw, of stel de opdracht zelf in.",
+    "cowork_home_flow.review.unread": "Bee kon je beschrijving nu niet lezen. Vul hier in wat nog open staat, of probeer het opnieuw.",
+    "cowork_home_flow.review.unread_heading": "Vul de rest zelf in",
+    "cowork_home_flow.review.unread_when": "Bee kon niet lezen wanneer. Kies het hier.",
+    "cowork_home_flow.review.unread_who": "Bee kon niet lezen wie het resultaat krijgt. Kies het hier, of laat het zo: dan vind je het in deze opdracht."
   },
   "sameAsEnglish": [
     "cowork_home_flow.notice.info",

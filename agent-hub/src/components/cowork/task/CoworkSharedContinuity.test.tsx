@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { deferred } from '@/test/mcpLibraryKit';
@@ -11,42 +11,68 @@ import { ITEM, RUN } from './taskWorld.testkit';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('keeps the same orb and draft through loading, result and advanced history, and answers in the active tab', async () => {
+const ADDRESS = window.location.href;
+afterEach(() => window.history.replaceState(null, '', ADDRESS));
+
+it('keeps the same box and draft through loading, the result and the earlier runs, and has each in the address', async () => {
+    window.history.replaceState(null, '', '/app/cowork/shared-w1');
     const { promise, resolve } = deferred<Response>();
     vi.stubGlobal('fetch', (url: string) => String(url).endsWith('/shared/w1') ? promise : Promise.resolve(jsonResponse({items: []})));
-    const { container } = renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'})} />);
+    renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'})} />);
     const user = userEvent.setup();
     const input = screen.getByRole('textbox', {name: 'Ask Bee…'});
-    const orb = container.querySelector('.cowork-orb');
-    expect(orb).toBeVisible();
+    // While it opens it has its header already.
+    expect(screen.getByRole('heading', {level: 1, name: 'Shared assignment'})).toBeVisible();
     await user.type(input, 'hello');
     await act(async () => resolve(jsonResponse({role: 'viewer', item: ITEM, runs: [RUN]})));
     expect(await screen.findByTestId('cowork-task-result-text')).toHaveTextContent(RUN.result);
-    await user.click(screen.getByRole('button', {name: 'Advanced'}));
+    expect(screen.getByRole('heading', {level: 1, name: ITEM.title})).toBeVisible();
     expect(screen.getByRole('textbox', {name: 'Ask Bee…'})).toBe(input);
     expect(input).toHaveValue('hello');
     await user.clear(input);
     await user.type(input, 'Open history{Enter}');
-    expect(screen.getByRole('tab', {name: 'History'})).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('button', {name: 'Back to the orb'}));
+    expect(screen.getByRole('tab', {name: 'Earlier runs'})).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('cowork-task-runs')).toBeVisible();
-    expect(container.querySelector('.cowork-orb')).toBe(orb);
+    expect(window.location.search).toBe('?tab=runs');
+    act(() => { window.history.back(); });
+    expect(await screen.findByTestId('cowork-task-result-text')).toBeVisible();
+    expect(screen.getByRole('textbox', {name: 'Ask Bee…'})).toBe(input);
 });
 
-it('recovers a failed shared read, and puts a question about other work through on a revoked share', async () => {
+it('says when a repeating one runs, with its time', async () => {
+    const nextRunAt = new Date(2099, 10, 30, 16, 0).toISOString();
+    stubRecordingFetch(({url}) => jsonResponse(url.endsWith('/shared/w1') ? {role: 'viewer', item: {...ITEM, repeatInterval: 'weekdays', nextRunAt}, runs: []} : {items: []}));
+    renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'})} />);
+    expect(await screen.findByTestId('cowork-task-when')).toHaveTextContent('Every weekday 16:00 · as a colleague set it up');
+});
+
+it.each([
+    ['waiting', /^Waits · .*Waits for a decision\./],
+    ['stopped', /^Stopped · .*Its owner stopped it\./],
+])('a run that is %s is told as a reader sees it, and what the server says about it is no result', async (status, words) => {
+    const run = {...RUN, status, producedOutput: undefined, result: 'This run is waiting for a decision. It continues when you have decided, under Approvals.'};
+    stubRecordingFetch(({url}) => jsonResponse(url.endsWith('/shared/w1') ? {role: 'viewer', item: ITEM, runs: [run]} : {items: []}));
+    renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'})} />);
+    expect(await screen.findByTestId('cowork-task-result')).toHaveTextContent(words);
+    expect(screen.queryByText(/under Approvals|You stopped/)).toBeNull();
+});
+
+it('recovers a failed shared read, and says that a revoked share is gone, with the way back', async () => {
     let status = 503;
     stubRecordingFetch(({url}) => url.endsWith('/shared/w1') ? jsonResponse({}, status) : jsonResponse({items: []}));
-    const ask = vi.fn();
-    const { container } = renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'}, {fillComposer: ask})} />);
+    const close = vi.fn();
+    renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'}, {close})} />);
     const user = userEvent.setup();
     expect(await screen.findByRole('alert')).toHaveTextContent('I couldn’t open this assignment.');
     expect(screen.queryByTestId('cowork-task-gone')).toBeNull();
     status = 403;
     await user.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await screen.findByTestId('cowork-task-gone')).toBeVisible();
-    expect(container.querySelector('.cowork-orb')).toBeVisible();
-    await user.type(screen.getByRole('textbox', {name: 'Ask Bee…'}), 'Show my other assignments{Enter}');
-    await waitFor(() => expect(ask).toHaveBeenCalledWith('Show my other assignments', 'ask'));
+    // The page's own header, and no box to ask about an assignment that is not there.
+    expect(screen.getByRole('heading', {level: 1, name: 'Assignment'})).toBeVisible();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await user.click(within(screen.getByTestId('cowork-task-gone')).getByRole('button', {name: 'Back to Cowork'}));
+    expect(close).toHaveBeenCalled();
 });
 
 it('submits the question from a pending route against the shared assignment, while preserving the next draft', async () => {

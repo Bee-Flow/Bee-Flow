@@ -79,6 +79,7 @@ export function FoldRow({ id, label, value, open, onToggle, danger = false, chil
         <div ref={ref} className="scroll-my-4" data-testid={`cowork-task-row-${id}`}>
             <button
                 type="button"
+                data-row={id}
                 aria-expanded={open}
                 aria-controls={bodyId}
                 onClick={() => onToggle(open ? null : id)}

@@ -7,21 +7,20 @@ import type { CoworkItem } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { dueOnce } from '@/utils/coworkTaskState';
 import { startsByItself } from '../coworkTaskStatus';
-import { nextMoment, planMayDo } from './coworkTaskModel';
+import { nextInSentence, planMayDo } from './coworkTaskModel';
 import { recipientsOf } from './coworkTaskSendsModel';
 
 type Clock = Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind'>;
-
-const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
 
 /** The steps were approved: what happens now. */
 export function approvedWords(activation: PlanState['activation'], item: Clock | null | undefined, t: TranslateFn, locale: string): string {
     if (activation === 'choose_time') return t('cowork_task.talk.approved_choose_time', 'Approved. Choose when it runs; until then it waits.');
     if (activation === 'paused') return t('cowork_task.talk.approved_paused', 'Approved. It is still paused: resume it when it may run.');
     if (item && dueOnce({ ...item, isActive: true })) return t('cowork_task.talk.approved_now', 'Approved. It starts right away, and its result appears here.');
-    const next = item ? nextMoment({ ...item, isActive: true }, t, locale) : null;
-    if (next && item && !startsByItself(item)) return t('cowork_task.talk.approved_once', 'Approved. It runs once: {when}.', { when: lowerFirst(next) });
-    if (next) return t('cowork_task.talk.approved_next', 'Approved. It runs by itself from now on. Next run: {when}.', { when: lowerFirst(next) });
+    const next = item ? nextInSentence({ ...item, isActive: true }, t, locale) : null;
+    if (next && item && !startsByItself(item)) return t('cowork_task.talk.approved_once', 'Approved. It runs once: {when}.', { when: next });
+    // When that is, is in the line above the orb.
+    if (next) return t('cowork_task.talk.approved_by_itself', 'Approved. It runs by itself from now on.');
     return item && startsByItself(item)
         ? t('cowork_task.talk.approved_event', 'Approved. It starts by itself from now on.')
         : t('cowork_task.talk.approved', 'Approved. Run it whenever you like.');
@@ -30,8 +29,8 @@ export function approvedWords(activation: PlanState['activation'], item: Clock |
 /** Paused or resumed. */
 export function switchedWords(on: boolean, item: Clock, t: TranslateFn, locale: string): string {
     if (!on) return t('cowork_task.talk.paused', 'Paused. Nothing runs until you resume it.');
-    const next = nextMoment({ ...item, isActive: true }, t, locale);
-    return next ? t('cowork_task.talk.resumed_next', 'It is on again. Next run: {when}.', { when: lowerFirst(next) }) : t('cowork_task.talk.resumed', 'It is on again.');
+    const next = nextInSentence({ ...item, isActive: true }, t, locale);
+    return next ? t('cowork_task.talk.resumed_next', 'It is on again. Next run: {when}.', { when: next }) : t('cowork_task.talk.resumed', 'It is on again.');
 }
 
 /** A run it can do something with beyond telling its owner: it changes something, or sends to somebody else. */

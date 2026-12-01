@@ -60,16 +60,19 @@ export function useAiChoice(itemId: string, act: ReturnType<typeof useNeedAct>) 
 }
 
 const CAUSE: Readonly<Record<CoworkSetupCause, readonly [string, string]>> = {
-    no_model: ['cowork_home.setup_card.no_model', 'Your workspace has no AI model for this yet. Ask your administrator, then try again.'],
+    no_model: ['cowork_task.setup.no_ai', 'The AI is not available right now. Ask your administrator to check the AI set-up, then try again.'],
     not_available: ['cowork_home.setup_card.not_available', 'Fixed steps are not part of your organisation’s Bee Flow.'],
     timeout: ['cowork_home.setup_card.timeout', 'It took too long. Try again, or say the assignment in a shorter sentence.'],
     unclear: ['cowork_home.setup_card.unclear', 'Cowork could not turn the sentence into steps. Try again, or say it step by step.'],
     budget: ['cowork_home.setup_card.budget', 'The AI budget for this month is used up.'],
     left: ['cowork_home.setup_card.left', 'It was not finished: the page was closed while Cowork was setting up.'],
-    stopped: ['cowork_task.setup.stopped', 'You stopped it before the steps were ready.'],
+    stopped: ['cowork_task.setup.you_stopped', 'You stopped me before the steps were ready.'],
     interrupted: ['cowork_task.setup.interrupted', 'It was cut off before the steps were ready. Nothing was sent.'],
     failed: ['cowork_home.setup_card.failed', 'Something went wrong while setting up. Nothing was sent.'],
 };
+
+/** Without an AI to use, the AI cannot work it out every run either: no fallback that fails the same way. */
+export const otherWaysThanMaking = ({ cause }: { cause?: CoworkSetupCause }): boolean => cause !== 'no_model';
 
 /** Why the steps could not be made, in a sentence. */
 export function causeWords(cause: CoworkSetupCause | undefined, t: TranslateFn): string {
@@ -92,6 +95,7 @@ export function SetupCard(props: NeedKindProps) {
     const { job } = maker;
     if (ai.chosen) return <AiChosen {...props} onBack={ai.back} />;
     if (job && isMaking(job)) return <MakingAgain title={need.title} job={job} t={t} />;
+    const stopped = need.cause === 'stopped';
     const again = async () => {
         const plan = await maker.start();
         if (!plan) throw new Error(t('cowork_home.setup_card.again_failed', 'That did not work this time either. The assignment keeps waiting for you.'));
@@ -100,18 +104,16 @@ export function SetupCard(props: NeedKindProps) {
     const actions = (
         <>
             <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: again })}>
-                {t('cowork_home.setup_card.again', 'Try setting up again')}
+                {stopped ? t('cowork_task.moment.make', 'Make the steps') : t('cowork_home.setup_card.again', 'Try setting up again')}
             </button>
-            {/* Without an AI to use, the AI cannot work it out every run either: no fallback that fails the same way. */}
-            {need.cause !== 'no_model' && <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={ai.choose}>{t('cowork_home.fix.ai_every_run', 'Let Bee work it out every run')}</button>}
+            {otherWaysThanMaking(need) && <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={ai.choose}>{t('cowork_home.fix.ai_every_run', 'Let Bee work it out every run')}</button>}
         </>
     );
     return (
         <NeedFrame
             {...props} actions={actions} error={act.error}
-            title={t('cowork_home.setup_card.title', 'Cowork could not set up the steps.')}
+            title={stopped ? t('cowork_task.setup.not_made', 'The steps are not made yet.') : t('cowork_home.setup_card.title', 'Cowork could not set up the steps.')}
             sub={`${causeWords(need.cause, t)} ${t('cowork_home.setup_card.waits', 'Until you choose, this assignment does not run.')}`}
-
         />
     );
 }

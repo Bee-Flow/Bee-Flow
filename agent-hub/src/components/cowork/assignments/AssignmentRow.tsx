@@ -1,16 +1,16 @@
 /**
  * One row of "Your assignments" (./CoworkLibrary.tsx): the standard list row with when it runs, what comes next and
  * when it last ran, and on the right its status (../CoworkStatusPill.tsx, as on its own page). A running assignment says
- * "Running · step 2 of 4" (its fixed steps, read from the run's trace), one whose steps are being made "Testing · step
- * 2 of 4", and both can be stopped right there.
+ * "Running · step 2 of 4" (its fixed steps, read from the run's trace), one whose steps are tested "Testing · step 2
+ * of 4", and both can be stopped right there; until that has ended it says Stopping.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarClock, Mail, Repeat, Square } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/ui/Button';
 import { ListRow } from '@/ui/ListRow';
 import { stopCowork } from '@/api/coworkApi';
-import { isMaking, isRunning } from '@/api/coworkState';
+import { isMaking } from '@/api/coworkState';
 import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
 import { useCoworkRunsQuery } from '@/api/queries/coworkReads';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -19,7 +19,8 @@ import type { CoworkItem } from '@/api/cowork.types';
 import { whenLine } from '../coworkOverviewModel';
 import CoworkStatusPill from '../CoworkStatusPill';
 import { lastLine, nextLine } from '../coworkTaskRowModel';
-import { startsByItself, type TaskStatus } from '../coworkTaskStatus';
+import { isLiveStatus, startsByItself, type TaskStatus } from '../coworkTaskStatus';
+import { clearStopping, markStopping, useStopping } from '../stopping';
 import type { TaskFocus } from '../CoworkNeedFrame';
 import { runningStep } from './assignmentModel';
 import { SMALL } from './assignmentUi';
@@ -43,20 +44,22 @@ function LiveStatus({ item, status }: { item: CoworkItem; status: TaskStatus }) 
     const { t } = useTranslation();
     const client = useQueryClient();
     const runDetail = useStepDetail(item, t);
-    const detail = status === 'testing' ? makingDetail(item, t) : runDetail;
+    const stopping = useStopping(item);
+    const detail = status === 'running' ? runDetail : makingDetail(item, t);
     const [refused, setRefused] = useState<string | null>(null);
     const stop = useMutation({
         mutationFn: () => stopCowork(item.id),
-        onSuccess: () => client.invalidateQueries({ queryKey: ['cowork'] }),
+        onSuccess: () => { markStopping(item); return client.invalidateQueries({ queryKey: ['cowork'] }); },
         onError: (err) => setRefused(messageOf(err, t('assignments.row.stop_failed', 'Bee could not stop it.'))),
     });
     return (
         <>
-            <CoworkStatusPill status={status} detail={detail || undefined} />
-            <Button size="sm" variant="secondary" icon={Square} busy={stop.isPending} onClick={() => { setRefused(null); stop.mutate(); }}
+            <CoworkStatusPill status={stopping ? 'stopping' : status} detail={stopping ? undefined : detail || undefined} />
+            {/* Nothing of it runs yet: there is nothing to stop. */}
+            {status !== 'starting' && <Button size="sm" variant="secondary" icon={Square} busy={stop.isPending || stopping} onClick={() => { setRefused(null); stop.mutate(); }}
                 aria-label={t('assignments.row.stop_label', 'Stop “{title}”', { title: item.title })} data-testid="assignment-stop">
                 {t('assignments.row.stop', 'Stop')}
-            </Button>
+            </Button>}
             {refused && <span role="alert" className={`max-w-[200px] ${SMALL}`}>{refused}</span>}
         </>
     );
@@ -96,7 +99,8 @@ export default function AssignmentRow({ item, status, outcome, changeWaits = fal
 }) {
     const { t, locale } = useTranslation();
     const language = locale || 'en';
-    const live = isMaking(item.planJob) || (status === 'running' && isRunning(item));
+    const live = isLiveStatus(status);
+    useEffect(() => { if (!live) clearStopping(item.id); }, [live, item.id]);
     // Beside a status that says it is on the go, "Now" says nothing more.
     const next = live ? '' : nextLine(item, status, t, language);
     // Its one run is said by "Ran once"; one that comes back says when it was last.

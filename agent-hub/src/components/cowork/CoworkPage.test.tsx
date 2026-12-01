@@ -387,6 +387,21 @@ describe('Bee on the Cowork home', () => {
         await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith('cowork/a1'), { timeout: 4000 });
     });
 
+    it('Escape in the open fields of When closes them, and leaves the readback standing', async () => {
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }) });
+        const { user } = renderPage();
+        await ask(user);
+        await user.click(await screen.findByRole('button', { name: 'Change: When' }));
+        expect(await screen.findByRole('button', { name: 'Keep it as it was' })).toBeVisible();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('button', { name: 'Keep it as it was' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Change: When' })).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Change: Result to' }));
+        await user.keyboard('{Escape}');
+        expect(screen.getByRole('button', { name: 'Change: Result to' })).toHaveFocus();
+        expect(screen.getByTestId('cowork-readback-start')).toBeVisible();
+    });
+
     it('"Change my request" and Escape give the sentence back, and nothing was made', async () => {
         serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }) });
         const { user } = renderPage();

@@ -21,6 +21,8 @@ interface Options {
     plan?: PlanState;
     job: PlanJob | null;
     view: OrbView | 'settings'; live: boolean;
+    /** What a change that is ready will be is on screen, with its Approve. */
+    changeShown: boolean;
     openTask: (id: string, shared?: boolean) => void; select: (view: OrbView | CoworkGlobalDestination | CoworkPeopleDestination, message?: string, section?: string) => void; rebuild: () => void; t: TranslateFn;
 }
 
@@ -84,14 +86,16 @@ function useChange(item: CoworkItem, say: (line: string) => void, t: TranslateFn
         // Stopped by its owner: that is said where they stopped it.
         onError: (err) => { if (refusalCode(err) !== 'stopped') say(failureLine(err, t).slice(0, 2000)); },
     });
+    /** Refused: said by Bee as well, since what it was about may be gone from the page by then (decided in another tab). */
+    const refused = (err: unknown) => say(failureLine(err, t).slice(0, 2000));
     const approve = () => proposal && once(() => edit.approve.mutateAsync({ proposalId: proposal.id, fingerprint: proposal.fingerprint })
         .then(() => {
             say(t('cowork_task.talk.change_applied', 'Done. Your change is in the steps, and holds from the next run on.'));
             // It is in the instructions and in the history from now on as well.
             void client.invalidateQueries({ queryKey: ['cowork'] });
-        }));
+        }, refused));
     const discard = () => proposal && once(() => edit.dismiss.mutateAsync(proposal.id)
-        .then(() => say(t('cowork_task.talk.change_discarded', 'Fine, I left the steps as they are.'))));
+        .then(() => say(t('cowork_task.talk.change_discarded', 'Fine, I left the steps as they are.')), refused));
     return { edit, proposal, request, approve, discard, readError: proposals.error };
 }
 
@@ -177,7 +181,7 @@ function useChanges(options: Options, say: (line: string, told?: string) => void
 }
 
 export default function useTaskConversation(options: Options) {
-    const { item, view, select, openTask, t } = options;
+    const { item, view, select, openTask, changeShown, t } = options;
     const talk = useTranscript(item.id);
     const { say } = talk;
     const destinations = useOrbDestinations(select, openTask, t);
@@ -208,8 +212,16 @@ export default function useTaskConversation(options: Options) {
     const yesToOpenQuestion = (message: string): (() => void) | null => {
         if (!saysYes(message)) return null;
         if (pending.lines.length > 0 && !changes.proposal) return pending.save;
-        return clock.schedule ? clock.confirm : null;
+        if (clock.schedule) return clock.confirm;
+        if (!changes.proposal) return null;
+        // A yes holds for what can be read: first it is shown.
+        return changeShown ? () => work.approve() : () => {
+            say(t('cowork_task.talk.change_look_first', 'Here is the change. Look at it and say yes again, or press Approve.'));
+            select('overview');
+        };
     };
+    /** Something that was pressed or said is done: an answer that failed before it is not what stands open any more. */
+    const settled = <A extends unknown[]>(act: (...args: A) => unknown) => (...args: A) => { setFailure(''); act(...args); };
     const send = (messageOverride?: string, sendOptions?: {keepDraft: boolean}) => {
         const message = (messageOverride ?? talk.text).trim();
         if (!message || dialog.isPending || steps.selected.length > 100) return;
@@ -217,7 +229,7 @@ export default function useTaskConversation(options: Options) {
         const line: Line = { role: 'user', text: message };
         talk.add(line);
         const yes = yesToOpenQuestion(message);
-        if (yes) return yes();
+        if (yes) return settled(yes)();
         settleOpenQuestion();
         dialog.mutate({message, view, scope: steps.scope, history: talk.history}, {
             onSuccess: answer => latest.current(answer, message),
@@ -241,9 +253,9 @@ export default function useTaskConversation(options: Options) {
         messages: dialog.partial ? [...talk.messages, {role: 'assistant' as const, text: dialog.partial}] : talk.messages,
         selected: steps.selected, pick: (ids: string[]) => { destinations.clear(); steps.pick(ids); },
         busy: changes.busy, changing: work.edit.requestChange.isPending, deciding: changes.deciding, saving: changes.update.isPending,
-        proposal: changes.proposal, approve: work.approve, discard: work.discard, request: work.request,
-        decideError: work.edit.approve.error ?? work.edit.dismiss.error, error: changes.update.error ?? work.readError,
-        pending: pending.lines, savePending: pending.save, clearPending: () => { pending.clear(); steps.pick([]); },
+        proposal: changes.proposal, approve: settled(work.approve), discard: settled(work.discard), request: settled(work.request),
+        error: changes.update.error ?? work.readError,
+        pending: pending.lines, savePending: settled(pending.save), clearPending: () => { pending.clear(); steps.pick([]); },
     };
 }
 export type TaskConversation = ReturnType<typeof useTaskConversation>;

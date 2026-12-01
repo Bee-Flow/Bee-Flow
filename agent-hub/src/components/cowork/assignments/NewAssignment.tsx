@@ -8,9 +8,10 @@
  * A sentence handed over from chat ("Make this an assignment", ../makeAssignment.ts) is read at once, so the page
  * opens at step 2. Reading the sentence is Cowork's composer (../useCoworkComposer.ts with `confirm`): nothing is
  * created before step 3. What the member changed on the review (the name, the time, who gets it) stays theirs when the
- * sentence is read again; the sentence itself is kept for this tab (../coworkHomeDraft.ts).
+ * sentence is read again; the sentence itself is kept for this tab (../coworkHomeDraft.ts). The step is in the address
+ * (`?step=review`), so the browser's Back goes one step back.
  */
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { ItemPage } from '@/ui/PageTemplates';
@@ -27,6 +28,8 @@ import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
 import useCoworkApps from '../useCoworkApps';
 import useCoworkComposer, { type CoworkDraft } from '../useCoworkComposer';
 import type { CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { useAddressPart } from '../useAddressPart';
 import AssignmentReview from './AssignmentReview';
 import AssignmentTestStep from './AssignmentTestStep';
 import ExampleChips from './ExampleChips';
@@ -35,6 +38,7 @@ import useAssignmentTest from './useAssignmentTest';
 
 type Step = 'describe' | 'review' | 'test';
 const STEPS: Step[] = ['describe', 'review', 'test'];
+const stepOf = (value: string | null): Step => STEPS.find((step) => step === value) ?? 'describe';
 
 function stepName(step: Step, t: TranslateFn): string {
     if (step === 'describe') return t('assignments.step.describe', 'Describe');
@@ -125,6 +129,10 @@ function useDraftOfSentence(modelTier: string) {
     useEffect(() => { keepSentence('new', text); }, [text]);
     const [choices, setChoices] = useState<ConfirmChoices>({});
     const [step, setStep] = useState<Step>('describe');
+    // A step beyond the description needs what was read in it: a reload starts there again, with the sentence.
+    const inAddress = useAddressPart('/cowork/new', 'step', (value) => setStep(cowork.draft ? stepOf(value) : 'describe'));
+    const placed = useEffectEvent(() => inAddress(step === 'describe' ? null : step, STEPS.indexOf(step)));
+    useEffect(() => placed(), [step]);
     const cowork = useCoworkComposer({ confirm: true, weeklyOn: handed.weekday });
     // A new reading of the sentence opens the review (state from a newer read, set while rendering).
     const [seen, setSeen] = useState(cowork.draft);
@@ -163,14 +171,14 @@ function reviewOf(draft: CoworkDraft | null, choices: ConfirmChoices, text: stri
 
 type Review = NonNullable<ReturnType<typeof reviewOf>>;
 
-function ReviewStep({ review, catalogue, onChoose, onBack, onNext }: {
-    review: Review; catalogue: ReadonlyArray<{ id: string; label: string }>; onChoose: (change: Partial<ConfirmChoices>) => void; onBack: () => void; onNext: () => void;
+function ReviewStep({ review, unread, catalogue, onChoose, onBack, onNext }: {
+    review: Review; unread: ComponentProps<typeof AssignmentReview>['unread']; catalogue: ReadonlyArray<{ id: string; label: string }>; onChoose: (change: Partial<ConfirmChoices>) => void; onBack: () => void; onNext: () => void;
 }) {
     const { t } = useTranslation();
     const { view, fixed, asksWhen, asksRecipient } = review;
     return (
         <div className="flex flex-col gap-4">
-            <AssignmentReview view={view} steps={fixed} asksWhen={asksWhen} asksRecipient={asksRecipient} catalogue={catalogue} onChoose={onChoose} onEditDescription={onBack} />
+            <AssignmentReview view={view} steps={fixed} asksWhen={asksWhen} asksRecipient={asksRecipient} unread={unread} catalogue={catalogue} onChoose={onChoose} onEditDescription={onBack} />
             <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={onBack}>{t('assignments.back', 'Back')}</Button>
                 <Button variant="primary" disabled={asksWhen || asksRecipient || !view.title.trim()} onClick={onNext} data-testid="assignment-review-next">{t('assignments.review.next', 'Next: test')}</Button>
@@ -213,8 +221,9 @@ export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
     const review = reviewOf(cowork.draft, choices, text, catalogue, steps);
     const question = cowork.draft && step === 'review' ? questionOf(cowork.draft, t) : null;
     const page = useStepFocus(question ? 'question' : step);
+    // Whichever way the test was left, what it showed is over: what is tested next is what the review says then.
+    useAdjustOnChange([step], ([was]) => { if (was === 'test') test.reset(); });
     const leave = () => { keepSentence('new', ''); close(); };
-    const back = (to: Step) => { test.reset(); setStep(to); };
     const header = <PageHeader title={t('assignments.new.title', 'New assignment')} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: close }]} />;
     return (
         <ItemPage header={header}>
@@ -224,12 +233,12 @@ export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
                     limit={limit} stepTypes={list.data?.stepTypes} model={{ tiers: modelTiers, tier: selectedTier, onTier: setSelectedTier }} />}
                 {question && <Question key={question.question} question={question.question} options={question.options} busy={cowork.submitting} error={cowork.error} onBack={() => setStep('describe')}
                     onAnswer={(answer) => { const sentence = `${text.trimEnd()}\n${question.question} ${answer}`; setText(sentence); read(sentence); }} />}
-                {step === 'review' && !question && review && <ReviewStep review={review} catalogue={catalogue}
+                {step === 'review' && !question && review && <ReviewStep review={review} unread={cowork.draft?.unread ? { busy: cowork.submitting, onRetry: () => read(text) } : undefined} catalogue={catalogue}
                     onChoose={(change) => setChoices((was) => ({ ...was, ...change }))} onBack={() => setStep('describe')} onNext={() => setStep('test')} />}
                 {step === 'test' && review && (
                     <AssignmentTestStep state={test.state} steps={review.fixed} turningOn={test.turningOn} turnOnError={test.turnOnError}
                         onStart={() => { void test.start(withTier(startPayload(review.view, review.fixed), selectedTier), review.fixed); }} onTurnOn={() => { void test.turnOn(); }}
-                        onAgain={test.again} onStop={test.stop} onBack={() => back('review')} onReword={() => back('describe')} onOpen={(id) => open({ kind: 'task', id })} />
+                        onAgain={test.again} onStop={test.stop} onBack={() => setStep('review')} onReword={() => setStep('describe')} onOpen={(id) => open({ kind: 'task', id })} />
                 )}
             </div>
         </ItemPage>

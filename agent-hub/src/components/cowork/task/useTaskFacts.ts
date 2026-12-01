@@ -4,18 +4,19 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { isMaking, isRunning, isTesting } from '@/api/coworkState';
-import { useCoworkPlanQuery, useCoworkPlanTry } from '@/api/queries/coworkPlan';
+import { useCoworkPlanQuery, useCoworkPlanTry, useCoworkPlanTryResult } from '@/api/queries/coworkPlan';
 import { useCoworkRunsQuery } from '@/api/queries/coworkReads';
 import useCoworkPlanMaker from '@/hooks/useCoworkPlanMaker';
 import { dueFirstRun } from '@/utils/coworkTaskState';
 import type { CoworkItem, CoworkRun } from '@/api/cowork.types';
-import type { PlanState } from '@/api/coworkPlan.types';
+import type { PlanState, PlanTryState } from '@/api/coworkPlan.types';
 import { BLOCKS, type NeedCardData } from '../coworkNeedsModel';
-import { taskStatus } from '../coworkTaskStatus';
+import { taskStatus, type TaskWork } from '../coworkTaskStatus';
+import { useStopping } from '../stopping';
 import useCoworkNeedCards from '../useCoworkNeedCards';
 import type { HeldBy } from './CoworkTaskHeader';
 import { latestRunOf, liveRunOf, taskModeOf } from './coworkTaskModel';
-import { aboutLastRun, type LiveKind, type MomentFacts } from './taskMoment';
+import { aboutLastRun, stepsNotMade, type LiveKind, type MomentFacts } from './taskMoment';
 import { useOnce } from './useOnce';
 
 /**
@@ -29,24 +30,35 @@ const holding = (cards: readonly NeedCardData[]): NeedCardData[] => cards.filter
 const firstApproval = (plan: PlanState | undefined): boolean => !!plan?.draft && !plan.upToDate && !plan.approved;
 
 /** What holds it back from running now: something on the go, its steps' approval or first test, or a problem. */
-function heldByOf({ live, cards, plan, planFailed }: { live: boolean; cards: readonly NeedCardData[]; plan?: PlanState; planFailed: boolean }): HeldBy {
-    if (live) return 'live';
+function heldByOf({ item, live, cards, plan, planFailed }: { item: CoworkItem; live: LiveKind | null; cards: readonly NeedCardData[]; plan?: PlanState; planFailed: boolean }): HeldBy {
+    if (live) return live === 'starting' ? 'starting' : 'live';
     if (planFailed && !plan) return 'unknown';
     const held = holding(cards).filter((c) => !aboutLastRun(c));
     if (held.some((c) => BLOCKS[c.kind] === 'failed')) return 'problem';
     if (held.some((c) => c.stale)) return 'stale';
     if (held.some((c) => c.kind === 'first_test')) return 'test';
     if (held.some((c) => c.kind === 'check')) return 'approval';
+    if (stepsNotMade(item, plan)) return 'unmade';
     if (firstApproval(plan)) return plan?.tried?.blocksApproval ? 'test' : 'approval';
     return held.length > 0 ? 'problem' : null;
 }
 
+type Going = Record<Exclude<LiveKind, 'stopping'>, boolean>;
+
 /** What is on the go, when something is. */
-function liveKind({ making, changing, testing, running }: Record<LiveKind, boolean>): LiveKind | null {
+function liveKind({ making, changing, testing, running, starting }: Going): LiveKind | null {
     if (changing) return 'changing';
     if (making) return 'making';
     if (testing) return 'testing';
-    return running ? 'running' : null;
+    if (running) return 'running';
+    return starting ? 'starting' : null;
+}
+
+/** What is done with the steps now, for the status word: while they are made, the test in that is said as a test. */
+function workOf({ changing, making, testing }: Pick<Going, 'changing' | 'making' | 'testing'>, { maker }: StepsWork, plan: PlanState | undefined): TaskWork | null {
+    if (changing) return 'changing';
+    if (making) return (maker.making.phase ?? plan?.job?.phase) === 'trying' ? 'testing' : 'making';
+    return testing ? 'testing' : null;
 }
 
 /** The cards of this assignment; a check carries the fingerprint of the steps on screen, which approving sends. */
@@ -97,6 +109,14 @@ function testOf({ tryOut }: StepsWork, plan: PlanState | undefined): { starting:
     return { starting, testing: starting || (!!tryOut.state && !tryOut.state.done) || isTesting(plan) };
 }
 
+/** The last test of exactly the steps on screen, step by step: the one just made here, else the one that failed before. */
+function useLastTest(id: string, plan: PlanState | undefined, here: PlanTryState | null | undefined): PlanTryState | null {
+    const { tried } = plan ?? {};
+    const failed = tried?.current === true && tried.status === 'failed';
+    const kept = useCoworkPlanTryResult(id, failed ? tried.tryId ?? null : null);
+    return here?.done ? here : kept;
+}
+
 /** The steps are being made, or a change of them is worked out: the server's job, or the press that starts it. */
 function jobOf({ maker }: StepsWork, item: CoworkItem, plan: PlanState | undefined) {
     const job = plan?.job ?? item.planJob ?? null;
@@ -120,16 +140,20 @@ export default function useTaskFacts(item: CoworkItem) {
     const { starting, testing } = testOf(work, plan);
     const { job, changing, making } = jobOf(work, item, plan);
     const cards = useCardsOf(item, plan?.draft?.fingerprint);
-    const status = taskStatus(item, cards, { testing: testing || making || changing, waits: stepsWait(plan) });
-    const kind = liveKind({ making, changing, testing, running: status === 'running' || !!liveRun });
+    const going = taskStatus(item, cards, { work: workOf({ making, changing, testing }, work, plan), waits: stepsWait(plan) });
+    const now = liveKind({ making, changing, testing, running: going === 'running' || !!liveRun, starting: going === 'starting' });
+    const stopping = useStopping(item) && now !== null && now !== 'starting';
+    const kind = stopping ? 'stopping' : now;
     const planFailed = planQuery.isError;
+    const lastTest = useLastTest(item.id, plan, work.here.tryState);
     return {
         ...work, plan, planFailed, planReady: planQuery.isSuccess || planFailed, reloadPlan: () => { void planQuery.refetch(); },
         runHistory, runs: runs ?? [], cards, liveRun, latest, live: kind !== null, liveKind: kind, job, startingTest: starting,
         mode: taskModeOf(item, plan),
-        blocked: holding(cards).length > 0, firstRun: status === 'running' && dueFirstRun(item),
-        heldBy: heldByOf({ live: kind !== null, cards, plan, planFailed }),
-        status,
+        blocked: holding(cards).length > 0, firstRun: (kind === 'running' || kind === 'starting') && dueFirstRun(item),
+        heldBy: heldByOf({ item, live: kind, cards, plan, planFailed }),
+        status: stopping ? 'stopping' as const : going,
+        lastTest,
     };
 }
 

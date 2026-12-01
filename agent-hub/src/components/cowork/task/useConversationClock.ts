@@ -3,13 +3,12 @@ import type { CoworkItem } from '@/api/cowork.types';
 import type { ClockProposal } from '@/api/coworkProposals';
 import type { useCoworkItemActions } from '@/api/coworkTask';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { midSentence } from '../coworkFormat';
 import { cadenceLine } from '../coworkSchedule';
 
 function currentClock(item: CoworkItem) {
     return JSON.stringify([item.id, item.triggerKind, item.repeatInterval, item.daysOfWeek, item.timeOfDay, item.timezone, item.nextRunAt]);
 }
-
-const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
 
 export default function useConversationClock(item: CoworkItem, live: boolean, update: ReturnType<typeof useCoworkItemActions>['change'], setReply: (line: string) => void, t: TranslateFn) {
     const [draft, setDraft] = useState<{ before: string; schedule: ClockProposal } | null>(null);
@@ -26,7 +25,7 @@ export default function useConversationClock(item: CoworkItem, live: boolean, up
         }
         update.mutate(draft.schedule, { onSuccess: () => {
             cancel();
-            setReply(t('cowork_task.talk.clock_saved', 'Saved. From now on it runs {when}.', { when: lowerFirst(cadenceLine(draft.schedule, t)) }));
+            setReply(t('cowork_task.talk.clock_saved', 'Saved. From now on it runs {when}.', { when: midSentence(cadenceLine(draft.schedule, t)) }));
         } });
     };
     return { schedule: draft?.schedule, propose, cancel, confirm, disabled: live || update.isPending };

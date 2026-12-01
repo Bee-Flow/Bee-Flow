@@ -173,26 +173,26 @@ describe('fullTimestamp — "when", in the words someone would say out loud', ()
     });
 
     it('says "Today" and "Yesterday" instead of a date (CW-16)', () => {
-        expect(fmt(at(0).toISOString())).toBe('Today 08:00');
-        expect(fmt(at(1).toISOString())).toBe('Yesterday 08:00');
+        expect(fmt(at(0).toISOString())).toBe('Today, 08:00');
+        expect(fmt(at(1).toISOString())).toBe('Yesterday, 08:00');
     });
 
     it('names the weekday for the rest of the week', () => {
         const tuesday = fmt(at(5).toISOString());
         // Locale-independent half: a single capitalised word plus the clock,
         // and emphatically not the relative wording of the two days above.
-        expect(tuesday).toMatch(/^\p{Lu}\p{L}+ 08:00$/u);
+        expect(tuesday).toMatch(/^\p{Lu}\p{L}+, 08:00$/u);
         expect(tuesday).not.toMatch(/Today|Yesterday/);
     });
 
-    it.runIf(IS_EN_US)('reads "Tuesday 08:00" on an en-US host', () => {
-        expect(fmt(at(5).toISOString())).toBe('Tuesday 08:00');
+    it.runIf(IS_EN_US)('reads "Tuesday, 08:00" on an en-US host', () => {
+        expect(fmt(at(5).toISOString())).toBe('Tuesday, 08:00');
     });
 
     it('falls back to a date once the weekday would be ambiguous', () => {
         // Seven days back is the SAME weekday name as today, so "Sunday"
         // would be a lie about which Sunday.
-        expect(fmt(at(7).toISOString())).toMatch(/^(\d+\s+\p{L}+|\p{L}+\s+\d+) 08:00$/u);
+        expect(fmt(at(7).toISOString())).toMatch(/^(\d+\s+\p{L}+|\p{L}+\s+\d+), 08:00$/u);
         expect(fmt(at(7).toISOString())).not.toMatch(/Today|Yesterday/);
     });
 
@@ -205,8 +205,8 @@ describe('fullTimestamp — "when", in the words someone would say out loud', ()
     });
 
     it('is a 24-hour clock, never the AM/PM the schedules never use', () => {
-        expect(fmt(at(0, 20, 30).toISOString())).toBe('Today 20:30');
-        expect(fmt(at(0, 0, 5).toISOString())).toBe('Today 00:05');
+        expect(fmt(at(0, 20, 30).toISOString())).toBe('Today, 20:30');
+        expect(fmt(at(0, 0, 5).toISOString())).toBe('Today, 00:05');
         for (const value of [at(0), at(1), at(5), at(30)]) {
             expect(fmt(value.toISOString())).not.toMatch(/AM|PM/i);
         }
@@ -215,9 +215,9 @@ describe('fullTimestamp — "when", in the words someone would say out loud', ()
     it('routes its two words through t(), under cowork.* keys', () => {
         const echo = (key: string) => `«${key}»`;
         expect(fullTimestamp(at(0).toISOString(), stub<Parameters<typeof fullTimestamp>[1]>(echo), { now: NOW }))
-            .toBe('«cowork.history.today» 08:00');
+            .toBe('«cowork.history.today», 08:00');
         expect(fullTimestamp(at(1).toISOString(), stub<Parameters<typeof fullTimestamp>[1]>(echo), { now: NOW }))
-            .toBe('«cowork.history.yesterday» 08:00');
+            .toBe('«cowork.history.yesterday», 08:00');
     });
 
     it('returns an empty string for an unparseable value instead of printing "Invalid Date"', () => {
@@ -233,8 +233,8 @@ describe('fullTimestamp — "when", in the words someone would say out loud', ()
         vi.useFakeTimers();
         vi.setSystemTime(NOW);
         try {
-            expect(fullTimestamp(at(0).toISOString())).toBe('Today 08:00');
-            expect(fullTimestamp(at(1).toISOString())).toBe('Yesterday 08:00');
+            expect(fullTimestamp(at(0).toISOString())).toBe('Today, 08:00');
+            expect(fullTimestamp(at(1).toISOString())).toBe('Yesterday, 08:00');
         } finally {
             vi.useRealTimers();
         }
