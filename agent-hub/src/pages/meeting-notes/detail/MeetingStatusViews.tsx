@@ -1,5 +1,6 @@
 import { AlertTriangle, Loader2, X } from 'lucide-react';
 import { PRIMARY_ACTION_STYLE } from '@/components/shared/StudioSectionHeader';
+import { Button } from '@/ui/Button';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { ApiError } from './meetingDetailTypes';
 import { failureText } from '../lib/failureText';
@@ -42,7 +43,7 @@ export function DetailSkeleton({ t }: { t: TranslateFn }) {
  * and every action here (rename, delete, action items) targeted the stale
  * note. Deleting from that state destroyed a different meeting.
  */
-export function MeetingLoadError({ t, error, onRetry }: { t: TranslateFn; error: ApiError; onRetry: () => void }) {
+export function MeetingLoadError({ t, error, onRetry, onBack }: { t: TranslateFn; error: ApiError; onRetry: () => void; onBack?: () => void }) {
     return (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center" role="alert">
             <AlertTriangle className="w-8 h-8 text-[var(--ui-danger)]" aria-hidden="true" />
@@ -54,16 +55,10 @@ export function MeetingLoadError({ t, error, onRetry }: { t: TranslateFn; error:
                     ? t('meetings.load_failed_404', 'It may have been deleted, or you no longer have access to it.')
                     : (error.message || t('meetings.something_wrong', 'Something went wrong.'))}
             </p>
-            {error.status !== 404 && (
-                <button
-                    type="button"
-                    onClick={onRetry}
-                    className="mt-1 px-4 py-2 rounded-lg text-sm font-medium"
-                    style={PRIMARY_ACTION_STYLE}
-                >
-                    {t('meetings.try_again', 'Try again')}
-                </button>
-            )}
+            <div className="mt-1 flex gap-2">
+                {error.status !== 404 && <Button variant="primary" onClick={onRetry}>{t('meetings.try_again', 'Try again')}</Button>}
+                {onBack && <Button variant="secondary" onClick={onBack}>{t('meetings_flow.back_to_meetings', 'Back to meetings')}</Button>}
+            </div>
         </div>
     );
 }
@@ -90,7 +85,7 @@ export function MeetingProcessingBody({ t, failed, reason, audioGone, canRetry, 
                 <Loader2 className="w-10 h-10 animate-spin text-[var(--ui-text-muted)]" aria-hidden="true" />
                 <p className="m-0 text-lg font-semibold text-[var(--ui-text)]">{t('meetings.transcribing_title', 'Transcribing…')}</p>
                 <p className="m-0 text-sm max-w-md text-[var(--ui-text-muted)]">
-                    {t('meetings.transcribing_desc', 'This runs in the background — you can close this and come back. Long recordings with speaker labels can take a while on the local diarizer; the note updates automatically when it’s ready.')}
+                    {t('meetings_flow.transcribing_desc', 'This runs in the background, so you can close this and come back. A long recording can take a while. The notes appear by themselves when they are ready.')}
                 </p>
             </>
         );

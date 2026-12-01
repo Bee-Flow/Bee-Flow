@@ -41,7 +41,7 @@ export function FormNotLiveView({ automationId }: FormNotLiveViewProps) {
         <div className="text-center py-24" data-testid="form-not-live">
             <h1 className="text-lg font-semibold text-[var(--text-primary)]">{t('forms.public_not_live_title', 'This form is not live yet')}</h1>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                {t('forms.public_not_live_text', 'Only you see this, because you can edit it. Activate the automation to open the form to others, or try it first from the builder or with a test link (Forms → Share).')}
+                {t('meetings_flow.form_not_live_text', 'Only you can see this, because you can edit it. Switch the form on to open it to others, or try it first with a test link.')}
             </p>
             {automationId && (
                 <a href={`/app/studio/automations/${encodeURIComponent(automationId)}`} className="mt-4 inline-block px-3 py-1.5 text-sm rounded-md border border-[var(--border-default)] text-[var(--text-primary)]">

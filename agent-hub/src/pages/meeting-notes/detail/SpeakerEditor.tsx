@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { Button } from '@/ui/Button';
 import useTranslation from '@/hooks/useTranslation';
-import { Loader2, Merge, Undo2, Sparkles } from 'lucide-react';
+import { Merge, Undo2, Sparkles } from 'lucide-react';
 import Modal from '@/components/shared/Modal';
 import { formatSpeakerLabel } from '../lib/format';
 import { buildSpeakerColorMap, speakerColor } from '../lib/playerData';
@@ -225,22 +226,12 @@ export default function SpeakerEditor({ open, onClose, meeting, onSave, onAutoDe
             footer={
                 <div className="flex items-center justify-end gap-2">
                     {error && <span className="text-xs text-rose-500 mr-auto">{error}</span>}
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="px-3 py-1.5 rounded-lg text-sm text-[var(--text-secondary)]"
-                    >
+                    <Button variant="secondary" onClick={onClose}>
                         {t('common.cancel', 'Cancel')}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={handleSave}
-                        disabled={!isDirty || saving}
-                        className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50 bg-[var(--accent-primary)]"
-                    >
-                        {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    </Button>
+                    <Button variant="primary" busy={saving} onClick={handleSave} disabled={!isDirty}>
                         {t('meeting_notes.save_speaker_changes', 'Save changes')}
-                    </button>
+                    </Button>
                 </div>
             }
         >
@@ -261,15 +252,9 @@ export default function SpeakerEditor({ open, onClose, meeting, onSave, onAutoDe
                                 placeholder={t('meeting_notes.speaker_autodetect_ph', 'Gerard, Tom, René… (optional)')}
                                 className="flex-1 px-3 py-1.5 rounded-lg text-sm border outline-none [background:var(--bg-primary)] [border-color:var(--border-default)] [color:var(--text-primary)]!"
                             />
-                            <button
-                                type="button"
-                                onClick={handleAutoDetect}
-                                disabled={autoDetecting}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-white disabled:opacity-50 whitespace-nowrap bg-[var(--accent-primary)]"
-                            >
-                                {autoDetecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                            <Button variant="primary" icon={Sparkles} busy={autoDetecting} onClick={handleAutoDetect}>
                                 {t('meeting_notes.speaker_detect', 'Detect')}
-                            </button>
+                            </Button>
                         </div>
                     </div>
                 )}

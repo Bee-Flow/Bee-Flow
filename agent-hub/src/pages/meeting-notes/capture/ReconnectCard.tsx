@@ -1,8 +1,8 @@
-import { Video, Loader2 } from 'lucide-react';
+import { Video } from 'lucide-react';
+import { Button } from '@/ui/Button';
 import { errorMessage } from '@/utils/caughtError';
 
 const PANEL = 'rounded-xl border bg-[var(--bg-secondary)] border-[var(--border-default)]';
-const PRIMARY_BTN = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]';
 
 /** The provider's tile colour, from the theme (never a brand hex). */
 export const RECONNECT_TILE = {
@@ -35,10 +35,9 @@ export default function ReconnectCard({ title, description, buttonLabel, tile, r
             <div className="text-sm font-semibold text-[var(--text-primary)]">{title}</div>
             <div className="text-xs max-w-sm text-[var(--text-muted)]">{description}</div>
             {Boolean(reauthError) && <div className="text-xs text-[var(--error)]">{errorMessage(reauthError)}</div>}
-            <button type="button" onClick={onReauthorize} disabled={reauthBusy} className={PRIMARY_BTN}>
-                {reauthBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <Button variant="primary" size="sm" busy={reauthBusy} onClick={onReauthorize}>
                 {buttonLabel}
-            </button>
+            </Button>
         </div>
     );
 }

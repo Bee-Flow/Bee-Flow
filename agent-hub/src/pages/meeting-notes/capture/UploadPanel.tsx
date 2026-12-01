@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Button } from '@/ui/Button';
 import { Upload, Loader2 } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import CaptureControls from './CaptureControls';
@@ -75,14 +76,9 @@ export default function UploadPanel({ onComplete }: { onComplete?: () => void })
                     <div className="font-semibold">{t('meetings.upload_too_long_title', 'Recording too long for on-device transcription')}</div>
                     <div className="text-[var(--text-secondary)]">{errorMessage(uploadError)}</div>
                     {canRetry && (
-                        <button
-                            type="button"
-                            onClick={handleSwitchEngineRetry}
-                            disabled={uploading}
-                            className="self-start px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 transition-opacity hover:opacity-90 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                        >
+                        <Button variant="primary" size="sm" onClick={handleSwitchEngineRetry} disabled={uploading} className="self-start">
                             {t('meetings.upload_switch_engine', 'Switch engine & retry')}
-                        </button>
+                        </Button>
                     )}
                 </div>
             )}
@@ -94,23 +90,13 @@ export default function UploadPanel({ onComplete }: { onComplete?: () => void })
                     <div className="text-[var(--text-secondary)]">{errorMessage(uploadError)}</div>
                     <div className="flex items-center gap-2">
                         {canRetry && (
-                            <button
-                                type="button"
-                                onClick={async () => { const outcome = await retryWithProvider(); if (outcome?.ok) onComplete?.(); }}
-                                disabled={uploading}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                            >
+                            <Button variant="primary" size="sm" onClick={async () => { const outcome = await retryWithProvider(); if (outcome?.ok) onComplete?.(); }} disabled={uploading}>
                                 {t('meetings.retry', 'Retry')}
-                            </button>
+                            </Button>
                         )}
-                        <button
-                            type="button"
-                            onClick={clearError}
-                            disabled={uploading}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-default)] text-[var(--text-secondary)]"
-                        >
+                        <Button variant="secondary" size="sm" onClick={clearError} disabled={uploading}>
                             {t('meetings.dismiss', 'Dismiss')}
-                        </button>
+                        </Button>
                     </div>
                 </div>
             )}

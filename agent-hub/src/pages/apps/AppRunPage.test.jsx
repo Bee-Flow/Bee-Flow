@@ -93,6 +93,19 @@ describe('AppRunPage', () => {
         await waitFor(() => expect(studioAppsApi.getRuntime).toHaveBeenCalledTimes(2));
     });
 
+    it('gives a way back to the list from an app that cannot be opened', async () => {
+        const user = userEvent.setup();
+        const err = new Error('App not found');
+        err.status = 404;
+        studioAppsApi.getRuntime.mockRejectedValueOnce(err);
+        window.history.replaceState(null, '', '/app/apps/app-1');
+
+        renderWithClient(<AppRunPage appId="app-1" />);
+        await screen.findByText('This app is not available to you');
+        await user.click(screen.getByRole('button', { name: 'Back to Apps' }));
+        expect(window.location.pathname).toBe('/app/apps');
+    });
+
     it('tells an org member outside the audience that the app is shared with specific groups', async () => {
         // The server's 403 not_in_audience: you are in the org, the app exists,
         // you are just not in the groups it went to. Inside Nextcloud the icon

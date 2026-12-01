@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Button } from '@/ui/Button';
 import { Mic, Square, Pause, Play, X, Loader2 } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import CaptureControls from './CaptureControls';
@@ -134,14 +135,9 @@ export default function RecordPanel({ onComplete }: { onComplete?: () => void })
                     <div className="text-[var(--text-secondary)]">{errorMessage(uploadError)}</div>
                     <div className="flex items-center gap-2">
                         {canRetry && (
-                            <button
-                                type="button"
-                                onClick={() => retryWithProvider()}
-                                disabled={uploading}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-                            >
+                            <Button variant="primary" size="sm" onClick={() => retryWithProvider()} disabled={uploading}>
                                 {t('meetings.retry', 'Retry')}
-                            </button>
+                            </Button>
                         )}
                         <button
                             type="button"

@@ -12,7 +12,7 @@ import type { MeetingNote } from './meetingDetailTypes';
 
 /**
  * The meeting page's header (redesign 5.6): "Meetings / <title>", the home
- * chip (where the meeting lives; opens the Share dialog), Ask Bee and Share,
+ * chip (who can open it; opens the one Share dialog), Ask Bee,
  * and one menu for the rest: Rename, Regenerate notes, Notes style, Export,
  * Move to project, Copy transcript, Edit speakers, Re-transcribe, Delete. Only
  * what this viewer may do is in the menu; with nothing left the menu is not drawn.
@@ -30,8 +30,6 @@ export interface MeetingPageHeaderProps {
     onBack?: () => void;
     /** "Move to project…", or "Move out of project" for a meeting that lives in one: the Share dialog's move. */
     onMove?: () => void;
-    /** The share control (owner: who can open it; reader: who shared it); null inside a project. */
-    share?: React.ReactNode;
     onToggleChat?: () => void;
     chatVisible?: boolean;
     onRename?: (title: string) => Promise<void>;
@@ -51,7 +49,7 @@ export interface MeetingPageHeaderProps {
 }
 
 export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
-    const { meeting, home, onBack, share, onToggleChat, chatVisible = false, onRename } = props;
+    const { meeting, home, onBack, onToggleChat, chatVisible = false, onRename } = props;
     const { t } = useTranslation();
     const [renaming, setRenaming] = useState(false);
     const canEdit = meeting.isOwner !== false;
@@ -76,8 +74,6 @@ export default function MeetingPageHeader(props: MeetingPageHeaderProps) {
                                 <span className="hidden sm:inline">{t('meetings_page.ask_bee', 'Ask Bee')}</span>
                             </Button>
                         )}
-                        {/* On a phone the home chip is the way in (the Share dialog); the header has no room for both. */}
-                        {share ? <span className="hidden sm:inline-flex">{share}</span> : null}
                     </>
                 )}
                 more={items.length > 0 ? <Menu items={items} label={t('meetings_page.more', 'More for this meeting')} /> : null}
