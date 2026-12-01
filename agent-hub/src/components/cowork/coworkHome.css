@@ -1,0 +1,15 @@
+/* The Cowork home besides what coworkViewport.css lays out for every Cowork page. */
+
+/* Advanced: Bee on top, the assignments on the page under her. */
+.cowork-home-frame[data-dashboard="true"] .cowork-hero { min-height: 0; justify-content: flex-start; margin-block-end: var(--ui-space-8, 2rem); }
+
+/* The answers Bee offers are buttons, and look like them. */
+.cowork-hero .cowork-answer-options button { border: 1px solid var(--border-default); background: var(--bg-card); }
+.cowork-hero .cowork-answer-options button:hover { background: var(--item-hover-bg); }
+
+/* What is wrong with the microphone, under the box and apart from it. */
+.cowork-hero .cowork-conversation > [role="alert"] { margin: .5rem 0 0; text-align: center; font-size: .8125rem; color: var(--error-ink); }
+
+/* Watching the introduction again: the way back, at the top right. */
+.cowork-intro { position: relative; }
+.cowork-intro-close { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }

@@ -7,5 +7,7 @@ export function beeTransition(update: () => void) {
         update();
         return;
     }
-    document.startViewTransition({types: ['cowork'], update: () => flushSync(update)});
+    const { ready, finished } = document.startViewTransition({types: ['cowork'], update: () => flushSync(update)});
+    // A transition that the next one overtakes is skipped: its update has run, so there is nothing to handle.
+    for (const promise of [ready, finished]) void Promise.resolve(promise).catch(() => {});
 }

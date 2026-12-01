@@ -135,3 +135,24 @@ test('on a run that uses the caller\'s own connections the notification goes to 
     await execNotification({ title: 'Hi', body: 'There', channels: ['notification'] }, ctx, state, 'live');
     assert.strictEqual(bellCalls[0].userId, 'user1', 'an owner run still notifies the owner');
 });
+
+test('the bell row of a run that belongs to a feature names that feature and leads to it; a lookup that fails holds nothing back', async () => {
+    const { registerRunnerPorts, _clearRunnerPortsForTests } = require('./featurePorts');
+    const run = { ...ctx, runId: 'run-2', rootRunId: 'run-1' };
+    const asked = [];
+    try {
+        registerRunnerPorts({ bellNotices: { noticeOf: async (r) => { asked.push(r); return { category: 'cowork', taskId: 'w1', link: '/app/cowork/w1' }; } } });
+        bellCalls = [];
+        await execNotification({ title: 'Hi', body: 'There', channels: ['notification'] }, run, state, 'live');
+        assert.deepStrictEqual(asked, [{ runId: 'run-2', rootRunId: 'run-1' }]);
+        assert.deepStrictEqual(bellCalls.map(({ category, taskId, link }) => ({ category, taskId, link })), [{ category: 'cowork', taskId: 'w1', link: '/app/cowork/w1' }]);
+
+        registerRunnerPorts({ bellNotices: { noticeOf: async () => null } });
+        await execNotification({ title: 'Hi', channels: ['notification'] }, run, state, 'live');
+        registerRunnerPorts({ bellNotices: { noticeOf: async () => { throw new Error('no database'); } } });
+        await execNotification({ title: 'Hi', channels: ['notification'] }, run, state, 'live');
+        assert.deepStrictEqual(bellCalls.slice(1).map((n) => n.category), ['ai_task', 'ai_task']);
+    } finally {
+        _clearRunnerPortsForTests('bellNotices');
+    }
+});

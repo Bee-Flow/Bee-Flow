@@ -19,7 +19,7 @@ import userEvent from '@testing-library/user-event';
 
 // Local-time construction — the assertions hold in whatever TZ the runner has.
 const NOW = new Date(2026, 8, 6, 12, 0, 0);           // Sunday 6 Sep 2026, 12:00
-const CLOCK: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+const CLOCK: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 const clockOf = (d: Date) => d.toLocaleTimeString(undefined, CLOCK);
 
 

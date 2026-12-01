@@ -1,5 +1,5 @@
 // The bell and its drawer (./NotificationCenter.tsx, ./notifications/NotificationDrawer.tsx): the bell's number is what
-// waits for the member, the drawer lists Waiting for you, Running and Updates, a waiting line opens its assignment, and
+// waits for the member, the drawer lists Needs you, Running and Updates, a waiting line opens its assignment, and
 // Escape closes the drawer. The network is the seam (a recording fetch); no module is mocked.
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -32,7 +32,7 @@ afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, '', '
 const DECISION = { kind: 'decision', itemId: 'w1', title: 'Weekly digest', runId: 'run-1', since: null, reason: null, plan: null };
 
 describe('the bell and its drawer', () => {
-    it('carries the number that waits, and opens the drawer with Waiting for you, Running and Updates', async () => {
+    it('carries the number that waits, and opens the drawer with Needs you, Running and Updates', async () => {
         serve({ needs: [DECISION], unread: 1 });
         const user = userEvent.setup();
         renderWithClient(<NotificationCenter variant="icon" />);
@@ -42,7 +42,7 @@ describe('the bell and its drawer', () => {
         const drawer = await screen.findByRole('dialog', { name: 'Notifications' });
         // It opens from the left, the side of the bell at the menu's foot.
         expect(drawer.className).toContain('modal-slide-in-left');
-        expect(within(drawer).getByRole('heading', { name: 'Waiting for you (1)' })).toBeVisible();
+        expect(within(drawer).getByRole('heading', { name: 'Needs you (1)' })).toBeVisible();
         expect(within(drawer).getByText('Approve: send “Weekly digest”')).toBeVisible();
         expect(within(drawer).getByRole('heading', { name: 'Running (1)' })).toBeVisible();
         expect(within(drawer).getByText('Inbox sorting')).toBeVisible();

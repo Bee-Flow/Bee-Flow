@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { introPlan } from './coworkIntroPlan';
 import { coworkIntroStory, type IntroBeat } from './coworkIntroStory';
@@ -32,9 +32,9 @@ function evidenceOf(beat?: IntroBeat) {
 }
 
 /** The tour's clock. Bee moves on by herself; Back and Next only choose where to, and the scene on screen leaves first. */
-function useTour(story: IntroBeat[], atChoice: boolean) {
+function useTour(story: IntroBeat[]) {
     const reduced = useReducedMotion();
-    const [scene, setScene] = useState(atChoice ? story.length : 0);
+    const [scene, setScene] = useState(0);
     const [next, setNext] = useState<number | null>(null);
     const [visible, setVisible] = useState(!document.hidden);
     useEffect(() => {
@@ -59,11 +59,32 @@ function useTour(story: IntroBeat[], atChoice: boolean) {
     return {scene, beat, leaving: next !== null, upcoming: next === null ? beat : story[next], go, skip};
 }
 
-/** `atChoice` opens on the choice itself: for someone who saw the tour and only wants another view. */
-export default function CoworkIntroduction({ choose, atChoice = false }: {choose: (mode: CoworkMode) => void; atChoice?: boolean}) {
+interface IntroductionProps {
+    choose: (mode: CoworkMode) => void;
+    /** Someone who watches it again: the view they have, marked at the choice, and the way back to it. */
+    current?: CoworkMode;
+    onClose?: () => void;
+}
+
+/** Escape leaves the introduction for someone who can leave it. */
+function useEscape(onClose: (() => void) | undefined) {
+    const close = useEffectEvent(() => onClose?.());
+    const closes = !!onClose;
+    useEffect(() => {
+        if (!closes) return undefined;
+        const listen = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
+        document.addEventListener('keydown', listen);
+        return () => document.removeEventListener('keydown', listen);
+    }, [closes]);
+}
+
+export default function CoworkIntroduction({ choose, current, onClose }: IntroductionProps) {
     const { t } = useTranslation();
     const story = coworkIntroStory(t);
-    const {scene, beat, leaving, upcoming, go, skip} = useTour(story, atChoice);
+    const {scene, beat, leaving, upcoming, go, skip} = useTour(story);
+    useEscape(onClose);
+    const close = useRef<HTMLButtonElement>(null);
+    useEffect(() => { close.current?.focus(); }, []);
     const stage = useRef<HTMLDivElement>(null);
     const asked = useRef(false);
     const finished = !beat;
@@ -77,6 +98,7 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
     const railStep = story.slice(0, scene + 1).reduce((last, item) => item.step ?? last, steps[0].id);
     return <div className="cowork-intro">
         <small>{t('cowork_home.intro.meet_bee', 'Meet Bee')}</small>
+        {onClose && <button ref={close} type="button" className={`${BUTTON_SECONDARY} cowork-intro-close`} onClick={onClose}>{t('cowork_home_flow.view.close_intro', 'Back to Cowork')}</button>}
         <div className="cowork-intro-workspace">
           <div className="cowork-intro-orb"><CoworkOrb work={orbWork(beat, flow)} tone={beat?.tone ?? 'rest'} /></div>
           <div className="cowork-intro-rail" data-shown={!!beat?.step} aria-hidden={!beat?.step}><CoworkStepRail steps={steps} active={railStep} t={t}/></div>
@@ -87,15 +109,15 @@ export default function CoworkIntroduction({ choose, atChoice = false }: {choose
                 .split(/(?<=[.!?])\s+/).map((phrase, index) => <span key={index}>{phrase}{' '}</span>)}</h1>
           </div>
           <div key={evidenceOf(beat)} className="cowork-story-evidence" data-leaving={leaving && evidenceOf(upcoming) !== evidenceOf(beat)}>
-            <IntroEvidence beat={beat} choose={choose} />
+            <IntroEvidence beat={beat} choose={choose} current={current} />
           </div>
         </div>
         <IntroFooter scene={scene} story={story} go={to => { asked.current = true; go(to); }} skip={() => { asked.current = true; skip(); }} />
     </div>;
 }
 
-function IntroEvidence({beat, choose}: {beat?: IntroBeat; choose: (mode: CoworkMode) => void}) {
-    if (!beat) return <IntroChoices choose={choose} />;
+function IntroEvidence({beat, choose, current}: {beat?: IntroBeat} & Pick<IntroductionProps, 'choose' | 'current'>) {
+    if (!beat) return <IntroChoices choose={choose} current={current} />;
     if (beat.said) return <p className="cowork-intro-sample cowork-story-said">{beat.said}</p>;
     return beat.sample ? <div className="cowork-intro-sample cowork-story-paper"><MarkdownRenderer content={beat.sample} /></div> : null;
 }
@@ -119,7 +141,7 @@ function IntroFooter({scene, story, go, skip}: {scene: number; story: IntroBeat[
 }
 
 /** The two ways to work with Cowork, each with one line that says what you get: talking with Bee, or the overview. */
-function IntroChoices({choose}: {choose: (mode: CoworkMode) => void}) {
+function IntroChoices({choose, current}: Pick<IntroductionProps, 'choose' | 'current'>) {
     const {t} = useTranslation();
     const id = useId();
     const options: {mode: CoworkMode; name: string; hint: string}[] = [
@@ -127,7 +149,7 @@ function IntroChoices({choose}: {choose: (mode: CoworkMode) => void}) {
         {mode: 'advanced', name: t('cowork_overview.advanced', 'Advanced'), hint: t('cowork_home.tour.advanced_hint', 'Your assignments and their settings in one overview.')},
     ];
     return <div className="cowork-intro-choices">{options.map(({mode, name, hint}, index) =>
-        <button key={mode} type="button" className={index ? BUTTON_SECONDARY : BUTTON_PRIMARY} onClick={() => choose(mode)}
+        <button key={mode} type="button" className={(current ? mode === current : !index) ? BUTTON_PRIMARY : BUTTON_SECONDARY} aria-pressed={current ? mode === current : undefined} onClick={() => choose(mode)}
             aria-labelledby={`${id}-${mode}`} aria-describedby={`${id}-${mode}-hint`}>
             <strong id={`${id}-${mode}`}>{name}</strong><small id={`${id}-${mode}-hint`}>{hint}</small>
         </button>)}</div>;

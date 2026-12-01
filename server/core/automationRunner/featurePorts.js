@@ -19,7 +19,8 @@
  *   core/cowork/runnerPorts.js  heldDefinitions (./heldDefinitions.js): a journey
  *                               Cowork started keeps its approved plan across a pause;
  *                               approvalDeciders: who may decide the questions it asks
- *                               (automation/approvalService.js asks before a decision)
+ *                               (automation/approvalService.js asks before a decision);
+ *                               bellNotices: what a notification step of its run announces
  *
  * boot/featureRegistrations.js loads them for the server; a test that drives
  * the real code path through a port loads the registering module itself, or
