@@ -51,9 +51,8 @@ export default function ProjectComposer({ project, role, me, readOnly = false, p
         if (onStartChat({ project, message: text.trim(), share: false })) setText('');
     };
     if (project.kind === 'solution') return <p data-testid="composer-solution">{t('project_home.composer.solution', 'A Studio Solution holds no chats. Start chats in a project.')}</p>;
-    // The band above the tabs says that it is archived and what that means.
-    if (readOnly) return null;
-    if (!canEditProject(role)) return <p className="text-sm text-[var(--text-secondary)]" data-testid="composer-readonly">{t('project_home.composer.readonly', 'You can read everything in this project. Ask the owner for editor access to start chats and add work.')}</p>;
+    // The band above the tab says that it is archived, or that the reader can only read.
+    if (readOnly || !canEditProject(role)) return null;
     // The chat home's composer, with no heading (GUI review 2026-11-30): this is where the project starts.
     return <section className="chat-composer rounded-3xl" data-testid="project-composer">
         <textarea ref={box} value={text} onChange={e => setText(e.target.value)} maxLength={MAX_FIRST_MESSAGE} rows={2}

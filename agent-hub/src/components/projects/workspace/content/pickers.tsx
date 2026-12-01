@@ -5,9 +5,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMyDocumentPages, useMyMeetingsQuery, useMyNotebookPages, useReadableKnowledgeBasesQuery, type PagedQuery } from '@/api/queries/projectPickers';
-import { useAttachResource } from '@/api/queries/projects';
+import { useAttachResource, useProjectsQuery } from '@/api/queries/projects';
 import useRelativeTime from '@/hooks/useRelativeTime';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import ItemPickerDialog, { type ItemPickerDialogProps, type PickerItem } from './ItemPickerDialog';
 import { docTypeLabel, formatMeetingDuration } from './labels';
 
@@ -19,14 +19,22 @@ export interface PickerProps {
     inProject: ReadonlySet<string>;
 }
 
+/** The project it is in, by name when the reader can see that project. */
+function elsewhereText(t: TranslateFn, name: string | undefined): string {
+    return name
+        ? t('documents_library.picker.in_project', 'In the project {project}', { project: name })
+        : t('documents_library.picker.elsewhere', 'In another project');
+}
+
 /** An item another project holds says so, and what moving it here does there: it has one home. */
 function useElsewhere(projectId: string) {
     const { t } = useTranslation();
+    const { data: projects } = useProjectsQuery('workspace');
     return useCallback((otherProjectId: string | null | undefined): Pick<PickerItem, 'meta' | 'confirm'> => (otherProjectId && otherProjectId !== projectId
         ? {
-            meta: t('documents_library.picker.elsewhere', 'In another project'),
+            meta: elsewhereText(t, projects?.find((p) => p.id === otherProjectId)?.name),
             confirm: t('documents_library.picker.elsewhere_confirm', 'It is in another project now. Moving it here takes it out of there: people who are only in that project can no longer open it.'),
-        } : {}), [projectId, t]);
+        } : {}), [projectId, projects, t]);
 }
 
 /** A list the server searches and pages, as the picker dialog takes it. */

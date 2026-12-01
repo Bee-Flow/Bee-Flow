@@ -203,7 +203,8 @@ export default function ChatMessageList({ projectId, chatId, base, footer, threa
     const data = query.data;
     const loaded = useMemo(() => data?.messages || [], [data]);
     const { handlers, hidden } = useMessageActions(projectId, chatId, loaded);
-    const messages = useMemo(() => (hidden.size ? loaded.filter(m => !hidden.has(m.id)) : loaded), [loaded, hidden]);
+    // Alone with a Bee that answers everything, "Bee joins when it can help" would contradict the line above the chat.
+    const messages = useMemo(() => loaded.filter(m => !hidden.has(m.id) && !(asksBee && m.notice === 'ai_auto_on')), [loaded, hidden, asksBee]);
     const threads = useMemo(() => summarizeThreads(messages), [messages]);
     const threadOf = useCallback((id: string) => threads.get(id), [threads]);
     const { groups, rootGroups } = useMemo(() => {

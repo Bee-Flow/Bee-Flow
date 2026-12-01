@@ -110,7 +110,7 @@ export function repliesToPrevious(groups: MessageGroup[]): Set<string> {
 export function formatMessageTime(iso: string, locale: string): string {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
-    const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     if (d.toDateString() === new Date().toDateString()) return time;
     return `${d.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} ${time}`;
 }

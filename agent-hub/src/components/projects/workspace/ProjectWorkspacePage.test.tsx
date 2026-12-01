@@ -493,7 +493,9 @@ describe('ProjectWorkspacePage — access and kind', () => {
     it('treats a missing role as the least privilege, never as owner', async () => {
         serve(makeProject({ role: undefined, permission: undefined }));
         renderPage({ user: { id: EDITOR_ID } });
-        expect(await screen.findByTestId('composer-readonly')).toBeInTheDocument();
+        // Said once: the band, and nothing in its tab that repeats it.
+        expect(await screen.findByText(/You can read everything in this project/)).toBeInTheDocument();
+        expect(screen.queryByTestId('composer-input')).toBeNull();
     });
 });
 

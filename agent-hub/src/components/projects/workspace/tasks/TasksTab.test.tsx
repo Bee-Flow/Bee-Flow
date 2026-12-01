@@ -256,6 +256,18 @@ describe('TasksTab: the task drawer', () => {
         expect(await screen.findByTestId('task-title')).toHaveValue('Inform the staff');
     });
 
+    it('closes a new task with Escape, and keeps what was typed for the next time', async () => {
+        const user = userEvent.setup();
+        renderTab();
+        await screen.findByTestId('board-task-1');
+        await user.click(screen.getByTestId('new-task-button'));
+        await user.type(await screen.findByTestId('new-task-title'), 'Order chairs{Escape}');
+        expect(screen.queryByTestId('task-drawer')).toBeNull();
+        await user.click(screen.getByTestId('new-task-button'));
+        expect(await screen.findByTestId('new-task-title')).toHaveValue('Order chairs');
+        await user.clear(screen.getByTestId('new-task-title'));
+    });
+
     it('says which meeting a task came from, as a link to that meeting', async () => {
         const user = userEvent.setup();
         tasks = [task('m', { source: { kind: 'meeting', id: 'mt-1', itemId: 'ai-1' } })];
