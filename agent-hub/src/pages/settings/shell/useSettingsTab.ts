@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+    isUnknownSettingsPath,
     settingsTabFromPath,
     settingsPathForTab,
     settingsOrgDeepSegsFromPath,
@@ -30,6 +31,11 @@ export function useSettingsTab() {
         if (tab) setActiveTabState(tab);
         setOrgDeepSegs(settingsOrgDeepSegsFromPath(location.pathname));
     });
+
+    // A section that does not exist opened the first one: the address then says so too.
+    useEffect(() => {
+        if (isUnknownSettingsPath(location.pathname)) navigate(settingsPathForTab('preferences'), { replace: true, state: { page: 'settings' } });
+    }, [location]);
 
     return { activeTab, setActiveTab, setActiveTabState, orgDeepSegs, setOrgDeepSegs };
 }

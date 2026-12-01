@@ -268,23 +268,33 @@ function projectsSlot(props: HubMainContentProps) {
  * by AgentHub.overlayOrder.test.js).
  */
 export default function HubMainContent(props: HubMainContentProps) {
-    const {
-        showSettings, showStudio, showAgentDesigner, showAgentWizard, currentPage,
-        showSkillsPanel,
-        user, t, isMobile, onNavigate, onLogout, onUpdateUser, onCloseSettings,
-        initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
-        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents,
-    } = props;
+    const { showSettings, onLogout, onUpdateUser, onCloseSettings } = props;
     return showSettings ? (
         /* Settings rendered inline in conversation area — Open WebUI style */
         <AdvancedSettings onBack={null} onLogout={onLogout} onUpdateUser={onUpdateUser} onClose={onCloseSettings} />
-    ) : showStudio ? (
+    ) : (
+        pagesSlot(props)
+    );
+}
+
+/** Under Settings: Studio, the agent editor, the pages, then the overlays and the chat. */
+function pagesSlot(props: HubMainContentProps) {
+    const {
+        showStudio, showAgentDesigner, showAgentWizard, currentPage,
+        showSkillsPanel,
+        user, t, isMobile, onNavigate,
+        initialCoworkId, initialDocumentId, formViewToken, canUseWebpagesSide,
+        onCloseSkillsPanel, activeSkillIds, handleToggleSkill, agents,
+    } = props;
+    return showStudio ? (
         // On a phone Studio is only its Approvals slice (MOBILE_ALLOWED_PAGES).
         <PhoneTopBar title={t('sidebar.approvals', 'Approvals')}>{studioSlot(props)}</PhoneTopBar>
     ) : showAgentDesigner ? (
         agentDesignerSlot(props)
     ) : showAgentWizard ? (
         agentWizardSlot(props)
+    ) : currentPage === 'notFound' ? (
+        <NotFoundPage onNavigate={onNavigate} />
     ) : currentPage === 'search' ? (
         searchSlot(props)
     ) : currentPage === 'cowork' ? (
@@ -347,9 +357,8 @@ export default function HubMainContent(props: HubMainContentProps) {
     );
 }
 
-/** Under the skills panel: an address the app has no page for, the Agents page, the projects, or else the chat. */
+/** Under the skills panel: the Agents page, the projects, or else the chat. */
 function storesOrChatSlot(props: HubMainContentProps) {
-    if (props.currentPage === 'notFound') return <NotFoundPage onNavigate={props.onNavigate} />;
     if (props.showMarketplace) return marketplaceSlot(props);
     if (props.showProjectsStore) return projectsSlot(props);
     return renderHubChat(props.chat);

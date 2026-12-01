@@ -456,6 +456,13 @@ describe('Sidebar — Pinned and Recent chats', () => {
         expect(within(recent).queryByText('Lunch plan')).toBeNull();
     });
 
+    it('heads the projects in a chat\'s menu with what choosing one does', async () => {
+        renderSidebar({ allAgentConversations: convs, agents, projects: [{ id: 'p2', name: 'Office move' }] as never[] });
+        await userEvent.click(screen.getByTestId('conv-options-c1'));
+        const heading = screen.getByText('Move to project');
+        expect(heading.compareDocumentPosition(screen.getByRole('button', { name: /Office move/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('leaves Pinned out while nothing is pinned', () => {
         renderSidebar({ allAgentConversations: convs.filter(c => !c.pinned), agents });
         expect(screen.queryByTestId('sidebar-pinned')).toBeNull();

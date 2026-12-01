@@ -6,6 +6,7 @@ import { TemplateFillList } from './TemplateFillPicker';
 import useTemplateFill from './useTemplateFill';
 import { buildComposerTools, type ComposerTool } from './composerTools';
 import type { TranslateFn } from '@/hooks/useTranslation';
+import { SessionProvider } from '@/authedApp/SessionContext';
 
 /**
  * "Fill in a template" in the composer: the row exists only where the template
@@ -84,6 +85,13 @@ describe('<TemplateFillList>', () => {
         await user.clear(screen.getByRole('searchbox'));
         await user.type(screen.getByRole('searchbox'), 'nothing like it');
         expect(screen.getByText('No template matches your search.')).toBeInTheDocument();
+    });
+
+    it('sends only someone who builds to Studio for the first template', () => {
+        const { rerender } = render(<TemplateFillList templates={[]} loading={false} failed={false} onPick={vi.fn()} />);
+        expect(screen.queryByText(/Make one in Studio/)).not.toBeInTheDocument();
+        rerender(<SessionProvider user={{ id: 'b1', permissions: ['manage_agents'] } as never}><TemplateFillList templates={[]} loading={false} failed={false} onPick={vi.fn()} /></SessionProvider>);
+        expect(screen.getByText(/Make one in Studio/)).toBeInTheDocument();
     });
 
     it('says when there are no templates, while loading, and when loading failed', () => {

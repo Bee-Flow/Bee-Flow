@@ -406,8 +406,8 @@ describe('AdvancedSettings — the panel a segment opens', () => {
         expect(panel()).toBe('section-preferences');
         expect(isActive(rowByLabel(container, 'Account'))).toBe(true);
         expect(isActive(rowByLabel(container, 'Memory'))).toBe(false);
-        // The bogus segment is left in the address bar — nothing rewrites it.
-        expect(window.location.pathname).toBe('/app/settings/not-a-section-2026');
+        // The address then says what is on screen.
+        expect(window.location.pathname).toBe('/app/settings/preferences');
     });
 
     it('renders the consumer panels only for a consumer account', async () => {
