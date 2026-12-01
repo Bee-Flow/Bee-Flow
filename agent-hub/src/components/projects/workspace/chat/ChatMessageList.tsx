@@ -115,9 +115,12 @@ function SkeletonRows() {
 }
 
 /** A suggestion that drops its text into the composer, for an empty chat. */
-function StarterChips({ onPick }: { onPick: (text: string) => void }) {
+function StarterChips({ onPick, asksBee }: { onPick: (text: string) => void; asksBee: boolean }) {
     const { t } = useTranslation();
-    const starters = [
+    const starters = asksBee ? [
+        { label: t('project_flow.alone.starter_summary', 'Ask for a summary'), text: t('project_flow.alone.starter_summary_text', 'Can you summarise where this project stands?') },
+        { label: t('project_flow.alone.starter_next', 'Ask for next steps'), text: t('project_flow.alone.starter_next_text', 'What should I do next?') },
+    ] : [
         { label: t('project_chat.starter_hello', 'Say hello to the team'), text: t('project_chat.starter_hello_text', 'Hello team!') },
         { label: t('project_chat.starter_summary', 'Ask @Bee for a summary'), text: t('project_chat.starter_summary_text', '@Bee Can you summarise where this project stands?') },
         { label: t('project_chat.starter_next', 'Ask @Bee for next steps'), text: t('project_chat.starter_next_text', '@Bee What should we tackle next?') },
@@ -134,16 +137,18 @@ function StarterChips({ onPick }: { onPick: (text: string) => void }) {
     );
 }
 
-function EmptyChat({ onPick }: { onPick?: (text: string) => void }) {
+function EmptyChat({ onPick, asksBee }: { onPick?: (text: string) => void; asksBee: boolean }) {
     const { t } = useTranslation();
     return (
         <div className="flex flex-col items-center justify-center text-center gap-2 py-16 px-6" data-testid="team-chat-empty">
             <MessagesSquare className="w-8 h-8 text-[var(--text-secondary)]" aria-hidden="true" />
             <p className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">{t('project_chat.empty_title', 'No messages yet')}</p>
             <p className="m-0 max-w-sm text-[12.5px] text-[var(--text-secondary)]">
-                {t('project_chat.empty_body', 'Say hello to the team. Mention @Bee when you want Bee to join in.')}
+                {asksBee
+                    ? t('project_flow.alone.empty', 'Ask Bee something. Bee uses what is in this project.')
+                    : t('project_chat.empty_body', 'Say hello to the team. Mention @Bee when you want Bee to join in.')}
             </p>
-            {onPick && <StarterChips onPick={onPick} />}
+            {onPick && <StarterChips onPick={onPick} asksBee={asksBee} />}
         </div>
     );
 }
@@ -178,7 +183,7 @@ function NewMessagesPill({ count, onClick }: { count: number; onClick: () => voi
     );
 }
 
-export default function ChatMessageList({ projectId, chatId, base, footer, threadId = null, unreadCount = 0, onStarter }: {
+export default function ChatMessageList({ projectId, chatId, base, footer, threadId = null, unreadCount = 0, asksBee = false, onStarter }: {
     projectId: string;
     chatId: string;
     base: BaseMessageContext;
@@ -187,6 +192,8 @@ export default function ChatMessageList({ projectId, chatId, base, footer, threa
     threadId?: string | null;
     /** How many messages were unread when the chat opened (the divider's position; main list only). */
     unreadCount?: number;
+    /** The reader is alone in the project and every message goes to Bee. */
+    asksBee?: boolean;
     /** Drops a starter text into the composer, offered by the empty state. */
     onStarter?: (text: string) => void;
 }) {
@@ -263,7 +270,7 @@ export default function ChatMessageList({ projectId, chatId, base, footer, threa
                             </Notice>
                         </div>
                     )}
-                    {data && !groups.length && !threadId && <EmptyChat onPick={onStarter} />}
+                    {data && !groups.length && !threadId && <EmptyChat onPick={onStarter} asksBee={asksBee} />}
                     {threadId && data && root.state !== 'found' && <ThreadRootPlaceholder loading={root.state === 'loading'} onRetry={root.retry} />}
                     {rootGroups.length > 0 && (
                         <div className="pt-3 pb-1 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)]/40" data-testid="team-chat-thread-root">

@@ -27,7 +27,7 @@ export default function SystemNotice({ message, nameOf, currentUserId, onShowAiS
     const mine = !!currentUserId && message.authorUserId === currentUserId;
     const text = message.notice === 'ai_auto_on'
         ? (mine
-            ? t('project_participation.notice_auto_on_you', 'You let Bee join this chat by itself. It answers when it can help, and says why.')
+            ? t('project_flow.alone.notice_auto_on', 'Bee joins this chat by itself. It answers when it can help, and says why.')
             : t('project_participation.notice_auto_on', '{name} let Bee join this chat by itself. It answers when it can help, and says why.', { name: nameOf(message.authorUserId) }))
         : noticeExcerpt(message.notice, t);
     const unanswered = message.notice === 'ai_failed' || message.notice === 'ai_blocked';

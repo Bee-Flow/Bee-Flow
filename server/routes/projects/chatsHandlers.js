@@ -115,7 +115,7 @@ async function createChat(ctx, req, res) {
     if (message) {
         let out;
         try {
-            out = await postMessage(ctx, req, { project, chat, box, content: message, messageId, refs: req.body.refs || [] });
+            out = await postMessage(ctx, req, { project, chat, box, content: message, messageId, refs: req.body.refs || [], askAi: req.body.askAi === true });
         } catch (err) {
             // The first message never landed (what follows the store cannot throw out of
             // postMessage): take the chat back, or it stays as an empty orphan and a

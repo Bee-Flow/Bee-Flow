@@ -4466,6 +4466,7 @@ export interface ApiOperations {
     'POST /api/projects/{id}/chats': Op<{ id: string | number }, UndeclaredQuery, {
         agentId?: string | null;
         aiMode?: 'off' | 'mention' | 'auto' | 'always';
+        askAi?: boolean;
         message?: string;
         refs?: Array<{
             id: string;

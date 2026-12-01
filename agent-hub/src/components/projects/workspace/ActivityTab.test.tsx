@@ -19,19 +19,20 @@ const row = (id: string, action: string, over: Partial<ProjectActivityItem> = {}
     id, action, actorId: OWNER_ID, createdAt: at, ...over,
 });
 
-function renderTab(activity: unknown, changeLog: unknown = { items: [], hasMore: false }) {
+function renderTab(activity: unknown, changeLog: unknown = { items: [], hasMore: false }, extra: Record<string, unknown> = {}) {
     const api = makeFakeApi({
         'GET /api/projects/p1/members': makeMembers(),
         'GET /api/projects/p1/activity': activity,
         'GET /api/projects/p1/changes/log': changeLog,
+        ...extra,
     });
     fetchMock.mockImplementation(api.fetchImpl);
     const props: WorkspaceTabProps = {
         projectId: 'p1', project: makeProject(), role: 'editor', currentUser: { id: EDITOR_ID },
-        sub: null, onOpenSub: vi.fn(), onNavigate: vi.fn(),
+        sub: null, onOpenSub: vi.fn(), onNavigate: vi.fn(), onOpenTab: vi.fn(),
     };
     render(withQueryClient(<ActivityTab {...props} />));
-    return api;
+    return { ...api, onOpenTab: props.onOpenTab };
 }
 
 beforeEach(() => { fetchMock.mockReset(); });
@@ -47,6 +48,20 @@ describe('ActivityTab', () => {
         });
         expect(await screen.findByText('Olivia Owner invited you as editor')).toBeInTheDocument();
         expect(screen.getByText('You added a document')).toBeInTheDocument();
+    });
+
+    it('names the task an entry is about, also a comment on it, and opens it', async () => {
+        const open = renderTab({
+            items: [
+                row('a1', 'task.created', { targetType: 'project_task', targetId: 't1' }),
+                row('a2', 'comment.thread.created', { targetType: 'comment_thread', targetId: 'th1', details: { itemType: 'task', itemId: 't1' } }),
+            ],
+            hasMore: false,
+        }, undefined, { 'GET /api/projects/p1/search': { items: [{ type: 'task', id: 't1', title: 'Order keys' }], nextCursor: null } });
+        const user = userEvent.setup();
+        await screen.findByRole('button', { name: 'Olivia Owner added the task “Order keys”' });
+        await user.click(screen.getByRole('button', { name: 'Olivia Owner commented on “Order keys”' }));
+        expect(open.onOpenTab).toHaveBeenCalledWith('tasks', 't1');
     });
 
     it('filters by kind without another request', async () => {

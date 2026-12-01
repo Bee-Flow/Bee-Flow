@@ -8,9 +8,9 @@ import type { TranslateFn } from '../../hooks/useTranslation';
 export const AI_MODES: readonly CommentAiMode[] = Object.freeze(['mention', 'auto', 'off']);
 
 export function aiModeLabel(mode: CommentAiMode, t: TranslateFn): string {
-    if (mode === 'off') return t('comments.ai_mode_off', 'AI off');
-    if (mode === 'auto') return t('comments.ai_mode_auto', 'AI decides');
-    return t('comments.ai_mode_mention', 'AI on mention');
+    if (mode === 'off') return t('project_flow.comments.bee_off', 'Bee: never');
+    if (mode === 'auto') return t('project_flow.comments.bee_auto', 'Bee: when it can help');
+    return t('project_flow.comments.bee_mention', 'Bee: when mentioned');
 }
 
 /**
@@ -25,5 +25,5 @@ export function aiModeAllowed(mode: CommentAiMode, current: CommentAiMode | null
 
 /** The option's text: the mode, and why it cannot be picked when it cannot. */
 export function aiModeOption(mode: CommentAiMode, allowed: boolean, t: TranslateFn): string {
-    return allowed ? aiModeLabel(mode, t) : t('comments.ai_mode_auto_not_allowed', 'AI decides (not allowed by your organisation)');
+    return allowed ? aiModeLabel(mode, t) : t('project_flow.comments.bee_auto_not_allowed', 'Bee: when it can help (not allowed by your organisation)');
 }

@@ -146,21 +146,23 @@ const TONE_TEXT: Record<NoticeTone, string> = {
 };
 
 /** A notice strip: the icon carries the tone, the text stays readable ink. */
-export function Notice({ tone = 'info', icon: Icon, children, action, testId, role }: {
+export function Notice({ tone = 'info', icon: Icon, children, action, testId, role, level = false }: {
     tone?: NoticeTone;
     icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>;
     children: React.ReactNode;
     action?: React.ReactNode;
     testId?: string;
     role?: 'alert' | 'status';
+    /** A one-line strip: icon, text and action on one line. */
+    level?: boolean;
 }) {
     return (
         <div
             role={role}
             data-testid={testId}
-            className="flex items-start gap-2 px-3 py-2.5 rounded-lg text-sm bg-[var(--bg-secondary)] text-[var(--text-secondary)]"
+            className={`flex ${level ? 'items-center' : 'items-start'} gap-2 px-3 py-2.5 rounded-lg text-sm bg-[var(--bg-secondary)] text-[var(--text-secondary)]`}
         >
-            {Icon && <Icon className={`w-4 h-4 mt-0.5 flex-shrink-0 ${TONE_TEXT[tone]}`} aria-hidden="true" />}
+            {Icon && <Icon className={`w-4 h-4 ${level ? '' : 'mt-0.5 '}flex-shrink-0 ${TONE_TEXT[tone]}`} aria-hidden="true" />}
             <div className="flex-1 min-w-0">{children}</div>
             {action && <div className="flex-shrink-0">{action}</div>}
         </div>

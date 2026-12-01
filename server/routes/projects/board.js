@@ -6,6 +6,7 @@ const { z } = require('../../utils/zod');
 const { validate } = require('../../core/http/validate');
 const { projectAccessDeps } = require('./roleGate');
 const { badRequest, conflict, notFound } = require('../../core/http/errors');
+const { isAloneInProject } = require('../../projects/chatAudience');
 const { bestEffort } = require('../../utils/bestEffort');
 const { sessionUser } = require('../../core/http/sessionUser');
 const STATUSES = ['todo', 'doing', 'done'];
@@ -16,6 +17,7 @@ const STATUSES = ['todo', 'doing', 'done'];
  *   crypto?: { forProject: typeof import('../../projects/chatCrypto').forProject },
  *   emit?: typeof import('../../core/projectFeed').emitProjectEvent,
  *   taskStoreFor?: typeof import('../../stores/projectTaskStore').makeProjectTaskStore,
+ *   listAudience?: (project: { id: string, ownerId?: string | null }) => Promise<string[] | null>,
  *   audit?: typeof import('../../stores/projectStore').logActivity,
  * }} BoardDeps
  */
@@ -83,13 +85,16 @@ function makeBoardRouter(deps = {}) {
         res.json(result);
     });
     router.post('/:id/board/tasks', requireRole('editor'), validate({ body: Create }), async (/** @type {import('express').Request<{ id: string }>} */ req, /** @type {import('express').Response} */ res) => {
-        const { seal, decode, box } = await load(req);
+        const { seal, decode, box, project } = await load(req);
         const id = crypto.randomUUID();
+        // Somebody working alone has every task they write down; with colleagues it starts unassigned.
+        const userId = sessionUser(req).id;
+        const assigneeIds = await isAloneInProject(project, userId, deps.listAudience) ? [userId] : [];
         const result = await boards().change(req.params.id, seal(DEFAULT_COLUMNS), async (row, client) => {
             const column = decode(row).find(c => c.id === req.body.columnId);
             if (!column) throw notFound();
             const store = (deps.taskStoreFor || require('../../stores/projectTaskStore').makeProjectTaskStore)(client);
-            await store.createTask({ id, projectId: req.params.id, title: box.sealTitle(id, req.body.title), description: box.sealContent(id, id, ''), status: column.status, createdBy: sessionUser(req).id });
+            await store.createTask({ id, assigneeIds, projectId: req.params.id, title: box.sealTitle(id, req.body.title), description: box.sealContent(id, id, ''), status: column.status, createdBy: sessionUser(req).id });
             row.assignments[id] = column.id;
             return { id };
         });

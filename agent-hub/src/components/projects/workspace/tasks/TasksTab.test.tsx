@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
 import { EDITOR_ID, getRouter, MEMBERS, OWNER_ID, tabProps } from '../content/contentTestKit';
@@ -14,6 +15,8 @@ vi.mock('@/api/client', async (importOriginal) => ({
 }));
 vi.mock('@/api/queries/modelTiers', () => ({ useModelTiersQuery: () => ({ data: {} }) }));
 
+import { toast } from '@/components/shared/Toast';
+import { clearDrafts } from '../chat/drafts';
 import TasksTab from './TasksTab';
 import { useUndoCapture } from '../undoTestKit';
 import scopedStorage, { setCurrentUser } from '@/utils/scopedStorage';
@@ -31,14 +34,20 @@ let tasks: ProjectTask[];
 function renderTab(role: 'owner' | 'editor' | 'viewer' = 'editor', project: Partial<Project> = {}, extra: Record<string, unknown> = {}) {
     const handlers = { onOpenSub: vi.fn(), onNavigate: vi.fn(), onOpenTab: vi.fn() };
     const props = tabProps(role, handlers, extra);
-    render(withQueryClient(<TasksTab {...props} project={{ ...props.project, ...project }} />));
-    return handlers;
+    // The shell keeps the address: opening a task names it there, and the tab reads it back.
+    function Shell() {
+        const [sub, setSub] = useState<string | null>(props.sub);
+        return <TasksTab {...props} project={{ ...props.project, ...project }} sub={sub} onOpenSub={(next) => { handlers.onOpenSub(next); setSub(next); }} />;
+    }
+    const { unmount } = render(withQueryClient(<Shell />));
+    return { ...handlers, unmount };
 }
 
 const useList = () => scopedStorage.setItem('projectTasksView', 'list');
 
 beforeEach(() => {
     setCurrentUser(EDITOR_ID);
+    clearDrafts();
     try { localStorage.clear(); } catch { /* none */ }
     tasks = [
         task('1', { assigneeIds: [EDITOR_ID], priority: 'urgent', labels: ['launch'], dueDate: '2026-12-05', checklist: [{ id: 'c1', text: 'a', done: true }, { id: 'c2', text: 'b', done: false }] }),
@@ -163,7 +172,7 @@ describe('TasksTab: advanced planning', () => {
         renderTab('owner', { advancedPlanning: null });
         await screen.findByTestId('board-task-1');
         expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', { name: 'Hierarchy' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('radio', { name: 'Hierarchy' })).not.toBeInTheDocument();
     });
 
     it('is on for a project that already has an epic, so nothing disappears for it', async () => {
@@ -173,9 +182,8 @@ describe('TasksTab: advanced planning', () => {
         const card = within(await screen.findByTestId('board-task-e'));
         expect(card.getByText('Epic')).toBeInTheDocument();
         expect(within(screen.getByTestId('board-task-s')).getByText('5 pts')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'View' }));
-        expect(screen.getByRole('menuitem', { name: 'Hierarchy' })).toBeInTheDocument();
-        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('radio', { name: 'Hierarchy' }));
+        expect(screen.getByRole('radio', { name: 'Hierarchy' })).toHaveAttribute('aria-checked', 'true');
         await user.click(screen.getByRole('button', { name: 'More ways to add tasks' }));
         expect(screen.getByRole('menuitem', { name: 'New epic' })).toBeInTheDocument();
     });
@@ -288,6 +296,64 @@ describe('TasksTab: the task drawer', () => {
         expect(client.patch).toHaveBeenCalledWith('/api/projects/p1/tasks/2', { labels: ['ops'] });
     });
 
+    it('names the open task in the address, and closing it takes it out again', async () => {
+        const user = userEvent.setup();
+        const handlers = renderTab();
+        await user.click(within(await screen.findByTestId('board-task-2')).getByText('Task 2'));
+        expect(handlers.onOpenSub).toHaveBeenLastCalledWith('2');
+        await user.click(screen.getByTestId('task-drawer-close'));
+        expect(handlers.onOpenSub).toHaveBeenLastCalledWith(null);
+        expect(screen.queryByTestId('task-drawer')).not.toBeInTheDocument();
+    });
+
+    it('says so when the address names a task that is gone', async () => {
+        const user = userEvent.setup();
+        renderTab('editor', {}, { sub: 'gone' });
+        await user.click(within(await screen.findByTestId('task-gone')).getByRole('button', { name: 'Show all tasks' }));
+        expect(screen.queryByTestId('task-gone')).not.toBeInTheDocument();
+    });
+
+    it('keeps the title of a new task when the drawer is closed or another task is opened, and asks before a reload', async () => {
+        const user = userEvent.setup();
+        const first = renderTab();
+        await screen.findByTestId('board-task-1');
+        await user.click(screen.getByTestId('new-task-button'));
+        await user.type(await screen.findByTestId('new-task-title'), 'Order the keys');
+        const reload = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(reload);
+        expect(reload.defaultPrevented).toBe(true);
+        await user.click(within(screen.getByTestId('board-task-2')).getByText('Task 2'));
+        expect(await screen.findByTestId('task-title')).toHaveValue('Task 2');
+        first.unmount();
+
+        client.post.mockImplementation(async (_path: string, body: Partial<ProjectTask>) => {
+            const made = task('n', JSON.parse(JSON.stringify(body)) as Partial<ProjectTask>);
+            tasks = [...tasks, made];
+            return { task: made };
+        });
+        renderTab();
+        await screen.findByTestId('board-task-1');
+        await user.click(screen.getByTestId('new-task-button'));
+        expect(await screen.findByTestId('new-task-title')).toHaveValue('Order the keys');
+        await user.click(screen.getByTestId('new-task-create'));
+        expect(client.post).toHaveBeenCalledWith('/api/projects/p1/tasks', expect.objectContaining({ title: 'Order the keys' }));
+        await user.click(await screen.findByTestId('task-drawer-close'));
+        await user.click(screen.getByTestId('new-task-button'));
+        expect(await screen.findByTestId('new-task-title')).toHaveValue('');
+    });
+
+    it('says out loud that a change was not saved when the drawer is shut already', async () => {
+        const user = userEvent.setup();
+        const said = vi.spyOn(toast, 'error');
+        client.patch.mockImplementation(async () => { throw new Error('Offline'); });
+        renderTab();
+        await user.click(within(await screen.findByTestId('board-task-2')).getByText('Task 2'));
+        await user.type(await screen.findByTestId('task-title'), ' more');
+        await user.click(screen.getByTestId('task-drawer-close'));
+        await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringMatching(/^Not saved: /)));
+        said.mockRestore();
+    });
+
     it('opens the task a route points at, and reads only for a viewer', async () => {
         renderTab('viewer', {}, { sub: '2' });
         const drawer = within(await screen.findByTestId('task-drawer'));
@@ -308,6 +374,31 @@ describe('TasksTab: other ways in and out', () => {
         await user.click(screen.getByRole('menuitem', { name: 'From meeting action items…' }));
         expect(await screen.findByTestId('pick-meeting-mt-1')).toHaveTextContent('2 action items');
         expect(screen.getByTestId('pick-meeting-mt-2')).toBeInTheDocument();
+    });
+
+    it('a deleted task stays away while Undo is offered, also when the tab is opened again, and comes back with Undo', async () => {
+        const user = userEvent.setup();
+        const first = renderTab('owner');
+        await user.click(within(await screen.findByTestId('board-task-2')).getByText('Task 2'));
+        await user.click(within(await screen.findByTestId('task-drawer')).getByRole('button', { name: 'Task actions' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+        first.unmount();
+        renderTab('owner');
+        await screen.findByTestId('board-task-1');
+        expect(screen.queryByTestId('board-task-2')).not.toBeInTheDocument();
+        act(() => undo.last().onUndo());
+        expect(await screen.findByTestId('board-task-2')).toBeInTheDocument();
+    });
+
+    it('does not bring back what was typed in the search box on a later visit', async () => {
+        const user = userEvent.setup();
+        const first = renderTab();
+        await screen.findByTestId('board-task-1');
+        await user.type(screen.getByRole('searchbox'), 'Task 3');
+        await waitFor(() => expect(screen.queryByTestId('board-task-1')).not.toBeInTheDocument());
+        first.unmount();
+        renderTab();
+        expect(await screen.findByTestId('board-task-1')).toBeInTheDocument();
     });
 
     it('deletes from the drawer\'s menu with Undo: gone at once, removed when the toast runs out', async () => {

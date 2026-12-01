@@ -51,7 +51,7 @@ export interface TeamChatHeaderProps {
     onBeeAnswers: (open: boolean) => void;
 }
 
-function RenameDialog({ title, onSave, onClose }: { title: string; onSave: (title: string) => void; onClose: () => void }) {
+export function RenameDialog({ title, onSave, onClose }: { title: string; onSave: (title: string) => void; onClose: () => void }) {
     const { t } = useTranslation();
     const id = useId();
     const [value, setValue] = useState(title);

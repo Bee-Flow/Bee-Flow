@@ -111,6 +111,8 @@ interface DangerZoneProps {
     className?: string;
     question?: string | null;
     confirmLabel?: string | null;
+    /** Nothing can depend on this kind of thing: leave out the "nothing uses this" line. A 409 list still shows. */
+    hideUsage?: boolean;
 }
 
 export default function DangerZone({
@@ -134,6 +136,7 @@ export default function DangerZone({
     // a threat the product cannot carry out. Defaults are the delete wording.
     question = null,
     confirmLabel = null,
+    hideUsage = false,
 }: DangerZoneProps) {
     const { t } = useTranslation();
     const [armed, setArmed] = useState(defaultArmed);
@@ -217,7 +220,7 @@ export default function DangerZone({
 
                     {notice}
 
-                    <Dependents t={t} dependents={dependents} unchecked={unchecked} currentUserId={currentUserId} onNavigate={onNavigate} />
+                    {(!hideUsage || hasDependents) && <Dependents t={t} dependents={dependents} unchecked={unchecked} currentUserId={currentUserId} onNavigate={onNavigate} />}
 
                     {needsName && (
                         <label className="block">
