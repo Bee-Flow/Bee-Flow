@@ -87,6 +87,8 @@ const PLAN_DDL = Object.freeze([
     //   - plan_brief_hash, brief_hash: which instructions the plan was made from, as a hash (core/cowork/plan/planBrief.mts).
     //     A plan made from older instructions than the saved ones is not approved. NULL: not known (named by hand, from a
     //     template, an older one).
+    //   - brief_json: the instructions an approved version goes with (stores/coworkBrief.mts): bringing the version back
+    //     brings them back. NULL: not kept (an older version).
     //   - inactive_reason: why the item is off: 'owner' (paused), 'ended' (its one run is over), 'review' and 'choose_time'
     //     (it waits for its owner's first look, the second also for a moment), 'budget', 'sign_in'. NULL while it is on.
     //   - anchor_day: the day of the month a monthly, quarterly or yearly item was set to: February does not move the 31st.
@@ -99,6 +101,7 @@ const PLAN_DDL = Object.freeze([
      ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
      ALTER TABLE cowork_schedules ADD COLUMN IF NOT EXISTS anchor_day INTEGER;
      ALTER TABLE cowork_plans ADD COLUMN IF NOT EXISTS brief_hash TEXT;
+     ALTER TABLE cowork_plans ADD COLUMN IF NOT EXISTS brief_json TEXT;
      ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS heartbeat_at TIMESTAMPTZ;
      ALTER TABLE cowork_runs ADD COLUMN IF NOT EXISTS stop_requested BOOLEAN NOT NULL DEFAULT FALSE;
      CREATE TABLE IF NOT EXISTS cowork_plan_jobs (

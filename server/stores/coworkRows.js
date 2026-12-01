@@ -22,6 +22,7 @@ function safeParseJSON(str, fallback) {
 }
 
 const { setupViewOf } = require('./coworkSetup.mts');
+const { isOver } = require('./coworkClock.mts');
 
 /** @type {string[] | null} */
 const NO_LIST = null;
@@ -45,7 +46,7 @@ function rowToSchedule(r) {
         lastStatus: r.last_status,
         isActive: r.is_active,
         // Why it is off (stores/coworkClock.mts InactiveReason); null while it is on, and for an item that never said.
-        inactiveReason: r.is_active ? null : r.inactive_reason || null,
+        inactiveReason: r.is_active ? null : reasonOff(r),
         modelTier: r.model_tier,
         toolsEnabled: safeParseJSON(r.tools_enabled, ['agent_search']),
         // null = no per-item restriction; fall back to the user's workspace list.
@@ -53,6 +54,8 @@ function rowToSchedule(r) {
         maxResultLength: r.max_result_length,
         runCount: r.run_count,
         timezone: r.timezone,
+        // The day of the month it was set to, where that is not the day of its next moment (./coworkClock.mts).
+        anchorDay: r.anchor_day ?? null,
         agentId: r.agent_id || null,
         conversationId: r.conversation_id || null,
         // What starts it: 'schedule' (the clock) or 'app_event' (a new mail ...);
@@ -64,6 +67,19 @@ function rowToSchedule(r) {
         ...planFieldsOf(r),
         createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
     };
+}
+
+/**
+ * Why an item is off. One that runs once and ran is over, also when its row says no more than that it is off.
+ * @param {DbRow.CoworkSchedules} r
+ */
+function reasonOff(r) {
+    const iso = (/** @type {Date | string | null} */ at) => (at ? new Date(at).toISOString() : null);
+    const over = isOver({
+        triggerKind: r.trigger_kind, repeatInterval: r.repeat_interval, daysOfWeek: r.days_of_week ? safeParseJSON(r.days_of_week, NO_LIST) : null,
+        nextRunAt: iso(r.next_run_at), lastRunAt: iso(r.last_run_at), inactiveReason: r.inactive_reason,
+    });
+    return over ? 'ended' : r.inactive_reason || null;
 }
 
 /**

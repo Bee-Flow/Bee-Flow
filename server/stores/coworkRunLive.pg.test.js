@@ -23,17 +23,19 @@ const runOf = async (/** @type {string} */ id) => /** @type {any} */ ((await pg.
 const itemOf = async (/** @type {string} */ id) => /** @type {any} */ (await store.getSchedule(id));
 const silence = (/** @type {string} */ id) => pg.query(`UPDATE cowork_runs SET heartbeat_at = NOW() - INTERVAL '10 minutes' WHERE schedule_id = $1`, [id]);
 
-test('a run hears its owner\'s stop when it says it is alive', async () => {
+test('a run hears its owner\'s stop when it says it is alive, and that its row was closed', async () => {
     const r = await running();
-    assert.deepStrictEqual(await store.beat(r.id), { stop: false });
+    assert.deepStrictEqual(await store.beat(r.runId), { ours: true, stop: false });
     assert.deepStrictEqual(await store.requestStop(r.id), [{ id: r.runId, automationRunId: null, silent: false }]);
-    assert.deepStrictEqual(await store.beat(r.id), { stop: true });
+    assert.deepStrictEqual(await store.beat(r.runId), { ours: true, stop: true });
+    await store.markError(r.id, new Error('You stopped this run.'), { runId: r.runId, outcome: { kind: 'stopped' } });
+    assert.strictEqual((await store.beat(r.runId)).ours, false);
 });
 
 test('a run that stopped saying it is alive is closed as interrupted within minutes; one that says so is left alone', async () => {
     const [gone, alive] = [await running(), await running()];
-    await store.beat(gone.id);
-    await store.beat(alive.id);
+    await store.beat(gone.runId);
+    await store.beat(alive.runId);
     await silence(gone.id);
     assert.ok(await store.reapStaleRuns({ olderThanMs: 30 * 60_000 }) >= 1);
     assert.deepStrictEqual([(await runOf(gone.id)).status, JSON.parse((await runOf(gone.id)).outcome_json).kind, (await itemOf(gone.id)).lastStatus], ['error', 'interrupted', 'error']);
@@ -42,7 +44,7 @@ test('a run that stopped saying it is alive is closed as interrupted within minu
 
 test('stopping a run whose server is gone frees its item at once', async () => {
     const r = await running();
-    await store.beat(r.id);
+    await store.beat(r.runId);
     await silence(r.id);
     assert.strictEqual((await store.requestStop(r.id))[0].silent, true);
     assert.strictEqual(await store.releaseSilent(r.id), 1);
@@ -70,4 +72,77 @@ test('a failed run its owner puts aside asks nothing any more, once, and its ite
     assert.ok(await store.dismissFailedRun(which));
     assert.strictEqual((await itemOf(r.id)).lastStatus, 'pending');
     assert.strictEqual(await store.dismissFailedRun(which), null);
+});
+
+const daily = async () => {
+    const s = /** @type {any} */ (await store.createSchedule({ userId: 'u-live', title: 'Radar', prompt: 'p', repeatInterval: 'daily', nextRunAt: new Date(Date.now() - 60_000).toISOString() }));
+    return { id: /** @type {string} */ (s.id), runId: /** @type {string} */ (await store.markRunning(s.id, { due: true })) };
+};
+
+test('a run closed for its silence is never run again by itself: its moment is over, and its engine run is cancelled first', async () => {
+    const r = await daily();
+    await store.linkPlanRun(r.runId, { planId: 'p1', automationRunId: 'engine-1' });
+    await store.beat(r.runId);
+    await silence(r.id);
+    /** @type {unknown[]} */
+    const fenced = [];
+    await store.reapStaleRuns({ fence: async (/** @type {any} */ run) => { fenced.push([run.automationRunId, (await runOf(r.id)).status]); } });
+    assert.deepStrictEqual(fenced, [['engine-1', 'running']], 'before the row is closed');
+    assert.ok(!(await store.getDueSchedules()).some((/** @type {any} */ s) => s.id === r.id), 'not due again');
+    assert.ok(new Date((await itemOf(r.id)).nextRunAt) > new Date(), 'it waits for its next moment');
+});
+
+test('a one-off that was cut off is over, and a run by hand leaves its own moment standing', async () => {
+    const once = /** @type {any} */ (await store.createSchedule({ userId: 'u-live', title: 'Once', prompt: 'p', nextRunAt: new Date(Date.now() - 60_000).toISOString() }));
+    const runId = await store.markRunning(once.id, { due: true });
+    await store.beat(runId);
+    await silence(once.id);
+    await store.reapStaleRuns({});
+    assert.deepStrictEqual([(await itemOf(once.id)).isActive, (await itemOf(once.id)).inactiveReason], [false, 'ended']);
+    const byHand = await running();
+    const before = (await itemOf(byHand.id)).nextRunAt;
+    await store.beat(byHand.runId);
+    await silence(byHand.id);
+    await store.reapStaleRuns({});
+    assert.strictEqual((await itemOf(byHand.id)).nextRunAt, before);
+});
+
+test('a run that was closed says nothing about its item any more, however it ends', async () => {
+    const r = await daily();
+    await store.beat(r.runId);
+    await silence(r.id);
+    await store.reapStaleRuns({});
+    const second = /** @type {string} */ (await store.markRunning(r.id, { triggerKind: 'manual' }));
+    assert.ok(second, 'its owner runs it again');
+    assert.strictEqual(await store.markCompleted(r.id, 'done', { runId: r.runId }), false);
+    assert.strictEqual(await store.markError(r.id, new Error('late'), { runId: r.runId }), false);
+    assert.deepStrictEqual([(await itemOf(r.id)).lastStatus, (await itemOf(r.id)).runCount], ['running', 0]);
+    assert.strictEqual(await store.markRunning(r.id, {}), null, 'and no third run beside the second');
+    assert.notStrictEqual(await store.markCompleted(r.id, 'done', { runId: second }), false);
+    assert.strictEqual((await itemOf(r.id)).lastStatus, 'success');
+});
+
+test('an item says it runs as long as one of its runs is open', async () => {
+    const r = await running();
+    await pg.query(`INSERT INTO cowork_runs (id, schedule_id, user_id, status, trigger_kind) VALUES ('beside', $1, 'u-live', 'running', 'webhook')`, [r.id]);
+    await store.markCompleted(r.id, 'done', { runId: r.runId });
+    assert.strictEqual((await itemOf(r.id)).lastStatus, 'running');
+    await store.markCompleted(r.id, 'done', { runId: 'beside' });
+    assert.strictEqual((await itemOf(r.id)).lastStatus, 'success');
+});
+
+test('a run that says it is alive is left alone, however long it has been going on', async () => {
+    const r = await running();
+    await store.beat(r.runId);
+    await pg.query(`UPDATE cowork_runs SET started_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, [r.runId]);
+    await store.reapStaleRuns({ olderThanMs: 30 * 60_000 });
+    assert.strictEqual((await runOf(r.id)).status, 'running');
+});
+
+test('linking the engine run hears a stop that came before it, and that the row was closed', async () => {
+    const r = await running();
+    await store.requestStop(r.id);
+    assert.deepStrictEqual(await store.linkPlanRun(r.runId, { planId: 'p1', automationRunId: 'engine-2' }), { ours: true, stop: true });
+    await store.markError(r.id, new Error('x'), { runId: r.runId });
+    assert.strictEqual((await store.linkPlanRun(r.runId, { planId: 'p1' })).ours, false);
 });

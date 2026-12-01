@@ -100,3 +100,10 @@ test('its owner\'s choices go along; a start on an event does not, and the new o
     const second = await handOver({ item: await annsItem(), toUserId: 'bob' }, plain.deps);
     assert.strictEqual(/** @type {any} */ (await store.getSchedule(second.itemId)).inactiveReason, 'review', 'approving its steps puts it on');
 });
+
+test('the day of the month it was set to goes along: a short month does not keep it', async () => {
+    const created = /** @type {any} */ (await store.createSchedule({ userId: 'ann', title: 'Month end', prompt: 'p', repeatInterval: 'monthly', timezone: 'Europe/Amsterdam', nextRunAt: '2027-02-28T09:00:00.000Z', anchorDay: 31 }));
+    const { itemId } = await handOver({ item: /** @type {any} */ (await store.getSchedule(created.id)), toUserId: 'bob' }, deps().deps);
+    const fresh = /** @type {any} */ (await store.getSchedule(itemId));
+    assert.deepStrictEqual([fresh.anchorDay, fresh.nextRunAt], [31, '2027-02-28T09:00:00.000Z']);
+});

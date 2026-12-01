@@ -7,6 +7,7 @@
     "cowork_flow.notice.failed": "\"{title}\" is niet afgemaakt",
     "cowork_flow.run.ai_failed.none": "De AI zegt dat het niet lukte wat de opdracht vraagt.",
     "cowork_flow.run.ai_failed.reason": "De AI zegt: {reason}",
+    "cowork_flow.run.ai_unavailable": "De AI is nu niet beschikbaar, dus Bee kan dit niet doen. Vraag je beheerder om de AI-instellingen te controleren.",
     "cowork_flow.run.budget": "Niet uitgevoerd: het AI-budget van deze maand is op.",
     "cowork_flow.run.interrupted": "De uitvoering stopte halverwege omdat de server opnieuw startte. Voer hem opnieuw uit.",
     "cowork_flow.run.nothing_found.both": "'{step}' kreeg niets om aan te werken van '{source}', dus het werk is niet gedaan.",

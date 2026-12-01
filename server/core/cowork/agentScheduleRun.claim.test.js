@@ -119,3 +119,47 @@ test('a feature that is switched off still closes the run as an error, and gives
     assert.ok(names(store).includes('markError'));
     assert.ok(!names(store).includes('releaseRun'));
 });
+
+/** A run's lease that ends with `why` from the moment `when` says so. */
+function leaseOf(why, when) {
+    const control = new AbortController();
+    return {
+        signal: control.signal, claimed() {}, follow() {}, heard() {}, reasonFor: (err) => (control.signal.aborted ? control.signal.reason : err),
+        async check() { if (when()) control.abort(why); control.signal.throwIfAborted(); },
+    };
+}
+
+test('a run that was closed meanwhile asks before every tool call, and says nothing about its item when it ends', async () => {
+    const { RunTakenOverError } = require('./runDeadline.mts');
+    const { endedRefusal } = require('./runActivity.mts');
+    let closed = false;
+    const refusals = [];
+    const failed = [];
+    const store = fakeStore();
+    const chat = async (...a) => {
+        const { coworkRun } = a[6];
+        refusals.push(await endedRefusal(coworkRun));
+        closed = true;
+        refusals.push(await endedRefusal(coworkRun));
+        return { message: 'Done.', conversationId: 'conv-1' };
+    };
+    await executeAgentRun(task, { store, due: true, lease: leaseOf(new RunTakenOverError(), () => closed) }, deps({ chat, failed }));
+    assert.deepStrictEqual(refusals.map((r) => r === null), [true, false], 'the call after it was closed is not made');
+    assert.deepStrictEqual(names(store), ['markRunning'], 'no clock moved, nothing completed');
+    assert.ok(failed[0].err instanceof RunTakenOverError);
+});
+
+test('stopped before it started: no agent turn', async () => {
+    const { RunStoppedError } = require('./runDeadline.mts');
+    const seen = {};
+    const failed = [];
+    await executeAgentRun(task, { store: fakeStore(), manual: true, lease: leaseOf(new RunStoppedError(), () => true) }, deps({ chat: answers(seen), failed }));
+    assert.deepStrictEqual([seen.calls, failed[0].err.message], [undefined, 'You stopped this run.']);
+});
+
+test('a start that claimed its row before claims none again', async () => {
+    const store = fakeStore();
+    await executeAgentRun(task, { store, manual: true, claimed: 'run-9' }, deps({ chat: answers() }));
+    assert.ok(!names(store).includes('markRunning'));
+    assert.strictEqual(store.calls.find((c) => c[0] === 'markCompleted')[3].runId, 'run-9');
+});

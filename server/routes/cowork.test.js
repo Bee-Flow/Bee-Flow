@@ -57,6 +57,7 @@ function reset() {
     state.count = 0;
     state.openRuns = {};
     state.schedules = [];
+    state.runRefused = false;
     state.openReviews = {}; state.reviewCalls = [];
 }
 
@@ -133,8 +134,11 @@ const MOCKS = {
     },
     '../stores/configStore': { async getConfig() { return null; } }, '../auth/audience': { async resolveUserGroups() { return []; } },
     '../core/cowork/coworkRunner': {
-        async executeCowork(schedule, opts) {
-            state.executed.push({ id: schedule.id, isActive: schedule.isActive, opts });
+        // Claims the run and answers whether it did; its own tests are core/cowork/coworkRunner.runNow.pg.test.js.
+        async runNow(schedule) {
+            if (state.runRefused) return false;
+            state.executed.push({ id: schedule.id, isActive: schedule.isActive });
+            return true;
         },
     },
     '../core/entitlements/betaFeatures': { async userHasBetaFeature() { return betaOn; } },
@@ -318,10 +322,9 @@ test('startNow on a one-off takes it off the scheduler before firing', async () 
     reset();
     assert.strictEqual((await call('', { method: 'POST', body: { ...BASE, startNow: true } })).status, 200);
     await flush();
-    assert.deepStrictEqual(state.updates, [{ id: 'cw-1', patch: { isActive: false } }]);
+    assert.deepStrictEqual(state.updates, [{ id: 'cw-1', patch: { isActive: false, inactiveReason: 'ended' } }]);
     assert.strictEqual(state.executed.length, 1);
     assert.strictEqual(state.executed[0].isActive, false);
-    assert.strictEqual(state.executed[0].opts.manual, true);
 });
 
 test('startNow on a repeating one keeps it active and keeps its schedule', async () => {
@@ -331,7 +334,6 @@ test('startNow on a repeating one keeps it active and keeps its schedule', async
     await flush();
     assert.deepStrictEqual(state.updates, [], 'a repeating schedule stays on the scheduler');
     assert.strictEqual(state.executed.length, 1);
-    assert.strictEqual(state.executed[0].opts.manual, true);
 });
 
 test('startNow is a boolean: "true" is refused, not a 200 that starts nothing', async () => {
@@ -470,29 +472,13 @@ test('run-now refuses to stack a second run on a running schedule', async () => 
     }
 });
 
-test('run-now answers without waiting for the run to finish', async () => {
+test('run-now answers once the run is claimed, and refuses one that another press or the tick got first', async () => {
     reset();
-    // The run is dispatched via setImmediate, so the 200 does not depend on it
-    // completing — a cowork run can take minutes. Proven by the handler
-    // resolving while executeCowork is still only queued: it never awaits it.
-    let release;
-    const blocked = new Promise((resolve) => { release = resolve; });
-    const original = MOCKS['../core/cowork/coworkRunner'].executeCowork;
-    MOCKS['../core/cowork/coworkRunner'].executeCowork = async (schedule, opts) => {
-        state.executed.push({ id: schedule.id, isActive: schedule.isActive, opts });
-        await blocked;
-    };
-    try {
-        const r = await call('/cw-1/run-now', { method: 'POST' });
-        assert.strictEqual(r.status, 200, 'responds while the run is still in flight');
-        assert.strictEqual(r.json.success, true);
-        await flush();
-        assert.strictEqual(state.executed.length, 1);
-        assert.strictEqual(state.executed[0].opts.manual, true);
-    } finally {
-        release();
-        MOCKS['../core/cowork/coworkRunner'].executeCowork = original;
-    }
+    const r = await call('/cw-1/run-now', { method: 'POST' });
+    assert.deepStrictEqual([r.status, r.json.success, state.executed.length], [200, true, 1]);
+    state.runRefused = true;
+    const second = await call('/cw-1/run-now', { method: 'POST' });
+    assert.deepStrictEqual([second.status, second.json.code, state.executed.length], [400, 'cowork_running', 1]);
 });
 
 test('run-now refuses a mail-trigger item: there is no mail to run on', async () => {
@@ -638,7 +624,7 @@ test('toggle flips the active flag and reports the new value', async () => {
     const r = await call('/cw-1/toggle', { method: 'POST' });
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.json.isActive, false, 'OWNED starts active, so toggling pauses it');
-    assert.deepStrictEqual(state.updates, [{ id: 'cw-1', patch: { isActive: false } }]);
+    assert.deepStrictEqual(state.updates, [{ id: 'cw-1', patch: { isActive: false, inactiveReason: 'owner' } }]);
 });
 
 // ── CW-06: currentRunStartedAt ──────────────────────────────────────

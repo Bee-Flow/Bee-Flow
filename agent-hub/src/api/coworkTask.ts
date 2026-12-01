@@ -90,9 +90,9 @@ export function useCoworkItemActions(id: string, { onRemoved }: { onRemoved?: ()
             onError: () => client.removeQueries({ queryKey: startedKey(id) }),
             onSettled: settle,
         }),
-        /** Pause or resume. `code` 'already_ran': its one run is over, so there was nothing to resume. */
-        toggle: useMutation<{ isActive?: boolean; code?: 'already_ran' }, Error, void>({
-            mutationFn: () => apiJson<'POST /api/cowork/{id}/toggle', { isActive?: boolean; code?: 'already_ran' }>('POST /api/cowork/{id}/toggle', { params, body: {} }), onSuccess: settle,
+        /** Pause or resume. Refused ('cowork_time_passed') when there is nothing to resume: it ran, or its time passed. */
+        toggle: useMutation<{ isActive?: boolean }, Error, void>({
+            mutationFn: () => apiJson<'POST /api/cowork/{id}/toggle', { isActive?: boolean }>('POST /api/cowork/{id}/toggle', { params, body: {} }), onSuccess: settle,
         }),
         /** Stop what is on the go: the making of its steps, their test, or its run. */
         stop: useMutation<{ stopped: boolean; what?: 'making' | 'test' | 'run' }, Error, void>({

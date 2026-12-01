@@ -7,6 +7,9 @@
  * scheduler tick (`due`), the moment was already run and moved on. Null is not a failure: nothing ran here, and
  * whoever claimed the schedule reports the outcome. So a run asks first, and stops quietly on null.
  *
+ * A start that claimed its row before (Run now, an event, a follow-up) hands it in as `runId`: nothing is claimed twice.
+ * The run's lease (./runLease.mts) hears which row it is.
+ *
  * Only null refuses. A store that answers nothing at all (a test fake, a store without history) is a claim without a
  * row id, as it always was.
  */
@@ -18,6 +21,16 @@ const log = nodeRequire('../../telemetry/log') as { info: (msg: string) => void 
 
 export interface ClaimStore {
     markRunning: (id: string, opts: { triggerKind: string; due: boolean }) => Promise<unknown>;
+}
+
+export interface ClaimHow {
+    manual?: boolean;
+    due?: boolean;
+    /** The row this start claimed before. */
+    runId?: string | null;
+    lease?: { claimed(runId: string | null): void } | null;
+    /** Open a row when it brought none (an event without one runs without a row, as it was started). */
+    open?: boolean;
 }
 
 /** A claimed attempt: the id of the history row it opened, when the store hands one back. */
@@ -39,8 +52,14 @@ function runIdOf(opened: unknown): string | null {
 export async function claimAttempt(
     store: ClaimStore,
     task: { id: string },
-    { manual = false, due = false }: { manual?: boolean; due?: boolean } = {},
+    { manual = false, due = false, runId = null, lease, open = true }: ClaimHow = {},
 ): Promise<Attempt | null> {
+    const attempt = runId || !open ? { runId } : await claimRow(store, task, { manual, due });
+    if (attempt) lease?.claimed(attempt.runId);
+    return attempt;
+}
+
+async function claimRow(store: ClaimStore, task: { id: string }, { manual, due }: { manual: boolean; due: boolean }): Promise<Attempt | null> {
     const claimed = await store.markRunning(task.id, { triggerKind: manual ? 'manual' : 'schedule', due });
     if (claimed === null) {
         log.info(`[AITaskRunner] ${task.id} was not claimed (already running, or no longer due); skipped`);

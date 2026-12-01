@@ -64,9 +64,9 @@ function stopIfAborted(signal) {
  * Execute one round's tool calls in order, pushing a `tool` message for each.
  * A call the shield refuses is never dispatched.
  * @param {LoopToolCall[]} toolCalls
- * @param {{ messages: object[], shieldGate: ShieldGate, dispatchTool: DispatchTool, signal?: AbortSignal, outsideText?: import('./outsideTextGuard.mts').OutsideTextMark }} opts
+ * @param {{ messages: object[], shieldGate: ShieldGate, dispatchTool: DispatchTool, signal?: AbortSignal, mayGoOn?: () => unknown, outsideText?: import('./outsideTextGuard.mts').OutsideTextMark }} opts
  */
-async function runToolCalls(toolCalls, { messages, shieldGate, dispatchTool, signal, outsideText }) {
+async function runToolCalls(toolCalls, { messages, shieldGate, dispatchTool, signal, mayGoOn, outsideText }) {
     for (const tc of toolCalls) {
         // Past the run's deadline no further tool call starts.
         stopIfAborted(signal);
@@ -95,6 +95,8 @@ async function runToolCalls(toolCalls, { messages, shieldGate, dispatchTool, sig
             continue;
         }
 
+        // Right before it reaches outside: is this still the item's run (./runLease.mts)?
+        await mayGoOn?.();
         let result;
         try {
             result = await dispatchTool(toolName, toolArgs);
@@ -130,9 +132,10 @@ async function runToolCalls(toolCalls, { messages, shieldGate, dispatchTool, sig
  *   logTermination: (type: string) => unknown,
  *   run: { lastIter?: number },
  *   signal?: AbortSignal,
+ *   mayGoOn?: () => unknown,
  * }} opts
  */
-async function runPromptToolLoop({ adapter, config, modelId, messages, tools, tierDefaults, usageAcc, shieldGate, dispatchTool, logTermination, run, signal }) {
+async function runPromptToolLoop({ adapter, config, modelId, messages, tools, tierDefaults, usageAcc, shieldGate, dispatchTool, logTermination, run, signal, mayGoOn }) {
     let finalResponse = '';
     let lastAssistantContent = ''; // tracks any non-empty assistant text seen across iterations
     let hitIterationCap = true;    // flipped to false if the loop exits via `break`
@@ -144,6 +147,7 @@ async function runPromptToolLoop({ adapter, config, modelId, messages, tools, ti
         // Past the run's deadline no further model round starts, and the
         // adapter cancels the call in flight on the same signal.
         stopIfAborted(signal);
+        await mayGoOn?.();
         const response = await adapter.chat(config.apiKey, config.url, modelId, messages, {
             maxTokens: tierDefaults.maxTokens,
             temperature: tierDefaults.temperature ?? 0.7,
@@ -169,7 +173,7 @@ async function runPromptToolLoop({ adapter, config, modelId, messages, tools, ti
         // Handle tool calls if present
         if (response.toolCalls && response.toolCalls.length > 0) {
             messages.push(toolCallMessage(response));
-            await runToolCalls(response.toolCalls, { messages, shieldGate, dispatchTool, signal, outsideText });
+            await runToolCalls(response.toolCalls, { messages, shieldGate, dispatchTool, signal, mayGoOn, outsideText });
             // Continue the loop to let the model process tool results
             continue;
         }

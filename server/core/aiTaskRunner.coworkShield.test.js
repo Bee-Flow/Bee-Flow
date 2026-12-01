@@ -93,7 +93,9 @@ const restore = installResolveStub({
     '../integrations/agentSearchTools': { AGENT_SEARCH_TOOLS: [] },
     '../stores/notificationStore': { createNotification: async (n) => { notifications.push(n); } },
     '../stores/usageStore': { logUsage: async (e) => { usage.push(e); } },
-    '../utils/appPaths': { coworkTaskPath: (id) => `/app/cowork/${id}` },
+    // The failure path (core/cowork/failRun.mts) asks for these from its own folder.
+    '../../stores/notificationStore': { createNotification: async (n) => { notifications.push(n); } },
+    '../../utils/appPaths': { coworkTaskPath: (id) => `/app/cowork/${id}` },
     // — leveranciers van de ECHTE schildketen —
     '../aiAgent': aiAgentStub,     // orgShield.js
     '../../aiAgent': aiAgentStub,  // piiDetection/validate.js

@@ -16,19 +16,21 @@
  */
 
 const crypto = require('crypto');
-const { run, getOne, getAll } = require('../db');
+const { run, getOne, getAll, withTransaction } = require('../db');
 const { makeStoreInit } = require('./lib/storeInit');
 const { buildUpdate } = require('./lib/sqlBuilder');
 const { runDdl } = require('./lib/_ddl');
 const log = require('../telemetry/log');
 const { SCHEDULE_FIELDS, rowToSchedule, rowToRun, deriveProducedOutput, insertValues } = require('./coworkRows');
+const { changesBrief, keepBriefBefore } = require('./coworkBrief.mts');
+const { anchorAfter } = require('./coworkClock.mts');
 const { HELD_ONE_OFF } = require('./coworkSetup.mts');
 const { NEUTRAL_ENDS, STOPPED_STATUS } = require('./coworkRunCodes.mts');
 const coworkReviews = require('./coworkReviews.mts').makeCoworkReviews({ ready: () => initDB() });
 const coworkMailDrafts = require('./coworkMailDrafts.mts').makeCoworkMailDrafts({ ready: () => initDB() });
 const runClose = require('./coworkRunClose.mts').makeRunClose({ ready: () => initDB() });
 const coworkClock = require('./coworkClock.mts').makeCoworkClock({ ready: () => initDB() }); // its next moment, and the end of a one-off
-const coworkRunLive = require('./coworkRunLive.mts').makeCoworkRunLive({ ready: () => initDB() }); // what is on the go, and its Stop
+const coworkRunLive = require('./coworkRunLive.mts').makeCoworkRunLive({ ready: () => initDB(), passMoment: coworkClock.passMoment }); // what is on the go, and its Stop
 // The claim of one attempt, and giving it back (./coworkClaims.mts).
 const { markRunning, releaseRun } = require('./coworkClaims.mts').makeCoworkClaims({ ready: () => initDB() });
 const { RUN_COLUMNS } = require('./ddl/cowork-review-2026-11');
@@ -79,9 +81,9 @@ async function createSchedule(fields) {
         `INSERT INTO cowork_schedules
            (id, user_id, title, prompt, repeat_interval, next_run_at, model_tier,
             timezone, tools_enabled, agent_id, days_of_week, time_of_day, enabled_apps,
-            trigger_kind, trigger_json, setup_state, setup_json, independence)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-        [id, userId, ...insertValues(fields), fields.initialSetup?.state ?? null, fields.initialSetup?.json ?? null, fields.initialSetup?.independence ?? null],
+            trigger_kind, trigger_json, setup_state, setup_json, independence, anchor_day)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+        [id, userId, ...insertValues(fields), fields.initialSetup?.state ?? null, fields.initialSetup?.json ?? null, fields.initialSetup?.independence ?? null, fields.anchorDay ?? null],
     );
     log.info(`[CoworkStore] Created "${title}" for user ${userId}, next run: ${nextRunAt}`);
     return getSchedule(id);
@@ -107,22 +109,26 @@ async function getSchedules(userId) {
     return rows.map(rowToSchedule);
 }
 
+/** @typedef {{ isActive?: boolean, lastStatus?: string, inactiveReason?: string | null, nextRunAt?: unknown, repeatInterval?: unknown, timezone?: unknown }} ItemUpdates */
+
 /**
  * What an update writes besides its own fields: an item that is switched on has no reason to be off and no sign-in to
- * wait for; one that is switched off says why (its owner did, unless the caller says otherwise); and a new moment is
- * the one its day of the month is counted from.
- * @param {{ isActive?: boolean, lastStatus?: string, inactiveReason?: string | null, nextRunAt?: unknown }} updates
+ * wait for; one that is switched off says why, or nothing (only its owner's own pause is 'owner', and says so).
+ * @param {ItemUpdates} updates
  */
 function extraSetOf(updates) {
     /** @type {string[]} */
     const set = [];
     if (updates.isActive === true && updates.lastStatus === undefined) set.push("last_status = CASE WHEN last_status = 'needs_reauth' THEN 'pending' ELSE last_status END");
     if (updates.isActive === true) set.push('inactive_reason = NULL');
-    else if (updates.isActive === false && updates.inactiveReason === undefined) set.push(`inactive_reason = '${updates.lastStatus === 'needs_reauth' ? 'sign_in' : 'owner'}'`);
-    if (updates.nextRunAt !== undefined) set.push('anchor_day = NULL');
+    else if (updates.isActive === false && updates.inactiveReason === undefined) set.push(`inactive_reason = ${updates.lastStatus === 'needs_reauth' ? "'sign_in'" : 'NULL'}`);
     return set;
 }
 
+/**
+ * An update of an item, with what else it means: new instructions first write down what they were (./coworkBrief.mts),
+ * and a new moment is the one its day of the month is counted from (./coworkClock.mts anchorAfter).
+ */
 async function updateSchedule(id, updates) {
     await initDB();
     const built = buildUpdate({
@@ -134,8 +140,14 @@ async function updateSchedule(id, updates) {
         quoteCols: true,
     });
     if (!built) return false;
-    const { rowCount } = await run(built.sql, built.params);
-    return rowCount > 0;
+    if (!changesBrief(updates) && updates.nextRunAt === undefined) return (await run(built.sql, built.params)).rowCount > 0;
+    return withTransaction(async (client) => {
+        const { rows: [row] } = await client.query('SELECT * FROM cowork_schedules WHERE id = $1 FOR UPDATE', [id]);
+        if (!row) return false;
+        await keepBriefBefore(client, row, updates);
+        if (updates.nextRunAt !== undefined) await client.query('UPDATE cowork_schedules SET anchor_day = $2 WHERE id = $1', [id, anchorAfter(row, updates)]);
+        return (await client.query(built.sql, built.params)).rowCount > 0;
+    });
 }
 
 /**
@@ -344,21 +356,13 @@ async function getRunCount(scheduleId) {
 }
 
 /**
- * Close the run this schedule currently has open (./coworkRunClose.mts): the row
- * the run names, else the newest open one. Null when nothing is open.
- * @param {string} scheduleId
- * @param {import('./coworkRunClose.mts').CloseOpts} opts
- */
-const _closeOpenRun = (scheduleId, opts) => runClose.closeOpenRun(scheduleId, opts);
-
-/**
  * Retention: delete closed history rows older than the cutoff, one bounded
  * batch at a time — the same subselect-LIMIT shape as
  * automationStore.deleteRunsOlderThan (§WS3.1), which is the repo's canonical
  * run-history reaper.
  *
  * "Closed" is belt-and-braces here: `finished_at IS NOT NULL` is the marker
- * both writers stamp (_closeOpenRun and reapStaleRuns), and 'running' is this
+ * both writers stamp (./coworkRunClose.mts and reapStaleRuns), and 'running' is this
  * table's only open status — together they guarantee an in-flight attempt is
  * never touched, however old its started_at is. That makes the sweep a pure
  * delete-by-age: strictly older-than-cutoff, so running it twice (or from two
@@ -411,6 +415,8 @@ async function getDueSchedules() {
  * row then closes as 'needs_review' instead of 'success'. The schedule itself
  * reads 'success' either way: the run finished, and the open reviews are counted
  * on their own (getOpenReviewCounts).
+ *
+ * Answers false, and writes nothing, when the run it names was closed before (./coworkRunClose.mts).
  * @param id
  * @param result
  * @param {{ producedOutput?: boolean } & import('./coworkRunClose.mts').RunClose} [opts]
@@ -419,17 +425,8 @@ async function markCompleted(id, result, { producedOutput, ...close } = {}) {
     await initDB();
     // Finished without doing its work (core/cowork/runOutcome.mts): 'incomplete', counted with what went wrong.
     const incomplete = close.outcome?.kind === 'incomplete' && !close.waiting;
-    await run(
-        `UPDATE cowork_schedules
-         SET last_status = $3,
-             last_result = $1,
-             last_run_at = NOW(),
-             run_count = run_count + 1
-         WHERE id = $2`,
-        [result, id, incomplete ? 'incomplete' : 'success'],
-    );
     const status = close.waiting ? 'waiting' : incomplete ? 'incomplete' : close.review?.reason ? 'needs_review' : 'success';
-    await _closeOpenRun(id, { status, result, producedOutput, ...close });
+    return runClose.closeRun(id, { lastStatus: incomplete ? 'incomplete' : 'success', lastResult: result }, { status, result, producedOutput, ...close });
 }
 
 /**
@@ -443,18 +440,9 @@ async function markError(id, error, close = {}) {
     // Same convention as aiTaskStore: an expired integration is its own status
     // so the UI can offer "reconnect" instead of a generic failure.
     const status = msg.startsWith('needs_reauth') ? 'needs_reauth' : NEUTRAL_ENDS.has(close.outcome?.kind ?? '') ? STOPPED_STATUS : 'error';
-    await run(
-        `UPDATE cowork_schedules
-         SET last_status = $1,
-             last_result = $2,
-             last_run_at = NOW(),
-             run_count = run_count + 1
-         WHERE id = $3`,
-        [status, msg, id],
-    );
     // A failed run has by definition produced nothing — no inference,
     // no doubt: false.
-    await _closeOpenRun(id, { ...close, review: null, status, error: msg, producedOutput: false });
+    return runClose.closeRun(id, { lastStatus: status, lastResult: msg }, { ...close, review: null, status, error: msg, producedOutput: false });
 }
 
 module.exports = {

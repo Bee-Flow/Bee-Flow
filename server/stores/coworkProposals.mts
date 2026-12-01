@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 
+import { storedBriefIn, type StoredBrief } from './coworkBrief.mts';
 import type { Row, Client, CoworkDb as Db } from './lib/coworkDb.mts';
 
 export const COWORK_PROPOSALS_DDL: readonly string[] = Object.freeze([
@@ -83,7 +84,7 @@ export interface Proposal {
 export type NewProposal = Omit<Proposal, 'status' | 'createdAt' | 'decidedAt'>;
 
 /** An approved version of an item's plan. */
-export interface PlanVersion { version: number; definition: unknown; fingerprint: string; briefHash?: string | null }
+export interface PlanVersion { version: number; definition: unknown; fingerprint: string; briefHash?: string | null; brief?: StoredBrief | null }
 
 /** One of an item's last runs: the plan it followed, and the steps that failed with their error class. */
 export interface RunFailures { runId: string; planId: string | null; failed: Array<{ stepId: string; errorClass: string | null }> }
@@ -272,8 +273,8 @@ export function makeCoworkPlanFacts({ db = nodeRequire('../db.js') as Db, ready 
     /** One approved version of an item's plan, or null (usecases/coworkPlanVersions.mts restores it). */
     async function getPlanVersion(scheduleId: string, version: number): Promise<PlanVersion | null> {
         await ready();
-        const row = await db.getOne('SELECT version, definition_json, fingerprint, brief_hash FROM cowork_plans WHERE schedule_id = $1 AND version = $2', [scheduleId, version]);
-        return row ? { version: Number(row.version), definition: parsed(row.definition_json), fingerprint: String(row.fingerprint), briefHash: text(row.brief_hash) } : null;
+        const row = await db.getOne('SELECT version, definition_json, fingerprint, brief_hash, brief_json FROM cowork_plans WHERE schedule_id = $1 AND version = $2', [scheduleId, version]);
+        return row ? { version: Number(row.version), definition: parsed(row.definition_json), fingerprint: String(row.fingerprint), briefHash: text(row.brief_hash), brief: storedBriefIn(row.brief_json) } : null;
     }
 
     /** The newest approved version of an item's plan with this fingerprint, or null. */

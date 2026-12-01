@@ -2,6 +2,7 @@
 // server's own sentence and code. The network is the seam.
 import { act, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { useQueryClient } from '@tanstack/react-query';
 import { renderHookWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import { CoworkChangeError, useCoworkProposalActions } from './coworkProposals';
@@ -33,4 +34,14 @@ it('one that could not be made says why, with its code', async () => {
     await act(async () => { await result.current.requestChange.mutateAsync({ instruction: 'x' }).catch(() => undefined); });
     await waitFor(() => expect(result.current.requestChange.error).toBeInstanceOf(CoworkChangeError));
     expect(result.current.requestChange.error).toMatchObject({ message: 'With this change the steps stay as they are.', code: 'cowork_change_same' });
+});
+
+it('a version brought back says what became of the instructions, and the item is read again for them', async () => {
+    calls = stubRecordingFetch(() => jsonResponse({ automationId: 'a', draft: null, approved: null, widens: [], upToDate: true, instructions: 'restored' }));
+    const { result } = renderHookWithClient(() => ({ client: useQueryClient(), actions: useCoworkProposalActions('w1') }));
+    const { client } = result.current;
+    client.setQueryData(['cowork', 'item', 'w1'], { id: 'w1', prompt: 'The text of now.' });
+    await act(async () => { await result.current.actions.restore.mutateAsync(1); });
+    await waitFor(() => expect(result.current.actions.restore.data?.instructions).toBe('restored'));
+    expect(client.getQueryState(['cowork', 'item', 'w1'])?.isInvalidated).toBe(true);
 });
