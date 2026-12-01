@@ -1,4 +1,5 @@
-import { Copy, Loader2, Sparkles } from 'lucide-react';
+import { Copy, Sparkles } from 'lucide-react';
+import { Button } from '@/ui/Button';
 import React, { useEffect, useRef, useState } from 'react';
 import Modal from '@/components/shared/Modal';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
@@ -118,17 +119,11 @@ export default function ReportModal({ open, onClose, meetings = [] }: ReportModa
                 )}
 
                 <div className="flex items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => generate()}
-                        disabled={busy || !prompt.trim()}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-40 bg-[var(--accent-primary)]"
-                    >
-                        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                    <Button variant="primary" icon={Sparkles} busy={busy} onClick={() => generate()} disabled={!prompt.trim()}>
                         {busy
                             ? t('meeting_notes.report_generating', 'Generating…')
                             : t('meeting_notes.report_generate', 'Generate report')}
-                    </button>
+                    </Button>
                     {result && (
                         <button
                             type="button"

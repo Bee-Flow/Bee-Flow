@@ -20,6 +20,7 @@ import { openingRoute, previewRoleFor, type ScreenParams } from '@/components/ad
 import { BrowserRunProvider, useBrowserRunStore } from '../../components/admin/Studio/AppStudio/runtime/BrowserRunContext';
 import { studioAppsApi } from '../../components/admin/Studio/AppStudio/studioAppsApi';
 import EmptyState from '../../components/shared/EmptyState';
+import { Button } from '@/ui/Button';
 import RequiredConnectionsBanner from '../../components/shared/RequiredConnectionsBanner';
 import useTranslation from '../../hooks/useTranslation';
 import { isNextcloudEmbed } from '../../utils/helpers';
@@ -361,12 +362,15 @@ export default function AppRunPage({ appId, draft = false }: AppRunPageProps) {
                     icon={restricted ? <Users className="w-12 h-12" /> : <CircleSlash className="w-12 h-12" />}
                     title={title}
                     description={description}
-                    action={{
-                        label: t('apps.run.try_again', 'Try again'),
-                        onClick: load,
-                        variant: 'secondary',
-                        icon: <RefreshCw className="w-4 h-4" />,
-                    }}
+                    action={(
+                        <div className="flex flex-wrap justify-center gap-2">
+                            {/* The way out is the main action when retrying cannot change the answer; inside Nextcloud there is no list to go back to. */}
+                            {!ncAppMenuEmbed && (
+                                <Button variant={notAvailable ? 'primary' : 'secondary'} onClick={() => navigate('/app/apps')}>{t('meetings_flow.back_to_apps', 'Back to Apps')}</Button>
+                            )}
+                            <Button variant={notAvailable && !ncAppMenuEmbed ? 'secondary' : 'primary'} icon={RefreshCw} onClick={load}>{t('apps.run.try_again', 'Try again')}</Button>
+                        </div>
+                    )}
                 />
             </div>
         );

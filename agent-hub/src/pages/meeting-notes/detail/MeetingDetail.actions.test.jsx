@@ -75,7 +75,6 @@ vi.mock('./SpeakerEditor', () => ({
     ),
 }));
 vi.mock('./TemplateEditor', () => ({ default: () => null }));
-vi.mock('./MeetingVisibility', () => ({ default: () => null }));
 vi.mock('@/components/shared/Toast', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 /**
@@ -476,6 +475,20 @@ describe('MeetingDetail — a checkbox the server refused (MN-117)', () => {
 
 
 // ── THE LIBRARY ROW AND THE USAGE LIST FOLLOW THE NOTE (MN-116, MN-118, MN-124) ──
+
+describe('MeetingDetail — a failed note offers only what can work without a transcript', () => {
+    it('keeps Re-transcribe and Delete, and leaves out Regenerate notes, Notes style and Edit speakers', async () => {
+        const user = userEvent.setup();
+        H.state.meeting = { ...note([AI_ITEM]), status: 'failed', failureReason: 'boom' };
+        renderWithClient(<MeetingDetail id="m-1" currentUserId="me" currentUserName="Me" />);
+        await user.click(screen.getByRole('button', { name: 'More for this meeting' }));
+        expect(screen.getByText('Re-transcribe')).toBeTruthy();
+        expect(screen.getByText('Delete meeting')).toBeTruthy();
+        expect(screen.queryByText('Regenerate notes')).toBeNull();
+        expect(screen.queryByText('Notes style')).toBeNull();
+        expect(screen.queryByText('Edit speakers')).toBeNull();
+    });
+});
 
 describe('MeetingDetail — re-transcribe keeps the library row current (MN-116)', () => {
     it('marks the row processing, then hands it the finished note', async () => {

@@ -6,6 +6,7 @@ import { formatMeetingLength } from '../lib/format';
 import { failureShort } from '../lib/failureText';
 import { meetingDate } from '../lib/meetingDates';
 import SourceBadge from '../detail/SourceBadge';
+import { isImportedSource } from '../lib/sourceBadge';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 /**
@@ -164,7 +165,7 @@ function RowExtras({ meeting, shared }: { meeting: LibraryMeeting; shared: strin
             {(meeting.tags || []).slice(0, 2).map((tag) => (
                 <span key={tag} className={cx('max-w-[140px] truncate text-[var(--ui-text-subtle)]', TEXT_XS)}>#{tag}</span>
             ))}
-            <SourceBadge source={meeting.source} />
+            {isImportedSource(meeting.source) && <SourceBadge source={meeting.source} />}
             {shared && (
                 <span className="relative z-10 inline-flex text-[var(--ui-text-subtle)]" title={shared} aria-hidden="true">
                     <Share2 className="size-3.5" />
