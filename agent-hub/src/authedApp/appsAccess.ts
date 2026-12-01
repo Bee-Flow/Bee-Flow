@@ -9,9 +9,13 @@ type Check = (id: string) => boolean;
  * about what a person has.
  */
 
-/** Published apps: the app_studio capability and the role's use_apps. */
-export function canSeeApps({ can, hasPermission }: { can: Check; hasPermission: Check }): boolean {
-    return can('app_studio') && hasPermission('use_apps');
+/**
+ * Published apps: the role's use_apps, and App Studio in the ORGANISATION. Using an app needs no App Studio grant
+ * of one's own: an org admin gives App Studio to the group that builds, and whoever an app is published to opens it
+ * (the server's requireOrgCapability). Building is Studio's, behind the person's own grant.
+ */
+export function canSeeApps({ can, orgHas, hasPermission }: { can: Check; orgHas?: Check; hasPermission: Check }): boolean {
+    return (can('app_studio') || !!orgHas?.('app_studio')) && hasPermission('use_apps');
 }
 
 /** Published forms: the role's use_forms, the automations licence and the organisation's programme. */

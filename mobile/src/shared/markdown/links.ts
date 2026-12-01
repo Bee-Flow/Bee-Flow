@@ -93,7 +93,9 @@ export const PHONE_WEB_PAGES: readonly (readonly [page: string, address: string]
     ['projects', '/app/projects/'],
     ['settings', '/app/settings'],
     ['settings', '/app/settings/'],
-    ['apps', '/app/apps'],
+    // Apps' Start page, then its list of applications.
+    ['toolbox', '/app/apps'],
+    ['apps', '/app/apps/list'],
     ['appRun', '/app/apps/'],
     ['forms', '/app/forms'],
     ['formView', '/app/forms/'],

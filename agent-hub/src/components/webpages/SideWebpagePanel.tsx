@@ -73,7 +73,7 @@ export default function SideWebpagePanel({
         }
         // Without the shell's callback: a move of the router itself (no page load, which inside Nextcloud is a page
         // Nextcloud does not have).
-        navigate(`/app/toolbox/webpages/${webpageId}`);
+        navigate(`/app/apps/webpages/${webpageId}`);
     };
 
     const wp = state.data?.webpage;

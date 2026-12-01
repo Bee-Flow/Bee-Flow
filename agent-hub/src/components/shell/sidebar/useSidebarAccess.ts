@@ -46,7 +46,7 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
     // "Available on a higher plan" on every load. A row is only locked once
     // the answer is real; until then the failed gate hides the row.
     const {
-        can: canUseCapability, lockReason: entitlementLockReason,
+        can: canUseCapability, orgHas, lockReason: entitlementLockReason,
         loading: entitlementsLoading, error: entitlementsError,
     } = useEntitlements();
     const lockReason: LockReason = (entitlementsLoading || entitlementsError || !entitlementLockReason)
@@ -70,7 +70,7 @@ export function useSidebarAccess({ user, isMobile, currentPage, hasPermissionPro
         && canSeeStudioFor({ user, sections: studioNavSections(STUDIO_APPS, gateCtx) });
 
     // Published apps/forms + per-Studio-section recent items + counts for the flyouts.
-    const canSeeApps = canSeeAppsFor({ can: canUseCapability, hasPermission });
+    const canSeeApps = canSeeAppsFor({ can: canUseCapability, orgHas, hasPermission });
     const data = useStudioSectionData({ currentPage, canSeeApps, hasPermission, hasLicenseFeature, user, countsEnabled: studioCountsEnabled });
 
     // Webpages, in the Toolbox row: seen with the licence, made with use_webpages too. Not on a phone.

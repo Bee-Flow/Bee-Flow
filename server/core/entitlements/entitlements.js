@@ -648,7 +648,8 @@ function snapshotBucketHas(bucketSets, arrayBuckets, kind, capId) {
 }
 
 // ── public: requireCapability middleware ────────────────────────────────────
-function requireCapability(capId) {
+// `orgWide`: the organisation having it is enough (to USE what a holder made: a published app).
+function requireCapability(capId, { orgWide = false } = {}) {
     const cap = registry.getCapability(capId);
     if (!cap) throw new Error(`requireCapability: unknown capability '${capId}'`);
     // Tagged (auth/gateMeta.js) so a router walk can recover WHICH capability
@@ -672,8 +673,7 @@ function requireCapability(capId) {
             res.set('Retry-After', '1');
             return next(new HttpError(503, 'entitlement_unavailable', 'entitlement_unavailable', { retry_after: 1 }));
         }
-        if (snapshotHas(snap, capId)) return next();
-
+        if (snapshotHas(snap, capId) || (orgWide && snapshotBucketHas(null, snap.orgAvailable, cap.kind, capId))) return next();
         const inCeiling = snapshotBucketHas(snap._sets?.ceiling, snap.ceiling, cap.kind, capId);
         if (!inCeiling) {
             // Outside the plan/license ceiling → upgrade CTA. Keep the grep-able
@@ -690,7 +690,7 @@ function requireCapability(capId) {
         recordFeatureGate({ feature: capId, tier: snap.tier, decision: 'deny' });
         log.warn(`[entitlements] feature_disabled user=${req.session?.user?.id} cap=${capId} kind=${cap.kind}`);
         return res.status(403).json({ error: 'feature_disabled', feature: capId });
-    }, { axis: 'capability', id: capId, kind: cap.kind, licenseFeature: cap.licenseFeature || null });
+    }, { axis: 'capability', id: capId, kind: cap.kind, licenseFeature: cap.licenseFeature || null, ...(orgWide ? { orgWide } : {}) });
 }
 
 // ── public: programmatic capability check ───────────────────────────────────

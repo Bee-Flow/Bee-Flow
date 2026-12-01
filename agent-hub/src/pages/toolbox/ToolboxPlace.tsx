@@ -28,9 +28,9 @@ type User = Parameters<typeof canSeeForms>[0]['user'];
 /** The Toolbox tabs this person has: one answer for the page, its landing address and the sidebar row. */
 export function useToolboxTabs(user: User, hasPermission: (permission: string) => boolean): ToolboxTab[] {
     const { hasFeature } = useLicenseContext();
-    const { can } = useEntitlements();
+    const { can, orgHas } = useEntitlements();
     return toolboxTabs({
-        apps: canSeeApps({ can, hasPermission }),
+        apps: canSeeApps({ can, orgHas, hasPermission }),
         forms: canSeeForms({ user, hasLicenseFeature: hasFeature, hasPermission }),
         webpages: canSeeWebpages({ can, hasLicenseFeature: hasFeature }),
     });

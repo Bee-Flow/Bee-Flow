@@ -28,18 +28,19 @@ export const PAGE_ROUTES: Record<string, string> = {
     // detail page. Studio → Automations keeps the flow builder for multi-step work.
     // Legacy /app/work and /app/studio/cowork/:id resolve here too (below).
     cowork: '/app/cowork',
-    // Consumer directory of published App Studio apps. The run view for a
-    // single app lives at /app/apps/:id (page key 'appRun', matched below).
-    apps: '/app/apps',
+    // Consumer directory of published App Studio apps (the Applications tab of
+    // Apps). The run view for a single app lives at /app/apps/:id (page key
+    // 'appRun', matched below).
+    apps: '/app/apps/list',
     // Directory of every form published in the organisation. A form has no
     // detail page of its own — its public address IS the page — so rows here
     // open /f/<token> rather than a /app/forms/:id.
     forms: '/app/forms',
-    // The Toolbox: the member place that holds the published apps, the forms
-    // and the webpages, one tab each. /app/toolbox opens the first tab this
-    // person has; the Apps and Forms tabs keep their own addresses
-    // (/app/apps, /app/forms), the Webpages tab is /app/toolbox/webpages.
-    toolbox: '/app/toolbox',
+    // Apps (it was the Toolbox): the member place that holds the published
+    // apps, the forms and the webpages. /app/apps is its Start page; the
+    // Applications list is /app/apps/list, the forms /app/forms, the webpages
+    // /app/apps/webpages. /app/toolbox[/…] forwards (APP_ROUTES below).
+    toolbox: '/app/apps',
     // The member library keeps the normal sidebar and omits Studio management.
     documents: '/app/documents',
     reports: '/app/reports',
@@ -61,8 +62,8 @@ export const PAGE_ROUTES: Record<string, string> = {
     // the back button, or survive a reload. For a feature whose entire point is
     // "send this to a colleague", that was the sharpest edge in it.
     projects: '/app/projects',
-    // The Toolbox's Webpages tab; one page opens at /app/toolbox/webpages/<id>.
-    webpages: '/app/toolbox/webpages',
+    // The Webpages of Apps; one page opens at /app/apps/webpages/<id>.
+    webpages: '/app/apps/webpages',
     // Every building block of src/ui/ in Light, Dark and High contrast: for
     // platform administrators and a development build (the page refuses others).
     uiGallery: '/app/ui-gallery',
@@ -99,7 +100,8 @@ export const PAGE_ROUTES: Record<string, string> = {
 // top-level sidebar row therefore needs either a phone-shaped page and an
 // entry here, or the row hidden below 768px; without one of the two, tapping
 // it bounces to /app via MobileRouteGuard.
-export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings', 'search']);
+// 'toolbox' is Apps' Start page: /app/apps, the address a phone opened the apps under before it was the Start page.
+export const MOBILE_ALLOWED_PAGES = new Set(['agents', 'projects', 'settings', 'appRun', 'apps', 'toolbox', 'forms', 'formView', 'cowork', 'approvals', 'documents', 'meetings', 'search']);
 export const isPageAllowedOnMobile = (page: string) => MOBILE_ALLOWED_PAGES.has(page);
 
 // ── The approvals slice of Studio (B2) ─────────────────────────────────
@@ -215,7 +217,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/studio/meeting-notes', page: 'meetings', redirect: '/app/meetings' },
     { pattern: '/app/studio/meeting-notes/:meetingId/*', page: 'meetings', redirect: '/app/meetings/:meetingId' },
     // /app/studio/webpages[/<id>] is Studio's Webpages section again (making and changing a page); the page to open
-    // is /app/toolbox/webpages[/<id>] (and /app/webpages/<id>, below).
+    // is /app/apps/webpages[/<id>] (and /app/webpages/<id>, below).
     // Studio's sections are not routes: /app/studio/<segment> is read by
     // components/admin/Studio/studioRoutes.ts from the Studio app registry.
     { pattern: '/app/studio/*', page: 'studio' },
@@ -242,17 +244,22 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/app/notebooks/:id/*', page: 'studio' },
     { pattern: '/app/projects/*', page: 'projects' },
     // The address the webpage tools still mint (core/appPaths.webpagePath).
-    { pattern: '/app/webpages', page: 'webpages', redirect: '/app/toolbox/webpages' },
-    { pattern: '/app/webpages/:webpageId/*', page: 'webpages', redirect: '/app/toolbox/webpages/:webpageId' },
-    // The Toolbox: its own address opens the first tab this person has; the
-    // Apps and Forms tabs answer at their own addresses too.
-    { pattern: '/app/toolbox', page: 'toolbox' },
-    { pattern: '/app/toolbox/apps', page: 'apps', redirect: '/app/apps' },
+    { pattern: '/app/webpages', page: 'webpages', redirect: '/app/apps/webpages' },
+    { pattern: '/app/webpages/:webpageId/*', page: 'webpages', redirect: '/app/apps/webpages/:webpageId' },
+    // Apps was called the Toolbox: its old addresses (in bookmarks, mails and
+    // chats) forward to the new ones.
+    { pattern: '/app/toolbox', page: 'toolbox', redirect: '/app/apps' },
+    { pattern: '/app/toolbox/apps', page: 'apps', redirect: '/app/apps/list' },
     { pattern: '/app/toolbox/forms', page: 'forms', redirect: '/app/forms' },
-    { pattern: '/app/toolbox/webpages/:webpageId?', page: 'webpages' },
-    // The directory of published apps, then the run view of one app. The run
-    // view is the standalone end-user surface; the directory keeps the sidebar.
-    { pattern: '/app/apps', page: 'apps' },
+    { pattern: '/app/toolbox/webpages', page: 'webpages', redirect: '/app/apps/webpages' },
+    { pattern: '/app/toolbox/webpages/:webpageId/*', page: 'webpages', redirect: '/app/apps/webpages/:webpageId' },
+    // Apps: its Start page, the directory of published apps, the webpages,
+    // then the run view of one app (an id is a UUID, so it never meets the
+    // words before it). The run view is the standalone end-user surface; the
+    // rest keeps the sidebar.
+    { pattern: '/app/apps', page: 'toolbox' },
+    { pattern: '/app/apps/list', page: 'apps' },
+    { pattern: '/app/apps/webpages/:webpageId?', page: 'webpages' },
     { pattern: '/app/apps/:appId/*', page: 'appRun' },
     // Every published form, then one form rendered inside the workspace (the
     // same page answers anonymously at /f/:token).

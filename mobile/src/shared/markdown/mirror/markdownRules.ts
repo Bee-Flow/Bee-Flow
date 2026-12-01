@@ -21,7 +21,7 @@ export function stripDirectiveBlocks(text: string): string {
 }
 
 /** Links the web draws as a card instead of an anchor. */
-export const WEBPAGE_CARD = /^\/app\/(?:studio\/|toolbox\/)?webpages\/[a-zA-Z0-9_-]+$/;
+export const WEBPAGE_CARD = /^\/app\/(?:studio\/|toolbox\/|apps\/)?webpages\/[a-zA-Z0-9_-]+$/;
 export const DOCUMENT_CARD = /^\/app\/studio\/documents\/[a-zA-Z0-9_-]+$/;
 
 /** The id a heading gets: lower case, letters/digits/spaces/hyphens kept, spaces to hyphens. */
