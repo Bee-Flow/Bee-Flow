@@ -10,7 +10,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { resume, wakeOf, wakeForEvent, afterApproval } = require('./coworkPause.mts');
+const { resume, toggled, wakeOf, wakeForEvent, afterApproval } = require('./coworkPause.mts');
 
 const NOW = new Date('2026-12-10T12:00:00.000Z');
 const PAST = '2026-12-03T09:00:00.000Z';
@@ -41,10 +41,18 @@ test('a one-off whose time passed while it was paused is refused, with a code an
     assert.deepStrictEqual(seen, []);
 });
 
-test('one that already ran is over: resuming it starts no second run', async () => {
+test('one that already ran is over: resuming it is refused, with what to do, and starts no second run', async () => {
     const { deps, seen } = world();
-    assert.deepStrictEqual(await resume(item({ lastRunAt: '2026-12-03T09:01:00.000Z' }), deps), { isActive: false, code: 'already_ran' });
+    for (const over of [{ lastRunAt: '2026-12-03T09:01:00.000Z' }, { lastRunAt: '2026-12-03T09:01:00.000Z', inactiveReason: null }, { inactiveReason: 'ended' }, { inactiveReason: 'ended', nextRunAt: AHEAD }]) {
+        await assert.rejects(resume(item(over), deps), (/** @type {any} */ e) => e.status === 409 && e.code === 'cowork_time_passed' && /ran already/.test(e.message));
+    }
     assert.deepStrictEqual(seen, []);
+});
+
+test('only its owner\'s own pause is said to be theirs', async () => {
+    const { deps, seen } = world();
+    await toggled(item({ isActive: true, inactiveReason: null }), deps);
+    assert.deepStrictEqual(seen, [['update', { isActive: false, inactiveReason: 'owner' }]]);
 });
 
 test('a moment still ahead, and a start on an event, just go on', async () => {
@@ -59,6 +67,8 @@ test('a new moment switches a task on that its own end switched off, and keeps a
     assert.deepStrictEqual(wakeOf(item({ inactiveReason: 'ended' }), AHEAD, NOW), { isActive: true });
     assert.deepStrictEqual(wakeOf(item({ inactiveReason: null, lastRunAt: '2026-12-03T09:01:00.000Z' }), AHEAD, NOW), { isActive: true }, 'an older one that never said why');
     assert.deepStrictEqual(wakeOf(item({ inactiveReason: 'owner' }), AHEAD, NOW), {});
+    assert.deepStrictEqual(wakeOf(item({ inactiveReason: 'owner', lastRunAt: '2026-12-03T09:01:00.000Z' }), AHEAD, NOW), { isActive: true }, 'it ran: whatever its row says, it is over');
+    assert.deepStrictEqual(wakeOf(item({ inactiveReason: 'budget', lastRunAt: '2026-12-03T09:01:00.000Z' }), AHEAD, NOW), {});
     assert.deepStrictEqual(wakeOf(item({ inactiveReason: 'budget' }), AHEAD, NOW), {});
     assert.deepStrictEqual(wakeOf(item({ inactiveReason: 'ended' }), PAST, NOW), {}, 'a moment that is gone wakes nothing');
     assert.deepStrictEqual(wakeOf(item({ isActive: true, inactiveReason: null }), AHEAD, NOW), {});

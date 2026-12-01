@@ -15,6 +15,8 @@
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 
+import { keepBriefBefore, storedBriefIn, type StoredBrief } from './coworkBrief.mts';
+
 const nodeRequire = createRequire(import.meta.url);
 
 type Row = Record<string, unknown>;
@@ -39,6 +41,8 @@ export interface ApprovedPlan {
     approvedAt: string | null;
     /** The instructions it was made from (core/cowork/plan/planBrief.mts); null: not known. */
     briefHash?: string | null;
+    /** The instructions it goes with (./coworkBrief.mts); null: not kept. */
+    brief?: StoredBrief | null;
 }
 
 /** A run that followed a plan: the plan it ran, and the automation run that holds its steps (null: it never started). */
@@ -72,8 +76,12 @@ export interface ApproveInput {
     approvedBy: string;
     /** The instructions the plan was made from; undefined: those the item's plan was made from. */
     briefHash?: string | null;
-    /** The item's instructions from this approval on (a change its owner asked for); undefined: as they are. */
+    /** The sentence of the item from this approval on (a change its owner asked for); undefined: as it is. */
     brief?: string | null;
+    /** All its instructions from this approval on (an earlier version brought back); undefined: as they are. */
+    instructions?: StoredBrief | null;
+    /** The instructions this version goes with, kept with it; undefined: not known. */
+    keptBrief?: StoredBrief | null;
 }
 
 function parse(text: unknown): unknown {
@@ -94,6 +102,7 @@ function rowToPlan(r: Row | null | undefined): ApprovedPlan | null {
         approvedBy: String(r.approved_by),
         approvedAt: r.approved_at ? new Date(r.approved_at as string).toISOString() : null,
         briefHash: r.brief_hash ? String(r.brief_hash) : null,
+        brief: storedBriefIn(r.brief_json),
     };
 }
 
@@ -144,25 +153,30 @@ export function makeCoworkPlans({ db = nodeRequire('../db.js') as Db, ready = as
         await ready();
         return db.withTransaction(async (client) => {
             // The item's row is the lock: two approvals of one item take their version numbers one after the other.
-            const locked = await client.query('SELECT id FROM cowork_schedules WHERE id = $1 FOR UPDATE', [input.scheduleId]);
-            if (locked.rows.length === 0) throw new Error(`Cowork item ${input.scheduleId} does not exist`);
+            const { rows: [item] } = await client.query('SELECT * FROM cowork_schedules WHERE id = $1 FOR UPDATE', [input.scheduleId]);
+            if (!item) throw new Error(`Cowork item ${input.scheduleId} does not exist`);
+            if (input.instructions ?? input.brief) await keepBriefBefore(client, item, input.instructions ? { ...input.instructions } : { prompt: input.brief });
             const last = await client.query('SELECT COALESCE(MAX(version), 0)::int AS v FROM cowork_plans WHERE schedule_id = $1', [input.scheduleId]);
             const version = (Number(last.rows[0]?.v) || 0) + 1;
             const inserted = await client.query(
-                `INSERT INTO cowork_plans (id, schedule_id, automation_id, version, definition_json, permissions_json, fingerprint, approved_by, brief_hash)
-                 SELECT $1::text, s.id, $3::text, $4::int, $5::text, $6::text, $7::text, $8::text, CASE WHEN $9::boolean THEN $10::text ELSE s.plan_brief_hash END
+                `INSERT INTO cowork_plans (id, schedule_id, automation_id, version, definition_json, permissions_json, fingerprint, approved_by, brief_hash, brief_json)
+                 SELECT $1::text, s.id, $3::text, $4::int, $5::text, $6::text, $7::text, $8::text, CASE WHEN $9::boolean THEN $10::text ELSE s.plan_brief_hash END,
+                        COALESCE($11::text, (SELECT k.brief_json FROM cowork_plans k WHERE k.schedule_id = s.id AND k.brief_json IS NOT NULL
+                             AND k.brief_hash = CASE WHEN $9::boolean THEN $10::text ELSE s.plan_brief_hash END ORDER BY k.version DESC LIMIT 1))
                    FROM cowork_schedules s WHERE s.id = $2 RETURNING *`,
                 [randomUUID(), input.scheduleId, input.automationId, version, JSON.stringify(input.definition), JSON.stringify(input.permissions), input.fingerprint, input.approvedBy,
-                    input.briefHash !== undefined, input.briefHash ?? null],
+                    input.briefHash !== undefined, input.briefHash ?? null, input.keptBrief ? JSON.stringify(input.keptBrief) : null],
             );
             const plan = rowToPlan(inserted.rows[0]) as ApprovedPlan;
             await client.query(
                 `UPDATE cowork_schedules SET plan_id = $2, plan_automation_id = $3, prompt = COALESCE($4, prompt),
+                        enabled_apps = CASE WHEN $6::boolean THEN $7 ELSE enabled_apps END, model_tier = CASE WHEN $6::boolean THEN COALESCE($8, model_tier) ELSE model_tier END,
                         plan_brief_hash = (SELECT p.brief_hash FROM cowork_plans p WHERE p.id = $2),
                         last_status = CASE WHEN $5::boolean AND last_status IN ('error', 'failed', 'timeout', 'incomplete') THEN 'pending' ELSE last_status END
                   WHERE id = $1`,
                 // A person approved these steps after a run that failed: that failure is of the steps before them.
-                [input.scheduleId, plan.id, input.automationId, input.brief ?? null, !input.approvedBy.startsWith('cowork:')],
+                [input.scheduleId, plan.id, input.automationId, input.instructions?.prompt ?? input.brief ?? null, !input.approvedBy.startsWith('cowork:'),
+                    !!input.instructions, input.instructions?.enabledApps ? JSON.stringify(input.instructions.enabledApps) : null, input.instructions?.modelTier ?? null],
             );
             return plan;
         });
@@ -183,15 +197,20 @@ function makeCoworkPlanReads({ db, ready }: { db: Db; ready: () => Promise<unkno
         ));
     }
 
-    /** Note on a run of a plan which plan it ran and which automation run holds its step trace. */
-    async function linkPlanRun(runId: string | null | undefined, { planId, automationRunId, independence, trustedSteps }: { planId: string; automationRunId?: string | null; independence?: string | null; trustedSteps?: string[] | null }): Promise<void> {
-        if (!runId) return;
+    /**
+     * Note on a run of a plan which plan it ran and which automation run holds its step trace. Answers where the run
+     * stands at that instant: closed meanwhile (`ours` false), or stopped by its owner. A stop asked after this answer
+     * finds the automation run on the row and cancels it.
+     */
+    async function linkPlanRun(runId: string | null | undefined, { planId, automationRunId, independence, trustedSteps }: { planId: string; automationRunId?: string | null; independence?: string | null; trustedSteps?: string[] | null }): Promise<{ ours: boolean; stop: boolean }> {
+        if (!runId) return { ours: true, stop: false };
         await ready();
-        await db.run(
+        const row = await db.getOne(
             `UPDATE cowork_runs SET plan_id = $2, automation_run_id = COALESCE($3, automation_run_id), independence = COALESCE($4, independence),
-                    trusted_steps = COALESCE($5, trusted_steps) WHERE id = $1`,
+                    trusted_steps = COALESCE($5, trusted_steps) WHERE id = $1 RETURNING stop_requested, finished_at`,
             [runId, planId, automationRunId ?? null, independence ?? null, trustedSteps ? JSON.stringify(trustedSteps) : null],
         );
+        return { ours: !!row && !row.finished_at, stop: row?.stop_requested === true };
     }
 
     /** The owner's choice of how independent the item's plan may be (NULL: not chosen). */

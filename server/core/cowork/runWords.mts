@@ -7,7 +7,7 @@
  *           Cowork's own tools (asking for a review, giving its verdict) are marked `internal`: no step of the work.
  *   PLAIN   How a run ended, as one sentence its owner understands: the step by its title and the cause by its class
  *           (an app that is no longer allowed, a sign-in that ran out, a step that could not read from another, the
- *           AI's own verdict, a list that never arrived, a run that took too long). Never a step id, a reference in
+ *           AI's own verdict, an AI that is not available, a list that never arrived, a run that took too long). Never a step id, a reference in
  *           braces, a tool name or the engine's own words: the raw error stays on the run, for "Technical details".
  *           Null for a run that simply went well.
  *
@@ -19,6 +19,7 @@ import type { Definition, Effect, ToolLookups } from './plan/planTypes.mts';
 import { planViewOf } from './plan/planView.mts';
 import { OUTCOME_TOOL_NAME, REVIEW_TOOL_NAME } from './runActivity.mts';
 import { toolLookups } from './plan/planLookups.mts';
+import { saysAiUnavailable } from './aiUnavailable.mts';
 import { runCodeIn, type RunCode } from './runCodes.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -151,6 +152,12 @@ function aiReasonOf(error: string): string | null {
     return reason && !reason.includes('{{') && !reason.toLowerCase().includes('automation') ? reason : null;
 }
 
+/** The code of a failure whose row keeps none of its own, from its error. */
+function codeInText(error: string): RunCode | 'privacy' | null {
+    if (saysAiUnavailable(error)) return 'ai_unavailable';
+    return hasAny(error.toLowerCase(), SHIELDED) ? 'privacy' : null;
+}
+
 /** What a run's sentence is made of; null for a run that went well and has nothing to say. */
 export function runWordsOf(run: WordedRun, plan: PlanWords | null, lookups: Lookups = toolLookups()): RunWords | null {
     if (!FAILED.has(run.status ?? '')) return run.outcome?.kind === 'nothing_to_do' ? NOTHING : null;
@@ -163,7 +170,7 @@ export function runWordsOf(run: WordedRun, plan: PlanWords | null, lookups: Look
         source: titleOf(plan, sourceId),
         app: appOfFailure(cause, (stepId && plan?.tools.get(stepId)) || null, error, lookups),
         reason: cause === 'ai_failed' ? aiReasonOf(error) : null,
-        code: runCodeIn(run.outcome?.kind) ?? (hasAny(error.toLowerCase(), SHIELDED) ? 'privacy' : null),
+        code: runCodeIn(run.outcome?.kind) ?? codeInText(error),
     };
 }
 
@@ -174,7 +181,7 @@ function appOfFailure(cause: RunCause, stepTool: string | null, error: string, l
 }
 
 /** The sentences of the codes that are no class of their own. */
-const CODED: ReadonlySet<string> = new Set(['privacy', 'stopped', 'rejected', 'budget', 'policy', 'plan_refused', 'interrupted']);
+const CODED: ReadonlySet<string> = new Set(['privacy', 'stopped', 'rejected', 'budget', 'policy', 'plan_refused', 'interrupted', 'ai_unavailable']);
 
 /** Which of a class's sentences fits what is known: with the step and the app, with one of them, or neither. */
 const VARIANT: Readonly<Partial<Record<RunCause, (w: RunWords) => string>>> = {

@@ -9,6 +9,7 @@
  *   policy         the organisation does not let Cowork run
  *   plan_refused   the approved steps may not run as they are any more
  *   interrupted    the server it ran on stopped
+ *   ai_unavailable no provider serves its model, or the provider refuses the key: waiting does not help
  */
 
 /** A run ended by its owner's own choice. */
@@ -16,8 +17,8 @@ export const NEUTRAL_ENDS: ReadonlySet<string> = new Set(['stopped', 'rejected']
 /** The status of a run (and of its item) that its owner ended. */
 export const STOPPED_STATUS = 'stopped';
 
-export type RunCode = 'stopped' | 'rejected' | 'deadline' | 'budget' | 'policy' | 'plan_refused' | 'interrupted';
-const CODES: ReadonlySet<string> = new Set(['stopped', 'rejected', 'deadline', 'budget', 'policy', 'plan_refused', 'interrupted']);
+export type RunCode = 'stopped' | 'rejected' | 'deadline' | 'budget' | 'policy' | 'plan_refused' | 'interrupted' | 'ai_unavailable';
+const CODES: ReadonlySet<string> = new Set(['stopped', 'rejected', 'deadline', 'budget', 'policy', 'plan_refused', 'interrupted', 'ai_unavailable']);
 
 /** A run that ended for a reason with a code. */
 export class RunCodeError extends Error {

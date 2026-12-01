@@ -2,6 +2,11 @@
  * The runs of Cowork items that are on the go, as their rows say it (next to stores/coworkStore.js, which re-exports
  * these): a run says now and then that it is alive, hears there that its owner wants it stopped, and is closed as
  * interrupted once it stopped saying so. All of it in the database, so it holds over every server that runs Cowork.
+ *
+ * A run is its ROW: a row that is closed is taken from whoever runs it, who hears so on its next word and stops before
+ * its next step (core/cowork/runLease.mts). So before a silent run is closed, what could still act for it is stopped
+ * (its run of the automation engine), and the moment it was started for is over: what it may have done is never done a
+ * second time by itself.
  */
 
 import { createRequire } from 'node:module';
@@ -16,6 +21,12 @@ export const INTERRUPTED_TEXT = 'This run was interrupted — the server stopped
 
 /** The open runs an item has, as Stop reads them. */
 export interface OpenRun { id: string; automationRunId: string | null; silent: boolean }
+/** A run that cannot be on the go any more, before it is closed. */
+export interface StaleRun { id: string; scheduleId: string; automationRunId: string | null; triggerKind: string }
+/** Stop what could still act for a run that is about to be closed (its run of the automation engine). */
+export type Fence = (run: StaleRun) => Promise<unknown>;
+
+const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
 const rowsOf = (res: unknown): Row[] => {
     const rows = res && typeof res === 'object' ? (res as { rows?: unknown }).rows : null;
@@ -30,10 +41,11 @@ const closeSql = (which: string) => `
                outcome_json = COALESCE(outcome_json, '{"kind":"interrupted"}'),
                duration_ms = GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000)::int
          WHERE finished_at IS NULL AND (${which})
-         RETURNING schedule_id
+         RETURNING id, schedule_id
     ), s AS (
         UPDATE cowork_schedules SET last_status = 'error', last_result = $1
          WHERE id IN (SELECT schedule_id FROM r) AND last_status = 'running'
+           AND NOT EXISTS (SELECT 1 FROM cowork_runs o WHERE o.schedule_id = cowork_schedules.id AND o.finished_at IS NULL AND o.id NOT IN (SELECT id FROM r))
     )
     SELECT schedule_id FROM r`;
 
@@ -43,12 +55,19 @@ const FREE_SQL = (which: string) => `UPDATE cowork_schedules SET last_status = '
 
 const SILENT = `heartbeat_at IS NOT NULL AND heartbeat_at < NOW() - ($2::bigint * INTERVAL '1 millisecond')`;
 
-export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = async () => {} }: { db?: Db; ready?: () => Promise<unknown> } = {}) {
-    /** The item's run is alive. Answers whether its owner wants it stopped. */
-    async function beat(scheduleId: string): Promise<{ stop: boolean }> {
+interface LiveDeps {
+    db?: Db;
+    ready?: () => Promise<unknown>;
+    /** The item's moment that passed is over (./coworkClock.mts passMoment). */
+    passMoment?: (scheduleId: string) => Promise<unknown>;
+}
+
+export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = async () => {}, passMoment = async () => {} }: LiveDeps = {}) {
+    /** The run is alive. `ours` is false when its row was closed, `stop` when its owner wants it stopped. */
+    async function beat(runId: string): Promise<{ ours: boolean; stop: boolean }> {
         await ready();
-        const rows = await db.getAll('UPDATE cowork_runs SET heartbeat_at = NOW() WHERE schedule_id = $1 AND finished_at IS NULL RETURNING stop_requested', [scheduleId]);
-        return { stop: rows.some((r) => r.stop_requested === true) };
+        const row = await db.getOne('UPDATE cowork_runs SET heartbeat_at = NOW() WHERE id = $1 AND finished_at IS NULL RETURNING stop_requested', [runId]);
+        return { ours: !!row, stop: row?.stop_requested === true };
     }
 
     /** Its owner wants the item's open runs stopped. Answers them. */
@@ -59,13 +78,37 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
              RETURNING id, automation_run_id, (heartbeat_at IS NOT NULL AND heartbeat_at < NOW() - ($2::bigint * INTERVAL '1 millisecond')) AS silent`,
             [scheduleId, RUN_SILENT_MS],
         );
-        return rows.map((r) => ({ id: String(r.id), automationRunId: r.automation_run_id ? String(r.automation_run_id) : null, silent: r.silent === true }));
+        return rows.map((r) => ({ id: String(r.id), automationRunId: text(r.automation_run_id), silent: r.silent === true }));
+    }
+
+    /** Close one run that is (still) stale. Answers whether it was. */
+    async function closeStale(run: StaleRun, which: string, params: unknown[], fence: Fence | undefined): Promise<boolean> {
+        await fence?.(run);
+        if (run.triggerKind === 'schedule') await passMoment(run.scheduleId);
+        return rowsOf(await db.run(closeSql(`id = $4 AND (${which})`), [INTERRUPTED_TEXT, RUN_SILENT_MS, ...params, run.id])).length > 0;
+    }
+
+    /** Close the open runs that match. `which` reads $2 (silent after) and $3. Answers how many. */
+    async function closeAll(which: string, param: unknown, fence: Fence | undefined): Promise<number> {
+        const rows = await db.getAll(
+            `SELECT id, schedule_id, automation_run_id, trigger_kind FROM cowork_runs WHERE $1::text IS NOT NULL AND finished_at IS NULL AND (${which})`,
+            [INTERRUPTED_TEXT, RUN_SILENT_MS, param],
+        );
+        let closed = 0;
+        let failed: unknown = null;
+        for (const r of rows) {
+            const run = { id: String(r.id), scheduleId: String(r.schedule_id), automationRunId: text(r.automation_run_id), triggerKind: String(r.trigger_kind) };
+            // One that cannot be closed now stays open for the next sweep; it never keeps the others waiting.
+            if (await closeStale(run, which, [param], fence).catch((e: unknown) => { failed = e; return false; })) closed += 1;
+        }
+        if (failed) throw failed;
+        return closed;
     }
 
     /** The item's runs whose server is gone are closed now, and the item is free again. Answers how many. */
-    async function releaseSilent(scheduleId: string): Promise<number> {
+    async function releaseSilent(scheduleId: string, { fence }: { fence?: Fence } = {}): Promise<number> {
         await ready();
-        const closed = rowsOf(await db.run(closeSql(`schedule_id = $3 AND ${SILENT}`), [INTERRUPTED_TEXT, RUN_SILENT_MS, scheduleId])).length;
+        const closed = await closeAll(`schedule_id = $3::text AND ${SILENT}`, scheduleId, fence);
         await db.run(FREE_SQL('id = $2'), [INTERRUPTED_TEXT, scheduleId]);
         return closed;
     }
@@ -76,13 +119,11 @@ export function makeCoworkRunLive({ db = nodeRequire('../db.js') as Db, ready = 
      * `olderThanMs` (a run from an older server, an early return). `getDueSchedules` leaves 'running' out, so without
      * this that schedule would silently never run again. Called from the runner tick, before it asks what is due.
      */
-    async function reapStaleRuns({ olderThanMs = 30 * 60 * 1000 }: { olderThanMs?: number } = {}): Promise<number> {
+    async function reapStaleRuns({ olderThanMs = 30 * 60 * 1000, fence }: { olderThanMs?: number; fence?: Fence } = {}): Promise<number> {
         await ready();
         const age = Math.max(60_000, Math.round(Number(olderThanMs) || 0));
-        const which = `(${SILENT}) OR started_at < NOW() - ($3::bigint * INTERVAL '1 millisecond')`;
-        const closed = rowsOf(await db.run(closeSql(which), [INTERRUPTED_TEXT, RUN_SILENT_MS, age])).length;
         await db.run(FREE_SQL('TRUE'), [INTERRUPTED_TEXT]).catch((e: unknown) => bestEffort('stores/coworkRunLive:free', e));
-        return closed;
+        return closeAll(`(${SILENT}) OR started_at < NOW() - ($3::bigint * INTERVAL '1 millisecond')`, age, fence);
     }
 
     return { beat, requestStop, releaseSilent, reapStaleRuns };

@@ -11,10 +11,10 @@
 const { HttpError } = require('../core/http/errors');
 const coworkStore = require('../stores/coworkStore');
 const { bestEffort } = require('../utils/bestEffort');
-const log = require('../telemetry/log');
 const { TRIGGER_TEXT, NEXT_RUN_TEXT } = require('./coworkTexts');
 const { DEFAULT_ZONE } = require('../stores/coworkNextRun.mts');
 const { assertMayLoseAgent } = require('./coworkStepsNeeded.mts');
+const { isRepeating } = require('../core/cowork/runShared.mts');
 const { resumeOf, wakeOf, wakeForEvent } = require('./coworkPause.mts');
 
 /**
@@ -144,9 +144,10 @@ async function planTriggerUpdate({ existing, body, resolvedAgentId, userId, sess
  */
 function onOrOff(existing, body, isEvent) {
     if (body.isActive === undefined) return isEvent ? (existing.triggerKind === 'app_event' ? {} : wakeForEvent(existing)) : wakeOf(existing, body.nextRunAt, new Date());
+    if (!body.isActive) return { isActive: false, inactiveReason: existing.isActive ? 'owner' : existing.inactiveReason ?? null };
     // Resumed with its old moment: one that passed during the pause is not run (resumeOf refuses, or it moves on first).
-    if (body.isActive && !existing.isActive && !isEvent) resumeOf({ ...existing, ...(body.nextRunAt ? { nextRunAt: body.nextRunAt } : {}) }, new Date());
-    return { isActive: body.isActive };
+    if (!existing.isActive && !isEvent) resumeOf(body.nextRunAt ? { ...existing, nextRunAt: body.nextRunAt, inactiveReason: null } : existing, new Date());
+    return { isActive: true };
 }
 
 /**
@@ -162,25 +163,20 @@ async function moveOnBeforeResume(existing, body) {
 /**
  * `startNow`: fire the first run immediately instead of waiting for the tick.
  * A one-off has next_run_at = now and is_active = true on insert, so the very
- * next tick would run it a second time: take it off the scheduler before
- * firing. A repeating one keeps its schedule: manual:true leaves next_run_at
- * pointing at the next occurrence. "Repeating" includes daysOfWeek-only specs
- * ("every Monday 09:00"), which carry no repeatInterval.
+ * next tick would run it a second time: this run is its one run, so it is over
+ * ('ended') before it fires, whatever becomes of the run. A repeating one keeps
+ * its schedule: a run by hand leaves next_run_at pointing at the next
+ * occurrence. "Repeating" includes daysOfWeek-only specs ("every Monday
+ * 09:00"), which carry no repeatInterval.
  * @param {CoworkItem} schedule
  * @param {{ repeatInterval?: string | null, daysOfWeek?: string[] | null }} norm
  */
 async function startNowRun(schedule, norm) {
-    if (!norm.repeatInterval && !(Array.isArray(norm.daysOfWeek) && norm.daysOfWeek.length > 0)) {
-        await coworkStore.updateSchedule(schedule.id, { isActive: false });
-        schedule.isActive = false;
+    if (!isRepeating(norm)) {
+        await coworkStore.updateSchedule(schedule.id, { isActive: false, inactiveReason: 'ended' });
+        Object.assign(schedule, { isActive: false, inactiveReason: 'ended' });
     }
-    setImmediate(async () => {
-        try {
-            await require('../core/cowork/coworkRunner').executeCowork(schedule, { manual: true });
-        } catch (err) {
-            log.error(`[Cowork] startNow failed for ${schedule.id}:`, /** @type {Error} */ (err).message);
-        }
-    });
+    await require('../core/cowork/coworkRunner').runNow(schedule);
 }
 
 module.exports = { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, planTriggerUpdate, moveOnBeforeResume, startNowRun };

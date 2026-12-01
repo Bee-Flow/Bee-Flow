@@ -13,6 +13,7 @@ export default {
     "cowork_flow.notice.failed": "\"{title}\" did not finish",
     "cowork_flow.run.ai_failed.none": "The AI says it could not do what the assignment asks.",
     "cowork_flow.run.ai_failed.reason": "The AI says: {reason}",
+    "cowork_flow.run.ai_unavailable": "The AI is not available right now, so Bee cannot do this. Ask your administrator to check the AI set-up.",
     "cowork_flow.run.budget": "It did not run: the AI budget for this month is used up.",
     "cowork_flow.run.interrupted": "The run stopped halfway because the server restarted. Run it again.",
     "cowork_flow.run.nothing_found.both": "'{step}' got nothing to work on from '{source}', so the run did not do its work.",
