@@ -145,7 +145,7 @@ describe('FrameworksPage — all tab', () => {
         const craEnable = screen.getByTestId('fw-card-cra').querySelector('[data-testid="fw-enable"]');
         const pldEnable = screen.getByTestId('fw-card-pld').querySelector('[data-testid="fw-enable"]');
         expect(craEnable.dataset.primary).toBe('true');
-        expect(craEnable.style.background).toBe('var(--accent-primary)');
+        expect(craEnable.style.background).toBe('var(--button-primary-bg)');
         expect(pldEnable.dataset.primary).toBe('false');
         expect(screen.getByTestId('fw-card-cra').querySelector('[data-testid="fw-meta"]').textContent).toBe('3 checks · 1 register · 2 calendar dates');
 
