@@ -102,6 +102,9 @@ const OWN = {
     app_get_data_model: [[{}, { tables: [] }]],
     app_query_data: [[{}, { rowCount: 20, more: true }], [{}, { rowCount: 1 }], [{}, { more: true }]],
     app_list_connectors: [[{}, { connectors: [{}] }], [{}, { connectors: null }]],
+    app_view_image: [[{ image: 'asset:image_1' }, { shown: true }]],
+    app_crop_image: [[{ aspect_ratio: '1:1' }, { ref: 'asset:image_2', filename: 'landscape-crop.webp', width: 200, height: 200 }]],
+    app_generate_image: [[{ prompt: 'A stylized landscape' }, { ref: 'asset:image_1', filename: 'landscape.png' }]],
     app_list_assets: [[{}, { assets: [{}, {}, {}, {}] }], [{}, { assets: 4 }]],
     app_dry_run: [
         [{}, { ok: true }],

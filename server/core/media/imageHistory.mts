@@ -13,7 +13,7 @@
  * (generated ones and uploaded attachments), for list_images.
  */
 
-type StoredImage = { url?: unknown; ref?: unknown; storageKey?: unknown };
+type StoredImage = { url?: unknown; ref?: unknown; storageKey?: unknown; filename?: unknown };
 type MessageLike = { role?: unknown; content?: unknown; images?: unknown; attachments?: unknown };
 
 const STORAGE_PATH = '/api/storage/file/';
@@ -30,10 +30,14 @@ function referenceOf(image: StoredImage): string | null {
 export function imageReferenceLines(images: unknown): string {
     if (!Array.isArray(images)) return '';
     const refs = images
-        .map((img) => (img && typeof img === 'object' ? referenceOf(img as StoredImage) : null))
-        .filter((r): r is string => !!r)
+        .flatMap((img: StoredImage | null) => {
+            const ref = img && typeof img === 'object' ? referenceOf(img) : null;
+            if (!ref) return [];
+            const name = typeof img?.filename === 'string' && img.filename ? ` (${img.filename.slice(0, 100)})` : '';
+            return [`[image generated: ${ref}${name}]`];
+        })
         .slice(0, MAX_LINES);
-    return refs.map((r) => `[image generated: ${r}]`).join('\n');
+    return refs.join('\n');
 }
 
 /**

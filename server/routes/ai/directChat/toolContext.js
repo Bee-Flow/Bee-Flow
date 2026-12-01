@@ -32,9 +32,9 @@ function createToolContextFactory(turn) {
         // The earlier files of this conversation (read_file / view_image); view_image's
         // picture goes on this turn's own messages, never on a stored row.
         chatFiles: turn.chatFiles,
-        onViewImage: /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
+        onViewImage: turn.adapter?.supportsVision?.(turn.modelId) ? /** @param {import('../../../core/documents/chatFiles.mts').ImagePart} part @param {string} name */ (part, name) => {
             require('../../../core/documents/chatFilesPrompt.mts').addImageToLatestUserMessage(turn.messages, part, name);
-        },
+        } : null,
         sessionSkills: turn.sessionSkills, webpageBuilderReadSlots: turn.webpageBuilderReadSlots,
         collectedToolHistory: turn.collectedToolHistory,
         // The documents the chat model may touch this turn (core/documents/aiDocumentScope.js).
@@ -51,7 +51,7 @@ function createToolContextFactory(turn) {
         getRoundsInCurrentStep: () => turn.roundsInCurrentStep,
         setRoundsInCurrentStep: /** @param {number} n */ (n) => { turn.roundsInCurrentStep = n; },
         markWebpagePlanProposed: () => { turn.webpagePlanProposedThisTurn = true; },
-        onImageGenerated: /** @param {{ data: string, mimeType: string | null, url?: string }} data */ (data) => turn.generatedImages.push(data),
+        onImageGenerated: /** @param {{ data: string, mimeType: string | null, url?: string, filename?: string }} data */ (data) => turn.generatedImages.push(data),
         send: turn.send,
         applyLoadTools: turn.applyLoadTools,
         swapModelForActiveStage: turn.swapModelForActiveStage,

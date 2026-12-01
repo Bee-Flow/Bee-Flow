@@ -190,13 +190,13 @@ function createTurnState({
         // so the user can approve before any file is touched.
         webpagePlanProposedThisTurn: false,
         notebookWriteCommitted: false,
-        generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string, ref?: string }>} */ ([]),
+        generatedImages: /** @type {Array<{ data?: string, mimeType: string | null, url?: string, storageKey?: string, ref?: string, filename?: string }>} */ ([]),
         generatedAudio: /** @type {Array<{ url: string, source: string }>} */ ([]),
         generatedFiles: /** @type {Array<Record<string, unknown>>} */ ([]),
         collectedEmailDrafts: /** @type {Array<{ to?: string, subject?: string, body?: string, [key: string]: unknown }>} */ ([]),
         collectedCalendarDrafts: /** @type {Array<{ action?: string, title?: string, startTime?: string, endTime?: string, eventId?: string, [key: string]: unknown }>} */ ([]),
         collectedMapEmbeds: /** @type {Array<Record<string, unknown>>} */ ([]),
-        collectedToolHistory: /** @type {Array<{ name: string, args: Record<string, unknown>, status: string, resultPreview: string }>} */ ([]),
+        collectedToolHistory: /** @type {Array<{ name: string, args: Record<string, unknown>, status: string, resultPreview: string, filename?: string }>} */ ([]),
 
         // ── The streamed rounds ───────────────────────────────────────
         fullContent: '',

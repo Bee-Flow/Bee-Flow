@@ -28,7 +28,7 @@ function ownerOf(/** @type {string} */ toolName) {
 test('the walk keeps the order of the former dispatcher chain', () => {
     assert.deepEqual(listToolFamilies().map(f => f.name), [
         'custom_integration',
-        'activate_skill', 'cowork_review', 'cowork_outcome', 'session_skills', 'generate_image', 'list_images',
+        'activate_skill', 'cowork_review', 'cowork_outcome', 'session_skills', 'generate_image', 'list_images', 'crop_image',
         'create_presentation', 'create_word_document',
         'generate_video', 'elevenlabs',
         'fireflies', 'regex_generator', 'youtrack', 'signrequest', 'gamma', 'afas', 'nmbrs', 'vplan', 'firebird', 'frappe_crm', 'twoba',
@@ -54,6 +54,7 @@ test('names on an overlap go to the family that used to win', () => {
     assert.equal(ownerOf('nextcloud_deck_list_boards'), 'nextcloud');
     assert.equal(ownerOf('nextcloud_list_files'), 'nextcloud');
     assert.equal(ownerOf('generate_image'), 'generate_image');
+    assert.equal(ownerOf('crop_image'), 'crop_image');
     assert.equal(ownerOf('create_spreadsheet'), 'create_word_document');
     assert.equal(ownerOf('notebook_write'), 'notebook');
     assert.equal(ownerOf('workspace_read'), 'notebook');

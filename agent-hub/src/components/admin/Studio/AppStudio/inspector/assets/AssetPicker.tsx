@@ -113,7 +113,7 @@ export default function AssetPicker({ open, onClose, appId, definition, kind, on
     const [error, setError] = useState<string | null>(null);
     const [confirming, setConfirming] = useState<StudioAsset | null>(null);
     const queryKey = ['studio-app-assets', appId];
-    const list = useQuery({ queryKey, queryFn: () => listStudioAssets(appId as string), enabled: open && !!appId });
+    const list = useQuery({ queryKey, queryFn: () => listStudioAssets(appId as string), enabled: open && !!appId, staleTime: 0 });
     const maxMb = Math.round((list.data?.limits.maxBytes ?? 5 * 1024 * 1024) / (1024 * 1024));
     const refresh = () => queryClient.invalidateQueries({ queryKey });
     const upload = useMutation({
