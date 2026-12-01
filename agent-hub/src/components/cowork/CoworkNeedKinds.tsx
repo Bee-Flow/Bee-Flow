@@ -9,24 +9,46 @@ import { useState } from 'react';
 import { NeedFrame, useNeedAct, type NeedKindProps } from './CoworkNeedFrame';
 import { PILL_PRIMARY, PILL_QUIET } from './coworkUi';
 import { settingsPathForTab } from '@/authedApp/settingsRoutes';
-import { connectionMessage } from './coworkNeedsModel';
+import { connectionMessage, type NeedCardData } from './coworkNeedsModel';
+import { approvedWords } from './task/actionWords';
+import { startPlanMaking } from '@/api/coworkPlanMake';
 import { deleteCowork, toggleCowork } from '@/api/coworkApi';
 import { approveCoworkPlan, startCoworkPlanTry } from '@/api/coworkPlanApi';
 import { useDeskHandOff, useItemDeskActions } from '@/api/coworkDesks';
 import { apiJson } from '@/api/typedRequest';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
+
+function checkTitle(need: NeedCardData, t: TranslateFn): string {
+    if (need.changed) return t('cowork_home.need.check_changed', 'The steps changed and may do more than you approved. Check them again.');
+    return need.untested ? t('cowork_task.moment.check', 'The steps are ready. Check them once.') : t('cowork_home.need.check', 'The steps are ready and tested. Check them once.');
+}
+
+/** The steps are older than the instructions: they are made again, never approved as they are. */
+function StaleCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
+    const { t } = useTranslation();
+    const act = useNeedAct(onDone);
+    const actions = <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: async () => { await startPlanMaking(need.itemId); }, done: t('cowork_task.need.making', 'I’m making the steps again and test them once. Nothing is sent.') })}>
+        {t('cowork_task.moment.make_again', 'Make the steps again')}
+    </button>;
+    return <NeedFrame need={need} solo={solo} onOpenTask={onOpenTask} title={t('cowork_task.moment.stale', 'Your change is not in these steps yet. Make them again.')} actions={actions} error={act.error} />;
+}
 
 /** The steps are ready: on the home, open the task to approve them; inside it, approve them or test them once more. */
 export function CheckCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const act = useNeedAct(onDone);
-    const title = need.changed
-        ? t('cowork_home.need.check_changed', 'The steps changed and may do more than you approved. Check them again.')
-        : t('cowork_home.need.check', 'The steps are ready and tested. Check them once.');
     const fingerprint = need.fingerprint;
+    const approve = async (print: string) => {
+        const { activation } = await approveCoworkPlan(need.itemId, print);
+        if (activation === 'choose_time') onOpenTask(need.itemId, 'when');
+        return approvedWords(activation, null, t, locale);
+    };
+    const sub = need.held ? t('cowork_home.need.check_sub', 'It does not run for real until you approve them.') : null;
+    if (need.stale) return <StaleCard need={need} solo={solo} onOpenTask={onOpenTask} onDone={onDone} />;
+    if (need.testing) return <NeedFrame need={need} solo={solo} onOpenTask={onOpenTask} title={t('cowork_task.need.testing', 'Bee is testing the steps.')} sub={t('cowork_task.need.testing_sub', 'Nothing is changed or sent. You can approve them after that.')} actions={null} />;
     const actions = solo ? (
         <>
-            <button type="button" className={PILL_PRIMARY} disabled={act.isPending || !fingerprint} onClick={() => fingerprint && act.mutate({ run: () => approveCoworkPlan(need.itemId, fingerprint), done: t('cowork_home.done.approved', 'Approved. It runs by itself from now on.') })}>
+            <button type="button" className={PILL_PRIMARY} disabled={act.isPending || !fingerprint} onClick={() => fingerprint && act.mutate({ run: () => approve(fingerprint) })}>
                 {t('cowork_home.need.approve', 'Approve')}
             </button>
             <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={() => act.mutate({ run: () => startCoworkPlanTry(need.itemId), done: t('cowork_home.done.testing', 'Testing once. Nothing is changed or sent.') })}>
@@ -34,12 +56,11 @@ export function CheckCard({ need, solo, onOpenTask, onDone }: NeedKindProps) {
             </button>
         </>
     ) : (
-        <button type="button" className={PILL_PRIMARY} onClick={() => onOpenTask(need.itemId, 'steps')}>{t('cowork_home.need.open_approve', 'Open and approve')}</button>
+        <button type="button" className={PILL_PRIMARY} onClick={() => onOpenTask(need.itemId, 'review')}>{t('cowork_home.need.open_approve', 'Open and approve')}</button>
     );
     return (
         <NeedFrame
-            need={need} solo={solo} onOpenTask={onOpenTask} title={title} actions={actions} error={act.error}
-            sub={need.held ? t('cowork_home.need.check_sub', 'It does not run for real until you approve them.') : null}
+            need={need} solo={solo} onOpenTask={onOpenTask} title={checkTitle(need, t)} actions={actions} error={act.error} sub={sub}
         />
     );
 }

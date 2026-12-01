@@ -12,6 +12,7 @@
  */
 
 import { envInt } from '../../utils/envNumber.mts';
+import type { RunCode } from './runCodes.mts';
 
 /** Minutes one run may take: 1 minute to 4 hours. */
 export const RUN_MAX_MINUTES_ENV = 'COWORK_RUN_MAX_MINUTES';
@@ -24,6 +25,7 @@ export function runMaxMs(): number {
 /** The error a run fails with once its deadline passed. */
 export class RunDeadlineError extends Error {
     readonly minutes: number;
+    readonly runCode: RunCode = 'deadline';
 
     constructor(maxMs: number) {
         const minutes = Math.max(1, Math.round(maxMs / 60_000));
@@ -35,6 +37,8 @@ export class RunDeadlineError extends Error {
 
 /** The error a run fails with when its owner stopped it (POST /api/cowork/:id/stop). */
 export class RunStoppedError extends Error {
+    readonly runCode: RunCode = 'stopped';
+
     constructor() {
         super('You stopped this run.');
         this.name = 'RunStoppedError';

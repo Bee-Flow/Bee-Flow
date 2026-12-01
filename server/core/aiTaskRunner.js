@@ -30,7 +30,8 @@ const { SOURCE, logRunUsage } = require('./aiTaskRunnerUsage');
 
 const { executeAgentRun } = require('./cowork/agentScheduleRun');
 const { runPromptToolLoop, promptRunOutcome, MAX_TOOL_ITERATIONS } = require('./cowork/promptTaskLoop');
-const { NOTIFICATION, isRepeating } = require('./cowork/runShared.mts');
+const { NOTIFICATION, isRepeating, endOneOff } = require('./cowork/runShared.mts');
+const { NEUTRAL_ENDS, runCodeOf } = require('./cowork/runCodes.mts');
 const { startRunDeadline } = require('./cowork/runDeadline.mts');
 const { claimAttempt } = require('./cowork/runClaim.mts');
 const { executePlanRun } = require('./cowork/planRun.mts');
@@ -473,8 +474,7 @@ async function advanceAfterTaskRun(task, { manual, store, startTime }) {
     } else if (isRepeating(task) && manual) {
         log.info(`[AITaskRunner] Task ${task.id} completed manually (${Date.now() - startTime}ms), next scheduled run unchanged: ${task.nextRunAt}`);
     } else {
-        // One-time task → deactivate
-        await store.updateTask(task.id, { isActive: false });
+        await endOneOff(store, task);
         log.info(`[AITaskRunner] Task ${task.id} completed (one-time, ${Date.now() - startTime}ms)`);
     }
 }
@@ -493,22 +493,23 @@ async function failRun(task, err, { manual, store, close = undefined }) { // clo
         // active with next_run_at in the past, so the minute tick would
         // retry it — one model call and one urgent notification per minute
         // — forever. The failure notification below is the retry signal.
-        await store.updateTask(task.id, { isActive: false });
+        await endOneOff(store, task);
     }
-    await store.markError(task.id, err, close);
+    const code = runCodeOf(err);
+    const closing = code && !close?.outcome ? { ...close, outcome: { kind: code } } : close;
+    await store.markError(task.id, err, closing);
+    // Ended by its owner's own choice: nothing went wrong, so nobody is alarmed.
+    if (code && NEUTRAL_ENDS.has(code)) return;
 
-    // Notify user about failure
+    // Notify user about failure, in the owner's language and in words.
     try {
-        const notificationStore = require('../stores/notificationStore');
-        const shape = NOTIFICATION;
-        await notificationStore.createNotification({
+        const words = await require('./cowork/failureNotice.mts').failureNotice(task, err, closing);
+        await require('../stores/notificationStore').createNotification({
             userId: task.userId,
             taskId: task.id,
             category: 'urgent',
-            title: `⚠️ ${shape.failureTitle}: ${task.title}`,
-            message: `The scheduled ${shape.noun} "${task.title}" failed to execute: ${err.message}`,
-            // A failure is the one case where the schedule itself is what
-            // you need to reach, so this one does link back.
+            ...words,
+            // A failure is the one case where the schedule itself is what you need to reach: it links back.
             link: require('../utils/appPaths').coworkTaskPath(task.id),
         });
     } catch (err) { bestEffort('core/aiTaskRunner:failRun', err); /* don't fail on notification failure */ }

@@ -44,6 +44,8 @@ function rowToSchedule(r) {
         lastResult: r.last_result,
         lastStatus: r.last_status,
         isActive: r.is_active,
+        // Why it is off (stores/coworkClock.mts InactiveReason); null while it is on, and for an item that never said.
+        inactiveReason: r.is_active ? null : r.inactive_reason || null,
         modelTier: r.model_tier,
         toolsEnabled: safeParseJSON(r.tools_enabled, ['agent_search']),
         // null = no per-item restriction; fall back to the user's workspace list.
@@ -77,6 +79,7 @@ function planFieldsOf(r) {
         independence: r.independence || null,
         monthlyBudget: r.monthly_budget === null || r.monthly_budget === undefined ? null : Number(r.monthly_budget),
         setup: setupViewOf(r.setup_state, r.setup_json),
+        planBriefHash: r.plan_brief_hash || null,
     };
 }
 
@@ -251,6 +254,7 @@ const SCHEDULE_FIELDS = {
     repeatInterval: 'repeat_interval',
     nextRunAt: 'next_run_at',
     isActive: 'is_active',
+    inactiveReason: 'inactive_reason',
     modelTier: 'model_tier',
     timezone: 'timezone',
     toolsEnabled: { col: 'tools_enabled', transform: v => (Array.isArray(v) ? JSON.stringify(v) : v) },

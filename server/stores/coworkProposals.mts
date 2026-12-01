@@ -47,6 +47,8 @@ export const COWORK_PROPOSALS_DDL: readonly string[] = Object.freeze([
         attempted_at TIMESTAMPTZ NOT NULL,
         PRIMARY KEY (schedule_id, kind)
     )`,
+    // A change its owner asked for: the instructions as they read once it is approved (NULL: they stay as they are).
+    'ALTER TABLE cowork_proposals ADD COLUMN IF NOT EXISTS owner_brief TEXT',
 ]);
 
 export type ProposalKind = 'repair' | 'fixed_step';
@@ -74,12 +76,14 @@ export interface Proposal {
     status: ProposalStatus;
     createdAt: string | null;
     decidedAt: string | null;
+    /** The item's instructions once this change is approved; null: they stay as they are. */
+    ownerBrief?: string | null;
 }
 
 export type NewProposal = Omit<Proposal, 'status' | 'createdAt' | 'decidedAt'>;
 
 /** An approved version of an item's plan. */
-export interface PlanVersion { version: number; definition: unknown; fingerprint: string }
+export interface PlanVersion { version: number; definition: unknown; fingerprint: string; briefHash?: string | null }
 
 /** One of an item's last runs: the plan it followed, and the steps that failed with their error class. */
 export interface RunFailures { runId: string; planId: string | null; failed: Array<{ stepId: string; errorClass: string | null }> }
@@ -102,6 +106,7 @@ function proposalOf(r: Row): Proposal {
         stepId: text(r.step_id), stepTitle: text(r.step_title), baseFingerprint: String(r.base_fingerprint),
         definition: parsed(r.definition_json), fingerprint: String(r.fingerprint), widens: sentences(r.widens_json),
         replayId: text(r.replay_id), status: String(r.status) as ProposalStatus, createdAt: iso(r.created_at), decidedAt: iso(r.decided_at),
+        ownerBrief: text(r.owner_brief),
     };
 }
 
@@ -127,10 +132,10 @@ export function makeCoworkProposals({ db = nodeRequire('../db.js') as Db, ready 
         await ready();
         return db.withTransaction(async (client) => {
             const { rows } = await client.query(
-                `INSERT INTO cowork_proposals (id, schedule_id, user_id, kind, reason_code, step_id, step_title, base_fingerprint, definition_json, fingerprint, widens_json, replay_id)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING RETURNING *`,
+                `INSERT INTO cowork_proposals (id, schedule_id, user_id, kind, reason_code, step_id, step_title, base_fingerprint, definition_json, fingerprint, widens_json, replay_id, owner_brief)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING RETURNING *`,
                 [input.id, input.scheduleId, input.userId, input.kind, input.reasonCode, input.stepId, input.stepTitle?.slice(0, TITLE_MAX) ?? null,
-                    input.baseFingerprint, JSON.stringify(input.definition), input.fingerprint, JSON.stringify(input.widens), input.replayId],
+                    input.baseFingerprint, JSON.stringify(input.definition), input.fingerprint, JSON.stringify(input.widens), input.replayId, input.ownerBrief ?? null],
             );
             if (rows.length === 0) return null;
             await client.query(
@@ -267,8 +272,8 @@ export function makeCoworkPlanFacts({ db = nodeRequire('../db.js') as Db, ready 
     /** One approved version of an item's plan, or null (usecases/coworkPlanVersions.mts restores it). */
     async function getPlanVersion(scheduleId: string, version: number): Promise<PlanVersion | null> {
         await ready();
-        const row = await db.getOne('SELECT version, definition_json, fingerprint FROM cowork_plans WHERE schedule_id = $1 AND version = $2', [scheduleId, version]);
-        return row ? { version: Number(row.version), definition: parsed(row.definition_json), fingerprint: String(row.fingerprint) } : null;
+        const row = await db.getOne('SELECT version, definition_json, fingerprint, brief_hash FROM cowork_plans WHERE schedule_id = $1 AND version = $2', [scheduleId, version]);
+        return row ? { version: Number(row.version), definition: parsed(row.definition_json), fingerprint: String(row.fingerprint), briefHash: text(row.brief_hash) } : null;
     }
 
     /** The newest approved version of an item's plan with this fingerprint, or null. */

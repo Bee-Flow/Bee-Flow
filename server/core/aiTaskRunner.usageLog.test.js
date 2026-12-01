@@ -328,3 +328,15 @@ test('an item whose plan was taken off after the tick read it runs as its prompt
     await flush();
     assert.ok(storeCalls.includes('markCompleted') && !storeCalls.includes('markError'), storeCalls.join(', '));
 });
+
+test('run by hand, a one-off whose time is still ahead keeps it; one whose time passed is over', async () => {
+    const ranBy = async (nextRunAt) => {
+        resetScenario();
+        script = [{ content: 'Done.', usage: { prompt_tokens: 1, completion_tokens: 1 } }];
+        await executeTask({ id: 'cw20', userId: 'u1', modelTier: 'fast', title: 'T', prompt: 'Do it.', nextRunAt }, { store: fakeStore, manual: true });
+        await flush();
+        return storeCalls.includes('updateTask');
+    };
+    assert.strictEqual(await ranBy(new Date(Date.now() + 86_400_000).toISOString()), false, 'tomorrow 09:00 still runs tomorrow at 09:00');
+    assert.strictEqual(await ranBy(new Date(Date.now() - 1000).toISOString()), true);
+});

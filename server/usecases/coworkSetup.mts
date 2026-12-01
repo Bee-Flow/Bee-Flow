@@ -7,7 +7,7 @@
  *            whether they see each message first. A task that is to get steps waits for them (it does not start by
  *            itself) when its owner can have steps at all; "see each message first" becomes its level of independence
  *            at once (asks_before_sending) where the owner's licence lets a task ask.
- *   MAKING   The planner says when a set-up starts and how it ended. One that failed, or that its owner left, leaves
+ *   MAKING   The planner says when a set-up starts and how it ended. One that failed, was stopped or was cut off leaves
  *            the task waiting with the class of what went wrong: Cowork never switches it to "the AI does it" itself.
  *            A task that ran with the AI already (nobody set it up as a steps task) stays as it ran.
  *   CHOOSE   "Let the AI work it out every run" takes the plan off and remembers what it took, so Undo ("steps") puts
@@ -16,6 +16,7 @@
 
 import { createRequire } from 'node:module';
 import { mayAskByLicence, type MayAsk } from '../core/cowork/plan/planLicence.mts';
+import { assertMayLoseSteps } from './coworkStepsNeeded.mts';
 import { causeOf, recipientsOf } from '../core/cowork/taskSetup.mts';
 import { setupViewOf, type SetupRecord, type SetupState, type TaskSetup } from '../stores/coworkSetup.mts';
 import type { CoworkSetupStore } from '../stores/coworkSetupStore.mts';
@@ -78,24 +79,21 @@ export async function setupStarted(item: Item, deps: SetupDeps = setupDeps()): P
 }
 
 /**
- * A set-up ended without steps (`err`), or its caller left (`left`): a task that waits for its steps says why, as a
- * class. One that got a plan meanwhile, and one nobody set up as a steps task, are left alone.
+ * A set-up ended without steps (`err`), or its owner stopped it (`stopped`): a task that waits for its steps says why,
+ * as a class. One that got a plan meanwhile, and one nobody set up as a steps task, are left alone.
  */
-export async function setupFailed({ item, err, left = false }: { item: Item; err: unknown; left?: boolean }, deps: SetupDeps = setupDeps()): Promise<void> {
+export async function setupFailed({ item, err, stopped = false }: { item: Item; err: unknown; stopped?: boolean }, deps: SetupDeps = setupDeps()): Promise<void> {
     if (item.planAutomationId) return;
     const at = await deps.store.readSetup(item.id);
     if (!at || (at.state !== 'wanted' && at.state !== 'failed')) return;
-    await deps.store.writeSetup(item.id, 'failed', { ...at.record, cause: causeOf(err, left) });
+    await deps.store.writeSetup(item.id, 'failed', { ...at.record, cause: causeOf(err, stopped) });
 }
 
 const refused = (message: string) => new HttpError(409, 'cowork_setup_refused', message);
 
 /** "Let the AI work it out every run", remembering what comes off. */
 async function chooseAi(item: Item, deps: SetupDeps): Promise<TaskSetup | null> {
-    // A mail start without an agent runs only as its steps (core/cowork/mailTriggerRun.mts): without them no mail is answered.
-    if (item.triggerKind === 'app_event' && !item.agentId) {
-        throw refused('This task starts on a new e-mail and handles it with its steps. Without them nothing would handle the mail, so it keeps them. Change when it starts first.');
-    }
+    assertMayLoseSteps(item);
     const at = await deps.store.readSetup(item.id);
     if (!at) throw new HttpError(404, 'cowork_refused', 'Not found');
     if (at.state === 'ai' && !item.planAutomationId) return view('ai', at.record);

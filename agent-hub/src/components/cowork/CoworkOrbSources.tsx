@@ -34,7 +34,9 @@ export default function CoworkOrbSources({ action = 'thinking', apps, flow, focu
         observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
         return () => { version++; observer.disconnect(); };
     }, [key, onRead]);
-    return <div hidden ref={source}>{marks.map(({ id, app, Icon }) => <span key={id} data-mark={id}>
+    // Out of sight but laid out: a logo paints through the ids in its SVG, and one that is not laid out takes the same
+    // logo elsewhere on the page down with it.
+    return <div aria-hidden="true" className="pointer-events-none absolute size-0 overflow-hidden opacity-0" ref={source}>{marks.map(({ id, app, Icon }) => <span key={id} data-mark={id}>
         {app ? <IntegrationLogo integrationId={app} size={40} fallback={<Icon />} /> : <Icon />}
     </span>)}</div>;
 }

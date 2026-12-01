@@ -35,7 +35,9 @@ import { unresolvedOf, unresolvedSentence } from '../core/cowork/runOutcome.mts'
 import { synthesised } from '../core/cowork/plan/planTryFacts.mts';
 import { recordedStepsOf, type RecordedStep } from '../core/cowork/replay/recordingOf.mts';
 import type { CoworkPlanTries } from '../stores/coworkPlanTries.mts';
-import { planTries, verdictOf } from './coworkPlanTryOut.mts';
+import { factSentence, planTries, verdictOf } from './coworkPlanTryOut.mts';
+import { cellFactsOf, type CellsOf } from '../core/cowork/plan/planTableCells.mts';
+import type { TryFact } from '../core/cowork/plan/planTryFacts.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -61,6 +63,10 @@ export interface TryDeps {
     lookups: ToolLookups;
     /** The item's last try-out; without it nothing is kept. */
     tries?: Pick<CoworkPlanTries, 'getPlanTry' | 'setPlanTry' | 'closePlanTry'>;
+    /** The item's last making of its steps: while it runs it tests them itself. */
+    jobOf?: (scheduleId: string) => Promise<{ status: string } | null>;
+    /** The columns a held table write leaves empty that its table needs (core/cowork/plan/planTableCells.mts). */
+    cellsOf?: CellsOf;
 }
 
 function defaultDeps(): TryDeps {
@@ -76,6 +82,8 @@ function defaultDeps(): TryDeps {
         executeAutomation: (a, o) => (nodeRequire('../core/automationRunner') as { executeAutomation: TryDeps['executeAutomation'] }).executeAutomation(a, o),
         lookups: toolLookups(),
         tries: planTries(),
+        jobOf: (id) => (nodeRequire('../stores/coworkPlanJobs.mts') as typeof import('../stores/coworkPlanJobs.mts')).coworkPlanJobs().getJob(id),
+        cellsOf: cellFactsOf,
     };
 }
 
@@ -107,6 +115,7 @@ const REFUSAL_TEXT = Object.freeze({
 /** Start a try-out of the item's plan as it is now. Answers once the run exists; the run goes on by itself. */
 export async function startTry({ item }: { item: Item }, deps: TryDeps = defaultDeps()): Promise<{ tryId: string; fingerprint: string }> {
     const automation = await planAutomation(item, deps);
+    if ((await deps.jobOf?.(item.id))?.status === 'running') throw new HttpError(409, 'cowork_plan_making', 'Bee is still working on these steps. Wait until it is done, or stop it.');
     const definition = automation.definition as Definition;
     const findings = [...checkPlan(definition, deps.lookups), ...await licenceFindings(definition, { userId: item.userId, organizationId: automation.organizationId ?? null }, deps.mayAsk)];
     if (findings.length > 0) {
@@ -168,13 +177,27 @@ function problemsOf(definition: Definition, recorded: Map<string, RecordedStep>,
     return unresolvedOf(definition, real, deps.lookups).map(unresolvedSentence);
 }
 
+interface Ended { tryId: string; definition: Definition; recorded: Map<string, RecordedStep>; status: string; cells: TryFact[] }
+
+/** A try-out its owner stopped says nothing about the plan. */
+const STOPPED = { status: 'untried' as const, summary: null, problems: ['You stopped the test.'] };
+
 /** Close the item's try-out record as this try-out ended (the first read that sees it over does). */
-async function closeRecord(item: Item, ended: { tryId: string; definition: Definition; recorded: Map<string, RecordedStep>; status: string }, deps: TryDeps): Promise<void> {
-    const { tryId, definition, recorded, status } = ended;
+async function closeRecord(item: Item, { tryId, definition, recorded, status, cells }: Ended, deps: TryDeps): Promise<void> {
     if (!deps.tries) return;
-    const verdict = verdictOf(definition, recorded, status, deps.lookups);
-    await deps.tries.closePlanTry(item.id, tryId, { status: verdict.passed ? 'passed' : 'failed', summary: verdict.summary, problems: verdict.problems })
+    const verdict = verdictOf(definition, recorded, status, deps.lookups, cells);
+    const ended = status === 'cancelled' ? STOPPED : { status: verdict.passed ? 'passed' as const : 'failed' as const, summary: verdict.summary, problems: verdict.problems };
+    await deps.tries.closePlanTry(item.id, tryId, ended)
         .catch((e: Error) => log.warn(`[Cowork] try-out ${tryId}: its result was not kept: ${e.message}`));
+}
+
+/** A try-out that is over: its record is closed, and what made it fail is answered as plain sentences. */
+async function closeAsEnded(item: Item, automation: AutomationRow, { tryId, status }: { tryId: string; status: string }, deps: TryDeps): Promise<string[]> {
+    const definition = automation.definition as Definition;
+    const recorded = await recordedOf(tryId, deps);
+    const cells = deps.cellsOf ? await deps.cellsOf(definition, recorded, automation, deps.lookups) : [];
+    await closeRecord(item, { tryId, definition, recorded, status, cells }, deps);
+    return status === 'success' ? [...problemsOf(definition, recorded, deps), ...cells.map(factSentence)] : [];
 }
 
 /** How a try-out is going, per plan step. */
@@ -188,9 +211,7 @@ export async function tryStateOf({ item, tryId }: { item: Item; tryId: string },
     const done = runIsOver(status);
     const definition = automation.definition as Definition;
     const steps = traceSteps(definition, await deps.getRunSteps(tryId), { done, simulated: true }, deps.lookups);
-    const recorded = done ? await recordedOf(tryId, deps) : new Map<string, RecordedStep>();
-    const problems = done && status === 'success' ? problemsOf(definition, recorded, deps) : [];
-    if (done) await closeRecord(item, { tryId, definition, recorded, status }, deps);
+    const problems = done ? await closeAsEnded(item, automation, { tryId, status }, deps) : [];
     return {
         tryId, status: problems.length > 0 ? 'error' : status, done,
         summary: run.summary ?? null, error: problems[0] ?? run.error ?? null, durationMs: run.durationMs ?? null, steps, problems,

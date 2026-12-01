@@ -25,7 +25,7 @@ const defaults = (): BudgetDeps => {
     const store = () => nodeRequire('../../stores/coworkStore.js') as { costsSince: BudgetDeps['costsSince']; updateSchedule: (id: string, u: Record<string, unknown>) => Promise<unknown> };
     return {
         costsSince: (userId, since) => store().costsSince(userId, since),
-        pause: (id) => store().updateSchedule(id, { isActive: false }),
+        pause: (id) => store().updateSchedule(id, { isActive: false, inactiveReason: 'budget' }),
         notify: (n) => (nodeRequire('../../stores/notificationStore') as { createNotification: BudgetDeps['notify'] }).createNotification(n),
     };
 };

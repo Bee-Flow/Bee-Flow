@@ -1,6 +1,5 @@
-import { type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { useTaskInteractionBusy } from '@/api/coworkProposals';
 import CoworkOrb, { HasTaskOrb, type ActivityTone } from '../CoworkOrb';
 import type { OrbWork } from '../CoworkOrbSources';
 import { LINK_INLINE } from '../coworkUi';
@@ -9,10 +8,19 @@ import type { TaskStatus } from '../coworkTaskStatus';
 import type { TaskTab } from './CoworkTaskTabs';
 import type { TaskOperation } from './CoworkOperationReview';
 import type { SettingRowId } from './coworkTaskSettingsModel';
+import useDockHeight from './useDockHeight';
 
 export type OrbView = 'goal' | 'memory' | 'budget' | 'changes' | 'proof' | 'test' | 'compare' | TaskOperation | Exclude<TaskTab, 'settings'> | SettingRowId | 'edit' | 'actions' | 'overview' | 'review' | 'delete';
 
 export const isSetting = (view: OrbView): view is SettingRowId => ['what', 'when', 'uses', 'sends'].includes(view);
+
+/** What is asked before it is done: it has no place of its own in the page. */
+const OPERATIONS: ReadonlySet<OrbView> = new Set<OrbView>(['run', 'pause', 'resume', 'delete']);
+export const isOperation = (view: OrbView): boolean => OPERATIONS.has(view);
+
+const VIEWS: ReadonlySet<string> = new Set<OrbView>(['goal', 'memory', 'budget', 'changes', 'proof', 'test', 'compare', 'run', 'pause', 'resume', 'result', 'steps', 'people', 'history',
+    'what', 'when', 'uses', 'sends', 'edit', 'actions', 'overview', 'review', 'delete']);
+export const isOrbView = (value: string): value is OrbView => VIEWS.has(value);
 
 function labels(t: TranslateFn): Record<OrbView, string> {
     return {
@@ -20,14 +28,14 @@ function labels(t: TranslateFn): Record<OrbView, string> {
         memory: t('cowork_task.remembers.heading', 'What it remembers'),
         budget: t('cowork_task.limit.heading', 'Spending limit'),
         changes: t('cowork_task.history.changes', 'Changes'),
-        proof: t('cowork_task.history.proof', 'Proof of each run'),
+        proof: t('cowork_task.history.check', 'Run history check'),
         test: t('cowork_task.steps.test', 'Test, sends nothing'),
         compare: t('cowork_task.steps.compare', 'Compare with last month'),
-        run: t('cowork_task.action.run_for_real', 'Run for real now'),
+        run: t('cowork_task.action.run_now', 'Run now'),
         pause: t('cowork_task.action.pause', 'Pause'),
         resume: t('cowork_task.action.resume', 'Resume'),
         delete: t('cowork_task.more.delete', 'Delete this assignment'),
-        review: t('cowork_task.orb.review_result', 'Review assignment'),
+        review: t('cowork_task.moment.review', 'Look and decide'),
         overview: t('cowork_task.orb.back', 'Back to the orb'),
         result: t('cowork_task.tabs.result', 'Result'),
         edit: t('cowork_task.edit.task', 'Adjust this assignment'),
@@ -43,10 +51,8 @@ function labels(t: TranslateFn): Record<OrbView, string> {
 }
 
 interface Props {
-    /** The way back to the home, and the way to the task's tabs, where the page around Bee does not offer them itself. */
-    back?: ReactNode; onAdvanced?: () => void;
     status: TaskStatus; coworkId: string; view: OrbView; select: (view: OrbView) => void;
-    work: OrbWork; composer: ReactNode; live: boolean; thinking: boolean; saved: boolean; heading: ReactNode;
+    work: OrbWork; composer: ReactNode; live: boolean; thinking: boolean; heading: ReactNode;
     children: ReactNode; t: TranslateFn;
 }
 
@@ -58,31 +64,44 @@ function TaskAnchor({ heading, work, tone = 'rest' }: {heading: ReactNode; work:
     </div>;
 }
 
-/** Under the conversation: the way back (to the home, or from a detail to the orb), and the way to the task's tabs. */
-function OrbFooter({ back, toOrb, onAdvanced, coworkId, t }: Pick<Props, 'back' | 'onAdvanced' | 'coworkId' | 't'> & { toOrb: ReactNode }) {
-    const busy = useTaskInteractionBusy(coworkId);
-    return <footer className="cowork-task-footer">
-        {toOrb ?? back}
-        {onAdvanced && <button type="button" className={LINK_INLINE} disabled={busy} onClick={onAdvanced}>{t('cowork_overview.advanced', 'Advanced')}</button>}
-    </footer>;
+const focusOn = (el: HTMLElement | null | undefined) => el?.focus({ preventScroll: true });
+
+/**
+ * When Bee opens a part of the assignment the focus goes to its heading, so it is read out and Tab goes on from there;
+ * back at the orb it goes to what opened it. Someone typing to Bee keeps the box.
+ */
+function useFocusOfView(root: RefObject<HTMLDivElement | null>, view: string) {
+    const was = useRef(view);
+    useLayoutEffect(() => {
+        const from = was.current;
+        was.current = view;
+        if (from === view) return;
+        const page = root.current;
+        if (!page || document.activeElement instanceof HTMLTextAreaElement) return;
+        if (view !== 'workspace') focusOn(page.querySelector<HTMLElement>('[data-view-heading]'));
+        else focusOn(page.querySelector<HTMLElement>(`[data-opens="${from}"]`) ?? page.querySelector<HTMLElement>('[data-caption]'));
+    }, [root, view]);
 }
 
-export default function CoworkTaskOrb({ back, status, coworkId, view, select, onAdvanced, work, composer, live, thinking, saved, heading, children, t }: Props) {
+export default function CoworkTaskOrb({ status, coworkId, view, select, work, composer, live, thinking, heading, children, t }: Props) {
     const names = labels(t);
+    const root = useRef<HTMLDivElement>(null);
     const workspace = live || view === 'edit' || view === 'overview';
-    const hasCancel = ['run', 'pause', 'resume', 'delete'].includes(view);
-    return <div className={'cowork-task-guided flex flex-col gap-4' + (workspace ? '' : ' is-detail')} data-testid="cowork-task-view" data-status={status} data-view={view}>
+    const scene = workspace ? 'workspace' : view;
+    useFocusOfView(root, scene);
+    useDockHeight(root);
+    return <div ref={root} className={'cowork-task-guided flex flex-col gap-4' + (workspace ? '' : ' is-detail')} data-testid="cowork-task-view" data-status={status} data-view={view} data-item={coworkId}>
         {!workspace && <TaskAnchor heading={heading} work={thinking ? {...work, action: 'thinking'} : work} tone={thinking ? 'thinking' : 'rest'} />}
-        <div key={workspace ? 'workspace' : view} className="cowork-task-scroll">
+        <div key={scene} className="cowork-task-scroll">
             {workspace && <div className="cowork-task-identity">{heading}</div>}
             <section aria-label={names[view]} className={workspace ? undefined : 'cowork-detail-content w-full min-w-0 text-left'}>
-                {!workspace && <h2 className="text-base font-semibold">{names[view]}</h2>}
-                {saved && !workspace && <p role="status">{t('cowork_task.edit.saved', 'Saved')}</p>}
+                {!workspace && <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 data-view-heading="" tabIndex={-1} className="m-0 text-base font-semibold outline-none">{names[view]}</h2>
+                    {!isOperation(view) && <button type="button" className={LINK_INLINE} onClick={() => select('overview')}><ArrowLeft aria-hidden="true" size={14}/>{names.overview}</button>}
+                </div>}
                 <HasTaskOrb.Provider value={!workspace}>{children}</HasTaskOrb.Provider>
             </section>
         </div>
         {composer}
-        <OrbFooter back={back} onAdvanced={onAdvanced} coworkId={coworkId} t={t}
-            toOrb={workspace || hasCancel ? undefined : <button type="button" className={LINK_INLINE} onClick={() => select('overview')}><ArrowLeft size={14}/>{names.overview}</button>} />
     </div>;
 }

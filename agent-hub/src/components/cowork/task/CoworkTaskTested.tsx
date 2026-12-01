@@ -9,7 +9,10 @@
  * (opens What in Settings, where the sentence is) and "Test, sends nothing" (once more). The page shows this card in place of the
  * "check the steps" card of Needs you, so there is one place to decide and one Approve on the page.
  */
-import { useQueryClient } from '@tanstack/react-query';
+import { canApprove, isTesting } from '@/api/coworkState';
+import { canTry } from '../coworkPlanModel';
+import { approvedWords } from './actionWords';
+import { useOnce } from './useOnce';
 import { ENTER } from '../coworkMotion';
 import { recipientWord } from './coworkTaskSendsModel';
 import { BTN_PRIMARY, BTN_QUIET, CARD, CARD_HEAD, Failure, META, ROW_ACTIONS } from './taskUi';
@@ -20,7 +23,6 @@ import type { PlanState } from '@/api/coworkPlan.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
 import { approveLabel, nextRunLine } from '../coworkSchedule';
-import { dueOnce } from '@/utils/coworkTaskState';
 
 /** The test's result while approval waits; null once the steps are approved, or when the test produced nothing to show. */
 export function triedResultOf(plan: PlanState | undefined) {
@@ -31,18 +33,19 @@ export function triedResultOf(plan: PlanState | undefined) {
 interface CoworkTaskTestedProps {
     coworkId: string;
     plan: PlanState;
-    /** The fingerprint of the steps on screen, which approving sends; without one (nothing waits for approval) there is no Approve. */
-    fingerprint: string | null;
     /** The steps changed after an earlier approval: they are checked again, not for the first time. */
     changed?: boolean;
-    /** The steps were approved: one sentence that says so. */
+    /** The steps were approved: one sentence that says what happens now. */
     onApproved: (message: string) => void;
-    /** Test the steps once more; `testing` while a test cannot be started (one is starting, or the steps cannot be tested). */
+    /** Approved, and it waits for a time: ask for one. */
+    onChooseTime?: () => void;
+    /** Test the steps once more. */
     onTest: () => void;
-    testing: boolean;
+    /** Make the steps again: they are older than the instructions. */
+    onMakeAgain?: () => void;
     /** Open What in Settings. */
     onChange: () => void;
-    /** The task's clock: Approve says when it then runs, and the next run is named in its own time zone. */
+    /** The task's clock: Approve says when it then runs, and the next run is named with it. */
     schedule?: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind' | 'isActive'> | null;
     t: TranslateFn;
 }
@@ -68,39 +71,52 @@ function TestedBody({ result, to, t }: { result: TriedResult; to: string | null 
     </>;
 }
 
-export default function CoworkTaskTested({ coworkId, plan, fingerprint, changed = false, onApproved, onTest, testing, onChange, schedule = null, t }: CoworkTaskTestedProps) {
+/** What is asked about the steps on screen: to approve them, or first to make or test them again. */
+function askOf(plan: PlanState, changed: boolean, t: TranslateFn): string | null {
+    if (plan.stale) return t('cowork_task.moment.stale', 'Your change is not in these steps yet. Make them again.');
+    if (isTesting(plan)) return t('cowork_task.moment.testing', 'I’m testing the steps once. Nothing is changed or sent.');
+    if (!canApprove(plan)) return null;
+    return changed
+        ? t('cowork_home.need.check_changed', 'The steps changed and may do more than you approved. Check them again.')
+        : t('cowork_home.need.check', 'The steps are ready and tested. Check them once.');
+}
+
+/** The yes or no to what the test produced. */
+function Decision({ coworkId, plan, changed = false, onApproved, onChooseTime, onTest, onMakeAgain, onChange, schedule = null, t }: CoworkTaskTestedProps) {
     const { locale } = useTranslation();
-    const client = useQueryClient();
     const { approve } = useCoworkPlanActions(coworkId);
+    const once = useOnce();
+    const fingerprint = canApprove(plan) ? plan.draft?.fingerprint ?? null : null;
+    const next = schedule ? nextRunLine(schedule, locale) : null;
+    const ask = askOf(plan, changed, t);
+    const onApprove = (print: string) => once(() => approve.mutateAsync(print).then(({ activation }) => {
+        onApproved(approvedWords(activation, schedule, t, locale));
+        if (activation === 'choose_time') onChooseTime?.();
+    }));
+    return (
+            <div className="cowork-decision flex flex-col gap-2">
+                {ask && <p className="m-0 text-[14px] leading-5 font-medium text-[var(--text-primary)]" data-testid="cowork-task-would-receive-ask">{ask}</p>}
+                <div className={ROW_ACTIONS}>
+                    {fingerprint && <button type="button" className={BTN_PRIMARY} disabled={approve.isPending} onClick={() => onApprove(fingerprint)}>{approveLabel(schedule, t, locale)}</button>}
+                    {plan.stale && onMakeAgain && <button type="button" className={BTN_PRIMARY} onClick={onMakeAgain}>{t('cowork_task.moment.make_again', 'Make the steps again')}</button>}
+                    <button type="button" className={BTN_QUIET} onClick={onChange}>{t('cowork_task.tested.change', 'Change something')}</button>
+                    <button type="button" className={BTN_QUIET} disabled={!canTry(plan) || isTesting(plan) || approve.isPending} onClick={onTest}>{t('cowork_task.steps.test', 'Test, sends nothing')}</button>
+                </div>
+                {fingerprint && next && <p className={META} data-testid="cowork-task-next-run">{t('cowork_task.when.next_run', 'Next run: {when}', { when: next })}</p>}
+                <Failure error={approve.error} t={t} />
+            </div>
+    );
+}
+
+export default function CoworkTaskTested(props: CoworkTaskTestedProps) {
+    const { plan, t } = props;
     const result = triedResultOf(plan);
     if (!result) return null;
-    const next = schedule ? nextRunLine(schedule, locale) : null;
-    const to = recipientWord(plan.draft?.recipients?.[result.stepId], t);
-    const onApprove = (print: string) => approve.mutate(print, {
-        // Every Cowork read again: the card under Needs you goes, and the task's status follows.
-        onSuccess: async () => {
-            await client.invalidateQueries({ queryKey: ['cowork'] });
-            onApproved(schedule && dueOnce(schedule) ? '' : t('cowork_home.done.approved', 'Approved. It runs by itself from now on.'));
-        },
-    });
     return (
         <section className={`${CARD} ${ENTER}`} aria-labelledby="cowork-task-tested-h" data-testid="cowork-task-would-receive">
-            <TestedBody result={result} to={to} t={t} />
-            {fingerprint && (
-                <p className="m-0 text-[14px] leading-5 font-medium text-[var(--text-primary)]" data-testid="cowork-task-would-receive-ask">
-                    {changed
-                        ? t('cowork_home.need.check_changed', 'The steps changed and may do more than you approved. Check them again.')
-                        : t('cowork_home.need.check', 'The steps are ready and tested. Check them once.')}
-                </p>
-            )}
-            {/* The three answers side by side: approve what was seen, change it, or test once more. */}
-            <div className={ROW_ACTIONS}>
-                {fingerprint && <button type="button" className={BTN_PRIMARY} disabled={approve.isPending} onClick={() => onApprove(fingerprint)}>{approveLabel(schedule, t, locale)}</button>}
-                <button type="button" className={BTN_QUIET} onClick={onChange}>{t('cowork_task.tested.change', 'Change something')}</button>
-                <button type="button" className={BTN_QUIET} disabled={testing || approve.isPending} onClick={onTest}>{t('cowork_task.steps.test', 'Test, sends nothing')}</button>
-            </div>
-            {fingerprint && next && <p className={META} data-testid="cowork-task-next-run">{t('cowork_task.when.next_run', 'Next run: {when}', { when: next })}</p>}
-            <Failure error={approve.error} t={t} />
+            <TestedBody result={result} to={recipientWord(plan.draft?.recipients?.[result.stepId], t)} t={t} />
+            {/* The answers side by side: approve what was seen, change it, or test once more. In sight however long the preview is. */}
+            <Decision {...props} />
         </section>
     );
 }

@@ -44,7 +44,7 @@ const httpError = (status, code) => (err) => err.status === status && err.code =
 
 test('an item without a plan shows nothing to approve', async () => {
     const { deps } = world();
-    assert.deepStrictEqual(await planStateOf({ ...ITEM, planAutomationId: null }, deps), { automationId: null, draft: null, approved: null, widens: [], upToDate: false, stepChanges: [], tried: null, wiringFixable: false });
+    assert.deepStrictEqual(await planStateOf({ ...ITEM, planAutomationId: null }, deps), { automationId: null, draft: null, approved: null, widens: [], upToDate: false, stepChanges: [], tried: null, wiringFixable: false, stale: false, job: null });
 });
 
 test('looking at a plan shows its steps, what it may do, no findings, and that it was never approved', async () => {
@@ -199,7 +199,7 @@ test('taking the plan off leaves the item without one', async () => {
     await approvePlan({ item: ITEM, fingerprint: planFingerprint(supplierRadar()) }, deps);
     const after = await removePlan({ item: ITEM }, deps);
     assert.strictEqual(state.detached, 1);
-    assert.deepStrictEqual(after, { automationId: null, draft: null, approved: null, widens: [], upToDate: false, stepChanges: [], tried: null, wiringFixable: false });
+    assert.deepStrictEqual(after, { automationId: null, draft: null, approved: null, widens: [], upToDate: false, stepChanges: [], tried: null, wiringFixable: false, stale: false, job: null });
 });
 
 test('the last try-out: a plan Cowork made waits for one that passed, a failed one blocks, another automation\'s says nothing', () => {
@@ -244,7 +244,72 @@ test('a try-out left "running" (its screen was closed) is read once more, so an 
 test('a run that cannot be read keeps the try-out as it is: the plan still reads', async () => {
     const { deps } = world();
     const fp = (await planStateOf(ITEM, deps)).draft.fingerprint;
-    deps.tryOf = async () => ({ automationId: 'auto-1', fingerprint: fp, tryId: 'run-1', status: 'running', required: true, summary: null, problems: [], rounds: 1, at: '' });
+    deps.tryOf = async () => ({ automationId: 'auto-1', fingerprint: fp, tryId: 'run-1', status: 'running', required: true, summary: null, problems: [], rounds: 1, at: new Date().toISOString() });
     deps.settleTry = async () => { throw new Error('run gone'); };
     assert.strictEqual((await planStateOf(ITEM, deps)).tried.status, 'running');
+});
+
+// ── What it was made from, its job, and what an approval does ──
+
+const { briefHashOf } = require('../core/cowork/plan/planBrief.mts');
+const FP = planFingerprint(supplierRadar());
+const runningJob = /** @type {any} */ ({ scheduleId: 's1', jobId: 'j1', kind: 'make', status: 'running', phase: 'trying', progress: { round: 1, steps: [], step: null }, briefHash: null, automationId: 'auto-1', tryId: 'run-1', errorCode: null, errorText: null, summary: null, startedAt: '2026-12-01T09:00:00.000Z', finishedAt: null });
+
+test('a plan made from older instructions than the saved ones says so, and cannot be approved', async () => {
+    const { deps, state } = world();
+    const item = { ...ITEM, prompt: 'English, four lines.', planBriefHash: briefHashOf({ prompt: 'French, three lines.' }) };
+    assert.strictEqual((await planStateOf(item, deps)).stale, true);
+    await assert.rejects(approvePlan({ item, fingerprint: FP }, deps), (e) => e.status === 409 && e.code === 'cowork_plan_stale' && /Make the steps again/.test(e.message));
+    assert.deepStrictEqual(state.approvals, []);
+    const same = { ...item, prompt: 'French, three lines.' };
+    assert.strictEqual((await planStateOf(same, deps)).stale, false);
+    assert.strictEqual((await approvePlan({ item: same, fingerprint: FP }, deps)).upToDate, true);
+});
+
+test('one that never said what it was made from (named by hand, from a template) is approved as before; a proof of Cowork\'s own passes by', async () => {
+    const { deps } = world();
+    assert.strictEqual((await approvePlan({ item: { ...ITEM, prompt: 'x', planBriefHash: null }, fingerprint: FP }, deps)).upToDate, true);
+    const older = world();
+    assert.strictEqual((await approvePlan({ item: { ...ITEM, prompt: 'x', planBriefHash: 'older' }, fingerprint: FP, proven: true }, older.deps)).upToDate, true);
+});
+
+test('while the steps are being made nothing is approved, named or taken off, and the job comes with the plan', async () => {
+    const { deps, state } = world();
+    deps.jobOf = async () => runningJob;
+    const seen = await planStateOf(ITEM, deps);
+    assert.deepStrictEqual([seen.job.status, seen.job.phase, seen.job.tryId], ['running', 'trying', 'run-1']);
+    for (const act of [() => approvePlan({ item: ITEM, fingerprint: FP }, deps), () => attachPlan({ item: ITEM, automationId: 'auto-1' }, deps), () => removePlan({ item: ITEM }, deps)]) {
+        await assert.rejects(act(), httpError(409, 'cowork_plan_making'));
+    }
+    assert.deepStrictEqual([state.approvals, state.attached, state.detached], [[], null, 0]);
+});
+
+test('a test that belongs to a making that runs is left to it; one nobody can be running any more is closed as not finished', async () => {
+    const record = (over) => ({ automationId: 'auto-1', fingerprint: FP, tryId: null, status: 'running', required: true, summary: null, problems: [], rounds: 1, at: '2026-12-01T09:00:00.000Z', ...over });
+    const closed = [];
+    const { deps } = world();
+    Object.assign(deps, { tryOf: async () => record(), closeTry: async (...a) => { closed.push(a); }, now: () => new Date('2026-12-01T09:05:00.000Z') });
+    deps.jobOf = async () => runningJob;
+    assert.strictEqual((await planStateOf(ITEM, deps)).tried.status, 'running');
+    assert.deepStrictEqual(closed, []);
+    deps.jobOf = async () => null;
+    const cut = (await planStateOf(ITEM, deps)).tried;
+    assert.deepStrictEqual([cut.status, cut.blocksApproval, closed.length], ['untried', true, 1]);
+    deps.now = () => new Date('2026-12-01T09:00:20.000Z');
+    assert.strictEqual((await planStateOf(ITEM, deps)).tried.status, 'running', 'one that only just started may still be named');
+});
+
+test('the test says which run it is, so a page that did not start it can follow it', async () => {
+    const { deps } = world();
+    deps.tryOf = async () => ({ automationId: 'auto-1', fingerprint: FP, tryId: 'run-7', status: 'passed', required: true, summary: null, problems: [], rounds: 1, at: '' });
+    assert.strictEqual((await planStateOf(ITEM, deps)).tried.tryId, 'run-7');
+});
+
+test('an approval says where it leaves the task; one of Cowork\'s own changes nothing of that', async () => {
+    const { deps } = world();
+    deps.activate = async () => 'choose_time';
+    assert.strictEqual((await approvePlan({ item: ITEM, fingerprint: FP }, deps)).activation, 'choose_time');
+    const own = world();
+    own.deps.activate = async () => { throw new Error('not asked'); };
+    assert.strictEqual((await approvePlan({ item: ITEM, fingerprint: FP, proven: true }, own.deps)).activation, undefined);
 });
