@@ -240,10 +240,10 @@ export function viewImageTool() {
         type: 'function',
         function: {
             name: VIEW_IMAGE_TOOL_NAME,
-            description: 'Look again at an image that was attached earlier in THIS conversation (see "Files in this conversation"). Earlier images are not resent with every message; this adds the image to the current turn only.',
+            description: 'Inspect an existing image when its visual content matters, for example to decide what to keep before cropping. Use an attached filename or an image asset reference from this chat. The image is added to this turn for visual inspection.',
             parameters: {
                 type: 'object',
-                properties: { name: { type: 'string', description: 'The image name, exactly as listed under "Files in this conversation".' } },
+                properties: { name: { type: 'string', description: 'The attached filename or asset reference (asset:img_…).' } },
                 required: ['name'],
             },
         },

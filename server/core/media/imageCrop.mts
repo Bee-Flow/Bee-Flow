@@ -6,11 +6,10 @@ export const MAX_CROP_INPUT_BYTES = 20 * 1024 * 1024;
 const MAX_PIXELS = 25_000_000;
 const MAX_OUTPUT_SIDE = 2048;
 
-const RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'] as const;
 const ANCHORS = ['center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 
 export const CROP_PROPERTIES = {
-    aspect_ratio: { type: 'string', enum: [...RATIOS], description: 'Final proportions. Use 1:1 for square, 16:9 for a wide banner, or 9:16 for a tall image.' },
+    aspect_ratio: { type: 'string', description: 'Final width:height proportions, e.g. 1:1 for square, 16:9 or 3:1 for a banner, or 9:16 for a tall image. Each side must be a whole number from 1 to 100.' },
     anchor: { type: 'string', enum: [...ANCHORS], description: 'Which part to keep when cropping to a ratio. Defaults to center.' },
     region: {
         type: 'object',
@@ -46,7 +45,12 @@ function regionBox(width: number, height: number, region: unknown): Box {
 }
 
 function ratioBox(box: Box, ratio: string, anchor: string): Box {
-    const [w, h] = ratio.split(':').map(Number);
+    const parts = ratio.split(':');
+    if (parts.length !== 2 || parts.some((part) => !part.length || part.length > 3 || [...part].some((digit) => digit < '0' || digit > '9'))) {
+        throw new ImageCropError('Enter an aspect ratio as width:height, such as 3:1.');
+    }
+    const [w, h] = parts.map(Number);
+    if (w < 1 || h < 1 || w > 100 || h > 100) throw new ImageCropError('Aspect ratio terms must be between 1 and 100.');
     const scale = Math.floor(Math.min(box.width / w, box.height / h));
     if (scale === 0) throw new ImageCropError('The selected region is too small for that aspect ratio.');
     const width = w * scale;
@@ -91,7 +95,7 @@ export function inlineCropSource(dataUrl: string): Buffer {
 
 export async function cropImage(bytes: Buffer, { aspect_ratio, anchor = 'center', region }: CropArgs) {
     if (!aspect_ratio && region === undefined) throw new ImageCropError('Choose an aspect ratio or a crop region.');
-    if (aspect_ratio !== undefined && !RATIOS.some((ratio) => ratio === aspect_ratio)) throw new ImageCropError('Choose an aspect ratio from the tool options.');
+    if (aspect_ratio !== undefined && typeof aspect_ratio !== 'string') throw new ImageCropError('Choose an aspect ratio from the tool options.');
     if (!ANCHORS.some((position) => position === anchor)) throw new ImageCropError('Choose a crop anchor from the tool options.');
     if (bytes.length > MAX_CROP_INPUT_BYTES) throw new ImageCropError('This image is too large to crop (maximum 20 MB).');
 

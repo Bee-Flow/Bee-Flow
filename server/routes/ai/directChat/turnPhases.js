@@ -48,13 +48,15 @@ function filesOnDemandFor(turn) {
  * @param {string} userId
  */
 function offerChatFiles(turn, userId) {
-    const { collectChatFiles, chatFileTools } = require('../../../core/documents/chatFiles.mts');
+    const { collectChatFiles, viewImageTool, chatFileTools } = require('../../../core/documents/chatFiles.mts');
     const { filesManifest } = require('../../../core/documents/chatFilesPrompt.mts');
     turn.chatFiles = collectChatFiles(turn.resolvedHistory, userId);
-    if (!turn.filesOnDemand || turn.chatFiles.length === 0 || !Array.isArray(turn.directChatTools)) return;
+    if (!turn.filesOnDemand || !Array.isArray(turn.directChatTools)) return;
     const vision = !!(turn.adapter?.supportsVision && turn.modelId && turn.adapter.supportsVision(turn.modelId));
     const offered = new Set(turn.directChatTools.map(t => t?.function?.name));
-    for (const tool of chatFileTools(turn.chatFiles, { vision })) {
+    const tools = chatFileTools(turn.chatFiles);
+    if (vision) tools.push(viewImageTool());
+    for (const tool of tools) {
         if (!offered.has(tool.function.name)) turn.directChatTools.push(tool);
     }
     const manifest = filesManifest(turn.chatFiles, { vision });

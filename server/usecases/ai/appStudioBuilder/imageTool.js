@@ -3,6 +3,8 @@
 
 const { bestEffort, fallback } = require('../../../utils/bestEffort');
 const { sanitizeUnicode } = require('../../../utils/unicodeSanitizer');
+const { IMAGE_FILENAME_SCHEMA, imageFilename } = require('../../../core/media/imageFilename.mts');
+const { reviewAppOutput } = require('./imageReview.mts');
 const { asksFirst } = require('./workMode.mts');
 
 const APP_IMAGE_TOOL = 'app_generate_image';
@@ -37,9 +39,9 @@ async function imageAccess(userId, session) {
 /**
  * The image tool is available to every builder model when chat image generation
  * is configured and the member is allowed to use it.
- * @param {{ userId: string, session: Session, draftWrap: Draft }} options
+ * @param {{ userId: string, session: Session, draftWrap: Draft, reviews?: import('../../../core/media/imageReview.mts').ReviewQueue }} options
  */
-async function prepareAppImageTool({ userId, session, draftWrap }) {
+async function prepareAppImageTool({ userId, session, draftWrap, reviews }) {
     try {
         const { allowed, orgId } = await imageAccess(userId, session);
         if (!allowed) return null;
@@ -52,16 +54,16 @@ async function prepareAppImageTool({ userId, session, draftWrap }) {
                 type: 'function',
                 function: {
                     name: APP_IMAGE_TOOL,
-                    description: 'Generate one image and save it as a file of this app. Use when the user asks for an original image as part of the app. For a new app, call app_set_meta first to save it. Describe the subject, composition and style without including personal data or copying app records into the prompt. After success, place the returned ref at the requested spot using the app editing tools: image props.src (with appropriate alt text; clear props.srcFrom if it would override a requested replacement), style.backgroundImage where supported, or the theme design.logoUrl for a logo. Respect the current screen or component selection. Reuse the ref if the same image is needed again. If generation fails, tell the user why and do not retry automatically.',
+                    description: 'Generate one image and save it as a file of this app. Use when the user asks for an original image as part of the app. For a new app, call app_set_meta first to save it. Describe the subject, composition and style without including personal data or copying app records into the prompt. Inspect the visual preview of every output. After success, place the returned ref at the requested spot using the app editing tools: image props.src (with appropriate alt text; clear props.srcFrom if it would override a requested replacement), style.backgroundImage where supported, or the theme design.logoUrl for a logo. Respect the current screen or component selection. Refer to the file by its filename when speaking to the user. Reuse the ref if the same image is needed again. If generation fails, tell the user why and do not retry automatically.',
                     parameters: {
                         type: 'object',
-                        properties: { prompt, ...(aspect_ratio ? { aspect_ratio } : {}), ...(model ? { model } : {}) },
+                        properties: { prompt, filename: IMAGE_FILENAME_SCHEMA, ...(aspect_ratio ? { aspect_ratio } : {}), ...(model ? { model } : {}) },
                         required: ['prompt'],
                     },
                 },
             },
             execute: (/** @type {import('../../../appStudio/builderTools').ToolArgs} */ args) =>
-                generateAppImage(args, { userId, session, draftWrap }),
+                generateAppImage(args, { userId, session, draftWrap, reviews }),
         };
     } catch (e) {
         return fallback('AppStudioBuilder:image-tool-discovery', e, null);
@@ -70,9 +72,9 @@ async function prepareAppImageTool({ userId, session, draftWrap }) {
 
 /**
  * @param {import('../../../appStudio/builderTools').ToolArgs} args
- * @param {{ userId: string, session: Session, draftWrap: Draft }} options
+ * @param {{ userId: string, session: Session, draftWrap: Draft, reviews?: import('../../../core/media/imageReview.mts').ReviewQueue }} options
  */
-async function generateAppImage(args, { userId, session, draftWrap }) {
+async function generateAppImage(args, { userId, session, draftWrap, reviews }) {
     const prompt = typeof args.prompt === 'string' ? sanitizeUnicode(args.prompt).clean.trim() : '';
     if (!prompt) return { error: 'Describe the image to generate.' };
     if (!draftWrap.appId) return { error: 'Name and save this app with app_set_meta before generating an image.' };
@@ -102,7 +104,7 @@ async function generateAppImage(args, { userId, session, draftWrap }) {
             who: mediaUsageFields(null, { userId, orgId }),
         });
 
-        return await saveGeneratedImage(app, image.imageBase64);
+        return await saveGeneratedImage(app, image.imageBase64, args.filename, reviews);
     } catch (e) {
         if (e instanceof ImageGenerationError || e instanceof HttpError) return { error: e.message };
         bestEffort('AppStudioBuilder:image-tool-execution', e);
@@ -113,8 +115,10 @@ async function generateAppImage(args, { userId, session, draftWrap }) {
 /**
  * @param {import('../../../appStudio/appAssetStore.mts').AssetApp} app
  * @param {string} imageBase64
+ * @param {unknown} name
+ * @param {import('../../../core/media/imageReview.mts').ReviewQueue} [reviews]
  */
-async function saveGeneratedImage(app, imageBase64) {
+async function saveGeneratedImage(app, imageBase64, name, reviews) {
     const { ASSET_LIMITS, sniffAssetMime } = require('../../../appStudio/appAssets.mts');
     const bytes = Buffer.from(imageBase64, 'base64');
     if (bytes.length > ASSET_LIMITS.MAX_ASSET_BYTES) return { error: 'The generated image exceeds the app file size limit.' };
@@ -122,7 +126,8 @@ async function saveGeneratedImage(app, imageBase64) {
     if (!mime?.startsWith('image/')) return { error: 'The image provider returned an unsupported image format.' };
 
     const asset = await seams.assets().storeAsset(app, bytes, mime);
-    return { ref: asset.ref };
+    const filename = imageFilename(name, mime, 'generated-image');
+    return { ref: asset.ref, filename, visualReview: await reviewAppOutput(reviews, bytes, filename, 'generated') };
 }
 
 /**

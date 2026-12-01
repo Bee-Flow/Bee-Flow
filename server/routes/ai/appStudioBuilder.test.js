@@ -777,7 +777,7 @@ test('auto tier resolves to the MOST CAPABLE configured model and streams the FU
         assert.ok(toolNames.includes('app_screenshot'), `full menu carries app_screenshot: ${toolNames.join(',')}`);
         assert.ok(toolNames.includes('app_propose_plan') && toolNames.includes('app_dry_run'), 'plan/dry-run tools present');
         const { TOOL_SCHEMAS } = require('../../appStudio/builderTools/schemas');
-        assert.deepStrictEqual([...toolNames].sort(), [...TOOL_SCHEMAS.map((tool) => tool.function.name), 'app_crop_image'].sort());
+        assert.deepStrictEqual([...toolNames].sort(), [...TOOL_SCHEMAS.map((tool) => tool.function.name), 'app_crop_image', 'app_view_image'].sort());
     } finally {
         state.tiers = DEFAULT_TIERS;
     }
@@ -798,7 +798,7 @@ test('an EXPLICIT small tier is honoured (never overridden) and gets the core me
         const toolNames = state.adapterCalls[0].toolNames;
         assert.ok(!toolNames.includes('app_screenshot'), 'core menu has no app_screenshot');
         const { APP_CORE_TOOL_NAMES } = require('../../appStudio/builderModelProfiles');
-        assert.deepStrictEqual([...toolNames].sort(), [...APP_CORE_TOOL_NAMES, 'app_crop_image'].sort(), 'the core subset plus image cropping');
+        assert.deepStrictEqual([...toolNames].sort(), [...APP_CORE_TOOL_NAMES, 'app_crop_image', 'app_view_image'].sort(), 'the core subset plus image cropping');
     } finally {
         state.tiers = DEFAULT_TIERS;
     }

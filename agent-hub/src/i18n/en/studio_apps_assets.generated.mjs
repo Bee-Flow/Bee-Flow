@@ -6,6 +6,7 @@
  */
 
 export default {
+    "studio_apps_assets.builder_act_view_image": "Viewed an image",
     "studio_apps_assets.builder_act_crop_image": "Cropped an image",
     "studio_apps_assets.builder_act_generate_image": "Generated an image",
     "studio_apps_assets.builder_act_list": "Listed the uploaded files",

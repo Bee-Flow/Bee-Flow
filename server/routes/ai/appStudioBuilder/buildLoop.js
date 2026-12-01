@@ -32,6 +32,7 @@ const {
 const {
     TOOL_REFUSAL_STREAK_MAX, runRoundTools, repeatedStopMessage, flushVisionImages, validateAfterMutation,
 } = require('../../../usecases/ai/appStudioBuilder/buildTools');
+const { appendImageReviews } = require('../../../core/media/imageReview.mts');
 const log = require('../../../telemetry/log');
 
 /**
@@ -108,7 +109,8 @@ async function runRound(turn, iter, ctx, ls) {
     // plan + await approval (no validation feedback on a plan turn).
     if (turn.proposedPlan) return 'end';
     if (mutatedThisIter) validateAfterMutation(turn, ctx, ls);
-    return turn.lastFinalized ? 'end' : 'next';
+    const reviewPending = appendImageReviews(ctx.messages, ctx.imageReviews);
+    return turn.lastFinalized && !reviewPending ? 'end' : 'next';
 }
 
 /**

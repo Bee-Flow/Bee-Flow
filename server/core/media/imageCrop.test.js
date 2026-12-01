@@ -2,9 +2,10 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { Readable } = require('node:stream');
 const sharp = require('sharp');
 const { cropImage } = require('./imageCrop.mts');
-const { executeCropImage, seams } = require('../tools/imageCropTool.mts');
+const { executeCropImage, viewChatImage, seams } = require('../tools/imageCropTool.mts');
 
 function landscape() {
     return sharp({ create: { width: 120, height: 60, channels: 3, background: '#ff0000' } })
@@ -45,10 +46,12 @@ test('chat can crop a single attachment in one call and display a reusable resul
         userId: 'owner', conversationId: 'chat', attachments: [{ name: 'Landscape.png', type: 'image/png', content: `data:image/png;base64,${data}` }],
     });
     assert.equal(result.ref, 'asset:img_abcd');
+    assert.equal(result.filename, 'landscape-cropped.webp');
+    assert.equal(shown[0].payload.filename, result.filename);
     assert.deepEqual([result.width, result.height], [60, 60]);
     assert.equal(shown[0].event, 'image');
     assert.equal(shown[0].payload.data, saved[0].image.imageBase64);
-    assert.deepEqual(saved[0].owner, { userId: 'owner', orgId: null, conversationId: 'chat', incognito: false, privateOnly: true });
+    assert.deepEqual(saved[0].owner, { userId: 'owner', orgId: null, conversationId: 'chat', incognito: false, privateOnly: true, filename: 'landscape-cropped.webp' });
 });
 
 test('chat does not stream someone else’s asset or read saved images in incognito', async (t) => {
@@ -65,4 +68,29 @@ test('chat does not stream someone else’s asset or read saved images in incogn
     assert.match((await executeCropImage(args, forbidden, { userId: 'owner' })).error, /unavailable/);
     assert.match((await executeCropImage(args, forbidden, { userId: 'owner', incognito: true })).error, /unavailable/);
     assert.deepEqual(lookups, [{ id: 'img_abcd', userId: 'owner' }]);
+});
+
+
+test('chat lets the model open a stored source and automatically inspect the crop', async (t) => {
+    const source = await landscape();
+    t.mock.method(seams, 'assets', () => ({
+        get: async (id, userId) => {
+            assert.equal(id, 'img_abcd');
+            assert.equal(userId, 'owner');
+            return { storageKey: 'users/owner/images/nonce--cosmic-horse.png', mimeType: 'image/png' };
+        },
+    }));
+    t.mock.method(seams, 'storage', () => ({ streamFile: async () => ({ stream: Readable.from([source]) }) }));
+    t.mock.method(seams, 'storeImage', () => async () => ({ ref: 'asset:img_1234', imageUrl: '/image.webp' }));
+    const inspected = [];
+    const caller = { userId: 'owner', onViewImage: (part, label) => inspected.push({ part, label }) };
+    const seen = await viewChatImage({ name: 'asset:img_abcd' }, caller);
+    assert.deepEqual([seen.shown, seen.filename], [true, 'cosmic-horse.png']);
+
+    const crop = require('../tools/builtinToolFamilies').BUILTIN_TOOL_FAMILIES.find((family) => family.name === 'crop_image');
+    const result = await crop.execute('crop_image', { image: 'asset:img_abcd', aspect_ratio: '3:1' }, caller);
+    assert.deepEqual([result.width, result.height, result.filename], [120, 40, 'cosmic-horse-cropped.webp']);
+    assert.match(result.visualReview, /Inspect every new image/);
+    assert.deepEqual(inspected.map(({ label }) => label), ['cosmic-horse.png', 'New output to inspect: cosmic-horse-cropped.webp']);
+    assert.ok(inspected.every(({ part }) => part.image_url.url.startsWith('data:image/jpeg;base64,')));
 });

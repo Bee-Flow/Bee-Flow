@@ -1,5 +1,6 @@
 {
   "translations": {
+    "studio_apps_assets.builder_act_view_image": "Een afbeelding bekeken",
     "studio_apps_assets.builder_act_crop_image": "Een afbeelding bijgesneden",
     "studio_apps_assets.builder_act_generate_image": "Een afbeelding gegenereerd",
     "studio_apps_assets.builder_act_list": "De geüploade bestanden bekeken",

@@ -6,7 +6,7 @@ const { Readable } = require('node:stream');
 const sharp = require('sharp');
 const { emptyDefinition } = require('../../../appStudio/componentSpecs');
 const { applyToolCall } = require('../../../appStudio/builderTools');
-const { prepareAppCropTool, seams } = require('./imageCropTool.mts');
+const { prepareAppCropTool, prepareAppViewTool, seams } = require('./imageCropTool.mts');
 
 test('crop a canvas component by ID, save the copy and replace its source', async (t) => {
     const source = await sharp({ create: { width: 120, height: 60, channels: 3, background: '#ff0000' } }).png().toBuffer();
@@ -34,9 +34,15 @@ test('crop a canvas component by ID, save the copy and replace its source', asyn
         },
     }));
 
-    const tool = prepareAppCropTool(draft, []);
+    const reviews = [];
+    const view = prepareAppViewTool(draft, [], reviews);
+    assert.equal((await view.execute({ image: nodeId })).shown, true);
+    assert.match(reviews[0].dataUrl, /^data:image\/jpeg;base64,/);
+    const tool = prepareAppCropTool(draft, [], reviews);
     const result = await tool.execute({ image: nodeId, aspect_ratio: '1:1' });
-    assert.deepEqual(result, { ref: 'asset:cropped', width: 60, height: 60 });
+    assert.deepEqual([result.ref, result.width, result.height, result.filename], ['asset:cropped', 60, 60, 'cropped-image.webp']);
+    assert.equal(reviews.length, 2);
+    assert.match(reviews[1].label, /cropped-image.webp/);
     const replaced = await applyToolCall('app_update_component', { id: nodeId, props: { src: result.ref } }, draft);
     assert.equal(replaced.error, undefined);
     assert.equal(draft.def.screens[0].sections[0].children[0].props.src, 'asset:cropped');

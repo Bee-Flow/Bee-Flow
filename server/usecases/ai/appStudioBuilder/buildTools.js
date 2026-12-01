@@ -21,7 +21,7 @@ const { gateWorkModeCall, askQuestions } = require('./workMode.mts');
 const { heldWait, gateConfirmable } = require('./heldChanges.mts');
 const { frameAppData } = require('../../../appStudio/builderPrompt/appDataFrame.mts');
 const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
-const { APP_CROP_IMAGE } = require('./imageCropTool.mts');
+const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
 const log = require('../../../telemetry/log');
 
 /**
@@ -283,6 +283,7 @@ async function runToolCall(turn, tc, ctx, ls) {
         if (refusal) toolResult = refusal;
         else if (name === APP_IMAGE_TOOL) toolResult = await runAppImageTool(args, turn, ctx, ctx.generateAppImage);
         else if (name === APP_CROP_IMAGE) toolResult = await runAppImageTool(args, turn, ctx, ctx.cropAppImage);
+        else if (name === APP_VIEW_IMAGE) toolResult = await ctx.viewAppImage?.(args) ?? { error: 'Visual inspection is unavailable with this model.' };
         else toolResult = name === 'app_set_plan' ? setPlan(args, ctx) : await applyToolCall(name, args, draftWrap);
     }
     addCallHints(tc, toolResult);

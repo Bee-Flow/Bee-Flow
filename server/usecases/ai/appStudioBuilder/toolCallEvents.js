@@ -47,6 +47,7 @@ const TOOL_LABELS = {
     app_get_data_model: 'Read data model',
     app_query_data: 'Query data',
     app_list_connectors: 'List connectors',
+    app_view_image: 'View image',
     app_crop_image: 'Crop image',
     app_generate_image: 'Generate image',
     app_list_assets: 'List uploaded files',

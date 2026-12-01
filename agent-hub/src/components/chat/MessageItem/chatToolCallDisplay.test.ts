@@ -96,6 +96,14 @@ describe('describeChatTool', () => {
         });
         expect(row.title).toBe('⟦chat.msg.tool_skill_step⟧2:Draft the reply');
     });
+    it('shows image filenames in live and reloaded steps without surfacing asset references', () => {
+        const crop = entry('crop_image', { args: { image: 'asset:img_abcd' } });
+        expect(describeChatTool(crop)).toMatchObject({ title: 'Crop Image', detail: '' });
+        expect(describeChatTool(crop, { result: { filename: 'cosmic-horse-cropped.webp' } }).detail).toBe('cosmic-horse-cropped.webp');
+        expect(describeChatTool({ ...crop, filename: 'cosmic-horse-cropped.webp' }).detail).toBe('cosmic-horse-cropped.webp');
+        const view = entry('view_image', { args: { name: 'asset:img_abcd' }, filename: 'cosmic-horse.png' });
+        expect(describeChatTool(view).title).toBe('Looked at cosmic-horse.png again');
+    });
     it('reading an earlier file says which file and which pages', () => {
         const read = (args: Record<string, unknown>, name = 'read_file') => describeChatTool(entry(name, { args }));
         expect(read({ name: 'Contract.pdf', pages: '3-5' })).toMatchObject({ title: 'Read pages 3–5 of Contract.pdf', detail: '', status: 'done' });

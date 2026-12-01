@@ -142,9 +142,9 @@ function mergeAttachmentSidecars(clientHistory = [], dbMessages = []) {
  */
 function withStoredImageRefs(merged, dbMatch) {
     if (merged.role !== 'assistant' || Array.isArray(merged.images) || !Array.isArray(dbMatch.images)) return merged;
-    const images = /** @type {Array<{ url?: unknown, ref?: unknown }>} */ (dbMatch.images)
+    const images = /** @type {Array<{ url?: unknown, ref?: unknown, filename?: unknown }>} */ (dbMatch.images)
         .filter((img) => img && (typeof img.url === 'string' || typeof img.ref === 'string'))
-        .map((img) => ({ ...(typeof img.url === 'string' ? { url: img.url } : {}), ...(typeof img.ref === 'string' ? { ref: img.ref } : {}) }));
+        .map((img) => ({ ...(typeof img.url === 'string' ? { url: img.url } : {}), ...(typeof img.ref === 'string' ? { ref: img.ref } : {}), ...(typeof img.filename === 'string' ? { filename: img.filename } : {}) }));
     return images.length > 0 ? { ...merged, images } : merged;
 }
 

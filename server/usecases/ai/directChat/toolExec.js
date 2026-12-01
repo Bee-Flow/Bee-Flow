@@ -159,6 +159,7 @@ async function executeDirectChatToolCall(toolCall, ctx) {
         name: toolName,
         args: toolArgs,
         status: 'done',
+        ...((toolName === 'crop_image' || toolName === 'generate_image' || toolName === 'view_image') && typeof toolResult?.filename === 'string' ? { filename: toolResult.filename } : {}),
         resultPreview: (typeof toolResult === 'string' ? toolResult : JSON.stringify(toolResult || '')).slice(0, 200),
     });
 
