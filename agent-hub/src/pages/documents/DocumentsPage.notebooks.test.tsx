@@ -39,6 +39,7 @@ const docRow = { id: 'd1', name: 'Offer', userId: 'me', docType: 'letter', versi
 
 beforeEach(() => {
     sessionStorage.clear();
+    window.history.replaceState(null, '', '/app/documents');
     for (const fn of Object.values(api)) fn.mockReset();
     notebookApi.mockReset();
     client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
@@ -73,7 +74,7 @@ describe('DocumentsPage: notebooks in the library', () => {
         expect(onDocumentChange).toHaveBeenLastCalledWith('notebook/nb1');
         await u.click(screen.getByRole('button', { name: 'back' }));
         expect(await screen.findByTestId('library-row-nb1')).toBeInTheDocument();
-        expect(onDocumentChange).toHaveBeenLastCalledWith(null);
+        expect(onDocumentChange).toHaveBeenLastCalledWith(null, '');
     });
 
     it('a notebook link opens that notebook straight away', async () => {

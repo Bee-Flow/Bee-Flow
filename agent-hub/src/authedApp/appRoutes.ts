@@ -161,7 +161,7 @@ export function mobilePageKey(page: string | null | undefined): string {
     // links straight to it); map it to its own key so the allow-list can
     // admit it without opening the rest of Studio.
     if (isApprovalsPageArg(page)) return 'approvals';
-    const head = String(page).split(/[/:]/)[0];
+    const head = String(page).split(/[/:?]/)[0];
     // Webpages are a laptop surface (the builder chat, the code editor): a
     // phone keeps them out like Studio.
     if (head === 'webpages') return 'studio';

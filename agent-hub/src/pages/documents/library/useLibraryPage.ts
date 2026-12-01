@@ -2,7 +2,7 @@
 // what went wrong. LibraryPageState is what the page's parts are handed.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { projectErrorText } from '@/components/projects/workspace/projectErrorText';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
 import { isOrgAdminRole, isPlatformAdmin } from '@/utils/adminAccess';
@@ -18,11 +18,18 @@ function isOrgAdminUser(user: unknown): boolean {
     return isPlatformAdmin(u) || isOrgAdminRole(u.orgRole) || perms.includes('org_admin') || perms.includes('all');
 }
 
-export function useLibraryPage(user: unknown) {
+/** The folder in the address may be gone meanwhile (deleted here or in another tab): the address lets go of it. */
+function useGoneFolder(f: ReturnType<typeof useLibraryFilters>, folders: ReturnType<typeof useFolders>): void {
+    const gone = !!f.folderId && !!folders.data && !folders.isFetching && !folders.data.some((x) => x.id === f.folderId);
+    const leaveFolder = useEffectEvent(() => f.setPlace({ folderId: undefined }, { replace: true }));
+    useEffect(() => { if (gone) leaveFolder(); }, [gone]);
+}
+
+export function useLibraryPage(user: unknown, onList = true) {
     const { t, locale: preferred, strings } = useTranslation();
     // Templates follow the language on screen, not the stored preference.
     const locale = readingLocale(preferred, strings, ['documents.new.title']);
-    const f = useLibraryFilters();
+    const f = useLibraryFilters(onList);
     const list = useLibrary(f.filters);
     const folders = useFolders();
     const actions = useLibraryActions();
@@ -42,8 +49,7 @@ export function useLibraryPage(user: unknown) {
         const last = Math.max(0, Math.floor((settled.total - 1) / PAGE_SIZE) * PAGE_SIZE);
         if (last < f.offset) f.setOffset(last);
     }
-    // The folder kept from before a reload may be gone meanwhile (deleted here or in another tab).
-    if (f.folderId && folders.data && !folders.data.some((x) => x.id === f.folderId)) f.setFolderId(undefined);
+    useGoneFolder(f, folders);
     // The assistant made or changed a document in a chat: the list may be stale.
     const qc = useQueryClient();
     useEffect(() => {

@@ -28,6 +28,7 @@ const sheetRow = { id: 's1', name: 'Budget', userId: 'me', docType: 'spreadsheet
 
 beforeEach(() => {
     sessionStorage.clear();
+    window.history.replaceState(null, '', '/app/documents');
     for (const fn of Object.values(api)) fn.mockReset();
     client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
     api.documentRequest.mockImplementation(async (path: string) => {
