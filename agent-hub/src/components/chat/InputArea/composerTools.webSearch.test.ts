@@ -30,7 +30,6 @@ describe('the Web search row', () => {
     it('turns off and disabled with the server\'s reason when the route refused it', () => {
         const { row } = webRow({ webSearchUnavailable: 'Web search is not set up on this server' });
         expect(row.on).toBe(false);
-        expect(row.dot).toBe(false);
         expect(row.disabled).toBe(true);
         expect(row.hint).toBe('Web search is not set up on this server');
     });

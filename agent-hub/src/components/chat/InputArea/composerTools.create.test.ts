@@ -20,7 +20,7 @@ describe('the "+" menu: Add and Create', () => {
         const onSeed = vi.fn();
         const fromDocs = vi.fn();
         const { plus, tools } = splitComposerTools(rows({
-            onSeed, canCreateImage: true, canCreateFiles: true, onAddMeeting: vi.fn(),
+            onSeed, canCreateImage: true, canCreateFiles: true, meetingPicker: { open: false, onOpenChange: vi.fn(), node: null },
             addRows: [{ id: 'add-document', label: 'From Documents', icon: () => null, onSelect: fromDocs }],
         }));
         expect(plus.map(r => `${r.group}:${r.id}`)).toEqual([
@@ -33,7 +33,7 @@ describe('the "+" menu: Add and Create', () => {
     });
 
     it('offers no image row where images are off, and no add rows in an incognito chat', () => {
-        const { plus } = splitComposerTools(rows({ onSeed: vi.fn(), canCreateImage: false, onAddMeeting: vi.fn(), incognito: true }));
+        const { plus } = splitComposerTools(rows({ onSeed: vi.fn(), canCreateImage: false, meetingPicker: { open: false, onOpenChange: vi.fn(), node: null }, incognito: true }));
         expect(plus.some(r => r.id === 'create-image')).toBe(false);
         expect(plus.filter(r => r.group === 'add').every(r => r.disabled)).toBe(true);
     });
@@ -58,16 +58,16 @@ describe('a meeting as a chat file', () => {
     });
 });
 
-describe('the "+" menu as it is shown: what is used most first, the rest in three small menus', () => {
+describe('the "+" menu as it is shown: the switches on top, Upload files last next to the box', () => {
     const shown = (over: Record<string, unknown> = {}) => foldComposerTools(rows(over), t);
 
-    it('keeps upload, search and knowledge one click deep and folds the rest', () => {
+    it('from top to bottom: memory, web search, Add from Bee Flow, Create, knowledge, Upload files', () => {
         const menu = shown({
-            onSeed: vi.fn(), canCreateImage: true, canCreateFiles: true, canFillTemplate: true, onAddMeeting: vi.fn(),
+            onSeed: vi.fn(), canCreateImage: true, canCreateFiles: true, canFillTemplate: true, meetingPicker: { open: false, onOpenChange: vi.fn(), node: null },
             addRows: [{ id: 'add-document', label: 'From Documents', icon: () => null, onSelect: vi.fn() }],
             canPickKBs: true, showTierSlider: false,
         });
-        expect(menu.map(r => `${r.group}:${r.id}`)).toEqual(['add:attach', 'add:add-from', 'add:create', 'reach:web-search', 'reach:knowledge', 'mode:memory']);
+        expect(menu.map(r => `${r.group}:${r.id}`)).toEqual(['mode:memory', 'mode:web-search', 'reach:add-from', 'reach:create', 'reach:knowledge', 'add:attach']);
         const inside = (id: string) => menu.find(r => r.id === id)?.rows?.map(r => r.id);
         expect(inside('add-from')).toEqual(['add-document', 'add-meeting']);
         expect(inside('create')).toEqual(['create-image', 'create-document', 'create-spreadsheet', 'create-presentation', 'fill-template']);
@@ -76,9 +76,15 @@ describe('the "+" menu as it is shown: what is used most first, the rest in thre
     });
 
     it('a fold of one row is that row; two rows make a small menu', () => {
-        const menu = shown({ onAddMeeting: vi.fn(), showTierSlider: false });
-        expect(menu.map(r => r.id)).toEqual(['attach', 'add-meeting', 'web-search', 'memory']);
-        const folded = shown({ onAddMeeting: vi.fn(), showTierSlider: false, addRows: [{ id: 'add-document', label: 'From Documents', icon: () => null, onSelect: vi.fn() }] });
+        const menu = shown({ meetingPicker: { open: false, onOpenChange: vi.fn(), node: null }, showTierSlider: false });
+        expect(menu.map(r => r.id)).toEqual(['memory', 'web-search', 'add-meeting', 'attach']);
+        const folded = shown({ meetingPicker: { open: false, onOpenChange: vi.fn(), node: null }, showTierSlider: false, addRows: [{ id: 'add-document', label: 'From Documents', icon: () => null, onSelect: vi.fn() }] });
         expect(folded.find(r => r.id === 'add-from')).toMatchObject({ kind: 'menu' });
+    });
+
+    it('a row with its own picker opens it beside the menu instead of acting', () => {
+        const onOpenChange = vi.fn();
+        const menu = shown({ meetingPicker: { open: true, onOpenChange, node: 'picker' }, showTierSlider: false });
+        expect(menu.find(r => r.id === 'add-meeting')).toMatchObject({ kind: 'panel', open: true, panel: 'picker', onOpenChange });
     });
 });

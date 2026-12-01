@@ -53,8 +53,11 @@ export function useMenuPlacement(open: boolean, rowCount: number) {
  */
 export function useSubMenu(items: (boolean | ToolRow | null)[], open: boolean) {
     const [chosen, setSubId] = useState<string | null>(null);
-    const subId = open ? chosen : null;
-    const rows = (items.filter(Boolean) as ToolRow[]).map((r) => (r.kind === 'menu' ? { ...r, open: r.id === subId } : r));
+    const real = items.filter(Boolean) as ToolRow[];
+    // A picker opened from outside the menu (a starter chip opening "From Meetings") brings the small menu it lives in.
+    const holder = real.find((r) => r.kind === 'menu' && ((r.rows ?? []) as ToolRow[]).some((x) => x.kind === 'panel' && x.open));
+    const subId = open ? (chosen ?? holder?.id ?? null) : null;
+    const rows = real.map((r) => (r.kind === 'menu' ? { ...r, open: r.id === subId } : r));
     const flat = rows.flatMap((r) => [r, ...((r.rows ?? []) as ToolRow[])]);
     // What stands beside the menu: a handed-off picker that is open, or the small menu.
     const panelId = flat.find(r => r.kind === 'panel' && r.open)?.id || null;

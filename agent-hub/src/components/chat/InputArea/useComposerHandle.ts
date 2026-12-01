@@ -38,7 +38,12 @@ export default function useComposerHandle({ handleRef, textareaRef, setInput, op
             fill.setTemplatesOpen(true);
             setPlusOpenRequest(n => n + 1);
         },
-        openMeetingPicker,
+        // The meeting picker opens beside the "+" menu, so the menu opens with it.
+        openMeetingPicker: () => {
+            if (incognito) return;
+            setMeetingPickerOpen(true);
+            setPlusOpenRequest(n => n + 1);
+        },
         seed,
         canFillTemplate: fill.canFillTemplate,
     }));
