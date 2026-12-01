@@ -168,6 +168,7 @@ describe('a viewer', () => {
         expect(screen.queryByRole('button', { name: 'Remove source' })).not.toBeInTheDocument();
         expect(h.editorProps?.onAIFill).toBeUndefined();
         expect(h.chatProps?.onInsertToDocument).toBeNull();
+        expect(JSON.stringify(h.chatProps?.start)).not.toMatch(/write|draft/i);
 
         await fromMenu(user, 'History');
         expect(screen.getByTestId('history').dataset.canEdit).toBe('false');

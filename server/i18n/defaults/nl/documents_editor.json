@@ -16,6 +16,8 @@
     "documents_editor.bee.notebook_draft": "Schrijf een eerste versie op basis van mijn bronnen",
     "documents_editor.bee.notebook_intro": "Bee antwoordt op basis van je bronnen en kan in dit notitieboek schrijven. Vraag wat je wilt, of begin met:",
     "documents_editor.bee.notebook_intro_empty": "Voeg links een bron toe, dan antwoordt Bee op basis daarvan. Bee kan ook in dit notitieboek schrijven.",
+    "documents_editor.bee.notebook_intro_reader": "Bee antwoordt op basis van de bronnen van dit notitieboek. Vraag wat je wilt, of begin met:",
+    "documents_editor.bee.notebook_intro_reader_empty": "Dit notitieboek heeft nog geen bronnen waaruit Bee kan antwoorden.",
     "documents_editor.bee.notebook_placeholder": "Vraag iets over je bronnen",
     "documents_editor.bee.notebook_points": "Noem de belangrijkste punten",
     "documents_editor.bee.notebook_summary": "Vat mijn bronnen samen",

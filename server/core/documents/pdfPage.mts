@@ -152,6 +152,10 @@ function kindOf(line: PdfLine, type: Type): Kind {
     return line.bullet || BULLET.test(line.text) ? 'li' : 'p';
 }
 
+/** A line that ended early ends its paragraph: only the rest of its sentence goes on. */
+const endsHere = (prev: PdfLine, next: PdfLine, type: Type) => prev.endX < type.right - type.width * 0.2
+    && (SENTENCE_END.test(prev.text) || !/^\p{Ll}/u.test(next.text));
+
 /** Whether `line` goes on with the paragraph, the list item or the heading above it. */
 function joins(block: Block, line: PdfLine, kind: Kind, type: Type): boolean {
     const prev = block.lines[block.lines.length - 1];
@@ -163,9 +167,7 @@ function joins(block: Block, line: PdfLine, kind: Kind, type: Type): boolean {
     if (kind === 'li' || NUMBERED.test(line.text)) return false;
     // Under a bullet, what stands at its text (or further in) is the rest of the item.
     if (block.kind === 'li') return block.lines[0].bullet ? line.x >= block.lines[0].x - 1 : line.x > block.lines[0].x + 1;
-    // The line above ended early: only the rest of its sentence goes on.
-    const short = prev.endX < type.right - type.width * 0.2;
-    if (short && (SENTENCE_END.test(prev.text) || !/^\p{Ll}/u.test(line.text))) return false;
+    if (endsHere(prev, line, type)) return false;
     // A line set in from the one above starts a paragraph; under a number it is the rest of the item.
     return line.x <= prev.x + type.body * 0.9 || (block.lines.length === 1 && NUMBERED.test(prev.text));
 }
