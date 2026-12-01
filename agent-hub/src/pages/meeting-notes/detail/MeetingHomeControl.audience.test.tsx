@@ -2,12 +2,7 @@ import { useState } from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithClient } from '@/test/render';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('@/api/transcriptionsApi', () => ({
-    listOrgGroups: vi.fn().mockResolvedValue([]),
-    publishTranscription: vi.fn(),
-}));
+import { describe, expect, it } from 'vitest';
 
 import MeetingHomeControl from './MeetingHomeControl';
 import type { HomeOverlay } from '@/components/projects/frame/ItemHomeControl';

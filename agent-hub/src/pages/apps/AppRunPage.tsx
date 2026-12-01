@@ -364,10 +364,7 @@ export default function AppRunPage({ appId, draft = false }: AppRunPageProps) {
                     description={description}
                     action={(
                         <div className="flex flex-wrap justify-center gap-2">
-                            {/* The way out is the main action when retrying cannot change the answer; inside Nextcloud there is no list to go back to. */}
-                            {!ncAppMenuEmbed && (
-                                <Button variant={notAvailable ? 'primary' : 'secondary'} onClick={() => navigate('/app/apps')}>{t('meetings_flow.back_to_apps', 'Back to Apps')}</Button>
-                            )}
+                            {!ncAppMenuEmbed && <Button variant={notAvailable ? 'primary' : 'secondary'} onClick={() => navigate('/app/apps')}>{t('meetings_flow.back_to_apps', 'Back to Apps')}</Button>}
                             <Button variant={notAvailable && !ncAppMenuEmbed ? 'secondary' : 'primary'} icon={RefreshCw} onClick={load}>{t('apps.run.try_again', 'Try again')}</Button>
                         </div>
                     )}
