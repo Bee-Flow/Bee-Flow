@@ -77,18 +77,27 @@ type ScheduleInput = Pick<Props, 'payload' | 'knownTime' | 'firstDate' | 'once'>
     change?: boolean;
 };
 
-/** What the fields start with: what the sentence said, or (`change`) the moment it has now. */
-function startOf({ payload, knownTime, firstDate, once, change }: ScheduleInput) {
-    const known = payload.repeatInterval || (payload.daysOfWeek?.length ? 'weekly' : once ? 'once' : '');
-    const start = { cadence: known, repeat: known, day: '', time: knownTime || payload.timeOfDay || '', date: firstDate || '' };
-    if (!change) return start;
-    const repeat = payload.startNow && !known ? 'now' : known || 'once';
-    const date = !payload.startNow && dated(repeat) ? toDateInput(new Date(payload.nextRunAt)) : '';
-    return { cadence: '', repeat, day: payload.daysOfWeek?.[0] ?? '', time: payload.startNow ? '' : timeOf(payload), date };
+/** The repeat the sentence named, as the fields know it; '' when it named none. */
+const namedRepeat = ({ payload, once }: ScheduleInput): string => payload.repeatInterval || (payload.daysOfWeek?.length ? 'weekly' : once ? 'once' : '');
+
+/** What the fields start with when the moment is asked: what the sentence said of it. */
+function askedStart(input: ScheduleInput) {
+    const named = namedRepeat(input);
+    return { cadence: named, repeat: named, day: '', time: input.knownTime || input.payload.timeOfDay || '', date: input.firstDate || '' };
+}
+
+/** What they start with when it is changed: the moment it has now. */
+function changeStart(input: ScheduleInput) {
+    const { payload } = input;
+    const named = namedRepeat(input);
+    if (payload.startNow && !named) return { cadence: '', repeat: 'now', day: '', time: '', date: '' };
+    const repeat = named || 'once';
+    const first = payload.startNow ? '' : toDateInput(new Date(payload.nextRunAt));
+    return { cadence: '', repeat, day: payload.daysOfWeek?.[0] ?? '', time: payload.startNow ? '' : timeOf(payload), date: dated(repeat) ? first : '' };
 }
 
 export function useScheduleInput(props: ScheduleInput) {
-    const [start] = useState(() => startOf(props));
+    const [start] = useState(() => (props.change ? changeStart(props) : askedStart(props)));
     const { cadence } = start;
     const [repeat, setRepeat] = useState(start.repeat);
     const [day, setDay] = useState(start.day);
@@ -134,7 +143,7 @@ function MomentChoice({ repeat, setRepeat, t }: { repeat: string; setRepeat: (re
 const asksTime = (repeat: string, knownTime?: string) => !!repeat && !['hourly', 'now', 'pick'].includes(repeat) && !knownTime;
 
 /** The moment chosen has passed: said, with what to do, next to the fields. */
-export function PastMoment({ gap, t }: { gap: ScheduleGap; t: TranslateFn }) {
+function PastMoment({ gap, t }: { gap: ScheduleGap; t: TranslateFn }) {
     if (gap !== 'past') return null;
     return <p role="alert" className={`basis-full ${ALERT}`}>{t('cowork_home_flow.when.past', 'That moment has passed. Choose a later date or time.')}</p>;
 }

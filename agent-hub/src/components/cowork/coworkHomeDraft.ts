@@ -23,12 +23,14 @@ function read(what: string): string {
     }
 }
 
-function write(what: string, value: string): void {
+/** Whether it could be kept: without storage the page works the same, only a reload starts empty. */
+function write(what: string, value: string): boolean {
     try {
         if (value) window.sessionStorage.setItem(keyOf(what), value);
         else window.sessionStorage.removeItem(keyOf(what));
+        return true;
     } catch {
-        // Not kept: the page works the same, only a reload starts empty.
+        return false;
     }
 }
 
@@ -36,7 +38,7 @@ export type KeptSentence = 'home' | 'new';
 
 /** The sentence kept for Bee's input on the home, or for "Set it up yourself". */
 export const keptSentence = (where: KeptSentence): string => read(`sentence.${where}`);
-export const keepSentence = (where: KeptSentence, text: string): void => write(`sentence.${where}`, text.slice(0, 4000).trim());
+export const keepSentence = (where: KeptSentence, text: string): boolean => write(`sentence.${where}`, text.slice(0, 4000).trim());
 
 export function followedTask(): FollowedTask | null {
     try {
@@ -47,4 +49,4 @@ export function followedTask(): FollowedTask | null {
     }
 }
 
-export const keepFollowed = (task: FollowedTask | null): void => write('setup', task ? JSON.stringify(task) : '');
+export const keepFollowed = (task: FollowedTask | null): boolean => write('setup', task ? JSON.stringify(task) : '');

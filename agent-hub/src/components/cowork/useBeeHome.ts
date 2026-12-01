@@ -199,26 +199,29 @@ function useHeldAnswer(inputRef: BeeInputProps['inputRef']) {
     return {held, hold, drop: () => setHeld(null)};
 }
 
-export function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, tier, pendingDraft, onRefine, taskId, preparing, inputRef}: BeeInputProps) {
-    const { t } = useTranslation();
+type Read = ReturnType<typeof useTranslation>['t'];
+
+interface AnswerProps extends Pick<BeeInputProps, 'go' | 'items' | 'ask' | 'open' | 'atLimit' | 'destinations' | 'onRefine' | 'inputRef'> {
+    candidates: Candidate[];
+    offer: (reply: Answer, message: string) => void;
+    giveBack: (sentence: string) => void;
+    t: Read;
+}
+
+const helpLine = (t: Read) => t('cowork_home.dialog.help', 'Describe a new assignment, ask to see your assignments, or mention an assignment by name.');
+
+/** What an answer leads to: new work, an open draft, an assignment, a list, a page, or words. */
+function useBeeAnswers({go, items, ask, open, atLimit, destinations, onRefine, inputRef, candidates, offer, giveBack, t}: AnswerProps) {
     const [choices, setChoices] = useState<Choices | null>(null);
     const [notice, setNotice] = useState('');
     const [surface, setSurface] = useState<'shared' | 'attention' | null>(null);
-    const { queued, queue } = useHomeTurnQueue(preparing, submit);
-    const { responses, original, offer, clear } = useHomeResponses(pendingDraft);
     const { held, hold, drop } = useHeldAnswer(inputRef);
-    const candidates = accessibleCandidates(items, destinations?.sharedItems);
-    const giveBack = (sentence: string) => { edit(current => current.trim() ? current : sentence); inputRef.current?.focus(); };
-    const { interpret, busy, failed, forget, asked, stop, clearFailed } = useHomeInterpreter({ candidates, tier, context: destinations?.context, pendingDraft, apply, setNotice, giveBack, t });
-    // What Bee said about a draft goes with it.
-    useAdjustOnChange([!!pendingDraft], () => setNotice(''));
     const visit = (task: Candidate, question?: string) => visitTask(task, question, {ask, open, destinations});
-    const pick = (task: Candidate) => visit(task, choices?.question);
     const refuse = (why: string, sentence: string) => { setNotice(why); giveBack(sentence); };
     function createOrRefine(reply: Answer, message: string) {
         if (onRefine && reply.action === 'refine') return onRefine(message);
         if (onRefine) return refuse(t('cowork_home_flow.finish_first', 'Finish this assignment first, or change your request. Your new sentence is back in the box.'), message);
-        if (reply.action === 'refine') return refuse(t('cowork_home.dialog.help', 'Describe a new assignment, ask to see your assignments, or mention an assignment by name.'), message);
+        if (reply.action === 'refine') return refuse(helpLine(t), message);
         return startHomeTask(reply.brief || message, {go, atLimit, destinations, items}, why => refuse(why, message), t);
     }
     function proposeTask(reply: Answer, message: string) {
@@ -228,25 +231,46 @@ export function useBeeHome({text, edit, go, items, ask, open, atLimit, destinati
         if (matches.length) setNotice(t('cowork_home.existing.choose', 'Choose an assignment'));
         setChoices({tasks: matches, question: reply.action === 'open' ? undefined : message});
     }
-    function apply(reply: Answer, message: string) {
-        setChoices(null);
-        setSurface(null);
-        offer(reply, message);
-        setNotice('');
-        if (!hold(reply, message)) perform(reply, message);
-    }
-    function perform(reply: Answer, message: string) {
-        const {action, section} = reply;
-        if (action === 'create' || action === 'refine') return createOrRefine(reply, message);
-        if (action === 'task' || action === 'open') return proposeTask(reply, message);
-        if (action === 'tasks') return setChoices({tasks: items});
-        if (action === 'shared' || action === 'attention') return setSurface(action);
-        if (action === 'greeting') return setNotice(t('cowork_home.dialog.greeting', 'Hi! How can I help?'));
-        if (action === 'answer') return setNotice(reply.answer || t('cowork_home.dialog.help', 'Describe a new assignment, ask to see your assignments, or mention an assignment by name.'));
+    function openPage(action: Parameters<typeof homePanel>[0], message: string, section?: string) {
         if (!destinations) return;
         if (action === 'org' && !destinations.admin) return setNotice(t('cowork_panels.org.not_admin', 'Only administrators of your organisation can see and change these rules.'));
         destinations.panel(homePanel(action, message, section));
     }
+    function perform(reply: Answer, message: string) {
+        const {action, section} = reply;
+        switch (action) {
+            case 'create': case 'refine': return createOrRefine(reply, message);
+            case 'task': case 'open': return proposeTask(reply, message);
+            case 'tasks': return setChoices({tasks: items});
+            case 'shared': case 'attention': return setSurface(action);
+            case 'greeting': return setNotice(t('cowork_home.dialog.greeting', 'Hi! How can I help?'));
+            case 'answer': return setNotice(reply.answer || helpLine(t));
+            default: return openPage(action, message, section);
+        }
+    }
+    const forgetShown = () => { setChoices(null); setSurface(null); setNotice(''); };
+    function apply(reply: Answer, message: string) {
+        forgetShown();
+        offer(reply, message);
+        if (!hold(reply, message)) perform(reply, message);
+    }
+    const goOn = () => { if (held) { drop(); perform(held.reply, held.message); } };
+    return { choices, surface, notice, setNotice, held, drop, goOn, visit, apply, forgetShown, pick: (task: Candidate) => visit(task, choices?.question) };
+}
+
+export function useBeeHome(props: BeeInputProps) {
+    const {text, edit, items, ask, destinations, tier, pendingDraft, taskId, preparing, inputRef} = props;
+    const { t } = useTranslation();
+    const { queued, queue } = useHomeTurnQueue(preparing, submit);
+    const { responses, original, offer, clear } = useHomeResponses(pendingDraft);
+    const candidates = accessibleCandidates(items, destinations?.sharedItems);
+    const giveBack = (sentence: string) => { edit(current => current.trim() ? current : sentence); inputRef.current?.focus(); };
+    const answers = useBeeAnswers({ ...props, candidates, offer, giveBack, t });
+    const { apply, pick, visit, notice, setNotice } = answers;
+    const { interpret, busy, failed, forget, asked, stop, clearFailed } = useHomeInterpreter({ candidates, tier, context: destinations?.context, pendingDraft, apply, setNotice, giveBack, t });
+    // What Bee said about a draft goes with it.
+    useAdjustOnChange([!!pendingDraft], () => setNotice(''));
+    /** A sentence that says by itself where it goes. */
     function direct(message: string) {
         const shortcut = homeShortcut(message);
         if (shortcut === 'create' && pendingDraft) return false;
@@ -257,19 +281,14 @@ export function useBeeHome({text, edit, go, items, ask, open, atLimit, destinati
             return true;
         }
         const target = namedQuestion(candidates, message);
-        if (target) {
-            visit(target, message);
-            return true;
-        }
-        return false;
+        if (target) visit(target, message);
+        return !!target;
     }
     async function read(message: string) {
         if (direct(message)) return;
-        setChoices(null);
-        setSurface(null);
+        answers.forgetShown();
+        answers.drop();
         clear();
-        drop();
-        setNotice('');
         await interpret(message);
     }
     async function submit(override?: string) {
@@ -295,7 +314,7 @@ export function useBeeHome({text, edit, go, items, ask, open, atLimit, destinati
         forget();
         apply({action: 'create'}, original + '\n' + value);
     }
-    const goOn = () => { if (held) { drop(); perform(held.reply, held.message); } };
+    const { choices, surface, held, goOn } = answers;
     return {receive, submit, choices, pick, notice, surface, busy, responses, chooseResponse, queued, failed, asked, stop, held, goOn,
         dropFailed: () => { clearFailed(); setNotice(''); }};
 }

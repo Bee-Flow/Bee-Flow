@@ -65,20 +65,28 @@ const phaseOf = (job: PlanJob | null): TaskSetup['phase'] => (job?.phase && job.
 
 interface Begun { phase: 'checking' | 'thinking'; at: string; apps?: string[] | null }
 
+/** The steps the making has so far, and the apps they use. */
+function draftOf(job: PlanJob | null): Pick<TaskSetup, 'flow' | 'apps'> {
+    if (!job?.steps?.length) return {};
+    const flow = job.steps.map((s): OrbStep => ({ ...s, app: s.app ?? null }));
+    return { flow, apps: flow.flatMap((s) => (s.app ? [s.app] : [])) };
+}
+
+/** Where the making stands, as the plan says it. */
+function fromPlan(plan: PlanState, job: PlanJob | null): Pick<TaskSetup, 'status' | 'phase' | 'step' | 'why' | 'attention'> {
+    if (isMaking(job)) return { status: 'running', phase: phaseOf(job), step: job?.phase === 'trying' ? job.step ?? undefined : undefined };
+    if (job?.status === 'stopped') return { status: 'stopped', phase: 'thinking' };
+    if (job?.status === 'failed') return { status: 'failed', phase: 'thinking', why: job.error ?? '' };
+    return { status: 'ready', phase: 'thinking', attention: !!plan.tried?.blocksApproval };
+}
+
 /** Where the set-up of the followed task stands, from what this screen started and what the plan says. */
 function setupOf(task: FollowedTask, { begun, refused, plan, readError }: { begun: Begun | null; refused: string | null; plan: PlanState | undefined; readError: boolean }): TaskSetup {
-    const job = plan?.job?.kind === 'make' ? plan.job : null;
-    const flow = job?.steps?.length ? job.steps.map((s) => ({ ...s, app: s.app ?? null })) as OrbStep[] : undefined;
-    const apps = flow ? flow.flatMap((s) => (s.app ? [s.app] : [])) : undefined;
-    const base = { ...task, flow, apps, startedAt: job?.startedAt ?? null };
-    if (begun) return { ...base, status: 'running', phase: begun.phase, flow: undefined, apps: begun.apps, startedAt: begun.at };
-    if (refused !== null) return { ...base, status: 'failed', phase: 'thinking', why: refused };
-    if (isMaking(job)) return { ...base, status: 'running', phase: phaseOf(job), step: job?.phase === 'trying' ? job.step ?? undefined : undefined };
-    if (!plan && !readError) return { ...base, status: 'running', phase: 'checking' };
-    if (!plan) return { ...base, status: 'failed', phase: 'thinking', why: '' };
-    if (job?.status === 'stopped') return { ...base, status: 'stopped', phase: 'thinking' };
-    if (job?.status === 'failed') return { ...base, status: 'failed', phase: 'thinking', why: job.error ?? '' };
-    return { ...base, status: 'ready', phase: 'thinking', attention: !!plan.tried?.blocksApproval };
+    if (begun) return { ...task, status: 'running', phase: begun.phase, apps: begun.apps, startedAt: begun.at };
+    if (refused !== null) return { ...task, status: 'failed', phase: 'thinking', why: refused };
+    if (!plan) return readError ? { ...task, status: 'failed', phase: 'thinking', why: '' } : { ...task, status: 'running', phase: 'checking' };
+    const job = plan.job?.kind === 'make' ? plan.job : null;
+    return { ...task, ...draftOf(job), startedAt: job?.startedAt ?? null, ...fromPlan(plan, job) };
 }
 
 /** Says once that the set-up of a task is over, when this screen saw it going on (not for one that ended elsewhere). */

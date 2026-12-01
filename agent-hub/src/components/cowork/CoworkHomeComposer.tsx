@@ -13,7 +13,7 @@
  * A sentence handed over by "Make it a task" in the chat (./coworkHandedBrief.ts) fills the box once, set to run every
  * week on the day it was asked; a template's sentence (`seed`) fills it too, after what is already typed there.
  */
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import CoworkBeeInput, { type HomeDestinations } from './CoworkBeeInput';
 import CoworkStepPicker from './CoworkStepPicker';
 import CoworkExistingTasks, { ExistingSubmit, useExistingTaskAction } from './CoworkExistingTasks';
@@ -25,16 +25,15 @@ import CoworkSurface from './CoworkSurface';
 import CoworkActivity, { setupActivity } from './CoworkActivity';
 import CoworkHomeSetup, { type SetupActions } from './CoworkHomeSetup';
 import CoworkReadback from './CoworkReadback';
-import { canTestDraft, confirmView, isClockPayload, missingDestination, needsScheduleAnswer, startPayload, type ConfirmChoices } from './coworkConfirmModel';
-import { takeHandedBrief } from './coworkHandedBrief';
+import { confirmView, missingDestination, type ConfirmChoices } from './coworkConfirmModel';
 import { keptSentence } from './coworkHomeDraft';
 import { appendAppSeed } from './coworkSeed';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LINK_BUTTON, META } from './coworkUi';
-import useCoworkComposer, { type CoworkDraft, type UseCoworkComposerReturn } from './useCoworkComposer';
+import type { CoworkDraft, UseCoworkComposerReturn } from './useCoworkComposer';
+import useTaskBrief, { type TaskBrief } from './useTaskBrief';
 import useCoworkApps from './useCoworkApps';
 import type { TaskSetup } from './useTaskSetup';
 import CoworkModelPicker from './CoworkModelPicker';
-import useModelTierSelection from '@/hooks/useModelTierSelection';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkItem, CoworkPayload, CoworkTriggerPayload } from '@/api/cowork.types';
 
@@ -63,139 +62,8 @@ export interface CoworkHomeComposerProps {
     keep?: boolean;
 }
 
-/** How long after the last keystroke an edited sentence is read again. */
-const REREAD_MS = 700;
-const RETRY_MS = 200;
-
-/**
- * Reading an edited sentence again, a moment after the last keystroke. `edit` is called with every change while the
- * card is open; `waiting` says a read is due or on the go. A read that is still running is waited for, so the last
- * text is always the one that is read.
- */
-function useReread(cowork: UseCoworkComposerReturn, modelTier: string | undefined) {
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const now = useRef({ submitting: cowork.submitting, submit: cowork.submit, modelTier });
-    useEffect(() => { now.current = { submitting: cowork.submitting, submit: cowork.submit, modelTier }; });
-    const [waiting, setWaiting] = useState(false);
-    const stop = useCallback(() => {
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = null;
-        setWaiting(false);
-    }, []);
-    useEffect(() => stop, [stop]);
-    const edit = useCallback((text: string) => {
-        if (timer.current) clearTimeout(timer.current);
-        setWaiting(true);
-        const read = () => {
-            if (now.current.submitting) { timer.current = setTimeout(read, RETRY_MS); return; }
-            timer.current = null;
-            setWaiting(false);
-            void now.current.submit(text, { modelTier: now.current.modelTier });
-        };
-        timer.current = setTimeout(read, REREAD_MS);
-    }, []);
-    return { edit, stop, waiting };
-}
-
-function canRead(text: string, atLimit: boolean, cowork: UseCoworkComposerReturn) {
-    return !!text.trim() && !atLimit && !cowork.draft && !cowork.submitting;
-}
-
 function showExamples(atLimit: boolean, text: string, cowork: UseCoworkComposerReturn) {
     return !atLimit && !text && !cowork.draft;
-}
-
-/** Start the held test once all required choices are known. */
-function useQuickTest(advanced: boolean, choices: ConfirmChoices, setStarting: (value: boolean) => void) {
-    const mayTest = useMayHaveSteps();
-    const quick = mayTest && !advanced;
-    const { availableApps } = useCoworkApps();
-    const prepareTest = (draft: CoworkDraft, sentence: string): CoworkPayload | null => {
-        if (!draft.spec || draft.spec.clarification || !canTestDraft(draft.payload)) return null;
-        const view = confirmView(draft, choices, sentence, availableApps.filter(app => !app.isStep));
-        if (missingDestination(draft, view, choices) || (!choices.schedule && needsScheduleAnswer(draft))) return null;
-        const payload = startPayload(view, true);
-        if (!isClockPayload(payload)) return null;
-        setStarting(true);
-        return payload;
-    };
-    return { quick, prepareTest };
-}
-
-function useBriefSeed(seed: CoworkHomeComposerProps['seed'], setText: (value: string) => void, close: () => void) {
-    const box = useRef<HTMLTextAreaElement>(null);
-    // A new seed fills the box (state from a newer input, set while rendering); the focus follows it after.
-    const [seeded, setSeeded] = useState(seed);
-    if (seed !== seeded) {
-        setSeeded(seed);
-        // A request another page passes along is no sentence for the box, and leaves an open draft alone.
-        if (seed && !seed.takeAction) { setText(seed.text); close(); }
-    }
-    useEffect(() => { if (seeded && !seeded.takeAction) box.current?.focus({ preventScroll: true }); }, [seeded]);
-
-    return box;
-}
-
-function useTaskBrief({ guided, atLimit, seed = null, onCreated }: CoworkHomeComposerProps) {
-    const [handed] = useState(takeHandedBrief);
-    const [text, setText] = useState(handed.brief);
-    const [choices, setChoices] = useState<ConfirmChoices>({});
-    const [advanced, setAdvanced] = useState(false);
-    const [starting, setStarting] = useState(false);
-    const { selectedTier, setSelectedTier, modelTiers } = useModelTierSelection({ storageKey: 'coworkPreferredTier', legacyStorageKey: 'coworkTier', defaultTier: 'thinking', taskType: 'automation' });
-    const cowork = useCoworkComposer({ confirm: true, weeklyOn: handed.weekday });
-    const { stop, ...reread } = useReread(cowork, selectedTier);
-    const { reset } = cowork;
-    const close = useCallback(() => { stop(); setChoices({}); setAdvanced(false); reset(); }, [stop, reset]);
-
-    const box = useBriefSeed(seed, setText, close);
-    const ready = canRead(text, atLimit, cowork);
-    // What the sentence on its way in says, for what is created from it.
-    const reading = useRef(text);
-    const { quick, prepareTest } = useQuickTest(!guided && advanced, choices, setStarting);
-    const pending = useRef(false);
-    const perform = async (request: () => Promise<CoworkItem | null>) => {
-        if (pending.current) return;
-        pending.current = true;
-        try {
-            const item = await request();
-            if (item) { setText(''); setAdvanced(false); setChoices({}); onCreated(item, reading.current); }
-        } finally {
-            pending.current = false;
-            setStarting(false);
-        }
-    };
-    const submitBrief = (sentence: string) => {
-        reading.current = sentence;
-        // In the orb view nothing is made before its readback.
-        return perform(() => cowork.submit(sentence, {
-            modelTier: selectedTier,
-            prepareTest: quick && !guided ? draft => prepareTest(draft, sentence) : undefined,
-        }));
-    };
-    const go = (sentence = text) => { if (canRead(sentence, atLimit, cowork)) { setText(sentence); void submitBrief(sentence); } };
-    const clarify = (detail: string) => {
-        const sentence = text.trimEnd() + '\n' + detail;
-        stop();
-        setText(sentence);
-        void submitBrief(sentence);
-    };
-    const edit = (next: string) => {
-        setText(next);
-        if (next.trim()) { if (cowork.draft) reread.edit(next); }
-        else close();
-    };
-    const start = (payload: CoworkPayload | CoworkTriggerPayload) => perform(() => {
-        stop();
-        setStarting(true);
-        return cowork.start(payload.agentId ? payload : { ...payload, modelTier: selectedTier });
-    });
-
-    /** Stop what is open (a reading, a question, the readback) and hand its sentence back. */
-    const abandon = () => { pending.current = false; const sentence = text; setText(''); close(); return sentence; };
-
-    return { abandon, advanced, setAdvanced, text, box, choices, setChoices, selectedTier, setSelectedTier, modelTiers, cowork, reread, starting,
-        quick, ready, go, edit, clarify, start, close, setText };
 }
 
 function BriefEditor({ review, children, t }: { review: boolean; children: ReactNode; t: TranslateFn }) {
@@ -207,7 +75,7 @@ function BriefEditor({ review, children, t }: { review: boolean; children: React
     </details>;
 }
 
-interface EditorProps { props: CoworkHomeComposerProps; brief: ReturnType<typeof useTaskBrief>; t: TranslateFn }
+interface EditorProps { props: CoworkHomeComposerProps; brief: TaskBrief; t: TranslateFn }
 
 function BriefForm({ props: { atLimit, stepTypes, items = [], onAskTask }, brief, t }: EditorProps) {
     const { advanced, setAdvanced, text, box, selectedTier, setSelectedTier, modelTiers, cowork, quick, ready, go, edit } = brief;
@@ -265,7 +133,7 @@ function useExamplePicker(offerExamples: boolean) {
 }
 
 /** In the orb view: the question the work cannot do without, else the readback. */
-function GuidedReview({ brief, draft, toBox, t }: { brief: ReturnType<typeof useTaskBrief>; draft: CoworkDraft; toBox: () => void; t: TranslateFn }) {
+function GuidedReview({ brief, draft, toBox, t }: { brief: TaskBrief; draft: CoworkDraft; toBox: () => void; t: TranslateFn }) {
     const { choices, setChoices, cowork, reread, clarify, start, text, modelTiers, selectedTier, setSelectedTier } = brief;
     const steps = useMayHaveSteps();
     const { availableApps } = useCoworkApps();
@@ -339,7 +207,7 @@ const shownSetup = ({ props: { setup }, brief }: EditorProps): TaskSetup | null 
     (brief.starting || brief.cowork.submitting || brief.cowork.draft ? null : setup);
 
 /** Bee at work on the sentence: what was asked, how long it takes, and how to stop it. */
-function Working({ activity, brief, toBox, t }: { activity: NonNullable<Activity>; brief: ReturnType<typeof useTaskBrief>; toBox: () => void; t: TranslateFn }) {
+function Working({ activity, brief, toBox, t }: { activity: NonNullable<Activity>; brief: TaskBrief; toBox: () => void; t: TranslateFn }) {
     return <CoworkActivity {...activity}>
         <div className="grid justify-items-center gap-2">
             {brief.text.trim() && <p className={`m-0 text-center ${META}`} data-testid="cowork-you-asked">{t('cowork_clarity.you_asked', 'You asked: {sentence}', { sentence: brief.text.trim() })}</p>}
@@ -419,7 +287,7 @@ function sceneOf(activity: Activity, setup: TaskSetup | null, draft: CoworkDraft
 }
 
 /** The sentence Bee has outside the box: being worked out, waiting for its readback, or refused. */
-const openSentenceOf = (brief: ReturnType<typeof useTaskBrief>): string =>
+const openSentenceOf = (brief: TaskBrief): string =>
     (brief.cowork.draft || brief.cowork.submitting || brief.starting || brief.cowork.error ? brief.text.trim() : '');
 
 /** A reading that was refused before there was a draft: the sentence stays in sight. */
@@ -430,7 +298,7 @@ function failureOf({ props, brief }: EditorProps) {
 }
 
 /** The box, and the way an open sentence goes back into it. */
-function useHomeBox(props: CoworkHomeComposerProps, brief: ReturnType<typeof useTaskBrief>) {
+function useHomeBox(props: CoworkHomeComposerProps, brief: TaskBrief) {
     const { guided, keep, seed } = props;
     const {message, setMessage} = useHomeMessage(guided ? brief.text || (keep ? keptSentence('home') : '') : '', guided ? seed : undefined);
     const input = useRef<HTMLTextAreaElement>(null);

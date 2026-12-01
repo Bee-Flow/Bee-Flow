@@ -109,17 +109,21 @@ function useWhen({ draft, choices }: Pick<CoworkReadbackProps, 'draft' | 'choice
     const clock = isClockPayload(view.payload) ? view.payload : null;
     const asked = !choices.schedule && needsScheduleAnswer(draft);
     const open = !!clock && (asked || changing);
-    // Opening and closing its fields remounts the card: the link that opens them takes the focus back.
+    return { clock, asked, open, setChanging };
+}
+
+/** Closing the fields of the When row remounts the card: the link that opened them takes the focus back. */
+function useFocusBack() {
     const card = useRef<HTMLDivElement>(null);
     const [backs, setBacks] = useState(0);
     useEffect(() => { if (backs > 0) card.current?.querySelector<HTMLElement>('[data-testid="cowork-readback-when"] button')?.focus(); }, [backs]);
-    return { clock, asked, open, setChanging, card, back: () => setBacks(n => n + 1) };
+    return [card, () => setBacks(n => n + 1)] as const;
 }
 
 type When = ReturnType<typeof useWhen>;
 
 /** The fields of the When row. Opened by its Change link, the focus goes into them. */
-function WhenFields({ draft, when, input, t }: { draft: CoworkDraft; when: When; input: ReturnType<typeof useScheduleInput>; t: TranslateFn }) {
+function WhenFields({ draft, when, input, onKeep, t }: { draft: CoworkDraft; when: When; input: ReturnType<typeof useScheduleInput>; onKeep: () => void; t: TranslateFn }) {
     const box = useRef<HTMLDivElement>(null);
     const change = !when.asked;
     useEffect(() => { if (change) box.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], select, input')?.focus(); }, [change]);
@@ -128,7 +132,7 @@ function WhenFields({ draft, when, input, t }: { draft: CoworkDraft; when: When;
     return <div ref={box} className="grid justify-items-start gap-2">
         {when.asked && gapWords && <p className={`m-0 ${META}`} role="note" data-testid="cowork-mail-gap">{mailGapWords(gapWords, t)}</p>}
         <div className="flex flex-wrap items-end gap-x-3 gap-y-2 text-[13px]"><ScheduleFields input={input} {...known} /></div>
-        {change && <button type="button" className={LINK_BUTTON} onClick={() => { when.setChanging(false); when.back(); }}>{t('cowork_home_flow.readback.keep', 'Keep it as it was')}</button>}
+        {change && <button type="button" className={LINK_BUTTON} onClick={onKeep}>{t('cowork_home_flow.readback.keep', 'Keep it as it was')}</button>}
     </div>;
 }
 
@@ -173,7 +177,7 @@ function Options({ draft, view, choices, steps, catalogue, model, onChoose, t }:
 /** A start on a new e-mail has no moment to choose; its fields are never shown. */
 const NO_CLOCK: CoworkPayload = { title: '', prompt: '', nextRunAt: '1970-01-01T00:00:00.000Z', repeatInterval: null, modelTier: 'auto', timezone: 'UTC' };
 
-function ReadbackCard({ view, when, ...props }: CoworkReadbackProps & { view: ConfirmView; when: When }) {
+function ReadbackCard({ view, when, onKeep, ...props }: CoworkReadbackProps & { view: ConfirmView; when: When; onKeep: () => void }) {
     const { draft, sentence, choices, onChoose, steps, catalogue, rereading, error, onStart, onReword } = props;
     const { t } = useTranslation();
     const input = useScheduleInput({ payload: when.clock ?? NO_CLOCK, ...scheduleInputs(draft), change: !when.asked });
@@ -193,7 +197,7 @@ function ReadbackCard({ view, when, ...props }: CoworkReadbackProps & { view: Co
                 {view.payload.prompt !== view.title && <span className="block max-h-40 overflow-auto whitespace-pre-wrap break-words">{view.payload.prompt}</span>}
             </Row>
             <Row label={whenLabel} testId="cowork-readback-when">
-                {when.open ? <WhenFields draft={draft} when={when} input={input} t={t} />
+                {when.open ? <WhenFields draft={draft} when={when} input={input} onKeep={onKeep} t={t} />
                     : <Said label={whenLabel} t={t} onChange={when.clock ? () => when.setChanging(true) : undefined}>{whenWords(view.payload, t)}</Said>}
             </Row>
             <ResultRow view={view} steps={fixed} onChoose={onChoose} t={t} />
@@ -209,9 +213,10 @@ export default function CoworkReadback(props: CoworkReadbackProps) {
     const { t } = useTranslation();
     const view = confirmView(draft, choices, sentence, catalogue);
     const when = useWhen(props, view);
+    const [card, focusBack] = useFocusBack();
     return <CoworkActivity message={t('cowork_home_flow.readback.heading', 'This is what I understood. Is it right?')} work={{ action: 'ask' }} tone="rest" testId="cowork-confirm">
         {/* Opened and closed, the When row starts again from what the assignment says then. */}
-        <div ref={when.card}><ReadbackCard key={when.open ? 'choosing' : 'said'} {...props} view={view} when={when} /></div>
+        <div ref={card}><ReadbackCard key={when.open ? 'choosing' : 'said'} {...props} view={view} when={when} onKeep={() => { when.setChanging(false); focusBack(); }} /></div>
         <p className={`m-0 text-center ${META}`}>{rereading
             ? t('cowork_home.confirm.rereading', 'Reading your sentence again…')
             : t('cowork_home_flow.readback.or_tell', 'Or tell me below what should be different.')}</p>
