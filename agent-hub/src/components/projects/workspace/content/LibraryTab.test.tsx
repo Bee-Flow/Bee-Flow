@@ -1,11 +1,13 @@
 // The Library of a project (./LibraryTab.tsx): two parts that say how they differ, and a filter that shows one. The
 // parts are the real ones; the API answers through a stubbed fetch with an empty project.
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withQueryClient } from '@/test/queryWrapper';
+import { testQueryClient, withQueryClient } from '@/test/queryWrapper';
+import ProjectWorkspacePage from '../ProjectWorkspacePage';
+import { makeFakeApi, makeMembers, makeProject, VIEWER_ID } from '../workspaceTestApi';
 import { tabProps } from './contentTestKit';
-import LibraryTab from './LibraryTab';
+import LibraryTab, { type LibraryPart } from './LibraryTab';
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
@@ -15,8 +17,13 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const renderLibrary = () => {
-    render(withQueryClient(<LibraryTab {...tabProps('editor', { onOpenSub: vi.fn(), onNavigate: vi.fn() })} />));
-    return userEvent.setup();
+    const onOpenTab = vi.fn();
+    const client = testQueryClient();
+    const view = (part?: LibraryPart) => withQueryClient(
+        <LibraryTab {...tabProps('editor', { onOpenSub: vi.fn(), onNavigate: vi.fn() })} part={part} onOpenTab={onOpenTab} />, client,
+    );
+    const { rerender } = render(view());
+    return { user: userEvent.setup(), onOpenTab, show: (part: LibraryPart) => rerender(view(part)) };
 };
 
 describe('LibraryTab', () => {
@@ -31,12 +38,61 @@ describe('LibraryTab', () => {
     });
 
     it('shows one part at a time when asked', async () => {
-        const user = renderLibrary();
+        const { user, onOpenTab, show } = renderLibrary();
         await user.click(screen.getByRole('radio', { name: 'Reference for Bee' }));
+        expect(onOpenTab).toHaveBeenLastCalledWith('knowledge');
+        show('reference');
         expect(screen.queryByTestId('project-library-documents')).toBeNull();
         expect(screen.getByTestId('project-reference-section')).toBeInTheDocument();
         await user.click(screen.getByRole('radio', { name: 'Documents' }));
+        expect(onOpenTab).toHaveBeenLastCalledWith('documents');
+        show('documents');
         expect(screen.getByTestId('project-library-documents')).toBeInTheDocument();
         expect(screen.queryByTestId('project-reference-section')).toBeNull();
+    });
+
+    it('opens a shared document from cards and rows, and returns to Documents within the project Library', async () => {
+        const doc = { id: 'd1', name: 'Customer portal rollout plan', docType: 'presentation', userId: 'owner', editable: false, projectId: 'p1', bodyHtml: '<p>Launch plan</p>', settings: {} };
+        const file = { id: 'f1', name: 'Handbook.pdf', status: 'ready' };
+        const api = makeFakeApi({
+            'GET /api/projects/p1': makeProject({ role: 'viewer' }),
+            'GET /api/projects/p1/members': makeMembers(),
+            'GET /api/projects/p1/resources': { documents: [doc], notebooks: [], knowledgeBases: [] },
+            'GET /api/projects/p1/files': { files: [file] },
+            'GET /api/projects/p1/files/f1/content': { file, content: 'Handbook excerpt', available: true },
+            'GET /api/studio-documents/d1': { document: doc },
+            'POST /api/studio-documents/d1/presence': { peers: [] },
+        });
+        vi.stubGlobal('fetch', api.fetchImpl);
+        const navigate = vi.fn();
+        const user = userEvent.setup();
+        render(withQueryClient(<ProjectWorkspacePage
+            projectId="p1" initialTab="library" user={{ id: VIEWER_ID }} onRouteChange={navigate}
+            onNavigate={vi.fn()} onClose={vi.fn()} onStartChat={vi.fn()} onOpenThread={vi.fn()} />
+        ));
+
+        await user.click(await screen.findByRole('button', { name: doc.name }));
+        const editor = await screen.findByTestId('designed-editor');
+        expect(within(editor).getByRole('heading', { name: doc.name })).toBeInTheDocument();
+        expect(navigate).toHaveBeenLastCalledWith('documents', doc.id);
+        expect(screen.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
+
+        await user.click(within(editor).getByRole('button', { name: 'Documents' }));
+        const library = await screen.findByTestId('project-library-tab');
+        expect(navigate).toHaveBeenLastCalledWith('documents', null);
+        expect(within(library).getByRole('radio', { name: 'Documents' })).toBeChecked();
+        await user.click(within(library).getByRole('radio', { name: 'List' }));
+        await user.click(await screen.findByRole('button', { name: doc.name }));
+        expect(await screen.findByTestId('designed-editor')).toBeInTheDocument();
+
+        await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Documents' }));
+        await user.click(await screen.findByRole('radio', { name: 'All' }));
+        expect(navigate).toHaveBeenLastCalledWith('library', null);
+        await user.click(await screen.findByRole('button', { name: file.name }));
+        expect(navigate).toHaveBeenLastCalledWith('knowledge', file.id);
+        expect(await screen.findByText('Handbook excerpt')).toBeInTheDocument();
+        await user.click(within(screen.getByRole('region', { name: 'Text available to AI' })).getByRole('button', { name: 'Close' }));
+        expect(navigate).toHaveBeenLastCalledWith('knowledge', null);
+        expect(screen.queryByText('Handbook excerpt')).toBeNull();
     });
 });

@@ -223,7 +223,7 @@ function DocumentCards({ rows, kindLabel, onOpen, onMoveOut, pin }: {
             {rows.map((item) => {
                 const pinned = pin.isPinned(item.kind, item.id);
                 return (
-                    <DocumentCard key={`${item.kind}-${item.id}`} testId={`project-${item.kind}-${item.id}`} title={item.title}
+                    <DocumentCard key={`${item.kind}-${item.id}`} testId={`project-${item.kind}-${item.id}`} title={item.title} wrapTitle
                         row={{ id: item.id, docType: item.kind === 'notebook' ? 'notebook' : item.docType || 'document', name: item.title, updatedAt: item.at || undefined }}
                         lines={[[kindLabel(item), item.at ? rel(item.at) : ''].filter(Boolean).join(' · '), item.details.filter(Boolean).join(' · ')]}
                         onOpen={() => onOpen(item)}
