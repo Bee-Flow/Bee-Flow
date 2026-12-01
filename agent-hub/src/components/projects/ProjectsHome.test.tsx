@@ -167,6 +167,18 @@ describe('ProjectsHome — My tasks', () => {
         expect(api.callsTo('PATCH', '/api/projects/b/tasks/t3')[0].body).toEqual({ status: 'doing' });
     });
 
+    it('shows my tasks as Planning too: a dated task is a row on the timeline that names its project', async () => {
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await user.click(await screen.findByRole('radio', { name: 'Planning' }));
+        const planning = await screen.findByTestId('my-tasks-planning');
+        const row = within(within(planning).getByTestId('planning-row-t1'));
+        expect(row.getAllByText('Task t1').length).toBeGreaterThan(0);
+        expect(row.getByTestId('my-task-project')).toHaveTextContent('Budget 2027');
+        // An undated task waits underneath the timeline.
+        expect(within(planning).getByText('Task t3')).toBeInTheDocument();
+    });
+
     it('completes a task when it is ticked', async () => {
         const { user } = renderHome();
         await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));

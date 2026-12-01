@@ -1,9 +1,9 @@
 // "My tasks" on the Projects place: every open task assigned to me, across my projects, as a project's own Tasks tab
-// shows them: a list or a board (./MyTasksBoard.tsx). A toolbar narrows it (words, one project, only what is late);
+// shows them: a list, a board (./MyTasksBoard.tsx) or Planning, a timeline (./MyTasksPlanning.tsx). A toolbar narrows it (words, one project, only what is late);
 // the list is grouped by project or by when it is due; every row and card says which project it belongs to. Ticking
 // one completes it; the title opens it beside the list, and "Open project" goes to the project itself.
 
-import { CheckSquare, KanbanSquare, List } from 'lucide-react';
+import { CalendarRange, CheckSquare, KanbanSquare, List } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import type { Project } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
@@ -19,18 +19,19 @@ import type { WorkspaceTabId, WorkspaceUser } from '../workspace/types';
 import MyTaskDrawer from './MyTaskDrawer';
 import MyTaskGroups from './MyTaskGroups';
 import MyTasksBoard from './MyTasksBoard';
+import MyTasksPlanning from './MyTasksPlanning';
 import {
     collectMyTasks, filterMyTasks, groupMyTasks, NO_MY_TASKS_FILTERS, type MyTask, type MyTasksFilters, type MyTasksGrouping,
 } from './myTasksModel';
 import type { ProjectFacts } from './projectFacts';
 
-type View = 'list' | 'board';
+type View = 'list' | 'board' | 'planning';
 const VIEW_KEY = 'myTasksView';
 
 /** The view the reader used last; the list until they chose. */
 function useStoredView(): [View, (next: View) => void] {
     const [view, setView] = useState<View>(() => {
-        try { return scopedStorage.getItem(VIEW_KEY) === 'board' ? 'board' : 'list'; } catch { return 'list'; }
+        try { const saved = scopedStorage.getItem(VIEW_KEY); return saved === 'board' || saved === 'planning' ? saved : 'list'; } catch { return 'list'; }
     });
     const change = (next: View) => {
         setView(next);
@@ -69,6 +70,7 @@ function Toolbar({ filters, set, grouping, setGrouping, view, setView, projects 
                     options={[
                         { id: 'list', label: t('project_frame.my_tasks.view_list', 'List'), icon: List },
                         { id: 'board', label: t('project_frame.my_tasks.view_board', 'Board'), icon: KanbanSquare },
+                        { id: 'planning', label: t('project_tasks.planning', 'Planning'), icon: CalendarRange },
                     ]} />
             </span>
         </div>
@@ -89,7 +91,7 @@ export default function MyTasksTab({ projects, facts, currentUser, onOpenProject
     const [view, setView] = useStoredView();
     const [selected, setSelected] = useState<{ projectId: string; taskId: string } | null>(null);
     const all = useMemo(() => collectMyTasks(projects, facts), [projects, facts]);
-    // The board also has a Done column: my recently finished tasks are on it.
+    // The board also has a Done column, and Planning shows what was done: my recently finished tasks are on them.
     const withDone = useMemo(() => collectMyTasks(projects, facts, true), [projects, facts]);
     const withTasks = useMemo(() => projects.filter((p) => all.some((item) => item.project.id === p.id)), [projects, all]);
     const shown = useMemo(() => filterMyTasks(all, filters), [all, filters]);
@@ -106,6 +108,7 @@ export default function MyTasksTab({ projects, facts, currentUser, onOpenProject
     }
     let body: React.ReactNode;
     if (view === 'board') body = <MyTasksBoard items={filterMyTasks(withDone, filters)} currentUser={currentUser} onOpenTask={openTask} />;
+    else if (view === 'planning') body = <MyTasksPlanning items={filterMyTasks(withDone, filters)} currentUser={currentUser} onOpenTask={openTask} />;
     else if (groups.length === 0) {
         body = (
             <div className={cx('flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="my-tasks-no-match">

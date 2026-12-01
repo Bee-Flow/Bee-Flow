@@ -62,16 +62,19 @@ beforeEach(() => {
 });
 
 describe('TasksTab: board and list', () => {
-    it('opens on the board, with a Board / List switch and Planning in the View menu', async () => {
+    it('opens on the board, with a Board / List / Planning switch and the board columns as a button beside it', async () => {
         const user = userEvent.setup();
         renderTab();
         expect(await screen.findByTestId('board-task-1')).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: 'Board' })).toHaveAttribute('aria-checked', 'true');
-        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['Board', 'List']);
-        await user.click(screen.getByRole('button', { name: 'View' }));
-        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Planning', 'Board columns…']);
-        await user.click(screen.getByRole('menuitem', { name: 'Planning' }));
+        expect(screen.getAllByRole('radio').map(option => option.textContent)).toEqual(['Board', 'List', 'Planning']);
+        expect(screen.getByRole('button', { name: 'Board columns…' })).toBeInTheDocument();
+        // Without advanced planning there is nothing for a View menu.
+        expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('radio', { name: 'Planning' }));
         expect(await screen.findByTestId('task-planning')).toBeInTheDocument();
+        // The columns are the board's: away from it, the button is gone.
+        expect(screen.queryByRole('button', { name: 'Board columns…' })).not.toBeInTheDocument();
     });
 
     it('adds a task by typing a title under a column and pressing Enter', async () => {
@@ -148,7 +151,7 @@ describe('TasksTab: advanced planning', () => {
         await user.click(screen.getByRole('button', { name: 'More ways to add tasks' }));
         expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['From meeting action items…']);
         await user.keyboard('{Escape}');
-        await user.click(screen.getByRole('button', { name: 'View' }));
+        expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
         expect(document.body.textContent || '').not.toMatch(PLANNING_WORDS);
         for (const el of Array.from(document.body.querySelectorAll('[aria-label],[title]'))) {
             expect(`${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`).not.toMatch(PLANNING_WORDS);
@@ -159,7 +162,7 @@ describe('TasksTab: advanced planning', () => {
         const user = userEvent.setup();
         renderTab('owner', { advancedPlanning: null });
         await screen.findByTestId('board-task-1');
-        await user.click(screen.getByRole('button', { name: 'View' }));
+        expect(screen.queryByRole('button', { name: 'View' })).not.toBeInTheDocument();
         expect(screen.queryByRole('menuitem', { name: 'Hierarchy' })).not.toBeInTheDocument();
     });
 
