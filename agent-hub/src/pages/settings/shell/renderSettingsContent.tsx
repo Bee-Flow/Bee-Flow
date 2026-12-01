@@ -12,7 +12,6 @@ import ConsumerUsageSection from '../ConsumerUsageSection';
 import AccountSection from '../account/AccountSection';
 import StartPageChoice from '../appearance/StartPageChoice';
 import BeePrivacySection from '../bee/BeePrivacySection';
-import EditorPreferencesSection from '../EditorPreferencesSection';
 import HelpPage from '../help/HelpPage';
 import IntegrationsSection from '../IntegrationsSection';
 import LearningCenterSection from '../LearningCenterSection';
@@ -58,12 +57,6 @@ export interface SettingsContentContext {
     handleIntegrationSaved: (key: string) => void;
     /** Opened from the old Security address: Account scrolls to "Sign-in and security". */
     focusSecurity?: boolean;
-}
-
-/** Who builds automations also sets how the automation editor behaves. */
-function buildsAutomations(user: SettingsUser | null | undefined): boolean {
-    const perms = user?.permissions || [];
-    return !!user?.isAdmin || perms.includes('all') || perms.includes('use_automations');
 }
 
 /** Maps an org sub-tab id to the activeSection prop OrganisationSection expects. */
@@ -119,7 +112,6 @@ export function renderSettingsContent(ctx: SettingsContentContext): React.ReactN
                 <div className="space-y-10">
                     <AppearanceSection />
                     <StartPageChoice mode={defaultAgentMode} onModeChange={setDefaultAgentMode} agentId={defaultAgentId} onAgentChange={setDefaultAgentId} agents={agents} />
-                    {buildsAutomations(user) && <EditorPreferencesSection />}
                 </div>
             );
             case 'memory': return (

@@ -182,12 +182,3 @@ it('keeps the Compliance block away from someone who may not see compliance', as
     expect(api.get).not.toHaveBeenCalledWith('/api/compliance/ai-act/assessments/automation/a1');
 });
 
-it('switches this device’s auto-map preference', async () => {
-    await mount();
-    const toggle = await screen.findByTestId('flow-auto-map');
-    expect(toggle).toBeTruthy();
-    await fireEvent(screen.getByLabelText('Auto-map step inputs when connecting'), 'valueChange', false);
-    const { autoMapOnConnect, resetAutoMapPreference } = jest.requireActual('../state') as typeof import('../state');
-    expect(autoMapOnConnect()).toBe(false);
-    resetAutoMapPreference();
-});

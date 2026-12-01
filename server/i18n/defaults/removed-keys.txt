@@ -3858,3 +3858,8 @@ member_settings.unavailable_nextcloud_does
 member_settings.unavailable_title
 member_settings.unavailable_who_admin
 member_settings.unavailable_who_contact
+settings.auto_map
+settings.auto_map_desc
+settings.editor_preferences
+automations.ready.automap_link
+automations.ready.automap_note

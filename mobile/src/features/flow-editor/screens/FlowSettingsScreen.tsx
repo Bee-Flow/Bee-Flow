@@ -21,7 +21,6 @@ import { buildPath } from '../components/outline/stepRoute';
 import { ComplianceGroup } from '../components/settings/ComplianceGroup';
 import { DangerGroup } from '../components/settings/DangerGroup';
 import { DetailsGroup } from '../components/settings/DetailsGroup';
-import { EditorGroup } from '../components/settings/EditorGroup';
 import { leaveDeletedAutomation } from '../components/settings/leaveDeletedAutomation';
 import { NotificationsGroup } from '../components/settings/NotificationsGroup';
 import { PlacementGroup } from '../components/settings/PlacementGroup';
@@ -61,7 +60,6 @@ export function FlowSettingsScreen({ automationId }: FlowSettingsScreenProps) {
                 {row ? <WebhooksGroup flowKey={flow.key} store={flow.store} /> : null}
                 {row ? <PlacementGroup flowKey={flow.key} folderId={row.folderId} /> : null}
                 {row ? <ComplianceGroup automationId={row.id} /> : null}
-                <EditorGroup />
                 <TransferGroup flowKey={flow.key} title={title} onImported={(id) => router.push(buildPath(id))} />
                 <DangerGroup
                     automation={row ? { id: row.id, title: row.title } : null}
