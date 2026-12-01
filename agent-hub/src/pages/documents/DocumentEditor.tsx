@@ -6,7 +6,7 @@
 //
 // Loading, not found and could not load are three different screens.
 
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import React, { Suspense } from 'react';
 import useTranslation from '../../hooks/useTranslation';
 import ManagedPartBanner from '../../components/shared/ManagedPartBanner';
@@ -14,7 +14,7 @@ import { managedOf, type ManagedPart } from '../../utils/managedPart';
 import { lazy } from '../../utils/lazyWithReload';
 import { useDocumentView, useSessionUser, type StudioDocument } from './documentQueries';
 import DesignedEditor from './editor/DesignedEditor';
-import { LINK_BUTTON } from './editor/ui';
+import LoadProblem from './editor/LoadProblem';
 
 const PageEditor = lazy(() => import('./PageEditor'));
 // A spreadsheet's cells live in a datatable; its own grid editor.
@@ -45,19 +45,16 @@ function EditorLoading() {
     );
 }
 
-function LoadProblem({ missing, onRetry, onBack, backLabel }: { missing: boolean; onRetry: () => void; onBack?: () => void; backLabel: string }) {
+/** A document that did not open: gone (no error, or a 404), or a read that failed. */
+function Unopened({ error, onRetry, onBack, isPanel }: { error: unknown; onRetry: () => void; onBack?: () => void; isPanel: boolean }) {
     const { t } = useTranslation();
+    const missing = !error || (error as { status?: number }).status === 404;
     return (
-        <Centered>
-            <AlertTriangle size={20} aria-hidden="true" className="text-[var(--text-tertiary)]" />
-            <p className="text-sm text-[var(--text-secondary)]" role={missing ? undefined : 'alert'}>
-                {missing ? t('documents.not_found', 'Document not found.') : t('documents.load_failed', 'The document could not be loaded.')}
-            </p>
-            <div className="flex gap-3 text-sm text-[var(--accent-primary)]">
-                {!missing && <button type="button" className={LINK_BUTTON} onClick={onRetry}>{t('documents.retry', 'Try again')}</button>}
-                {onBack && <button type="button" className={LINK_BUTTON} onClick={onBack}>{backLabel}</button>}
-            </div>
-        </Centered>
+        <LoadProblem missing={missing} onRetry={onRetry} onBack={onBack} isPanel={isPanel}
+            title={missing ? t('documents.not_found', 'Document not found.') : t('documents.load_failed', 'The document could not be loaded.')}
+            detail={missing
+                ? t('doc_archive.notebook_not_found_body', 'It may have been archived or deleted, or it is no longer shared with you.')
+                : t('notebooks.load_failed_body', 'Check your connection and try again.')} />
     );
 }
 
@@ -77,16 +74,13 @@ function Managed({ managed, children }: { managed: ManagedPart; children: React.
 }
 
 export default function DocumentEditor({ documentId, onBack, onRenamed, variant = 'page', onOpenInStudio, currentUser }: DocumentEditorProps) {
-    const { t } = useTranslation();
     const view = useDocumentView(documentId);
     const session = useSessionUser(currentUser === undefined);
     const me = currentUser !== undefined ? currentUser : (session.data || null);
-    const backLabel = variant === 'panel' ? t('documents.close', 'Close') : t('documents.back', 'Back to Documents');
 
     if (view.isPending) return <EditorLoading />;
     if (view.isError || !view.data?.document) {
-        const status = (view.error as { status?: number } | null)?.status;
-        return <LoadProblem missing={status === 404 || !view.isError} onRetry={() => view.refetch()} onBack={onBack} backLabel={backLabel} />;
+        return <Unopened error={view.isError ? view.error : null} onRetry={() => view.refetch()} onBack={onBack} isPanel={variant === 'panel'} />;
     }
     const { people } = view.data;
     const managed = managedOf(view.data);

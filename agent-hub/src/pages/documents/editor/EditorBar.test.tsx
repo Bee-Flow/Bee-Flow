@@ -5,6 +5,7 @@ import { queryWrapper } from '@/test/queryWrapper';
 import type { StudioDocument } from '../documentQueries';
 import SheetBar from '../spreadsheet/SheetBar';
 import DesignedToolbar, { type DesignedToolbarProps } from './DesignedToolbar';
+import { DocumentPlaceProvider } from './documentPlace';
 import { homeOf } from './EditorBar';
 import PageToolbar, { type PageToolbarProps } from './PageToolbar';
 
@@ -48,7 +49,8 @@ function controls(): string[] {
         .map((b) => b.getAttribute('aria-label') || b.textContent || '');
 }
 
-const FIVE = ['Documents', 'Ask Bee', 'Share', 'Download', 'More'];
+/** Back, the name (edited where it stands), and the five controls' other four. */
+const FIVE = ['Documents', 'Offerte De Vries BV', 'Ask Bee', 'Share', 'Download', 'More'];
 
 describe('the editor bar', () => {
     it('has the same five controls in the same order for a page, a template being filled in and a spreadsheet', () => {
@@ -60,7 +62,7 @@ describe('the editor bar', () => {
         const fill = render(<DesignedToolbar {...designedProps()} />, { wrapper });
         expect(controls()).toEqual(FIVE);
         fill.unmount();
-        render(<SheetBar initial={doc({ docType: 'spreadsheet' })} name="Begroting inrichting" isPanel={false} readOnly={false} ready currentUserId="me"
+        render(<SheetBar initial={doc({ docType: 'spreadsheet' })} name="Offerte De Vries BV" isPanel={false} readOnly={false} ready currentUserId="me"
             status={null} onLeave={vi.fn()} onRename={vi.fn()} askBee={{ onClick: vi.fn() }} downloading={false} onDownload={vi.fn()} />, { wrapper });
         expect(controls()).toEqual(FIVE);
     });
@@ -83,6 +85,39 @@ describe('the editor bar', () => {
         const more = screen.getAllByRole('menuitem').map((m) => m.textContent);
         expect(more).toEqual(expect.arrayContaining(['Rename', 'Edit template', 'Stop using the house style', 'Outline', 'Find in document', 'Comments', 'History', 'Keyboard shortcuts', 'Move to a project']));
         expect(more).not.toContain('Read without editing');
+    });
+
+    it('renames where the name stands, and a reader sees plain text', async () => {
+        const p = pageProps();
+        const { rerender } = render(<PageToolbar {...p} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'Offerte De Vries BV' }));
+        await userEvent.clear(screen.getByRole('textbox', { name: 'Name' }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Plan C{Enter}');
+        expect(p.onRename).toHaveBeenCalledWith('Plan C');
+        rerender(<PageToolbar {...p} readOnly />);
+        expect(screen.queryByTestId('editable-title')).not.toBeInTheDocument();
+    });
+
+    it('goes back to the place the document was opened from, and from elsewhere offers its project', async () => {
+        const p = pageProps({ doc: doc({ docType: 'page', projectId: 'p1' }) });
+        const { unmount } = render(<PageToolbar {...p} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'More' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Open the project' }));
+        expect(window.location.pathname).toBe('/app/projects/p1/documents');
+        unmount();
+        render(<DocumentPlaceProvider value="project"><PageToolbar {...p} /></DocumentPlaceProvider>, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'Library' }));
+        expect(p.onLeave).toHaveBeenCalled();
+        await userEvent.click(screen.getByRole('button', { name: 'More' }));
+        expect(screen.queryByRole('menuitem', { name: 'Open the project' })).not.toBeInTheDocument();
+    });
+
+    it('a page downloads as PDF and as Word', async () => {
+        const p = pageProps();
+        render(<PageToolbar {...p} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Download Word' }));
+        expect(p.onDownload).toHaveBeenCalledWith('docx');
     });
 
     it('renames from the three-dot menu', async () => {

@@ -37,7 +37,7 @@ interface NotebookRecord {
     managed?: unknown;
 }
 
-export interface NotebookProjectSummary {
+interface NotebookProjectSummary {
     id: string;
     name: string;
     kind: 'workspace' | 'solution' | null;
