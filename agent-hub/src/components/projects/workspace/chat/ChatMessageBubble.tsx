@@ -63,6 +63,8 @@ export interface MessageContext {
     onDiscard: (pending: PendingTeamChatMessage) => void;
     /** "Not helpful" on an answer the AI gave on its own. */
     onNotHelpful: (message: TeamChatMessage) => Promise<void>;
+    /** Per notice that Bee could not answer: asks the question again, where this reader may. */
+    tryAgain?: ReadonlyMap<string, () => void>;
     /** Opens the reader's own AI settings (the opt-out), when the page can navigate. */
     onShowAiSettings?: () => void;
     /** The chat search: matched text is painted, the active match is ringed and scrolled to. */

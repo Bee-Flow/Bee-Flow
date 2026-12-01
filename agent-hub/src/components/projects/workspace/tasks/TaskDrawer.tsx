@@ -136,7 +136,11 @@ function NewTask({ projectId, currentUser, start, onCreated, onClose }: Pick<Tas
                 <label htmlFor="new-task-title" className="sr-only">{t('project_tasks.title_label', 'What needs to be done?')}</label>
                 <textarea id="new-task-title" ref={ref} rows={1} value={title} maxLength={MAX_TITLE} disabled={create.isPending}
                     placeholder={t('project_tasks.title_placeholder', 'Task title')}
-                    onKeyDown={event => onTitleEnter(event, submit)}
+                    onKeyDown={event => {
+                        // Away from it, as with Close: what was typed is kept for the next time.
+                        if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); onClose(); return; }
+                        onTitleEnter(event, submit);
+                    }}
                     onChange={event => setTitle(event.target.value.replace(/\n/g, ' '))}
                     className={TITLE_CLASS} data-testid="new-task-title" />
                 <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_flow.tasks.new_hint', 'You can add who, when and the details after that.')}</p>

@@ -52,6 +52,7 @@
     "documents_library.move.the_project": "het project",
     "documents_library.picker.elsewhere": "In een ander project",
     "documents_library.picker.elsewhere_confirm": "Het staat nu in een ander project. Als je het hierheen verplaatst, verdwijnt het daar: wie alleen in dat project zit, kan het niet meer openen.",
+    "documents_library.picker.in_project": "In het project {project}",
     "documents_library.picker.more": "Meer tonen",
     "documents_library.picker.move_anyway": "Hierheen verplaatsen",
     "documents_library.picker.no_match": "Niets met die naam.",

@@ -1,3 +1,4 @@
+import { useMovedAway } from '@/pages/documents/project/useMovedAway';
 import { useNotebookDetail } from '@/pages/documents/notebook/notebookQueries';
 // Notebooks tab of the project workspace: the notebooks filed in the project
 // as a card grid, "New notebook" straight into it, and "Add existing" from
@@ -39,6 +40,7 @@ function NotebookPane({ projectId, notebookId, currentUser, onBack }: {
     const qc = useQueryClient();
     const unread = useProjectUnread(projectId);
     const detail = useNotebookDetail(notebookId);
+    useMovedAway('notebook', notebookId, projectId, detail.isFetchedAfterMount ? detail.data?.notebook?.projectId : undefined);
     useMarkSeenWhenOpen(unread, detail.isSuccess && detail.data?.notebook?.id ? { type: 'notebook', id: notebookId } : null);
     const refresh = () => { qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }); };
     return (

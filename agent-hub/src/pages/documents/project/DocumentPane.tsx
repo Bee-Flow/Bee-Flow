@@ -7,6 +7,8 @@ import useTranslation from '@/hooks/useTranslation';
 import { lazy } from '@/utils/lazyWithReload';
 import { useMarkSeenWhenOpen, useProjectUnread } from '@/components/projects/workspace/useProjectUnread';
 import { LoadingRow } from '@/components/projects/workspace/workspaceUi';
+import { useMovedAway } from './useMovedAway';
+import { useDocumentView } from '../documentQueries';
 import { DocumentPlaceProvider } from '../editor/documentPlace';
 import type { ContentTabProps } from '@/components/projects/workspace/content/types';
 
@@ -18,6 +20,8 @@ export default function DocumentPane({ projectId, documentId, onBack, currentUse
     const qc = useQueryClient();
     const unread = useProjectUnread(projectId);
     useMarkSeenWhenOpen(unread, { type: 'document', id: documentId });
+    const view = useDocumentView(documentId);
+    useMovedAway('document', documentId, projectId, view.isFetchedAfterMount ? view.data?.document?.projectId : undefined);
     const refresh = () => { qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }); };
     return (
         <div className="h-full min-h-0" data-testid="project-document-pane">

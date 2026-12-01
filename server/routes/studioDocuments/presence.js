@@ -84,7 +84,7 @@ function makeDocumentPresenceRouter(deps = {}) {
         publishChannel(`doc:${doc.id}`, event).catch(failed);
         const peers = presence().list(doc.id).filter((p) => p.clientId !== clientId)
             .map(({ userId: id, clientId: cid, sectionId: sid, state: st, since }) => ({ userId: id, clientId: cid, sectionId: sid, state: st, since }));
-        const orgId = req.session.connectorOrgId || sessionUser(req).organizationId || null;
+        const orgId = await require('../../core/documents/documentPeople').readerOrgId(req.session);
         res.json({ peers, ttlMs: presence().PRESENCE_TTL_MS, people: await describePeople(peers.map((p) => p.userId), orgId) });
     });
 

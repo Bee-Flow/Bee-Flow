@@ -70,12 +70,12 @@ export function Tooltip({ content, children, side = 'top', describes = true, del
     };
     useEffect(() => clear, []);
 
-    // Measured before paint, from the unmoved position, so a tooltip never shows cut off by the window.
+    // Measured before paint, from its centred position (the -50%, which the slide keeps), so a tooltip never shows cut off by the window.
     useLayoutEffect(() => {
         const tip = tipRef.current;
         if (!open || !tip) return;
         const { flip: flipped, dx } = nudgeWithin(tip.getBoundingClientRect(), side);
-        tip.style.translate = dx ? `${dx}px 0` : '';
+        tip.style.translate = dx ? `calc(-50% + ${dx}px) 0` : '';
         setFlip(flipped);
     }, [open, side]);
 

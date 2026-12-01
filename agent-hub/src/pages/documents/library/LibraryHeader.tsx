@@ -16,7 +16,7 @@ export default function LibraryHeader({ p, tab, onHouseStyle, onNew, onImport, o
         ...(tab === 'documents' ? [
             { id: 'new-folder', label: t('doc_redesign.library.new_folder', 'New folder'), icon: FolderPlus, onSelect: onNewFolder },
             { id: 'import-file', label: t('documents_library.import.menu', 'Import a Word or PDF file'), icon: FileUp, disabled: importing, onSelect: onImportFile },
-            { id: 'archive', icon: Archive, onSelect: () => { p.f.setFolderId(undefined); p.f.setArchived(!p.f.archived); },
+            { id: 'archive', icon: Archive, onSelect: () => p.f.setArchived(!p.f.archived),
                 label: p.f.archived ? t('documents_library.archive.leave', 'Back to documents') : t('documents_library.archive.show', 'Archived documents') },
         ] : []),
         { id: 'import', label: t('doc_redesign.library.import', 'Import a template file'), icon: Upload, disabled: importing, onSelect: onImport },

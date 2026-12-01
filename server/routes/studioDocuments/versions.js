@@ -86,7 +86,7 @@ function makeDocumentVersionsRouter(deps = {}) {
     /** @param {import('express').Request} req */
     const userIdOf = (req) => sessionUser(req).id;
     /** @param {import('express').Request} req */
-    const orgIdOf = (req) => req.session.connectorOrgId || sessionUser(req).organizationId || null;
+    const orgIdOf = (req) => require('../../core/documents/documentPeople').readerOrgId(req.session);
     /** @param {import('express').Request} req */
     const context = async (req) => ({ userId: userIdOf(req), isAdmin: await hasPermission(userIdOf(req), 'org_admin', req.session) });
 
@@ -132,8 +132,8 @@ function makeDocumentVersionsRouter(deps = {}) {
      * @param {import('express').Request} req
      * @param {{ createdBy?: string, contributors?: { userId?: string }[] }[]} versions
      */
-    const peopleOf = (req, versions) => describePeople(
-        versions.flatMap((v) => [v.createdBy, ...(v.contributors || []).map((c) => c.userId)]), orgIdOf(req));
+    const peopleOf = async (req, versions) => describePeople(
+        versions.flatMap((v) => [v.createdBy, ...(v.contributors || []).map((c) => c.userId)]), await orgIdOf(req));
     /**
      * The live facade of a page, or a 503 when whether it is live cannot be told.
      * @param {import('../../stores/documentStore').DocumentView} doc

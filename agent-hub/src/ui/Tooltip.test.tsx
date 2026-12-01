@@ -67,7 +67,7 @@ describe('ui/Tooltip', () => {
             const user = userEvent.setup();
             render(<Tooltip content="Close"><button type="button">x</button></Tooltip>);
             await user.tab();
-            expect(screen.getByRole('tooltip').style.translate).toBe('-48px 0');
+            expect(screen.getByRole('tooltip').style.translate).toBe('calc(-50% + -48px) 0');
             spy.mockRestore();
         });
     });
