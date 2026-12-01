@@ -44,3 +44,25 @@ describe('opening a chat from its address', () => {
         await waitFor(() => expect(adoptProject).toHaveBeenCalledWith(null));
     });
 });
+
+describe('opening an agent that is gone from its address', () => {
+    afterEach(() => { window.history.replaceState(null, '', '/'); });
+
+    it('opens the composer and no longer names the agent in the address', async () => {
+        window.history.replaceState(null, '', '/app/a/nonsense');
+        stubRecordingFetch(() => jsonResponse([]));
+        const noop = vi.fn();
+        const asyncNoop = vi.fn(async () => undefined);
+        const setDirectChatMode = vi.fn();
+        renderHook(() => useHubStartup({
+            initialAgentId: 'nonsense', initialConversationId: null, initialDirectConvId: null,
+            selectedAgent: null, setSelectedAgent: noop, setDirectChatMode,
+            setCurrentConversation: noop, setCurrentDirectConversation: noop, setSelectedTier: noop, setDirectChatKBIds: noop,
+            setMessages: noop, setNotebookContent: noop, setNotebookSelection: noop, setShowNotebook: noop, setNotebookLinkedId: noop,
+            openAtLatest: noop, refreshAgents: vi.fn(async () => []), loadConversations: asyncNoop, loadDirectConversations: asyncNoop,
+            loadLabels: asyncNoop, loadModelTiers: asyncNoop, selectConversation: asyncNoop,
+        }));
+        await waitFor(() => expect(setDirectChatMode).toHaveBeenCalledWith(true));
+        expect(window.location.pathname).toBe('/app');
+    });
+});

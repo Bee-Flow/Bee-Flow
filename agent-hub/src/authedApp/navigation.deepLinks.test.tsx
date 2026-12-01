@@ -41,8 +41,12 @@ describe('the public paths AppRoutes answers before the app', () => {
 });
 
 describe('the edges', () => {
+    it('an unknown multi-segment path (read as agent "b") shows the home page and no longer names the agent', async () => {
+        await bootAt('/a/b/c');
+        await expectAt('/app');
+    });
+
     it.each([
-        ['an unknown multi-segment path (read as agent "b")', '/a/b/c'],
         ['the /login alias the server mails', '/login'],
         ['the /login alias with its query', '/login?verified=1'],
     ])('%s shows the home page and keeps the address', async (_what, url) => {

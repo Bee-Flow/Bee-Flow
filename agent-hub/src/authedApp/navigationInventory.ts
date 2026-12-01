@@ -45,12 +45,13 @@ export const APP_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
 export const INVENTORY: Row[] = [
     // ── Home and chat (AgentHub writes /app/a/… and /app/d/… itself) ───────
+    // An agent that is not in the person's list (these rows: none is) opens the composer, and the address stops naming it.
     { page: 'agents', url: '/app', shows: HOME, nav: 'home' },
-    { page: 'agents', flags: 'initialAgentId', url: '/app/a/ag1', shows: HOME },
-    { page: 'agents', flags: 'initialAgentId, initialConversationId', url: '/app/a/ag1/c1', shows: HOME },
-    { page: 'agents', flags: 'initialAgentId', url: '/app/agent/ag1', shows: HOME },
+    { page: 'agents', flags: 'initialAgentId', url: '/app/a/ag1', lands: '/app', shows: HOME },
+    { page: 'agents', flags: 'initialAgentId, initialConversationId', url: '/app/a/ag1/c1', lands: '/app', shows: HOME },
+    { page: 'agents', flags: 'initialAgentId', url: '/app/agent/ag1', lands: '/app', shows: HOME },
     { page: 'agents', flags: 'initialDirectConvId', url: '/app/d/c1', shows: { testId: 'chat-input-form' } },
-    { page: 'agents', flags: 'initialAgentId (legacy bare path)', url: '/a/ag1', shows: HOME },
+    { page: 'agents', flags: 'initialAgentId (legacy bare path)', url: '/a/ag1', lands: '/app', shows: HOME },
     { page: 'agents', flags: 'initialDirectConvId (legacy bare path)', url: '/d/c1', lands: '/app/d/c1', shows: { testId: 'chat-input-form' } },
     // ── Settings, the admin dashboard, organisation settings ──────────────
     { page: 'settings', flags: 'showSettings', url: '/app/settings', shows: { current: 'settings-nav-preferences' }, nav: 'settings' },
