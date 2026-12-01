@@ -1,10 +1,28 @@
-import sharp from 'sharp';
+import { createRequire } from 'node:module';
 import type { Readable } from 'node:stream';
 import { rasterFormat } from '../../utils/rasterFormat.mts';
 
 export const MAX_CROP_INPUT_BYTES = 20 * 1024 * 1024;
 const MAX_PIXELS = 25_000_000;
 const MAX_OUTPUT_SIDE = 2048;
+const nodeRequire = createRequire(import.meta.url);
+
+type Raster = {
+    metadata(): Promise<{ pages?: number; autoOrient: { width: number; height: number } }>;
+    extract(box: Box): Raster;
+    resize(options: { width: number; height: number; fit: 'inside'; withoutEnlargement: boolean }): Raster;
+    flatten(options: { background: string }): Raster;
+    jpeg(options: { quality: number }): Raster;
+    webp(options: { quality: number }): Raster;
+    toBuffer(): Promise<Buffer>;
+    toBuffer(options: { resolveWithObject: true }): Promise<{ data: Buffer; info: { width: number; height: number } }>;
+};
+
+/** The frontend typecheck follows server test imports without installing server dependencies. */
+export function openRaster(bytes: Buffer): Raster {
+    const sharp = nodeRequire('sharp') as (input: Buffer, options: { limitInputPixels: number; autoOrient: boolean }) => Raster;
+    return sharp(bytes, { limitInputPixels: MAX_PIXELS, autoOrient: true });
+}
 
 const ANCHORS = ['center', 'top', 'bottom', 'left', 'right', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 
@@ -102,7 +120,7 @@ export async function cropImage(bytes: Buffer, { aspect_ratio, anchor = 'center'
     if (!rasterFormat(bytes)) {
         throw new ImageCropError('This file is not a supported raster image.');
     }
-    const input = sharp(bytes, { limitInputPixels: MAX_PIXELS, autoOrient: true });
+    const input = openRaster(bytes);
     const meta = await input.metadata();
     if ((meta.pages ?? 1) > 1 || !meta.autoOrient.width || !meta.autoOrient.height) {
         throw new ImageCropError('Use a still image with readable dimensions.');

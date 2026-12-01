@@ -1,6 +1,5 @@
-import sharp from 'sharp';
 import { rasterFormat } from '../../utils/rasterFormat.mts';
-import { ImageCropError, MAX_CROP_INPUT_BYTES } from './imageCrop.mts';
+import { ImageCropError, MAX_CROP_INPUT_BYTES, openRaster } from './imageCrop.mts';
 
 export type ReviewImage = { dataUrl: string; label: string };
 export type ReviewQueue = ReviewImage[];
@@ -11,7 +10,7 @@ export async function imageReviewUrl(bytes: Buffer): Promise<string> {
     if (bytes.length > MAX_CROP_INPUT_BYTES || !rasterFormat(bytes)) {
         throw new ImageCropError('This image is unavailable for visual inspection.');
     }
-    const preview = await sharp(bytes, { autoOrient: true, limitInputPixels: 25_000_000 })
+    const preview = await openRaster(bytes)
         .resize({ width: MAX_PREVIEW_SIDE, height: MAX_PREVIEW_SIDE, fit: 'inside', withoutEnlargement: true })
         .flatten({ background: '#ffffff' })
         .jpeg({ quality: 85 })
