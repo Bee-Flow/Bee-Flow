@@ -26,7 +26,7 @@ import CoworkActivity, { setupActivity } from './CoworkActivity';
 import CoworkHomeSetup, { type SetupActions } from './CoworkHomeSetup';
 import CoworkReadback from './CoworkReadback';
 import { confirmView, missingDestination, type ConfirmChoices } from './coworkConfirmModel';
-import { keptSentence } from './coworkHomeDraft';
+import { keepSentence, keptSentence } from './coworkHomeDraft';
 import { appendAppSeed } from './coworkSeed';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, LINK_BUTTON, META } from './coworkUi';
 import type { CoworkDraft, UseCoworkComposerReturn } from './useCoworkComposer';
@@ -294,7 +294,11 @@ const openSentenceOf = (brief: TaskBrief): string =>
 function failureOf({ props, brief }: EditorProps) {
     const { error, draft, submitting } = brief.cowork;
     if (!props.guided || !error || draft || submitting || !brief.text.trim()) return null;
-    return { sentence: brief.text.trim(), retry: () => brief.go(brief.text), drop: () => { brief.abandon(); } };
+    const sentence = brief.text.trim();
+    const panel = props.destinations?.panel;
+    // The form starts with the sentence, and asks what is not read from it.
+    const yourself = panel && (() => { keepSentence('new', sentence); panel({ kind: 'new' }); });
+    return { sentence, retry: () => brief.go(brief.text), drop: () => { brief.abandon(); }, yourself };
 }
 
 /** The box, and the way an open sentence goes back into it. */

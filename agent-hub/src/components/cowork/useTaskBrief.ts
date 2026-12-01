@@ -98,7 +98,7 @@ export default function useTaskBrief({ guided, atLimit, seed = null, onCreated }
     const [advanced, setAdvanced] = useState(false);
     const [starting, setStarting] = useState(false);
     const { selectedTier, setSelectedTier, modelTiers } = useModelTierSelection({ storageKey: 'coworkPreferredTier', legacyStorageKey: 'coworkTier', defaultTier: 'thinking', taskType: 'automation' });
-    const cowork = useCoworkComposer({ confirm: true, weeklyOn: handed.weekday });
+    const cowork = useCoworkComposer({ confirm: true, mustRead: guided, weeklyOn: handed.weekday });
     const { stop, ...reread } = useReread(cowork, selectedTier);
     const { reset } = cowork;
     const close = useCallback(() => { stop(); setChoices({}); setAdvanced(false); reset(); }, [stop, reset]);

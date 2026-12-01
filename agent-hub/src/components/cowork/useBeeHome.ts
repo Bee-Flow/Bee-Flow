@@ -48,7 +48,7 @@ export interface BeeInputProps {
     open?: (id: string) => void;
     error?: string | null;
     /** The sentence that could not be worked out, with a way to try it again, and to let it go. */
-    failure?: { sentence: string; retry: () => void; drop: () => void } | null;
+    failure?: { sentence: string; retry: () => void; drop: () => void; yourself?: () => void } | null;
     /** The sentence that is open outside the box: being worked out, or waiting for its readback. */
     openSentence?: string;
     /** Bee shows something above the box (a set-up, a question): the box needs no example. */
