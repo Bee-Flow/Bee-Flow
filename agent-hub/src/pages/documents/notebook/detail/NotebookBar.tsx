@@ -5,13 +5,13 @@
 // notebook's own tool, its sources, and a line of facts.
 
 import { useQuery } from '@tanstack/react-query';
-import { Cloud, Command, Eye, FileDown, FileType2, FolderInput, History, Library, ListTree, Maximize2, MessagesSquare, PenTool } from 'lucide-react';
+import { Cloud, Command, Eye, FileDown, FileType2, History, Library, ListTree, Maximize2, MessagesSquare, PenTool } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import ItemHomeControl, { type HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, TEXT_XS } from '@/ui/cx';
 import EditorBar, { homeOf, type EditorMenuItem } from '../../editor/EditorBar';
-import { useProjectItem, type useRenameItem } from '../../editor/editorBarParts';
+import { useFilingItem, useProjectItem, type useRenameItem } from '../../editor/editorBarParts';
 import { useAudiencePeople } from '../../editor/useAudiencePeople';
 import { docKeys } from '../../documentQueries';
 import { documentRequest } from '../../documentsApi';
@@ -53,28 +53,39 @@ export interface NotebookBarProps {
     };
 }
 
+const isOwnedBy = (nb: NotebookDetailData['notebook'], me: NotebookBarProps['me']) => nb.role === 'owner' || (!!me && nb.userId === me.id);
+
+/** The notebook as the menu and the dialogs of every document know it. */
+function asDocument({ notebook: nb, project }: NotebookDetailData, readOnly: boolean, sharing: Sharing | undefined) {
+    return {
+        id: nb.id, name: nb.name, docType: 'notebook', userId: nb.userId, projectId: nb.projectId, sharing,
+        projectRole: project?.role, editable: !readOnly, archived: nb.archived, managed: nb.managed,
+    };
+}
+
 /** Who can open the notebook: its chip, the Share dialog behind it and the owner's audience editor. */
-function useNotebookHome({ data, me, onChanged }: Pick<NotebookBarProps, 'data' | 'me' | 'onChanged'>) {
+function useNotebookHome({ data, me, readOnly, isPanel, onLeave, onChanged }: Pick<NotebookBarProps, 'data' | 'me' | 'readOnly' | 'isPanel' | 'onLeave' | 'onChanged'>) {
     const { t } = useTranslation();
     const { notebook: nb, project } = data;
     const [overlay, setOverlay] = useState<HomeOverlay>(null);
     const [audienceOpen, setAudienceOpen] = useState(false);
-    const isOwner = nb.role === 'owner' || (!!me && nb.userId === me.id);
+    const isOwner = isOwnedBy(nb, me);
     const sharing = useQuery({
         queryKey: [...docKeys.all, 'sharing', 'notebook', nb.id], enabled: isOwner && !project,
         queryFn: async () => (await documentRequest(`/notebooks/${encodeURIComponent(nb.id)}/sharing`) as { sharing: Sharing }).sharing,
     });
-    const doc = { id: nb.id, name: nb.name, docType: 'notebook', userId: nb.userId, projectId: nb.projectId, sharing: sharing.data };
+    const doc = asDocument(data, readOnly, sharing.data);
+    const filing = useFilingItem(doc, me?.id ?? null, { isPanel, onLeave, onChanged });
     const people = useAudiencePeople(doc, { id: me?.id ?? null, name: me?.name }, isOwner && overlay === 'share');
     const chip = (
         <ItemHomeControl kind="notebook" id={nb.id} name={nb.name} project={project ? { id: project.id, name: project.name } : null}
             isOwner={isOwner} me={me?.id} meName={me?.name} home={homeOf(doc, project?.name || t('doc_redesign.home.project', 'In a project'))} people={people}
-            onEditAudience={() => setAudienceOpen(true)} overlay={overlay} onOverlayChange={setOverlay} onChanged={onChanged} />
+            onMove={filing.open} onEditAudience={() => setAudienceOpen(true)} overlay={overlay} onOverlayChange={setOverlay} onChanged={onChanged} />
     );
     const dialog = audienceOpen
         ? <DocumentSharingDialog row={{ id: nb.id, name: nb.name, docType: 'notebook', userId: nb.userId }} onClose={() => setAudienceOpen(false)} />
         : null;
-    return { chip, dialog, isOwner, open: setOverlay };
+    return { chip, dialog, filing, open: setOverlay };
 }
 
 function useDownloads({ exports: x }: NotebookBarProps): EditorMenuItem[] {
@@ -98,7 +109,7 @@ function useMore(props: NotebookBarProps, home: ReturnType<typeof useNotebookHom
         comments && { id: 'comments', label: t('documents.comments', 'Comments'), icon: MessagesSquare, onSelect: comments.toggle },
         { id: 'history', label: t('documents.history', 'History'), icon: History, onSelect: history.toggle },
         { id: 'commands', label: t('documents_editor.menu.commands', 'All commands'), icon: Command, onSelect: props.onPalette },
-        home.isOwner && !data.project && { id: 'move', label: t('doc_redesign.menu.move_to_project', 'Move to a project'), icon: FolderInput, onSelect: () => home.open('move') },
+        ...home.filing.items,
         ...project,
         isPanel && !!props.onOpenInStudio && { id: 'full-screen', label: t('doc_redesign.menu.full_screen', 'Open full screen'), icon: Maximize2, onSelect: props.onOpenInStudio },
     ];
@@ -144,6 +155,7 @@ export default function NotebookBar(props: NotebookBarProps) {
                 downloads={downloads} more={more} />
             <ToolRow sources={props.sources} meta={props.meta} />
             {home.dialog}
+            {home.filing.dialog}
             {rename.dialog}
         </div>
     );
