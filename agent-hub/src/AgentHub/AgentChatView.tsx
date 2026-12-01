@@ -239,7 +239,7 @@ const AgentChatView = ({
                                         project={activeProject}
                                         compact={isMobile}
                                         onOpen={() => onOpenActiveProject?.(activeProject)}
-                                        onLeave={() => onLeaveActiveProject?.()}
+                                        onLeave={conversationStarted || currentConversation?.id ? undefined : () => onLeaveActiveProject?.()}
                                     />
                                 )}
                             </div>

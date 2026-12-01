@@ -15,7 +15,7 @@ import { fetchLastUsedChat, saveLastUsedChat, type LastUsedChat } from '@/api/la
 // each step decides the next from the last answer and writes several pieces of
 // hub state in order.
 
-type Conversation = { id: string };
+type Conversation = { id: string; project_id?: string | null };
 
 /** The id in `convs` that `prefix` names: the full id, or the 8-character form the URL carries. */
 function matchByPrefix(convs: Conversation[], prefix: string): Conversation | undefined {
@@ -118,6 +118,8 @@ interface DirectRestorePorts {
     setShowNotebook: Dispatch<SetStateAction<boolean>>;
     setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
     openAtLatest: () => void;
+    /** The chat context is the conversation's own filing: its project, or none. */
+    adoptProject?: (projectId: string | null) => void;
 }
 
 /** Open the direct conversation /d/:prefix names: its detail, its knowledge bases, its messages, its notebook. */
@@ -131,6 +133,7 @@ async function restoreDirectConversation(prefix: string, ports: DirectRestorePor
         );
         if (!detailData) return;
         ports.setCurrentDirectConversation(detailData);
+        ports.adoptProject?.(match.project_id ?? null);
         // The knowledge bases this chat is grounded on come from the detail GET
         // and nowhere else: the server re-checks access on every read, so its
         // list is the authorised one and a missing field means none rather than
@@ -179,6 +182,7 @@ interface HubStartupArgs {
     setShowNotebook: Dispatch<SetStateAction<boolean>>;
     setNotebookLinkedId: Dispatch<SetStateAction<string | null>>;
     openAtLatest: () => void;
+    adoptProject?: (projectId: string | null) => void;
     refreshAgents: () => Promise<AgentLike[] | null>;
     loadConversations: (agentId: string) => Promise<void>;
     loadDirectConversations: () => Promise<void>;
@@ -200,7 +204,7 @@ export default function useHubStartup({
     selectedAgent, setSelectedAgent, setDirectChatMode,
     setCurrentConversation, setCurrentDirectConversation, setSelectedTier, setDirectChatKBIds,
     setMessages, setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
-    openAtLatest, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
+    openAtLatest, adoptProject, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
 }: HubStartupArgs) {
     const pendingConversationId = useRef(initialConversationId);
 
@@ -236,7 +240,7 @@ export default function useHubStartup({
             loadLabels();
             loadDirectConversations().then(() => restoreDirectConversation(initialDirectConvId, {
                 setCurrentDirectConversation, setDirectChatKBIds, setMessages, setSelectedTier,
-                setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest,
+                setNotebookContent, setShowNotebook, setNotebookLinkedId, openAtLatest, adoptProject,
             }));
             scopedStorage.setItem('lastUsedMode', 'direct-chat');
         }

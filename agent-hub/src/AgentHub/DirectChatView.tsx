@@ -257,7 +257,7 @@ const DirectChatView = ({
                                             project={activeProject}
                                             compact={isMobile}
                                             onOpen={() => onOpenActiveProject?.(activeProject)}
-                                            onLeave={() => onLeaveActiveProject?.()}
+                                            onLeave={conversationStarted || openChatId ? undefined : () => onLeaveActiveProject?.()}
                                         />
                                     )}
                                     {openChatId && (

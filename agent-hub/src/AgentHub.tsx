@@ -336,6 +336,8 @@ const AgentHub = ({
             selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
             currentConversation, setCurrentConversation, currentDirectConversation, setCurrentDirectConversation,
             selectedTier, setSelectedTier, activeProject: activeProjectLive, coworkMode, setCoworkMode,
+            // The projects may not have arrived yet at startup: a bare id stands in until activeProjectLive reads the row.
+            adoptProject: (projectId) => setActiveProject(projectId ? projects.find(p => p.id === projectId) ?? { id: projectId } as Project : null),
         },
         skills: {
             activeSkillIds, directSessionSkills, directActivatedSessionSkillIds,
