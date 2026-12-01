@@ -109,6 +109,13 @@ test('a stranger and another organisation read nothing', async () => {
 
 // ═══ Pages ═════════════════════════════════════════════════════════════
 
+test('a page of parts inside one another without end is refused before it is parsed', async () => {
+    const deep = '<blockquote>'.repeat(30_000);
+    await assert.rejects(make('ann', { docType: 'page', bodyHtml: deep }), (e) => e.status === 422 && e.errorClass === 'document_too_deep');
+    const page = await make('ann', { docType: 'page', bodyHtml: '<p>a</p>' });
+    await assert.rejects(store.updateDocument(page.id, 'ann', { bodyHtml: deep, expectedVersionId: page.versionId }), (e) => e.status === 422);
+});
+
 test('a page is sanitised when it is created and on every save, and keeps no stylesheet', async () => {
     const page = await store.createDocument({
         userId: 'ann', name: 'Notes', docType: 'page', settings: PLAIN, css: 'body{color:red}',
