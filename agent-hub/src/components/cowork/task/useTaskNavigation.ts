@@ -11,7 +11,7 @@ import { beeTransition } from '../beeTransition';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
 import type { PeopleRowId } from './CoworkTaskPeople';
 import { isOperation, isOrbView, type OrbView } from './CoworkTaskOrb';
-import type { TaskTab } from './CoworkTaskTabs';
+import type { TaskTab } from './orbViews';
 import type { SettingRowId } from './coworkTaskSettingsModel';
 
 export type AssignmentTab = 'overview' | 'runs' | 'steps' | 'settings';
@@ -26,7 +26,7 @@ const START: Place = { tab: 'overview', view: 'overview' };
 const ours = (id: string, pathname: string): boolean => !!id && pathname.endsWith(`/cowork/${encodeURIComponent(id)}`);
 
 /** Where the address says its owner is; null on another address. */
-function placeInAddress(id: string): Place | null {
+export function placeInAddress(id: string): Place | null {
     if (!ours(id, window.location.pathname)) return null;
     const query = new URLSearchParams(window.location.search);
     const tab = query.get('tab');
@@ -68,7 +68,7 @@ type Step = Place & { replace: boolean };
 const samePlace = (a: Place, b: Place) => a.tab === b.tab && a.view === b.view;
 
 /** The place and the address, kept the same: a step in the page is an entry of the history, and Back takes it back. */
-function usePlace(id: string, first: Place) {
+export function usePlace(id: string, first: Place) {
     // Opened at a place (from a card, from the list): the address says so too, without an entry of its own.
     const [place, setPlace] = useState<Step>({ ...first, replace: true });
     const location = useLocation();

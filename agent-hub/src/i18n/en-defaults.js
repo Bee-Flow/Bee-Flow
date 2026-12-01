@@ -41760,6 +41760,8 @@ const EN_DEFAULTS = {
     "cowork_task.talk.approved_by_itself": "Approved. It runs by itself from now on.",
     "cowork_task.tested.approve_moment": "Approve and run {moment}",
     "cowork_task.talk.change_look_first": "Here is the change. Look at it and say yes again, or press Approve.",
+    "cowork_task.gone_title": "This assignment is not here",
+    "cowork_task.gone_back": "Back to Cowork",
     "cowork_teamwork.no_matching_tasks": "None of your assignments can make this change on this desk.",
     "cowork_teamwork.pick_anchor": "Which of your assignments should join this desk?",
     "cowork_teamwork.create_desk": "Create desk",

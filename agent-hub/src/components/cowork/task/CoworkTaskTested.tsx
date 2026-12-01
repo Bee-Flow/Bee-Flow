@@ -81,13 +81,17 @@ function askOf(plan: PlanState, changed: boolean, t: TranslateFn): string | null
         : t('cowork_home.need.check', 'The steps are ready and tested. Check them once.');
 }
 
+/** When it runs next once it is approved; nothing of one that stays paused. */
+const nextOf = (schedule: CoworkTaskTestedProps['schedule'], t: TranslateFn, locale: string): string | null =>
+    (schedule && !staysPaused(schedule) ? nextRunLine(schedule, t, locale) : null);
+
 /** The yes or no to what the test produced. */
 function Decision({ coworkId, plan, changed = false, onApproved, onChooseTime, onTest, onMakeAgain, onChange, schedule = null, t }: CoworkTaskTestedProps) {
     const { locale } = useTranslation();
     const { approve } = useCoworkPlanActions(coworkId);
     const once = useOnce();
     const fingerprint = canApprove(plan) ? plan.draft?.fingerprint ?? null : null;
-    const next = schedule && !staysPaused(schedule) ? nextRunLine(schedule, t, locale) : null;
+    const next = nextOf(schedule, t, locale);
     const ask = askOf(plan, changed, t);
     const onApprove = (print: string) => once(() => approve.mutateAsync(print).then(({ activation }) => {
         onApproved(approvedWords(activation, schedule, t, locale));

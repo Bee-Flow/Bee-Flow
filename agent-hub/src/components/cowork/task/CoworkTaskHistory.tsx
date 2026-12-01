@@ -17,6 +17,7 @@ import { fullTimestamp } from '../coworkFormat';
 import { ENTER } from '../coworkMotion';
 import { trailLine } from '../coworkTrailModel';
 import { ROWS } from './taskRows';
+import { useAsked } from './useAsked';
 import { useOnce } from './useOnce';
 import CoworkTaskDrafts from './CoworkTaskDrafts';
 import { isMailTriggerItem } from '../mailTrigger';
@@ -122,8 +123,9 @@ export function ChangesBody({ coworkId, plan, t }: { coworkId: string; plan: Pla
 export function DeleteTask({ item, onGone, onCancel, t }: { item: Pick<CoworkItem, 'id' | 'title'>; onGone: () => void; onCancel: () => void; t: TranslateFn }) {
     const { remove } = useCoworkItemActions(item.id, { onRemoved: () => { toast.success(t('cowork_clarity.task_deleted', 'Assignment deleted')); onGone(); } });
     const once = useOnce();
+    const asked = useAsked(onCancel);
     return (
-        <div className={`${CARD} ${ENTER}`} role="group" aria-label={t('cowork_task.more.delete', 'Delete this assignment')}>
+        <div {...asked} className={`${CARD} ${ENTER} outline-none`} role="group" aria-label={t('cowork_task.more.delete', 'Delete this assignment')}>
             <p className="text-[14px] text-[var(--text-primary)]" data-testid="cowork-task-delete-confirm">
                 {t('cowork_task.delete.confirm', "Delete '{title}'? It stops for good, with its runs. This cannot be undone.", { title: item.title })}
             </p>

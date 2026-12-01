@@ -254,6 +254,21 @@ describe('Bee on the Cowork home', () => {
         expect(await bee().findByRole('button', { name: /Weekly digest/ })).toBeVisible();
     });
 
+    it('the assignments panel is in the address: Back closes it, and stays on Cowork', async () => {
+        serve();
+        window.history.replaceState(null, '', '/app/cowork');
+        const { user } = renderPage();
+        await openAssignments(user);
+        expect(window.location.search).toBe('?panel=assignments');
+        act(() => { window.history.back(); });
+        await waitFor(() => expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull());
+        expect(window.location.pathname + window.location.search).toBe('/app/cowork');
+        act(() => { window.history.forward(); });
+        expect(await screen.findByTestId('cowork-assignments-panel')).toBeVisible();
+        await user.click(screen.getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(window.location.search).toBe(''));
+    });
+
     it.each(['hi', 'Hoi, Bee!'])('greets someone who says %s and accepts their next request', async (greeting) => {
         serve();
         const { user } = renderPage(null);
@@ -385,6 +400,21 @@ describe('Bee on the Cowork home', () => {
         expect(posted('/api/cowork/a1/plan/make')?.body).toEqual({ background: true });
         plan = DONE;
         await waitFor(() => expect(onNavigate).toHaveBeenLastCalledWith('cowork/a1'), { timeout: 4000 });
+    });
+
+    it('Escape in the open fields of When closes them, and leaves the readback standing', async () => {
+        serve({ items: [], homeIntent: () => jsonResponse({ action: 'create' }) });
+        const { user } = renderPage();
+        await ask(user);
+        await user.click(await screen.findByRole('button', { name: 'Change: When' }));
+        expect(await screen.findByRole('button', { name: 'Keep it as it was' })).toBeVisible();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('button', { name: 'Keep it as it was' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Change: When' })).toHaveFocus();
+        await user.click(screen.getByRole('button', { name: 'Change: Result to' }));
+        await user.keyboard('{Escape}');
+        expect(screen.getByRole('button', { name: 'Change: Result to' })).toHaveFocus();
+        expect(screen.getByTestId('cowork-readback-start')).toBeVisible();
     });
 
     it('"Change my request" and Escape give the sentence back, and nothing was made', async () => {

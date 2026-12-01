@@ -42,6 +42,27 @@ describe('a run that stops for a decision', () => {
     });
 });
 
+describe('a run that failed', () => {
+    const FAILED_RUN = { ...RUN, status: 'error', result: '', plain: 'The AI is not available right now. Ask your administrator to check the AI set-up.', planId: 'p1' };
+    const NEED = { kind: 'failed', itemId: 'w1', title: 'Weekly digest', runId: 'r1', since: null, reason: null, plan: null, failure: { cause: 'step', step: 'Write the digest', source: null, app: null } };
+
+    it('is read under its own name, with why in full and what can be done about it', async () => {
+        const { user } = openTask({ item: { ...ITEM, lastStatus: 'error' }, runs: [FAILED_RUN], needs: [NEED] });
+        await user.click(await screen.findByRole('button', { name: 'See what happened' }));
+        expect(await screen.findByRole('heading', { name: 'The last run' })).toBeVisible();
+        expect(screen.getByTestId('cowork-task-run-line')).toHaveTextContent(FAILED_RUN.plain);
+        expect(screen.getByRole('button', { name: 'Run it again' })).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Ask Bee to fix it' })).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'See what happened' })).toBeNull();
+    });
+
+    it('of one that goes on by itself still says when it runs next', async () => {
+        openTask({ item: { ...ITEM, lastStatus: 'error' }, runs: [FAILED_RUN], needs: [NEED] });
+        await waitFor(() => expect(screen.getByTestId('cowork-task-when')).toHaveTextContent(/Next: /));
+        expect(pill()).toBe('failed');
+    });
+});
+
 describe('Stop', () => {
     it('is Stopping everywhere until the server says that it ended, and only then said to be stopped', async () => {
         const item = { ...ITEM, lastStatus: 'running' };

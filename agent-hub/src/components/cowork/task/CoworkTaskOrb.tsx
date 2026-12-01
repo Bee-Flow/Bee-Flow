@@ -5,7 +5,7 @@ import type { OrbWork } from '../CoworkOrbSources';
 import { LINK_INLINE } from '../coworkUi';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { TaskStatus } from '../coworkTaskStatus';
-import type { TaskTab } from './CoworkTaskTabs';
+import type { TaskTab } from './orbViews';
 import type { TaskOperation } from './CoworkOperationReview';
 import type { SettingRowId } from './coworkTaskSettingsModel';
 import useDockHeight from './useDockHeight';
@@ -51,6 +51,8 @@ function labels(t: TranslateFn): Record<OrbView, string> {
 }
 
 interface Props {
+    /** What the opened part is called, where that is not its own name. */
+    title?: string;
     status: TaskStatus; coworkId: string; view: OrbView; select: (view: OrbView) => void;
     work: OrbWork; composer: ReactNode; live: boolean; thinking: boolean; heading: ReactNode;
     children: ReactNode; t: TranslateFn;
@@ -83,8 +85,9 @@ function useFocusOfView(root: RefObject<HTMLDivElement | null>, view: string) {
     }, [root, view]);
 }
 
-export default function CoworkTaskOrb({ status, coworkId, view, select, work, composer, live, thinking, heading, children, t }: Props) {
+export default function CoworkTaskOrb({ title, status, coworkId, view, select, work, composer, live, thinking, heading, children, t }: Props) {
     const names = labels(t);
+    const name = title ?? names[view];
     const root = useRef<HTMLDivElement>(null);
     const workspace = live || view === 'edit' || view === 'overview';
     const scene = workspace ? 'workspace' : view;
@@ -94,9 +97,9 @@ export default function CoworkTaskOrb({ status, coworkId, view, select, work, co
         {!workspace && <TaskAnchor heading={heading} work={thinking ? {...work, action: 'thinking'} : work} tone={thinking ? 'thinking' : 'rest'} />}
         <div key={scene} className="cowork-task-scroll">
             {workspace && <div className="cowork-task-identity">{heading}</div>}
-            <section aria-label={names[view]} className={workspace ? undefined : 'cowork-detail-content w-full min-w-0 text-left'}>
+            <section aria-label={name} className={workspace ? undefined : 'cowork-detail-content w-full min-w-0 text-left'}>
                 {!workspace && <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 data-view-heading="" tabIndex={-1} className="m-0 text-base font-semibold outline-none">{names[view]}</h2>
+                    <h2 data-view-heading="" tabIndex={-1} className="m-0 text-base font-semibold outline-none">{name}</h2>
                     {!isOperation(view) && <button type="button" className={LINK_INLINE} onClick={() => select('overview')}><ArrowLeft aria-hidden="true" size={14}/>{names.overview}</button>}
                 </div>}
                 <HasTaskOrb.Provider value={!workspace}>{children}</HasTaskOrb.Provider>
