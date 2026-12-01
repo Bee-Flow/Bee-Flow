@@ -13,3 +13,12 @@
 /* Watching the introduction again: the way back, at the top right. */
 .cowork-intro { position: relative; }
 .cowork-intro-close { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }
+
+/* Assignments whose steps are being made, under Bee: the ring turns while they are. */
+@media (prefers-reduced-motion: no-preference) {
+    [data-testid="cowork-ongoing"] li svg { animation: cowork-ongoing 1.2s linear infinite; }
+    @keyframes cowork-ongoing { to { rotate: 1turn; } }
+}
+
+/* The readback and its box fit a laptop screen together: Bee makes room for what she understood. */
+.cowork-viewport .cowork-hero .cowork-bee-dialog:has([data-testid="cowork-confirm"]) > .cowork-welcome-orb { width: min(100%, 14cqh, 8rem); }

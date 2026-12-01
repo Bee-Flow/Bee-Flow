@@ -114,13 +114,13 @@ export function mailGapWords(gap: NonNullable<Props['mailGap']>, t: TranslateFn)
 /** Nothing was said about when: now, later, or again and again (and then how often). */
 function MomentChoice({ repeat, setRepeat, t }: { repeat: string; setRepeat: (repeat: string) => void; t: TranslateFn }) {
     return <>
-        <SegmentedControl<Moment> label={t('cowork_clarity.moment', 'When')} value={momentOf(repeat) as Moment} className="justify-self-start"
+        <div className="basis-full"><SegmentedControl<Moment> label={t('cowork_clarity.moment', 'When')} value={momentOf(repeat) as Moment}
             onChange={moment => setRepeat(moment === 'now' ? 'now' : moment === 'later' ? 'once' : 'pick')}
             options={[
                 { id: 'now', label: t('cowork_clarity.moment_now', 'Now') },
                 { id: 'later', label: t('cowork_clarity.moment_later', 'Later') },
                 { id: 'repeat', label: t('cowork_clarity.moment_repeat', 'Repeat') },
-            ]} />
+            ]} /></div>
         {momentOf(repeat) === 'repeat' && <label className="grid gap-1">{t('cowork_task.when.how_often', 'How often')}
             <select required className={FIELD} value={repeat === 'pick' ? '' : repeat} onChange={event => setRepeat(event.target.value)}>
                 <option value="" disabled>—</option>
@@ -136,7 +136,7 @@ const asksTime = (repeat: string, knownTime?: string) => !!repeat && !['hourly',
 /** The moment chosen has passed: said, with what to do, next to the fields. */
 export function PastMoment({ gap, t }: { gap: ScheduleGap; t: TranslateFn }) {
     if (gap !== 'past') return null;
-    return <p role="alert" className={ALERT}>{t('cowork_home_flow.when.past', 'That moment has passed. Choose a later date or time.')}</p>;
+    return <p role="alert" className={`basis-full ${ALERT}`}>{t('cowork_home_flow.when.past', 'That moment has passed. Choose a later date or time.')}</p>;
 }
 
 export function ScheduleFields({ input, knownTime, firstDate }: { input: ReturnType<typeof useScheduleInput>; knownTime?: string; firstDate?: string }) {

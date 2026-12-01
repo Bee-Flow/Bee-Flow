@@ -36,7 +36,7 @@ describe('AssignmentRow: the next thing to do beside the status', () => {
     });
 
     it('one that comes back offers the result of its last run and says when that was, while its status is On', () => {
-        row({ status: 'scheduled' });
+        row({ status: 'scheduled', showLast: true });
         expect(screen.getByTestId('assignment-view-result')).toBeVisible();
         expect(screen.getByTestId('assignment-row')).toHaveTextContent(/Last run: /);
         expect(screen.queryByTestId('cowork-status')).toBeNull();
