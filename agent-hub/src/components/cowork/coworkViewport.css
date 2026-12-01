@@ -7,6 +7,9 @@
     --cowork-gap: clamp(.35rem, 1.6cqh, 1rem);
 }
 
+/* A heading takes the focus so that it is read out, not to be pressed. */
+.cowork-viewport h1[tabindex="-1"] { outline: none; }
+
 /* The home: Bee at the top of the library (assignments/CoworkLibrary.tsx), the assignments under her. Bee is part of
    the library's own scrolling column, so what she shows (a confirmation, a set-up in progress) pushes the list down. */
 .cowork-hero {
@@ -130,15 +133,20 @@
     position: sticky;
     bottom: var(--cowork-dock, 0px);
     z-index: 2;
-    margin: 0 -1rem -1rem;
+    /* Over the card's own edge, so the card is closed under the buttons wherever they are stuck. */
+    margin: 0 calc(-1rem - 1px) calc(-1rem - 1px);
     padding: .75rem 1rem;
-    border-top: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-subtle);
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
     background: var(--bg-card);
 }
-.cowork-viewport .cowork-detail-content .cowork-decision { margin-inline: 0; padding-inline: 0; background: var(--ui-bg-surface); }
-.cowork-viewport .cowork-detail-content .cowork-review .cowork-decision { margin-inline: -1rem; padding-inline: 1rem; background: var(--bg-card); }
-.cowork-viewport .cowork-review { width: min(100%, 54rem); margin-inline: auto; }
+.cowork-viewport .cowork-detail-content .cowork-decision { margin-inline: 0; padding-inline: 0; border-width: 1px 0 0; background: var(--ui-bg-surface); }
+.cowork-viewport .cowork-detail-content .cowork-review .cowork-decision { margin-inline: calc(-1rem - 1px); padding-inline: 1rem; border-width: 1px; background: var(--bg-card); }
+.cowork-viewport .cowork-review { width: min(100%, 54rem); margin-inline: auto; padding-block: .75rem 1rem; scroll-margin-block: 1rem calc(var(--cowork-dock, 0px) + 1rem); }
+/* What is asked is read before the conversation about it: while a change waits, the orb, the steps and the older lines give way. */
+.cowork-viewport .cowork-task-guided:has(.cowork-review) .cowork-orb-workspace .cowork-orb { width: min(100%, 15cqh, 9rem); }
+.cowork-viewport .cowork-task-guided:has(.cowork-review) .cowork-workspace-steps { max-height: 20cqh; }
+.cowork-viewport .cowork-task-guided:has(.cowork-review) .cowork-chat-context .cowork-transcript { max-height: 14cqh; }
 /* The next step stands right under the line it belongs to, above the orb. */
 .cowork-viewport .cowork-moment-actions { margin-block-start: .25rem; min-height: 2.25rem; }
 .cowork-viewport .cowork-step-hint { margin: -.25rem 0 .35rem; font-size: .8125rem; line-height: 1.25rem; color: var(--text-secondary); }

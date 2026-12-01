@@ -610,4 +610,7 @@ module.exports = {
     "cowork_task.talk.change_look_first": "Here is the change. Look at it and say yes again, or press Approve.",
     "cowork_task.gone_title": "This assignment is not here",
     "cowork_task.gone_back": "Back to Cowork",
+    "cowork_task.run.waits_owner": "Waits for a decision.",
+    "cowork_task.run.by_owner": "Its owner stopped it.",
+    "cowork_task.result.waits_owner": "Waits · {when}",
 };

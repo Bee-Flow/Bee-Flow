@@ -18,7 +18,7 @@ import { SharedHead } from './CoworkTaskHeader';
 import CoworkSharedConversation from './CoworkSharedConversation';
 import CoworkTaskResult from './CoworkTaskResult';
 import CoworkTaskRuns from './CoworkTaskRuns';
-import { latestRunOf } from './coworkTaskModel';
+import { latestRunOf, type ReadRun } from './coworkTaskModel';
 import { placeInAddress, usePlace } from './useTaskNavigation';
 import { toTimeInput } from '../coworkSchedule';
 import { whenLine } from '../coworkOverviewModel';
@@ -26,7 +26,7 @@ import { taskStatus } from '../coworkTaskStatus';
 import { pageName, pageSegment, type CoworkSheetPanelProps } from '../coworkSheetPanels';
 import { META } from './taskUi';
 import { useSharedItem, useSharedWithMe, type SharedView } from '@/api/coworkShares';
-import type { CoworkItem, CoworkRun } from '@/api/cowork.types';
+import type { CoworkItem } from '@/api/cowork.types';
 import { useTranslation } from '@/hooks/useTranslation';
 
 /** The time of day a repeating one runs at: that of its next run, which is all the shared view says. */
@@ -36,9 +36,9 @@ function timeOf({ repeatInterval, nextRunAt }: SharedView['item']): string | nul
 }
 
 /** The shared view as the parts of the sheet read an item and its runs; an answer without its item reads as gone. */
-function sharedAsItem(view: SharedView): { item: CoworkItem; runs: CoworkRun[] } | null {
+function sharedAsItem(view: SharedView): { item: CoworkItem; runs: ReadRun[] } | null {
     if (!view?.item) return null;
-    const runs: CoworkRun[] = (view.runs ?? []).map((r) => ({ id: r.id, status: r.status ?? '', startedAt: r.startedAt ?? '', result: r.result, durationMs: r.durationMs }));
+    const runs: ReadRun[] = (view.runs ?? []).map((r) => ({ ofOther: true, id: r.id, status: r.status ?? '', startedAt: r.startedAt ?? '', result: r.result, durationMs: r.durationMs }));
     const item: CoworkItem = {
         id: view.item.id,
         title: view.item.title,

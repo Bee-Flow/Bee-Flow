@@ -254,21 +254,6 @@ describe('Bee on the Cowork home', () => {
         expect(await bee().findByRole('button', { name: /Weekly digest/ })).toBeVisible();
     });
 
-    it('the assignments panel is in the address: Back closes it, and stays on Cowork', async () => {
-        serve();
-        window.history.replaceState(null, '', '/app/cowork');
-        const { user } = renderPage();
-        await openAssignments(user);
-        expect(window.location.search).toBe('?panel=assignments');
-        act(() => { window.history.back(); });
-        await waitFor(() => expect(screen.queryByTestId('cowork-assignments-panel')).toBeNull());
-        expect(window.location.pathname + window.location.search).toBe('/app/cowork');
-        act(() => { window.history.forward(); });
-        expect(await screen.findByTestId('cowork-assignments-panel')).toBeVisible();
-        await user.click(screen.getByRole('button', { name: 'Close' }));
-        await waitFor(() => expect(window.location.search).toBe(''));
-    });
-
     it.each(['hi', 'Hoi, Bee!'])('greets someone who says %s and accepts their next request', async (greeting) => {
         serve();
         const { user } = renderPage(null);

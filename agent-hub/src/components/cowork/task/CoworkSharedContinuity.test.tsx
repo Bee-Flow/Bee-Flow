@@ -46,6 +46,17 @@ it('says when a repeating one runs, with its time', async () => {
     expect(await screen.findByTestId('cowork-task-when')).toHaveTextContent('Every weekday 16:00 · as a colleague set it up');
 });
 
+it.each([
+    ['waiting', /^Waits · .*Waits for a decision\./],
+    ['stopped', /^Stopped · .*Its owner stopped it\./],
+])('a run that is %s is told as a reader sees it, and what the server says about it is no result', async (status, words) => {
+    const run = {...RUN, status, producedOutput: undefined, result: 'This run is waiting for a decision. It continues when you have decided, under Approvals.'};
+    stubRecordingFetch(({url}) => jsonResponse(url.endsWith('/shared/w1') ? {role: 'viewer', item: ITEM, runs: [run]} : {items: []}));
+    renderWithClient(<CoworkTaskShared {...panelProps({kind: 'shared', id: 'w1'})} />);
+    expect(await screen.findByTestId('cowork-task-result')).toHaveTextContent(words);
+    expect(screen.queryByText(/under Approvals|You stopped/)).toBeNull();
+});
+
 it('recovers a failed shared read, and says that a revoked share is gone, with the way back', async () => {
     let status = 503;
     stubRecordingFetch(({url}) => url.endsWith('/shared/w1') ? jsonResponse({}, status) : jsonResponse({items: []}));

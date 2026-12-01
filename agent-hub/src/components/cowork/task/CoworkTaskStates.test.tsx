@@ -66,12 +66,16 @@ describe('a run that failed', () => {
 describe('Stop', () => {
     it('is Stopping everywhere until the server says that it ended, and only then said to be stopped', async () => {
         const item = { ...ITEM, lastStatus: 'running' };
-        const { user, sent } = openTask({ item, runs: [{ ...RUN, id: 'live', status: 'running' }, RUN] });
-        await user.click((await screen.findAllByRole('button', { name: 'Stop' }))[0]);
+        const { user, sent, all } = openTask({ item, runs: [{ ...RUN, id: 'live', status: 'running' }, RUN] });
+        await user.click(await screen.findByTestId('cowork-task-stop'));
         await waitFor(() => expect(sent('POST', `${TASK}/stop`)).toBeTruthy());
         await waitFor(() => expect(caption()).toBe('I’m stopping it.'));
         expect(pill()).toBe('stopping');
-        expect(screen.getByTestId('cowork-task-stop')).toBeDisabled();
+        const stopping = screen.getByRole('button', { name: 'Stopping…' });
+        expect(stopping).toHaveFocus();
+        expect(stopping).toHaveAttribute('aria-disabled', 'true');
+        await user.click(stopping);
+        expect(all('POST', `${TASK}/stop`)).toHaveLength(1);
         expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
         expect(screen.queryByText(/^Stopped\./)).toBeNull();
 

@@ -19,8 +19,11 @@ const canSwitch = (item: CoworkItem): boolean => item.isActive !== false || (ite
 
 export function QuickButtons({ item, facts, actions, t }: { item: CoworkItem; facts: Facts; actions: TaskActions; t: TranslateFn }) {
     if (facts.live && facts.liveKind !== 'starting') {
-        return <Button variant="secondary" icon={Square} busy={actions.stopping} onClick={actions.stop} data-testid="cowork-task-stop">
-            {actions.stopping ? t('cowork_task.action.stopping', 'Stopping…') : t('cowork_task.action.stop', 'Stop')}
+        // It keeps the focus while it is being stopped: what takes a while is not taken from under the keyboard.
+        const { stopping } = actions;
+        return <Button variant="secondary" icon={Square} aria-disabled={stopping} aria-busy={stopping} className={stopping ? 'cursor-default opacity-60' : undefined}
+            onClick={stopping ? undefined : actions.stop} data-testid="cowork-task-stop">
+            {stopping ? t('cowork_task.action.stopping', 'Stopping…') : t('cowork_task.action.stop', 'Stop')}
         </Button>;
     }
     const byMail = isMailTriggerItem({ triggerKind: item.triggerKind ?? null, trigger: item.trigger });
