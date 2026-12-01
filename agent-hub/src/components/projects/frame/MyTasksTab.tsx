@@ -4,7 +4,7 @@
 // one completes it; the title opens it beside the list, and "Open project" goes to the project itself.
 
 import { CalendarRange, CheckSquare, KanbanSquare, List } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Project } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
@@ -15,17 +15,21 @@ import { cx, TEXT_SM } from '@/ui/cx';
 import { SearchField, Select } from '@/ui/fields';
 import { logger } from '@/utils/logger';
 import scopedStorage from '@/utils/scopedStorage';
+import { TaskGone } from '../workspace/tasks/TasksTab';
 import type { WorkspaceTabId, WorkspaceUser } from '../workspace/types';
+import { GhostButton, Notice } from '../workspace/workspaceUi';
 import MyTaskDrawer from './MyTaskDrawer';
-import MyTaskGroups from './MyTaskGroups';
+import MyTaskGroups, { readOnlyIn } from './MyTaskGroups';
 import MyTasksBoard from './MyTasksBoard';
 import MyTasksPlanning from './MyTasksPlanning';
+import NewMyTask from './NewMyTask';
 import {
     collectMyTasks, filterMyTasks, groupMyTasks, NO_MY_TASKS_FILTERS, type MyTask, type MyTasksFilters, type MyTasksGrouping,
 } from './myTasksModel';
 import type { ProjectFacts } from './projectFacts';
 
 type View = 'list' | 'board' | 'planning';
+const VIEWS: readonly View[] = ['list', 'board', 'planning'];
 const VIEW_KEY = 'myTasksView';
 
 /** The view the reader used last; the list until they chose. */
@@ -40,10 +44,12 @@ function useStoredView(): [View, (next: View) => void] {
     return [view, change];
 }
 
-function Toolbar({ filters, set, grouping, setGrouping, view, setView, projects }: {
+function Toolbar({ filters, set, grouping, setGrouping, view, setView, projects, trailing }: {
     filters: MyTasksFilters; set: (patch: Partial<MyTasksFilters>) => void;
     grouping: MyTasksGrouping; setGrouping: (grouping: MyTasksGrouping) => void;
     view: View; setView: (view: View) => void; projects: Project[];
+    /** The tab's one action ("New task"), at the right end. */
+    trailing?: React.ReactNode;
 }) {
     const { t } = useTranslation();
     return (
@@ -72,61 +78,131 @@ function Toolbar({ filters, set, grouping, setGrouping, view, setView, projects 
                         { id: 'board', label: t('project_frame.my_tasks.view_board', 'Board'), icon: KanbanSquare },
                         { id: 'planning', label: t('project_tasks.planning', 'Planning'), icon: CalendarRange },
                     ]} />
+                {trailing}
             </span>
         </div>
     );
 }
 
-export default function MyTasksTab({ projects, facts, currentUser, onOpenProject, onOpenProjectTab }: {
+/** Where My tasks is: the view it shows and the task open in it, as its address says (`''`, `board`, `list/<task>`). */
+function useMyTasksPlace(place: string, onPlace: (sub: string) => void) {
+    const [stored, storeView] = useStoredView();
+    const [first, taskId = null] = place.split('/');
+    const view: View = VIEWS.includes(first as View) ? first as View : stored;
+    return {
+        view, taskId,
+        setView: (next: View) => { storeView(next); onPlace(next); },
+        openTask: (id: string | null) => onPlace(id ? `${view}/${id}` : view),
+    };
+}
+
+/** Some projects' tasks could not be read: said, with a way to try again, so a short list is not taken for all of it. */
+function FailedProjects({ projects, facts }: { projects: Project[]; facts: Record<string, ProjectFacts> }) {
+    const { t } = useTranslation();
+    const failed = projects.filter((p) => facts[p.id]?.tasksFailed);
+    if (failed.length === 0) return null;
+    return (
+        <Notice tone="error" role="alert" testId="my-tasks-failed"
+            action={<GhostButton onClick={() => failed.forEach((p) => facts[p.id]?.retryTasks?.())}>{t('project_home.retry', 'Try again')}</GhostButton>}>
+            {failed.length === 1
+                ? t('project_flow.my_tasks.failed_one', 'The tasks of {name} could not be loaded.', { name: failed[0].name })
+                : t('project_flow.my_tasks.failed_other', 'The tasks of {count} projects could not be loaded.', { count: failed.length })}
+        </Notice>
+    );
+}
+
+function NoMatch({ onClear }: { onClear: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <div className={cx('flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="my-tasks-no-match">
+            <span>{t('project_frame.my_tasks.no_match', 'No task of yours matches this filter.')}</span>
+            <Button size="sm" onClick={onClear}>{t('project_frame.my_tasks.show_all', 'Show all my tasks')}</Button>
+        </div>
+    );
+}
+
+interface MyTasksTabProps {
     projects: Project[];
     facts: Record<string, ProjectFacts>;
     currentUser: WorkspaceUser | null;
+    /** The rest of the address after "my-tasks": the view, and the task open in it. */
+    place: string;
+    onPlace: (sub: string) => void;
     onOpenProject: (project: Project) => void;
     /** A link inside a task (a document, a chat) opens that project's tab. */
     onOpenProjectTab: (project: Project, tab: WorkspaceTabId, sub: string | null) => void;
-}) {
-    const { t } = useTranslation();
-    const [filters, setFilters] = useState<MyTasksFilters>(NO_MY_TASKS_FILTERS);
-    const [grouping, setGrouping] = useState<MyTasksGrouping>('project');
-    const [view, setView] = useStoredView();
-    const [selected, setSelected] = useState<{ projectId: string; taskId: string } | null>(null);
+}
+
+/** My tasks in the shape each view needs. */
+function useMyTasks(projects: Project[], facts: Record<string, ProjectFacts>) {
     const all = useMemo(() => collectMyTasks(projects, facts), [projects, facts]);
     // The board also has a Done column, and Planning shows what was done: my recently finished tasks are on them.
     const withDone = useMemo(() => collectMyTasks(projects, facts, true), [projects, facts]);
     const withTasks = useMemo(() => projects.filter((p) => all.some((item) => item.project.id === p.id)), [projects, all]);
+    const pending = projects.some((p) => !p.archivedAt && !facts[p.id]?.myOpenTasks && !facts[p.id]?.tasksFailed);
+    const known = projects.some((p) => facts[p.id]?.myOpenTasks);
+    return { all, withDone, withTasks, pending, known };
+}
+
+/** The drawer: the task the address names, or a new one being named in a project. */
+function useMyTaskDrawer({ currentUser, onOpenProjectTab }: MyTasksTabProps, withDone: MyTask[], taskId: string | null, go: (id: string | null) => void) {
+    const [newIn, setNewIn] = useState<Project | null>(null);
+    const open = taskId ? withDone.find((item) => item.task.id === taskId) : undefined;
+    const project = open?.project ?? (taskId ? null : newIn);
+    const onGo = (id: string | null) => {
+        const made = newIn;
+        setNewIn(null);
+        if (id && project && !made && !withDone.some((item) => item.task.id === id)) { onOpenProjectTab(project, 'tasks', id); return; }
+        if (id || taskId) go(id);
+    };
+    const drawer = project && (
+        <MyTaskDrawer key={project.id} project={project} taskId={open?.task.id ?? null} currentUser={currentUser} onGo={onGo}
+            onOpenTab={(tab, sub) => onOpenProjectTab(project, tab, sub ?? null)} />
+    );
+    return { drawer, selectedId: open?.task.id ?? null, startNew: (p: Project) => { if (taskId) go(null); setNewIn(p); } };
+}
+
+export default function MyTasksTab(props: MyTasksTabProps) {
+    const { projects, facts, currentUser, place, onPlace, onOpenProject } = props;
+    const { t } = useTranslation();
+    const [filters, setFilters] = useState<MyTasksFilters>(NO_MY_TASKS_FILTERS);
+    const [grouping, setGrouping] = useState<MyTasksGrouping>('project');
+    const { view, taskId, setView, openTask: go } = useMyTasksPlace(place, onPlace);
+    const { all, withDone, withTasks, pending, known } = useMyTasks(projects, facts);
     const shown = useMemo(() => filterMyTasks(all, filters), [all, filters]);
     const groups = useMemo(() => groupMyTasks(shown, grouping, t), [shown, grouping, t]);
-    const open: MyTask | undefined = selected ? withDone.find((item) => item.task.id === selected.taskId && item.project.id === selected.projectId) : undefined;
-    const close = useCallback(() => setSelected(null), []);
-    const set = (patch: Partial<MyTasksFilters>) => setFilters((prev) => ({ ...prev, ...patch }));
-    const openTask = (item: MyTask) => setSelected({ projectId: item.project.id, taskId: item.task.id });
+    const { drawer, selectedId, startNew } = useMyTaskDrawer(props, withDone, taskId, go);
+    const writable = projects.filter((p) => !readOnlyIn(p) && p.kind !== 'solution' && (!filters.projectId || p.id === filters.projectId));
+    const newTask = <NewMyTask projects={writable} onNew={startNew} />;
+    const openTask = (item: MyTask) => go(item.task.id);
+    const failures = <FailedProjects projects={projects} facts={facts} />;
 
-    const known = projects.some((p) => facts[p.id]?.myOpenTasks);
-    if (!known && projects.length > 0) return <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_home.loading', 'Loading…')}</p>;
+    if (!known && pending) return <p className={cx('m-0 text-[var(--ui-text-muted)]', TEXT_SM)}>{t('project_home.loading', 'Loading…')}</p>;
     if (all.length === 0 && (view === 'list' || withDone.length === 0)) {
-        return <EmptyState icon={CheckSquare} message={t('project_frame.my_tasks.empty', 'No open tasks are assigned to you. Tasks live in projects; when someone gives you one, it shows up here.')} />;
+        return (
+            <div className="flex flex-col gap-4">
+                {failures}
+                {known || projects.length === 0 ? (
+                    <EmptyState icon={CheckSquare} action={newTask}
+                        message={t('project_flow.my_tasks.empty', 'No open tasks for you. A task you make for yourself, or one a colleague gives you, shows up here.')} />
+                ) : null}
+                {drawer}
+            </div>
+        );
     }
     let body: React.ReactNode;
     if (view === 'board') body = <MyTasksBoard items={filterMyTasks(withDone, filters)} currentUser={currentUser} onOpenTask={openTask} />;
     else if (view === 'planning') body = <MyTasksPlanning items={filterMyTasks(withDone, filters)} currentUser={currentUser} onOpenTask={openTask} />;
-    else if (groups.length === 0) {
-        body = (
-            <div className={cx('flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="my-tasks-no-match">
-                <span>{t('project_frame.my_tasks.no_match', 'No task of yours matches this filter.')}</span>
-                <Button size="sm" onClick={() => setFilters(NO_MY_TASKS_FILTERS)}>{t('project_frame.my_tasks.show_all', 'Show all my tasks')}</Button>
-            </div>
-        );
-    } else {
-        body = <MyTaskGroups groups={groups} showProject={grouping !== 'project'} selectedId={open?.task.id ?? null} onOpenTask={openTask} onOpenProject={onOpenProject} />;
-    }
+    else if (groups.length === 0) body = <NoMatch onClear={() => setFilters(NO_MY_TASKS_FILTERS)} />;
+    else body = <MyTaskGroups groups={groups} showProject={grouping !== 'project'} selectedId={selectedId} onOpenTask={openTask} onOpenProject={onOpenProject} />;
     return (
         <div className="flex flex-col gap-4">
-            <Toolbar filters={filters} set={set} grouping={grouping} setGrouping={setGrouping} view={view} setView={setView} projects={withTasks} />
+            <Toolbar filters={filters} set={(patch) => setFilters((prev) => ({ ...prev, ...patch }))} grouping={grouping} setGrouping={setGrouping}
+                view={view} setView={setView} projects={withTasks} trailing={newTask} />
+            {failures}
+            {taskId && !selectedId && !pending && <TaskGone onBack={() => go(null)} />}
             {body}
-            {open && (
-                <MyTaskDrawer key={`${open.project.id}:${open.task.id}`} project={open.project} task={open.task} currentUser={currentUser} onClose={close}
-                    onOpenTab={(tab, sub) => onOpenProjectTab(open.project, tab, sub ?? null)} />
-            )}
+            {drawer}
         </div>
     );
 }

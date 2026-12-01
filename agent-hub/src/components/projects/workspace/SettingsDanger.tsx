@@ -1,14 +1,16 @@
 // The bottom of Settings: delete the project (owner) or leave it (members).
 
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
+import { LogOut, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import {
-    useDeleteProject, useProjectMembersQuery, useRemoveMember, type Project, type ProjectRole,
+    useProjectMembersQuery, useRemoveMember, type Project, type ProjectRole,
 } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
+import { Button } from '@/ui/Button';
 import useConfirm from '../../shared/useConfirm';
+import DeleteProjectDialog from './DeleteProjectDialog';
 import { projectErrorText } from './projectErrorText';
-import { DangerZone } from './studioParts';
 import { ErrorText, SecondaryButton } from './workspaceUi';
 
 function DeleteProject({ project, currentUserId, onDeleted }: {
@@ -17,31 +19,14 @@ function DeleteProject({ project, currentUserId, onDeleted }: {
     onDeleted?: (id: string) => void;
 }) {
     const { t } = useTranslation();
-    const del = useDeleteProject();
+    const [open, setOpen] = useState(false);
     return (
-        <DangerZone
-            entityName={project.name}
-            usage={[]}
-            requireName
-            kindLabel={t('project_home.settings.kind_project', 'project')}
-            currentUserId={currentUserId}
-            openLabel={t('project_home.settings.delete_open', 'Delete this project')}
-            notice={(
-                <p className="text-xs text-[var(--text-secondary)] m-0">
-                    {t('project_home.settings.delete_notice', 'Team chats are deleted with it. Documents, notebooks, meetings and private chats stay with the people who made them. Chats shared with the project must be made private first.')}
-                </p>
-            )}
-            onDelete={async () => {
-                // A refusal (for example chats still shared) throws; DangerZone
-                // shows its message, said here in the reader's language.
-                try {
-                    await del.mutateAsync(project.id);
-                } catch (e) {
-                    throw new Error(projectErrorText(t, e, t('project_home.settings.delete_failed', 'Could not delete the project.')));
-                }
-                onDeleted?.(project.id);
-            }}
-        />
+        <section className="mt-8 border-t border-[var(--border-subtle)] pt-5" data-testid="settings-delete">
+            <Button variant="ghost" size="sm" icon={Trash2} className="!text-[var(--ui-danger)]" onClick={() => setOpen(true)}>
+                {t('project_home.settings.delete_open', 'Delete this project')}
+            </Button>
+            {open && <DeleteProjectDialog project={project} currentUserId={currentUserId} onClose={() => setOpen(false)} onDeleted={onDeleted} />}
+        </section>
     );
 }
 

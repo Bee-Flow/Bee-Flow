@@ -27,8 +27,8 @@ export interface ItemPin {
 export function useItemPin(projectId: string, role: ProjectRole): ItemPin {
     const { t } = useTranslation();
     const canPin = canEditProject(role);
-    // The Overview polls; the tabs read what the live channel invalidates.
-    const pins = useProjectPins(projectId, { poll: false, enabled: canPin });
+    // The Overview polls; the tabs read what the live channel invalidates. A reader who may not pin still sees what is pinned.
+    const pins = useProjectPins(projectId, { poll: false });
     const set = useSetProjectPin(projectId);
     const pinned = useMemo(() => new Set((pins.data?.items || []).map((item) => `${item.type}:${item.id}`)), [pins.data]);
     const isPinned = useCallback((type: PinnableType, id: string) => pinned.has(`${type}:${id}`), [pinned]);

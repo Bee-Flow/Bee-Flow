@@ -4,7 +4,6 @@
 // the list, in the same drawer a project uses.
 
 import { ArrowRight } from 'lucide-react';
-import { useUpdateTask } from '@/api/queries/projectTasks';
 import type { Project } from '@/api/queries/projects';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
@@ -14,6 +13,7 @@ import { LabelChip, PriorityIcon, TaskListTitle } from '../workspace/tasks/TaskF
 import { visibleLabels } from '../workspace/tasks/taskPlanning';
 import { formatDue, isOverdue, statusLabel } from '../workspace/tasks/taskText';
 import type { MyTask, MyTasksGroup } from './myTasksModel';
+import { useTickTask } from './useTickTask';
 
 export const readOnlyIn = (project: Project) => project.permission === 'viewer' || project.role === 'viewer' || !!project.archivedAt;
 
@@ -32,7 +32,7 @@ function Row({ item, showProject, selected, onOpen, t, locale }: {
     item: MyTask; showProject: boolean; selected: boolean; onOpen: () => void; t: TranslateFn; locale: string;
 }) {
     const { task, project } = item;
-    const update = useUpdateTask(project.id);
+    const { tick, busy } = useTickTask(project.id, task);
     const done = task.status === 'done';
     const title = task.title || t('project_tasks.untitled', 'Untitled task');
     const overdue = isOverdue(task.dueDate, task.status);
@@ -41,8 +41,8 @@ function Row({ item, showProject, selected, onOpen, t, locale }: {
         <tr data-testid={`my-task-${task.id}`} aria-selected={selected || undefined}
             className={cx('border-t border-[var(--ui-border)] first:border-t-0 hover:bg-[var(--ui-bg-subtle)]', selected && 'bg-[var(--ui-bg-subtle)]')}>
             <td className="px-3 py-2 align-top">
-                <input type="checkbox" checked={done} disabled={readOnlyIn(project) || update.isPending}
-                    onChange={() => update.mutate({ id: task.id, patch: { status: done ? 'todo' : 'done' } })}
+                <input type="checkbox" checked={done} disabled={readOnlyIn(project) || busy}
+                    onChange={tick}
                     aria-label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title })}
                     className={cx('mt-0.5 size-4 accent-[var(--ui-primary)]', FOCUS_RING)} />
             </td>

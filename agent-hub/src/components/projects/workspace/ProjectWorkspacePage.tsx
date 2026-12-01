@@ -328,6 +328,7 @@ function Workspace(props: WorkspaceProps) {
                 tab={frameTabOf(openTab)}
                 onSelectTab={(tab) => go(tab)}
                 onOverlay={(o) => go(OVERLAY_ROUTE[o])}
+                onDeleted={deleted}
                 onBack={() => leaveThen(onClose)}
                 onSwitchProject={onSwitchProject ? (id) => leaveThen(() => onSwitchProject(id)) : undefined}
                 hidden={hidden}

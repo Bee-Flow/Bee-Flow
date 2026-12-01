@@ -3,7 +3,7 @@
 // how to ask Bee.
 
 import type { TeamChat, TeamChatMessage, TeamChatRef } from '@/api/queries/projectChats';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { effectiveMode } from './BeeAnswersDialog';
 import type { ChatSourceRef } from './TeamChatComposer';
 
@@ -24,16 +24,28 @@ export function sourcesOf(messages: TeamChatMessage[], refTitle: (ref: TeamChatR
     return out;
 }
 
+function beeLine(t: TranslateFn, mode: TeamChat['aiMode'], asksBee: boolean): string {
+    if (asksBee) return t('project_flow.alone.bee_answers', 'Bee answers every message.');
+    return mode === 'off'
+        ? t('project_work.chats.intro_bee_off', 'Bee does not answer here.')
+        : t('project_work.chats.intro_ask_bee', 'Type @Bee to ask Bee.');
+}
+
 /** Who reads along, and how to ask Bee, said once above the messages. */
-export function Intro({ chat, projectName }: { chat: TeamChat; projectName: string }) {
+export function Intro({ chat, projectName, alone, asksBee }: {
+    chat: TeamChat; projectName: string;
+    /** Nobody but the reader is in the project. */
+    alone: boolean;
+    /** Every message goes to Bee. */
+    asksBee: boolean;
+}) {
     const { t } = useTranslation();
-    const mode = effectiveMode(chat);
     return (
         <p className="m-0 flex-shrink-0 px-4 pt-3 text-center text-[length:var(--ui-text-sm)] text-[var(--ui-text-muted)]" data-testid="team-chat-intro">
-            {t('project_work.chats.intro_everyone', 'Everyone in {project} can read this chat.', { project: projectName })}{' '}
-            {mode === 'off'
-                ? t('project_work.chats.intro_bee_off', 'Bee does not answer here.')
-                : t('project_work.chats.intro_ask_bee', 'Type @Bee to ask Bee.')}
+            {alone
+                ? t('project_flow.alone.only_you', 'Only you are in this project.')
+                : t('project_work.chats.intro_everyone', 'Everyone in {project} can read this chat.', { project: projectName })}{' '}
+            {beeLine(t, effectiveMode(chat), asksBee)}
         </p>
     );
 }

@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { ProjectActivityItem } from '@/api/queries/projects';
-import { activityCategory, changeMeta, describeActivity, isContentChange, type ActivityNames } from './activityText';
+import { activityCategory, changeMeta, describeActivity, isContentChange, type ActivityEntry, type ActivityNames } from './activityText';
 
 // The English fallback, interpolated: what t() renders before the catalogue loads.
 const t = (_key: string, fallback: string, params?: Record<string, unknown>) =>
@@ -13,7 +12,7 @@ const names: ActivityNames = {
     currentUserId: 'me',
 };
 
-const item = (action: string, over: Partial<ProjectActivityItem> = {}): ProjectActivityItem => ({
+const item = (action: string, over: Partial<ActivityEntry> = {}): ActivityEntry => ({
     id: 'a1', action, actorId: 'u1', createdAt: '2026-09-01T10:00:00Z', ...over,
 });
 
@@ -37,7 +36,12 @@ describe('describeActivity', () => {
         ['chat.created', { targetType: 'project_chat', targetId: 'c1', details: { targetType: 'project_chat', targetId: 'c1' } }, 'Ada started a team chat'],
         ['chat.deleted', { targetType: 'project_chat', targetId: 'c1' }, 'Ada deleted a team chat'],
         ['kind_set', { details: { kind: 'solution' } }, 'Ada marked this as a Studio Solution'],
-        ['thread_shared', {}, 'Ada shared an AI chat with the project'],
+        ['thread_shared', {}, 'Ada shared a chat with Bee with the project'],
+        ['thread_shared', { title: 'Pricing' }, 'Ada shared the chat “Pricing” with the project'],
+        ['task.created', { targetType: 'project_task', targetId: 't1' }, 'Ada added a task'],
+        ['task.created', { targetType: 'project_task', targetId: 't1', title: 'Order keys' }, 'Ada added the task “Order keys”'],
+        ['comment.thread.created', { details: { itemType: 'task' } }, 'Ada commented on a task'],
+        ['comment.thread.created', { title: 'Order keys', details: { itemType: 'task' } }, 'Ada commented on “Order keys”'],
         ['kind_set', { details: { kind: 'workspace' } }, 'Ada kept this as a project'],
         ['automation.run.failed', { details: { automationTitle: 'Nightly sync' } }, 'Nightly sync failed'],
         ['approval.requested', { actorId: undefined }, 'An approval was requested'],
