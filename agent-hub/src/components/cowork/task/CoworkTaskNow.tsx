@@ -67,7 +67,7 @@ export function CurrentActivity({ item, facts, action, t }: { item: CoworkItem; 
     const completed = latest && latest.id === observedRunId && runStatus(latest) === 'done' ? latest : null;
     if (!facts.live && (!completed || facts.blocked)) return null;
     const run = facts.liveRun ?? completed;
-    const message = facts.firstRun ? startingMessage(item, t) : undefined;
+    const message = facts.firstRun && facts.liveKind === 'running' ? startingMessage(item, t) : undefined;
     return <>
         {message && run && <p role="status" className={META}>{message}</p>}
         <CoworkTaskLive action={action} startingTest={facts.startingTest} coworkId={item.id} kind={facts.liveKind} prompt={item.prompt} making={facts.maker.making} job={facts.job} tryState={facts.tryOut.state}

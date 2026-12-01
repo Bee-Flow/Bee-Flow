@@ -177,7 +177,7 @@ describe('what is on the go', () => {
     it('a making of the steps nobody here started shows its phase and what it is made from', async () => {
         openTask({ plan: { ...PLAN_WAITING, job: { ...MADE_JOB, phase: 'drafted' } } });
         expect(await screen.findByTestId('cowork-task-asked')).toHaveTextContent('What you asked: “Sum up the week.”');
-        expect(screen.getByTestId('cowork-status')).toHaveAttribute('data-status', 'testing');
+        expect(screen.getByTestId('cowork-status')).toHaveAttribute('data-status', 'making');
     });
 
     it('a change that is being worked out is told as that, and its failure too, after a reload', async () => {

@@ -194,18 +194,22 @@ export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: 
     return momentWords(new Date(item.nextRunAt), t, locale);
 }
 
+/** It stopped for a decision before something is sent or done, and goes on once that is made. */
+const UNDECIDED: ReadonlySet<string> = new Set(['waiting', 'awaiting_approval']);
+
 /** A stored result may be the JSON output of an AI step bound as a whole to the message. */
 function resultMarkdown(text: string): string {
     const answer: unknown = parseJsonText(text)?.answer;
     return typeof answer === 'string' && answer.trim() ? answer : text;
 }
 
+/** The text a run left. A run that waits for a decision left none yet: what the server says there is that it waits. */
 export function runMarkdown(run: CoworkRun): string {
-    if (runFailed(run) || !run.result?.trim()) return '';
+    if (runFailed(run) || UNDECIDED.has(run.status) || !run.result?.trim()) return '';
     return resultMarkdown(run.result);
 }
 
-const WAITING: ReadonlySet<string> = new Set(['waiting', 'needs_review', 'awaiting_approval']);
+const WAITING: ReadonlySet<string> = new Set([...UNDECIDED, 'needs_review']);
 
 /** A run in the one status vocabulary (../coworkTaskStatus.ts): Running, Needs you, Failed, Stopped, Nothing to do or Done. */
 export function runStatus(run: Pick<CoworkRun, 'status' | 'review' | 'producedOutput'>): TaskStatus {
@@ -219,7 +223,7 @@ export function runStatus(run: Pick<CoworkRun, 'status' | 'review' | 'producedOu
 /** A run that is still open, in a line; null for one that is over. */
 function openLine(run: CoworkRun, t: TranslateFn): string | null {
     if (run.status === 'running') return t('cowork_task.run.running', 'Running now…');
-    if (run.status === 'waiting') return t('cowork_task.run.waiting', 'Waits for your decision.');
+    if (UNDECIDED.has(run.status)) return t('cowork_task.run.waiting', 'Waits for your decision.');
     if (run.review && !run.review.resolution) return t('cowork_task.run.review', 'Waits for your check: {reason}', { reason: firstLine(run.review.reason) });
     return null;
 }

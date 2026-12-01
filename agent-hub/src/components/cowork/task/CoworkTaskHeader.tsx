@@ -54,12 +54,14 @@ export default function CoworkTaskHeader({ item, status, meta, sharedBy = null, 
 }
 
 /** What holds the task back from running for real now; null when nothing does. */
-export type HeldBy = 'live' | 'approval' | 'test' | 'stale' | 'unknown' | 'problem' | null;
+export type HeldBy = 'live' | 'starting' | 'approval' | 'test' | 'stale' | 'unmade' | 'unknown' | 'problem' | null;
 
 /** Why a button is off, in one line; null when nothing holds the task back. */
 export function heldWords(heldBy: HeldBy, t: TranslateFn): string | null {
     switch (heldBy) {
         case 'live': return t('cowork_task.held.live', 'It is running or being tested right now. You can run or pause it once that is over.');
+        case 'starting': return t('cowork_task.held.starting', 'It starts by itself in a moment.');
+        case 'unmade': return t('cowork_task.held.unmade', 'It cannot run yet: its steps are not made.');
         case 'approval': return t('cowork_task.held.wait_approval', 'It cannot run yet: its steps wait for your approval.');
         case 'test': return t('cowork_task.held.wait_test', 'It cannot run yet: test it once first.');
         case 'stale': return t('cowork_task.held.wait_steps', 'It cannot run yet: its steps have to be made again first.');

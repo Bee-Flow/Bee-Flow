@@ -1,19 +1,18 @@
 /**
  * The words of one row of "Your tasks" (./CoworkTaskRows.tsx) besides its title and status: when it runs and its goal
- * (left), and what comes next (right): "Next: Tomorrow, 09:00", "Now", "Waits for you", "Waits for a new mail",
- * "Ran once". Pure: the clock and the locale come in.
+ * (left), and what comes next (right): "Next: Tomorrow, 09:00", "Now", "Waits for a new mail", "Ran once". Pure: the clock and the locale come in.
  *
- * A task that failed, and one that waits for its steps to be approved, never promises a next run: nothing happens
- * until its owner did what its card under Needs you asks, so the row says "Waits for you". The status says the rest
- * in its one word (./coworkTaskStatus.ts); there is no second word for it.
+ * One that waits for its steps to be approved never promises a next run: nothing happens until its owner did what its
+ * card under Needs you asks. One whose last RUN failed goes on at its next moment, and says so. That it waits for its
+ * owner is the status's own word (./coworkTaskStatus.ts); there is no second one for it.
  */
 import { waitsForSteps } from '@/utils/coworkTaskState';
 import { isMailTriggerItem } from './mailTrigger';
-import type { TaskStatus } from './coworkTaskStatus';
+import { isLiveStatus, runStatusFailed, type TaskStatus } from './coworkTaskStatus';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
-type RowItem = Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'repeatInterval' | 'daysOfWeek' | 'trigger' | 'setup' | 'planId'> & { triggerKind?: string | null };
+type RowItem = Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'repeatInterval' | 'daysOfWeek' | 'trigger' | 'setup' | 'planId'> & { triggerKind?: string | null; lastStatus?: string | null };
 
 const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
 
@@ -59,9 +58,10 @@ export function lastLine(item: Pick<CoworkItem, 'lastRunAt'>, t: TranslateFn, lo
 
 /** The right-hand line of a row; empty when there is nothing to say (paused). */
 export function nextLine(item: RowItem, status: TaskStatus, t: TranslateFn, locale: string, now: Date = new Date()): string {
-    if (status === 'running' || status === 'testing') return t('cowork_home.next.now', 'Now');
-    if (status === 'paused') return '';
-    if (status === 'failed' || waitsForSteps(item)) return t('cowork_home.next.waits', 'Waits for you');
+    if (isLiveStatus(status)) return t('cowork_home.next.now', 'Now');
+    if (status === 'paused' || waitsForSteps(item)) return '';
+    // Something about its steps or a sign-in is wrong: no next run is promised before that is put right.
+    if (status === 'failed' && !runStatusFailed(item.lastStatus)) return '';
     const event = waitsFor(item, t);
     if (event) return event;
     const due = dueAt(item, now);

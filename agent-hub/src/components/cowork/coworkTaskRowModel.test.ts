@@ -26,17 +26,19 @@ describe('nextLine', () => {
         expect(nextLine({ ...item, isActive: false }, 'paused', t, 'en-GB', NOW)).toBe('');
     });
 
-    it('an assignment that failed never shows a next run: it waits for its owner, and there is no second word for that', () => {
+    it('one whose last run failed still runs at its next moment; with anything else wrong no next run is promised', () => {
         const item = { isActive: true, nextRunAt: at(25, 9), repeatInterval: 'daily' };
-        expect(nextLine(item, 'failed', t, 'en-GB', NOW)).toBe('Waits for you');
-        expect(nextLine({ ...item, triggerKind: 'webhook' }, 'failed', t, 'en-GB', NOW)).toBe('Waits for you');
+        expect(nextLine({ ...item, lastStatus: 'error' }, 'failed', t, 'en-GB', NOW)).toBe('Next: Tomorrow, 09:00');
+        expect(nextLine({ ...item, lastStatus: 'success' }, 'failed', t, 'en-GB', NOW)).toBe('');
+        expect(nextLine({ ...item, lastStatus: 'needs_reauth' }, 'failed', t, 'en-GB', NOW)).toBe('');
     });
 
-    it('neither does an assignment that waits for its steps: nothing runs until they are approved or its owner chose Bee', () => {
+    it('nor of one that waits for its steps: nothing runs until they are approved or its owner chose Bee', () => {
         const waits = { steps: 'wanted' as const, cause: null, since: null, sendsTo: null, askFirst: null, canUndo: false };
         const item = { isActive: true, nextRunAt: at(25, 9), repeatInterval: 'daily', setup: waits, planId: null };
-        expect(nextLine(item, 'needs', t, 'en-GB', NOW)).toBe('Waits for you');
-        expect(nextLine({ ...item, setup: { ...waits, steps: 'failed' as const, cause: 'timeout' as const } }, 'needs', t, 'en-GB', NOW)).toBe('Waits for you');
+        // The status beside it says that it needs its owner; the line does not say it again.
+        expect(nextLine(item, 'needs', t, 'en-GB', NOW)).toBe('');
+        expect(nextLine({ ...item, setup: { ...waits, steps: 'failed' as const, cause: 'timeout' as const } }, 'needs', t, 'en-GB', NOW)).toBe('');
         expect(nextLine({ ...item, planId: 'plan-1' }, 'scheduled', t, 'en-GB', NOW)).toBe('Next: Tomorrow, 09:00');
         expect(nextLine({ ...item, setup: { ...waits, steps: 'ai' as const } }, 'scheduled', t, 'en-GB', NOW)).toBe('Next: Tomorrow, 09:00');
         // A question that does not hold the task back (a message to send, a review) keeps its next run.

@@ -209,12 +209,16 @@ function Asked({ page: { item, facts, nav, actions, gone, t } }: { page: PagePar
 const now = ({ item, facts, mayPlan, open, nav, chat, locale, t }: PageParts): ReactNode => (
     <NowOfTask item={item} facts={facts} mayPlan={mayPlan} open={open} locale={locale} t={t}
         // Said and done: what was decided on is gone, so Bee is shown with where it stands now.
-        say={(line) => { chat.say(line); if (nav.view === 'review') nav.setView('overview'); }}
+        say={(line) => { chat.say(line); if (nav.view === 'review' || nav.view === 'result') nav.setView('overview'); }}
         onRuns={() => nav.openTab('runs')} onChange={() => nav.openSetting('what')} />
 );
 
 /** Moments whose line and next step are on a card or a preview on the page already: the advanced view does not say them twice. */
-const ON_A_CARD: ReadonlySet<TaskMoment['kind']> = new Set<TaskMoment['kind']>(['stale', 'making', 'changing', 'testing', 'running', 'change_ready', 'approve', 'first_test', 'sign_in', 'send', 'review', 'setup', 'fix', 'repair', 'colleague', 'result', 'scheduled', 'pending']);
+const ON_A_CARD: ReadonlySet<TaskMoment['kind']> = new Set<TaskMoment['kind']>(['stale', 'making', 'changing', 'testing', 'running', 'starting', 'stopping', 'change_ready', 'approve', 'first_test', 'sign_in', 'send', 'review', 'setup', 'fix', 'repair', 'colleague', 'result', 'scheduled', 'pending']);
+
+/** What is on a card is told there. A failed test is, when its card is there: not twice, with two pairs of buttons. */
+const onACard = (kind: TaskMoment['kind'], { cards }: Facts): boolean =>
+    ON_A_CARD.has(kind) || (kind === 'test_failed' && cards.some((card) => card.problem === 'tried_failed'));
 
 /** The latest result stands under the line already; what a failed run did is on another tab. */
 const resultBelow = (action: TaskMoment['more'][number], { kind }: TaskMoment): boolean => action.do === 'open' && action.view === 'result' && kind !== 'failed';
@@ -222,16 +226,17 @@ const resultBelow = (action: TaskMoment['more'][number], { kind }: TaskMoment): 
 /** The advanced view's Overview: the status, the same line and next step as the orb, what waits and the latest result. */
 function PlainOverview({ page }: { page: PageParts }) {
     const { item, facts, nav, chat, moment, does, t } = page;
+    const carded = onACard(moment.kind, facts);
     return <>
         <StatusLine item={item} facts={facts} testId="cowork-task-header" t={t} />
         {isOperation(nav.view) && <Asked page={page} />}
-        {!ON_A_CARD.has(moment.kind) && <div className="flex flex-col items-start gap-2" data-moment={moment.kind}>
+        {!carded && <div className="flex flex-col items-start gap-2" data-moment={moment.kind}>
             <p role="status" className={META}>{moment.message}</p>
             <MomentActions moment={{ ...moment, more: moment.more.filter((action) => !resultBelow(action, moment)) }} does={does} t={t} />
         </div>}
         {!facts.live && nav.tab === 'overview' && <ProposalReview chat={chat} draft={facts.plan?.draft} t={t} />}
         {now(page)}
-        {ON_A_CARD.has(moment.kind) && <MomentActions moment={{ ...moment, primary: null, more: moment.more.filter((action) => action.do === 'ask') }} does={does} t={t} />}
+        {carded && <MomentActions moment={{ ...moment, primary: null, more: moment.more.filter((action) => action.do === 'ask') }} does={does} t={t} />}
     </>;
 }
 
@@ -250,7 +255,7 @@ function BeeOverview({ page }: { page: PageParts }) {
         settings: <CoworkTaskSettings item={item} mode={facts.mode} plan={facts.plan} mayPlan={mayPlan} focused open={guidedSetting(view)} onOpen={row => { nav.setSetting(row); if (!row) setView('overview'); }} onSaved={saved} onRecipients={chat.askRecipient}
             onRebuild={rebuild} onOpenTask={(id) => open({ kind: 'task', id })} live={facts.live} locale={locale} t={t} />,
         steps: <CoworkTaskSteps coworkId={item.id} mode={facts.mode} plan={facts.plan} latestRun={facts.latest} runs={facts.runs.length} t={t} requested={view === 'test' || view === 'compare' ? view : undefined} live={facts.live} readOnly={false}
-            controlsOnly={!!facts.plan?.draft} onRebuild={rebuild} agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} />,
+            controlsOnly={!!facts.plan?.draft} onRebuild={rebuild} agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} lastTest={facts.lastTest} />,
         people: access(page, true, () => { setView('overview'); chat.say(t('cowork_task.share.saved', 'Access updated.')); }),
         history: <CoworkTaskHistory item={item} plan={facts.plan} t={t}>
             <RunHistory itemId={item.id} facts={facts} onSteps={() => openView('steps')} t={t} />
@@ -273,7 +278,7 @@ function StepsTab({ page: { item, facts, nav, agentName, rebuild, chat, t } }: {
     return <>
         {nav.tab === 'steps' && <CoworkTaskChange chat={chat} draft={facts.plan?.draft} approved={!!facts.plan?.upToDate} live={facts.live} t={t} />}
         <CoworkTaskSteps coworkId={item.id} mode={facts.mode} plan={facts.plan} latestRun={facts.latest} runs={facts.runs.length} t={t} live={facts.live} readOnly={false} controlsOnly={false} onRebuild={rebuild}
-            agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} />
+            agentName={agentName} tryOut={tryOutOf(facts)} here={facts.here.tryState ?? null} lastTest={facts.lastTest} />
     </>;
 }
 
