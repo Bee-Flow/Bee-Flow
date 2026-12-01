@@ -1,87 +1,157 @@
 /**
- * Right after a new task is started: Cowork sets up its steps and tests them once, nothing sent, with the planner and
- * the try-out the server already has (POST /api/cowork/:id/plan/make, ../../api/coworkPlanMake.ts). The home shows it
- * as two phases, "Setting up the steps" and "Testing once, nothing is sent" (./CoworkHomeComposer.tsx), and the task's
- * status says Testing meanwhile. It ends in a "check the steps" card under Needs you: every Cowork read is read again.
+ * Right after a new task is started: Cowork makes its steps and tests them once, nothing sent. That is a job of the
+ * server (POST /api/cowork/:id/plan/make, ../../api/coworkPlanMake.ts), so it goes on whatever page is open; the home
+ * only follows it (./CoworkHomeSetup.tsx). The task it follows is kept for this tab (./coworkHomeDraft.ts): after a
+ * reload or a visit to another page the home finds it again, where it stands or how it ended.
  *
  * It never ends silently in "the AI does it each time". A task that was started to get steps (its `setup.steps` is
- * 'wanted', server usecases/coworkSetup.mts) waits when the set-up fails, and when the page is left before it finished
- * (the request is aborted, and the server notes that): a card under Needs you then says so and asks what to do. Only a
- * task whose organisation has no fixed steps is the AI's from the start, and its confirmation said so.
+ * 'wanted', server usecases/coworkSetup.mts) waits when the set-up fails: the home then says why, with the sentence
+ * and Try again, and a card under Needs you asks what to do. Only a task whose organisation has no fixed steps is the
+ * AI's from the start, and its readback said so.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { makeCoworkPlan } from '@/api/coworkPlanMake';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { startPlanMaking } from '@/api/coworkPlanMake';
+import { isMaking } from '@/api/coworkState';
+import { useCoworkItemActions } from '@/api/coworkTask';
+import { coworkPlanKey, useCoworkPlanActions, useCoworkPlanQuery } from '@/api/queries/coworkPlan';
 import { apiJson } from '@/api/typedRequest';
-import type { OrbStep, PlanMakeProgress, PlanningTestStep } from '@/api/coworkPlan.types';
+import type { OrbStep, PlanJob, PlanState, PlanningTestStep } from '@/api/coworkPlan.types';
 import type { CoworkItem } from '@/api/cowork.types';
-import { useTranslation } from '@/hooks/useTranslation';
+import { errorMessage } from '@/utils/caughtError';
+import { followedTask, keepFollowed, type FollowedTask } from './coworkHomeDraft';
 
-export interface TaskSetup { flow?: OrbStep[]; apps?: string[] | null; id: string; title: string; phase: PlanMakeProgress['phase'] | 'checking'; step?: PlanningTestStep }
+export interface TaskSetup extends FollowedTask {
+    status: 'running' | 'ready' | 'failed' | 'stopped';
+    phase: 'checking' | 'thinking' | 'drafted' | 'saving' | 'trying' | 'repairing';
+    flow?: OrbStep[];
+    apps?: string[] | null;
+    step?: PlanningTestStep;
+    /** When the making began; null while that is not known. */
+    startedAt?: string | null;
+    /** Why it ended without steps, as a sentence; '' when nothing more is known. */
+    why?: string;
+    /** The steps are there, and something in their test needs a look before they can be approved. */
+    attention?: boolean;
+    stopping?: boolean;
+    removing?: boolean;
+}
 
 /** The task to set up: the new task itself, or just its id and name (it is then read first). */
-export type TaskToSetUp = Pick<CoworkItem, 'id' | 'title'> & Partial<Pick<CoworkItem, 'setup' | 'enabledApps'>> & { flow?: OrbStep[] };
+export type TaskToSetUp = Pick<CoworkItem, 'id' | 'title'> & Partial<Pick<CoworkItem, 'setup' | 'enabledApps'>> & { sentence?: string };
 
 /** Does the task wait for its steps? Read from the task itself when the caller did not hand its set-up in. */
 async function wantsSteps(task: TaskToSetUp): Promise<boolean | null> {
-    if (task.setup !== undefined) return task.setup?.steps === 'wanted';
+    if (task.setup !== undefined) return task.setup?.steps === 'wanted' || task.setup?.steps === 'failed';
     try {
         const item = await apiJson<'GET /api/cowork/{id}', CoworkItem>('GET /api/cowork/{id}', { params: { id: task.id } });
-        return item.setup?.steps === 'wanted';
+        return item.setup?.steps === 'wanted' || item.setup?.steps === 'failed';
     } catch {
         return null;
     }
 }
 
-export default function useTaskSetup(onDone: (message: string, task: TaskToSetUp) => void) {
-    const { t } = useTranslation();
+/** Start the making and read the plan again, so what it says now is about this making. */
+export async function startMaking(client: QueryClient, id: string): Promise<void> {
+    const started = await startPlanMaking(id);
+    const queryKey = coworkPlanKey(id);
+    await client.cancelQueries({ queryKey });
+    if (started) client.setQueryData<PlanState>(queryKey, (state) => (state ? { ...state, job: started } : state));
+    await client.invalidateQueries({ queryKey });
+    void client.invalidateQueries({ queryKey: ['cowork', 'list'] });
+}
+
+const phaseOf = (job: PlanJob | null): TaskSetup['phase'] => (job?.phase && job.phase !== 'replaying' ? job.phase : 'thinking');
+
+interface Begun { phase: 'checking' | 'thinking'; at: string; apps?: string[] | null }
+
+/** Where the set-up of the followed task stands, from what this screen started and what the plan says. */
+function setupOf(task: FollowedTask, { begun, refused, plan, readError }: { begun: Begun | null; refused: string | null; plan: PlanState | undefined; readError: boolean }): TaskSetup {
+    const job = plan?.job?.kind === 'make' ? plan.job : null;
+    const flow = job?.steps?.length ? job.steps.map((s) => ({ ...s, app: s.app ?? null })) as OrbStep[] : undefined;
+    const apps = flow ? flow.flatMap((s) => (s.app ? [s.app] : [])) : undefined;
+    const base = { ...task, flow, apps, startedAt: job?.startedAt ?? null };
+    if (begun) return { ...base, status: 'running', phase: begun.phase, flow: undefined, apps: begun.apps, startedAt: begun.at };
+    if (refused !== null) return { ...base, status: 'failed', phase: 'thinking', why: refused };
+    if (isMaking(job)) return { ...base, status: 'running', phase: phaseOf(job), step: job?.phase === 'trying' ? job.step ?? undefined : undefined };
+    if (!plan && !readError) return { ...base, status: 'running', phase: 'checking' };
+    if (!plan) return { ...base, status: 'failed', phase: 'thinking', why: '' };
+    if (job?.status === 'stopped') return { ...base, status: 'stopped', phase: 'thinking' };
+    if (job?.status === 'failed') return { ...base, status: 'failed', phase: 'thinking', why: job.error ?? '' };
+    return { ...base, status: 'ready', phase: 'thinking', attention: !!plan.tried?.blocksApproval };
+}
+
+/** Says once that the set-up of a task is over, when this screen saw it going on (not for one that ended elsewhere). */
+function useSettled(setup: TaskSetup | null, onReady: (task: FollowedTask) => void) {
+    const seen = useRef('');
+    const ready = useEffectEvent(onReady);
+    const id = setup?.id ?? '';
+    const status = setup?.status;
+    const waiting = status === 'running' && setup?.phase !== 'checking';
+    useEffect(() => {
+        if (waiting) seen.current = id;
+        if (status === 'running' || !id || seen.current !== id) return;
+        seen.current = '';
+        if (status === 'ready' && setup) ready(setup);
+    }, [id, status, waiting, setup]);
+}
+
+export default function useTaskSetup(onReady: (task: FollowedTask) => void, { keep = true }: { keep?: boolean } = {}) {
     const client = useQueryClient();
-    const [setup, setSetup] = useState<TaskSetup | null>(null);
-    const running = useRef<AbortController | null>(null);
-    useEffect(() => () => running.current?.abort(), []);
+    const [task, setTask] = useState<FollowedTask | null>(() => (keep ? followedTask() : null));
+    const [begun, setBegun] = useState<Begun | null>(null);
+    const [refused, setRefused] = useState<string | null>(null);
+    const plan = useCoworkPlanQuery(task?.id ?? null);
+    const { stop } = useCoworkPlanActions(task?.id ?? '');
+    const { remove } = useCoworkItemActions(task?.id ?? '');
+    const current = useRef('');
 
-    const begin = useCallback(async (task: TaskToSetUp) => {
-        running.current?.abort();
-        const control = new AbortController();
-        running.current = control;
-        let apps = task.enabledApps;
-        let flow = task.flow;
-        const settle = async (message: string) => {
-            await client.invalidateQueries({ queryKey: ['cowork'] });
-            if (control.signal.aborted) return;
-            running.current = null;
-            setSetup(null);
-            onDone(message, { ...task, enabledApps: apps, flow });
-        };
-        setSetup({ apps, id: task.id, title: task.title, phase: 'checking' });
-        const wanted = await wantsSteps(task);
-        if (control.signal.aborted) return;
-        if (wanted === null) {
-            await settle(t('cowork_home.activity.unknown', 'Assignment created. Open it to check the setup.'));
+    const follow = useCallback((next: FollowedTask | null) => {
+        current.current = next?.id ?? '';
+        if (keep) keepFollowed(next);
+        setTask(next);
+        setBegun(null);
+        setRefused(null);
+    }, [keep]);
+
+    const begin = useCallback(async (next: TaskToSetUp) => {
+        const followed = { id: next.id, title: next.title, sentence: next.sentence ?? '' };
+        const still = () => current.current === next.id;
+        const at = new Date().toISOString();
+        follow(followed);
+        setBegun({ phase: 'checking', at, apps: next.enabledApps });
+        const wanted = await wantsSteps(next);
+        if (wanted !== true) {
+            // Nothing to make (the AI does the work every run), or it could not be read: its own page says the rest.
+            void client.invalidateQueries({ queryKey: ['cowork'] });
+            if (!still()) return;
+            follow(null);
+            onReady(followed);
             return;
         }
-        if (!wanted) {
-            if (!control.signal.aborted) await settle(t('cowork_home.setup.ai', 'Started. Bee works this assignment out on every run.'));
-            return;
-        }
-        setSetup({ apps, id: task.id, title: task.title, phase: 'thinking' });
-        const progress = (p: PlanMakeProgress) => {
-            if (p.phase === 'drafted') flow = p.steps;
-            if (p.phase === 'drafted') apps = p.steps.flatMap(step => step.app ? [step.app] : []);
-            setSetup((s) => (s?.id === task.id && !control.signal.aborted ? { ...s, apps, flow, phase: p.phase, step: p.phase === 'trying' ? p.step : undefined } : s));
-        };
-        let ready = false;
+        if (still()) setBegun({ phase: 'thinking', at, apps: next.enabledApps });
         try {
-            const outcome = await makeCoworkPlan(task.id, { signal: control.signal, onProgress: progress });
-            ready = outcome.error === null && !outcome.state?.tried?.blocksApproval;
-        } catch {
-            if (control.signal.aborted) return;
+            await startMaking(client, next.id);
+        } catch (e) {
+            if (still()) setRefused(errorMessage(e) ?? '');
+        } finally {
+            if (still()) setBegun(null);
         }
-        if (control.signal.aborted) return;
-        await settle(ready
-            ? t('cowork_home.activity.ready', 'Your assignment is ready for review.')
-            : t('cowork_home.activity.attention', 'Setup stopped. Open the assignment to see what needs your attention.'));
-    }, [client, onDone, t]);
+    }, [client, follow, onReady]);
 
-    return { setup, begin };
+    const setup = task ? { ...setupOf(task, { begun, refused, plan: plan.data, readError: !!plan.error }), stopping: stop.isPending, removing: remove.isPending } : null;
+    useSettled(setup, onReady);
+
+    return {
+        setup,
+        begin,
+        stop: () => stop.mutate(),
+        /** Make the steps once more, after it failed or was stopped. */
+        again: () => { if (task) void begin({ ...task, setup: undefined }); },
+        /** No longer follow it here: the making goes on, and the list shows it. */
+        dismiss: () => follow(null),
+        /** Delete the assignment that has no steps (it never ran); its sentence goes back to the box. */
+        remove: () => { if (task) remove.mutate(undefined, { onSuccess: () => follow(null) }); },
+        removeError: remove.error ? errorMessage(remove.error) ?? '' : null,
+    };
 }

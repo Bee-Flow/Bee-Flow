@@ -265,7 +265,7 @@ export function describeMoment(value: Date | string | number | null | undefined,
     if (!value) return '—';
     const d = value instanceof Date ? value : new Date(value);
     if (Number.isNaN(d.getTime())) return '—';
-    const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
     if (d.toDateString() === now.toDateString()) return `Today at ${time}`;
@@ -352,7 +352,7 @@ export function nextRunLine(item: Pick<CoworkItem, 'nextRunAt' | 'timezone'>, lo
     const at = item.nextRunAt ? new Date(item.nextRunAt) : null;
     if (!at || Number.isNaN(at.getTime()) || at <= now) return null;
     const zone = item.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+    const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
     let text: string;
     try { text = new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(at); } catch { return new Intl.DateTimeFormat(locale, options).format(at); }
     return `${text} (${zone})`;

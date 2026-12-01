@@ -32,7 +32,7 @@ function serve(spec: CoworkSpec | ((brief: string) => CoworkSpec), tiers = {}, c
         return jsonResponse({});
     });
 }
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 /** An organisation with fixed steps (automations), or without. */
 const entitled = (steps: boolean): EntitlementsValue => ({
@@ -170,7 +170,7 @@ describe('CoworkHomeComposer', () => {
         fireEvent.change(within(card).getByLabelText('At what time?'), { target: { value: '15:45' } });
         expect(created()).toBeUndefined();
         await user.dblClick(next);
-        await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'new' })));
+        await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'new' }), 'Summarise my meetings'));
         expect(created()?.body).toMatchObject({ title: 'Meeting overview', repeatInterval: 'weekly', daysOfWeek: ['mon'], timeOfDay: '15:45', setup: { steps: true, sendsTo: [] } });
         expect((created()?.body as { startNow?: boolean }).startNow).toBeUndefined();
         expect(box()).toHaveValue('');
@@ -496,6 +496,7 @@ describe('CoworkHomeComposer', () => {
         const canvas = document.querySelector('canvas');
         await user.type(composer, first + '{Enter}');
         await screen.findByText('I’m preparing an outline for you to review.');
+        expect(screen.getByTestId('cowork-you-asked')).toHaveTextContent(first);
         await user.type(composer, detail + '{Enter}');
         expect(screen.getByText('I’ll take this up with your assignment in a moment.')).toBeVisible();
         expect(briefs).toEqual([first]);
@@ -513,7 +514,7 @@ describe('CoworkHomeComposer', () => {
     it('says under an empty box why to start here, and one example fills the box', async () => {
         renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />, false));
         const user = userEvent.setup();
-        expect(screen.getByTestId('cowork-start-line')).toHaveTextContent('Give Bee a task for now, for later or for set moments.');
+        expect(screen.getByTestId('cowork-start-line')).toHaveTextContent('Tell Bee what to do: now, later, or again and again.');
         await user.click(screen.getByTestId('cowork-start-example'));
         expect(screen.getByRole('textbox', {name: 'Ask Bee…'})).toHaveValue('Every weekday at 09:00, list my meetings of the day and what I should prepare');
         expect(screen.queryByTestId('cowork-start-line')).toBeNull();
@@ -522,7 +523,7 @@ describe('CoworkHomeComposer', () => {
     it('sends a question about a live trial straight to the task being tested', async () => {
         serve({});
         const ask = vi.fn();
-        renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onAskTask={ask} onTemplates={() => {}} onCreated={() => {}} setup={{id: 'trial', title: 'Inbox', phase: 'repairing'}} />));
+        renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onAskTask={ask} onTemplates={() => {}} onCreated={() => {}} setup={{id: 'trial', title: 'Inbox', sentence: 'Sort my inbox', status: 'running', phase: 'repairing'}} />));
         await userEvent.setup().type(screen.getByRole('textbox', {name: 'Ask Bee…'}), 'What went wrong?{Enter}');
         expect(ask).toHaveBeenCalledWith('trial', 'What went wrong?');
         expect(composed()).toHaveLength(0);
@@ -530,7 +531,7 @@ describe('CoworkHomeComposer', () => {
 
     it('shows only the current setup phase and keeps creation controls out of the way', () => {
         serve({});
-        renderWithClient(inOrg(<CoworkHomeComposer atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={{ id: 'new', title: 'Meeting overview', phase: 'trying' }} />));
+        renderWithClient(inOrg(<CoworkHomeComposer atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={{ id: 'new', title: 'Meeting overview', sentence: 'Summarise my meetings', status: 'running', phase: 'trying' }} />));
         expect(softClasses(screen.getByTestId('cowork-setup'))).toEqual([]);
         expect(screen.getByRole('status')).toHaveTextContent('I’m trying the steps once. Nothing is sent.');
         expect(screen.getByRole('textbox', {name: 'Ask Bee…'})).toBeEnabled();

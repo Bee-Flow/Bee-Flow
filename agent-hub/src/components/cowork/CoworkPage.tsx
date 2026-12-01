@@ -9,8 +9,9 @@
  * page is open (a sentence being written, a set-up in progress and the place in the list are kept); on the way back
  * the focus returns to what opened the page. When a page opens the focus moves to its heading.
  *
- * The introduction plays once per person and ends in a choice of view (./CoworkIntroduction.tsx): with the orb, chat
- * only, or advanced (an assignment then opens at its tabs instead of at Bee).
+ * The introduction plays once per person and ends in a choice of view (./CoworkIntroduction.tsx): with the orb, or
+ * advanced (the assignments stand under Bee, and one opens at its tabs instead of at Bee). Later the view is two
+ * checked items of the "More" menu, and the introduction one more item, with a way out of it.
  */
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { PageHeader } from '@/ui/PageHeader';
@@ -19,7 +20,7 @@ import { Skeleton } from '@/ui/Skeleton';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { CoworkPageProps } from '@/api/cowork.types';
 import { saveCoworkView, useSavedCoworkView } from '@/api/queries/coworkView';
-import CoworkLibrary from './assignments/CoworkLibrary';
+import CoworkLibrary, { type CoworkViewChoice } from './assignments/CoworkLibrary';
 import { beeTransition } from './beeTransition';
 import CoworkHome from './CoworkHome';
 import CoworkIntroduction from './CoworkIntroduction';
@@ -30,6 +31,7 @@ import { administersOrg } from './coworkViewer';
 import { createPendingBeeDraft, PendingBeeDraft } from './usePendingBeeDraft';
 import type { TaskFocus } from './CoworkNeedFrame';
 import './coworkViewport.css';
+import './coworkHome.css';
 
 /** The page shown, following the address: it decides on arrival and whenever it changes (Back, Forward, a link). */
 function usePageOfAddress(segment: string | null): [CoworkSheetPanel | null, (next: CoworkSheetPanel | null) => void] {
@@ -143,13 +145,14 @@ function CoworkEntry({ storageKey, ...props }: CoworkPageProps & { storageKey: s
         setReplay(false);
         setMode(value);
     }
-    const known = mode ?? (replay || stored.data === 'intro' ? null : stored.data);
-    if (!known && !replay && stored.isPending) return null;
-    if (!known) return <CoworkIntroduction choose={choose} atChoice={replay} />;
-    return <DisplayMode.Provider value={known}><CoworkWorkspace {...props} chooseView={() => { setReplay(true); setMode(null); }} /></DisplayMode.Provider>;
+    const known = mode ?? (stored.data === 'intro' ? null : stored.data);
+    if (!known && stored.isPending) return null;
+    if (!known) return <CoworkIntroduction choose={choose} />;
+    if (replay) return <CoworkIntroduction choose={choose} current={known} onClose={() => setReplay(false)} />;
+    return <DisplayMode.Provider value={known}><CoworkWorkspace {...props} view={{ choose, watchIntro: () => setReplay(true) }} /></DisplayMode.Provider>;
 }
 
-function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, chooseView }: CoworkPageProps & { chooseView: () => void }) {
+function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, view }: CoworkPageProps & { view: CoworkViewChoice }) {
     const [page, setPage] = usePageOfAddress(initialCoworkId);
     const [seed, setSeed] = useState<ComposerSeed | null>(null);
     const mode = useCoworkMode();
@@ -184,16 +187,23 @@ function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, choo
             return question;
         } });
     };
-    /** A page hands Bee a sentence (a template's) or a request ("show what needs me"), and goes back to the home. */
+    /**
+     * A page hands Bee a sentence (a template's) or a request ("show what needs me"), and goes back to the home. Both
+     * change in one go: the request is taken when the home is on screen (./CoworkBeeInput.tsx).
+     */
     const fillComposer = useCallback((text: string, action?: HomeTransfer) => {
         let pending = action;
-        setSeed((was) => ({ text, n: (was?.n ?? 0) + 1, takeAction: () => {
+        const takeAction = action ? () => {
             const next = pending;
             pending = undefined;
             return next;
-        } }));
-        close();
-    }, [close]);
+        } : undefined;
+        beeTransition(() => {
+            setSeed((was) => ({ text, n: (was?.n ?? 0) + 1, takeAction }));
+            setPage(null);
+            onNavigate?.('cowork');
+        });
+    }, [onNavigate, setPage]);
     /** "New assignment": Bee sets it up, so her input takes the focus, with a sentence to start from (an example). */
     const askBee = useCallback((sentence?: string) => {
         if (sentence) setSeed((was) => ({ text: sentence, n: (was?.n ?? 0) + 1 }));
@@ -225,7 +235,7 @@ function CoworkWorkspace({ user = null, initialCoworkId = null, onNavigate, choo
             )}
             {homeShown && (
                 <div hidden={!!page} className={page ? 'hidden' : 'cowork-home-frame flex h-full min-h-0 flex-col'} data-dashboard={mode === 'advanced'} onClickCapture={pressed}>
-                    <CoworkLibrary admin={admin} onOpenTask={openTask} onOpenPanel={open} onAskBee={askBee} onSetUp={() => open({ kind: 'new' })} onChooseView={chooseView}
+                    <CoworkLibrary admin={admin} onOpenTask={openTask} onOpenPanel={open} onAskBee={askBee} onSetUp={() => open({ kind: 'new' })} view={view} shown={!page} asked={seed?.n ?? 0}
                         bee={<CoworkHome guided listBelow admin={admin} returnHome={close} onAskTask={askTask} onOpenTask={openTask} onOpenPanel={open} seed={seed} />} />
                 </div>
             )}

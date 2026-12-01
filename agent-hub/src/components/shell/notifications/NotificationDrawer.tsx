@@ -1,12 +1,12 @@
 /**
  * The notifications drawer (proposal 5.9), opened from the bell: a panel on the right, in three parts.
  *
- *   Waiting for you   what Bee needs from the member (Cowork's "Waiting for you"), each with the one button that opens it
+ *   Needs you         what Bee needs from the member (Cowork's "Needs you"), each with the one button that opens it
  *   Running           what Bee is doing now (assignments on the go, meetings being transcribed)
  *   Updates           the notification inbox (./NotificationRow.tsx): results, replies, reminders, grouped by age
  *                     (Today, Earlier this week, Older), with an "Unread only" filter
  *
- * The bell's number is the count of "Waiting for you" (components/cowork/workCounts.ts), so an approval anywhere clears
+ * The bell's number is the count of "Needs you" (components/cowork/workCounts.ts), so an approval anywhere clears
  * the line here, the bell and the Cowork place together. "Mark all read" and the notification settings are in the footer,
  * with "Approvals" for someone who is part of one: the sidebar has no Approvals row, and the decided ones are a record
  * people go looking for while nothing waits.
@@ -69,7 +69,7 @@ function Waiting({ waiting, otherApprovals, onOpen, onApprovals }: { waiting: re
     if (waiting.length === 0 && otherApprovals === 0) return null;
     return (
         <section aria-labelledby="notif-waiting" className="mb-6" data-testid="notif-waiting">
-            <Heading id="notif-waiting">{t('assignments.drawer.waiting', 'Waiting for you ({count})', { count: waiting.length + otherApprovals })}</Heading>
+            <Heading id="notif-waiting">{t('cowork_home_flow.needs_heading', 'Needs you ({count})', { count: waiting.length + otherApprovals })}</Heading>
             <ul className="m-0 list-none p-0">
                 {otherApprovals > 0 && <li><ApprovalsLine count={otherApprovals} onOpen={onApprovals} /></li>}
                 {waiting.map((need) => {

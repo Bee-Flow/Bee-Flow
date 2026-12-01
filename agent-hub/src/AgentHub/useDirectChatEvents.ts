@@ -29,6 +29,8 @@ interface UseDirectChatEventsArgs {
     loadDirectConversations: () => Promise<void>;
     loadModelTiers: () => Promise<void>;
     selectConversation: (agentId: string, convId: string) => Promise<void>;
+    /** Leave whatever page or overlay is on screen: the chat that opens must be what the person sees. */
+    showChat: () => void;
 }
 
 /** The detail the "Open in Direct Chat" event carries (NotificationCenter). */
@@ -47,7 +49,7 @@ const useDirectChatEvents = ({
     setDirectChatMode, setSelectedAgent,
     setCurrentConversation, setCurrentDirectConversation, setMessages,
     setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
-    updateDirectChatUrl, loadDirectConversations, loadModelTiers, selectConversation,
+    updateDirectChatUrl, loadDirectConversations, loadModelTiers, selectConversation, showChat,
 }: UseDirectChatEventsArgs) => {
     // Listen for mode changes from Settings panel
     useEffect(() => {
@@ -63,6 +65,7 @@ const useDirectChatEvents = ({
     const openWithContext = useEffectEvent(async (detail: OpenWithContextDetail | null | undefined) => {
             const { title, content, agentId, conversationId, surface } = detail || {};
             if (!content) return;
+            showChat();
             // What the seeded first message calls the thing — a cowork result
             // announcing itself as "my automation" is the wrong feature's name.
             const noun = surface === 'cowork' ? 'cowork' : 'automation';

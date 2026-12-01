@@ -3,23 +3,29 @@
  * once, show what the test produced, and only then "Turn on".
  *
  *   - With fixed steps (the organisation has automations): created held for its steps (setup.steps, server
- *     usecases/coworkSetup.mts), Cowork drafts the steps and tries them once with nothing sent (POST …/plan/make),
- *     and "Turn on" approves exactly the steps that were tested (their fingerprint).
+ *     usecases/coworkSetup.mts), Cowork makes the steps and tries them once with nothing sent, as a job of the server
+ *     that this page follows on the plan (api/queries/coworkPlan.ts), and "Turn on" approves exactly the steps that
+ *     were tested (their fingerprint).
  *   - Without fixed steps the AI does the work every run, and there is no dry run: the assignment is created paused and
  *     runs once now, for real (the page says so before the member starts it); "Turn on" resumes it.
  *   - An assignment that starts on a new e-mail cannot be run by hand: it is created when turned on.
  *
- * The backend is Cowork 2.0's as it was; only the order on screen is new.
+ * A test that did not work can be done again on the same assignment; with another description it is created anew, and
+ * the one before it, which never ran, goes.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createCowork, listCoworkRuns, runCoworkNow, toggleCowork } from '@/api/coworkApi';
-import { makeCoworkPlan } from '@/api/coworkPlanMake';
-import { approveCoworkPlan, getCoworkPlan } from '@/api/coworkPlanApi';
-import type { CoworkItem, CoworkPayload, CoworkRun, CoworkTriggerPayload } from '@/api/cowork.types';
+import { useCallback, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { createCowork, runCoworkNow, stopCowork, toggleCowork } from '@/api/coworkApi';
+import { approveCoworkPlan } from '@/api/coworkPlanApi';
+import { isMaking, isTesting } from '@/api/coworkState';
+import { useCoworkPlanQuery } from '@/api/queries/coworkPlan';
+import { useCoworkRunResult } from '@/api/queries/coworkReads';
+import { apiJson } from '@/api/typedRequest';
+import type { CoworkPayload, CoworkRun, CoworkTriggerPayload } from '@/api/cowork.types';
 import type { PlanState, PlanningTestStep } from '@/api/coworkPlan.types';
 import { messageOf } from '@/utils/caughtError';
 import { isClockPayload } from '../coworkConfirmModel';
+import { startMaking } from '../useTaskSetup';
 
 export type TestPhase =
     | { phase: 'idle' }
@@ -29,41 +35,48 @@ export type TestPhase =
     | { phase: 'tested'; id: string; plan: PlanState }
     | { phase: 'running'; id: string }
     | { phase: 'ran'; id: string; run: CoworkRun }
+    | { phase: 'stopped'; id: string }
     | { phase: 'untestable' }
     | { phase: 'failed'; id: string | null; message: string };
 
-/** How often the run of a test without fixed steps is read again while it goes on. */
-const RUN_POLL_MS = 2500;
+type Payload = CoworkPayload | CoworkTriggerPayload;
+/** How the assignment is tested: its steps are made and tried, or it runs once for real. */
+type Way = 'steps' | 'once';
 
-/** The payload without "start right away": a test decides when it runs. */
-function quietPayload(payload: CoworkPayload): CoworkPayload {
-    const quiet = { ...payload };
-    delete quiet.startNow;
-    return quiet;
-}
-
-/** The newest run of a test without fixed steps, read again until it is over. */
-function useTestRun(id: string | null) {
-    return useQuery<CoworkRun | null, Error>({
-        queryKey: ['cowork', 'assignment-test-run', id ?? ''],
-        enabled: !!id,
-        queryFn: async () => (await listCoworkRuns(id as string, { limit: 1 })).runs[0] ?? null,
-        refetchInterval: (query) => (query.state.data && query.state.data.status !== 'running' ? false : RUN_POLL_MS),
-        staleTime: 0,
-        retry: false,
-    });
-}
-
-/** What makes a test fail before it produced anything: the server's sentence, or the plain fallback. */
-function failure(err: unknown, id: string | null, fallback: string): TestPhase {
-    return { phase: 'failed', id, message: messageOf(err, fallback) };
-}
+/** The assignment this page created, and how it is tested. */
+interface Created { id: string; way: Way }
 
 export interface AssignmentTestOptions {
     /** The words a failure falls back on (already translated). */
     fallback: string;
     /** The assignment is on: open its page. */
     onTurnedOn: (id: string) => void;
+}
+
+/** The payload of a test run: nothing starts by itself before the member turned it on. */
+function quietPayload(payload: CoworkPayload): CoworkPayload {
+    const rest = { ...payload };
+    delete rest.startNow;
+    return rest;
+}
+
+/** Create it; without fixed steps it is paused first, so the clock does not start it before the test was seen. */
+async function create(payload: Payload, way: Way): Promise<string> {
+    if (way === 'steps' || !isClockPayload(payload)) return (await createCowork(payload)).id;
+    const { id } = await createCowork(quietPayload(payload));
+    await toggleCowork(id);
+    return id;
+}
+
+/** Where a test of fixed steps stands, as the plan says it. */
+function planPhase(id: string, plan: PlanState | undefined, readError: Error | null, fallback: string): TestPhase {
+    if (!plan) return readError ? { phase: 'failed', id, message: messageOf(readError, fallback) } : { phase: 'setting_up', id };
+    const job = plan.job;
+    if (isMaking(job)) return job?.phase === 'trying' ? { phase: 'testing', id, step: job.step ?? undefined } : { phase: 'setting_up', id };
+    if (isTesting(plan)) return { phase: 'testing', id };
+    if (job?.status === 'stopped') return { phase: 'stopped', id };
+    if (job?.status === 'failed') return { phase: 'failed', id, message: job.error || fallback };
+    return { phase: 'tested', id, plan };
 }
 
 /** "Turn on": approve the tested steps, resume the assignment that ran once, or create the one that starts on mail. */
@@ -101,70 +114,81 @@ function useTurnOn(state: TestPhase, pending: { current: CoworkTriggerPayload | 
     return { turnOn, turningOn, turnOnError };
 }
 
-export default function useAssignmentTest({ fallback, onTurnedOn }: AssignmentTestOptions) {
+/** What is on its way to the server, or was refused by it, before the plan or the run can say where it stands. */
+type Step = { at: 'idle' | 'creating' | 'starting' | 'following' | 'untestable' } | { at: 'refused'; message: string };
+
+export default function useAssignmentTest(options: AssignmentTestOptions) {
+    const { fallback } = options;
     const client = useQueryClient();
-    const [state, setState] = useState<TestPhase>({ phase: 'idle' });
-    const running = useRef<AbortController | null>(null);
+    const [created, setCreated] = useState<Created | null>(null);
+    const [step, setStep] = useState<Step>({ at: 'idle' });
     const pending = useRef<CoworkTriggerPayload | null>(null);
-    useEffect(() => () => running.current?.abort(), []);
+    const following = step.at === 'following' ? created : null;
+    const plan = useCoworkPlanQuery(following?.way === 'steps' ? following.id : null);
+    const result = useCoworkRunResult(following?.way === 'once' ? following.id : null);
 
-    const testRun = useTestRun(state.phase === 'running' ? state.id : null);
-    const run = testRun.data;
-    // The run of the test is over: its result is what the page shows (state from a newer read, set while rendering).
-    if (state.phase === 'running' && run && run.status !== 'running') setState({ phase: 'ran', id: state.id, run });
-
-    const testWithSteps = useCallback(async (payload: CoworkPayload | CoworkTriggerPayload) => {
-        const control = new AbortController();
-        running.current = control;
-        let created: CoworkItem | null = null;
+    /** Make and try its steps, or run it once: also a second time, on the same assignment. */
+    const test = useCallback(async ({ id, way }: Created) => {
+        setStep({ at: 'starting' });
         try {
-            created = await createCowork(payload);
-            const id = created.id;
-            setState({ phase: 'setting_up', id });
-            const outcome = await makeCoworkPlan(id, {
-                signal: control.signal,
-                onProgress: (p) => { if (p.phase === 'trying') setState({ phase: 'testing', id, step: p.step }); },
-            });
-            if (control.signal.aborted) return;
-            if (outcome.error !== null) { setState({ phase: 'failed', id, message: outcome.error || fallback }); return; }
-            setState({ phase: 'tested', id, plan: await getCoworkPlan(id) });
+            if (way === 'steps') await startMaking(client, id);
+            else {
+                client.removeQueries({ queryKey: ['cowork', 'run-result', id] });
+                await runCoworkNow(id);
+            }
+            setStep({ at: 'following' });
         } catch (err) {
-            if (!control.signal.aborted) setState(failure(err, created?.id ?? null, fallback));
+            setStep({ at: 'refused', message: messageOf(err, fallback) });
         } finally {
-            void client.invalidateQueries({ queryKey: ['cowork'] });
-        }
-    }, [client, fallback]);
-
-    const testOnce = useCallback(async (payload: CoworkPayload) => {
-        let created: CoworkItem | null = null;
-        try {
-            created = await createCowork(quietPayload(payload));
-            // Paused first: the clock does not start it before the member has seen the test.
-            await toggleCowork(created.id);
-            await runCoworkNow(created.id);
-            setState({ phase: 'running', id: created.id });
-        } catch (err) {
-            setState(failure(err, created?.id ?? null, fallback));
-        } finally {
-            void client.invalidateQueries({ queryKey: ['cowork'] });
+            void client.invalidateQueries({ queryKey: ['cowork', 'list'] });
         }
     }, [client, fallback]);
 
     /** Create and test. `steps`: the organisation has fixed steps and this assignment gets them. */
-    const start = useCallback((payload: CoworkPayload | CoworkTriggerPayload, steps: boolean) => {
-        if (steps) {
-            setState({ phase: 'creating' });
-            void testWithSteps(payload);
-        } else if (isClockPayload(payload)) {
-            setState({ phase: 'creating' });
-            void testOnce(payload);
-        } else {
+    const start = useCallback(async (payload: Payload, steps: boolean) => {
+        if (!steps && !isClockPayload(payload)) {
             pending.current = payload;
-            setState({ phase: 'untestable' });
+            setStep({ at: 'untestable' });
+            return;
         }
-    }, [testWithSteps, testOnce]);
+        setStep({ at: 'creating' });
+        try {
+            if (created) await apiJson('DELETE /api/cowork/{id}', { params: { id: created.id } }).catch(() => null);
+            setCreated(null);
+            const way: Way = steps ? 'steps' : 'once';
+            const next = { id: await create(payload, way), way };
+            setCreated(next);
+            await test(next);
+        } catch (err) {
+            setStep({ at: 'refused', message: messageOf(err, fallback) });
+        }
+    }, [created, fallback, test]);
 
-    const { turnOn, turningOn, turnOnError } = useTurnOn(state, pending, { fallback, onTurnedOn });
+    const state = phaseOf({ step, created, plan: plan.data, planError: plan.error, result, fallback });
+    const { turnOn, turningOn, turnOnError } = useTurnOn(state, pending, options);
 
-    return { state, start, turnOn, turningOn, turnOnError: state.phase === 'creating' ? null : turnOnError, runError: testRun.error };
+    return {
+        state, start, turnOn, turningOn, turnOnError: state.phase === 'creating' ? null : turnOnError,
+        /** The same assignment once more, after a test that failed or was stopped; nothing to repeat before it exists. */
+        again: created ? () => { void test(created); } : null,
+        stop: () => {
+            if (!created) return;
+            void stopCowork(created.id).catch(() => null).then(() => client.invalidateQueries({ queryKey: ['cowork'] }));
+        },
+        /** Back to the description or the review: what is shown of this test is over. */
+        reset: () => setStep({ at: 'idle' }),
+    };
+}
+
+function phaseOf({ step, created, plan, planError, result, fallback }: {
+    step: Step; created: Created | null; plan: PlanState | undefined; planError: Error | null; result: ReturnType<typeof useCoworkRunResult>; fallback: string;
+}): TestPhase {
+    if (step.at === 'idle' || step.at === 'untestable' || step.at === 'creating') return { phase: step.at };
+    if (step.at === 'refused') return { phase: 'failed', id: created?.id ?? null, message: step.message };
+    if (!created) return { phase: 'creating' };
+    const { id, way } = created;
+    if (step.at === 'starting') return { phase: way === 'steps' ? 'setting_up' : 'running', id };
+    if (way === 'steps') return planPhase(id, plan, planError, fallback);
+    if (result.run && result.over) return { phase: 'ran', id, run: result.run };
+    return result.error ? { phase: 'failed', id, message: messageOf(result.error, fallback) } : { phase: 'running', id };
 }

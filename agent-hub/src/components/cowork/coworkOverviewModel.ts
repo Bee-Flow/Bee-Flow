@@ -7,7 +7,8 @@
  * It only says what holds: "Nothing is sent without you" is said of a plan whose level asks before sending, never of
  * a prompt the AI runs on its own; that one says nothing about sending.
  */
-import { cadenceLine, describeMoment } from './coworkSchedule';
+import { cadenceLine } from './coworkSchedule';
+import { momentWords } from './coworkTaskRowModel';
 import { isMailTriggerItem, mailProviderLabel } from './mailTrigger';
 import type { Independence } from '@/api/coworkIndependence';
 import type { PlanPermissions, PlanStepKind } from '@/api/coworkPlan.types';
@@ -29,6 +30,8 @@ export interface OverviewFacts {
     agentName: string | null;
     /** A new cowork whose first run is right away (the compose card). */
     startsNow?: boolean;
+    /** The reader's language, for a date. */
+    locale?: string;
 }
 
 const BRIEF_MAX = 110;
@@ -66,13 +69,14 @@ function whenPart(facts: OverviewFacts, t: TranslateFn): string {
     if (event) return event;
     if (isRecurring(item)) return cadenceLine(item, t);
     if (facts.startsNow) return t('cowork_overview.when.now', 'Right away');
-    if (item.nextRunAt && item.isActive !== false) return t('cowork_overview.when.once_at', 'Once, {when}', { when: describeMoment(item.nextRunAt) });
+    const at = item.nextRunAt && item.isActive !== false ? new Date(item.nextRunAt) : null;
+    if (at && !Number.isNaN(at.getTime())) return t('cowork_overview.when.once_at', 'Once, {when}', { when: momentWords(at, t, facts.locale) });
     return t('cowork_overview.when.once', 'Once');
 }
 
 /** When a task runs, in a few words, for a line of its own: the home's rows and the card that confirms a new one. */
-export function whenLine(item: ItemFacts, t: TranslateFn, startsNow = false): string {
-    return whenPart({ item, plan: null, sends: null, level: null, agentName: null, startsNow }, t);
+export function whenLine(item: ItemFacts, t: TranslateFn, startsNow = false, locale?: string): string {
+    return whenPart({ item, plan: null, sends: null, level: null, agentName: null, startsNow, locale }, t);
 }
 
 /** "it follows its approved plan of 6 steps", "the AI works on: “…”". */
