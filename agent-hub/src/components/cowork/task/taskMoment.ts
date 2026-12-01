@@ -13,11 +13,12 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import { fixTitle } from '../CoworkNeedFix';
 import { causeWords, otherWaysThanMaking } from '../CoworkNeedSetup';
 import { connectionMessage, type NeedCardData } from '../coworkNeedsModel';
+import { midSentence } from '../coworkFormat';
 import { whenLine } from '../coworkOverviewModel';
 import { pausedByOwner, startsByItself, type TaskWork } from '../coworkTaskStatus';
 import type { OrbView } from './CoworkTaskOrb';
 import { triedResultOf } from './CoworkTaskTested';
-import { nextMoment, runFailed, runLine, runMarkdown, runStatus } from './coworkTaskModel';
+import { nextInSentence, runFailed, runLine, runMarkdown, runStatus } from './coworkTaskModel';
 import { plainProblem, stoppedAt, testFailed } from './tryVerdict';
 
 /** What something is on the go with. */
@@ -317,14 +318,12 @@ const lastWaits: Rule = (f) => (f.latest && runStatus(f.latest) === 'needs'
     ? say(f, 'waits', short(runLine(f.latest, f.t, ''), 160), open('history', f.t('cowork_task.moment.see_run', 'See what happened')))
     : null);
 
-const lowerFirst = (text: string): string => (text ? text.charAt(0).toLocaleLowerCase() + text.slice(1) : text);
-
 /** When it starts next, as a sentence; '' when nothing is planned. */
 function nextLine({ item, t, locale = 'en' }: MomentFacts): string {
     if (item.isActive === false) return '';
-    const when = nextMoment(item, t, locale);
-    if (when) return t('cowork_task.moment.next', 'Next run: {when}.', { when: lowerFirst(when) });
-    return startsByItself(item) && item.triggerKind && item.triggerKind !== 'schedule' ? t('cowork_task.moment.starts', 'It starts by itself: {when}.', { when: lowerFirst(whenLine(item, t)) }) : '';
+    const when = nextInSentence(item, t, locale);
+    if (when) return t('cowork_task.moment.next', 'Next run: {when}.', { when });
+    return startsByItself(item) && item.triggerKind && item.triggerKind !== 'schedule' ? t('cowork_task.moment.starts', 'It starts by itself: {when}.', { when: midSentence(whenLine(item, t)) }) : '';
 }
 
 /** How its last run went, as a sentence; '' before a first one. */

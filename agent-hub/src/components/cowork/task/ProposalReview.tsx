@@ -9,7 +9,7 @@ import CoworkProposalDetails from '../CoworkProposalDetails';
 import type { PlanDraft } from '@/api/coworkPlan.types';
 import { parameterLabel } from './parameterLabel';
 import { recipientWord } from './coworkTaskSendsModel';
-import { BTN_PRIMARY, BTN_QUIET, CARD, CARD_HEAD, Failure, META, ROW_ACTIONS } from './taskUi';
+import { BTN_PRIMARY, BTN_QUIET, CARD, CARD_HEAD, META, ROW_ACTIONS } from './taskUi';
 import type { TaskConversation } from './useTaskConversation';
 
 export default function ProposalReview({ chat, draft, t }: { chat: TaskConversation; draft?: PlanDraft | null; t: TranslateFn }) {
@@ -31,7 +31,6 @@ export default function ProposalReview({ chat, draft, t }: { chat: TaskConversat
         <div className={`cowork-decision ${ROW_ACTIONS}`}>
             <button type="button" className={BTN_PRIMARY} disabled={!!chat.deciding} onClick={() => chat.approve()}>{t('cowork_task.tested.approve', 'Approve')}</button>
             <button type="button" className={BTN_QUIET} disabled={!!chat.deciding} onClick={() => chat.discard()}>{t('cowork_task.edit.discard', 'Discard proposal')}</button>
-            <Failure error={chat.decideError} t={t} />
         </div>
     </section>;
 }

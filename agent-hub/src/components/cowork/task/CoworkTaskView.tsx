@@ -311,6 +311,12 @@ function useRebuild(facts: Facts, nav: Nav, withBee: boolean) {
     };
 }
 
+/** Where a change that is ready is shown with its Approve: the Overview (with Bee: her workspace), and the Steps tab. */
+function showsChange(nav: Nav, underBee: boolean): boolean {
+    if (nav.tab === 'steps') return true;
+    return nav.tab === 'overview' && (!underBee || nav.view === 'overview' || nav.view === 'edit' || nav.view === 'review');
+}
+
 /** Everything the parts of the page work with, put together once. */
 function usePage({ item, facts, panel, open: openPage, close, user, fillComposer }: OwnProps & { facts: Facts }) {
     const { t, locale } = useTranslation();
@@ -325,7 +331,7 @@ function usePage({ item, facts, panel, open: openPage, close, user, fillComposer
     const goElsewhere = useGlobalRoutes({ item, open, user, fillComposer, t });
     const select = conversationRoutes({ nav, withBee, facts, goElsewhere, reply: (text) => chat.say(text) });
     const underBee = withBee && nav.tab === 'overview';
-    const chat = useTaskConversation({ item, plan: facts.plan, job: facts.job, view: underBee || isOperation(nav.view) ? nav.view : VIEW_OF[nav.tab], live: facts.live,
+    const chat = useTaskConversation({ item, plan: facts.plan, job: facts.job, view: underBee || isOperation(nav.view) ? nav.view : VIEW_OF[nav.tab], live: facts.live, changeShown: showsChange(nav, underBee),
         select, openTask: (id, shared) => open({kind: shared ? 'shared' : 'task', id}), rebuild, t });
     usePendingQuestion(panel, chat, facts.planReady);
     const actions = useTaskActions({ item, facts, nav, withBee, say: chat.say });

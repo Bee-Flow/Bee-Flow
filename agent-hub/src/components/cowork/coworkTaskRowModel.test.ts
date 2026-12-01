@@ -1,6 +1,7 @@
 // The right-hand line of a row of "Your assignments" (./coworkTaskRowModel.ts): what comes next, in the status's words.
 import { describe, expect, it } from 'vitest';
-import { momentWords, nextLine } from './coworkTaskRowModel';
+import { midSentence, momentInSentence, momentWords } from './coworkFormat';
+import { nextLine } from './coworkTaskRowModel';
 
 const NOW = new Date(2026, 10, 24, 10, 0);
 const t = (_key: string | undefined, fallback?: unknown, params?: unknown) => {
@@ -50,6 +51,13 @@ describe('nextLine', () => {
         expect(nextLine({ isActive: true, triggerKind: 'after_cowork' }, 'scheduled', t, 'en-GB', NOW)).toBe('Waits for the other assignment');
         expect(nextLine({ isActive: false, nextRunAt: null, repeatInterval: null }, 'done', t, 'en-GB', NOW)).toBe('Ran once');
         expect(nextLine({ isActive: true, nextRunAt: null, repeatInterval: null }, 'scheduled', t, 'en-GB', NOW)).toBe('');
+    });
+
+    it('in a sentence only a day word gets its small letter: a weekday is a name, and Dutch keeps its accent', () => {
+        expect(momentInSentence(new Date(2026, 10, 24, 6, 30), t, 'en-GB', NOW)).toBe('today, 06:30');
+        expect(momentInSentence(new Date(2026, 11, 1, 6, 30), t, 'en-GB', NOW)).toBe('Tue 1 Dec, 06:30');
+        expect(midSentence('Every Monday 09:00')).toBe('every Monday 09:00');
+        expect(midSentence('E\u00e9n keer, vandaag')).toBe('\u00e9\u00e9n keer, vandaag');
     });
 
     it('momentWords keeps to the reader\'s clock', () => {

@@ -605,4 +605,7 @@ module.exports = {
     "cowork_task.action.stopping": "Stopping…",
     "cowork_task.live.step": "I’m at step {number} of {total}: {title}",
     "cowork_task.result.waits": "Waits for you · {when}",
+    "cowork_task.talk.approved_by_itself": "Approved. It runs by itself from now on.",
+    "cowork_task.tested.approve_moment": "Approve and run {moment}",
+    "cowork_task.talk.change_look_first": "Here is the change. Look at it and say yes again, or press Approve.",
 };

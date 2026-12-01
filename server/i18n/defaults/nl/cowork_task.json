@@ -599,7 +599,10 @@
     "cowork_task.talk.stopped_first_making": "Gestopt. Er zijn nog geen stappen.",
     "cowork_task.action.stopping": "Bezig met stoppen…",
     "cowork_task.live.step": "Ik ben bij stap {number} van {total}: {title}",
-    "cowork_task.result.waits": "Wacht op jou · {when}"
+    "cowork_task.result.waits": "Wacht op jou · {when}",
+    "cowork_task.talk.approved_by_itself": "Goedgekeurd. De opdracht draait vanaf nu vanzelf.",
+    "cowork_task.tested.approve_moment": "Goedkeuren en uitvoeren: {moment}",
+    "cowork_task.talk.change_look_first": "Dit is de wijziging. Bekijk haar en zeg nog een keer ja, of druk op Goedkeuren."
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"
