@@ -300,6 +300,7 @@ No request schema.
 |-------|------|:--------:|-------|
 | `replaceId` | string |  | min length 1; max length 200 |
 | `fromRuns` | boolean |  |  |
+| `background` | boolean |  |  |
 
 ### `POST /api/cowork/:id/plan/replay`
 
@@ -484,7 +485,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
-| `action` | one of `"answer"`, `"done_myself"`, `"not_needed"` | yes |  |
+| `action` | one of `"answer"`, `"done_myself"`, `"not_needed"`, `"dismiss"` | yes |  |
 | `answer` | string |  | max length 4000 |
 
 ### `GET /api/cowork/:id/runs/:runId/trace`

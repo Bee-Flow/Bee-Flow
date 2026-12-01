@@ -229,7 +229,7 @@ test('a removal that needs rewiring cannot offer a proposal with the requested s
 
 // ── A change its owner asks for ──
 
-const { requestChange } = require('./coworkProposals.mts');
+const { requestChange } = require('./coworkChange.mts');
 const { memoryJobs } = require('./coworkPlanJob.testkit');
 const { briefHashOf } = require('../core/cowork/plan/planBrief.mts');
 const OWNED = { ...ITEM, prompt: 'Exactly five lines.' };

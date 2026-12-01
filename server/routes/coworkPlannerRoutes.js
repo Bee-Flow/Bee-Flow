@@ -143,29 +143,53 @@ function mountPlannerRoutes(router, overrides = {}) {
         return { last, running: last?.status === 'running' && (last.kind !== 'make' || last.briefHash === briefHashOf(item)) ? last : null };
     };
 
-    router.post('/:id/plan/make', moduleGate, makeLimit, validate({ body: PlanMakeBody }), async (req, res) => {
-        const userId = userIdOf(req);
-        const item = await loadItem(req.params.id, userId);
-        const userOrgId = await orgOf(req, userId);
+    /**
+     * What a start may go on with: the making that runs already, or a checked readiness for a new one. A refusal throws.
+     * @param {import('express').Request<{ id: string }>} req
+     * @param {Awaited<ReturnType<typeof loadOwnedItem>>} item
+     */
+    const checked = async (req, item) => {
         const { last, running } = await runningJob(item);
         if (running?.kind === 'change') throw new HttpError(409, 'cowork_plan_making', 'Bee is working out a change of this assignment. Wait until it is done, or stop it.');
+        if (running) return { running, start: null };
+        const userOrgId = await orgOf(req, item.userId);
         const replaceId = replacedPlan(item, req.body?.replaceId, last, madeFromOther(item, item.planBriefHash));
-        /** @type {{ brief: string, modelId: string } | null} */
-        let prepared = null;
-        if (!running) {
-            try {
-                prepared = await planner().readyToPlan({ item, userOrgId, replaceId });
-                await spendLeft(item); // drafting a plan is AI too: it counts against the budgets (core/cowork/spendGate.mts)
-            } catch (err) {
-                // A task that waits for its steps keeps waiting, and says why (usecases/coworkSetup.mts): never the AI by itself.
-                await setup().setupFailed({ item, err });
-                throw err;
-            }
+        try {
+            const prepared = await planner().readyToPlan({ item, userOrgId, replaceId });
+            await spendLeft(item); // drafting a plan is AI too: it counts against the budgets (core/cowork/spendGate.mts)
+            return { running: null, start: { replaceId, userOrgId, prepared } };
+        } catch (err) {
+            // A task that waits for its steps keeps waiting, and says why (usecases/coworkSetup.mts): never the AI by itself.
+            await setup().setupFailed({ item, err });
+            throw err;
         }
-        if (req.body?.background === true) {
-            const job = prepared ? (await startMaking(req, item, { replaceId, userOrgId, prepared })).job : /** @type {NonNullable<typeof running>} */ (running);
-            return res.status(202).json({ job: jobViewOf(job, item) });
-        }
+    };
+
+    /**
+     * The job of a checked start: the running one, or the one that starts now.
+     * @param {import('express').Request<{ id: string }>} req
+     * @param {Awaited<ReturnType<typeof loadOwnedItem>>} item
+     * @param {Awaited<ReturnType<typeof checked>>} how
+     * @param {(p: unknown) => void} [onProgress]
+     */
+    const jobOf = async (req, item, how, onProgress) => (how.running ? how.running : (await startMaking(req, item, { ...how.start, onProgress })).job);
+
+    /**
+     * Tell a stream how the job it followed ended.
+     * @param {ReturnType<typeof openSse>} stream
+     * @param {Awaited<ReturnType<typeof loadOwnedItem>>} item
+     * @param {string} jobId
+     * @param {Awaited<ReturnType<typeof followJob>>} ended
+     */
+    const tellEnd = async (stream, item, jobId, ended) => {
+        if (ended?.jobId === jobId && ended.status === 'done') stream.send('done', { summary: ended.summary ?? '', state: await stateNow(item.id, item.userId, ended.automationId) });
+        else stream.send('error', { error: jobViewOf(ended, item)?.error ?? FAILED.error, code: ended?.errorCode ?? FAILED.code });
+    };
+
+    router.post('/:id/plan/make', moduleGate, makeLimit, validate({ body: PlanMakeBody }), async (req, res) => {
+        const item = await loadItem(req.params.id, userIdOf(req));
+        const how = await checked(req, item);
+        if (req.body?.background === true) return res.status(202).json({ job: jobViewOf(await jobOf(req, item, how), item) });
 
         // An answer that stays open: a stream with a heartbeat, so no gateway in between gives up on a quiet request.
         // A caller that leaves leaves the job alone.
@@ -173,11 +197,9 @@ function mountPlannerRoutes(router, overrides = {}) {
         /** @param {unknown} progress */
         const onProgress = (progress) => { if (!stream.isGone()) stream.send('progress', progress); };
         try {
-            const job = prepared ? (await startMaking(req, item, { replaceId, userOrgId, prepared, onProgress })).job : /** @type {NonNullable<typeof running>} */ (running);
+            const job = await jobOf(req, item, how, onProgress);
             const ended = await followJob(item.id, job.jobId, { onProgress, signal: stream.signal }, jobDeps());
-            if (stream.isGone()) return;
-            if (ended?.jobId === job.jobId && ended.status === 'done') stream.send('done', { summary: ended.summary ?? '', state: await stateNow(item.id, userId, ended.automationId) });
-            else stream.send('error', { error: jobViewOf(ended, item)?.error ?? FAILED.error, code: ended?.errorCode ?? FAILED.code });
+            if (!stream.isGone()) await tellEnd(stream, item, job.jobId, ended);
         } catch (err) {
             bestEffort('routes/coworkPlannerRoutes:make', err);
             if (!stream.isGone()) stream.send('error', failureOf(err));

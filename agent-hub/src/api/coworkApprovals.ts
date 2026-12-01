@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson } from './typedRequest';
+import { useTranslation } from '@/hooks/useTranslation';
 
 /** The parts of a pending approval the card shows. */
 export interface PendingApproval {
@@ -22,12 +23,19 @@ const asApproval = (row: unknown): PendingApproval | null => {
     return { id: r.id, prompt: typeof r.prompt === 'string' ? r.prompt : '', detailsMd: typeof r.detailsMd === 'string' && r.detailsMd ? r.detailsMd : null };
 };
 
-/** The newest pending approval of one automation, or null; a refusal (no approvals licence) errors and is not retried. */
-export function usePendingApproval(automationId: string | null | undefined) {
+/**
+ * The question a run waits for: the one Needs you named (`approvalId`), or (an older server) the newest pending approval
+ * of the automation. Null when nothing waits; a refusal (no approvals licence) errors and is not retried.
+ */
+export function usePendingApproval(automationId: string | null | undefined, approvalId?: string | null) {
     return useQuery<PendingApproval | null, Error>({
-        queryKey: ['cowork', 'approval', automationId ?? ''],
-        enabled: !!automationId,
+        queryKey: ['cowork', 'approval', approvalId ?? automationId ?? ''],
+        enabled: !!(approvalId || automationId),
         queryFn: async () => {
+            if (approvalId) {
+                const { approval } = await apiJson<'GET /api/automation/approvals/{id}', { approval?: { status?: string } }>('GET /api/automation/approvals/{id}', { params: { id: approvalId } });
+                return approval?.status === 'pending' ? asApproval(approval) : null;
+            }
             const body = await apiJson<'GET /api/automation/approvals', { approvals?: unknown[] }>('GET /api/automation/approvals', {
                 query: { scope: 'mine', status: 'pending', limit: 1, automationId: String(automationId) },
             });
@@ -39,13 +47,17 @@ export function usePendingApproval(automationId: string | null | undefined) {
 }
 
 /**
- * Approve it (the run goes on and sends) or reject it (nothing is sent). Every Cowork read and the shell's approvals
+ * Approve it (the run goes on and sends) or reject it (nothing is sent; a rejection always carries a reason, the owner's
+ * own or a fixed one). Every Cowork read and the shell's approvals
  * count are read again, so "Waiting for you", the bell and the Cowork place clear together.
  */
 export function useDecideApproval() {
     const client = useQueryClient();
-    return useMutation<unknown, Error, { id: string; decision: 'approve' | 'reject' }>({
-        mutationFn: ({ id, decision }) => apiJson('POST /api/automation/approvals/{id}/decide', { params: { id }, body: { decision } }),
+    const { t } = useTranslation();
+    return useMutation<unknown, Error, { id: string; decision: 'approve' | 'reject'; reason?: string }>({
+        mutationFn: ({ id, decision, reason }) => apiJson('POST /api/automation/approvals/{id}/decide', { params: { id }, body: {
+            decision, ...(decision === 'reject' ? { reason: reason?.trim() || t('cowork_flow.decision.not_sent', 'Not sent by the owner in Cowork.') } : {}),
+        } }),
         onSuccess: () => Promise.all([
             client.invalidateQueries({ queryKey: ['cowork'] }),
             client.invalidateQueries({ queryKey: ['shell', 'approvals'] }),

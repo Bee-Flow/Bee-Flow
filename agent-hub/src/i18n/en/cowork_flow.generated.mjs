@@ -26,6 +26,7 @@ export default {
     "cowork_flow.run.permission.step_app": "'{step}' could not run: {app} is no longer allowed for this assignment.",
     "cowork_flow.run.plan_refused": "It did not run: the approved steps no longer fit. Make or approve the steps again.",
     "cowork_flow.run.policy": "It did not run: your organisation does not let Cowork run now.",
+    "cowork_flow.run.privacy": "The Privacy Shield stopped this run because it found personal data.",
     "cowork_flow.run.reads.both": "'{step}' could not read what it needs from '{source}'.",
     "cowork_flow.run.reads.none": "A step could not read what it needs from an earlier step.",
     "cowork_flow.run.reads.step": "'{step}' could not read what it needs.",

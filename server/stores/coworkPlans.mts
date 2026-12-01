@@ -158,13 +158,21 @@ export function makeCoworkPlans({ db = nodeRequire('../db.js') as Db, ready = as
             const plan = rowToPlan(inserted.rows[0]) as ApprovedPlan;
             await client.query(
                 `UPDATE cowork_schedules SET plan_id = $2, plan_automation_id = $3, prompt = COALESCE($4, prompt),
-                        plan_brief_hash = (SELECT p.brief_hash FROM cowork_plans p WHERE p.id = $2) WHERE id = $1`,
-                [input.scheduleId, plan.id, input.automationId, input.brief ?? null],
+                        plan_brief_hash = (SELECT p.brief_hash FROM cowork_plans p WHERE p.id = $2),
+                        last_status = CASE WHEN $5::boolean AND last_status IN ('error', 'failed', 'timeout', 'incomplete') THEN 'pending' ELSE last_status END
+                  WHERE id = $1`,
+                // A person approved these steps after a run that failed: that failure is of the steps before them.
+                [input.scheduleId, plan.id, input.automationId, input.brief ?? null, !input.approvedBy.startsWith('cowork:')],
             );
             return plan;
         });
     }
 
+    return { attachPlanAutomation, detachPlan, approvePlan, ...makeCoworkPlanReads({ db, ready }) };
+}
+
+/** The approved plan of an item, the plan its runs followed, and how independent it may be. */
+function makeCoworkPlanReads({ db, ready }: { db: Db; ready: () => Promise<unknown> }) {
     /** The approved plan a run of this item executes: the one the item points at, and only if it is this item's. */
     async function getApprovedPlan(scheduleId: string): Promise<ApprovedPlan | null> {
         await ready();
@@ -226,7 +234,7 @@ export function makeCoworkPlans({ db = nodeRequire('../db.js') as Db, ready = as
         return { runId, automationRunId: row.run_automation_run_id ? String(row.run_automation_run_id) : null, plan, independence, trustedSteps: stepList(row.run_trusted_steps) };
     }
 
-    return { attachPlanAutomation, detachPlan, approvePlan, getApprovedPlan, linkPlanRun, getPlanRun, setIndependence, countLetThrough };
+    return { getApprovedPlan, linkPlanRun, getPlanRun, setIndependence, countLetThrough };
 }
 
 /**

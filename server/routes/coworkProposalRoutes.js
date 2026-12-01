@@ -49,7 +49,7 @@ const userIdOf = (req) => /** @type {NonNullable<Express.Session['user']>} */ (r
  * @typedef {{
  *   loadItem: typeof loadOwnedItem,
  *   sharedItem: typeof import('../usecases/coworkShares.mts').sharedItemOf,
- *   proposals: () => Pick<typeof import('../usecases/coworkProposals.mts'), 'proposalsOf' | 'approveProposal' | 'dismissProposal' | 'requestChange'>,
+ *   proposals: () => Pick<typeof import('../usecases/coworkProposals.mts'), 'proposalsOf' | 'approveProposal' | 'dismissProposal'> & Pick<typeof import('../usecases/coworkChange.mts'), 'requestChange'>,
  *   versions: () => Pick<typeof import('../usecases/coworkPlanVersions.mts'), 'restoreVersion'>,
  * }} ProposalRouteDeps
  */
@@ -58,7 +58,7 @@ const userIdOf = (req) => /** @type {NonNullable<Express.Session['user']>} */ (r
 const defaults = () => ({
     loadItem: loadOwnedItem,
     sharedItem: (userId, itemId) => require('../usecases/coworkShares.mts').sharedItemOf(userId, itemId),
-    proposals: () => require('../usecases/coworkProposals.mts'),
+    proposals: () => ({ ...require('../usecases/coworkProposals.mts'), ...require('../usecases/coworkChange.mts') }),
     versions: () => require('../usecases/coworkPlanVersions.mts'),
 });
 

@@ -98,6 +98,15 @@ async function assertEventItemUsable({ existing, body, trigger, resolvedAgentId,
 }
 
 /**
+ * An update that takes the agent off asks whether the item can do without (./coworkStepsNeeded.mts).
+ * @param {CoworkItem} existing
+ * @param {string | null | undefined} agentId
+ */
+function assertMayLose(existing, agentId) {
+    if (agentId === null && existing.agentId) assertMayLoseAgent(existing);
+}
+
+/**
  * What an update does to the trigger side of an item: the kind it ends up as,
  * the trigger, the clock and trigger columns to write, and whether the
  * subscription has to be re-synced (an event item has no clock; going
@@ -109,7 +118,7 @@ async function planTriggerUpdate({ existing, body, resolvedAgentId, userId, sess
     const kind = body.triggerKind ?? existing.triggerKind;
     const isEvent = kind === 'app_event';
     const trigger = body.trigger !== undefined ? body.trigger : existing.trigger;
-    if (resolvedAgentId === null && existing.agentId && !isEvent) assertMayLoseAgent(existing);
+    if (!isEvent) assertMayLose(existing, resolvedAgentId);
     if (!isEvent && body.trigger) throw new HttpError(400, 'trigger_kind_mismatch', "trigger only goes with triggerKind 'app_event'.");
     /** @type {Record<string, unknown>} */
     let eventFields = {};

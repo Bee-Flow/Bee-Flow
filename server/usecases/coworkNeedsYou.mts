@@ -193,6 +193,16 @@ async function problemNeeds(userId: string, items: Item[], needs: Need[], approv
         .map((p) => ({ kind: p.kind, itemId: p.itemId, title: byId.get(p.itemId)?.title ?? '', runId: p.runId, since: p.since, reason: null, plan: null, canRun: !startsOnEvent(byId.get(p.itemId) ?? {}) }));
 }
 
+/** The entry of a plan that waits: where it stands, how its test went, and what is in the way of approving it. */
+function planEntry(item: Item, state: PlanState, need: PlanNeed): Need {
+    const { tried } = state;
+    return {
+        kind: 'plan', itemId: item.id, title: item.title ?? '', runId: null, since: null, reason: planReasonOf(state, need), plan: need,
+        tried: tried?.current ? tried.status : null, fixable: state.wiringFixable === true,
+        ...(state.stale ? { stale: true } : {}), ...(tried?.blocksApproval ? { blocksApproval: true } : {}),
+    };
+}
+
 /** What an item's plan waits for: its approval, and a repair that is ready. One that cannot be read costs its own entry. */
 async function planNeedsOf(item: Item, approvals: Map<string, string>, deps: NeedsYouDeps): Promise<Need[]> {
     const out: Need[] = [];
@@ -200,13 +210,7 @@ async function planNeedsOf(item: Item, approvals: Map<string, string>, deps: Nee
     const state = await deps.planStateOf(item).catch((e: unknown) => fallback('usecases/coworkNeedsYou:planState', e, null));
     if (state?.approved?.approvedAt) approvals.set(item.id, state.approved.approvedAt);
     const need = state ? planNeedOf(state) : null;
-    if (state && need) {
-        const tried = state.tried?.current ? state.tried.status : null;
-        out.push({
-            kind: 'plan', itemId: item.id, title, runId: null, since: null, reason: planReasonOf(state, need), plan: need, tried, fixable: state.wiringFixable === true,
-            ...(state.stale ? { stale: true } : {}), ...(state.tried?.blocksApproval ? { blocksApproval: true } : {}),
-        });
-    }
+    if (state && need) out.push(planEntry(item, state, need));
     const fingerprint = state?.approved?.fingerprint ?? null;
     const repair = fingerprint && deps.openRepairOf
         ? await deps.openRepairOf(item, fingerprint).catch((e: unknown) => fallback('usecases/coworkNeedsYou:repair', e, null))

@@ -177,18 +177,21 @@ function appOfFailure(cause: RunCause, stepTool: string | null, error: string, l
 const CODED: ReadonlySet<string> = new Set(['privacy', 'stopped', 'rejected', 'budget', 'policy', 'plan_refused', 'interrupted']);
 
 /** Which of a class's sentences fits what is known: with the step and the app, with one of them, or neither. */
-function variantOf(words: RunWords): string {
-    const { cause, step, source, app, reason } = words;
-    switch (cause) {
-        case 'permission':
-        case 'sign_in': return `${cause}.${step && app ? 'step_app' : step ? 'step' : app ? 'app' : 'none'}`;
-        case 'reads':
-        case 'nothing_found': return `${cause}.${step && source ? 'both' : step ? 'step' : 'none'}`;
-        case 'ai_failed': return `ai_failed.${reason ? 'reason' : 'none'}`;
-        case 'step': return `step.${step ? 'step' : 'none'}`;
-        default: return cause;
-    }
+const VARIANT: Readonly<Partial<Record<RunCause, (w: RunWords) => string>>> = {
+    permission: ofStepAndApp, sign_in: ofStepAndApp,
+    reads: ofStepAndSource, nothing_found: ofStepAndSource,
+    ai_failed: (w) => (w.reason ? 'reason' : 'none'),
+    step: (w) => (w.step ? 'step' : 'none'),
+};
+function ofStepAndApp({ step, app }: RunWords): string {
+    if (step) return app ? 'step_app' : 'step';
+    return app ? 'app' : 'none';
 }
+function ofStepAndSource({ step, source }: RunWords): string {
+    if (!step) return 'none';
+    return source ? 'both' : 'step';
+}
+const variantOf = (words: RunWords): string => [words.cause, VARIANT[words.cause]?.(words)].filter(Boolean).join('.');
 
 const keyOf = (words: RunWords): string => `cowork_flow.run.${words.code && CODED.has(words.code) ? words.code : variantOf(words)}`;
 const varsOf = ({ step, source, app, reason }: RunWords) => ({ step, source, app, reason });

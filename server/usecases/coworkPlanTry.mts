@@ -191,6 +191,15 @@ async function closeRecord(item: Item, { tryId, definition, recorded, status, ce
         .catch((e: Error) => log.warn(`[Cowork] try-out ${tryId}: its result was not kept: ${e.message}`));
 }
 
+/** A try-out that is over: its record is closed, and what made it fail is answered as plain sentences. */
+async function closeAsEnded(item: Item, automation: AutomationRow, { tryId, status }: { tryId: string; status: string }, deps: TryDeps): Promise<string[]> {
+    const definition = automation.definition as Definition;
+    const recorded = await recordedOf(tryId, deps);
+    const cells = deps.cellsOf ? await deps.cellsOf(definition, recorded, automation, deps.lookups) : [];
+    await closeRecord(item, { tryId, definition, recorded, status, cells }, deps);
+    return status === 'success' ? [...problemsOf(definition, recorded, deps), ...cells.map(factSentence)] : [];
+}
+
 /** How a try-out is going, per plan step. */
 export async function tryStateOf({ item, tryId }: { item: Item; tryId: string }, deps: TryDeps = defaultDeps()): Promise<TryState> {
     const automation = await planAutomation(item, deps);
@@ -202,10 +211,7 @@ export async function tryStateOf({ item, tryId }: { item: Item; tryId: string },
     const done = runIsOver(status);
     const definition = automation.definition as Definition;
     const steps = traceSteps(definition, await deps.getRunSteps(tryId), { done, simulated: true }, deps.lookups);
-    const recorded = done ? await recordedOf(tryId, deps) : new Map<string, RecordedStep>();
-    const cells = done && deps.cellsOf ? await deps.cellsOf(definition, recorded, automation, deps.lookups) : [];
-    const problems = done && status === 'success' ? [...problemsOf(definition, recorded, deps), ...cells.map(factSentence)] : [];
-    if (done) await closeRecord(item, { tryId, definition, recorded, status, cells }, deps);
+    const problems = done ? await closeAsEnded(item, automation, { tryId, status }, deps) : [];
     return {
         tryId, status: problems.length > 0 ? 'error' : status, done,
         summary: run.summary ?? null, error: problems[0] ?? run.error ?? null, durationMs: run.durationMs ?? null, steps, problems,

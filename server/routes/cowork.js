@@ -81,7 +81,7 @@ const { mailTriggers, assertTriggerUsable, newItemFields, syncNewEventItem, plan
 const { heldForSetup } = require('../core/cowork/taskSetup.mts');
 const { limitText } = require('../usecases/coworkTexts');
 const { isRunning } = require('../core/cowork/runState.mts');
-const { resume } = require('../usecases/coworkPause.mts');
+const { toggled } = require('../usecases/coworkPause.mts');
 const { stopWork } = require('../usecases/coworkStop.mts');
 const { withPlanJobs, planJobOf } = require('../usecases/coworkItemState.mts');
 
@@ -139,8 +139,7 @@ function fail(res, err, _label) {
  */
 function withCurrentRun(schedule, startedAt) {
     schedule.currentRunStartedAt = startedAt || null;
-    // The one answer to "is it on the go": what the list, the page and the buttons go by (core/cowork/runState.mts).
-    schedule.running = isRunning(schedule);
+    schedule.running = isRunning(schedule); // the one answer to "is it on the go" (core/cowork/runState.mts)
     return schedule;
 }
 
@@ -281,9 +280,7 @@ router.post('/:id/toggle', validate({ body: NoBody }), async (req, res) => {
         const isEvent = existing.triggerKind === 'app_event';
         // Resuming needs the mailbox connected; pausing never does.
         if (isEvent && next && existing.trigger) await assertTriggerUsable(userId, { ...existing.trigger, filter: existing.trigger.filter ?? null });
-        // Resuming never runs a moment that passed during the pause (usecases/coworkPause.mts).
-        const now = next ? await resume(existing) : { isActive: false };
-        if (!next) await coworkStore.updateSchedule(req.params.id, { isActive: false });
+        const now = await toggled(existing);
         // Pause deletes the subscription (a mail's, with the Graph one; a folder's), resume makes a fresh one.
         if (isEvent || existing.triggerKind === 'file') await mailTriggers().syncCoworkMailTrigger({ ...existing, isActive: now.isActive });
         res.json({ success: true, ...now });
@@ -320,8 +317,7 @@ router.post('/:id/run-now', validate({ body: NoBody }), async (req, res) => {
     }
 });
 
-// POST /:id/stop — stop what is on the go now: the making of its steps, their test, or its run, on whichever server it
-// is (usecases/coworkStop.mts).
+// POST /:id/stop — stop what is on the go now (usecases/coworkStop.mts).
 router.post('/:id/stop', validate({ body: NoBody }), async (req, res) => {
     try {
         const existing = await loadOwned(req.params.id, req.session.user.id);

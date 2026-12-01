@@ -83,7 +83,7 @@ export interface World {
 function taskRead(world: World): Record<string, unknown> {
     return {
         '': world.item ?? ITEM,
-        '/plan': world.plan ?? PLAN,
+        get '/plan'() { return world.plan ?? PLAN; },
         '/runs': { runs: world.runs ?? [RUN], total: (world.runs ?? [RUN]).length },
         '/proposals': { proposals: world.proposals ?? [] },
         '/start': { kind: 'schedule', after: null, datatableId: null, inFolder: null, hasAddress: false },
@@ -120,9 +120,13 @@ function testResponse(world: World, path: string, method: string, body: unknown)
     return null;
 }
 
+const MADE_JOB = { id: 'job-1', kind: 'make', status: 'running', phase: 'thinking', round: 0, steps: [], step: null, tryId: null, startedAt: '2026-11-24T09:00:00.000Z', finishedAt: null, errorCode: null, error: null, summary: '', stale: false };
+
 function planWriteResponse(world: World, path: string) {
     if (path === TASK + '/plan/make' && world.madePlan) {
-        return new Response('event: done\ndata: ' + JSON.stringify({ state: world.madePlan }) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+        // The making is a job: it is over by the next read of the plan.
+        world.plan = { ...world.madePlan, job: { ...MADE_JOB, status: 'done', phase: null } };
+        return jsonResponse({ job: MADE_JOB });
     }
     if (path === TASK + '/plan/approve' && world.approvePlan) return jsonResponse(world.approvePlan());
     if (path === TASK + '/plan/try' && world.testProgress) return jsonResponse({ tryId: 'try-1', fingerprint: FINGERPRINT });

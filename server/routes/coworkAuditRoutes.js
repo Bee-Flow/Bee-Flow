@@ -53,6 +53,13 @@ function deskActionOf(method, parts, body) {
 const setupActionOf = (body) => (/** @type {{ mode?: unknown } | null} */ (body && typeof body === 'object' ? body : null)?.mode === 'steps' ? 'cowork.plan_attached' : 'cowork.plan_removed');
 
 /**
+ * `POST /:id/runs/:runId/review`, and `POST /:id/proposals/:proposalId/approve`: a change its owner asked for, or a
+ * repair, approved makes the plan of the item another version from then on.
+ * @type {Record<string, import('../usecases/coworkAudit.mts').AuditAction>}
+ */
+const NESTED_ACTIONS = { 'runs review': 'cowork.review_handled', 'proposals approve': 'cowork.plan_approved' };
+
+/**
  * The action a request is, from its method and its path below /api/cowork (and, for a desk member, the body that names
  * the cowork); null for one that changes nothing.
  * @param {string} method
@@ -77,12 +84,10 @@ function actionOf(method, path, body) {
         'PUT goal': 'cowork.goal_set', 'POST goal/approve': 'cowork.goal_check_approved', 'DELETE goal': 'cowork.goal_removed',
         'PUT setup': setupActionOf(body),
     };
-    // A change its owner asked for, or a repair, approved: the plan of the item is another version from then on.
-    if (method === 'POST' && rest.length === 3 && rest[0] === 'proposals' && rest[2] === 'approve') return { action: 'cowork.plan_approved', id };
     const direct = byRoute[`${method} ${tail}`];
     if (direct) return { action: direct, id };
-    if (method === 'POST' && rest.length === 3 && rest[0] === 'runs' && rest[2] === 'review') return { action: 'cowork.review_handled', id };
-    return null;
+    const nested = method === 'POST' && rest.length === 3 ? NESTED_ACTIONS[`${rest[0]} ${rest[2]}`] : undefined;
+    return nested ? { action: nested, id } : null;
 }
 
 /** The id of an item an answer names (a new item's answer is the item, or carries it). @param {unknown} body */

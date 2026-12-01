@@ -501,17 +501,15 @@ async function failRun(task, err, { manual, store, close = undefined }) { // clo
     // Ended by its owner's own choice: nothing went wrong, so nobody is alarmed.
     if (code && NEUTRAL_ENDS.has(code)) return;
 
-    // Notify user about failure, in the owner's language and in words (./cowork/runnerPorts.js hands the words in).
+    // Notify user about failure, in the owner's language and in words.
     try {
-        const notificationStore = require('../stores/notificationStore');
         const words = await require('./cowork/failureNotice.mts').failureNotice(task, err, closing);
-        await notificationStore.createNotification({
+        await require('../stores/notificationStore').createNotification({
             userId: task.userId,
             taskId: task.id,
             category: 'urgent',
             ...words,
-            // A failure is the one case where the schedule itself is what
-            // you need to reach, so this one does link back.
+            // A failure is the one case where the schedule itself is what you need to reach: it links back.
             link: require('../utils/appPaths').coworkTaskPath(task.id),
         });
     } catch (err) { bestEffort('core/aiTaskRunner:failRun', err); /* don't fail on notification failure */ }

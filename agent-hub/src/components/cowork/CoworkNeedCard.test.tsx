@@ -207,7 +207,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
 
     it('send: Don\'t send rejects the approval', async () => {
         await press(card({ kind: 'send', automationId: 'auto-1' }), 'Don’t send');
-        await waitFor(() => expect(posted('/api/automation/approvals/ap-1/decide')?.body).toEqual({ decision: 'reject' }));
+        await waitFor(() => expect(posted('/api/automation/approvals/ap-1/decide')?.body).toEqual({ decision: 'reject', reason: expect.any(String) }));
     });
 
     it('review: Approve answers so it goes on; asking for changes sends the note', async () => {

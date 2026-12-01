@@ -1,16 +1,22 @@
-import { useCallback, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { makeCoworkPlan } from '../api/coworkPlanMake';
-import { COWORK_NEEDS_KEY, coworkPlanKey } from '../api/queries/coworkPlan';
-import type { PlanMakeProgress, PlanningTestStep, PlanStep } from '../api/coworkPlan.types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { startPlanMaking } from '../api/coworkPlanMake';
+import { isMaking } from '../api/coworkState';
+import { coworkPlanKey, useCoworkPlanActions, useCoworkPlanQuery } from '../api/queries/coworkPlan';
+import type { PlanJob, PlanMakeProgress, PlanningTestStep, PlanState, PlanStep } from '../api/coworkPlan.types';
 
 /**
- * "Make a plan": have Cowork draft the plan of an item from its brief, and follow the drafting.
+ * "Make a plan": have Cowork make the steps of an item from its instructions and test them, and follow that.
  *
- *   const { making, start, cancel } = useCoworkPlanMaker(coworkId);
+ *   const { making, start, stop } = useCoworkPlanMaker(coworkId);
  *
- * `making` says where it stands: the phase, the steps of the draft so far, and how it ended (the planner's words
- * about the plan, or the sentence of a failure). When a plan comes out it replaces what the plan card shows.
+ * The making is a job of the server (server/usecases/coworkPlanJob.mts): it goes on when the page is left, and this hook
+ * finds it again when the page comes back, whoever started it. `making` says where it stands: the phase, the steps of the
+ * draft so far, and how it ended (the planner's words about the plan, or the sentence of a failure). How it ended is said
+ * for a making this screen started or saw running; an older one is on the plan itself (`PlanState.job`).
+ *
+ * `start` resolves with the plan as it then is once the making is over; with undefined when it could not start, did not
+ * end in a plan, or this screen is left before it did. `stop` stops it.
  */
 export interface PlanMaking {
     running: boolean;
@@ -20,51 +26,76 @@ export interface PlanMaking {
     steps: Array<Pick<PlanStep, 'id' | 'title' | 'kind'> & { app?: string | null }>;
     /** What the planner said about the plan it made. */
     summary: string;
-    /** The sentence of a failure; '' when it failed without one; null when it did not fail. */
+    /** The sentence of a failure; '' when it failed without one; null when it did not fail (a stop by its owner is none). */
     error: string | null;
 }
 
 const IDLE: PlanMaking = { running: false, phase: null, steps: [], summary: '', error: null };
 
-/** The making after one more word from the planner. */
-function afterProgress(making: PlanMaking, progress: PlanMakeProgress): PlanMaking {
-    return { ...making, phase: progress.phase, testStep: progress.phase === 'trying' ? progress.step : undefined, steps: progress.phase === 'drafted' ? progress.steps : making.steps };
+const phaseOf = (job: PlanJob): PlanMakeProgress['phase'] => (job.phase && job.phase !== 'replaying' ? job.phase : 'thinking');
+
+/** Where a job of the item's steps stands, as the page shows it. */
+function makingOf(job: PlanJob): PlanMaking {
+    const steps = job.steps ?? [];
+    if (isMaking(job)) return { ...IDLE, running: true, phase: phaseOf(job), testStep: job.step ?? undefined, steps };
+    return { ...IDLE, steps, summary: job.summary ?? '', error: job.status === 'failed' ? job.error ?? '' : null };
 }
 
-const isStop = (e: unknown): boolean => e instanceof Error && e.name === 'AbortError';
+/** The plan as it is once the job is over; undefined when the caller left first, or the job gave way to another. */
+function planAfter(client: QueryClient, coworkId: string, jobId: string, left: AbortSignal): Promise<PlanState | undefined> {
+    return new Promise((resolve) => {
+        let off = () => {};
+        const end = (state?: PlanState) => { off(); resolve(state); };
+        const look = () => {
+            const state = client.getQueryData<PlanState>(coworkPlanKey(coworkId));
+            if (state?.job && state.job.id !== jobId) end();
+            else if (state?.job && !isMaking(state.job)) end(state.job.status === 'done' ? state : undefined);
+        };
+        off = client.getQueryCache().subscribe(look);
+        left.addEventListener('abort', () => end(), { once: true });
+        look();
+    });
+}
+
+/** The making this screen is about: one it started, or one it saw running. */
+function useFollowed(job: PlanJob | null): { followed: string | null; follow: (id: string | null) => void } {
+    const [followed, follow] = useState<string | null>(null);
+    // Found running (after a reload, from another place): its end is told here as well.
+    if (job && isMaking(job) && followed !== job.id) follow(job.id);
+    return { followed, follow };
+}
 
 export default function useCoworkPlanMaker(coworkId: string) {
     const client = useQueryClient();
-    const [making, setMaking] = useState<PlanMaking>(IDLE);
-    const stopRef = useRef<AbortController | null>(null);
+    const plan = useCoworkPlanQuery(coworkId);
+    const { stop } = useCoworkPlanActions(coworkId);
+    const job = plan.data?.job?.kind === 'make' ? plan.data.job : null;
+    const { followed, follow } = useFollowed(job);
+    const [own, setOwn] = useState<PlanMaking | null>(null);
+    const left = useRef<AbortController | null>(null);
+    useEffect(() => {
+        const control = new AbortController();
+        left.current = control;
+        return () => control.abort();
+    }, [coworkId]);
 
-    const cancel = useCallback(() => {
-        stopRef.current?.abort();
-        stopRef.current = null;
-        setMaking(IDLE);
-    }, []);
-
-    const start = useCallback(async (fromRuns = false, replaceId?: string) => {
-        stopRef.current?.abort();
-        const stop = new AbortController();
-        stopRef.current = stop;
-        setMaking({ ...IDLE, running: true, phase: 'thinking' });
+    const start = useCallback(async (fromRuns = false, replaceId?: string): Promise<PlanState | undefined> => {
+        setOwn({ ...IDLE, running: true, phase: 'thinking' });
+        follow(null);
         try {
-            const outcome = await makeCoworkPlan(coworkId, { signal: stop.signal, fromRuns, replaceId, onProgress: (progress) => { if (!stop.signal.aborted) setMaking((m) => afterProgress(m, progress)); } });
-            if (stopRef.current !== stop) return;
-            if (outcome.state) await client.cancelQueries({ queryKey: coworkPlanKey(coworkId) });
-            if (stopRef.current !== stop) return;
-            if (outcome.state) client.setQueryData(coworkPlanKey(coworkId), outcome.state);
-            // What waits for the owner follows from the new plan (a first test, an approval).
-            void client.invalidateQueries({ queryKey: COWORK_NEEDS_KEY });
-            setMaking((m) => ({ ...m, running: false, phase: null, summary: outcome.summary, error: outcome.error }));
-            return outcome.state;
+            const started = await startPlanMaking(coworkId, { fromRuns, replaceId });
+            await client.cancelQueries({ queryKey: coworkPlanKey(coworkId) });
+            if (started) client.setQueryData<PlanState>(coworkPlanKey(coworkId), (state) => (state ? { ...state, job: started } : state));
+            void client.invalidateQueries({ queryKey: ['cowork'] });
+            follow(started?.id ?? null);
+            setOwn(null);
+            return started && left.current && !left.current.signal.aborted ? await planAfter(client, coworkId, started.id, left.current.signal) : undefined;
         } catch (e) {
-            // A stop is not a failure, and a making that was replaced no longer owns the state.
-            if (isStop(e) || stopRef.current !== stop) return;
-            setMaking((m) => ({ ...m, running: false, phase: null, error: e instanceof Error ? e.message : '' }));
+            setOwn({ ...IDLE, error: e instanceof Error ? e.message : '' });
+            return undefined;
         }
-    }, [coworkId, client]);
+    }, [coworkId, client, follow]);
 
-    return { making, start, cancel };
+    const making = own ?? (job && job.id === followed ? makingOf(job) : IDLE);
+    return { making, start, stop: useCallback(() => stop.mutate(), [stop]), job: plan.data?.job ?? null };
 }
