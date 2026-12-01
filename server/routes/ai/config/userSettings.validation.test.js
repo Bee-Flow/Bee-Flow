@@ -164,6 +164,20 @@ test('the last chat opened is stored per person; another kind of chat is refused
     assert.deepStrictEqual(touched, []);
 });
 
+test('the places kept in the menu are stored per person, each once; another place is refused', async () => {
+    const res = await post({ menuPins: ['meetings', 'learning', 'meetings'] });
+    assert.strictEqual(res.statusCode, 200);
+    assert.deepStrictEqual(written('menu_pins_user_u1').value, ['meetings', 'learning']);
+    touched.length = 0;
+    const none = await post({ menuPins: [] });
+    assert.strictEqual(none.statusCode, 200);
+    assert.deepStrictEqual(written('menu_pins_user_u1').value, []);
+    touched.length = 0;
+    const refused = await post({ menuPins: ['admin'] });
+    assert.strictEqual(refused.statusCode, 400);
+    assert.deepStrictEqual(touched, []);
+});
+
 test('sensitive opt-in is refused with 403 when the organisation does not allow it', async () => {
     const res = await post({ memorySensitiveOptIn: true });
     assert.strictEqual(res.statusCode, 403);
