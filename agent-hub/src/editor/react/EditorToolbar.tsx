@@ -300,7 +300,7 @@ export default function EditorToolbar({
       <div className="flex-1 min-w-[8px]" />
       {onFind && <div className="shrink-0"><Btn onClick={onFind} icon={Search} title={tt('editor.find_label', 'Find in document')} /></div>}
       {onShowShortcuts && <div className="shrink-0"><Btn onClick={onShowShortcuts} icon={Keyboard} title={tt('editor.shortcuts_title', 'Keyboard shortcuts')} /></div>}
-      <span className="hidden sm:inline text-[10px] shrink-0 text-[var(--text-tertiary)]">{wordCount} {tt('notebooks.words', 'Words')}</span>
+      <span className="hidden sm:inline text-[10px] shrink-0 text-[var(--text-tertiary)]">{wordCount === 1 ? tt('notebooks.n_words_one', '{count} word', { count: wordCount }) : tt('notebooks.n_words', '{count} words', { count: wordCount })}</span>
       {saving && <span className="text-[10px] animate-pulse ml-1 shrink-0 text-[var(--accent-primary)]">{tt('notebooks.saving', 'Saving…')}</span>}
     </div>
   );
