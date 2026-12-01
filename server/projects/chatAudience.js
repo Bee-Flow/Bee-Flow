@@ -46,6 +46,24 @@ async function listProjectAudience(project, deps = {}) {
 }
 
 /**
+ * True when the project is known to hold nobody but this person. An audience
+ * that cannot be listed counts as "not alone".
+ *
+ * @param {{ id: string, ownerId?: string|null }} project
+ * @param {string} userId
+ * @param {(project: { id: string, ownerId?: string|null }) => Promise<string[]|null>} [listAudience]
+ */
+async function isAloneInProject(project, userId, listAudience = listProjectAudience) {
+    try {
+        const audience = await listAudience(project);
+        return Array.isArray(audience) && audience.length === 1 && audience[0] === userId;
+    } catch (err) {
+        log.warn(`[ProjectChat] audience of project ${project && project.id} unknown: ${err && /** @type {Error} */ (err).message}`);
+        return false;
+    }
+}
+
+/**
  * Replaceable collaborators (a test's doubles).
  * @typedef {{
  *   agentStore?: typeof import('../stores/agentStore'),
@@ -117,4 +135,4 @@ async function isChatAgentAllowed(project, { agentId, userId }, deps = {}) {
     return list.some((a) => a.id === agentId);
 }
 
-module.exports = { listProjectAudience, listChatAgents, isChatAgentAllowed, AUDIENCE_CAP };
+module.exports = { listProjectAudience, isAloneInProject, listChatAgents, isChatAgentAllowed, AUDIENCE_CAP };

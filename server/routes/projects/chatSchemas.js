@@ -67,11 +67,14 @@ const ref = z.object({
     id: worded(REFS_TEXT).trim().min(1, REFS_TEXT).max(ID_MAX, REFS_TEXT),
 }, { error: typeError({ invalid: REFS_TEXT }) }).strict();
 
+const ASK_TEXT = 'askAi is true to ask the AI assistant to answer, or false.';
+
 const CreateChatBody = bodyOf({
     title: optionalTitle.optional(),
     aiMode: aiMode.optional(),
     agentId: agentId.optional(),
     message: firstMessage.optional(),
+    askAi: flag(ASK_TEXT).optional(),
     refs: z.array(ref, { error: typeError({ invalid: REFS_TEXT }) }).max(MAX_REFS, REFS_TEXT).optional(),
 }, 'Starting a team chat');
 
@@ -85,7 +88,7 @@ const PostMessageBody = bodyOf({
     threadId: worded(THREAD_TEXT).trim().min(1, THREAD_TEXT).max(ID_MAX, THREAD_TEXT).nullish(),
     refs: z.array(ref, { error: typeError({ invalid: REFS_TEXT }) }).max(MAX_REFS, REFS_TEXT).optional(),
     modelTier: worded(TIER_TEXT).trim().min(1, TIER_TEXT).max(100, TIER_TEXT).nullish(),
-    askAi: flag('askAi is true to ask the AI assistant to answer, or false.').optional(),
+    askAi: flag(ASK_TEXT).optional(),
 }, 'Posting a message');
 
 const EditMessageBody = bodyOf({ content }, 'Editing a message');
