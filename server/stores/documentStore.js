@@ -494,32 +494,8 @@ async function lockForWrite(client, documentId, a) {
     return rows[0] ? solutionTemplates.guardManagedLock(client, { row: rows[0], asMember: true }, a) : null;
 }
 
-/**
- * A save made from a revision that is no longer current: merge it, or refuse
- * it with everything the editor needs to let the person choose.
- *
- * Only a body save can be merged, and only when the caller handed a merge
- * function (the routes pass core/documents/sectionMerge.mergeBodies; the
- * store does not reach into the feature layer by itself). Anything else is
- * the plain 409 it always was.
- */
-async function mergeStale(client, current, updates) {
-    const conflict = (extra = {}) => Object.assign(
-        failure('This document changed while you were editing. Compare the two versions and choose what to keep.', 409, 'document_conflict'),
-        extra,
-    );
-    const bodyOnly = typeof updates.bodyHtml === 'string'
-        && CONTENT_KEYS.every(k => k === 'bodyHtml' || k === 'name' || updates[k] === undefined);
-    if (typeof updates.mergeWith !== 'function' || !bodyOnly) throw conflict();
-    const { rows } = await client.query('SELECT body_html FROM studio_document_versions WHERE id = $1 AND document_id = $2',
-        [updates.expectedVersionId, current.id]);
-    if (!rows[0]) throw conflict();
-    const result = updates.mergeWith(rows[0].body_html || '', updates.bodyHtml, current.bodyHtml);
-    if (result.conflicts > 0 || typeof result.html !== 'string') {
-        throw conflict({ conflict: { currentVersionId: current.versionId, parts: result.parts } });
-    }
-    return { bodyHtml: result.html, merge: { merged: true, fromOthers: result.fromOthers, othersOutsideSections: result.othersOutsideSections } };
-}
+// A save made from a revision that is no longer the newest: merged or refused, in document/staleMerge.mts.
+const { mergeStale, keepSentBody } = require('./document/staleMerge.mts').makeStaleMerge({ failure, contentKeys: CONTENT_KEYS, sanitizePageBody, pageDocType: PAGE_DOC_TYPE });
 
 /**
  * Change a document. The owner (and an org admin, for a team template or
@@ -550,6 +526,7 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
         const { asMember } = locked;
         const current = mapRow(locked.row);
         let merge = null;
+        const sentHtml = updates.bodyHtml;
         if (updates.expectedVersionId && updates.expectedVersionId !== current.versionId) {
             const merged = await mergeStale(client, current, updates);
             updates = { ...updates, bodyHtml: merged.bodyHtml };
@@ -595,6 +572,7 @@ async function updateDocument(documentId, context, updates = {}, options = {}) {
             saved = mapRow((await client.query('SELECT * FROM studio_documents WHERE id = $1', [documentId])).rows[0]);
         }
         if (saved.docType === SHEET_DOC_TYPE) await require('./lib/sheetCrypto').attach(client, saved);
+        if (merge) merge = await keepSentBody(client, saved, sentHtml, merge, a.userId || null);
         await versions.writeRevision(client, saved, {
             summary: updates.summary || (merge ? 'Merged with changes made meanwhile' : 'Edited'),
             source: updates.source || 'autosave', actorId: a.userId || null,
