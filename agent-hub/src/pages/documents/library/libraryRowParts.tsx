@@ -2,26 +2,15 @@
 // and the template cards (TemplatesView): its actions in a menu, what it says about itself, its
 // categories as chips, and in the archive whether it is a template or a text block.
 
-import { Archive, ArchiveRestore, Copy, FileDown, FolderInput, Share2, Trash2 } from 'lucide-react';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
+import type { MenuItem } from '@/ui/Menu';
 import { Tag } from '@/ui/Tag';
 import type { Folder, LibraryRow } from '../documentQueries';
-import type { EditorMenuItem } from '../editor/EditorBar';
+import { useDocumentMenu } from './documentMenu';
 import type { LibraryListProps } from './LibraryList';
 import { useDocTypeLabel, usePersonLabel, useVisibilityLabel } from './labels';
 import { isNotebookRow } from './useLibrary';
-
-/** What a confirmation is about: archiving a row, or deleting an archived notebook for good. */
-export type Ask = (row: LibraryRow, what: 'archive' | 'delete') => void;
-
-/** Archive: the owner; an organisation admin also a team template or section. Never a template a Solution stage manages. */
-function mayArchive(row: LibraryRow, props: LibraryListProps): boolean {
-    if (row.managed) return false;
-    if (row.userId === props.currentUserId) return true;
-    if (isNotebookRow(row) || !props.orgAdmin) return false;
-    return row.visibility === 'team' && (row.kind === 'template' || row.kind === 'section');
-}
 
 /** In the archive, which rows are templates or text blocks (documents need no label). */
 export function KindLabel({ row }: { row: LibraryRow }) {
@@ -34,37 +23,15 @@ export function KindLabel({ row }: { row: LibraryRow }) {
     );
 }
 
-/** The "Folder and categories…" entry: for the owner's own, unmanaged rows. */
-function fileItem(row: LibraryRow, props: LibraryListProps, busy: boolean, label: string): EditorMenuItem | false {
-    if (!props.onFile || row.managed || row.userId !== props.currentUserId) return false;
-    return { id: 'file', label, icon: FolderInput, disabled: busy, onSelect: () => props.onFile?.(row) };
-}
-
-/**
- * A row's actions, in its menu (FRONTEND-REDESIGN 5.5): outside the archive Share, Make a copy, the
- * template file and Archive; in the archive Restore and, for a notebook, Delete for good.
- */
-export function useRowActions(row: LibraryRow, props: LibraryListProps, onAsk: Ask): EditorMenuItem[] {
-    const { t } = useTranslation();
-    const notebook = isNotebookRow(row);
-    const busy = props.busyId === row.id;
-    if (props.archivedView) {
-        return [
-            { id: 'restore', label: t('doc_redesign.row.restore', 'Restore'), icon: ArchiveRestore, disabled: busy, onSelect: () => props.onUnarchive(row) },
-            ...(notebook && props.onDeleteForGood && row.userId === props.currentUserId
-                ? [{ id: 'delete', label: t('doc_redesign.row.delete_for_good', 'Delete for good'), icon: Trash2, danger: true, disabled: busy, onSelect: () => onAsk(row, 'delete') }] : []),
-        ];
-    }
-    const items: Array<EditorMenuItem | false> = [
-        row.userId === props.currentUserId && !!props.onShare && { id: 'share', label: t('doc_redesign.bar.share', 'Share'), icon: Share2, onSelect: () => props.onShare?.(row) },
-        !notebook && (row.docType !== 'spreadsheet' || props.spreadsheets === true)
-            && { id: 'copy', label: t('doc_redesign.row.copy', 'Make a copy'), icon: Copy, disabled: busy, onSelect: () => props.onDuplicate(row) },
-        !!props.onExport && !notebook && row.docType !== 'page' && row.docType !== 'spreadsheet'
-            && { id: 'export', label: t('doc_template_file.export_button', 'Template file'), icon: FileDown, disabled: busy, onSelect: () => props.onExport?.(row) },
-        fileItem(row, props, busy, t('doc_library.row.file', 'Folder and categories…')),
-        mayArchive(row, props) && { id: 'archive', label: t('documents.library.archive_confirm', 'Archive'), icon: Archive, danger: true, disabled: busy, onSelect: () => onAsk(row, 'archive') },
-    ];
-    return items.filter((x): x is EditorMenuItem => !!x);
+/** A row's actions, in its menu: the one document menu (documentMenu.ts), with what the list can do. */
+export function useRowActions(row: LibraryRow, props: LibraryListProps): MenuItem[] {
+    const menu = useDocumentMenu();
+    return menu(row, {
+        share: props.onShare, rename: props.onRename, copy: props.onDuplicate, move: props.onMove, exportFile: props.onExport, file: props.onFile,
+        archive: props.onArchive, restore: props.onUnarchive, deleteForGood: props.onDeleteForGood,
+    }, {
+        me: props.currentUserId, orgAdmin: props.orgAdmin, spreadsheets: props.spreadsheets, archived: props.archivedView, busy: props.busyId === row.id,
+    });
 }
 
 /** The pieces of what a row says about itself: kind, sources, home, owner, when, edited by, folder. */

@@ -81,7 +81,7 @@ describe('the editor bar', () => {
         expect(p.onPrint).toHaveBeenCalled();
         await userEvent.click(screen.getByRole('button', { name: 'More' }));
         const more = screen.getAllByRole('menuitem').map((m) => m.textContent);
-        expect(more).toEqual(expect.arrayContaining(['Rename', 'Edit template', 'Stop using the house style', 'Outline', 'Find in document', 'Comments', 'History', 'Keyboard shortcuts', 'Move to a project']));
+        expect(more).toEqual(expect.arrayContaining(['Rename', 'Edit template', 'Stop using the house style', 'Outline', 'Find in document', 'Comments', 'History', 'Keyboard shortcuts', 'Make a copy', 'Move to project…', 'Archive']));
         expect(more).not.toContain('Read without editing');
     });
 
@@ -125,13 +125,26 @@ describe('the editor bar', () => {
         expect(await within(share).findByText('2 people and 1 group can open this.')).toBeInTheDocument();
         expect(within(share).getByTestId('share-person-user:u-ilse')).toHaveTextContent('Ilse VerbeekEditor');
         expect(within(share).getByTestId('share-person-group:g-tax')).toHaveTextContent('Team BelastingenEditor');
-        // The move is the document's own filing (a project and a folder), not a second way to move it.
         await userEvent.click(within(share).getByRole('button', { name: 'Move to project…' }));
-        expect(await screen.findByRole('dialog', { name: 'Move to a project' })).toBeInTheDocument();
-        await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+        expect(await screen.findByRole('dialog', { name: 'Move "Offerte De Vries BV" to a project' })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         await userEvent.click(screen.getByTestId('home-chip'));
         await userEvent.click(await screen.findByRole('button', { name: 'Change who can open this…' }));
         expect(await screen.findByRole('combobox', { name: 'Who has access' })).toBeInTheDocument();
+    });
+
+    it('in a project, Share opens the same dialog as the home chip, for every reader', async () => {
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            const url = String(input instanceof Request ? input.url : input);
+            if (url.includes('/members')) return json({ ownerId: 'me', members: [], people: { me: { name: 'Mo' } }, groups: {} });
+            return json({ id: 'p1', name: 'Launch' });
+        });
+        render(<PageToolbar {...pageProps({ currentUserId: 'you', doc: doc({ docType: 'page', projectId: 'p1' }) })} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByTestId('document-share'));
+        const share = await screen.findByRole('dialog', { name: 'Share Offerte De Vries BV' });
+        expect(await within(share).findByText('1 person in Launch can open this.')).toBeInTheDocument();
+        expect(within(share).queryByRole('combobox', { name: 'Who has access' })).toBeNull();
     });
 
     it('shows a reader of somebody else\'s document where it lives, as a label', () => {

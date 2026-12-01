@@ -51,7 +51,7 @@ describe('LibraryTab', () => {
         expect(screen.queryByTestId('project-reference-section')).toBeNull();
     });
 
-    it('opens a shared document from cards and rows, and returns to Documents within the project Library', async () => {
+    it('opens a shared document from cards and rows, and returns to the part of the Library it was opened from', async () => {
         const doc = { id: 'd1', name: 'Customer portal rollout plan', docType: 'presentation', userId: 'owner', editable: false, projectId: 'p1', bodyHtml: '<p>Launch plan</p>', settings: {} };
         const file = { id: 'f1', name: 'Handbook.pdf', status: 'ready' };
         const api = makeFakeApi({
@@ -79,13 +79,15 @@ describe('LibraryTab', () => {
 
         await user.click(within(editor).getByRole('button', { name: 'Documents' }));
         const library = await screen.findByTestId('project-library-tab');
-        expect(navigate).toHaveBeenLastCalledWith('documents', null);
-        expect(within(library).getByRole('radio', { name: 'Documents' })).toBeChecked();
+        expect(navigate).toHaveBeenLastCalledWith('library', null);
+        expect(within(library).getByRole('radio', { name: 'All' })).toBeChecked();
+        await user.click(within(library).getByRole('radio', { name: 'Documents' }));
         await user.click(within(library).getByRole('radio', { name: 'List' }));
         await user.click(await screen.findByRole('button', { name: doc.name }));
         expect(await screen.findByTestId('designed-editor')).toBeInTheDocument();
 
         await user.click(within(await screen.findByTestId('designed-editor')).getByRole('button', { name: 'Documents' }));
+        expect(navigate).toHaveBeenLastCalledWith('documents', null);
         await user.click(await screen.findByRole('radio', { name: 'All' }));
         expect(navigate).toHaveBeenLastCalledWith('library', null);
         await user.click(await screen.findByRole('button', { name: file.name }));

@@ -10,7 +10,7 @@ import type React from 'react';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import { ListRow } from '@/ui/ListRow';
-import { Menu } from '@/ui/Menu';
+import { Menu, type MenuItem } from '@/ui/Menu';
 import type { ItemPin } from './useItemPin';
 
 export interface RowItem {
@@ -39,23 +39,25 @@ function iconOf(item: RowItem): LucideIcon {
 }
 
 /** A row's menu: Open, pin for everyone (editors and owners), and Move out of project for who may. */
-export function useRowMenuItems() {
+function useRowMenuItems() {
     const { t } = useTranslation();
-    return (item: RowItem, onOpen: (item: RowItem) => void, onMoveOut: (item: RowItem) => void, pin?: ItemPin) => [
+    return (item: RowItem, onOpen: (item: RowItem) => void, onMoveOut?: (item: RowItem) => void, pin?: ItemPin) => [
         { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => onOpen(item) },
         ...(pin ? pin.menuItems(item.kind, item.id, item.title) : []),
-        ...(item.movable ? [{ id: 'move-out', label: t('project_frame.move.out', 'Move out of project'), icon: FolderOutput, onSelect: () => onMoveOut(item) }] : []),
+        ...(item.movable && onMoveOut ? [{ id: 'move-out', label: t('project_frame.move.out', 'Move out of project'), icon: FolderOutput, onSelect: () => onMoveOut(item) }] : []),
     ];
 }
 
-export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, pin, testId }: {
+export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, pin, testId, menuOf }: {
     items: RowItem[];
     kindLabel: (item: RowItem) => string;
     onOpen: (item: RowItem) => void;
-    onMoveOut: (item: RowItem) => void;
+    onMoveOut?: (item: RowItem) => void;
     /** "Pin for everyone" / "Unpin" in the row menu (editors and owners). */
     pin?: ItemPin;
     testId: string;
+    /** The row's menu where the kind has its own (documents: pages/documents/library/documentMenu); else Open, pin and Move out. */
+    menuOf?: (item: RowItem) => MenuItem[];
 }) {
     const { t } = useTranslation();
     const rel = useRelativeTime();
@@ -65,7 +67,7 @@ export default function ProjectItemRows({ items, kindLabel, onOpen, onMoveOut, p
             {items.map((item) => {
                 const meta = [kindLabel(item), ...item.details, item.at ? rel(item.at) : ''].filter(Boolean).join(' · ');
                 const pinned = pin?.isPinned(item.kind, item.id) === true;
-                const menuItems = menuFor(item, onOpen, onMoveOut, pin);
+                const menuItems = menuOf ? menuOf(item) : menuFor(item, onOpen, onMoveOut, pin);
                 return (
                     <div role="listitem" key={`${item.kind}-${item.id}`} data-testid={`project-${item.kind}-${item.id}`}>
                         <ListRow

@@ -18,8 +18,9 @@ vi.mock('../../utils/helpers', async (importOriginal) => ({
 }));
 
 import {
-    useCreateProjectDocument, useMyMeetingsQuery, useProjectFilesQuery, useProjectSection, useUploadProjectFile,
+    useCreateProjectDocument, useProjectFilesQuery, useProjectSection, useUploadProjectFile,
 } from './projectContent';
+import { useMyMeetingsQuery } from './projectPickers';
 
 beforeEach(() => {
     for (const m of ['get', 'post', 'put', 'delete'] as const) client[m] = vi.fn();

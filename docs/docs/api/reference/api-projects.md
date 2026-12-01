@@ -618,6 +618,7 @@ No request schema.
 | `starterId` | string |  | min length 1; max length 100 |
 | `templateId` | string |  | min length 1; max length 100 |
 | `locale` | string |  | min length 2; max length 20 |
+| `reuseBlank` | boolean |  |  |
 
 ### `GET /api/projects/:id/files`
 

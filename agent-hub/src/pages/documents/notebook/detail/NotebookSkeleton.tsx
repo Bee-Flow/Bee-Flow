@@ -68,7 +68,7 @@ export function NotebookLoadError({ status, message, onBack, onRetry }: { status
                 <div className="flex justify-center gap-2 pt-1">
                     {onBack && (
                         <button type="button" onClick={onBack} className="px-3 py-1.5 rounded-lg text-[13px] font-medium border border-[var(--border-default)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]">
-                            {t('notebooks.back_to_notebooks', 'Back to notebooks')}
+                            {t('documents.back', 'Back to Documents')}
                         </button>
                     )}
                     {!missing && onRetry && (

@@ -78,7 +78,7 @@ export interface LibraryFilters {
     category?: string;
     visibility?: string;
     docType?: string;
-    sort?: 'updated' | 'name';
+    sort?: 'updated' | 'oldest' | 'created' | 'name';
     offset: number;
     limit: number;
     archived?: boolean;
@@ -144,7 +144,7 @@ export function useLibrary(filters: LibraryFilters) {
                 ...rest,
                 ...(archived ? { archived: '1' } : { kind }),
                 folderId: rest.folderId,
-            }) as Promise<{ documents: LibraryRow[]; total: number; people: People; notebooks?: boolean; spreadsheets?: boolean }>;
+            }) as Promise<{ documents: LibraryRow[]; total: number; people: People; notebooks?: boolean; spreadsheets?: boolean; categories?: string[] }>;
         },
         placeholderData: (previous, previousQuery) => {
             const before = previousQuery?.queryKey[2] as LibraryFilters | undefined;

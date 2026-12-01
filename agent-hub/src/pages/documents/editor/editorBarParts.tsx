@@ -1,30 +1,27 @@
 // What the editor bar opens, the same for every kind of document: the home
 // chip (who can open the document, in the one Share dialog, with its move to
 // or out of a project), Share (the owner's audience: private, some people or
-// groups, the whole organisation), Rename and "Move to a project" (the filing
-// that used to be "Save in project" on the fill-in form) from the three-dot
-// menu, and "Ask Bee" for a page: the page beside a new chat, where Bee reads
+// groups, the whole organisation), Rename and the actions its card in the
+// library has too (copy, move, folder, archive) from the three-dot menu, and "Ask Bee" for a page: the page beside a new chat, where Bee reads
 // it and proposes changes.
 
-import { FolderInput, PencilLine, type LucideIcon } from 'lucide-react';
+import { PencilLine } from 'lucide-react';
 import { useState } from 'react';
 import { useProjectQuery } from '@/api/queries/projects';
-import SaveToProject from '@/components/documents/fill/SaveToProject';
 import ItemHomeControl, { type HomeOverlay } from '@/components/projects/frame/ItemHomeControl';
 import useTranslation from '@/hooks/useTranslation';
 import { Dialog } from '@/ui/Dialog';
 import { HomeChip } from '@/ui/HomeChip';
+import { announceMoved, announceUpdated } from '../documentEvents';
 import { useSessionUser, type StudioDocument } from '../documentQueries';
+import { openLibraryDocument } from '@/components/chat/MessageItem/openLibraryDocument';
+import { useDocumentMenu, type DocumentRef } from '../library/documentMenu';
+import useDocumentDialogs from '../library/useDocumentDialogs';
 import DocumentSharingDialog from '../library/DocumentSharingDialog';
 import { homeOf, type EditorBarProps, type EditorMenuItem } from './EditorBar';
 import { useAudiencePeople } from './useAudiencePeople';
 
-type ShareDoc = Pick<StudioDocument, 'id' | 'name' | 'docType' | 'userId' | 'sharing' | 'projectId'>;
-
-/** The document changed where it lives or who can open it: the open editor and the library read it again. */
-function announceUpdate(id: string) {
-    window.dispatchEvent(new CustomEvent('beeflow:document-updated', { detail: { id } }));
-}
+type ShareDoc = Pick<StudioDocument, 'id' | 'name' | 'docType' | 'kind' | 'userId' | 'sharing' | 'projectId' | 'projectRole'>;
 
 /**
  * The home chip of an open document. For its owner and inside a project it opens the one Share dialog: who
@@ -32,11 +29,11 @@ function announceUpdate(id: string) {
  * and its move ("Move to project…" is the document's own filing, `onMove`). A reader of somebody else's
  * document outside a project sees where it lives as a label.
  */
-function DocumentHome({ doc, currentUserId, onMove, onEditAudience }: {
+function DocumentHome({ doc, currentUserId, onMove, onEditAudience, overlay, setOverlay }: {
     doc: ShareDoc; currentUserId: string | null; onMove?: () => void; onEditAudience: () => void;
+    overlay: HomeOverlay; setOverlay: (next: HomeOverlay) => void;
 }) {
     const { t } = useTranslation();
-    const [overlay, setOverlay] = useState<HomeOverlay>(null);
     const owner = !!currentUserId && doc.userId === currentUserId;
     const projectId = doc.projectId || null;
     const project = useProjectQuery(projectId);
@@ -54,13 +51,14 @@ function DocumentHome({ doc, currentUserId, onMove, onEditAudience }: {
             home={home} people={people}
             onMove={onMove} onEditAudience={onEditAudience}
             overlay={overlay} onOverlayChange={setOverlay}
-            onChanged={() => announceUpdate(doc.id)}
+            onChanged={(change) => (change.projectId !== undefined ? announceMoved(doc.id) : announceUpdated(doc.id))}
         />
     );
 }
 
 /** Share's tooltip: who can open the document now, or why this reader cannot change that. */
-function shareHint(t: ReturnType<typeof useTranslation>['t'], audience: string, owner: boolean): string {
+function shareHint(t: ReturnType<typeof useTranslation>['t'], audience: string, owner: boolean, inProject: boolean): string {
+    if (inProject) return t('documents_library.share.in_project', 'Everyone in the project can open it');
     if (!owner) return t('doc_redesign.bar.share_owner_only', 'Only the owner can change who can open this');
     if (audience === 'organisation') return t('doc_members.share_state_organisation', 'Everyone in your organisation can open it');
     if (audience === 'restricted') return t('doc_members.share_state_restricted', 'Shared with some people');
@@ -71,10 +69,16 @@ function shareHint(t: ReturnType<typeof useTranslation>['t'], audience: string, 
 export function useEditorShare(doc: ShareDoc, currentUserId: string | null, onMove?: () => void) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
+    const [overlay, setOverlay] = useState<HomeOverlay>(null);
     const owner = !!currentUserId && doc.userId === currentUserId;
+    const inProject = !!doc.projectId;
     const bar: Pick<EditorBarProps, 'home' | 'share'> = {
-        home: <DocumentHome doc={doc} currentUserId={currentUserId} onMove={onMove} onEditAudience={() => setOpen(true)} />,
-        share: { onClick: () => setOpen(true), disabled: !owner, hint: shareHint(t, doc.sharing?.audience || 'private', owner) },
+        home: <DocumentHome doc={doc} currentUserId={currentUserId} onMove={onMove} onEditAudience={() => setOpen(true)} overlay={overlay} setOverlay={setOverlay} />,
+        // In a project its members are who can open it: Share shows the same dialog as the home chip, to every reader.
+        share: {
+            onClick: () => { if (inProject) setOverlay('share'); else setOpen(true); },
+            disabled: !owner && !inProject, hint: shareHint(t, doc.sharing?.audience || 'private', owner, inProject),
+        },
     };
     const dialog = open && owner
         ? <DocumentSharingDialog row={{ id: doc.id, name: doc.name, docType: doc.docType, userId: doc.userId }} onClose={() => setOpen(false)} />
@@ -109,26 +113,25 @@ export function useRenameItem(name: string, canRename: boolean, onRename: (name:
 }
 
 /**
- * "Move to a project" (a person's own document) or "Put in a folder" (a project's document) in the
- * three-dot menu: the filing the fill-in form offered as "Save in project". The home chip says where
- * the document is; this is how it moves, from the menu and from the chip's Share dialog (`open`).
+ * The actions an open document shares with its card in the library (documentMenu.ts): a copy, moving it into or out of
+ * a project, its folder there, archiving. `open` is the move, for the home chip's Share dialog. Renaming and sharing
+ * have their own places in the bar.
  */
-export function useFilingItem(doc: ShareDoc & { editable?: boolean }, currentUserId: string | null, onFiled?: () => void) {
-    const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const inProject = !!doc.projectId;
-    const may = inProject ? doc.editable !== false : !!currentUserId && doc.userId === currentUserId;
-    const label = inProject ? t('doc_redesign.menu.folder', 'Put in a project folder') : t('doc_redesign.menu.move_to_project', 'Move to a project');
-    const icon: LucideIcon = FolderInput;
-    const ask = may ? () => setOpen(true) : undefined;
-    const item: EditorMenuItem | null = ask ? { id: 'filing', label, icon, onSelect: ask } : null;
-    const dialog = (
-        <Dialog open={open} onClose={() => setOpen(false)} title={label} cancelLabel={t('doc_redesign.filing.done', 'Done')}>
-            <SaveToProject documentId={doc.id} projectId={doc.projectId ?? null}
-                onFiled={() => { announceUpdate(doc.id); onFiled?.(); }} />
-        </Dialog>
-    );
-    return { item, dialog, open: ask };
+export function useFilingItem(doc: ShareDoc & { editable?: boolean }, currentUserId: string | null, { isPanel = false, onLeave }: { isPanel?: boolean; onLeave?: () => void } = {}) {
+    const menu = useDocumentMenu();
+    const documents = useDocumentDialogs({
+        me: currentUserId,
+        onGone: () => onLeave?.(),
+        // Beside a chat the copy stays in the library: opening it would take the chat away.
+        onCopied: (copy) => { if (!isPanel) openLibraryDocument(copy.id); },
+    });
+    const { copy, move, projectFolder, archive } = documents.acts;
+    const ref: DocumentRef = { ...doc, audience: doc.sharing?.audience ?? 'private' };
+    const may = !!currentUserId && (doc.userId === currentUserId || (!!doc.projectId && doc.projectRole === 'owner'));
+    const items = menu(ref, { copy, move, projectFolder, archive }, {
+        me: currentUserId, projectEditor: doc.editable !== false, mayMoveOut: may, spreadsheets: doc.userId === currentUserId, busy: documents.busy,
+    });
+    return { items, dialog: documents.dialogs, open: may && !doc.projectId ? () => move(ref) : undefined };
 }
 
 /** How many animation frames "Ask Bee" waits for the chat to be there to take the page beside it. */

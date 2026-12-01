@@ -15,7 +15,7 @@ export function docTypeLabel(t: TranslateFn, docType: string | null | undefined)
         case 'letter': return t('project_content.doc_type_letter', 'Letter');
         case 'report': return t('project_content.doc_type_report', 'Report');
         case 'security': return t('project_content.doc_type_security', 'Security document');
-        default: return t('project_content.doc_type_document', 'Document');
+        default: return t('doc_gallery.type_customer', 'Customer document');
     }
 }
 

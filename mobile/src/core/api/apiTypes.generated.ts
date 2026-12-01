@@ -19,7 +19,7 @@ interface Op<P = NoParams, Q = UndeclaredQuery, B = unknown> {
     response: unknown;
 }
 
-/** 2056 operations. */
+/** 2059 operations. */
 export interface ApiOperations {
     'GET /.well-known/microsoft-identity-association.json': Op;
     'GET /.well-known/security.txt': Op;
@@ -4618,6 +4618,7 @@ export interface ApiOperations {
         docType?: string;
         locale?: string;
         name: string;
+        reuseBlank?: boolean;
         starterId?: string;
         templateId?: string;
     }>;
@@ -5603,9 +5604,11 @@ export interface ApiOperations {
         folderId?: string;
         kind?: 'document' | 'template' | 'section';
         limit?: number;
+        mine?: '1';
+        notebooks?: '0';
         offset?: number;
         query?: string;
-        sort?: 'updated' | 'name';
+        sort?: 'updated' | 'oldest' | 'created' | 'name';
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';
     }>;
     'POST /api/studio-documents': Op;
@@ -5613,6 +5616,9 @@ export interface ApiOperations {
     'POST /api/studio-documents/folders': Op<NoParams, UndeclaredQuery, {
         name: string;
         parentId?: string | null;
+    }>;
+    'PATCH /api/studio-documents/folders/{folderId}': Op<{ folderId: string | number }, UndeclaredQuery, {
+        name: string;
     }>;
     'DELETE /api/studio-documents/folders/{folderId}': Op<{ folderId: string | number }>;
     'GET /api/studio-documents/house-style': Op;
@@ -5625,6 +5631,10 @@ export interface ApiOperations {
     'POST /api/studio-documents/import': Op<NoParams, UndeclaredQuery, {
         file: Record<string, unknown>;
         folderId?: string;
+    }>;
+    'POST /api/studio-documents/import-file': Op<NoParams, UndeclaredQuery, {
+        folderId?: string;
+        name?: string;
     }>;
     'DELETE /api/studio-documents/notebooks/{id}': Op<{ id: string | number }>;
     'POST /api/studio-documents/notebooks/{id}/archive': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;
@@ -5644,6 +5654,7 @@ export interface ApiOperations {
     'POST /api/studio-documents/sheets': Op<NoParams, UndeclaredQuery, {
         folderId?: string | null;
         name?: string;
+        reuseBlank?: boolean;
     }>;
     'GET /api/studio-documents/starters': Op<NoParams, {
         locale?: string;
@@ -5655,7 +5666,7 @@ export interface ApiOperations {
         kind?: 'document' | 'template' | 'section';
         limit?: number;
         query?: string;
-        sort?: 'updated' | 'name';
+        sort?: 'updated' | 'oldest' | 'created' | 'name';
         visibility?: 'private' | 'team' | 'restricted' | 'organisation';
     }>;
     'GET /api/studio-documents/{id}': Op<{ id: string | number }>;
@@ -5691,6 +5702,7 @@ export interface ApiOperations {
     'GET /api/studio-documents/{id}/pdf': Op<{ id: string | number }, {
         versionId?: string;
     }>;
+    'DELETE /api/studio-documents/{id}/permanently': Op<{ id: string | number }>;
     'GET /api/studio-documents/{id}/pptx': Op<{ id: string | number }, {
         versionId?: string;
     }>;

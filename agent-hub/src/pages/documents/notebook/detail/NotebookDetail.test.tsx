@@ -34,7 +34,7 @@ describe('opening a notebook', () => {
         const onBack = renderDetail();
         expect(await screen.findByText('This notebook is not available')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Back to notebooks' }));
+        await user.click(screen.getByRole('button', { name: 'Back to Documents' }));
         expect(onBack).toHaveBeenCalledTimes(1);
     });
 

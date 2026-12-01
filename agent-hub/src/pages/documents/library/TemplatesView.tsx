@@ -21,7 +21,7 @@ import { Button } from '@/ui/Button';
 import { Skeleton } from '@/ui/Skeleton';
 import { useStarters, type LibraryRow, type Starter } from '../documentQueries';
 import DocThumbnail from './DocThumbnail';
-import LibraryList, { CategoryChips, useConfirmedActions, useRowActions, useRowMeta, type LibraryListProps } from './LibraryList';
+import LibraryList, { CategoryChips, useRowActions, useRowMeta, type LibraryListProps } from './LibraryList';
 
 type TemplatesPart = 'template' | 'section';
 
@@ -35,10 +35,10 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 /** One own or shared template: the card opens it, its menu holds what its row would, its box selects it for filing. */
-function TemplateCard({ row, props, onAsk }: { row: LibraryRow; props: LibraryListProps; onAsk: (row: LibraryRow, what: 'archive' | 'delete') => void }) {
+function TemplateCard({ row, props }: { row: LibraryRow; props: LibraryListProps }) {
     const { t } = useTranslation();
     const meta = useRowMeta(row, props);
-    const actions = useRowActions(row, props, onAsk);
+    const actions = useRowActions(row, props);
     const selected = props.selection.includes(row.id);
     const selectable = !props.archivedView && !row.managed && row.userId === props.currentUserId;
     return (
@@ -120,7 +120,7 @@ export interface TemplatesViewProps {
 }
 
 /** The organisation's templates and the reader's own, as card sections (or the invitation to make one). */
-function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; onAsk: (row: LibraryRow, what: 'archive' | 'delete') => void; builtIn: React.ReactNode }) {
+function TemplateSections({ list, builtIn }: { list: LibraryListProps; builtIn: React.ReactNode }) {
     const { t } = useTranslation();
     const mine = list.rows.filter((r) => r.userId === list.currentUserId);
     const organisation = list.rows.filter((r) => r.userId !== list.currentUserId);
@@ -128,7 +128,7 @@ function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; on
         <>
             {mine.length > 0 ? (
                 <Section id="doc-templates-mine" title={t('doc_redesign.templates.mine', 'Mine')}>
-                    {mine.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
+                    {mine.map((row) => <TemplateCard key={row.id} row={row} props={list} />)}
                 </Section>
             ) : !list.filtered && (
                 // One quiet line where the reader's own would stand: "New template" is in the page header too.
@@ -140,7 +140,7 @@ function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; on
             )}
             {organisation.length > 0 && (
                 <Section id="doc-templates-org" title={t('doc_redesign.templates.organisation', 'From your organisation')}>
-                    {organisation.map((row) => <TemplateCard key={row.id} row={row} props={list} onAsk={onAsk} />)}
+                    {organisation.map((row) => <TemplateCard key={row.id} row={row} props={list} />)}
                 </Section>
             )}
             {builtIn}
@@ -150,7 +150,6 @@ function TemplateSections({ list, onAsk, builtIn }: { list: LibraryListProps; on
 
 export default function TemplatesView({ part, list, locale, busy, onUseStarter, builtInQuery = '', layout = 'grid' }: TemplatesViewProps) {
     const { t } = useTranslation();
-    const { ask: onAsk, dialog } = useConfirmedActions(list);
     const showBuiltIn = part === 'template' && builtInQuery !== null;
     const starters = useStarters(locale, showBuiltIn);
     const builtIns = { isPending: starters.isPending, list: matchStarters(starters.data || [], builtInQuery || '') };
@@ -169,10 +168,9 @@ export default function TemplatesView({ part, list, locale, busy, onUseStarter, 
     return (
         <div className="flex flex-col gap-6" data-testid="documents-templates">
             {loaded
-                ? <TemplateSections list={list} onAsk={onAsk} builtIn={showBuiltIn ? <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} /> : null} />
+                ? <TemplateSections list={list} builtIn={showBuiltIn ? <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} /> : null} />
                 : <><LibraryList {...list} />{showBuiltIn && <BuiltIn starters={builtIns} busy={busy} onUse={onUseStarter} />}</>}
             {nothing && <p className="m-0 text-center text-[var(--ui-text-muted)]">{t('documents.library.no_matches', 'Nothing matches these filters.')}</p>}
-            {dialog}
         </div>
     );
 }

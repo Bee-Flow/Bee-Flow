@@ -9,7 +9,7 @@
  *   POST   /                 create
  *   GET    /:id              one document, slots included
  *   PATCH  /:id              patch name/type/description/body/css
- *   DELETE /:id              archive (referenced versions remain available)
+ *   DELETE /:id              archive (referenced versions remain available; for good: studioDocuments/libraryItems.mts)
  *   GET    /:id/preview      the composed document as text/html, for the editor iframe
  *                            (a presentation: the slide viewer, core/documents/deckDocument.js)
  *   POST   /:id/preview      a presentation drafted but not saved (outline + look) as the viewer
@@ -129,11 +129,11 @@ const listFilters = {
     // Empty means "the root folder", as the library sends it.
     folderId: docText('folderId is the id of a folder, or empty for the root.', 200).optional(),
     category: docText('category is text.', 200).optional(),
-    sort: choice(['updated', 'name'], 'sort is updated or name.').optional(),
+    sort: choice(['updated', 'oldest', 'created', 'name'], 'sort is updated, oldest, created or name.').optional(),
 };
 const ListQuery = queryOf({
     ...listFilters, ...pageOf('At most 200 are listed.'),
-    archived: choice(['0', '1'], 'archived is 1 for your archived documents.').optional(),
+    archived: choice(['0', '1'], 'archived is 1 for your archived documents.').optional(), mine: choice(['1'], 'mine is 1 for your own documents only.').optional(), notebooks: choice(['0'], 'notebooks is 0 to leave notebooks out.').optional(),
 }, 'The document list');
 const TemplatesQuery = queryOf({ ...listFilters, limit: pageOf('At most 200 are listed.').limit }, 'The template list');
 const StartersQuery = queryOf({ locale: docText('locale is a language code, like en or nl.', 20).optional() }, 'The starters');
@@ -386,14 +386,14 @@ router.get('/', requireAuth, validate({ query: ListQuery }), async (req, res) =>
     try {
         const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 200);
         const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-        const { archived, ...filters } = req.query;
+        const { archived, notebooks: withNotebooks, ...filters } = req.query;
         // A notebook is a document type, listed for whoever may open notebooks.
         const notebooks = await notebookLibraryRouter.notebooksVisible(req);
         const spreadsheets = await sheetRouter.sheetsVisible(req);
-        const { documents, total } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks });
+        const { documents, total } = await documentStore.listDocumentsPage(req.session.user.id, { ...filters, archived: archived === '1', limit, offset, includeNotebooks: notebooks && withNotebooks !== '0' });
         // Owner and last editor are shown by name; the reader's organisation only.
         const people = await describePeople(documents.flatMap(d => [d.userId, d.updatedBy]), orgIdOf(req));
-        res.json({ documents, total, people, notebooks, spreadsheets });
+        res.json({ documents, total, people, notebooks, spreadsheets, categories: await documentStore.listCategories(req.session.user.id, { archived: archived === '1', notebooks }) });
     } catch (err) {
         sendStoreError(res, err, 'Failed to list documents');
     }
@@ -403,7 +403,7 @@ router.post('/', requireAuth, async (req, res) => {
     try {
         const { name, docType, description, bodyHtml, css, settings, kind, visibility, folderId, categories, starterId, locale } = req.body || {};
         const starter = starterId ? require('../core/documents/documentStarters').starters(locale).find(x => x.id === starterId) : null;
-        const doc = await documentStore.createDocument({
+        const doc = (req.body?.reuseBlank === true && !starter && await require('../usecases/untouchedDocument.mts').findUntouched({ userId: req.session.user.id, name, folderId, projectId: null }, docType)) || await documentStore.createDocument({
             ...starter,
             userId: req.session.user.id,
             name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : starter?.name,
@@ -813,7 +813,7 @@ router.get('/:id/pdf', requireAuth, validate({ query: VersionQuery }), async (re
 router.use('/:id/versions', require('./studioDocuments/versions'));
 router.use('/', require('./studioDocuments/presence'));
 router.use('/', require('./studioDocuments/stream'));
-router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter);
+router.use('/', require('./studioDocuments/templateValues.mts').templateValuesRouter, require('./studioDocuments/templateFile.mts').templateFileRouter, require('./studioDocuments/valueRequests.mts').valueRequestsRouter, require('./studioDocuments/fieldNotes.mts').fieldNotesRouter, require('./studioDocuments/libraryItems.mts').libraryItemsRouter);
 router.use('/', notebookLibraryRouter);
 router.use('/', sheetRouter);
 

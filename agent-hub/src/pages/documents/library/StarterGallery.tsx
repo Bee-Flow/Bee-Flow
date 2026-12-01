@@ -4,7 +4,7 @@
 // with fields filled in per customer, and a link to every template), Present
 // (a presentation), and the reader's own templates. Started from the
 // Templates tab it is "New template", and also imports a template file. In the Templates and Reusable sections views only what can be
-// one there is offered: a page, notebook or spreadsheet is never a template.
+// one there is offered: a page, notebook or spreadsheet is never a template, and a text block starts empty.
 
 import { BookOpen, FileChartColumn, FilePenLine, FileText, FileUp, HandCoins, LayoutTemplate, Mail, Presentation, Receipt, Sheet, ShieldCheck, type LucideIcon } from 'lucide-react';
 import React from 'react';
@@ -38,6 +38,8 @@ export interface StarterGalleryProps {
     onSeeTemplates?: () => void;
     /** Import a .bftemplate file as a new template (offered when making a template). */
     onImport?: () => void;
+    /** Import a Word or PDF file as a new document (offered when making a document). */
+    onImportFile?: () => void;
 }
 
 const ICONS: Record<string, LucideIcon> = {
@@ -143,11 +145,24 @@ function OwnTemplatesGroup({ props, t }: GroupProps) {
     );
 }
 
-/** Why the Templates or Reusable sections view offers fewer types. */
+/** A text block starts empty: a quote or an invoice is a whole document, not a piece to reuse in one. */
+function BlankTextBlock({ props, t }: GroupProps) {
+    return (
+        <Group id="doc-gallery-text-block" title={t('documents_library.text_block.group', 'Start empty')}>
+            <Tile docType="page" title={t('documents_library.text_block.blank', 'Empty text block')} hint={t('documents_library.text_block.hint', 'A piece you use again in documents and templates, such as a clause or a signature.')} busy={props.busy} onClick={() => props.onChoose({ type: 'designed', starter: null })} testId="documents-new-designed" />
+        </Group>
+    );
+}
+
+/** Why the Templates view offers fewer types. */
 function viewNote(view: GalleryView, t: Translate): string | null {
     if (view === 'template') return t('doc_gallery.only_in_documents', 'Pages, notebooks and spreadsheets are made in Documents.');
-    if (view === 'section') return t('doc_gallery.only_in_documents_section', 'Pages, notebooks and spreadsheets are made in Documents. A presentation cannot be a reusable section.');
     return null;
+}
+
+function viewTitle(view: GalleryView, t: Translate): string {
+    if (view === 'document') return t('documents.new_button', 'New document');
+    return view === 'template' ? t('doc_redesign.templates.new', 'New template') : t('doc_redesign.gallery.new_text_block', 'New text block');
 }
 
 export default function StarterGallery(props: StarterGalleryProps) {
@@ -155,21 +170,26 @@ export default function StarterGallery(props: StarterGalleryProps) {
     const { t, locale: preferred, strings } = useTranslation();
     const starters = useStarters(readingLocale(preferred, strings, ['documents.new.title']) || 'en', open);
     const note = viewNote(view, t);
-    const title = view === 'document' ? t('documents.new_button', 'New document') : view === 'template' ? t('doc_redesign.templates.new', 'New template') : t('doc_redesign.gallery.new_text_block', 'New text block');
     return (
-        <Modal open={open} onClose={onClose} title={title} size="lg" disableEscapeClose={busy}>
+        <Modal open={open} onClose={onClose} title={viewTitle(view, t)} size="lg" disableEscapeClose={busy}>
             <div className="space-y-5" data-testid="document-gallery">
                 {error && <p role="alert" className="text-[12px] text-[var(--error)]">{error}</p>}
                 {note && <p className="text-xs text-[var(--text-secondary)]" data-testid="document-gallery-note">{note}</p>}
+                {view === 'section' && <BlankTextBlock props={props} t={t} />}
                 {props.onImport && (
                     <Group id="doc-gallery-import" title={t('doc_redesign.gallery.import_group', 'From a file')}>
                         <Tile docType="import" title={t('doc_redesign.library.import', 'Import a template file')} hint={t('doc_template_file.import_hint', 'Import a .bftemplate file as a new template')} busy={busy} onClick={props.onImport} testId="documents-gallery-import" />
                     </Group>
                 )}
                 {view === 'document' && <WriteGroups props={props} t={t} />}
+                {view === 'document' && props.onImportFile && (
+                    <Group id="doc-gallery-import-file" title={t('doc_redesign.gallery.import_group', 'From a file')}>
+                        <Tile docType="import" title={t('documents_library.import.menu', 'Import a Word or PDF file')} hint={t('documents_library.import.hint', 'Its text becomes a page you can edit. You can also drop the file on the list.')} busy={busy} onClick={props.onImportFile} testId="documents-gallery-import-file" />
+                    </Group>
+                )}
                 {/* The person's own templates (and the ones shared with them) come before the built-in ones: they are what they came for. */}
                 {view === 'document' && templates.length > 0 && <OwnTemplatesGroup props={props} t={t} />}
-                <CustomerGroup props={props} t={t} starters={starters} />
+                {view !== 'section' && <CustomerGroup props={props} t={t} starters={starters} />}
                 {view !== 'section' && <PresentGroup props={props} t={t} starters={starters} />}
             </div>
         </Modal>
