@@ -113,7 +113,7 @@ function StartLine({ fill }: { fill: (example: string) => void }) {
 
 /** The start line shows on the home's own empty box, while Bee says and asks nothing. */
 function showsStart(props: BeeInputProps, bee: Pick<ReturnType<typeof useBeeHome>, 'busy' | 'queued' | 'responses' | 'choices' | 'surface' | 'failed' | 'held'>): boolean {
-    const quiet = ![bee.busy, bee.queued, bee.responses.length, bee.choices, bee.surface, bee.failed, bee.held, props.engaged].some(Boolean);
+    const quiet = ![bee.busy, bee.queued, bee.responses.length, bee.choices, bee.surface, bee.failed, bee.held, props.engaged, props.failure].some(Boolean);
     return quiet && !props.advanced && !props.taskId && !props.destinations?.embedded && !props.atLimit && !props.text.trim();
 }
 

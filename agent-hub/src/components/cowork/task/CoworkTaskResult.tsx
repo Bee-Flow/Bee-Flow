@@ -13,7 +13,7 @@ import { autoFixed } from '../coworkProposalModel';
 import { wiringChangeWords } from '../coworkWiringModel';
 import { endedByOwner } from '@/api/coworkState';
 import ResultActions from './ResultActions';
-import { nextMoment, runFailed, runLine, runMarkdown, runStatus } from './coworkTaskModel';
+import { nextMoment, runFailed, runLine, runMarkdown, runStatus, type ReadRun } from './coworkTaskModel';
 import { CARD, CARD_HEAD, Failure, META, UndoNote } from './taskUi';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
 import { useCoworkProposalActions, useCoworkProposals } from '@/api/coworkProposals';
@@ -45,9 +45,9 @@ export function AutoFixNote({ coworkId, t }: { coworkId: string; t: TranslateFn 
 }
 
 /** "Done · Today 08:00", "Failed · …", "Nothing to do · …". */
-function endedWords(run: CoworkRun, t: TranslateFn): { words: string; done: boolean } {
+function endedWords(run: ReadRun, t: TranslateFn): { words: string; done: boolean } {
     const when = fullTimestamp(run.startedAt, t);
-    if (runStatus(run) === 'needs') return { words: t('cowork_task.result.waits', 'Waits for you · {when}', { when }), done: false };
+    if (runStatus(run) === 'needs') return { words: run.ofOther ? t('cowork_task.result.waits_owner', 'Waits · {when}', { when }) : t('cowork_task.result.waits', 'Waits for you · {when}', { when }), done: false };
     if (runFailed(run)) return { words: t('cowork_task.result.failed', 'Failed · {when}', { when }), done: false };
     if (endedByOwner(run.status)) return { words: t('cowork_task.result.stopped', 'Stopped · {when}', { when }), done: false };
     if (run.producedOutput === false) return { words: t('cowork_task.result.nothing', 'Nothing to do · {when}', { when }), done: false };

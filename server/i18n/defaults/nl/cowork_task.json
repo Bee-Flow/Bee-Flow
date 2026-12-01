@@ -604,7 +604,10 @@
     "cowork_task.tested.approve_moment": "Goedkeuren en uitvoeren: {moment}",
     "cowork_task.talk.change_look_first": "Dit is de wijziging. Bekijk haar en zeg nog een keer ja, of druk op Goedkeuren.",
     "cowork_task.gone_title": "Deze opdracht is hier niet",
-    "cowork_task.gone_back": "Terug naar Cowork"
+    "cowork_task.gone_back": "Terug naar Cowork",
+    "cowork_task.run.waits_owner": "Wacht op een besluit.",
+    "cowork_task.run.by_owner": "De eigenaar heeft de opdracht gestopt.",
+    "cowork_task.result.waits_owner": "Wacht · {when}"
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"
