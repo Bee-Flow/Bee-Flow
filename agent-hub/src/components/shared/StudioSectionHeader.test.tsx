@@ -257,8 +257,8 @@ describe('StudioSectionHeader — slots and exports', () => {
         const ids = Array.from(cluster.children).map((el) => (el as HTMLElement).dataset.testid);
         expect(ids).toEqual(['s-capsule', 's-primary', 's-extras']);
         const primary = screen.getByTestId('s-primary');
-        expect(primary.style.background).toBe('var(--accent-primary)');
-        expect(primary.style.color).toBe('var(--accent-primary-fg)');
+        expect(primary.style.background).toBe(PRIMARY_ACTION_STYLE.background);
+        expect(primary.style.color).toBe(PRIMARY_ACTION_STYLE.color);
     });
 
     it('renders no action cluster when every slot is empty', () => {
@@ -271,5 +271,11 @@ describe('StudioSectionHeader — slots and exports', () => {
         expect(OBJHEAD_FOLD.label).toContain('/objhead:');
         expect(OBJHEAD_FOLD.action).toContain('/objhead:');
         expect(OBJHEAD_FOLD.compact).toBe('@max-[900px]/objhead:hidden');
+    });
+});
+
+describe('PRIMARY_ACTION_STYLE', () => {
+    it('is the primary-button fill every theme declares, so a header action matches the page buttons', () => {
+        expect(PRIMARY_ACTION_STYLE).toEqual({ background: 'var(--button-primary-bg)', color: 'var(--button-primary-fg)' });
     });
 });

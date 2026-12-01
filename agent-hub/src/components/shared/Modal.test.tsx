@@ -277,4 +277,15 @@ describe('Modal initial focus', () => {
         expect(list.closest('p')).toBeNull();
         expect(screen.getByText('Intro').closest('p')?.parentElement?.tagName).toBe('DIV');
     });
+
+    it('draws no empty body between its header and footer when it has nothing but a title and buttons', () => {
+        render(<Modal open onClose={() => {}} title="Delete this?" description="This cannot be undone." footer={<button type="button">Delete</button>} />);
+        const panel = screen.getByRole('dialog');
+        expect(panel.querySelectorAll('header + footer')).toHaveLength(1);
+    });
+
+    it('keeps its body when it has content', () => {
+        render(<Modal open onClose={() => {}} title="Edit" footer={<button type="button">Save</button>}><p>Body</p></Modal>);
+        expect(screen.getByText('Body').parentElement!.nextElementSibling!.tagName).toBe('FOOTER');
+    });
 });
