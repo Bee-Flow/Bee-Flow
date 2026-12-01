@@ -88,6 +88,8 @@ export interface ChatMessage {
     content?: string;
     parentId?: string | null;
     isStreaming?: boolean;
+    /** The person stopped this answer while it was being written. */
+    stopped?: boolean;
     isError?: boolean;
     modelId?: string;
     modelTier?: string;

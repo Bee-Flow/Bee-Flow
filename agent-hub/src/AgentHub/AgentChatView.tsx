@@ -317,6 +317,7 @@ const AgentChatView = ({
                                                     agentId={selectedAgent?.id}
                                                     chatSource="agent"
                                                     onRetry={retryMessage}
+                                                    onContinue={() => sendMessage(t('chat_flow.continue_prompt', 'Please continue where you stopped.'), [])}
                                                     onEditMessage={editAndRegenerate}
                                                     modelTiers={(incognito ? incognitoModelTiers(modelTiers) : modelTiers) as RetryModelTiers}
                                                     incognito={incognito}

@@ -365,7 +365,7 @@ export default function useChatEngine({
         activeFlusherRef.current?.cancel();
         setIsLoading(false);
         setMessages(prev => prev.map(m =>
-            m.isStreaming ? { ...m, isStreaming: false } : m
+            m.isStreaming ? { ...m, isStreaming: false, stopped: true } : m
         ));
     }, []);
 

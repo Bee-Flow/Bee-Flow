@@ -1,0 +1,8 @@
+{
+  "translations": {
+    "chat_flow.continue": "Ga verder",
+    "chat_flow.continue_prompt": "Ga verder waar je gebleven was.",
+    "chat_flow.stopped": "Gestopt"
+  },
+  "sameAsEnglish": []
+}
