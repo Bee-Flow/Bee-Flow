@@ -147,6 +147,16 @@ describe('useConversationLists', () => {
         await waitFor(() => expect(result.current.allAgentConversations.map(c => c._source)).toEqual(['agent', 'direct']));
     });
 
+    it('a new chat reaches the timeline the sidebar shows when the direct list is re-read', async () => {
+        let direct = [{ id: 'd1', updated_at: '2026-01-01T00:00:00Z' }];
+        serve({ '/ai/direct/conversations': () => direct, '/agents/conversations/all': [] });
+        const { result } = renderHookWithClient(() => useConversationLists({ selectedAgentId: undefined as unknown as string, directChatMode: true, chatHistoryMode: 'all-chats' }));
+        await waitFor(() => expect(result.current.allAgentConversations.map(c => c.id)).toEqual(['d1']));
+        direct = [{ id: 'd2', updated_at: '2026-02-01T00:00:00Z' }, ...direct];
+        await act(async () => { await result.current.loadDirectConversations(); });
+        await waitFor(() => expect(result.current.allAgentConversations.map(c => c.id)).toEqual(['d2', 'd1']));
+    });
+
     it('a re-read that is refused keeps the list on screen', async () => {
         serve({ '/ai/direct/conversations': [{ id: 'd1' }] });
         const { result } = renderHookWithClient(() => useConversationLists({ ...ARGS, selectedAgentId: undefined as unknown as string, directChatMode: true }));
