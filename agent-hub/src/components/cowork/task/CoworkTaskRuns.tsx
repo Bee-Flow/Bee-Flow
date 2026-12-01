@@ -19,7 +19,7 @@ import { taskStatusLabel } from '../coworkTaskStatus';
 import { runFailed, runLine, runMarkdown, runReason, runStatus } from './coworkTaskModel';
 import ResultActions from './ResultActions';
 import { TechnicalDetails } from './taskRows';
-import { BTN_LINK, Chevron, LABEL, ReceiptMark, ROW_ACTIONS, TAG_OK } from './taskUi';
+import { BTN_LINK, Chevron, LABEL, META, ReceiptMark, ROW_ACTIONS, TAG_OK } from './taskUi';
 import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
 import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
@@ -32,7 +32,7 @@ const SHOWN = 10;
 function Receipt({ coworkId, runId, t }: { coworkId: string; runId: string; t: TranslateFn }) {
     const receipt = useRunReceipt(coworkId, runId, true).data;
     const chain = useReceipts(coworkId).data;
-    if (!receipt || typeof receipt.seq !== 'number') return null;
+    if (!receipt || typeof receipt.seq !== 'number') return <span className={META}>{t('cowork_task.receipts.none', 'No receipts yet')}</span>;
     const checked = receipt.signed && !!chain?.verdict.ok;
     return (
         <span className={ROW_ACTIONS}>
