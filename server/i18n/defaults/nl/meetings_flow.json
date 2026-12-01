@@ -1,0 +1,15 @@
+{
+  "translations": {
+    "meetings_flow.audience_title": "Wie kan deze vergadering openen",
+    "meetings_flow.audience_description": "Kies wie de notities, het transcript en de opname mag lezen.",
+    "meetings_flow.audience_done": "Klaar",
+    "meetings_flow.audience_hint": "Persoonlijk stopt ook het delen met de mensen die je op naam hebt toegevoegd.",
+    "meetings_flow.back_to_apps": "Terug naar Apps",
+    "meetings_flow.back_to_meetings": "Terug naar vergaderingen",
+    "meetings_flow.form_not_live_text": "Alleen jij ziet dit, omdat je het formulier kunt bewerken. Zet het formulier aan om het voor anderen te openen, of probeer het eerst met een testlink.",
+    "meetings_flow.form_not_open": "Nog niet open",
+    "meetings_flow.source_upload": "Geüpload",
+    "meetings_flow.transcribing_desc": "Dit loopt op de achtergrond, dus je kunt dit sluiten en later terugkomen. Een lange opname kan even duren. De notities verschijnen vanzelf zodra ze klaar zijn."
+  },
+  "sameAsEnglish": []
+}

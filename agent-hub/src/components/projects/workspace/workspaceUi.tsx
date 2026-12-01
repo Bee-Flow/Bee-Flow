@@ -20,7 +20,7 @@ export const SELECT_CLASS =
 
 const PRIMARY_CLASS =
     'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[10px] text-xs font-semibold whitespace-nowrap '
-    + 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors '
+    + 'bg-[var(--button-primary-bg)] text-[var(--button-primary-fg)] hover:bg-[var(--button-primary-hover)] transition-colors '
     + 'disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]';
 
 const SECONDARY_CLASS =

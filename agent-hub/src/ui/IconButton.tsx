@@ -1,5 +1,6 @@
 import type React from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { useControlSize } from './controlSize';
 import { Tooltip } from './Tooltip';
 import { cx, FOCUS_RING } from './cx';
 
@@ -18,7 +19,8 @@ interface IconButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElem
     ref?: React.Ref<HTMLButtonElement>;
 }
 
-export function IconButton({ icon: Icon, label, size = 'md', pressed, type = 'button', className, ref, ...rest }: IconButtonProps) {
+export function IconButton({ icon: Icon, label, size: ownSize, pressed, type = 'button', className, ref, ...rest }: IconButtonProps) {
+    const size = useControlSize(ownSize);
     return (
         <Tooltip content={label} describes={false}>
             <button

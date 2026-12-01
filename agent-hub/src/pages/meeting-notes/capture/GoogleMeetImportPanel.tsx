@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '@/ui/Button';
 import { useQuery } from '@tanstack/react-query';
 import { Video, Loader2, RefreshCw, Download, Check, Clock } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
@@ -70,15 +71,9 @@ function RecordingAction({ item, pending, busy, uploading, onImport, t }: Record
                 <Clock className="w-3.5 h-3.5" /> {t('meetings.gmeet_pending', 'Waiting for Google')}
             </span>
         ) : item.recordingState === 'available' ? (
-            <button
-                type="button"
-                onClick={onImport}
-                disabled={uploading}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 flex-shrink-0 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]"
-            >
-                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            <Button variant="primary" size="sm" icon={Download} busy={busy} onClick={onImport} disabled={uploading}>
                 {busy ? t('meetings.transcribing', 'Transcribing…') : t('meetings.transcribe', 'Transcribe')}
-            </button>
+            </Button>
         ) : item.recordingState === 'processing' ? (
             <button
                 type="button"

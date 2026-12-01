@@ -5,7 +5,7 @@ import { buildMentionMarkers, buildTimelineMarkers } from '../lib/timelineMarker
 import * as api from '@/api/transcriptionsApi';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSummaryTemplatesQuery } from '@/api/queries/meetingLibrary';
-import { TABS } from './meetingTabs';
+import useMeetingTab from './useMeetingTab';
 import type { MeetingNote, SeriesPrevious } from './meetingDetailTypes';
 import type { CustomTemplate, SummaryTemplates } from './summaryTemplates.types';
 
@@ -86,7 +86,7 @@ function usePlayer(data: MeetingNote | null, currentUserName: string | undefined
  */
 export default function useMeetingPaneState(id: string | null, data: MeetingNote | null, currentUserName: string | undefined, onReset: () => void) {
     const [chatOpen, setChatOpen] = useState(false);
-    const [tab, setTab] = useState<string>(TABS.NOTES);
+    const { tab, setTab, resetFromAddress } = useMeetingTab();
     const [speakerEditorOpen, setSpeakerEditorOpen] = useState(false);
     const [regenerateOffer, setRegenerateOffer] = useState(false);
     const templates = useSummaryTemplates();
@@ -96,7 +96,7 @@ export default function useMeetingPaneState(id: string | null, data: MeetingNote
 
     const resetPanes = useEffectEvent(() => {
         setChatOpen(false);
-        setTab(TABS.NOTES);
+        resetFromAddress();
         setSpeakerEditorOpen(false);
         setRegenerateOffer(false);
         setTemplateEditorOpen(false);
