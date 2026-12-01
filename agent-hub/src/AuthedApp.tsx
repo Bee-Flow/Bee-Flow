@@ -510,8 +510,8 @@ function App() {
                 const isCreate = projectId === '';
                 const next = {
                     projectId: isCreate ? '' : (projectId || null),
-                    tab: isCreate || !projectId ? null : (tab || null),
-                    sub: isCreate || !projectId || !tab ? null : (sub || null),
+                    tab: isCreate ? null : (tab || null),
+                    sub: isCreate || !tab ? null : (sub || null),
                 };
                 const path = projectRoutePath(next.projectId, next.tab, next.sub);
                 // Leaving the create form for the project it just created, or a

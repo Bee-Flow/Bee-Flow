@@ -10,6 +10,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM } from '@/ui/cx';
 import { logger } from '@/utils/logger';
 import Modal from '../../shared/Modal';
+import useConfirm from '../../shared/useConfirm';
 import { ColorSwatches, DescriptionField, IconPicker, NameField } from './ProjectIdentityFields';
 import { projectErrorText } from './projectErrorText';
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, projectTileStyle } from './projectVisuals';
@@ -51,6 +52,19 @@ export default function ProjectCreateForm({ onCancel, onCreated }: {
         return (value: CreateDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
     }
 
+    const { confirm, confirmDialog } = useConfirm();
+    // With something filled in, leaving asks first.
+    const leave = async () => {
+        const typed = !!draft.name.trim() || !!draft.description.trim();
+        if (!typed || await confirm({
+            title: t('project_flow.create.leave_title', 'Discard this project?'),
+            description: t('project_flow.create.leave_body', 'What you filled in is lost.'),
+            confirmLabel: t('project_flow.create.leave_confirm', 'Discard'),
+            cancelLabel: t('project_home.settings.leave_stay', 'Keep editing'),
+            destructive: true,
+        })) onCancel();
+    };
+
     const submit = async (e?: React.FormEvent) => {
         e?.preventDefault();
         const name = draft.name.trim();
@@ -65,11 +79,11 @@ export default function ProjectCreateForm({ onCancel, onCreated }: {
     };
 
     return (
-        <Modal open onClose={onCancel} size="md" title={t('project_home.create.title', 'New project')} disableEscapeClose={create.isPending}
+        <Modal open onClose={() => { if (looks) setLooks(false); else void leave(); }} size="md" title={t('project_home.create.title', 'New project')} disableEscapeClose={create.isPending}
             data-testid="project-create"
             footer={(
                 <div className="flex w-full items-center justify-end gap-2">
-                    <SecondaryButton onClick={onCancel} disabled={create.isPending}>{t('project_home.cancel', 'Cancel')}</SecondaryButton>
+                    <SecondaryButton onClick={() => void leave()} disabled={create.isPending}>{t('project_home.cancel', 'Cancel')}</SecondaryButton>
                     <PrimaryButton type="submit" form="project-create-form" busy={create.isPending} data-testid="project-create-submit">
                         {t('project_home.create.submit', 'Create project')}
                     </PrimaryButton>
@@ -94,6 +108,7 @@ export default function ProjectCreateForm({ onCancel, onCreated }: {
                 </p>
                 <ErrorText testId="project-create-error">{create.error ? projectErrorText(t, create.error, t('project_home.create.failed', 'Could not create the project.')) : null}</ErrorText>
             </form>
+            {confirmDialog}
         </Modal>
     );
 }

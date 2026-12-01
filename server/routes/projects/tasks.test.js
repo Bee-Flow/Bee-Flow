@@ -36,10 +36,12 @@ const ROLES = {
     p1: { olga: 'owner', ed: 'editor', eve: 'editor', vic: 'viewer' },
     sol: { olga: 'owner', ed: 'editor' },
     nokey: { olga: 'owner', ed: 'editor' },
+    solo: { olga: 'owner' },
 };
 const PROJECTS = {
     p1: { id: 'p1', name: 'Launch', organizationId: 'org1', kind: 'workspace' },
     sol: { id: 'sol', name: 'Bundle', organizationId: 'org1', kind: 'solution' },
+    solo: { id: 'solo', name: 'Alone', organizationId: 'org1', kind: 'workspace' },
     nokey: { id: 'nokey', name: 'Broken vault', organizationId: 'org1', kind: 'workspace' },
 };
 const FILED = { document: new Set(['doc-1']), notebook: new Set(['nb-1']), meeting: new Set(['mt-1']) };
@@ -80,6 +82,7 @@ const api = serve('/api/projects', makeProjectTasksRouter({
     chatCrypto,
     filedIds: async (projectId, kind) => (projectId === 'p1' ? FILED[kind] : new Set()),
     readMeeting: async (req, project, id) => (id === NOTE.id && project.id === 'p1' ? NOTE : null),
+    listAudience: async (project) => Object.keys(ROLES[project.id] || {}),
     listPeople: async () => [{ id: 'olga', name: 'Olga' }, { id: 'ed', name: 'Ed Editor' }, { id: 'eve', name: 'Eve' }],
     emit: async (projectId, event) => { events.push({ projectId, ...event }); },
     publishTransient: async (...args) => { transient.push(args); },
@@ -568,4 +571,11 @@ test('the AI improvements take no fields: one sent is refused by name and the AI
     }
     assert.strictEqual(asked.length, before);
     assert.strictEqual((await call('POST', `/api/projects/p1/tasks/${task.id}/improve`, { body: {} })).status, 200);
+});
+
+test('a task made by somebody alone in the project is theirs; with colleagues, or when they say nobody, it starts unassigned', async () => {
+    const make = async (projectId, body) => (await call('POST', `/api/projects/${projectId}/tasks`, { body: { title: 'Plan', ...body }, user: OWNER })).body.task.assigneeIds;
+    assert.deepStrictEqual(await make('solo', {}), ['olga']);
+    assert.deepStrictEqual(await make('solo', { assigneeIds: [] }), []);
+    assert.deepStrictEqual(await make('p1', {}), []);
 });

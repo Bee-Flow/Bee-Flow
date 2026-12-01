@@ -24,6 +24,7 @@ export default function ArchivedBand({ project, isOwner }: { project: Project; i
         <Notice
             icon={Archive}
             testId="project-archived-band"
+            level
             action={isOwner ? (
                 <PrimaryButton
                     busy={restore.isPending}

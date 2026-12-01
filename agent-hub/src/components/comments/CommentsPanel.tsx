@@ -26,6 +26,7 @@ import type { CommentAiResult, CommentAnchor, CommentTargetType, CommentThread a
 import { useTranslation } from '../../hooks/useTranslation';
 import SegmentedControl from '../shared/SegmentedControl';
 import { GhostButton, LoadingRow, Notice, PrimaryButton, SecondaryButton } from '../projects/workspace/workspaceUi';
+import { draftKey, readDraft } from '../projects/workspace/chat/drafts';
 import { clampAnchor, isUsableAnchor } from './commentAnchors';
 import { commentErrorText } from './commentErrors';
 import CommentThread from './CommentThread';
@@ -176,8 +177,9 @@ function ResolvedLine({ thread, model, currentUserId, targetType }: { thread: Th
 /** The plain list: open threads, resolved ones as single lines, and a field that becomes the form. */
 function PlainComments({ props, model }: { props: CommentsPanelProps; model: CommentsPanelModel }) {
     const { t } = useTranslation();
-    const [drafting, setDrafting] = useState(false);
     const me = props.currentUser?.id || null;
+    const unsent = draftKey(me, `comment:${props.targetType}:${props.targetId}`);
+    const [drafting, setDrafting] = useState(() => !!readDraft(unsent));
     return (
         <div className={`flex flex-col gap-2 ${props.className || ''}`.trim()} aria-label={t('comments.panel_label', 'Comments')} data-testid="comments-panel">
             <ThreadList model={model} filter="open" drafting={drafting} quietEmpty currentUserId={me} targetType={props.targetType} />
@@ -189,7 +191,7 @@ function PlainComments({ props, model }: { props: CommentsPanelProps; model: Com
                 </button>
             )}
             {model.canComment && drafting && (
-                <NewCommentForm target={model.target} anchor={null} candidates={model.people.candidates} aiPolicy={model.query.data?.aiPolicy ?? null}
+                <NewCommentForm target={model.target} anchor={null} draftKey={unsent} candidates={model.people.candidates} aiPolicy={model.query.data?.aiPolicy ?? null}
                     onCreated={(thread, ai, askedAi) => {
                         setDrafting(false);
                         model.setActiveId(thread.id);

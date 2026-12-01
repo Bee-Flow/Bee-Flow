@@ -73,6 +73,7 @@ const P = require('./tasksPoker');
  *   emit?: (projectId: string, event: Parameters<typeof import('../../core/projectFeed').emitProjectEvent>[1]) => Promise<void>, // durable event
  *   publishTransient?: typeof import('../../core/projectEventBus').publishTransient, // the live poker session
  *   logActivity?: typeof import('../../stores/projectStore').logActivity,
+ *   listAudience?: (project: { id: string, ownerId?: string|null }) => Promise<string[]|null>,
  *   newId?: () => string }} [deps]
  */
 function makeProjectTasksRouter(deps = {}) {

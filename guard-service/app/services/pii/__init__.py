@@ -81,6 +81,7 @@ from .chunking import (
     _ThreadLocalTokenizer,
     _token_index_at_char,
 )
+from .clock_times import _TIME_OF_DAY_RE
 from .custom_labels import (
     CUSTOM_SOURCE,
     _CustomSpec,
@@ -113,7 +114,6 @@ from .postprocess import (
     _EXTENSION_SUFFIX_RE,
     _MIN_DIGITS_BY_CATEGORY,
     _OPAQUE_ID_RE,
-    _TIME_OF_DAY_RE,
     _TRAILING_PUNCT,
     _TUSSENVOEGSEL_TAIL_RE,
     _apply_validators,

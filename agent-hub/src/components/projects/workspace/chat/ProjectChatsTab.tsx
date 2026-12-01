@@ -23,7 +23,8 @@ import { useTaskDialog } from '../tasks/useTaskDialog';
 import { useItemPin } from '../../frame/useItemPin';
 import { canEditProject, type ChatsTabProps } from '../types';
 import { GhostButton, LoadingRow, Notice } from '../workspaceUi';
-import ChatListRow, { isTeamItem, type ChatRowContext } from './ChatListRow';
+import ChatListRow from './ChatListRow';
+import { isTeamItem, type ChatRowContext } from './chatRowModel';
 import { useChatPeople } from './chatPeople';
 import { MoveChatHereDialog, PrivateChatDialog } from './NewChatDialogs';
 import ProjectTeamChat from './ProjectTeamChat';
@@ -175,11 +176,12 @@ function ChatsBody({ list, filter, search, canEdit, ctx, answering }: {
 function useRowContext(props: ChatsTabProps, canEdit: boolean, share: ReturnType<typeof useShareFlow>) {
     const people = useChatPeople(props.projectId, props.currentUser);
     const pin = useItemPin(props.projectId, props.role);
-    const { onOpenSub, onOpenThread } = props;
+    const { projectId, role, onOpenSub, onOpenThread } = props;
+    const me = props.currentUser?.id ?? null;
     return useMemo<ChatRowContext>(() => ({
-        nameOf: people.nameOf, peopleCount: people.people.length, canShare: canEdit, busyKey: share.busyKey, onShare: share.onShare, pin,
+        projectId, me, isOwner: role === 'owner', nameOf: people.nameOf, peopleCount: people.people.length, canShare: canEdit, busyKey: share.busyKey, onShare: share.onShare, pin,
         onOpen: item => (item.kind === 'team' ? onOpenSub(item.id) : onOpenThread({ id: item.id, type: item.type, agentId: item.agentId })),
-    }), [people.nameOf, people.people.length, canEdit, share.busyKey, share.onShare, pin, onOpenSub, onOpenThread]);
+    }), [projectId, me, role, people.nameOf, people.people.length, canEdit, share.busyKey, share.onShare, pin, onOpenSub, onOpenThread]);
 }
 
 function ChatsOverview(props: ChatsTabProps) {

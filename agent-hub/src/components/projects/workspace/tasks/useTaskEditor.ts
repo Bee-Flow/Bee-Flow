@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     useUpdateTask, type ChecklistItem, type ProjectTask, type TaskLink, type TaskPatch, type TaskPriority, type TaskStatus,
 } from '@/api/queries/projectTasks';
+import { toast } from '@/components/shared/Toast';
 import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '../projectErrorText';
 import { useImproveIntoForm } from './TaskDescription';
@@ -23,10 +24,12 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 function useAutosave(projectId: string, taskId: string) {
     const { t } = useTranslation();
     const update = useUpdateTask(projectId);
-    const { mutate } = update;
+    const { mutateAsync } = update;
     const [state, setState] = useState<SaveState>('idle');
     const [error, setError] = useState<string | null>(null);
     const running = useRef(0);
+    const open = useRef(true);
+    useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
     useEffect(() => {
         if (state !== 'saved') return undefined;
         const timer = window.setTimeout(() => setState('idle'), SAVED_SHOWN_MS);
@@ -37,11 +40,17 @@ function useAutosave(projectId: string, taskId: string) {
         running.current += 1;
         setState('saving');
         setError(null);
-        mutate({ id: taskId, patch }, {
-            onSuccess: () => { running.current -= 1; if (running.current === 0) setState('saved'); },
-            onError: (e) => { running.current -= 1; setState('error'); setError(projectErrorText(t, e)); },
-        });
-    }, [mutate, taskId, t]);
+        mutateAsync({ id: taskId, patch }).then(
+            () => { running.current -= 1; if (running.current === 0) setState('saved'); },
+            (e) => {
+                running.current -= 1;
+                setState('error');
+                setError(projectErrorText(t, e));
+                // The drawer is shut already: nobody would see that line, so it is said out loud.
+                if (!open.current) toast.error(t('project_work.tasks.not_saved', 'Not saved: {reason}', { reason: projectErrorText(t, e) }));
+            },
+        );
+    }, [mutateAsync, taskId, t]);
     return { save, state, error };
 }
 

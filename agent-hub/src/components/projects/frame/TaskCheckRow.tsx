@@ -3,16 +3,17 @@
 // Used by the Overview's "My open tasks".
 
 import { CalendarDays } from 'lucide-react';
-import { useUpdateTask, type ProjectTask } from '@/api/queries/projectTasks';
+import type { ProjectTask } from '@/api/queries/projectTasks';
 import useTranslation from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { formatDue, isOverdue } from '../workspace/tasks/taskText';
+import { useTickTask } from './useTickTask';
 
 export default function TaskCheckRow({ projectId, task, onOpen, readOnly = false }: {
     projectId: string; task: ProjectTask; onOpen: () => void; readOnly?: boolean;
 }) {
     const { t, locale } = useTranslation();
-    const update = useUpdateTask(projectId);
+    const { tick, busy } = useTickTask(projectId, task);
     const done = task.status === 'done';
     const overdue = isOverdue(task.dueDate, task.status);
     return (
@@ -20,8 +21,8 @@ export default function TaskCheckRow({ projectId, task, onOpen, readOnly = false
             <input
                 type="checkbox"
                 checked={done}
-                disabled={readOnly || update.isPending}
-                onChange={() => update.mutate({ id: task.id, patch: { status: done ? 'todo' : 'done' } })}
+                disabled={readOnly || busy}
+                onChange={tick}
                 aria-label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title: task.title })}
                 className={cx('mt-0.5 size-4 shrink-0 accent-[var(--ui-primary)]', FOCUS_RING)}
             />

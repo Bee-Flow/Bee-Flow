@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withQueryClient } from '@/test/queryWrapper';
+import { clearDrafts } from './chat/drafts';
 import OverviewTab, { type OverviewTabProps } from './OverviewTab';
 import { EDITOR_ID, makeFakeApi, makeMembers, makeProject, OWNER_ID, reply, VIEWER_ID } from './workspaceTestApi';
 
@@ -37,13 +38,13 @@ function renderOverview(role: OverviewTabProps['role'], routes: Record<string, u
     const project = makeProject({ role, ...projectOverrides });
     const handlers = { onOpenTab: vi.fn(), onStartChat: vi.fn(() => true), onOpenThread: vi.fn(), onNavigate: vi.fn(), onOpenSub: vi.fn() };
     const userId = role === 'owner' ? OWNER_ID : role === 'editor' ? EDITOR_ID : VIEWER_ID;
-    render(withQueryClient(
+    const { unmount } = render(withQueryClient(
         <OverviewTab projectId="p1" project={project} role={role} currentUser={{ id: userId }} sub={null} {...handlers} {...extra} />,
     ));
-    return { api, project, user: userEvent.setup(), ...handlers };
+    return { api, project, unmount, user: userEvent.setup(), ...handlers };
 }
 
-beforeEach(() => { fetchMock.mockReset(); });
+beforeEach(() => { fetchMock.mockReset(); clearDrafts(); });
 
 describe('OverviewTab — the shared project composer', () => {
     it('starts one shared project chat with Enter, with no chat-type choices', async () => {
@@ -55,6 +56,22 @@ describe('OverviewTab — the shared project composer', () => {
         expect(onStartChat).not.toHaveBeenCalled();
         expect(screen.getByTestId('composer-input')).toHaveValue('');
     });
+    it('alone in the project it says that Bee answers, and asks Bee without a mention', async () => {
+        const { user, api } = renderOverview('owner', { 'GET /api/projects/p1/members': makeMembers({ members: [] }) });
+        expect(await screen.findByText(/Only you are in this project. Bee answers/)).toBeInTheDocument();
+        expect(screen.queryByText(/Everyone in this project can read along/)).toBeNull();
+        await user.type(screen.getByTestId('composer-input'), 'What are the risks?{Enter}');
+        await waitFor(() => expect(api.callsTo('POST', '/api/projects/p1/chats')[0]?.body).toEqual({ message: 'What are the risks?', askAi: true }));
+    });
+
+    it('keeps what was typed while another tab is open', async () => {
+        const { user, unmount } = renderOverview('editor');
+        await user.type(screen.getByTestId('composer-input'), 'Half an update');
+        unmount();
+        renderOverview('editor');
+        expect(screen.getByTestId('composer-input')).toHaveValue('Half an update');
+    });
+
     it('asks Bee privately with the same words: a private chat that uses the project, no team chat', async () => {
         const { user, api, onStartChat } = renderOverview('editor');
         await user.type(screen.getByTestId('composer-input'), 'Summarise the risks');
@@ -118,10 +135,10 @@ describe('OverviewTab — the Add menu and the right column', () => {
         const { user, onOpenTab } = renderOverview('owner');
         const knows = screen.getByTestId('overview-knowledge');
         expect(within(knows).getByRole('heading', { name: 'Bee in this project' })).toBeInTheDocument();
-        expect(within(knows).getByText('Instructions: set')).toBeInTheDocument();
+        expect(within(knows).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
         expect(await within(knows).findByText('Bee can read 1 document and 1 meeting')).toBeInTheDocument();
         expect(await within(knows).findByText('1 reference file')).toBeInTheDocument();
-        expect(within(knows).getByText('Memory: off')).toBeInTheDocument();
+        expect(within(knows).getByRole('switch', { name: 'Remember facts' })).toBeInTheDocument();
         await user.click(within(knows).getByRole('button', { name: 'Open Library' }));
         expect(onOpenTab).toHaveBeenCalledWith('library');
     });
@@ -189,10 +206,13 @@ describe('OverviewTab — starting a new project', () => {
         'GET /api/projects/p1/my-chats': { chats: [] },
     };
 
-    it('offers one starting action that opens a private discussion with Bee', async () => {
+    it('offers one starting action that puts a planning question in the message box, ready to send', async () => {
         const { user, onOpenTab } = renderOverview('owner', noChats, { createdAt: ago(5) });
         await user.click(await screen.findByRole('button', { name: 'Discuss your approach with Bee' }));
-        expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'private');
+        const box = screen.getByTestId('composer-input');
+        expect(box).toHaveFocus();
+        expect((box as HTMLTextAreaElement).value).toMatch(/^@Bee Help us plan this project/);
+        expect(onOpenTab).not.toHaveBeenCalled();
     });
 
     it('hides the action once the project has a private chat', async () => {

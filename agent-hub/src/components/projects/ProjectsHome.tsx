@@ -40,6 +40,10 @@ export interface ProjectsHomeProps {
     onClose: () => void;
     /** Opens a project on one of its tabs, e.g. a task from "My tasks". Absent: the project's overview. */
     onOpenProjectTab?: (project: Project, tab: string, sub: string | null) => void;
+    /** My tasks is on screen, at this place (`''`, its view, its view and a task); null: the projects. Absent: this page keeps it itself. */
+    myTasks?: string | null;
+    /** Go to a place in My tasks, or (null) back to the projects. */
+    onMyTasks?: (sub: string | null) => void;
 }
 
 type Filter = 'all' | 'mine' | 'shared' | 'archived';
@@ -147,6 +151,15 @@ function ProjectCard({ project, role, facts, onOpen }: { project: Project; role:
     );
 }
 
+function NoMatchesRow({ text, action }: { text: string; action: React.ReactNode }) {
+    return (
+        <div className={cx('flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="projects-no-match">
+            <span>{text}</span>
+            {action}
+        </div>
+    );
+}
+
 /** How many projects each chip holds: the same rule as the filter itself. */
 function useFilterCounts(list: Project[], archivedList: Project[], userId: string | undefined): Record<Exclude<Filter, 'all'>, number> {
     return useMemo(() => {
@@ -187,8 +200,19 @@ function Toolbar({ query, setQuery, filter, setFilter, sort, setSort, counts }: 
     );
 }
 
-function NoMatches({ filter, query, onClear }: { filter: Filter; query: string; onClear: () => void }) {
+function NoMatches({ filter, query, archivedHits, onClear, onArchived }: {
+    filter: Filter; query: string;
+    /** Archived projects this search or page would show under "Archived". */
+    archivedHits: number;
+    onClear: () => void; onArchived: () => void;
+}) {
     const { t } = useTranslation();
+    if (filter === 'all' && !query.trim()) {
+        return (
+            <NoMatchesRow text={t('project_flow.list.all_archived', 'All your projects are archived.')}
+                action={<Button size="sm" onClick={onArchived}>{t('project_flow.list.show_archived', 'Show archived projects')}</Button>} />
+        );
+    }
     let text = t('project_home.list.no_match', 'No projects match “{q}”.', { q: query.trim() });
     if (!query.trim()) {
         text = filter === 'archived'
@@ -198,19 +222,23 @@ function NoMatches({ filter, query, onClear }: { filter: Filter; query: string; 
             : t('project_home.list.none_mine', 'You do not own any projects yet.');
     }
     return (
-        <div className={cx('flex items-center justify-between gap-3 rounded-[var(--ui-radius-md)] bg-[var(--ui-bg-subtle)] px-3 py-2.5 text-[var(--ui-text-muted)]', TEXT_SM)} data-testid="projects-no-match">
-            <span>{text}</span>
-            <Button size="sm" onClick={onClear}>{t('project_home.list.show_all', 'Show all projects')}</Button>
-        </div>
+        <NoMatchesRow
+            text={archivedHits > 0
+                ? `${text} ${archivedHits === 1 ? t('project_flow.list.archived_hit_one', '1 archived project does match.') : t('project_flow.list.archived_hit_other', '{count} archived projects do match.', { count: archivedHits })}`
+                : text}
+            action={archivedHits > 0
+                ? <Button size="sm" onClick={onArchived}>{t('project_flow.list.show_archived', 'Show archived projects')}</Button>
+                : <Button size="sm" onClick={onClear}>{t('project_home.list.show_all', 'Show all projects')}</Button>} />
     );
 }
 
-function ProjectsList({ list, archivedList, loading, error, user, filter, query, sort, onClear, onSelectProject, onCreateProject }: {
+function ProjectsList({ list, archivedList, loading, error, user, filter, query, sort, onClear, onArchived, onSelectProject, onCreateProject }: {
     list: Project[]; archivedList: Project[]; loading?: boolean; error?: string | null; user: AppUserLike | null;
-    filter: Filter; query: string; sort: Sort; onClear: () => void; onSelectProject: (p: Project) => void; onCreateProject: () => void;
+    filter: Filter; query: string; sort: Sort; onClear: () => void; onArchived: () => void; onSelectProject: (p: Project) => void; onCreateProject: () => void;
 }) {
     const { t } = useTranslation();
     const visible = useVisibleProjects(filter === 'archived' ? archivedList : list, user?.id, query, filter, sort);
+    const archivedHits = useVisibleProjects(archivedList, user?.id, query, 'all', sort).length;
     const facts = useProjectFacts(visible, user?.id);
     if (loading && list.length === 0) return <Skeleton rows={3} variant="cards" label={t('project_home.loading', 'Loading…')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" barClassName="!h-32" />;
     if (error && list.length === 0) return <ErrorText testId="projects-error">{t('project_home.list.load_failed', 'Could not load your projects: {error}', { error })}</ErrorText>;
@@ -223,7 +251,7 @@ function ProjectsList({ list, archivedList, loading, error, user, filter, query,
             </div>
         );
     }
-    if (visible.length === 0) return <NoMatches filter={filter} query={query} onClear={onClear} />;
+    if (visible.length === 0) return <NoMatches filter={filter} query={query} archivedHits={filter !== 'archived' && query.trim() ? archivedHits : 0} onClear={onClear} onArchived={onArchived} />;
     return (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {visible.map((p) => <ProjectCard key={p.id} project={p} role={listRole(p, user?.id)} facts={facts[p.id]} onOpen={() => onSelectProject(p)} />)}
@@ -231,9 +259,16 @@ function ProjectsList({ list, archivedList, loading, error, user, filter, query,
     );
 }
 
-function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, onSelectProject, onCreateProject, onOpenProjectTab }: ProjectsHomeProps) {
+/** The place on this page: the address when the host keeps one, else this page's own state. */
+function useMyTasksRoute({ myTasks, onMyTasks }: Pick<ProjectsHomeProps, 'myTasks' | 'onMyTasks'>): [string | null, (sub: string | null) => void] {
+    const [own, setOwn] = useState<string | null>(null);
+    return onMyTasks ? [myTasks ?? null, onMyTasks] : [own, setOwn];
+}
+
+function ProjectsHomeInner({ myTasks, onMyTasks, projects, archivedProjects, loading, error, user, onSelectProject, onCreateProject, onOpenProjectTab }: ProjectsHomeProps) {
     const { t } = useTranslation();
-    const [place, setPlace] = useState<Place>('projects');
+    const [myTasksPlace, goMyTasks] = useMyTasksRoute({ myTasks, onMyTasks });
+    const place: Place = myTasksPlace === null ? 'projects' : 'tasks';
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState<Filter>('all');
     const [sort, setSort] = useState<Sort>('recent');
@@ -248,7 +283,7 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
             primary={<Button variant="primary" size="sm" icon={Plus} onClick={onCreateProject} data-testid="projects-create">{t('project_home.list.new', 'New project')}</Button>} />
     );
     const tabs = (
-        <Tabs idPrefix="projects-place" label={t('project_home.list.title', 'Projects')} value={place} onChange={setPlace}
+        <Tabs idPrefix="projects-place" label={t('project_home.list.title', 'Projects')} value={place} onChange={(next: Place) => goMyTasks(next === 'tasks' ? '' : null)}
             items={[
                 { id: 'projects', label: t('project_home.list.title', 'Projects') },
                 { id: 'tasks', label: t('project_frame.list.my_tasks', 'My tasks'), count: myTaskCount },
@@ -263,9 +298,9 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
                 ) : undefined}>
                 {place === 'projects' ? (
                     <ProjectsList list={list} archivedList={archivedList} loading={loading} error={error} user={user} filter={filter} query={query} sort={sort}
-                        onClear={() => { setQuery(''); setFilter('all'); }} onSelectProject={onSelectProject} onCreateProject={onCreateProject} />
+                        onClear={() => { setQuery(''); setFilter('all'); }} onArchived={() => setFilter('archived')} onSelectProject={onSelectProject} onCreateProject={onCreateProject} />
                 ) : (
-                    <MyTasksTab projects={list} facts={facts} currentUser={toWorkspaceUser(user)} onOpenProject={onSelectProject}
+                    <MyTasksTab projects={list} facts={facts} currentUser={toWorkspaceUser(user)} place={myTasksPlace ?? ''} onPlace={goMyTasks} onOpenProject={onSelectProject}
                         onOpenProjectTab={(project, tab, sub) => (onOpenProjectTab ? onOpenProjectTab(project, tab, sub) : onSelectProject(project))} />
                 )}
             </LibraryPage>

@@ -24,6 +24,15 @@ import { FilterPills, StudioSectionHeader } from './studioParts';
 import type { WorkspaceTabProps, OpenThreadTarget } from './types';
 import { Avatar, ErrorText, LoadingRow, SecondaryButton } from './workspaceUi';
 
+/** The item an entry is about, as the project's own lists name it. A comment is about the item it is on. */
+function refOf(entry: ActivityEntry): { type: string; id: string } {
+    const details = (entry.details && typeof entry.details === 'object' ? entry.details : {}) as Record<string, unknown>;
+    if (entry.action.startsWith('comment.')) return { type: String(details.itemType || details.targetType || ''), id: String(details.itemId || '') };
+    const raw = entry.targetType || '';
+    const type = raw === 'project_task' ? 'task' : ['project_chat', 'direct', 'agent'].includes(raw) ? 'chat' : raw;
+    return { type, id: entry.targetId || '' };
+}
+
 type Filter = 'all' | 'changes' | ActivityCategory;
 
 /** The pages of either feed, as the body renders them. */
@@ -143,10 +152,13 @@ export default function ActivityTab({ projectId, currentUser, onOpenTab, onOpenT
     const catalogue = useProjectSearch(projectId, '', '', true);
     const runCatalogueEffect = useEffectEvent(() => { if (catalogue.hasNextPage && !catalogue.isFetchingNextPage) void catalogue.fetchNextPage(); });
     useEffect(() => { runCatalogueEffect(); }, [catalogue.hasNextPage, catalogue.isFetchingNextPage, catalogue.fetchNextPage]);
+    const found = (entry: ActivityEntry) => {
+        const ref = refOf(entry);
+        return catalogue.isError ? undefined : catalogue.data?.pages.flatMap(page => page?.items || []).find(item => item.type === ref.type && item.id === ref.id);
+    };
     const openItem = (entry: ActivityEntry) => {
-        const type = entry.targetType === 'project_task' ? 'task' : ['project_chat', 'direct', 'agent'].includes(entry.targetType || '') ? 'chat' : entry.targetType;
-        const item = catalogue.data?.pages.flatMap(page => page?.items || []).find(item => item.type === type && item.id === entry.targetId);
-        if (!item || catalogue.isError) return undefined;
+        const item = found(entry);
+        if (!item) return undefined;
         return item.threadType
             ? () => onOpenThread?.({ id: item.id, type: item.threadType!, agentId: item.agentId || null })
             : () => onOpenTab?.(itemTab(item), item.id);
@@ -160,6 +172,8 @@ export default function ActivityTab({ projectId, currentUser, onOpenTab, onOpenT
     const options = useFilterOptions();
     const names = useMemo(() => namesFrom(members.data, currentUser?.id), [members.data, currentUser?.id]);
     const items: ActivityEntry[] = useMemo(() => (feed.data?.pages || []).flatMap((p) => p.items), [feed.data]);
+    // The feed names ids only; what the reader can open gives them their names.
+    const shown = items.map((entry) => (entry.title ? entry : { ...entry, title: found(entry)?.title ?? null }));
 
     const body = (
         <>
@@ -170,7 +184,7 @@ export default function ActivityTab({ projectId, currentUser, onOpenTab, onOpenT
                 ariaLabel={t('project_home.activity.filter', 'Show activity about')}
                 testId="activity-filter"
             />
-            <ActivityBody openItem={openItem} items={items} names={names} filter={filter} feed={feed} />
+            <ActivityBody openItem={openItem} items={shown} names={names} filter={filter} feed={feed} />
         </>
     );
     if (bare) return <div className="space-y-4" data-testid="project-activity-tab">{body}</div>;
