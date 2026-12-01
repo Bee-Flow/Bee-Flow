@@ -15,6 +15,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { rasterFormat, type RasterFormat } from '../utils/rasterFormat.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 const { GENERIC_MIMES, cadMimeForName } = nodeRequire('../utils/cadTypes') as {
@@ -69,17 +70,15 @@ export function proposeMimeFromName(name: unknown, mime: unknown): string {
     return cadMimeForName(name) || MIME_BY_EXT[extensionOf(name)] || declared;
 }
 
-type Family = 'pdf' | 'png' | 'jpeg' | 'gif' | 'webp' | 'zip' | 'ole' | 'text' | null;
+type Family = RasterFormat | 'pdf' | 'zip' | 'ole' | 'text' | null;
 
 function familyOf(head: Uint8Array): Family {
     const at = (i: number): number => (i < head.length ? head[i] : -1);
     const starts = (sig: number[], offset = 0): boolean => sig.every((b, i) => at(offset + i) === b);
     // PDF readers tolerate junk before the header; the spec allows 1024 bytes.
     if (Buffer.from(head.subarray(0, HEAD_BYTES)).includes('%PDF-')) return 'pdf';
-    if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'png';
-    if (starts([0xff, 0xd8, 0xff])) return 'jpeg';
-    if (starts([0x47, 0x49, 0x46, 0x38])) return 'gif';
-    if (starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8)) return 'webp';
+    const raster = rasterFormat(head);
+    if (raster) return raster;
     if (starts([0x50, 0x4b, 0x03, 0x04])) return 'zip';
     if (starts([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'ole';
     return null;

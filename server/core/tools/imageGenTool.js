@@ -152,16 +152,20 @@ function imageToolDefinition({ choices, left }) {
 }
 
 /**
- * The image tools for one member's turn: generate_image with the models their
- * organisation allows and what their limit leaves, and list_images. [] when no
- * image model is allowed.
+ * Image generation with the models this member's organisation allows and
+ * the capacity their image limit leaves. Null when no model is configured.
  * @param {{ userId?: string | null, orgId?: string | null }} who
  */
-async function imageGenToolsFor({ userId, orgId }) {
+async function imageGenToolFor({ userId, orgId }) {
     const { allowedImageModels } = require('../media/imageAllowedModels.mts');
     const choices = await allowedImageModels(orgId || null);
-    if (choices.length === 0) return [];
-    return [imageToolDefinition({ choices, left: await imagesLeftFor(userId) }), LIST_IMAGES_TOOL];
+    return choices.length ? imageToolDefinition({ choices, left: await imagesLeftFor(userId) }) : null;
+}
+
+/** @param {Parameters<typeof imageGenToolFor>[0]} who */
+async function imageGenToolsFor(who) {
+    const tool = await imageGenToolFor(who);
+    return tool ? [tool, LIST_IMAGES_TOOL] : [];
 }
 
 function isImageGenTool(name) {
@@ -172,7 +176,7 @@ function isImageGenTool(name) {
  * Store one generated image in the member's own storage (local disk without
  * object storage) and register it as an asset. Nothing is stored in incognito.
  * @param {{ imageBase64: string, mimeType: string }} image
- * @param {{ userId: string | null, orgId: string | null, conversationId: string | null, incognito: boolean }} owner
+ * @param {{ userId: string | null, orgId: string | null, conversationId: string | null, incognito: boolean, privateOnly?: boolean }} owner
  * @returns {Promise<{ imageUrl: string | null, ref: string | null }>}
  */
 async function storeImage(image, owner) {
@@ -180,7 +184,7 @@ async function storeImage(image, owner) {
     try {
         const crypto = require('crypto');
         const storageStore = require('../../stores/storageStore');
-        const ext = (image.mimeType || 'image/png').includes('jpeg') ? 'jpg' : 'png';
+        const ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp' }[image.mimeType] || 'png';
         const filename = `img_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
         if (storageStore.isAvailable()) {
             const userId = owner.userId || 'anonymous';
@@ -189,6 +193,7 @@ async function storeImage(image, owner) {
             log.info(`[ImageGen Tool] Saved to storage: ${key}`);
             return { imageUrl: storageStore.buildProxyUrl(key), ref: await registerAsset(key, image.mimeType, owner) };
         }
+        if (owner.privateOnly) return { imageUrl: null, ref: null };
         const genDir = path.join(__dirname, '..', '..', 'data', 'uploads', 'generated');
         await fs.promises.mkdir(genDir, { recursive: true });
         await fs.promises.writeFile(path.join(genDir, filename), Buffer.from(image.imageBase64, 'base64'));
@@ -331,4 +336,4 @@ async function registerConversationImages(userId, orgId, conversationId) {
     }
 }
 
-module.exports = { toolSeams, IMAGE_GEN_TOOLS, LIST_IMAGES_TOOL, imageGenToolsFor, isImageGenTool, executeImageGenTool, executeListImages };
+module.exports = { toolSeams, storeImage, IMAGE_GEN_TOOLS, LIST_IMAGES_TOOL, imageGenToolFor, imageGenToolsFor, isImageGenTool, executeImageGenTool, executeListImages };

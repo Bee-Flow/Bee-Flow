@@ -57,6 +57,8 @@ const log = require('../../../telemetry/log');
  *   modelSupportsVision: boolean,
  *   approvedPlanForTurn: import('./turnClosing').ApprovedPlan|null,
  *   writeCheckpoint: (summary: string) => Promise<void>,
+ *   generateAppImage?: NonNullable<Awaited<ReturnType<typeof import('./imageTool').prepareAppImageTool>>>['execute'],
+ *   cropAppImage?: ReturnType<typeof import('./imageCropTool.mts').prepareAppCropTool>['execute'],
  *   workMode?: AssembledTurn['workModeState'],
  *   usageTotals: Parameters<typeof trackUsageTotals>[0],
  *   proseParts: string[],

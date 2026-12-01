@@ -98,6 +98,8 @@ const { openSse } = require('../../../core/http/sseHelpers');
 const { requireAuth } = require('../../../auth/permissions');
 const { readTurnRequest, loadDraftWrap, loadTurnDataModel, attachCrossTurnState } = require('./turnSetup');
 const { resolveBuilderModel } = require('../../../usecases/ai/appStudioBuilder/modelSelection');
+const { prepareAppImageTool } = require('../../../usecases/ai/appStudioBuilder/imageTool');
+const { prepareAppCropTool } = require('../../../usecases/ai/appStudioBuilder/imageCropTool.mts');
 const { assembleTurnPrompt } = require('../../../usecases/ai/appStudioBuilder/promptAssembly');
 const { makeTurnUsageLogger } = require('../../../usecases/ai/appStudioBuilder/usageAccounting');
 const { runBuildLoop } = require('./buildLoop');
@@ -277,9 +279,11 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
         // The change held last turn: applied now on the user's "apply", before the draft state is rendered.
         const confirmation = await settleHeldChange({ prior: priorSnapshot?.heldChange, message: effectiveMessage, workMode, draftWrap, send, turn });
         // The system prompt, the tool menu and this turn's folded user message.
+        const imageTool = workMode === 'discuss' ? null : await prepareAppImageTool({ userId, session: req.session, draftWrap });
+        const cropTool = workMode === 'discuss' ? null : prepareAppCropTool(draftWrap, inboundImages);
         const { profile, tools, toolNameSet, history, approvedPlanForTurn, workModeState, messages } = await assembleTurnPrompt({
             send, userId, modelId, resolvedTier, draftWrap, priorSnapshot, isApproval, planApproval, planMode, workMode,
-            editorContext, inboundImages, modelSupportsVision, effectiveMessage, confirmation,
+            editorContext, inboundImages, modelSupportsVision, effectiveMessage, confirmation, imageTools: [imageTool?.schema, cropTool?.schema].filter((schema) => schema !== undefined),
             // A new app's look: the per-app seed and, once, a design brief from a model call of
             // its own (same adapter, same usage totals; it never blocks the build).
             designNotes: ({ profile: turnProfile, approvedPlan }) => designNotesForTurn({
@@ -309,7 +313,7 @@ router.post('/stream', requireAuth, builderRateLimit, async (req, res) => {
 
         await runBuildLoop(turn, {
             res, send, sendError, messages, adapter, cfg, modelId, tier, profile, tools, toolNameSet,
-            iterationBudget, draftWrap, userId, modelSupportsVision, approvedPlanForTurn, writeCheckpoint, workMode: workModeState,
+            iterationBudget, draftWrap, userId, modelSupportsVision, approvedPlanForTurn, writeCheckpoint, workMode: workModeState, generateAppImage: imageTool?.execute, cropAppImage: cropTool?.execute,
             usageTotals, proseParts, clientAbort,
         });
 

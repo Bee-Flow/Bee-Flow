@@ -212,4 +212,4 @@ function perActionGrantFilter(agentConfig) {
     return null;
 }
 
-module.exports = { getIntegrationTools, buildToolHint, getUserPermittedApps, isIntegrationPermittedForUser, webpageToolsAllowed, appendMcpTools, appendCustomIntegrationTools, availableMcpServerIds };
+module.exports = { getIntegrationTools, resolveRuntimeAppGate, buildToolHint, getUserPermittedApps, isIntegrationPermittedForUser, webpageToolsAllowed, appendMcpTools, appendCustomIntegrationTools, availableMcpServerIds };

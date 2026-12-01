@@ -102,10 +102,9 @@ async function executeSessionSkillTool(toolName, toolArgs, context) {
 // Each image goes to the client ONCE (the tool's own `image` event, with where
 // it is stored and its reference); onImageGenerated only keeps it for the
 // answer that is saved, it never sends it again.
-async function executeGenerateImage(toolName, toolArgs, context) {
-    const { executeImageGenTool } = require('./imageGenTool');
+function imageOutput(context) {
     const { send, onImageGenerated } = context;
-    const imgSend = (type, data) => {
+    return (type, data) => {
         if (send) send(type, data);
         if (type === 'image' && data?.data && onImageGenerated) {
             onImageGenerated({
@@ -114,7 +113,16 @@ async function executeGenerateImage(toolName, toolArgs, context) {
             });
         }
     };
-    return await executeImageGenTool(toolArgs, imgSend, context.req, context);
+}
+
+async function executeGenerateImage(toolName, toolArgs, context) {
+    const { executeImageGenTool } = require('./imageGenTool');
+    return await executeImageGenTool(toolArgs, imageOutput(context), context.req, context);
+}
+
+async function executeCropImageTool(toolName, toolArgs, context) {
+    const { executeCropImage } = require('./imageCropTool.mts');
+    return executeCropImage(toolArgs, imageOutput(context), context);
 }
 
 // ─── Images to reuse (list_images) ─────────────────────────────
@@ -243,6 +251,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'session_skills', order: 20, isTool: isSessionSkillTool, execute: executeSessionSkillTool },
     { name: 'generate_image', order: 30, isTool: n => n === 'generate_image', execute: executeGenerateImage },
     { name: 'list_images', order: 31, isTool: n => n === 'list_images', execute: executeListImagesTool },
+    { name: 'crop_image', order: 32, isTool: n => n === 'crop_image', execute: executeCropImageTool },
     { name: 'generate_video', order: 60, isTool: n => n === 'generate_video', execute: executeGenerateVideo },
     { name: 'elevenlabs', order: 70, isTool: n => require('./elevenLabsTools').isElevenLabsTool(n), execute: executeElevenLabs },
     { name: 'set_reminder', order: 400, isTool: n => n === 'set_reminder', execute: executeSetReminder },

@@ -5,6 +5,8 @@
 // Dutch: ../nl/studio_apps_assets.json. App Studio uploaded files (logo, pictures, fonts): the picker, the
 // image and logo fields, and the builder's tool row.
 module.exports = {
+    "studio_apps_assets.builder_act_crop_image": "Cropped an image",
+    "studio_apps_assets.builder_act_generate_image": "Generated an image",
     "studio_apps_assets.builder_act_list": "Listed the uploaded files",
     "studio_apps_assets.choose": "Choose an uploaded file",
     "studio_apps_assets.clear": "Remove",
