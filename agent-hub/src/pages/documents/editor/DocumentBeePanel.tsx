@@ -53,6 +53,7 @@ export default function DocumentBeePanel({ readOnly, onClose, ...chatOptions }: 
                 onSend={chat.send} onStop={chat.stop} onRetry={chat.retry} onEdit={chat.edit}
                 modelTiers={modelTiers as RetryModelTiers} selectedTier={selectedTier} onTierChange={setSelectedTier}
                 onNewChat={chat.newChat} clearingChat={chat.loading} onClose={onClose}
+                unsent={chat.unsent} onUnsentShown={chat.onUnsentShown}
                 chatSource="direct" conversationId={chat.conversationId}
                 start={{
                     intro: readOnly

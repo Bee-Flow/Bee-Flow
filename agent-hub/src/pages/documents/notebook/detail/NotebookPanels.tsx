@@ -68,6 +68,8 @@ export function NotebookChatPanel({ chat, modelTiers, selectedTier, onTierChange
             messages={chat.messages}
             isLoading={chat.isLoading}
             locked={chat.locked}
+            unsent={chat.unsent}
+            onUnsentShown={chat.onUnsentShown}
             onSend={chat.send}
             onStop={chat.stop}
             onRetry={chat.retry}
