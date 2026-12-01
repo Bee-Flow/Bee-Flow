@@ -1,11 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../../api/queries/projects';
+import { toast } from '@/components/shared/Toast';
 import { withQueryClient } from '@/test/queryWrapper';
 import ProjectsHome, { listRole, type ProjectsHomeProps } from './ProjectsHome';
-import { makeFakeApi } from './workspace/workspaceTestApi';
+import { makeFakeApi, reply } from './workspace/workspaceTestApi';
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 vi.mock('@/utils/helpers', async (importOriginal) => ({
@@ -180,6 +181,69 @@ describe('ProjectsHome — My tasks', () => {
         expect(within(unscheduled).getByTestId('my-task-project')).toHaveTextContent('Acme onboarding');
     });
 
+    it('has an address: the tab, the view and the open task go through the host, which brings them back', async () => {
+        const onMyTasks = vi.fn();
+        const { user } = renderHome({ myTasks: null, onMyTasks });
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        expect(onMyTasks).toHaveBeenLastCalledWith('');
+        cleanup();
+
+        renderHome({ myTasks: 'board', onMyTasks });
+        expect(await screen.findByTestId('my-tasks-board')).toBeInTheDocument();
+        await user.click(within(await screen.findByTestId('board-task-t1')).getByText('Task t1'));
+        expect(onMyTasks).toHaveBeenLastCalledWith('board/t1');
+        cleanup();
+
+        renderHome({ myTasks: 'list/t1', onMyTasks });
+        expect(await screen.findByTestId('task-title')).toHaveValue('Task t1');
+        await user.click(screen.getByTestId('task-drawer-close'));
+        expect(onMyTasks).toHaveBeenLastCalledWith('list');
+    });
+
+    it('makes a new task, mine, in the project I choose', async () => {
+        api.routes['POST /api/projects/a/tasks'] = (call: { body: unknown }) => {
+            const made = { ...task('new', ME), ...(call.body as object) };
+            api.routes['GET /api/projects/a/tasks'] = { tasks: [made] };
+            return { task: made };
+        };
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await user.click(await screen.findByRole('button', { name: 'New task' }));
+        // A project I may only read is not offered.
+        expect(screen.queryByRole('menuitem', { name: 'Handbook' })).toBeNull();
+        await user.click(screen.getByRole('menuitem', { name: 'Budget 2027' }));
+        await user.type(await screen.findByTestId('new-task-title'), 'Call the bank{Enter}');
+        await waitFor(() => expect(api.callsTo('POST', '/api/projects/a/tasks')[0]?.body).toEqual({ title: 'Call the bank', assigneeIds: [ME] }));
+        expect(await screen.findByTestId('task-title')).toHaveValue('Call the bank');
+    });
+
+    it('says which projects could not be read instead of passing a short list off as all of it', async () => {
+        api.routes['GET /api/projects/b/tasks'] = reply(500, { error: 'boom' });
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: /^My tasks/ }));
+        expect(await screen.findByTestId('my-tasks-failed')).toHaveTextContent('The tasks of Acme onboarding could not be loaded.');
+        api.routes['GET /api/projects/b/tasks'] = { tasks: [task('t3', ME)] };
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByTestId('my-task-t3')).toBeInTheDocument();
+        expect(screen.queryByTestId('my-tasks-failed')).toBeNull();
+    });
+
+    it('says why a tick was refused, and offers a way back from one that was not meant', async () => {
+        const said = vi.spyOn(toast, 'error');
+        const undoable = vi.spyOn(toast, 'undoable');
+        api.routes['PATCH /api/projects/a/tasks/t1'] = reply(409, { error: 'The project is archived', code: 'x' });
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await user.click(await screen.findByRole('checkbox', { name: 'Mark "Task t1" as done' }));
+        await waitFor(() => expect(said).toHaveBeenCalledWith('The project is archived'));
+        await user.click(screen.getByRole('checkbox', { name: 'Mark "Task t3" as done' }));
+        await waitFor(() => expect(undoable).toHaveBeenCalledWith(expect.objectContaining({ message: '"Task t3" is done' })));
+        act(() => undoable.mock.calls[0][0].onUndo());
+        await waitFor(() => expect(api.callsTo('PATCH', '/api/projects/b/tasks/t3').map((c) => c.body)).toEqual([{ status: 'done' }, { status: 'todo' }]));
+        said.mockRestore();
+        undoable.mockRestore();
+    });
+
     it('completes a task when it is ticked', async () => {
         const { user } = renderHome();
         await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
@@ -223,6 +287,22 @@ describe('ProjectsHome — archived', () => {
     it('has no Archived filter while nothing is archived', () => {
         renderHome();
         expect(screen.queryByRole('button', { name: /^Archived/ })).toBeNull();
+    });
+
+    it('says that all of them are archived, with the way to see them, instead of that there are none', async () => {
+        const { user } = renderHome({ projects: [], archivedProjects: ARCHIVED });
+        expect(screen.getByTestId('projects-no-match')).toHaveTextContent('All your projects are archived.');
+        expect(screen.queryByRole('button', { name: 'Show all projects' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show archived projects' }));
+        expect(cardOrder()).toEqual(['z']);
+    });
+
+    it('a search that only an archived project matches says so', async () => {
+        const { user } = renderHome({ archivedProjects: ARCHIVED });
+        await user.type(screen.getByTestId('projects-search'), 'campaign');
+        expect(screen.getByTestId('projects-no-match')).toHaveTextContent('1 archived project does match.');
+        await user.click(screen.getByRole('button', { name: 'Show archived projects' }));
+        expect(cardOrder()).toEqual(['z']);
     });
 
     it('offers Archived as a filter that lists only archived projects, each with a chip', async () => {

@@ -3,11 +3,10 @@
 // switch, with the board's columns as a button beside it while the board is on
 // screen, and under advanced planning a View menu with the hierarchy.
 
-import { CalendarClock, CalendarRange, Flag, Kanban, List, ListTree, ListFilter, Settings2, SlidersHorizontal, UserX, X } from 'lucide-react';
+import { CalendarClock, CalendarRange, Flag, Kanban, List, ListTree, ListFilter, Settings2, UserX, X } from 'lucide-react';
 import React, { useRef, useState } from 'react';
 import { TASK_PRIORITIES, type TaskPriority } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
-import { Menu } from '@/ui/Menu';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import type { useChatPeople } from '../chat/chatPeople';
 import { Avatar, GhostButton } from '../workspaceUi';
@@ -153,7 +152,7 @@ export default function TasksToolbar({ view, onView, advanced, onConfigureBoard,
     /** The tab's one action ("New task"), at the right end. */
     trailing?: React.ReactNode;
     view: TasksView; onView: (v: TasksView) => void;
-    /** Advanced planning: the View menu also offers the hierarchy. */
+    /** Advanced planning: the hierarchy is a view as well. */
     advanced: boolean;
     /** Opens the board's column settings; absent for a reader, and where there is no board to set up. */
     onConfigureBoard?: () => void;
@@ -164,8 +163,6 @@ export default function TasksToolbar({ view, onView, advanced, onConfigureBoard,
 }) {
     const { t } = useTranslation();
     const set = (patch: Partial<TaskFilters>) => onFilters({ ...filters, ...patch });
-    // The hierarchy is for now and then, and only under advanced planning: it sits in the View menu.
-    const viewItems = advanced ? [{ id: 'hierarchy', label: t('project_tasks.view_hierarchy', 'Hierarchy'), icon: ListTree, onSelect: () => onView('hierarchy') }] : [];
     return (
         <div className="flex flex-wrap items-center gap-2 min-h-8" role="group" aria-label={t('project_tasks.toolbar', 'Task tools')} data-testid="tasks-toolbar">
             {showFilters && (
@@ -175,7 +172,7 @@ export default function TasksToolbar({ view, onView, advanced, onConfigureBoard,
                     <FilterPills filters={filters} set={set} people={people} onClear={() => onFilters({ ...NO_FILTERS, search: filters.search })} />
                 </>
             )}
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 {onConfigureBoard && view === 'board' && (
                     <button type="button" className={TOOLBAR_BUTTON_CLASS} onClick={onConfigureBoard} data-testid="tasks-board-columns">
                         <Settings2 className="w-4 h-4" aria-hidden="true" />{t('project_work.tasks.board_columns', 'Board columns…')}
@@ -186,8 +183,8 @@ export default function TasksToolbar({ view, onView, advanced, onConfigureBoard,
                         { id: 'board', label: t('project_tasks.view_board', 'Board'), icon: Kanban },
                         { id: 'list', label: t('project_tasks.view_list', 'List'), icon: List },
                         { id: 'planning', label: t('project_tasks.planning', 'Planning'), icon: CalendarRange },
+                        ...(advanced ? [{ id: 'hierarchy' as const, label: t('project_tasks.view_hierarchy', 'Hierarchy'), icon: ListTree }] : []),
                     ]} />
-                {viewItems.length > 0 && <Menu label={t('project_tasks.view', 'View')} icon={SlidersHorizontal} items={viewItems} />}
                 {trailing}
             </div>
         </div>

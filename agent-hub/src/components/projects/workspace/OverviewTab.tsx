@@ -12,16 +12,18 @@ import { useMemo, useState } from 'react';
 import { useProjectChatsQuery } from '@/api/queries/projectChats';
 import { useProjectFilesQuery } from '@/api/queries/projectContent';
 import { useProjectTasksQuery } from '@/api/queries/projectTasks';
-import { useProjectResourcesQuery, useProjectThreadsQuery, type Project, type ProjectRole } from '@/api/queries/projects';
+import { useProjectMembersQuery, useProjectResourcesQuery, useProjectThreadsQuery, type Project, type ProjectRole } from '@/api/queries/projects';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { ListRow } from '@/ui/ListRow';
 import { Menu } from '@/ui/Menu';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
+import { displayChatTitle } from '@/utils/chatTitle';
 import { useAddItems } from '../frame/addMenu';
 import StartWithBee from '../frame/StartWithBee';
 import TaskCheckRow from '../frame/TaskCheckRow';
+import { aloneIn } from './aloneIn';
 import { docTypeLabel } from './content/labels';
 import { mergeRecent, type RecentEntry, type RecentKind } from './overviewRecent';
 import ProjectComplianceHint from './ProjectComplianceHint';
@@ -105,7 +107,7 @@ function Recent({ projectId, onOpen, onAllActivity }: { projectId: string; onOpe
                     const look = recentLook(e, kindLabel, t);
                     return (
                         <div key={`${e.kind}-${e.id}`} data-testid={`recent-${e.kind}-${e.id}`}>
-                            <ListRow icon={look.icon} title={e.title || t('project_home.untitled', 'Untitled')}
+                            <ListRow icon={look.icon} title={e.kind === 'ai_chat' ? displayChatTitle(e.title, t) : e.title || t('project_home.untitled', 'Untitled')}
                                 meta={[look.label, e.at ? rel(e.at) : ''].filter(Boolean).join(' · ')} onOpen={onOpen(e)} />
                         </div>
                     );
@@ -154,7 +156,7 @@ function MyOpenTasks({ projectId, me, readOnly, onOpenTab }: { projectId: string
 function KnowsRow({ text, action, testId }: { text: string; action?: React.ReactNode; testId?: string }) {
     return (
         <li className="flex min-h-8 items-center justify-between gap-2" data-testid={testId}>
-            <span className="min-w-0 flex-1 truncate">{text}</span>
+            <span className="min-w-0 flex-1 wrap-anywhere py-1">{text}</span>
             {action}
         </li>
     );
@@ -201,15 +203,15 @@ function BeeHere({ project, role, onOpenTab, onEditInstructions }: { project: Pr
             action={<Button variant="ghost" size="sm" onClick={() => onOpenTab('library')}>{t('project_work.library.open', 'Open Library')}</Button>}>
             <ul className={cx('m-0 flex list-none flex-col p-0 text-[var(--ui-text-muted)]', TEXT_SM)}>
                 <KnowsRow testId="knows-instructions"
-                    text={instructions ? t('project_frame.knows.instructions_set', 'Instructions: set') : t('project_frame.knows.instructions_unset', 'Instructions: not set')}
+                    text={t('project_flow.knows.instructions', 'Instructions')}
                     action={canEdit ? (
                         <Button variant="ghost" size="sm" onClick={onEditInstructions} data-testid="knows-instructions-edit">
-                            {instructions ? t('project_frame.knows.edit_instructions', 'Edit') : t('project_frame.knows.add_instructions', 'Add instructions')}
+                            {instructions ? t('project_frame.knows.edit_instructions', 'Edit') : t('project_flow.knows.add', 'Add')}
                         </Button>
                     ) : undefined} />
                 <ReadableItemsRow projectId={project.id} />
                 <FilesRow projectId={project.id} canEdit={canEdit} onAdd={() => onOpenTab('knowledge', null, 'upload')} />
-                <KnowsRow testId="knows-memory" text={project.extractMemories ? t('project_frame.knows.memory_on', 'Memory: on') : t('project_frame.knows.memory_off', 'Memory: off')}
+                <KnowsRow testId="knows-memory" text={t('project_flow.knows.memory', 'Remember facts from chats')}
                     action={<MemoryControls project={project} canEdit={canEdit} />} />
             </ul>
         </Block>
@@ -223,6 +225,14 @@ export default function OverviewTab({
     const addItems = useAddItems(project, role, onOpenTab, () => onOpenTab('members'));
     // The instructions are edited in a dialog, from "Bee in this project".
     const [editingInstructions, setEditingInstructions] = useState(false);
+    const alone = aloneIn(useProjectMembersQuery(projectId).data, currentUser?.id);
+    const [plan, setPlan] = useState<{ text: string; nonce: number } | null>(null);
+    const startPlan = () => setPlan({
+        nonce: Date.now(),
+        text: alone
+            ? t('project_flow.plan.alone', 'Help me plan this project. Which steps do you suggest, and what do you need to know from me first?')
+            : t('project_flow.plan.team', '@Bee Help us plan this project. Which steps do you suggest, and what do you need to know from us first?'),
+    });
     const openRecent = (e: RecentEntry): (() => void) | undefined => {
         if (e.kind === 'team_chat') return () => onOpenTab('chats', e.id);
         if (e.kind === 'ai_chat') return () => onOpenThread({ id: e.id, type: e.threadType || 'direct', agentId: e.agentId ?? null });
@@ -237,8 +247,8 @@ export default function OverviewTab({
             <ProjectComplianceHint projectId={projectId} role={role} here="overview" onOpenTab={(tab) => onOpenTab(normalizeWorkspaceTab(tab))} />
             <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
                 <div className="flex min-w-0 flex-col gap-4">
-                    <ProjectComposer project={project} role={role} readOnly={readOnly} onStartChat={onStartChat} onOpenTeamChat={(id) => onOpenTab('chats', id)} />
-                    {!readOnly && <StartWithBee project={project} role={role} onStart={() => onOpenTab('chats', null, 'private')} />}
+                    <ProjectComposer project={project} role={role} me={currentUser?.id} prefill={plan} readOnly={readOnly} onStartChat={onStartChat} onOpenTeamChat={(id) => onOpenTab('chats', id)} />
+                    {!readOnly && <StartWithBee project={project} role={role} onStart={startPlan} />}
                     {/* What others changed since my last visit; it stays out of the way on a first visit. */}
                     <SinceLastVisit projectId={projectId} role={role} currentUserId={currentUser?.id}
                         onOpenItem={(type, id) => openRecent({ kind: type, id, title: '', at: null })?.()}

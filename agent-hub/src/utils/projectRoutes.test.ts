@@ -2,6 +2,22 @@
 import { describe, it, expect } from 'vitest';
 import { parseProjectUrl, projectRoutePath } from './projectRoutes';
 
+describe('my tasks', () => {
+    it.each([
+        ['/app/projects/my-tasks', null],
+        ['/app/projects/my-tasks/board', 'board'],
+        ['/app/projects/my-tasks/list/task-1', 'list/task-1'],
+    ])('%s is an address of its own', (path, sub) => {
+        expect(parseProjectUrl(path)).toEqual({ projectId: null, tab: 'my-tasks', sub });
+        expect(projectRoutePath(null, 'my-tasks', sub)).toBe(path);
+    });
+
+    it('is not mistaken for a project', () => {
+        expect(parseProjectUrl('/app/projects/my-tasks-2')).toEqual({ projectId: 'my-tasks-2', tab: null, sub: null });
+        expect(projectRoutePath(null, 'overview')).toBe('/app/projects');
+    });
+});
+
 describe('parseProjectUrl', () => {
     it('is null for non-project paths', () => {
         expect(parseProjectUrl('/app')).toBeNull();

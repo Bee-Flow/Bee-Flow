@@ -300,13 +300,13 @@ it('fixing a typo keeps the people the comment mentions; taking a name out of th
     expect(server.called('PATCH', `${BASE}/t1/replies/t1-mine`)[1].body.mentions).toEqual([]);
 });
 
-it('"AI decides" is offered only where the organisation allows it, and a refusal says so', async () => {
+it('"when it can help" is offered only where the organisation allows it, and a refusal says so', async () => {
     server.on('GET', BASE, () => ({ threads, role, aiPolicy: { autoAllowed: false } }));
     threads[0].aiMode = 'auto';
     const user = userEvent.setup();
     renderPanel();
     await screen.findByText('Is this right?');
-    const optionIn = (card: HTMLElement) => within(card).getByRole('option', { name: /AI decides/ }) as HTMLOptionElement;
+    const optionIn = (card: HTMLElement) => within(card).getByRole('option', { name: /^Bee: when it can help/ }) as HTMLOptionElement;
     expect(optionIn(threadCard('t1')).disabled).toBe(true);
     expect(optionIn(threadCard('t1'))).toHaveTextContent('not allowed by your organisation');
     // A thread that has it already keeps it.
@@ -436,4 +436,31 @@ it('outside the workspace (no live feed) a queued answer shows at once and ends 
     await client.invalidateQueries();
     expect(await within(threadCard('t1')).findByText('It covers travel.')).toBeInTheDocument();
     expect(within(threadCard('t1')).queryByTestId('comment-ai-running')).not.toBeInTheDocument();
+});
+
+it('keeps an unsent comment and an unsent reply while the drawer shows another task; Cancel throws it away', async () => {
+    const user = userEvent.setup();
+    const task = { targetType: 'task' as const, plain: true };
+    threads = [thread('t1', { targetType: 'task', targetId: 'task-1', anchor: null })];
+    const first = renderPanel({ ...task, targetId: 'task-1' });
+    await user.click(await screen.findByTestId('comments-add'));
+    await user.type(screen.getByRole('textbox', { name: 'New comment' }), 'Half a thought');
+    await user.click(screen.getByTestId('comment-reply-open'));
+    await user.type(screen.getByRole('textbox', { name: 'Reply' }), 'Half a reply');
+    first.unmount();
+
+    const other = renderPanel({ ...task, targetId: 'task-2' });
+    await screen.findByTestId('comments-add');
+    other.unmount();
+
+    renderPanel({ ...task, targetId: 'task-1' });
+    expect(await screen.findByRole('textbox', { name: 'New comment' })).toHaveValue('Half a thought');
+    expect(await screen.findByRole('textbox', { name: 'Reply' })).toHaveValue('Half a reply');
+    // Escape only puts the box away.
+    await user.type(screen.getByRole('textbox', { name: 'New comment' }), '{Escape}');
+    await user.click(screen.getByTestId('comments-add'));
+    expect(screen.getByRole('textbox', { name: 'New comment' })).toHaveValue('Half a thought');
+    await user.click(within(screen.getByTestId('comment-new-form')).getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByTestId('comments-add'));
+    expect(screen.getByRole('textbox', { name: 'New comment' })).toHaveValue('');
 });

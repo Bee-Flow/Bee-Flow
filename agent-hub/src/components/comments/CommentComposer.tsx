@@ -9,6 +9,8 @@ import { useTranslation } from '../../hooks/useTranslation';
 import {
     findMentionQuery, insertMention, matchCandidates, resolveMentions, type MentionCandidate, type MentionQuery,
 } from '../projects/workspace/chat/mentions';
+import { readDraft, writeDraft } from '../projects/workspace/chat/drafts';
+import { useUnsentGuard } from '../projects/workspace/chat/useUnsentGuard';
 import { Avatar, ErrorText, PrimaryButton, SecondaryButton } from '../projects/workspace/workspaceUi';
 
 const COMMENT_MAX = 10_000;
@@ -32,6 +34,8 @@ export interface CommentComposerProps {
      */
     initialMentions?: string[];
     autoFocus?: boolean;
+    /** Keeps what is being typed (and who it mentions) under this key while the box is away: another task, a closed drawer. */
+    draftKey?: string;
     /** Resolves true when the draft was accepted: the box then empties. */
     onSubmit: (draft: CommentDraft) => Promise<boolean> | boolean;
     onCancel?: () => void;
@@ -87,10 +91,16 @@ function unknownMentions({ initialMentions, candidates }: CommentComposerProps):
 }
 
 function useComposer(props: CommentComposerProps) {
-    const [text, setText] = useState(props.initialText || '');
+    const { draftKey } = props;
+    const [text, setText] = useState(() => readDraft(draftKey)?.text ?? props.initialText ?? '');
     const [query, setQuery] = useState<MentionQuery | null>(null);
     const [active, setActive] = useState(0);
-    const picked = useRef<MentionCandidate[]>([]);
+    const picked = useRef<MentionCandidate[]>(readDraft(draftKey)?.picked ?? []);
+    useUnsentGuard(!!draftKey && !!text.trim());
+    const keep = (next: string) => {
+        setText(next);
+        writeDraft(draftKey, { text: next, picked: picked.current });
+    };
     const box = useRef<HTMLTextAreaElement>(null);
     const caretAfter = useRef<number | null>(null);
     const matches = useMemo(() => (query ? matchCandidates(props.candidates, query.query, 6) : []), [props.candidates, query]);
@@ -108,7 +118,7 @@ function useComposer(props: CommentComposerProps) {
         const next = insertMention(text, query, box.current?.selectionStart ?? text.length, c.token);
         picked.current = [...picked.current.filter(p => p.key !== c.key), c];
         caretAfter.current = next.caret;
-        setText(next.text);
+        keep(next.text);
         setQuery(null);
     };
     const submit = async (askAi: boolean) => {
@@ -116,12 +126,12 @@ function useComposer(props: CommentComposerProps) {
         if (!content || props.busy) return;
         const { userIds, asksAi } = resolveMentions(content, [...alreadyMentioned(props), ...picked.current]);
         if (await props.onSubmit({ content, mentions: [...new Set([...userIds, ...unknownMentions(props)])], askAi: askAi || asksAi })) {
-            setText('');
             picked.current = [];
+            keep('');
         }
     };
     const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        setText(e.target.value);
+        keep(e.target.value);
         setQuery(findMentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length));
         setActive(0);
     };
@@ -140,10 +150,12 @@ function useComposer(props: CommentComposerProps) {
     return {
         text, box, matches, current, menuOpen: !!query && matches.length > 0,
         setActive, pick, submit, onChange, onKeyDown, closeMenu: () => setQuery(null),
+        /** Cancel throws the text away; Escape only puts the box away. */
+        discard: () => { writeDraft(draftKey, { text: '', picked: [] }); props.onCancel?.(); },
     };
 }
 
-function ComposerActions({ props, empty, submit }: { props: CommentComposerProps; empty: boolean; submit: (askAi: boolean) => Promise<void> }) {
+function ComposerActions({ props, empty, submit, onCancel }: { props: CommentComposerProps; empty: boolean; submit: (askAi: boolean) => Promise<void>; onCancel: () => void }) {
     const { t } = useTranslation();
     return (
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -155,7 +167,7 @@ function ComposerActions({ props, empty, submit }: { props: CommentComposerProps
                 </SecondaryButton>
             )}
             {props.onCancel && (
-                <SecondaryButton onClick={props.onCancel} disabled={props.busy}>{t('comments.cancel', 'Cancel')}</SecondaryButton>
+                <SecondaryButton onClick={onCancel} disabled={props.busy}>{t('comments.cancel', 'Cancel')}</SecondaryButton>
             )}
             <span className="ml-auto text-[11px] text-[var(--text-tertiary)]">{t('comments.send_hint', 'Ctrl+Enter or ⌘+Enter to send')}</span>
         </div>
@@ -183,12 +195,12 @@ export default function CommentComposer(props: CommentComposerProps) {
                     aria-controls={c.menuOpen ? menuId : undefined}
                     aria-activedescendant={c.menuOpen ? `${menuId}-${c.current}` : undefined}
                     placeholder={props.placeholder}
-                    className="block w-full resize-none rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2.5 py-2 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus:border-[var(--accent-primary)]"
+                    className="block w-full resize-none rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2.5 py-2 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus:border-[var(--border-strong,var(--text-tertiary))]"
                 />
                 {c.menuOpen && <MentionList id={menuId} items={c.matches} active={c.current} onPick={c.pick} onHover={c.setActive} />}
             </div>
             <ErrorText>{props.error}</ErrorText>
-            <ComposerActions props={props} empty={!c.text.trim()} submit={c.submit} />
+            <ComposerActions props={props} empty={!c.text.trim()} submit={c.submit} onCancel={c.discard} />
         </div>
     );
 }
