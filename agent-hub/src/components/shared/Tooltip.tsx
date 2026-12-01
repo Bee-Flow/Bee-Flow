@@ -16,6 +16,8 @@ export interface TooltipProps {
     content: React.ReactNode;
     children: React.ReactElement;
     side?: TooltipSide;
+    /** Above or below the trigger: centred on it (default), or ending at its right edge for a trigger at the edge of the window. */
+    align?: 'center' | 'end';
     /** Delay before showing in milliseconds. */
     delay?: number;
     className?: string;
@@ -25,6 +27,7 @@ export default function Tooltip({
     content,
     children,
     side = 'top',
+    align = 'center',
     delay = 250,
     className = '',
 }: TooltipProps) {
@@ -50,11 +53,12 @@ export default function Tooltip({
         onBlur: hide,
     } as const;
 
+    const across: React.CSSProperties = align === 'end' ? { right: 0 } : { left: '50%', transform: 'translateX(-50%)' };
     const sidePos: React.CSSProperties =
         side === 'top'
-            ? { bottom: 'calc(100% + 6px)', left: '50%', transform: 'translateX(-50%)' }
+            ? { bottom: 'calc(100% + 6px)', ...across }
             : side === 'bottom'
-                ? { top: 'calc(100% + 6px)', left: '50%', transform: 'translateX(-50%)' }
+                ? { top: 'calc(100% + 6px)', ...across }
                 : side === 'left'
                     ? { right: 'calc(100% + 6px)', top: '50%', transform: 'translateY(-50%)' }
                     : { left: 'calc(100% + 6px)', top: '50%', transform: 'translateY(-50%)' };

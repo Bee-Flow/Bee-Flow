@@ -176,6 +176,7 @@ function SidebarLists({ p, s, scrollRef }: SidebarListsProps) {
             convs={sidebarConversations({ ...p, activeProject: null })}
             actions={conversationActions(p, chatSurfaceActive(p))}
             agents={p.agents}
+            loading={p.chatsLoading}
             rowHandlers={{
                 conversationLabels: p.conversationLabels, projects: p.projects, activeProjectId: p.activeProject?.id,
                 onRenameConversation: p.onRenameConversation, onPinConversation: p.onPinConversation,

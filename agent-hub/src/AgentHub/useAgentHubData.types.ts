@@ -60,6 +60,8 @@ interface HubChatSelection {
     activeProject: Project | null;
     coworkMode: string;
     setCoworkMode: Dispatch<SetStateAction<string>>;
+    /** A conversation opened from the address sets the chat context to its own project (or none). */
+    adoptProject?: (projectId: string | null) => void;
 }
 
 /** The skills and knowledge bases a turn carries. */

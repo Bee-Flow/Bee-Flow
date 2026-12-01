@@ -257,7 +257,7 @@ const DirectChatView = ({
                                             project={activeProject}
                                             compact={isMobile}
                                             onOpen={() => onOpenActiveProject?.(activeProject)}
-                                            onLeave={() => onLeaveActiveProject?.()}
+                                            onLeave={conversationStarted || openChatId ? undefined : () => onLeaveActiveProject?.()}
                                         />
                                     )}
                                     {openChatId && (
@@ -315,6 +315,7 @@ const DirectChatView = ({
                                                     liveCompletedSkillIds={directCompletedSessionSkillIds}
                                                     chatSource="direct"
                                                     onRetry={retryMessage}
+                                                    onContinue={() => sendMessage(t('chat_flow.continue_prompt', 'Please continue where you stopped.'), [])}
                                                     onEditMessage={editAndRegenerate}
                                                     modelTiers={tiers}
                                                     incognito={incognito}

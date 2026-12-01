@@ -16,6 +16,7 @@ const { decryptMessages } = require('./messageEncryption');
 const { resolveCrypto, conversationKey } = require('./messageCrypto');
 const { encryptField, decryptField, isEnvelope } = require('../lib/fieldEnvelope');
 const { sealTitle, openTitle, openTitles } = require('./conversationTitle');
+const { listDirectRows } = require('./directConversationList');
 const { parseJSON } = require('../lib/json');
 const { buildUpdate } = require('../lib/sqlBuilder');
 // kbIdList, NOT kbSelection: the policy module pulls in the knowledge-base
@@ -440,8 +441,7 @@ async function updateDirectConversationMeta(id, userId, partial, options = {}) {
 }
 
 async function listDirectConversations(userId) {
-    await initDB();
-    const rows = await getAll('SELECT id, title, model_tier, project_id, shared_scope, pinned, labels_json, created_at, updated_at FROM direct_conversations WHERE user_id = $1 ORDER BY updated_at DESC', [userId]);
+    const rows = await listDirectRows(userId);
     return openTitles(rows, 'direct', await resolveCrypto({ userId }));
 }
 
