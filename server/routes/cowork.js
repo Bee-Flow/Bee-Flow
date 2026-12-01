@@ -62,14 +62,13 @@
  */
 
 const express = require('express');
-const log = require('../telemetry/log');
 const { HttpError } = require('../core/http/errors');
 const router = express.Router();
 const { validate } = require('../core/http/validate');
 const coworkStore = require('../stores/coworkStore');
 const agentStore = require('../stores/agentStore');
 const configStore = require('../stores/configStore');
-const { executeCowork } = require('../core/cowork/coworkRunner');
+const { runNow } = require('../core/cowork/coworkRunner');
 const { userHasBetaFeature } = require('../core/entitlements/betaFeatures');
 const { requireAuth } = require('../auth/permissions');
 const { bestEffort, fallback } = require('../utils/bestEffort');
@@ -302,14 +301,8 @@ router.post('/:id/run-now', validate({ body: NoBody }), async (req, res) => {
         // Its steps are not approved and its owner did not say the AI may do it: nothing runs for real yet.
         if (heldForSetup(existing)) throw new HttpError(409, 'cowork_waits_for_steps', 'This assignment waits for you: approve its steps first, or let Bee work it out every run.');
 
-        // Don't block the response on a run that can take minutes.
-        setImmediate(async () => {
-            try {
-                await executeCowork(existing, { manual: true });
-            } catch (err) {
-                log.error(`[Cowork] Run-now failed for ${req.params.id}:`, /** @type {Error} */ (err).message);
-            }
-        });
+        // Claimed before the answer, run in the background: a run can take minutes.
+        if (!await runNow(existing)) throw new HttpError(400, 'cowork_running', 'This assignment is running already.');
 
         res.json({ success: true, message: 'Cowork started. The result arrives in your notifications.' });
     } catch (err) {

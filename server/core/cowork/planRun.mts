@@ -41,6 +41,8 @@ import { unattendedRefusal } from './planPolicy.mts';
 import { runMaxMs, RunDeadlineError, RunStoppedError } from './runDeadline.mts';
 import type { RunCode } from './runCodes.mts';
 import { isManagedByStage, planSourceOf, type SourceRow } from './plan/planSource.mts';
+import { NO_LEASE, type RunLease } from './runLease.mts';
+import { assertStillOurs, cancelEngineRun, followEngineRun, hearLink } from './runFence.mts';
 import { claimAttempt, type ClaimStore } from './runClaim.mts';
 import { aiFailedText, factsOf, incompleteText, outcomeOfRun, stepFailedFactsOf, type OutcomeFacts, type RunOutcome } from './runOutcome.mts';
 import { recordedStepsOf, type RecordingDeps } from './replay/recordingOf.mts';
@@ -67,7 +69,7 @@ export interface AutomationRunRow { id?: string; status?: string; summary?: stri
 
 export interface PlanRunStore extends ClaimStore {
     getApprovedPlan: (scheduleId: string) => Promise<ApprovedPlan | null>;
-    linkPlanRun: (runId: string | null, link: { planId: string; automationRunId?: string | null; independence?: string | null; trustedSteps?: string[] | null }) => Promise<unknown>;
+    linkPlanRun: (runId: string | null, link: { planId: string; automationRunId?: string | null; independence?: string | null; trustedSteps?: string[] | null }) => Promise<{ ours: boolean; stop: boolean } | void>;
     markCompleted: (id: string, result: string, close?: { runId?: string | null; waiting?: boolean; outcome?: OutcomeFacts | null }) => Promise<unknown>;
 }
 
@@ -91,6 +93,8 @@ export interface PlanRunDeps {
     trustOf?: (scheduleId: string) => Promise<TrustRow[]>;
     /** Who decides the item's questions (./deskQuestions.mts: a desk role, or the colleague it is shared with), or null. */
     approverOf?: (scheduleId: string) => Promise<string | QuestionRoute | null>;
+    /** Cancel a run of the automation engine (core/automationRunner/cancellation.js). */
+    cancelRun?: (automationRunId: string) => Promise<unknown>;
     /** When the item's last good run started (./sinceLastTime.mts). */
     since?: SinceDeps;
     /** The recorded steps of an automation run (its whole journey), to read how it really ended (./runOutcome.mts). */
@@ -192,6 +196,7 @@ function defaults(deps: PlanRunDeps) {
         policyOf: deps.policyOf ?? ((userId: string) => policyOfOwner(userId)),
         trustOf: deps.trustOf ?? ((id: string) => (nodeRequire('../../stores/coworkTrust.mts') as typeof import('../../stores/coworkTrust.mts')).coworkTrust().listTrust(id)),
         approverOf: deps.approverOf ?? ((id: string) => questionRouteOf(id)),
+        cancelRun: deps.cancelRun ?? ((id: string) => cancelEngineRun({ automationRunId: id })),
         since: deps.since,
         // A runner handed in (a test's) has no history of its own unless it hands that in too.
         recording: deps.recording ?? (deps.executeAutomation ? null : recordingDeps()),
@@ -283,7 +288,7 @@ async function announce(task: PlanTask, text: string, deps: PlanRunDeps, createN
 }
 
 /** What closing a run that the runner handed back needs. */
-interface CloseCtx { store: PlanRunStore; deps: PlanRunDeps; d: ReturnType<typeof defaults>; runId: string | null; byHand: boolean; startTime: number }
+interface CloseCtx { store: PlanRunStore; deps: PlanRunDeps; d: ReturnType<typeof defaults>; runId: string | null; byHand: boolean; startTime: number; lease: RunLease }
 
 /**
  * Close a run the runner handed back: as it really ended (./runOutcome.mts), never better than the runner said. The
@@ -291,6 +296,7 @@ interface CloseCtx { store: PlanRunStore; deps: PlanRunDeps; d: ReturnType<typeo
  * failed; either only makes the run worse.
  */
 async function closeEnded(task: PlanTask, row: AutomationRunRow | null | undefined, definition: Definition, c: CloseCtx): Promise<void> {
+    await assertStillOurs(PAUSED.has(row?.status ?? ''), c.lease);
     await failIfStepFailed(row, definition, c.d);
     const ended = outcomeOf(row);
     const outcome = ended.paused ? null : await judged(row, definition, c.d);
@@ -301,11 +307,42 @@ async function closeEnded(task: PlanTask, row: AutomationRunRow | null | undefin
     // this moment still due. A run that waits for a decision closes as 'waiting' (./planRunFollowUp.mts).
     await c.deps.advance(task, { manual: c.byHand, store: c.store, startTime: c.startTime });
     const facts = outcome ? factsOf(outcome) : null;
-    await c.store.markCompleted(task.id, text, { runId: c.runId, waiting: ended.paused, ...(facts ? { outcome: facts } : {}) });
+    const closed = await c.store.markCompleted(task.id, text, { runId: c.runId, waiting: ended.paused, ...(facts ? { outcome: facts } : {}) });
+    if (closed === false) return;
     // A plan that ends in a result for its owner has delivered it itself; one that does not, or that stopped
     // before its result step, is announced here. So is a run that did not do its work: its own result said
     // nothing was there, and the owner must not take that for the truth.
     if (incomplete || ended.paused || planViewOf(definition, c.d.lookups).makeUp.deliver === 0) await announce(task, text, c.deps, c.d.createNotification);
+}
+
+export interface PlanRunOptions {
+    manual?: boolean; store: PlanRunStore; due?: boolean; trigger?: PlanEvent | null;
+    /** The row this start claimed before (Run now). */
+    claimed?: string | null;
+    lease?: RunLease;
+}
+
+/** Run the approved plan on the engine, and close the run as it ended. Throws why it did not run, or failed. */
+async function runApproved(task: PlanTask, trigger: PlanEvent | null, c: CloseCtx): Promise<void> {
+    const { store, d, runId, lease } = c;
+    const { plan, definition, automation } = await runnablePlan(task, store, d.lookups, d);
+    // The level is kept on the run: after a pause the journey continues with the questions it started with.
+    const { independence, trusted } = await levelOf(task, automation, definition, d);
+    hearLink(lease, await store.linkPlanRun(runId, { planId: plan.id, independence, trustedSteps: [...trusted] }));
+    await lease.check();
+    // A spread without the row's own copies: the runner executes exactly the definition handed in
+    // (core/automationRunner/definitionForRun.js). 'manual' is its live production run.
+    // The row's own time limit is held to Cowork's as well (./plan/planRunCopy.mts holds the run policy's).
+    const limited = typeof automation.runTimeoutMs === 'number' ? { runTimeoutMs: Math.min(automation.runTimeoutMs, runMaxMs()) } : {};
+    const row = await d.executeAutomation({ ...automation, ...limited, definition: runCopyOf(withAsks(definition, independence, d.lookups, trusted, await d.approverOf(task.id))) }, {
+        triggerKind: 'manual',
+        // "Only what is new since last time": {{trigger.output.since}} (./sinceLastTime.mts); an event adds its data.
+        triggerPayload: { ...(await sinceTriggerData(task, new Date(), d.since)), ...(trigger?.payload ?? {}) },
+        mode: 'live',
+        startedByUserId: task.userId,
+        onRunCreated: (run: { id?: string }) => followEngineRun(run?.id ?? null, { runId, planId: plan.id, store, lease, cancelRun: d.cancelRun }),
+    });
+    await closeEnded(task, row, definition, c);
 }
 
 /**
@@ -314,37 +351,22 @@ async function closeEnded(task: PlanTask, row: AutomationRunRow | null | undefin
  */
 export async function executePlanRun(
     task: PlanTask,
-    { manual = false, store, due = false, trigger = null }: { manual?: boolean; store: PlanRunStore; due?: boolean; trigger?: PlanEvent | null },
+    { manual = false, store, due = false, trigger = null, claimed = null, lease = NO_LEASE }: PlanRunOptions,
     deps: PlanRunDeps,
 ): Promise<void> {
     const startTime = Date.now();
     const d = defaults(deps);
     // An event already claimed its run (./eventRun.mts); the clock and Run now claim one here.
-    const attempt = trigger?.runId ? { runId: trigger.runId } : await claimAttempt(store, task, { manual, due });
+    const attempt = await claimAttempt(store, task, { manual, due, runId: trigger?.runId ?? claimed, lease });
     if (!attempt) return;
     // A run an event started is not the item's moment: it neither moves the clock nor switches a one-off item off.
     const byHand = manual || !!trigger;
     log.info(`[AITaskRunner] Executing ${task.id} as its plan`);
     try {
-        const { plan, definition, automation } = await runnablePlan(task, store, d.lookups, d);
-        // The level is kept on the run: after a pause the journey continues with the questions it started with.
-        const { independence, trusted } = await levelOf(task, automation, definition, d);
-        await store.linkPlanRun(attempt.runId, { planId: plan.id, independence, trustedSteps: [...trusted] });
-        // A spread without the row's own copies: the runner executes exactly the definition handed in
-        // (core/automationRunner/definitionForRun.js). 'manual' is its live production run.
-        // The row's own time limit is held to Cowork's as well (./plan/planRunCopy.mts holds the run policy's).
-        const limited = typeof automation.runTimeoutMs === 'number' ? { runTimeoutMs: Math.min(automation.runTimeoutMs, runMaxMs()) } : {};
-        const row = await d.executeAutomation({ ...automation, ...limited, definition: runCopyOf(withAsks(definition, independence, d.lookups, trusted, await d.approverOf(task.id))) }, {
-            triggerKind: 'manual',
-            // "Only what is new since last time": {{trigger.output.since}} (./sinceLastTime.mts); an event adds its data.
-            triggerPayload: { ...(await sinceTriggerData(task, new Date(), d.since)), ...(trigger?.payload ?? {}) },
-            mode: 'live',
-            startedByUserId: task.userId,
-            onRunCreated: (run: { id?: string }) => store.linkPlanRun(attempt.runId, { planId: plan.id, automationRunId: run?.id ?? null }),
-        });
-        await closeEnded(task, row, definition, { store, deps, d, runId: attempt.runId, byHand, startTime });
+        await runApproved(task, trigger, { store, deps, d, runId: attempt.runId, byHand, startTime, lease });
     } catch (caught) {
-        const err = caught instanceof Error ? caught : new Error(String(caught));
+        const reason = lease.reasonFor(caught);
+        const err = reason instanceof Error ? reason : new Error(String(reason));
         log.error(`[AITaskRunner] Plan run of ${task.id} failed:`, err.message);
         const outcome = err instanceof AiVerdictError || err instanceof StepFailedError ? { outcome: err.outcome } : {};
         await deps.failRun(task, err, { manual: byHand, store, close: { runId: attempt.runId, ...outcome } });

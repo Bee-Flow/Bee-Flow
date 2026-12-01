@@ -53,6 +53,8 @@ export interface CoworkRunContext {
     /** The AI's own verdict on the run (`cowork_report_outcome`, ./outcomeTool.mts), when it gave one. */
     outcome?: { outcome: 'done' | 'nothing_to_do' | 'failed'; reason: string | null } | null;
     appOf: (toolName: string) => string | null;
+    /** Throws when the run may not go on (./runLease.mts): asked right before a tool call reaches outside. */
+    mayGoOn?: () => Promise<void>;
     /** Whether the run has read text written outside the workspace (./outsideTextGuard.mts). */
     outsideText: OutsideTextMark;
 }
@@ -88,13 +90,14 @@ function defaultAppOf(toolName: string): string | null {
     }
 }
 
-export function createRunActivity({ toolCeiling = null, appCeiling = null, toolAppOf, appOf = defaultAppOf, startsWithOutsideText = false }: {
+export function createRunActivity({ toolCeiling = null, appCeiling = null, toolAppOf, appOf = defaultAppOf, startsWithOutsideText = false, mayGoOn }: {
     toolCeiling?: string[] | null;
     appCeiling?: string[] | null;
     toolAppOf?: ToolAppOf;
     appOf?: (toolName: string) => string | null;
     /** An event started the run with its data in the prompt (./eventRun.mts): it read outside text before its first step. */
     startsWithOutsideText?: boolean;
+    mayGoOn?: () => Promise<void>;
 } = {}): CoworkRunContext {
     return {
         kind: 'cowork_run',
@@ -108,8 +111,20 @@ export function createRunActivity({ toolCeiling = null, appCeiling = null, toolA
         review: null,
         outcome: null,
         appOf,
+        ...(mayGoOn ? { mayGoOn } : {}),
         outsideText: { ...createOutsideTextMark(), seen: startsWithOutsideText },
     };
+}
+
+/** May this call of a Cowork run still reach outside (./runLease.mts)? Null when it may, or it is no Cowork run. */
+export async function endedRefusal(ctx: unknown): Promise<string | null> {
+    if (!isRunActivity(ctx) || !ctx.mayGoOn) return null;
+    try {
+        await ctx.mayGoOn();
+        return null;
+    } catch (e) {
+        return `[Not called: ${(e as Error).message}]`;
+    }
 }
 
 /** The run context of a Cowork run on a turn's message metadata, or undefined for any other turn. */

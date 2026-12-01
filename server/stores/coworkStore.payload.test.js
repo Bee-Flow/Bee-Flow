@@ -141,7 +141,8 @@ test('a reaped stuck run is closed as an error with produced_output false, and i
     await schedule({ id: 'cw-moved', last_status: 'success' });
     await runRow({ id: 'stuck', status: 'running', started_at: at(-31 * 60 * SEC) });
     await runRow({ id: 'stuck-2', schedule_id: 'cw-moved', status: 'running', started_at: at(-40 * 60 * SEC) });
-    await runRow({ id: 'young', status: 'running', started_at: at(-29 * 60 * SEC) });
+    await schedule({ id: 'cw-young', last_status: 'running' });
+    await runRow({ id: 'young', schedule_id: 'cw-young', status: 'running', started_at: at(-29 * 60 * SEC) });
 
     assert.strictEqual(await coworkStore.reapStaleRuns(), 2);
     const r = await storedRun('stuck');
@@ -152,6 +153,7 @@ test('a reaped stuck run is closed as an error with produced_output false, and i
     assert.strictEqual((await storedRun('young')).finished_at, null, 'a run inside the window is left alone');
     assert.strictEqual((await storedSchedule()).last_status, 'error');
     assert.strictEqual((await storedSchedule('cw-moved')).last_status, 'success', 'a schedule that moved on is not overwritten');
+    assert.strictEqual((await storedSchedule('cw-young')).last_status, 'running');
 });
 
 test('the column comes from this store\'s boot DDL, nullable', async () => {

@@ -46,17 +46,37 @@ export class RunStoppedError extends Error {
 }
 
 /**
- * The runs on the go in this process, by the item they belong to: what "Stop" reaches. One run per item at a time
- * (the claim of ./runClaim.mts), so the item's id is the key.
+ * The error a run ends with when it is no longer its item's run: its row was closed meanwhile (it was silent too long,
+ * stores/coworkRunLive.mts). It stops before its next step and says nothing about the item any more.
  */
-const live = new Map<string, AbortController>();
+export class RunTakenOverError extends Error {
+    constructor() {
+        super('This run was closed meanwhile: it went on without being heard of.');
+        this.name = 'RunTakenOverError';
+    }
+}
 
-/** Stop the run of this item that runs in this process. Answers whether there was one to stop. */
+/**
+ * The runs on the go in this process, by the item they belong to: what "Stop" reaches. An item can have more than one
+ * (two events, a follow-up beside an event).
+ */
+const live = new Map<string, Set<AbortController>>();
+
+/** A run of this item can be stopped through `controller` from now on. Answers how to take that back. */
+export function registerLive(itemId: string, controller: AbortController): () => void {
+    const runs = live.get(itemId) ?? new Set<AbortController>();
+    live.set(itemId, runs.add(controller));
+    return () => {
+        runs.delete(controller);
+        if (runs.size === 0 && live.get(itemId) === runs) live.delete(itemId);
+    };
+}
+
+/** Stop the runs of this item that run in this process. Answers whether there was one to stop. */
 export function stopLiveRun(itemId: string): boolean {
-    const controller = live.get(itemId);
-    if (!controller || controller.signal.aborted) return false;
-    controller.abort(new RunStoppedError());
-    return true;
+    const runs = [...live.get(itemId) ?? []].filter((run) => !run.signal.aborted);
+    for (const run of runs) run.abort(new RunStoppedError());
+    return runs.length > 0;
 }
 
 export interface RunDeadline {
@@ -74,16 +94,23 @@ export interface RunDeadline {
 
 /**
  * Start the deadline of one run. `maxMs` is for tests; a run takes the configured limit. With `itemId` the run can also
- * be stopped by its owner (`stopLiveRun`): the same signal aborts, with the reason that it was stopped.
+ * be stopped by its owner (`stopLiveRun`), and with `lease` by whatever ends its lease (./runLease.mts): the same signal
+ * aborts, with that reason.
  */
-export function startRunDeadline(maxMs: number = runMaxMs(), { itemId }: { itemId?: string | null } = {}): RunDeadline {
+export function startRunDeadline(maxMs: number = runMaxMs(), { itemId, lease }: { itemId?: string | null; lease?: { signal: AbortSignal } | null } = {}): RunDeadline {
     const controller = new AbortController();
     const error = new RunDeadlineError(maxMs);
     const timer = setTimeout(() => controller.abort(error), maxMs);
     // A deadline never keeps the process alive on its own.
     timer.unref?.();
-    if (itemId) live.set(itemId, controller);
-    const reason = (): Error => (controller.signal.reason instanceof RunStoppedError ? controller.signal.reason : error);
+    const unregister = itemId ? registerLive(itemId, controller) : () => undefined;
+    const ended = () => controller.abort(lease?.signal.reason);
+    if (lease?.signal.aborted) ended();
+    else lease?.signal.addEventListener('abort', ended, { once: true });
+    const reason = (): Error => {
+        const why: unknown = controller.signal.reason;
+        return why instanceof RunStoppedError || why instanceof RunTakenOverError ? why : error;
+    };
     return {
         signal: controller.signal,
         expired: () => controller.signal.aborted,
@@ -95,7 +122,8 @@ export function startRunDeadline(maxMs: number = runMaxMs(), { itemId }: { itemI
         reasonFor: (err) => (controller.signal.aborted ? reason() : err),
         clear: () => {
             clearTimeout(timer);
-            if (itemId && live.get(itemId) === controller) live.delete(itemId);
+            unregister();
+            lease?.signal.removeEventListener('abort', ended);
         },
     };
 }

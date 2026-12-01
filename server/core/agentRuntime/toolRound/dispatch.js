@@ -20,6 +20,7 @@ const testChatMod = require('../testChat');
 const { isGuestAsker } = require('../guestAsker');
 const log = require('../../../telemetry/log');
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
+const { endedRefusal } = require('../../cowork/runActivity.mts');
 const { noteMailRunToolUse } = require('../toolPolicy/mailRun.mts');
 
 /**
@@ -40,6 +41,10 @@ async function dispatchToolCall(rc, deps, { toolCall, toolName, toolArgs, fixedP
     // can decide how to react.
     const { executeTool: dispatchTool } = deps.toolDispatcher();
     const { effUserId, lentConnection } = await resolveLending(rc, deps, { toolCall, toolName });
+
+    // A Cowork run that was stopped, or closed meanwhile, reaches outside no more (core/cowork/runLease.mts).
+    const ended = rc.messageMetadata?.coworkRun ? await endedRefusal(rc.messageMetadata.coworkRun) : null;
+    if (ended) return { toolCall, toolName, toolArgs, finalToolResult: ended, blocked: true, policyReason: 'aborted' };
 
     const dispatchT0 = Date.now();
     // The wrapped fn NEVER throws through runWithProbe: a

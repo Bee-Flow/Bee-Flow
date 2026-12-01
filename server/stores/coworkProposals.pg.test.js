@@ -29,7 +29,7 @@ before(async () => {
         CREATE TABLE cowork_runs (id TEXT PRIMARY KEY, schedule_id TEXT, plan_id TEXT, automation_run_id TEXT, status TEXT, started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, outcome_json TEXT);
         CREATE TABLE automation_runs (id TEXT PRIMARY KEY, root_run_id TEXT);
         CREATE TABLE automation_run_steps (run_id TEXT, step_id TEXT, parent_step_id TEXT, status TEXT, error TEXT, error_class TEXT);
-        CREATE TABLE cowork_plans (schedule_id TEXT, version INTEGER, definition_json TEXT, fingerprint TEXT, brief_hash TEXT)`);
+        CREATE TABLE cowork_plans (schedule_id TEXT, version INTEGER, definition_json TEXT, fingerprint TEXT, brief_hash TEXT, brief_json TEXT)`);
     for (const id of ['w1', 'w2', 'w3', 'w4']) await pg.query('INSERT INTO cowork_schedules (id, plan_id) VALUES ($1, $2)', [id, id === 'w4' ? null : `p-${id}`]);
     for (const sql of COWORK_PROPOSALS_DDL) await pg.exec(sql);
 });
@@ -128,7 +128,7 @@ test('the approved versions of a plan: one by number, and the newest with a fing
     for (const [version, fp] of /** @type {Array<[number, string]>} */ ([[1, 'a'], [2, 'b'], [3, 'a']])) {
         await pg.query('INSERT INTO cowork_plans VALUES ($1, $2, $3, $4)', ['w1', version, JSON.stringify({ v: version }), fp.repeat(64)]);
     }
-    assert.deepStrictEqual(await store.getPlanVersion('w1', 2), { version: 2, definition: { v: 2 }, fingerprint: 'b'.repeat(64), briefHash: null });
+    assert.deepStrictEqual(await store.getPlanVersion('w1', 2), { version: 2, definition: { v: 2 }, fingerprint: 'b'.repeat(64), briefHash: null, brief: null });
     assert.strictEqual(await store.getPlanVersion('w2', 2), null, 'not through another item');
     assert.strictEqual(await store.versionWithFingerprint('w1', 'a'.repeat(64)), 3);
     assert.strictEqual(await store.versionWithFingerprint('w1', 'z'.repeat(64)), null);

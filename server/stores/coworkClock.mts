@@ -7,17 +7,31 @@
  *   - A new time its owner saved while the item ran stays: the row is only moved when its moment has passed.
  *   - A one-off is switched off with the reason 'ended', and only when its moment has passed: running it by hand before
  *     its time leaves that time standing. A new time later switches exactly such an item on again.
+ *   - A moment whose run was stopped or cut off is over too (`passMoment`): it is never run again by itself.
  */
 
 import { createRequire } from 'node:module';
 import type { CoworkDb as Db, Row } from './lib/coworkDb.mts';
-import { dayIn, nextRunAfter, type Clock } from './coworkNextRun.mts';
+import { dateIn, dayIn, MONTHS, nextRunAfter, type Clock } from './coworkNextRun.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
 /** Why an item is off (cowork_schedules.inactive_reason). */
 export const INACTIVE_REASONS = ['owner', 'ended', 'review', 'choose_time', 'budget', 'sign_in'] as const;
 export type InactiveReason = typeof INACTIVE_REASONS[number];
+
+/** The reasons that are no more than "it is off": a one-off with one of these that ran is over. */
+const PLAINLY_OFF: ReadonlySet<string> = new Set(['', 'owner', 'ended']);
+
+export interface OverItem { triggerKind?: string | null; repeatInterval?: string | null; daysOfWeek?: readonly string[] | null; nextRunAt?: string | null; lastRunAt?: string | null; inactiveReason?: string | null }
+
+/** It runs once, by the clock, and its one run is over: said so, or it ran at or after its moment. */
+export function isOver(item: OverItem): boolean {
+    const reason = item.inactiveReason ?? '';
+    if (reason === 'ended') return true;
+    if (!PLAINLY_OFF.has(reason) || (item.triggerKind ?? 'schedule') !== 'schedule' || item.repeatInterval || item.daysOfWeek?.length) return false;
+    return !!item.lastRunAt && !!item.nextRunAt && new Date(item.lastRunAt) >= new Date(item.nextRunAt);
+}
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
@@ -28,6 +42,23 @@ function daysOf(v: unknown): string[] | null {
         return Array.isArray(list) ? list.filter((d): d is string => typeof d === 'string') : null;
     } catch { return null; }
 }
+
+/**
+ * The day of the month an item keeps when it is saved with the moment `nextRunAt`: the one it was set to, while it still
+ * repeats by the same months and the date stays the same (another hour, or a save that changed nothing). Otherwise it is
+ * counted from the new moment (null).
+ */
+export function anchorAfter(row: Row, updates: { nextRunAt?: unknown; repeatInterval?: unknown; timezone?: unknown }): number | null {
+    const { nextRunAt, repeatInterval = row.repeat_interval, timezone = row.timezone } = updates;
+    const was = row.next_run_at as Date | string | null;
+    const months = typeof repeatInterval === 'string' && repeatInterval in MONTHS && repeatInterval === row.repeat_interval;
+    if (!months || typeof row.anchor_day !== 'number' || !was || !nextRunAt) return null;
+    return dateIn(nextRunAt as string, text(timezone)) === dateIn(was, text(timezone)) ? row.anchor_day : null;
+}
+
+/** The day of the month an item is set to: February does not move the 31st. */
+export const anchorOf = (item: { anchorDay?: number | null; nextRunAt?: string | null; timezone?: string | null }): number | null =>
+    item.anchorDay ?? (item.nextRunAt ? dayIn(item.nextRunAt, item.timezone) : null);
 
 /** The clock of a row. */
 const clockOf = (r: Row): Clock => ({
@@ -74,5 +105,14 @@ export function makeCoworkClock({ db = nodeRequire('../db.js') as Db, ready = as
         return moveOn(id);
     }
 
-    return { advanceSchedule, finishOneOff, moveToNextMoment };
+    /** The moment the item waits for, or ran for, passed: it is over. Answers whether there was one. */
+    async function passMoment(id: string): Promise<boolean> {
+        await ready();
+        const due = await db.getOne(`SELECT id FROM cowork_schedules WHERE id = $1 AND trigger_kind = 'schedule' AND is_active = TRUE AND next_run_at <= NOW()`, [id]);
+        if (!due) return false;
+        if (!await moveOn(id)) await db.run(END_ONE_OFF, [id]);
+        return true;
+    }
+
+    return { advanceSchedule, finishOneOff, moveToNextMoment, passMoment };
 }

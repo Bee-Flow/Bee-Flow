@@ -1,13 +1,17 @@
 /**
- * Closing one Cowork history row (next to stores/coworkStore.js, whose markCompleted / markError call this).
+ * Closing one Cowork history row, and saying on its item how it ended (next to stores/coworkStore.js, whose markCompleted
+ * / markError call this), in one transaction.
+ *
+ * A run that names its row and finds it closed (its server was silent too long and the run was closed as interrupted,
+ * ./coworkRunLive.mts) changes nothing any more: the item may be running again. An item says 'running' as long as
+ * another run of it is open.
  *
  * The row closed is the one the run names (`runId`: an agent run and a follow-up know their own row), else the newest
  * open row of the schedule. Naming it matters as soon as two runs of one item overlap (a follow-up while a mail run
  * is busy): the newest open row is then another run's.
  *
- * Returns the run id, or null when there is nothing open — a manual run-now that raced the scheduler, or a server
- * restart mid-run. Callers treat null as "no history row to update" rather than as an error: losing a history row
- * must never fail the work.
+ * Without a name and with nothing open (a store that kept no row) the item still says how it went: losing a history
+ * row must never fail the work.
  */
 
 import { createRequire } from 'node:module';
@@ -15,10 +19,8 @@ import { createRequire } from 'node:module';
 const nodeRequire = createRequire(import.meta.url);
 
 type Row = Record<string, unknown>;
-type Db = {
-    getOne: (sql: string, params?: unknown[]) => Promise<Row | null>;
-    run: (sql: string, params?: unknown[]) => Promise<unknown>;
-};
+type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }> };
+type Db = { withTransaction: <T>(fn: (client: Query) => Promise<T>) => Promise<T> };
 
 const { deriveProducedOutput } = nodeRequire('./coworkRows.js') as { deriveProducedOutput: (result: unknown) => boolean };
 
@@ -42,34 +44,32 @@ export type RunClose = {
 };
 
 export type CloseOpts = RunClose & { status: string; result?: unknown; error?: unknown; producedOutput?: boolean };
+/** What the item says of the run. */
+export interface ItemEnd { lastStatus: string; lastResult: unknown }
 
 const jsonOrNull = (v: unknown): string | null => (v && typeof v === 'object' ? JSON.stringify(v) : null);
 
+const ITEM_END = `UPDATE cowork_schedules
+     SET last_status = CASE WHEN EXISTS (SELECT 1 FROM cowork_runs r WHERE r.schedule_id = $3 AND r.finished_at IS NULL) THEN 'running' ELSE $1 END,
+         last_result = $2,
+         last_run_at = NOW(),
+         run_count = run_count + 1
+     WHERE id = $3`;
+
 export function makeRunClose({ db = nodeRequire('../db.js') as Db, ready = async () => {} }: { db?: Db; ready?: () => Promise<unknown> } = {}) {
-    function openRunRow(scheduleId: string, runId: string | null | undefined): Promise<Row | null> {
-        if (runId) {
-            return db.getOne(
-                'SELECT id, started_at FROM cowork_runs WHERE id = $1 AND schedule_id = $2 AND finished_at IS NULL',
-                [runId, scheduleId],
-            );
-        }
-        return db.getOne(
-            `SELECT id, started_at FROM cowork_runs
-             WHERE schedule_id = $1 AND finished_at IS NULL
-             ORDER BY started_at DESC LIMIT 1`,
-            [scheduleId],
-        );
+    async function openRunRow(q: Query, scheduleId: string, runId: string | null | undefined): Promise<Row | null> {
+        const found = runId
+            ? await q.query('SELECT id FROM cowork_runs WHERE id = $1 AND schedule_id = $2 AND finished_at IS NULL FOR UPDATE', [runId, scheduleId])
+            : await q.query('SELECT id FROM cowork_runs WHERE schedule_id = $1 AND finished_at IS NULL ORDER BY started_at DESC LIMIT 1 FOR UPDATE', [scheduleId]);
+        return found.rows[0] ?? null;
     }
 
-    async function closeOpenRun(scheduleId: string, o: CloseOpts): Promise<string | null> {
-        await ready();
-        const openRun = await openRunRow(scheduleId, o.runId);
-        if (!openRun) return null;
+    async function closeRow(q: Query, runId: string, o: CloseOpts): Promise<void> {
         // CW-13: the "was there anything to report" judgement falls HERE, once, and is
         // stored. An explicit value from the caller wins; otherwise deriveProducedOutput
         // infers it from what has been stored.
         const produced = typeof o.producedOutput === 'boolean' ? o.producedOutput : deriveProducedOutput(o.result);
-        await db.run(
+        await q.query(
             `UPDATE cowork_runs
              SET status = $1,
                  result = $2,
@@ -87,13 +87,24 @@ export function makeRunClose({ db = nodeRequire('../db.js') as Db, ready = async
                  outcome_json = COALESCE($13, outcome_json),
                  mail_draft_json = COALESCE($14, mail_draft_json)
              WHERE id = $5`,
-            [o.status, o.result ?? null, o.error ?? null, produced, openRun.id,
+            [o.status, o.result ?? null, o.error ?? null, produced, runId,
                 o.conversationId || null, jsonOrNull(o.activity), jsonOrNull(o.runContext), o.mailSubject || null,
                 o.review?.reason || null, o.review?.question || null, o.review?.summary || null, jsonOrNull(o.outcome),
                 jsonOrNull(o.mailDraft)],
         );
-        return openRun.id as string;
     }
 
-    return { closeOpenRun };
+    /** Close the run and say on its item how it ended. Answers false when the run was closed before: nothing is written. */
+    async function closeRun(scheduleId: string, item: ItemEnd, o: CloseOpts): Promise<boolean> {
+        await ready();
+        return db.withTransaction(async (client) => {
+            const open = await openRunRow(client, scheduleId, o.runId);
+            if (!open && o.runId) return false;
+            if (open) await closeRow(client, String(open.id), o);
+            await client.query(ITEM_END, [item.lastStatus, item.lastResult, scheduleId]);
+            return true;
+        });
+    }
+
+    return { closeRun };
 }

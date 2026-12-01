@@ -31,6 +31,8 @@ test('why a waiting task has no steps to look at: it failed, or it never ended; 
     assert.strictEqual(setupProblemOf({ setup: { steps: 'failed', cause: null, since: null } }, NOW), 'failed');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(5_000) } }, NOW), null, 'the set-up is on the go');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(SETUP_GRACE_MS + 1) } }, NOW), 'interrupted', 'it never ended');
+    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(30_000) } }, NOW), 'interrupted', 'its making never started: it says so within half a minute');
+    assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: ago(600_000) }, planJob: { status: 'running' } }, NOW), null, 'it is being made');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'wanted', cause: null, since: null } }, NOW), 'interrupted');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'failed', cause: 'timeout', since: null }, planAutomationId: 'auto-1' }, NOW), null, 'its plan card asks for it');
     assert.strictEqual(setupProblemOf({ setup: { steps: 'ai', cause: null, since: null } }, NOW), null);

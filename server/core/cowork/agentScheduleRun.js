@@ -20,6 +20,7 @@ const { appsOfRun } = require('./runApps.mts');
 const { skillNamesOf, conversationForRun, runCloseOf, runNotification, startedOutside } = require('./agentRunRecord.mts');
 const { startRunDeadline } = require('./runDeadline.mts');
 const { claimAttempt } = require('./runClaim.mts');
+const { NO_LEASE } = require('./runLease.mts');
 const { agentRoutinesAllowed } = require('./agentRoutinesGate.mts');
 
 /**
@@ -30,27 +31,26 @@ const { agentRoutinesAllowed } = require('./agentRoutinesGate.mts');
  *
  * `trigger` marks a run started by an event (a new mail) rather than the clock: see EventRunTrigger.
  */
-async function executeAgentRun(task, { manual = false, store = require('../../stores/coworkStore'), trigger = /** @type {EventRunTrigger | null} */ (null), due = false, maxMs = /** @type {number | undefined} */ (undefined) } = {}, deps) {
+async function executeAgentRun(task, { manual = false, store = require('../../stores/coworkStore'), trigger = /** @type {EventRunTrigger | null} */ (null), due = false, maxMs = /** @type {number | undefined} */ (undefined), claimed = /** @type {string | null} */ (null), lease = NO_LEASE } = {}, deps) {
     const { scheduleText, resolveUserSession, isRepeating, failRun, NOTIFICATION } = deps;
     const services = servicesOf(deps);
     const startTime = Date.now();
     log.info(`[AITaskRunner] Executing ${task.id} as agent ${task.agentId}`);
 
     // What the run does, in names and counts (./runActivity.mts); a follow-up carries the ceiling of the run it continues.
-    const coworkRun = createRunActivity({ toolCeiling: trigger?.toolCeiling ?? null, appCeiling: appsOfRun(task), startsWithOutsideText: trigger?.outsideText === true });
+    const coworkRun = createRunActivity({ toolCeiling: trigger?.toolCeiling ?? null, appCeiling: appsOfRun(task), startsWithOutsideText: trigger?.outsideText === true, mayGoOn: () => lease.check() });
     /** @type {{ runId: string | null, agent: RuntimeAgent | null, conversationId: string | null, parts: ReturnType<typeof eventRunParts> | null }} */
     const run = { runId: trigger?.runId ?? null, agent: null, conversationId: null, parts: null };
     // The time limit of this run (./runDeadline.mts): the agent runtime takes the signal and stops the turn on it.
-    const deadline = startRunDeadline(maxMs, { itemId: task.id });
+    const deadline = startRunDeadline(maxMs, { itemId: task.id, lease });
 
     try {
         // The claim (./runClaim.mts): refused when another attempt holds this schedule or (`due`, the tick) its
         // moment was already run; nothing ran here then. An event run's row was opened at its own claim.
-        if (!trigger) {
-            const attempt = await claimAttempt(store, task, { manual, due });
-            if (!attempt) return;
-            run.runId = attempt.runId;
-        }
+        const attempt = await claimAttempt(store, task, { manual, due, runId: trigger ? run.runId : claimed, lease, open: !trigger });
+        if (!attempt) return;
+        run.runId = attempt.runId;
+        await lease.check();
 
         const agent = await services.agentStore.getForRuntime(task.agentId);
         if (!agent) throw new Error(`Linked agent ${task.agentId} no longer exists`);
@@ -84,6 +84,7 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
             finalResponse = `_(Deze cowork is uitgevoerd, maar er is geen tekstresultaat geproduceerd. Open de chat om de uitvoering te bekijken.)_`;
         }
 
+        await lease.check(); // stopped, or closed meanwhile, while the last round was on its way
         // The AI said the run failed (`cowork_report_outcome`, ./outcomeTool.mts): a failed run with its reason; never better.
         require('./outcomeTool.mts').throwIfFailed(coworkRun);
         const truncated = finalResponse.length > 50000
@@ -111,7 +112,8 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
             await require('./runShared.mts').endOneOff(store, task);
             log.info(`[AITaskRunner] Schedule ${task.id} completed (one-time, ${Date.now() - startTime}ms)`);
         }
-        await store.markCompleted(task.id, truncated, { ...await runCloseOf(task, run, coworkRun, trigger, services.skillNames), ...require('./outcomeTool.mts').outcomeClose(coworkRun) });
+        const closed = await store.markCompleted(task.id, truncated, { ...await runCloseOf(task, run, coworkRun, trigger, services.skillNames), ...require('./outcomeTool.mts').outcomeClose(coworkRun) });
+        if (closed === false) return;
         await storeScheduleCoverage(task, agent, truncated);
 
         // The notification opens the run in Cowork, where its conversation, its activity and a review live.

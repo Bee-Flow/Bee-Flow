@@ -262,3 +262,57 @@ test('trust per step and recipient: after five decisions to let the mail through
         setPauseDepsForTests(null);
     }
 });
+
+const { withHeartbeat } = require('./runHeartbeat.mts');
+const { stopWork } = require('../../usecases/coworkStop.mts');
+const { executeCowork } = require('./coworkRunner');
+const START = { policyOf: async () => ({ ceiling: 'on_its_own', readOnly: false, unattendedApps: null, monthlyBudget: null }), orgRefusal: async () => null, budgetRefusal: async () => null };
+const engineRunsOf = async (automationId) => (await pg.query('SELECT id, status FROM automation_runs WHERE automation_id = $1', [automationId])).rows;
+/** The steps that did their work: one that was cancelled before it started has a row too. */
+const stepsOf = async (automationId) => (await pg.query('SELECT s.step_id, s.status FROM automation_run_steps s JOIN automation_runs r ON r.id = s.run_id WHERE r.automation_id = $1', [automationId])).rows.filter((s) => s.status === 'success');
+
+async function approvedItem(userId) {
+    const made = await itemWithPlan({}, userId);
+    await approvePlan({ item: made.item, fingerprint: made.attached.draft.fingerprint });
+    return { automation: made.automation, item: await store.getSchedule(made.item.id) };
+}
+
+test('Stop right after Run now, before the engine run exists: no step starts and nothing is delivered', async () => {
+    const { automation, item } = await approvedItem('u-stop-early');
+    const runId = await store.markRunning(item.id, { triggerKind: 'manual' });
+    assert.deepStrictEqual(await stopWork(await store.getSchedule(item.id)), { stopped: true, what: 'run' });
+    await executeCowork(item, { manual: true, claimed: runId }, START);
+    const [run] = await store.listRuns(item.id);
+    assert.deepStrictEqual([run.id, run.status, run.outcome?.kind], [runId, 'stopped', 'stopped']);
+    assert.deepStrictEqual([await stepsOf(automation.id), await notificationsOf('u-stop-early')], [[], []]);
+});
+
+test('Stop in the instant the engine run is made: it is cancelled before its first step', async () => {
+    const { automation, item } = await approvedItem('u-stop-link');
+    // The stop lands between the engine's row and its link on the Cowork run.
+    const between = { ...store, linkPlanRun: async (id, link) => { if (link.automationRunId) await store.requestStop(item.id); return store.linkPlanRun(id, link); } };
+    await withHeartbeat(item.id, (lease) => executeTask(item, { manual: true, store: between, lease }));
+    assert.strictEqual((await store.listRuns(item.id))[0].status, 'stopped');
+    assert.deepStrictEqual((await engineRunsOf(automation.id)).map((r) => r.status), ['cancelled']);
+    assert.deepStrictEqual([await stepsOf(automation.id), await notificationsOf('u-stop-link')], [[], []]);
+});
+
+test('a run that was closed while it was silent does no further step, delivers nothing and leaves its item to the next run', async () => {
+    const { automation, item } = await approvedItem('u-taken');
+    let second = null;
+    const closedMeanwhile = { ...store, linkPlanRun: async (id, link) => {
+        if (link.automationRunId) {
+            await pg.query(`UPDATE cowork_runs SET heartbeat_at = NOW() - INTERVAL '10 minutes' WHERE id = $1`, [id]);
+            await store.reapStaleRuns({});
+            second = await store.markRunning(item.id, { triggerKind: 'manual' });
+        }
+        return store.linkPlanRun(id, link);
+    } };
+    await withHeartbeat(item.id, (lease) => executeTask(item, { manual: true, store: closedMeanwhile, lease }));
+    const runs = await store.listRuns(item.id);
+    assert.deepStrictEqual(runs.map((r) => [r.status, r.outcome?.kind ?? null]).sort(), [['error', 'interrupted'], ['running', null]]);
+    assert.ok(second, 'the item could be run again');
+    assert.deepStrictEqual([(await store.getSchedule(item.id)).lastStatus, (await store.getSchedule(item.id)).runCount], ['running', 0]);
+    assert.deepStrictEqual([await stepsOf(automation.id), await notificationsOf('u-taken')], [[], []]);
+    await store.markError(item.id, new Error('x'), { runId: second });
+});
