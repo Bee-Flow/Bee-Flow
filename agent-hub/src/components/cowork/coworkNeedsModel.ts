@@ -16,7 +16,7 @@ import type { TranslateFn } from '@/hooks/useTranslation';
 import type { DeskView } from '@/api/coworkDesks';
 import type { CoworkFailureCause, CoworkNeed } from '@/api/coworkNeedsYou';
 
-export type NeedCardKind = 'check' | 'first_test' | 'fix' | 'setup' | 'repair' | 'sign_in' | 'send' | 'review' | 'hand_off' | 'invitation';
+export type NeedCardKind = 'check' | 'first_test' | 'fix' | 'setup' | 'repair' | 'change' | 'sign_in' | 'send' | 'review' | 'hand_off' | 'invitation';
 
 /**
  * Why a "fix" card is there. About the steps: their order (Cowork fixes it), steps that cannot run or are gone, a test
@@ -78,7 +78,7 @@ export function waitsForSteps(item: Pick<CoworkItem, 'setup' | 'planId'> | null 
 /** Which status a card gives its task: a problem (Failed) or a question (Needs you). */
 export const BLOCKS: Readonly<Record<NeedCardKind, 'failed' | 'needs'>> = {
     fix: 'failed', repair: 'failed', sign_in: 'failed',
-    check: 'needs', first_test: 'needs', setup: 'needs', send: 'needs', review: 'needs', hand_off: 'needs', invitation: 'needs',
+    change: 'needs', check: 'needs', first_test: 'needs', setup: 'needs', send: 'needs', review: 'needs', hand_off: 'needs', invitation: 'needs',
 };
 
 /** The problem a failed run's cause is, on its card. */
@@ -110,13 +110,19 @@ function planCard(need: CoworkNeed, item: CoworkItem | undefined): Pick<NeedCard
     return { kind: 'check', held: waitsForSteps(item) };
 }
 
+/** A repair; a change its owner asked for is no problem but waits for them to review it. */
+function repairCard(base: Pick<NeedCardData, 'key' | 'itemId' | 'title'>, need: CoworkNeed): NeedCardData {
+    if (!need.repair) return { ...base, kind: 'fix', problem: 'blocked' };
+    return { ...base, kind: need.repair.reasonCode === 'owner_request' ? 'change' : 'repair', repair: need.repair };
+}
+
 function cardOf(need: CoworkNeed, item: CoworkItem | undefined): NeedCardData {
     const base = { key: keyOf(need), itemId: need.itemId, title: need.title };
     switch (need.kind) {
         case 'decision': return { ...base, kind: 'send', runId: need.runId, automationId: item?.planAutomationId ?? null };
         case 'review': return { ...base, kind: 'review', runId: need.runId, reason: need.reason };
         case 'sign_in': return { ...base, kind: 'sign_in', connection: need.connection };
-        case 'repair': return need.repair ? { ...base, kind: 'repair', repair: need.repair } : { ...base, kind: 'fix', problem: 'blocked' };
+        case 'repair': return repairCard(base, need);
         case 'incomplete':
         case 'ai_failed': return { ...base, kind: 'fix', problem: need.kind, runId: need.runId };
         case 'failed': return { ...base, ...failedCard(need) };

@@ -290,6 +290,27 @@ function AtLimitLine({ count }: { count: number }) {
     </p>;
 }
 
+/**
+ * Under an empty box on the home: why one starts here rather than in Chat, and one recurring example that fills the
+ * box when chosen (the difference with Chat made concrete). Gone once something is typed or Bee is busy.
+ */
+function StartLine({ fill }: { fill: (example: string) => void }) {
+    const { t } = useTranslation();
+    const example = t('cowork_home.start_example', 'Every weekday at 09:00, list my meetings of the day and what I should prepare');
+    return <div className="mt-2 flex flex-col items-center gap-1 text-center" data-testid="cowork-start-line">
+        <p className="m-0 text-[13px] text-[var(--text-secondary)]">{t('cowork_home.start_line', 'Give Bee a task for now, for later or for set moments.')}</p>
+        <button type="button" className="text-[13px] text-[var(--accent-primary)] underline-offset-2 hover:underline" onClick={() => fill(example)} data-testid="cowork-start-example">
+            {t('cowork_home.start_try', 'Try: {example}', { example })}
+        </button>
+    </div>;
+}
+
+/** The start line shows on the home's own empty box, while Bee says and asks nothing. */
+function showsStart(props: Props, bee: { busy: boolean; queued: unknown; responses?: readonly unknown[] | null; choices: unknown; surface: unknown }): boolean {
+    const quiet = !bee.busy && !bee.queued && !bee.responses?.length && !bee.choices && !bee.surface;
+    return quiet && !props.advanced && !props.taskId && !props.destinations?.embedded && !props.atLimit && !props.text.trim();
+}
+
 export default function CoworkBeeInput(props: Props) {
     const { t } = useTranslation();
     const {text, edit, inputRef, error, destinations} = props;
@@ -311,6 +332,8 @@ export default function CoworkBeeInput(props: Props) {
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void submit(); }} busy={busy || !!queued}
                 {...inputIds} maxLength={4000} />
         </div>
+        {showsStart(props, { busy, queued, responses, choices, surface })
+            && <StartLine fill={(example) => { edit(example); inputRef.current?.focus(); }} />}
         {/* Said before typing (the advanced home says it itself). The box stays open: it is also how an assignment is paused, changed or asked about. */}
         {props.atLimit && !props.advanced && !props.taskId && <AtLimitLine count={props.maxItems ?? props.items.length} />}
     </div>;

@@ -162,6 +162,8 @@ describe('CoworkHomeComposer', () => {
         expect(card.closest('.cowork-bee-dialog')?.querySelector('.cowork-orb')).toBeVisible();
         const next = within(card).getByRole('button', { name: 'Set up and test' });
         expect(next).toBeDisabled();
+        expect(within(card).getAllByRole('radio').map(r => r.textContent)).toEqual(['Now', 'Later', 'Repeat']);
+        await user.click(within(card).getByRole('radio', { name: 'Repeat' }));
         await user.selectOptions(within(card).getByLabelText('How often'), 'weekly');
         await user.selectOptions(within(card).getByLabelText('Which day?'), 'mon');
         expect(next).toBeDisabled();
@@ -172,6 +174,18 @@ describe('CoworkHomeComposer', () => {
         expect(created()?.body).toMatchObject({ title: 'Meeting overview', repeatInterval: 'weekly', daysOfWeek: ['mon'], timeOfDay: '15:45', setup: { steps: true, sendsTo: [] } });
         expect((created()?.body as { startNow?: boolean }).startNow).toBeUndefined();
         expect(box()).toHaveValue('');
+    });
+
+    it('offers Now when nothing was said about when: it starts at once, without a date or a time', async () => {
+        serve({ title: 'Meeting overview', prompt: 'Summarise my meetings' });
+        const { onCreated } = renderComposer();
+        const { user, card } = await write('Summarise my meetings', false);
+        await user.click(within(card).getByRole('radio', { name: 'Now' }));
+        expect(within(card).queryByLabelText('At what time?')).toBeNull();
+        expect(within(card).queryByLabelText('How often')).toBeNull();
+        await user.click(within(card).getByRole('button', { name: 'Set up and test' }));
+        await waitFor(() => expect(onCreated).toHaveBeenCalled());
+        expect(created()?.body).toMatchObject({ repeatInterval: null, startNow: true });
     });
 
     it('keeps the stated weekday and asks only for the missing time before setup', async () => {
@@ -473,6 +487,15 @@ describe('CoworkHomeComposer', () => {
         expect(document.querySelectorAll('canvas')).toHaveLength(1);
         expect(document.querySelector('canvas')).toBe(canvas);
         expect(onCreated).not.toHaveBeenCalled();
+    });
+
+    it('says under an empty box why to start here, and one example fills the box', async () => {
+        renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />, false));
+        const user = userEvent.setup();
+        expect(screen.getByTestId('cowork-start-line')).toHaveTextContent('Give Bee a task for now, for later or for set moments.');
+        await user.click(screen.getByTestId('cowork-start-example'));
+        expect(screen.getByRole('textbox', {name: 'Ask Bee…'})).toHaveValue('Every weekday at 09:00, list my meetings of the day and what I should prepare');
+        expect(screen.queryByTestId('cowork-start-line')).toBeNull();
     });
 
     it('sends a question about a live trial straight to the task being tested', async () => {

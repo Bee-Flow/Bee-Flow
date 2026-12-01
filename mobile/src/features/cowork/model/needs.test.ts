@@ -36,4 +36,9 @@ describe('Waiting for you', () => {
         expect(lines[2]).toMatch(/worked out a fix/);
         expect(lines).not.toContain(first);
     });
+
+    it('a change its owner asked for reads as a change to review, not as a fix', () => {
+        const change = needSentence({ kind: 'repair', itemId: 'w', title: '', plan: null, repair: { reasonCode: 'owner_request' } }, t);
+        expect(change).toBe('Your change is ready to review');
+    });
 });

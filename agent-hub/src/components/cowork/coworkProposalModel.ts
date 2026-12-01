@@ -32,9 +32,20 @@ export function repairLine(proposal: Pick<CoworkProposal, 'reasonCode' | 'stepTi
 /** The past runs a replay replayed (those it could not replay left out). */
 const replayed = (replay: ProposalReplay): number => replay.same + replay.differs + replay.partial;
 
-/** How the replay of a proposal came out, in one line. */
-export function replayLine(replay: ProposalReplay | null, t: TranslateFn): string {
+/**
+ * How the replay of a proposal came out, in one line. For a change its owner asked for (`asked`) a different outcome is
+ * what they asked for, so the line says what was tried and how many would now come out different, nothing more.
+ */
+export function replayLine(replay: ProposalReplay | null, t: TranslateFn, asked = false): string {
     if (!replay || replayed(replay) === 0) return t('cowork_proposals.replay.none', 'There were no past runs to replay it on.');
+    if (asked) {
+        const differs = replayed(replay) - replay.same;
+        if (replayed(replay) === 1) {
+            return differs ? t('cowork_proposals.replay.asked_one_differs', 'Tried on the last run, without sending anything: it would now come out different.')
+                : t('cowork_proposals.replay.asked_one_same', 'Tried on the last run, without sending anything: it would come out the same.');
+        }
+        return t('cowork_proposals.replay.asked', 'Tried on the last {full} runs, without sending anything: {differs} would now come out different.', { full: replayed(replay), differs });
+    }
     return t('cowork_proposals.replay.result', 'Replayed on {full} past runs: {same} the same, {differs} different.', {
         full: replayed(replay), same: replay.same, differs: replayed(replay) - replay.same,
     });

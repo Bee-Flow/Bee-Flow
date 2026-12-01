@@ -456,4 +456,7 @@ export default {
     "cowork_task.edit.about_steps": "About the steps: {steps}",
     "cowork_task.edit.pending_test": "Got it. Press Save and test: I make the steps again with this change and test them once. That takes a minute or two, and nothing is sent.",
     "cowork_task.edit.pending_save": "Got it. Press Save to keep this in the instructions.",
+    "cowork_task.tested.approve_repeat": "Approve and run {cadence}",
+    "cowork_task.tested.approve_at": "Approve and run on {moment}",
+    "cowork_task.when.next_run": "Next run: {when}",
 };

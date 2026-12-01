@@ -148,4 +148,8 @@ module.exports = {
     "assignments.examples.link": "Examples",
     "assignments.panel.title": "Assignments",
     "assignments.panel.waiting_dot": "Something is waiting for you",
+    "assignments.row.review_change": "Review change",
+    "assignments.row.review_change_label": "Review the change to “{title}”",
+    "assignments.row.view_result": "View result",
+    "assignments.row.view_result_label": "View the result of “{title}”",
 };

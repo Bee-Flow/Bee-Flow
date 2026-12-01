@@ -296,7 +296,12 @@
     "cowork_home.tour.meet": "Hoi, ik ben Bee. Vertel me wat je nodig hebt, in je eigen woorden.",
     "cowork_home.tour.build": "Ik maak er stappen van en test ze voordat er iets live gaat.",
     "cowork_home.intro.meet_bee": "Maak kennis met Bee",
-    "cowork_home.intro.talk": "Praat met Bee"
+    "cowork_home.intro.talk": "Praat met Bee",
+    "cowork_home.need.change_ready": "Je wijziging staat klaar om te beoordelen",
+    "cowork_home.need.approve_change": "Wijziging goedkeuren",
+    "cowork_home.start_line": "Geef Bee een taak voor nu, later of op vaste momenten.",
+    "cowork_home.start_example": "Zet elke werkdag om 09:00 mijn afspraken van die dag op een rij, met wat ik moet voorbereiden",
+    "cowork_home.start_try": "Probeer: {example}"
   },
   "sameAsEnglish": [
     "cowork_home.next.on"

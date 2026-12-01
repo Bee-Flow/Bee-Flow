@@ -448,7 +448,10 @@
     "cowork_task.orb.test_once": "Test het één keer",
     "cowork_task.edit.about_steps": "Over de stappen: {steps}",
     "cowork_task.edit.pending_test": "Begrepen. Klik op Opslaan en testen: ik maak de stappen opnieuw met deze wijziging en test ze één keer. Dat duurt een minuut of twee, en er wordt niets verstuurd.",
-    "cowork_task.edit.pending_save": "Begrepen. Klik op Opslaan om dit in de instructies te bewaren."
+    "cowork_task.edit.pending_save": "Begrepen. Klik op Opslaan om dit in de instructies te bewaren.",
+    "cowork_task.tested.approve_repeat": "Goedkeuren en uitvoeren: {cadence}",
+    "cowork_task.tested.approve_at": "Goedkeuren en uitvoeren op {moment}",
+    "cowork_task.when.next_run": "Eerstvolgende uitvoering: {when}"
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"

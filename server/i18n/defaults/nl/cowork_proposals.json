@@ -26,7 +26,12 @@
     "cowork_proposals.replay.none": "Er waren geen eerdere runs om het op na te spelen.",
     "cowork_proposals.replay.result": "Nagespeeld op {full} eerdere runs: {same} hetzelfde, {differs} anders.",
     "cowork_proposals.widens.heading": "Wat het nieuw mag doen",
-    "cowork_proposals.widens.none": "Niets wat het eerder niet mocht."
+    "cowork_proposals.widens.none": "Niets wat het eerder niet mocht.",
+    "cowork_proposals.steps_heading": "De stappen na je akkoord",
+    "cowork_proposals.text_legend": "Doorgestreept verdwijnt, met + gemarkeerd komt erbij.",
+    "cowork_proposals.replay.asked_one_differs": "Uitgeprobeerd op de laatste uitvoering, zonder iets te versturen: het resultaat wordt nu anders.",
+    "cowork_proposals.replay.asked_one_same": "Uitgeprobeerd op de laatste uitvoering, zonder iets te versturen: het resultaat blijft hetzelfde.",
+    "cowork_proposals.replay.asked": "Uitgeprobeerd op de laatste {full} uitvoeringen, zonder iets te versturen: bij {differs} wordt het resultaat nu anders."
   },
   "sameAsEnglish": []
 }

@@ -304,4 +304,9 @@ export default {
     "cowork_home.tour.build": "I turn it into steps and test them before anything goes live.",
     "cowork_home.intro.meet_bee": "Meet Bee",
     "cowork_home.intro.talk": "Talk to Bee",
+    "cowork_home.need.change_ready": "Your change is ready to review",
+    "cowork_home.need.approve_change": "Approve the change",
+    "cowork_home.start_line": "Give Bee a task for now, for later or for set moments.",
+    "cowork_home.start_example": "Every weekday at 09:00, list my meetings of the day and what I should prepare",
+    "cowork_home.start_try": "Try: {example}",
 };

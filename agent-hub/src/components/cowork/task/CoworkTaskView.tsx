@@ -297,7 +297,7 @@ function useTaskNavigation(panel: CoworkSheetPanelProps['panel'], withBee: boole
     const focus = panel.kind === 'task' ? panel.focus : undefined;
     // "At its steps": with Bee they are in her workspace on Overview; advanced has them as a tab.
     const [tab, setTab] = useState<AssignmentTab>(focus === 'steps' && !withBee ? 'steps' : 'overview');
-    const [view, choose] = useState<OrbView>(focus === 'review' ? 'review' : 'overview');
+    const [view, choose] = useState<OrbView>(focus === 'review' ? 'review' : focus === 'result' ? 'result' : 'overview');
     const [saved, setSaved] = useState(false);
     const [setting, setSetting] = useState<SettingRowId | null>(null);
     const [people, setPeople] = useState<PeopleRowId | null>(null);
