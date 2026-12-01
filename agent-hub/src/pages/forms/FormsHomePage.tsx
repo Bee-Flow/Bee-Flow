@@ -86,7 +86,7 @@ function FormCard({ form, onNavigate }: FormCardProps) {
                         <div
                             className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full border text-[var(--text-tertiary)] border-[var(--border-subtle)]"
                         >
-                            {t('forms.home_not_live', 'Not live — the automation is paused or still a draft')}
+                            {t('meetings_flow.form_not_open', 'Not open yet')}
                         </div>
                     )}
                 </div>

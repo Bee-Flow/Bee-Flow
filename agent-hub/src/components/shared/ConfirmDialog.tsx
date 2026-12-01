@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
+import { Button } from '@/ui/Button';
 import Modal from './Modal';
-import Spinner from './Spinner';
 
 /**
  * ConfirmDialog — small wrapper around <Modal/> for the "are you sure?"
@@ -27,7 +27,7 @@ export interface ConfirmDialogProps {
     description?: React.ReactNode;
     confirmLabel?: string;
     cancelLabel?: string;
-    /** When true, the confirm button uses a rose/danger tint. */
+    /** When true, the confirm button is the danger button. */
     destructive?: boolean;
     onConfirm: () => void | Promise<void>;
     onCancel: () => void;
@@ -54,10 +54,6 @@ export default function ConfirmDialog({
         }
     };
 
-    const confirmClasses =
-        'inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed ' +
-        (destructive ? 'bg-rose-600' : 'bg-[var(--accent-primary)]');
-
     return (
         <Modal
             open={open}
@@ -69,25 +65,17 @@ export default function ConfirmDialog({
             disableEscapeClose={busy}
             footer={
                 <>
-                    <button
-                        type="button"
-                        onClick={onCancel}
-                        disabled={busy}
-                        data-testid="confirm-dialog-cancel"
-                        className="px-4 py-2 rounded-lg text-sm text-[var(--text-primary)] bg-white/5 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
+                    <Button variant="secondary" onClick={onCancel} disabled={busy} data-testid="confirm-dialog-cancel">
                         {cancelLabel}
-                    </button>
-                    <button
-                        type="button"
+                    </Button>
+                    <Button
+                        variant={destructive ? 'danger' : 'primary'}
                         onClick={handleConfirm}
-                        disabled={busy}
+                        busy={busy}
                         data-testid="confirm-dialog-confirm"
-                        className={confirmClasses}
                     >
-                        {busy && <Spinner size="xs" />}
                         {confirmLabel}
-                    </button>
+                    </Button>
                 </>
             }
         />

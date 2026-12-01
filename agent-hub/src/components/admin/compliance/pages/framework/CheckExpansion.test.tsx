@@ -114,8 +114,8 @@ describe('CheckExpansion — What we found · Why · How', () => {
         renderExp({ onOpenLink, loadTrail: vi.fn().mockResolvedValue(trail) });
         expect(screen.getByTestId('exp-weight')).toHaveTextContent('weight 3');
         const primary = screen.getByTestId('exp-primary');
-        expect(primary.style.background).toBe('var(--accent-primary)');
-        expect(primary.style.color).toBe('var(--accent-primary-fg)');
+        expect(primary.style.background).toBe('var(--button-primary-bg)');
+        expect(primary.style.color).toBe('var(--button-primary-fg)');
         expect(primary).toHaveTextContent('Go to Incidents & breaches');
         await user.click(primary);
         expect(onOpenLink).toHaveBeenCalledWith(expect.objectContaining({ kind: 'section', sectionId: 'incidents' }), check);

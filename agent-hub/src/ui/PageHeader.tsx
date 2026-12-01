@@ -2,6 +2,7 @@ import type React from 'react';
 import { ChevronLeft, Menu as MenuIcon, Search } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { IconButton } from './IconButton';
+import { ControlSizeContext } from './controlSize';
 import { cx, FOCUS_RING, PAGE_COLUMN, TEXT_SM } from './cx';
 import { usePhoneMenu, useReportPageHeader, useShellSearch } from './shellChrome';
 
@@ -11,8 +12,8 @@ import { usePhoneMenu, useReportPageHeader, useShellSearch } from './shellChrome
  * (20 px) for a top-level place, or a breadcrumb for a nested page, where the
  * item's own name is 16 px because the page shows it again; then
  * the home chip on item pages; right at most one primary action, at most two
- * secondary actions, then the "more" menu. No counts, icon tiles or
- * descriptions in the header: a description is one muted line under it.
+ * secondary actions, then the "more" menu, all at the same 28 px (ControlSizeContext)
+ * so the action sits the same on every page. No counts, icon tiles or descriptions in the header: a description is one muted line under it.
  *
  * On a phone (4.8) the same header is the top bar: the menu button that opens
  * the sidebar drawer, the title (the breadcrumb folds to one back arrow to the
@@ -101,14 +102,16 @@ export function PageHeader({ title, crumbs = [], home, titleAction, titleHint, p
                     </ol>
                 </nav>
                 {home ? <div className="min-w-0 max-w-[40%] shrink md:max-w-none">{home}</div> : null}
-                <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
-                    {openMenu && openSearch && (
-                        <IconButton icon={Search} label={t('shell.search', 'Search')} onClick={openSearch} className="md:hidden" data-testid="phone-search-button" />
-                    )}
-                    {secondary}
-                    {primary}
-                    {more}
-                </div>
+                <ControlSizeContext.Provider value="sm">
+                    <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
+                        {openMenu && openSearch && (
+                            <IconButton icon={Search} label={t('shell.search', 'Search')} onClick={openSearch} className="md:hidden" data-testid="phone-search-button" />
+                        )}
+                        {secondary}
+                        {primary}
+                        {more}
+                    </div>
+                </ControlSizeContext.Provider>
             </div>
         </header>
     );

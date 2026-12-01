@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Button } from './Button';
+import { Menu } from './Menu';
 import { PageHeader } from './PageHeader';
 import { PhoneMenuContext, ShellSearchContext } from './shellChrome';
 
@@ -44,5 +46,19 @@ describe('the page header on a phone is the top bar', () => {
         expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
         expect(screen.queryByTestId('page-header-back')).toBeNull();
         expect(screen.getByRole('heading', { level: 1, name: 'Chats' })).not.toHaveAttribute('aria-current');
+    });
+});
+
+describe('the actions of a page header', () => {
+    it('are one height on every page: a button that names no size is the small one, a more menu too', () => {
+        viewportIs(false);
+        render(<PageHeader title="Meetings" primary={<Button variant="primary">New meeting</Button>} more={<Menu items={[{ id: 'a', label: 'A', onSelect: () => {} }]} />} />);
+        expect(screen.getByRole('button', { name: 'New meeting' }).className).toContain('h-[var(--ui-height-control-sm)]');
+        expect(screen.getByRole('button', { name: 'More' }).className).toContain('size-[var(--ui-height-control-sm)]');
+    });
+
+    it('leave a button outside a header at its normal size', () => {
+        render(<Button variant="primary">New meeting</Button>);
+        expect(screen.getByRole('button', { name: 'New meeting' }).className).toContain('h-[var(--ui-height-control)]');
     });
 });

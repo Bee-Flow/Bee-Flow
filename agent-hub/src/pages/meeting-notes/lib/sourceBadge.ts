@@ -35,6 +35,12 @@ const TONE = {
     neutral: 'bg-[var(--ui-bg-subtle)] text-[var(--ui-text-muted)]',
 } as const;
 
+/** A meeting that came from another service (Teams, Meet, Talk, Nextcloud): worth a badge in a list. A recording or an upload is how most meetings come in. */
+export function isImportedSource(source: string | undefined | null): boolean {
+    const kind = source ? KIND_OF[source] : undefined;
+    return !!kind && kind !== 'recording' && kind !== 'upload';
+}
+
 export function sourceBadge(source: string | undefined | null, t: TranslateFn): SourceBadgeMeta | null {
     const kind = source ? KIND_OF[source] : undefined;
     if (!kind) return null;
@@ -45,6 +51,6 @@ export function sourceBadge(source: string | undefined | null, t: TranslateFn): 
         case 'talk': return { kind, label: 'Talk', Icon: MessageSquare, tone: TONE.accent, title: auto };
         case 'nextcloud': return { kind, label: 'Nextcloud', Icon: Cloud, tone: TONE.accent };
         case 'recording': return { kind, label: t('meetings_v2.source_recording', 'Recording'), Icon: Mic, tone: TONE.neutral };
-        default: return { kind, label: t('meetings_v2.source_upload', 'Upload'), Icon: Upload, tone: TONE.neutral };
+        default: return { kind, label: t('meetings_flow.source_upload', 'Uploaded'), Icon: Upload, tone: TONE.neutral };
     }
 }

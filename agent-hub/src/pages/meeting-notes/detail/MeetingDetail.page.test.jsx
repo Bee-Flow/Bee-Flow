@@ -62,7 +62,6 @@ vi.mock('./TemplateEditor', () => ({ default: () => null }));
 vi.mock('./SummaryActionsLayout', () => ({
     default: ({ tab, onSeek, side }) => <div data-testid="body" data-tab={tab}><button type="button" onClick={() => onSeek('00:42')}>at 00:42</button>{side}</div>,
 }));
-vi.mock('./MeetingVisibility', () => ({ default: () => null }));
 vi.mock('@/components/shared/Toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { renderWithClient } from '@/test/render';
@@ -165,6 +164,8 @@ describe('MeetingDetail — delete', () => {
 
 const pristine = { ...meeting };
 beforeEach(() => {
+    // The open tab lives in the address: a tab left open by the last test must not open the next page on it.
+    window.history.replaceState(null, '', '/');
     for (const k of Object.keys(meeting)) if (!(k in pristine)) delete meeting[k];
     Object.assign(meeting, pristine);
 });
