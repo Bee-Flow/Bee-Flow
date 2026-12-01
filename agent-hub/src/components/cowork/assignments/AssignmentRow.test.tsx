@@ -28,8 +28,19 @@ describe('AssignmentRow: the next thing to do beside the status', () => {
         expect(onOpen).toHaveBeenCalledWith('review');
     });
 
+    it('one that goes on running by itself offers the result of its last run', async () => {
+        const { onOpen, user } = row({ status: 'scheduled' });
+        await user.click(screen.getByTestId('assignment-view-result'));
+        expect(onOpen).toHaveBeenCalledWith('result');
+    });
+
+    it('one its owner stopped says so, in the word of its page', () => {
+        row({ status: 'stopped', item: { ...ITEM, lastStatus: 'stopped' } });
+        expect(screen.getByText('Stopped')).toBeVisible();
+    });
+
     it('a task that has not run yet offers neither', () => {
-        row({ status: 'scheduled' });
+        row({ status: 'scheduled', item: { ...ITEM, runCount: 0, lastRunAt: null, lastStatus: null } });
         expect(screen.queryByTestId('assignment-view-result')).toBeNull();
         expect(screen.queryByTestId('assignment-review-change')).toBeNull();
     });

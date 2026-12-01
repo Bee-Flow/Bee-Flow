@@ -89,6 +89,10 @@ export function trailLine(entry: TrailEntry, t: TranslateFn): string {
     const level = typeof entry.values.level === 'string' ? t(`cowork_trail.asks.${entry.values.level}`, LEVEL_FALLBACK[entry.values.level] ?? entry.values.level) : '';
     // A switch recorded without where it ended (the request that flips it carries no state): say so, rather than "on" for a pause.
     if (entry.action === 'cowork.toggled' && typeof entry.values.isActive !== 'boolean') return `${who} ${t('cowork_trail.did.toggled_either', 'paused or resumed it')}`;
+    // Pausing and resuming are saved as a change of "is it on": one act, said one way wherever it was done.
+    if (entry.action === 'cowork.updated' && entry.changed.length === 1 && entry.changed[0] === 'isActive' && typeof entry.values.isActive === 'boolean') {
+        return `${who} ${entry.values.isActive ? t('cowork_task.changes.resumed', 'resumed it') : t('cowork_task.changes.paused', 'paused it')}`;
+    }
     const what = t(`cowork_trail.did.${entry.action.replace(/^cowork\./, '')}`, fallback, { what: changedWords(entry.changed, t), state, level });
     return `${who} ${what}`;
 }

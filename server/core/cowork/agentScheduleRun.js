@@ -108,7 +108,7 @@ async function executeAgentRun(task, { manual = false, store = require('../../st
         } else if (isRepeating(task) && manual) {
             log.info(`[AITaskRunner] Schedule ${task.id} completed manually (${Date.now() - startTime}ms)`);
         } else {
-            await store.updateTask(task.id, { isActive: false });
+            await require('./runShared.mts').endOneOff(store, task);
             log.info(`[AITaskRunner] Schedule ${task.id} completed (one-time, ${Date.now() - startTime}ms)`);
         }
         await store.markCompleted(task.id, truncated, { ...await runCloseOf(task, run, coworkRun, trigger, services.skillNames), ...require('./outcomeTool.mts').outcomeClose(coworkRun) });

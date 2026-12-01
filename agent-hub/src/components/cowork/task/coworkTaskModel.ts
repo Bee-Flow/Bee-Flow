@@ -12,6 +12,8 @@
 import { parseJsonText } from '@shared/expr/path.mjs';
 import { appLabel, appsByEffect } from '../coworkPlanModel';
 import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
+import { momentWords } from '../coworkTaskRowModel';
+import { endedByOwner } from '@/api/coworkState';
 import { recipientWord } from './coworkTaskSendsModel';
 import type { TaskStatus } from '../coworkTaskStatus';
 import type { CoworkItem, CoworkRun, CoworkRunTool } from '@/api/cowork.types';
@@ -131,7 +133,7 @@ function sendsWord(to: string | null | undefined, t: TranslateFn): string {
 
 /** The word under a step's title. */
 export function stepWord(step: Pick<TaskStep, 'sort' | 'helper'> & { to?: string | null }, t: TranslateFn): string {
-    if (step.helper) return t('cowork_task.steps.word.between', 'In-between step');
+    if (step.helper) return t('cowork_task.steps.word.prepares', 'Prepares the data');
     switch (step.sort) {
         case 'ai': return t('cowork_task.steps.word.ai', 'AI writes or decides');
         case 'ask': return t('cowork_task.steps.word.ask', 'Asks you');
@@ -175,10 +177,21 @@ const FAILED: ReadonlySet<string> = new Set(['error', 'failed', 'needs_reauth', 
 
 export const runFailed = (run: Pick<CoworkRun, 'status'>): boolean => FAILED.has(run.status);
 
+/** One line of Markdown as plain words: without the marks of a heading, a list, a checkbox, emphasis or a link. */
+function plainLine(raw: string): string {
+    return raw.replace(/^\s*(?:[#>]+\s*|[-*+]\s+|\d+[.)]\s+)/, '').replace(/^\[[ xX]\]\s+/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]/g, '').trim();
+}
+
 /** The first line of a text that says anything, without Markdown marks. */
 function firstLine(text: string | null | undefined): string {
-    const lines = String(text ?? '').split('\n').map((raw) => raw.replace(/^\s*(?:[#>]+\s*|[-*+]\s+|\d+[.)]\s+)/, '').replace(/[*_`~]/g, '').trim());
+    const lines = String(text ?? '').split('\n').map(plainLine);
     return lines.find((line) => /[\p{L}\p{N}]/u.test(line)) ?? '';
+}
+
+/** "Tomorrow, 08:00": its next start, while it is on and that start is still to come; null otherwise. */
+export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string): string | null {
+    if (item.isActive === false || !item.nextRunAt || Date.parse(item.nextRunAt) <= Date.now()) return null;
+    return momentWords(new Date(item.nextRunAt), t, locale);
 }
 
 /** A stored result may be the JSON output of an AI step bound as a whole to the message. */
@@ -194,11 +207,12 @@ export function runMarkdown(run: CoworkRun): string {
 
 const WAITING: ReadonlySet<string> = new Set(['waiting', 'needs_review', 'awaiting_approval']);
 
-/** A run in the one status vocabulary (../coworkTaskStatus.ts): Running, Needs you, Failed, Nothing to do or Done. */
+/** A run in the one status vocabulary (../coworkTaskStatus.ts): Running, Needs you, Failed, Stopped, Nothing to do or Done. */
 export function runStatus(run: Pick<CoworkRun, 'status' | 'review' | 'producedOutput'>): TaskStatus {
     if (run.status === 'running') return 'running';
     if (WAITING.has(run.status) || (run.review && !run.review.resolution)) return 'needs';
     if (runFailed(run)) return 'failed';
+    if (endedByOwner(run.status)) return 'stopped';
     return run.producedOutput === false ? 'nothing' : 'done';
 }
 
@@ -216,6 +230,7 @@ export function runLine(run: CoworkRun, t: TranslateFn, markdown = runMarkdown(r
     if (open) return open;
     const plain = firstLine(run.plain);
     if (plain) return plain;
+    if (endedByOwner(run.status)) return t('cowork_task.run.by_you', 'You stopped it.');
     if (run.error || runFailed(run)) return t('cowork_task.run.stopped', 'It stopped before it was done.');
     if (run.producedOutput === false) return t('cowork_task.run.nothing', 'Nothing to do this time.');
     return firstLine(markdown) || t('cowork_task.run.no_text', 'It finished without a text.');
@@ -229,6 +244,7 @@ export function runReason(run: CoworkRun, t: TranslateFn): string {
     if (run.review?.reason) return run.review.reason;
     const plain = run.plain?.trim();
     if (plain) return plain;
+    if (endedByOwner(run.status)) return t('cowork_task.run.reason_by_you', 'You stopped this run. What it had already done stays done.');
     if (run.error || runFailed(run)) return t('cowork_task.run.reason_stopped', 'This run stopped before it was done. What it had already done stays done.');
     if (run.producedOutput === false) return t('cowork_task.run.reason_nothing', 'There was nothing to do this time.');
     return t('cowork_task.run.reason_done', 'Every step finished as planned.');

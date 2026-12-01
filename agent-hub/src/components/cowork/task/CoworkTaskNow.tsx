@@ -3,10 +3,13 @@
  * what waits for the owner, what is on the go, the latest result, and its runs.
  */
 import { type ReactNode, useState } from 'react';
+import type { NeedCardData } from '../coworkNeedsModel';
 import CoworkNeedCard from '../CoworkNeedCard';
 import CoworkStatusPill from '../CoworkStatusPill';
 import { whenLine } from '../coworkOverviewModel';
-import { canTry } from '../coworkPlanModel';
+import { fullTimestamp } from '../coworkFormat';
+import { startsByItself } from '../coworkTaskStatus';
+import type { TaskFocus } from '../CoworkNeedFrame';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
 import { LINK_INLINE } from '../coworkUi';
 import CoworkTaskLive from './CoworkTaskLive';
@@ -14,15 +17,25 @@ import CoworkTaskOffer from './CoworkTaskOffer';
 import CoworkTaskResult, { AutoFixNote } from './CoworkTaskResult';
 import CoworkTaskRuns from './CoworkTaskRuns';
 import CoworkTaskTested, { triedResultOf } from './CoworkTaskTested';
-import { runStatus } from './coworkTaskModel';
+import { nextMoment, runStatus } from './coworkTaskModel';
 import { META } from './taskUi';
 import type { Facts } from './useTaskFacts';
 import type { CoworkItem } from '@/api/cowork.types';
-import type { TranslateFn } from '@/hooks/useTranslation';
+import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 
-/** The status and when it runs: the line under the assignment's name. */
+/** The status, when it runs, and what comes next or came last: the line under the assignment's name. */
 export function StatusLine({ item, facts, testId, t }: { item: CoworkItem; facts: Facts; testId?: string; t: TranslateFn }) {
-    return <p className="m-0 flex flex-wrap items-center gap-2" data-testid={testId}><CoworkStatusPill status={facts.status} animate={false} /><span className={META} data-testid="cowork-task-when">{whenLine(item, t)}</span></p>;
+    const { locale } = useTranslation();
+    const next = facts.status === 'scheduled' && startsByItself(item) ? nextMoment(item, t, locale) : null;
+    const last = facts.latest && !facts.live ? fullTimestamp(facts.latest.startedAt, t) : null;
+    const parts = [
+        whenLine(item, t),
+        next ? t('cowork_task.result.next', 'Next: {when}', { when: next }) : null,
+        last ? t('cowork_task.head.last_run', 'Last run: {when}', { when: last }) : null,
+    ];
+    return <p className="m-0 flex flex-wrap items-center gap-2" data-testid={testId}>
+        <CoworkStatusPill status={facts.status} animate={false} /><span className={META} data-testid="cowork-task-when">{parts.filter(Boolean).join(' · ')}</span>
+    </p>;
 }
 
 export function RunRead({ facts, t, children }: { facts: Facts; t: TranslateFn; children: ReactNode }) {
@@ -47,7 +60,7 @@ function startingMessage(item: CoworkItem, t: TranslateFn) {
     return status + ' ' + t('cowork_task.live.result_here', 'Your result will appear in this assignment.');
 }
 
-export function CurrentActivity({ item, facts, t }: { item: CoworkItem; facts: Facts; t: TranslateFn }) {
+export function CurrentActivity({ item, facts, action, t }: { item: CoworkItem; facts: Facts; action?: ReactNode; t: TranslateFn }) {
     const [observedRunId, setObservedRunId] = useState<string | null>(null);
     if (facts.liveRun && observedRunId !== facts.liveRun.id) setObservedRunId(facts.liveRun.id);
     const latest = facts.latest;
@@ -57,32 +70,53 @@ export function CurrentActivity({ item, facts, t }: { item: CoworkItem; facts: F
     const message = facts.firstRun ? startingMessage(item, t) : undefined;
     return <>
         {message && run && <p role="status" className={META}>{message}</p>}
-        <CoworkTaskLive startingTest={facts.startingTest} coworkId={item.id} making={facts.maker.making} tryState={facts.tryOut.state}
+        <CoworkTaskLive action={action} startingTest={facts.startingTest} coworkId={item.id} kind={facts.liveKind} prompt={item.prompt} making={facts.maker.making} job={facts.job} tryState={facts.tryOut.state}
             liveRun={run} runOrder={facts.plan?.draft?.view.runOrder} startingMessage={message} t={t} />
     </>;
 }
 
+/**
+ * The cards of this assignment, with the one that is in the middle of something ("sent; always allow?") kept until it
+ * is through, also when what it was about is answered and no longer waits.
+ */
+function useHeldCard(cards: readonly NeedCardData[]): [readonly NeedCardData[], (need: NeedCardData | null) => void] {
+    const [held, hold] = useState<NeedCardData | null>(null);
+    return [held && !cards.some((card) => card.key === held.key) ? [held, ...cards] : cards, hold];
+}
+
+interface NowProps {
+    item: CoworkItem; facts: Facts; mayPlan: boolean; open: CoworkSheetPanelProps['open']; onChange: () => void;
+    /** Bee says what was done here. */
+    say: (line: string) => void;
+    onRuns?: () => void;
+    locale: string; t: TranslateFn;
+}
+
+/** The cards that are shown: not the one whose decision is on the preview, nor the one a running making is about. */
+function shownCards(cards: readonly NeedCardData[], { tested, live }: { tested: boolean; live: boolean }): NeedCardData[] {
+    return cards.filter((need) => !(tested && need.kind === 'check') && need.kind !== 'change' && !(live && (need.kind === 'setup' || need.kind === 'check' || need.kind === 'first_test')));
+}
+
 /** What waits for the owner, what is on the go, or the latest result; and what it could do cheaper. */
-export function NowOfTask({ item, facts, mayPlan, open, onChange, locale, t }: { item: CoworkItem; facts: Facts; mayPlan: boolean; open: CoworkSheetPanelProps['open']; onChange: () => void; locale: string; t: TranslateFn }) {
-    const [done, setDone] = useState<string | null>(null);
-    const onOpenTask = (itemId: string, focus?: 'steps' | 'review' | 'result') => open({ kind: 'task', id: itemId, ...(focus ? { focus } : {}) });
+export function NowOfTask({ item, facts, mayPlan, open, onChange, say, onRuns, locale, t }: NowProps) {
+    const [cards, hold] = useHeldCard(facts.cards);
+    const onOpenTask = (itemId: string, focus?: TaskFocus) => open({ kind: 'task', id: itemId, ...(focus ? { focus } : {}) });
     const quiet = !facts.blocked && !facts.live;
     // Steps that wait for approval and whose test left something to show: the owner decides on what they see.
-    const check = triedResultOf(facts.plan) ? facts.cards.find((c) => c.kind === 'check' && !!c.fingerprint) : undefined;
+    const tested = !facts.live && !!triedResultOf(facts.plan);
     return (
         <>
-            {done && !facts.live && <p role="status" className={META} data-testid="cowork-task-done">{done}</p>}
-            {facts.cards.filter((need) => need !== check).map((need) => <CoworkNeedCard key={need.key} need={need} solo onOpenTask={onOpenTask} onDone={setDone} />)}
-            {facts.plan && !facts.live && (
-                <CoworkTaskTested coworkId={item.id} plan={facts.plan} fingerprint={check?.fingerprint ?? null} changed={!!check?.changed} schedule={item} onApproved={setDone} onChange={onChange}
-                    onTest={() => facts.tryOut.start.mutate()} testing={facts.tryOut.start.isPending || !canTry(facts.plan)} t={t} />
+            {shownCards(cards, { tested, live: facts.live }).map((need) => <CoworkNeedCard key={need.key} need={need} solo onOpenTask={onOpenTask} onDone={say} onHold={hold} />)}
+            {facts.plan && tested && (
+                <CoworkTaskTested coworkId={item.id} plan={facts.plan} changed={cards.some((card) => card.kind === 'check' && card.changed)} schedule={item} onApproved={say} onChooseTime={() => onOpenTask(item.id, 'when')} onChange={onChange}
+                    onTest={facts.startTest} onMakeAgain={() => { void facts.startMaking(); }} t={t} />
             )}
             <CurrentActivity item={item} facts={facts} t={t} />
             {quiet && (
                 <>
                     <AutoFixNote coworkId={item.id} t={t} />
-                    <RunRead facts={facts} t={t}><CoworkTaskResult item={item} latest={facts.latest} locale={locale} t={t} /></RunRead>
-                    <CoworkTaskOffer coworkId={item.id} hasSteps={facts.mode === 'steps'} mayPlan={mayPlan} making={facts.maker.making.running} onMakeFromRuns={() => { void facts.maker.start(true); }} t={t} />
+                    {!tested && <RunRead facts={facts} t={t}><CoworkTaskResult item={item} latest={facts.latest} locale={locale} onRuns={onRuns} owned t={t} /></RunRead>}
+                    <CoworkTaskOffer coworkId={item.id} hasSteps={facts.mode === 'steps'} mayPlan={mayPlan} making={facts.maker.making.running} onMakeFromRuns={() => { void facts.startMaking(true); }} t={t} />
                 </>
             )}
         </>

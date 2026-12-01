@@ -38,7 +38,8 @@ import type { TrustRow } from '../../stores/coworkTrust.mts';
 import { mayAskByLicence, type MayAsk } from './plan/planLicence.mts';
 import { capLevel, policyOfOwner, type CoworkPolicy } from '../entitlements/coworkPolicy.mts';
 import { unattendedRefusal } from './planPolicy.mts';
-import { runMaxMs } from './runDeadline.mts';
+import { runMaxMs, RunDeadlineError, RunStoppedError } from './runDeadline.mts';
+import type { RunCode } from './runCodes.mts';
 import { isManagedByStage, planSourceOf, type SourceRow } from './plan/planSource.mts';
 import { claimAttempt, type ClaimStore } from './runClaim.mts';
 import { aiFailedText, factsOf, incompleteText, outcomeOfRun, stepFailedFactsOf, type OutcomeFacts, type RunOutcome } from './runOutcome.mts';
@@ -121,6 +122,8 @@ export class StepFailedError extends Error {
 
 /** A plan that may not run as it is: the owner has to look at it. */
 export class PlanRefusedError extends Error {
+    readonly runCode: RunCode = 'plan_refused';
+
     constructor(message: string) {
         super(message);
         this.name = 'PlanRefusedError';
@@ -128,6 +131,8 @@ export class PlanRefusedError extends Error {
 }
 
 const PAUSED: ReadonlySet<string> = new Set(['awaiting_approval', 'awaiting_form', 'awaiting_confirm']);
+/** What the engine says when a run took longer than it may (core/automationRunner/runDeadline.js). */
+const ENGINE_TIMEOUT = 'Run hard timeout';
 const TEXT_KEYS = ['body', 'text', 'message', 'content'];
 
 /** The message a result step delivered (its output is { delivered: { title, body } }), else the output itself. */
@@ -246,6 +251,7 @@ async function failedAt(row: AutomationRunRow | null | undefined, definition: De
 
 /** A run that failed at a step keeps which step and why, in codes (the Overview says it in plain words): a throw. */
 async function failIfStepFailed(row: AutomationRunRow | null | undefined, definition: Definition, d: ReturnType<typeof defaults>): Promise<void> {
+    if (row?.status === 'cancelled') return;
     const failed = await failedAt(row, definition, d);
     if (failed) throw new StepFailedError(row?.error || row?.summary || 'The plan did not finish.', failed);
 }
@@ -256,6 +262,9 @@ function outcomeOf(row: AutomationRunRow | null | undefined): { text: string; pa
     if (PAUSED.has(status)) {
         return { text: 'This run is waiting for a decision. It continues when you have decided, under Approvals.', paused: true };
     }
+    // Stopped by its owner (POST /:id/stop cancels the engine's run): their own choice, no failure.
+    if (status === 'cancelled') throw new RunStoppedError();
+    if (row?.error === ENGINE_TIMEOUT) throw new RunDeadlineError(runMaxMs());
     if (status !== 'success') throw new Error(row?.error || row?.summary || 'The plan did not finish.');
     return { text: resultTextOf(row), paused: false };
 }

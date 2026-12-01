@@ -53,6 +53,13 @@ function deskActionOf(method, parts, body) {
 const setupActionOf = (body) => (/** @type {{ mode?: unknown } | null} */ (body && typeof body === 'object' ? body : null)?.mode === 'steps' ? 'cowork.plan_attached' : 'cowork.plan_removed');
 
 /**
+ * `POST /:id/runs/:runId/review`, and `POST /:id/proposals/:proposalId/approve`: a change its owner asked for, or a
+ * repair, approved makes the plan of the item another version from then on.
+ * @type {Record<string, import('../usecases/coworkAudit.mts').AuditAction>}
+ */
+const NESTED_ACTIONS = { 'runs review': 'cowork.review_handled', 'proposals approve': 'cowork.plan_approved' };
+
+/**
  * The action a request is, from its method and its path below /api/cowork (and, for a desk member, the body that names
  * the cowork); null for one that changes nothing.
  * @param {string} method
@@ -79,8 +86,8 @@ function actionOf(method, path, body) {
     };
     const direct = byRoute[`${method} ${tail}`];
     if (direct) return { action: direct, id };
-    if (method === 'POST' && rest.length === 3 && rest[0] === 'runs' && rest[2] === 'review') return { action: 'cowork.review_handled', id };
-    return null;
+    const nested = method === 'POST' && rest.length === 3 ? NESTED_ACTIONS[`${rest[0]} ${rest[2]}`] : undefined;
+    return nested ? { action: nested, id } : null;
 }
 
 /** The id of an item an answer names (a new item's answer is the item, or carries it). @param {unknown} body */
@@ -97,8 +104,11 @@ function idInAnswer(body) {
  * @returns {Record<string, unknown>}
  */
 function approvedIn(answer) {
-    const approved = /** @type {{ approved?: { version?: unknown, fingerprint?: unknown } | null } | null} */ (answer && typeof answer === 'object' ? answer : null)?.approved;
-    return approved && typeof approved.version === 'number' ? { version: approved.version, fingerprint: approved.fingerprint } : {};
+    const said = /** @type {{ approved?: { version?: unknown, fingerprint?: unknown } | null, briefChanged?: unknown } | null} */ (answer && typeof answer === 'object' ? answer : null);
+    const approved = said?.approved;
+    if (!approved || typeof approved.version !== 'number') return {};
+    // Its instructions changed with it: named, never copied (usecases/coworkAudit.mts).
+    return { version: approved.version, fingerprint: approved.fingerprint, ...(said?.briefChanged === true ? { prompt: true } : {}) };
 }
 
 /**

@@ -23,13 +23,18 @@ import { useTranslation } from '@/hooks/useTranslation';
 const APPROVALS_LINK = '/app/studio/approvals';
 
 /** After a message went out: "always allow this recipient?", when the task earned it; otherwise it just settles. */
-function TrustQuestion({ need, solo, onOpenTask, onDone }: NeedKindProps) {
+function TrustQuestion({ need, solo, onOpenTask, onDone, onHold }: NeedKindProps) {
     const { t } = useTranslation();
     const act = useNeedAct(onDone);
     const { query, choose } = useCoworkTrust(need.itemId);
     const offer = query.data?.entries.find((e) => e.canTrust && !e.trusted && e.recipient !== '*');
     const settled = query.isError || (query.isSuccess && !offer);
     const { isIdle, mutate } = act;
+    // The card stays until this is answered, also when the run it was about goes on and ends meanwhile.
+    useEffect(() => {
+        onHold?.(need);
+        return () => onHold?.(null);
+    }, [onHold, need]);
     // Nothing to offer: the message went, and the card goes with the next read.
     useEffect(() => {
         if (settled && isIdle) mutate({ run: async () => null, done: t('cowork_home.done.sent', 'Sent.') });
@@ -55,15 +60,13 @@ function TrustQuestion({ need, solo, onOpenTask, onDone }: NeedKindProps) {
     );
 }
 
-function SendQuestion({ props, approval }: { props: NeedKindProps; approval: PendingApproval }) {
+function SendQuestion({ props, approval, onSent }: { props: NeedKindProps; approval: PendingApproval; onSent: () => void }) {
     const { t } = useTranslation();
     const decide = useDecideApproval();
     const act = useNeedAct(props.onDone);
-    const [sent, setSent] = useState(false);
-    if (sent) return <TrustQuestion {...props} />;
     const actions = (
         <>
-            <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: async () => { await decide.mutateAsync({ id: approval.id, decision: 'approve' }); setSent(true); }, settle: false })}>
+            <button type="button" className={PILL_PRIMARY} disabled={act.isPending} onClick={() => act.mutate({ run: async () => { await decide.mutateAsync({ id: approval.id, decision: 'approve', settle: false }); onSent(); }, settle: false })}>
                 {t('cowork_home.need.send', 'Send')}
             </button>
             <button type="button" className={PILL_QUIET} disabled={act.isPending} onClick={() => act.mutate({ run: () => decide.mutateAsync({ id: approval.id, decision: 'reject' }), done: t('cowork_home.done.not_sent', 'Not sent.') })}>
@@ -84,15 +87,30 @@ function SendQuestion({ props, approval }: { props: NeedKindProps; approval: Pen
 /** A step waits for the owner's OK before it sends: the message, Send or Don't send. */
 export function SendCard(props: NeedKindProps) {
     const { t } = useTranslation();
-    const pending = usePendingApproval(props.need.automationId);
-    if (pending.data) return <SendQuestion props={props} approval={pending.data} />;
+    const { need } = props;
+    const pending = usePendingApproval(need.automationId, need.approvalId);
+    const [sent, setSent] = useState(false);
+    if (sent) return <TrustQuestion {...props} />;
+    if (need.decidedBy) return <NeedFrame {...props} title={t('cowork_task.moment.decided_by', 'A message waits for {name} to decide.', { name: need.decidedBy })} sub={t('cowork_task.need.decided_by_sub', 'Nothing is sent before that.')} actions={null} />;
+    if (pending.data) return <SendQuestion props={props} approval={pending.data} onSent={() => setSent(true)} />;
     const actions = (
         <>
             <a className={PILL_PRIMARY} href={APPROVALS_LINK}>{t('cowork_home.need.to_approvals', 'Open in Approvals')}</a>
-            <button type="button" className={PILL_QUIET} onClick={() => props.onOpenTask(props.need.itemId)}>{t('cowork_home.need.open_task', 'Open the assignment')}</button>
+            {!props.solo && <button type="button" className={PILL_QUIET} onClick={() => props.onOpenTask(need.itemId, 'review')}>{t('cowork_home.need.open_task', 'Open the assignment')}</button>}
         </>
     );
     return <NeedFrame {...props} title={t('cowork_home.need.send_title', 'A message waits for you')} sub={t('cowork_home.need.send_sub', 'Nothing is sent until you say so.')} actions={actions} />;
+}
+
+/** The agent asked something it cannot go on with: it is closed, by whoever did it or did not need it. */
+function ReviewClosing({ busy, error, onClose, ...props }: NeedKindProps & { busy: boolean; error: Error | null; onClose: (how: 'done_myself' | 'not_needed') => void }) {
+    const { t } = useTranslation();
+    const actions = <>
+        <button type="button" className={PILL_PRIMARY} disabled={busy} onClick={() => onClose('done_myself')}>{t('cowork_task.need.did_it', 'I did it myself')}</button>
+        <button type="button" className={PILL_QUIET} disabled={busy} onClick={() => onClose('not_needed')}>{t('cowork_task.need.not_needed', 'Not needed')}</button>
+    </>;
+    return <NeedFrame {...props} title={t('cowork_home.need.review', 'The agent asks you to look at something')} sub={t('cowork_task.need.cannot_go_on', 'It cannot go on with this by itself.')}
+        extra={props.need.reason ? <NeedBox testId="cowork-need-reason">{props.need.reason}</NeedBox> : null} actions={actions} error={error} />;
 }
 
 /** The agent asks its owner to look at something: approve it and it goes on, or say what should change. */
@@ -104,6 +122,8 @@ export function ReviewCard(props: NeedKindProps) {
     const [note, setNote] = useState('');
     const runId = need.runId ?? '';
     const answer = (text: string, done: string) => act.mutate({ run: () => resolveCoworkReview(need.itemId, runId, { action: 'answer', answer: text }), done });
+    const close = (action: 'done_myself' | 'not_needed') => act.mutate({ run: () => resolveCoworkReview(need.itemId, runId, { action }), done: t('cowork_task.need.review_closed', 'Fine, that is settled.') });
+    if (need.canContinue === false) return <ReviewClosing {...props} busy={act.isPending || !runId} error={act.error} onClose={close} />;
     const fieldId = `cowork-need-note-${need.key}`;
     const actions = asking ? (
         <>

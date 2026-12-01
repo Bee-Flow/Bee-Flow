@@ -47,7 +47,7 @@ describe('coworkTaskModel', () => {
         ], undefined, { approved: { version: 1, fingerprint: 'e'.repeat(64), approvedAt: null, permissions: { v: 1, grants: [], sends: 'others', ai: true, outsideText: false } }, stepChanges: [{ id: 'draft', title: 'draft', kind: 'fixed', change: 'changed' }] });
         const steps = planSteps(plan, t);
         expect(steps.map((s) => [stepWord(s, t), s.app, s.changed])).toEqual([
-            ['Reads', 'Outlook', false], ['In-between step', null, false], ['Changes', 'Outlook', true], ['AI writes or decides', null, false], ['Sends', 'Outlook', false],
+            ['Reads', 'Outlook', false], ['Prepares the data', null, false], ['Changes', 'Outlook', true], ['AI writes or decides', null, false], ['Sends', 'Outlook', false],
         ]);
     });
 
@@ -92,5 +92,18 @@ describe('coworkTaskModel', () => {
         expect(runLine(told, t)).toBe("The step 'A week ago' could not work out its date.");
         expect(runReason(told, t)).toBe("The step 'A week ago' could not work out its date.");
         expect(runLine({ ...failed, status: 'success', error: null, plain: 'Wrote the overview for you.', result: 'Long text' }, t)).toBe('Wrote the overview for you.');
+    });
+
+    it('a line of a result is plain words: without the marks of a checkbox, emphasis or a link', () => {
+        const ran = (result: string): CoworkRun => ({ id: 'r', status: 'success', startedAt: '', result, producedOutput: true } as CoworkRun);
+        expect(runLine(ran('- [ ] **Pick** three [wins](https://x.example)'), t)).toBe('Pick three wins');
+        expect(runLine(ran('- [x] Done that'), t)).toBe('Done that');
+    });
+
+    it('a run its owner stopped is no failure: it says who stopped it', () => {
+        const stopped = { id: 'r', status: 'stopped', startedAt: '', result: null } as CoworkRun;
+        expect(runStatus(stopped)).toBe('stopped');
+        expect(runLine(stopped, t)).toBe('You stopped it.');
+        expect(runReason(stopped, t)).toBe('You stopped this run. What it had already done stays done.');
     });
 });

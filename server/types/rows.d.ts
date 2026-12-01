@@ -1311,11 +1311,31 @@ declare namespace DbRow {
         user_id: string;
         weekday: number;
     }
+    /** Row of `cowork_plan_jobs`. */
+    interface CoworkPlanJobs {
+        automation_id: string | null;
+        brief_hash: string | null;
+        cancel_requested: boolean;
+        error_code: string | null;
+        error_text: string | null;
+        finished_at: Date | null;
+        heartbeat_at: Date;
+        job_id: string;
+        kind: string;
+        phase: string | null;
+        progress_json: string | null;
+        schedule_id: string;
+        started_at: Date;
+        status: string;
+        summary: string | null;
+        try_id: string | null;
+    }
     /** Row of `cowork_plans`. */
     interface CoworkPlans {
         approved_at: Date;
         approved_by: string;
         automation_id: string;
+        brief_hash: string | null;
         definition_json: string;
         fingerprint: string;
         id: string;
@@ -1338,6 +1358,7 @@ declare namespace DbRow {
         fingerprint: string;
         id: string;
         kind: string;
+        owner_brief: string | null;
         reason_code: string;
         replay_id: string | null;
         schedule_id: string;
@@ -1396,6 +1417,7 @@ declare namespace DbRow {
         error: string | null;
         finished_at: Date | null;
         followup_depth: number;
+        heartbeat_at: Date | null;
         id: string;
         independence: string | null;
         mail_draft_json: string | null;
@@ -1415,6 +1437,7 @@ declare namespace DbRow {
         schedule_id: string;
         started_at: Date;
         status: string;
+        stop_requested: boolean;
         trigger_kind: string;
         trigger_ref: string | null;
         trusted_steps: string | null;
@@ -1423,11 +1446,13 @@ declare namespace DbRow {
     /** Row of `cowork_schedules`. */
     interface CoworkSchedules {
         agent_id: string | null;
+        anchor_day: number | null;
         conversation_id: string | null;
         created_at: Date;
         days_of_week: string | null;
         enabled_apps: string | null;
         id: string;
+        inactive_reason: string | null;
         independence: string | null;
         is_active: boolean | null;
         last_result: string | null;
@@ -1438,6 +1463,7 @@ declare namespace DbRow {
         monthly_budget: string | null;
         next_run_at: Date | null;
         plan_automation_id: string | null;
+        plan_brief_hash: string | null;
         plan_id: string | null;
         plan_try_json: string | null;
         prompt: string;

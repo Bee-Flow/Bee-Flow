@@ -63,7 +63,7 @@ export interface RepairDeps {
     /** Throws when the item's or the organisation's budget is used up. */
     spendLeft: (item: Item) => Promise<void>;
     ownerRefusal: (owner: { userId: string; organizationId?: string | null }) => Promise<'inactive' | 'not_entitled' | null>;
-    tryOut: (input: { item: Item; automation: SourceRow; definition: Definition }) => Promise<TryVerdict>;
+    tryOut: (input: { item: Item; automation: SourceRow; definition: Definition; onRunCreated?: (tryId: string) => void }) => Promise<TryVerdict>;
     tries: Pick<CoworkPlanTries, 'getPlanTry' | 'setPlanTry'>;
     stateOf: (item: Item) => Promise<PlanState>;
     /** Wait for the try-out before answering; otherwise it goes on by itself and keeps its outcome on the item. */
@@ -129,7 +129,7 @@ async function notTriedBecause(item: Item, automation: SourceRow, deps: RepairDe
 /** Keep how the try-out ended, when the record is still the one this try-out started (nobody started another since). */
 async function closeIfOurs(scheduleId: string, running: PlanTryRecord, ended: PlanTryRecord, deps: RepairDeps): Promise<PlanTryRecord> {
     const now = await deps.tries.getPlanTry(scheduleId);
-    if (now && now.status === 'running' && now.tryId === null && now.fingerprint === running.fingerprint && now.at === running.at) await deps.tries.setPlanTry(scheduleId, ended);
+    if (now && now.status === 'running' && now.fingerprint === running.fingerprint && now.at === running.at) await deps.tries.setPlanTry(scheduleId, ended);
     return ended;
 }
 
@@ -147,12 +147,16 @@ async function tryFixed(item: Item, automation: SourceRow, wiring: WiringChange[
     }
     const running: PlanTryRecord = { ...untriedRecord(automation.id, definition, [], extra), status: 'running', wiring };
     await deps.tries.setPlanTry(item.id, running);
-    const done = deps.tryOut({ item, automation, definition })
+    // The run is named as soon as it exists: should this server stop, whoever reads the plan can still see how it ended.
+    let named: Promise<unknown> = Promise.resolve();
+    const onRunCreated = (tryId: string) => { named = deps.tries.setPlanTry(item.id, { ...running, tryId }).catch(() => undefined); };
+    const done = deps.tryOut({ item, automation, definition, onRunCreated })
         .then((verdict) => recordFor(automation.id, definition, verdict, { ...extra, rounds: extra.rounds + 1 }))
         .catch((e: Error) => {
             log.warn(`[Cowork] ${item.id}: the try-out of the fixed wiring did not run: ${e.message}`);
             return untriedRecord(automation.id, definition, ['Not tried: the try-out could not run. Try it again.'], extra);
         })
+        .then(async (ended) => { await named; return ended; })
         .then((ended) => closeIfOurs(item.id, running, { ...ended, wiring }, deps));
     if (!deps.waitForTry) {
         done.catch((e: Error) => log.warn(`[Cowork] ${item.id}: the try-out of the fixed wiring was not kept: ${e.message}`));

@@ -7,9 +7,10 @@
  *
  * `useSettingRow` is what a row's form holds: its draft, its submit, and what its save bar says.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { canSave, changeOf, rowChanged, saveEffect, startChoiceOf, type DraftRowId, type SaveEffect, type TaskDraft } from './coworkTaskSettingsModel';
+import { keep, readKept } from './taskStore';
 import { useCoworkItemActions } from '@/api/coworkTask';
 import { useCoworkStart, type HookAddress } from '@/api/coworkStart';
 import { useCoworkPlanActions } from '@/api/queries/coworkPlan';
@@ -66,21 +67,50 @@ export interface SaveState {
     saving: boolean;
     locked: boolean;
     error: unknown;
+    /** What is being edited here was changed elsewhere in the meantime. */
+    changedMeanwhile: boolean;
+    /** Forget what was edited (Cancel). */
+    forget: () => void;
+}
+
+/** Where an edited row is kept until it is saved (./taskStore.ts). */
+export const draftPart = (row: DraftRowId): string => `set:${row}`;
+
+/** The fields that were edited, with what they said when that began. */
+interface Edited { fields: Partial<TaskDraft>; from: Partial<TaskDraft> }
+const NOTHING: Edited = { fields: {}, from: {} };
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const fieldsOf = (edited: Edited) => Object.keys(edited.fields) as Array<keyof TaskDraft>;
+
+/** What was edited, over the row as it is now; kept for the visit, so another tab, a reload or Back loses nothing. */
+function useEdited(itemId: string, row: DraftRowId, initial: TaskDraft) {
+    const part = draftPart(row);
+    const [edited, setEdited] = useState<Edited>(() => readKept<Edited>(itemId, part) ?? NOTHING);
+    const none = fieldsOf(edited).every((field) => same(edited.fields[field], initial[field]));
+    useEffect(() => keep(itemId, part, none ? null : edited), [itemId, part, edited, none]);
+    const set = (patch: Partial<TaskDraft>) => setEdited(({ fields, from }) => {
+        const before = Object.fromEntries((Object.keys(patch) as Array<keyof TaskDraft>).map((field) => [field, initial[field]]));
+        return { fields: { ...fields, ...patch }, from: { ...before, ...from } };
+    });
+    const changedMeanwhile = fieldsOf(edited).some((field) => !same(edited.from[field], initial[field]) && !same(edited.fields[field], initial[field]));
+    // The row closes as it is forgotten, and takes its effects with it: what was kept is dropped at once.
+    const forget = () => { keep(itemId, part, null); setEdited(NOTHING); };
+    return { draft: { ...initial, ...edited.fields }, set, changedMeanwhile, forget };
 }
 
 /** One row's form: its draft, its submit, the webhook address a save made, and its save bar. */
 export function useSettingRow(row: DraftRowId, { itemId, initial, onRebuild, onDone, onSaved = onDone, locked }: SettingRowForm) {
-    const [draft, setDraft] = useState<TaskDraft>(initial);
+    const { draft, set, changedMeanwhile, forget } = useEdited(itemId, row, initial);
     const [address, setAddress] = useState<HookAddress | null>(null);
     const { save, saving, error } = useTaskSettingsSave(itemId, initial, onRebuild);
-    const set = (patch: Partial<TaskDraft>) => setDraft((d) => ({ ...d, ...patch }));
     const submit = async (e: FormEvent) => {
         e.preventDefault();
         const done = await save(row, draft);
         if (!done.ok) return;
+        forget();
         if (done.address) setAddress(done.address);
         else onSaved();
     };
-    const bar: SaveState = { effect: saveEffect(draft, initial), ready: canSave(row, draft) && rowChanged(row, draft, initial), saving, locked, error };
+    const bar: SaveState = { effect: saveEffect(draft, initial), ready: canSave(row, draft) && rowChanged(row, draft, initial), saving, locked, error, changedMeanwhile, forget };
     return { draft, set, submit, address, bar };
 }

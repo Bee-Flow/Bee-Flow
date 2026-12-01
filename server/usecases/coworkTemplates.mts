@@ -61,7 +61,7 @@ const DAY_MS = 86_400_000;
 export function defaultDeps(): TemplateDeps {
     const users = () => nodeRequire('../stores/userStore.js') as { getUser: TemplateDeps['getUser']; getAllGroups: () => Promise<unknown[]> };
     const cowork = () => nodeRequire('../stores/coworkStore.js') as {
-        createSchedule: TemplateDeps['createSchedule']; updateSchedule: (id: string, patch: { isActive: boolean }) => Promise<unknown>;
+        createSchedule: TemplateDeps['createSchedule']; updateSchedule: (id: string, patch: { isActive: boolean; inactiveReason?: string }) => Promise<unknown>;
         deleteSchedule: TemplateDeps['deleteSchedule']; getScheduleCount: TemplateDeps['scheduleCount'];
         getApprovedPlan: TemplateDeps['getApprovedPlan']; attachPlanAutomation: TemplateDeps['attachPlanAutomation'];
     };
@@ -80,7 +80,7 @@ export function defaultDeps(): TemplateDeps {
         },
         lookups: toolLookups(),
         createSchedule: (fields) => cowork().createSchedule(fields),
-        pauseSchedule: (id) => cowork().updateSchedule(id, { isActive: false }),
+        pauseSchedule: (id) => cowork().updateSchedule(id, { isActive: false, inactiveReason: 'choose_time' }),
         deleteSchedule: (id) => cowork().deleteSchedule(id),
         scheduleCount: (userId) => cowork().getScheduleCount(userId),
         maxItems: async () => {
@@ -93,6 +93,7 @@ export function defaultDeps(): TemplateDeps {
     };
 }
 
+const { limitText } = nodeRequire('./coworkTexts.js') as { limitText: (max: number) => string };
 const refuse = (status: number, message: string) => new HttpError(status, 'cowork_template_refused', message);
 const NOT_FOUND = 'That template does not exist.';
 
@@ -226,7 +227,7 @@ export async function useTemplate(userId: string, id: string, deps: TemplateDeps
  */
 export async function startFrom(userId: string, orgId: string, template: CoworkTemplate, deps: TemplateDeps = defaultDeps()): Promise<UsedTemplate> {
     const max = await deps.maxItems();
-    if (await deps.scheduleCount(userId) >= max) throw refuse(400, `Maximum number of cowork schedules reached (${max}). Delete or pause one to create another.`);
+    if (await deps.scheduleCount(userId) >= max) throw new HttpError(400, 'cowork_limit', limitText(max));
     const plan = templatePlanOf(template, deps.lookups);
     // A day ahead, and paused straight away: nothing is due in between, and the owner chooses when it runs.
     const item = await deps.createSchedule({

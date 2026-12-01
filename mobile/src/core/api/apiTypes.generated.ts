@@ -2764,6 +2764,7 @@ export interface ApiOperations {
         level: 'asks_everything' | 'asks_before_sending' | 'on_its_own';
     }>;
     'POST /api/cowork/{id}/plan/make': Op<{ id: string | number }, UndeclaredQuery, {
+        background?: boolean;
         fromRuns?: boolean;
         replaceId?: string;
     }>;
@@ -2785,17 +2786,20 @@ export interface ApiOperations {
     'GET /api/cowork/{id}/plan/try/{tryId}/compare': Op<{ id: string | number; tryId: string | number }>;
     'GET /api/cowork/{id}/proposals': Op<{ id: string | number }>;
     'POST /api/cowork/{id}/proposals': Op<{ id: string | number }, UndeclaredQuery, {
+        background?: boolean;
         remove: {
             fingerprint: string;
             stepIds: Array<string>;
         };
     } | {
+        background?: boolean;
         instruction: string;
         scope?: {
             fingerprint: string;
             stepIds: Array<string>;
         };
     } | {
+        background?: boolean;
         parameter: {
             before: string;
             field: 'query' | 'folder' | 'path' | 'subject' | 'to';
@@ -2816,7 +2820,7 @@ export interface ApiOperations {
     }>;
     'GET /api/cowork/{id}/runs/{runId}/receipt': Op<{ id: string | number; runId: string | number }>;
     'POST /api/cowork/{id}/runs/{runId}/review': Op<{ id: string | number; runId: string | number }, UndeclaredQuery, {
-        action: 'answer' | 'done_myself' | 'not_needed';
+        action: 'answer' | 'done_myself' | 'not_needed' | 'dismiss';
         answer?: string;
     }>;
     'GET /api/cowork/{id}/runs/{runId}/trace': Op<{ id: string | number; runId: string | number }>;

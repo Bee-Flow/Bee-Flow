@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ITEM, NEEDS_APPROVAL, openTask, PLAN_WAITING, RUN, readyTaskInput } from './taskWorld.testkit';
+import { ITEM, NEEDS_APPROVAL, openTask, PLAN_TO_OTHERS, PLAN_WAITING, RUN, readyTaskInput } from './taskWorld.testkit';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -62,7 +62,7 @@ it('opens the stopped run directly from its plain-language reason', async () => 
     const {user} = openTask({ runs: [{ ...RUN, status: 'failed', result: '', plain: 'The mailbox needs another sign-in.' }] });
     expect(await screen.findByText('The mailbox needs another sign-in.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open result' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'See run details' }));
+    await user.click(screen.getByRole('button', { name: 'See what happened' }));
     expect(within(await screen.findByTestId('cowork-task-run')).getByRole('button', { expanded: true })).toBeVisible();
 });
 
@@ -77,7 +77,7 @@ it('keeps the actual output and a pending test preview distinct', async () => {
     await user.click(await screen.findByRole('button', { name: 'Open result' }));
     expect(await screen.findByTestId('cowork-task-result-text')).toHaveTextContent(RUN.result);
     await user.click(screen.getByRole('button', { name: 'Back to the orb' }));
-    await user.click(await screen.findByRole('button', { name: 'Review test preview' }));
+    await user.click(await screen.findByRole('button', { name: 'Review and approve' }));
     expect(await screen.findByTestId('cowork-task-would-receive-text')).toBeVisible();
 });
 
@@ -85,7 +85,7 @@ it('shows the rebuilt preview and schedule directly after Save and test', async 
     const item = { ...ITEM, repeatInterval: 'weekdays', daysOfWeek: null, timezone: 'Europe/Amsterdam' };
     const madePlan = { ...PLAN_WAITING, triedResult: { ...PLAN_WAITING.triedResult, text: '1. Read the notes\n2. Write the agenda' } };
     const { user, sent } = openTask({ item, plan: PLAN_WAITING, madePlan, needs: [NEEDS_APPROVAL] });
-    await user.click(await screen.findByRole('button', { name: 'Review test preview' }));
+    await user.click(await screen.findByRole('button', { name: 'Review and approve' }));
     await user.click(await screen.findByRole('button', { name: 'Change something' }));
     await user.type(await screen.findByLabelText('What should be done?'), ' Use two points.');
     await user.click(screen.getByRole('button', { name: 'Save and test' }));
@@ -94,7 +94,7 @@ it('shows the rebuilt preview and schedule directly after Save and test', async 
     expect(preview).toHaveTextContent('Write the agenda');
     expect(preview).not.toHaveTextContent('Three invoices');
     expect(screen.getByRole('button', { name: 'Approve and run every weekday 09:00' })).toBeVisible();
-    expect(screen.getByTestId('cowork-task-next-run')).toHaveTextContent('Europe/Amsterdam');
+    expect(screen.getByTestId('cowork-task-next-run')).toHaveTextContent(/^Next run: .+\d\d:\d\d/);
     expect(sent('POST', '/api/cowork/w1/plan/try')).toBeUndefined();
 });
 
@@ -110,7 +110,7 @@ it('shows where the result will appear while the approved one-off is waiting to 
         needs.length = 0;
         return plan;
     } });
-    await user.click(await screen.findByRole('button', { name: 'Review test preview' }));
+    await user.click(await screen.findByRole('button', { name: 'Review and approve' }));
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Approved · Bee is working on your assignment. Your result will appear in this assignment.')).toBeVisible();
     expect(screen.getByTestId('cowork-status')).toHaveAttribute('data-status', 'running');
@@ -146,12 +146,11 @@ it('places the sign-in notice above the orb and opens integrations from the same
     expect(screen.queryByRole('button', {name: 'Review assignment'})).toBeNull();
 });
 
-it('shows the requested settings beside Bee until the user chooses one', async () => {
+it('shows the requested settings in the conversation until the user chooses one', async () => {
     const {user} = openTask({conversation: () => ({action:'answer', answer:'Which setting?', choices:['when','uses']})});
     await user.type(await readyTaskInput(), 'Adjust the settings{Enter}');
     const menu = within(await screen.findByRole('navigation', {name:'Settings'}));
     expect(menu.getAllByRole('button')).toHaveLength(2);
-    expect(screen.queryByRole('complementary', {name:'Steps'})).toBeNull();
     await user.click(menu.getByRole('button', {name:'Schedule'}));
     expect(await screen.findByTestId('cowork-task-settings')).toBeVisible();
     expect(screen.queryByRole('navigation', {name:'Settings'})).toBeNull();
@@ -161,7 +160,7 @@ it('sends a named removal to the proposal endpoint without modifying the task di
     const remove = {stepIds:['tell'], fingerprint:'f'.repeat(64)};
     const {user, sent} = openTask({conversation: () => ({action:'change', answer:'Preparing a change.', instruction:'Remove Tell me', remove})});
     await user.type(await readyTaskInput(), 'Remove the notification step{Enter}');
-    await waitFor(() => expect(sent('POST', '/api/cowork/w1/proposals')?.body).toEqual({remove}));
+    await waitFor(() => expect(sent('POST', '/api/cowork/w1/proposals')?.body).toMatchObject({remove}));
     expect(sent('PUT','/api/cowork/w1')).toBeUndefined();
 });
 
@@ -230,10 +229,10 @@ it('distinguishes unavailable history from an empty history and can retry it in 
 });
 
 it('reveals destructive or external actions without executing them from the actions menu', async () => {
-    const {user, all} = openTask({conversation: () => ({action:'actions', answer:'Choose your action.'})});
+    const {user, all} = openTask({plan: PLAN_TO_OTHERS, conversation: () => ({action:'actions', answer:'Choose your action.'})});
     await user.type(await readyTaskInput(),'What can I do with this task?{Enter}');
-    await user.click(await screen.findByRole('button', {name:'Run for real now'}));
-    expect(await screen.findByRole('group', {name:'Run for real now'})).toHaveTextContent('Weekly digest');
+    await user.click(within(await screen.findByTestId('cowork-task-actions')).getByRole('button', {name:'Run now'}));
+    expect(await screen.findByRole('group', {name:'Run now'})).toHaveTextContent('Weekly digest');
     expect(all('POST','/api/cowork/w1/run-now')).toHaveLength(0);
     await user.click(screen.getByRole('button',{name:'Cancel'}));
     expect(all('POST','/api/cowork/w1/run-now')).toHaveLength(0);

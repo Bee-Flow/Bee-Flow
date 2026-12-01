@@ -57,6 +57,6 @@ test('the run history says how each run ended in its owner\'s words; the raw err
     const error = 'You no longer have permission to use "no_such_tool". Ask your organisation admin to re-enable this integration, or remove the step from the automation.';
     await pg.query(`INSERT INTO cowork_runs (id, schedule_id, user_id, status, trigger_kind, started_at, finished_at, error) VALUES ('run-ok', $1, 'u-setup', 'success', 'schedule', NOW() - INTERVAL '1 hour', NOW(), NULL), ('run-bad', $1, 'u-setup', 'error', 'schedule', NOW(), NOW(), $2)`, [item?.id, error]);
     const res = await api.call('GET', `/api/cowork/${item?.id}/runs`);
-    assert.deepStrictEqual(res.body.runs.map((/** @type {any} */ r) => [r.id, r.plain]), [['run-bad', 'An app this task uses is no longer allowed for this task.'], ['run-ok', null]]);
+    assert.deepStrictEqual(res.body.runs.map((/** @type {any} */ r) => [r.id, r.plain]), [['run-bad', 'An app this assignment uses is no longer allowed.'], ['run-ok', null]]);
     assert.strictEqual(res.body.runs[0].error, error);
 });

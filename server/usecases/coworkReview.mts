@@ -27,7 +27,7 @@ export const MAX_FOLLOWUPS_ENV = 'COWORK_REVIEW_MAX_FOLLOWUPS';
 export const DEFAULT_MAX_FOLLOWUPS = 5;
 export const MAX_ANSWER_CHARS = 4000;
 
-export type ReviewAction = 'answer' | 'done_myself' | 'not_needed';
+export type ReviewAction = 'answer' | 'done_myself' | 'not_needed' | 'dismiss';
 
 type Review = { reason: string; question: string | null; summary: string | null; resolution: string | null };
 type MailContext = { provider: 'gmail' | 'outlook'; messageId: string; threadId?: string | null; mailbox?: string | null; readOutside?: boolean };
@@ -53,6 +53,8 @@ export type Deps = {
         getRunForReview: (scheduleId: string, runId: string) => Promise<ReviewRun | null>;
         resolveReview: (p: { scheduleId: string; runId: string; userId: string; resolution: string; followUp: boolean }) =>
             Promise<{ run: Record<string, unknown> | null; followUpRunId: string | null } | null>;
+        /** Put a failed run aside. */
+        dismissFailedRun?: (p: { scheduleId: string; runId: string; userId: string }) => Promise<Record<string, unknown> | null>;
     };
     /** Start the follow-up in the background (it can take minutes); never awaited by the request. */
     startRun: (task: Schedule, trigger: Record<string, unknown>) => void;
@@ -146,6 +148,13 @@ async function followUpTrigger(
     };
 }
 
+/** A run that failed and that its owner needs no more of. */
+async function dismissed(which: { scheduleId: string; runId: string; userId: string }, deps: Deps) {
+    const run = await deps.store.dismissFailedRun?.(which) ?? null;
+    if (!run) throw new HttpError(409, 'cowork_nothing_to_dismiss', 'This run does not ask for anything any more.');
+    return { run, followUpRunId: null };
+}
+
 /**
  * Handle one run that asked for review. Throws an HttpError the route passes on: 400 no answer, 404 not this item's
  * run, 409 not waiting / cannot be continued / over the follow-up limit / item running.
@@ -154,6 +163,7 @@ export async function handleRunReview(
     { schedule, runId, userId, action, answer = '' }: { schedule: Schedule; runId: string; userId: string; action: ReviewAction; answer?: string },
     deps: Deps = defaultDeps(),
 ): Promise<{ run: Record<string, unknown> | null; followUpRunId: string | null }> {
+    if (action === 'dismiss') return dismissed({ scheduleId: schedule.id, runId, userId }, deps);
     const run = refuseUnlessWaiting(await deps.store.getRunForReview(schedule.id, runId));
     const text = String(answer || '').trim().slice(0, MAX_ANSWER_CHARS);
     const followUp = action === 'answer';

@@ -138,10 +138,10 @@ Outlook. In a try the agent reads its knowledge bases only.
   sent as written, sent after changes, or no longer in Drafts. The status is checked in Outlook when you
   open the list; nothing of the mail or the draft is kept in Bee Flow but the subject.
 - **Changes**: every change to the task, with **Restore** for an earlier version of its steps.
-- **Proof of each run**: every finished run leaves a receipt of which steps it ran, what it was allowed
+- **Run history check**: every finished run leaves a receipt of which steps it ran, what it was allowed
   to do, who approved it and what it did, in names and counts, never what it read or wrote. Receipts are
   signed and chained, so a missing or changed one shows; you can download the chain for an audit.
-- **Delete this task** is at the very bottom.
+- **Delete** is in the menu at the top right of the task (**More actions**).
 
 ## Cowork preferences
 

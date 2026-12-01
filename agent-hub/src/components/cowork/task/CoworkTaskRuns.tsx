@@ -17,8 +17,9 @@ import { Expand, TINT } from '../coworkMotion';
 import { FOCUS_INSET } from '../coworkUi';
 import { taskStatusLabel } from '../coworkTaskStatus';
 import { runFailed, runLine, runMarkdown, runReason, runStatus } from './coworkTaskModel';
+import ResultActions from './ResultActions';
 import { TechnicalDetails } from './taskRows';
-import { BTN_LINK, Chevron, LABEL, ReceiptMark, ROW_ACTIONS, TAG_OK } from './taskUi';
+import { BTN_LINK, Chevron, LABEL, META, ReceiptMark, ROW_ACTIONS, TAG_OK } from './taskUi';
 import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
 import { useCoworkRunTrace } from '@/api/queries/coworkPlan';
 import MarkdownRenderer from '@/components/renderers/MarkdownRenderer';
@@ -31,7 +32,7 @@ const SHOWN = 10;
 function Receipt({ coworkId, runId, t }: { coworkId: string; runId: string; t: TranslateFn }) {
     const receipt = useRunReceipt(coworkId, runId, true).data;
     const chain = useReceipts(coworkId).data;
-    if (!receipt || typeof receipt.seq !== 'number') return null;
+    if (!receipt || typeof receipt.seq !== 'number') return <span className={META}>{t('cowork_task.receipts.none', 'No receipts yet')}</span>;
     const checked = receipt.signed && !!chain?.verdict.ok;
     return (
         <span className={ROW_ACTIONS}>
@@ -87,12 +88,12 @@ function RunRow({ run, coworkId, open, onToggle, withReceipts, onSteps, t }: { r
             <Expand open={open} id={bodyId} className="pb-3.5 flex flex-col gap-2 text-[14px] leading-5 text-[var(--text-primary)]">
                 {reason !== line && reason !== markdown.trim() && <span className="whitespace-pre-wrap break-words" data-testid="cowork-task-run-detail">{reason}</span>}
                 {markdown && <MarkdownRenderer content={markdown} className="min-w-0 break-words" />}
-                <TechnicalDetails text={run.error} t={t} />
+                {markdown && withReceipts && <ResultActions markdown={markdown} t={t} />}
                 {withReceipts && open && run.planId && <RunSteps coworkId={coworkId} runId={run.id} t={t} />}
                 {open && run.planId && runFailed(run) && onSteps && <button type="button" className={BTN_LINK} onClick={onSteps}>
                     {t('cowork_task.trace.review', 'Review and test the steps')}
                 </button>}
-                {withReceipts && <Receipt coworkId={coworkId} runId={run.id} t={t} />}
+                <TechnicalDetails text={run.error} t={t} more={withReceipts && open ? <Receipt coworkId={coworkId} runId={run.id} t={t} /> : undefined} />
             </Expand>
         </li>
     );

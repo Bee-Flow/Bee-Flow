@@ -15,6 +15,7 @@ import { useCoworkRunsQuery } from '@/api/queries/coworkReads';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { messageOf } from '@/utils/caughtError';
 import type { CoworkItem } from '@/api/cowork.types';
+import CoworkStatusPill from '../CoworkStatusPill';
 import { whenLine } from '../coworkOverviewModel';
 import { nextLine } from '../coworkTaskRowModel';
 import type { TaskStatus } from '../coworkTaskStatus';
@@ -56,6 +57,7 @@ function RunningStatus({ item }: { item: CoworkItem }) {
 function Status({ status }: { status: TaskStatus }) {
     const { t } = useTranslation();
     if (status === 'scheduled') return null;
+    if (status === 'stopped') return <CoworkStatusPill status={status} animate={false} />;
     if (status === 'nothing') return <StatusPill status="done" detail={t('assignments.status.nothing', 'nothing to do')} />;
     return <StatusPill status={pillOf(status)} />;
 }
@@ -69,7 +71,8 @@ function NextAction({ item, status, changeWaits, onOpen }: { item: CoworkItem; s
             {t('assignments.row.review_change', 'Review change')}
         </Button>;
     }
-    if (status !== 'done' && status !== 'nothing') return null;
+    const ran = status === 'done' || status === 'nothing' || (status === 'scheduled' && item.lastStatus === 'success');
+    if (!ran) return null;
     return <Button size="sm" variant="secondary" onClick={() => onOpen('result')} aria-label={t('assignments.row.view_result_label', 'View the result of “{title}”', { title })} data-testid="assignment-view-result">
         {t('assignments.row.view_result', 'View result')}
     </Button>;

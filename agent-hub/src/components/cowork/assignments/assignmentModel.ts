@@ -22,6 +22,7 @@ const PILL: Readonly<Record<TaskStatus, AssignmentPill>> = {
     paused: 'paused',
     done: 'done',
     nothing: 'done',
+    stopped: 'draft',
     scheduled: 'draft',
 };
 

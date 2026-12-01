@@ -15,7 +15,7 @@ import { waitsForSteps } from '@/utils/coworkTaskState';
 import type { CoworkItem, CoworkSetupCause } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { DeskView } from '@/api/coworkDesks';
-import type { CoworkFailureCause, CoworkNeed } from '@/api/coworkNeedsYou';
+import type { CoworkFailureCause, CoworkNeed, CoworkRunCode } from '@/api/coworkNeedsYou';
 
 export type NeedCardKind = 'check' | 'first_test' | 'fix' | 'setup' | 'repair' | 'change' | 'sign_in' | 'send' | 'review' | 'hand_off' | 'invitation';
 
@@ -65,6 +65,21 @@ export interface NeedCardData {
     fingerprint?: string;
     /** A check: the task does not run for real until its steps are approved. */
     held?: boolean;
+    /** A check: the steps are older than the instructions; they are made again, not approved. */
+    stale?: boolean;
+    /** A check: exactly these steps are being tested now, by whoever started that. */
+    testing?: boolean;
+    /** A check: no test of exactly these steps passed. */
+    untested?: boolean;
+    /** It can be started by hand: "Run it again" is a way out. False where only an event starts it. */
+    canRun?: boolean;
+    /** A review: the agent can go on with an answer; when not, it is closed. */
+    canContinue?: boolean;
+    /** A send: the question to decide, and who decides it when that is someone else. */
+    approvalId?: string | null;
+    decidedBy?: string | null;
+    /** A fix for a failed run: the code of why it ended, where there is one. */
+    code?: CoworkRunCode | null;
 }
 
 /** Which status a card gives its task: a problem (Failed) or a question (Needs you). */
@@ -80,26 +95,41 @@ const PROBLEM_OF: Readonly<Record<CoworkFailureCause, NeedProblem>> = {
 };
 
 /** A run that failed: the problem its cause is, with what its sentence names. */
-function failedCard(need: CoworkNeed): Pick<NeedCardData, 'kind' | 'problem' | 'words' | 'hasSteps' | 'runId'> {
+function failedCard(need: CoworkNeed): Pick<NeedCardData, 'kind' | 'problem' | 'words' | 'hasSteps' | 'runId' | 'code' | 'canRun'> {
     const failure = need.failure;
     return {
         kind: 'fix', runId: need.runId, hasSteps: need.hasSteps === true,
         problem: failure ? PROBLEM_OF[failure.cause] ?? 'failed' : 'failed',
         words: { step: failure?.step ?? null, source: failure?.source ?? null, app: failure?.app ?? null },
+        code: failure?.code ?? null, canRun: need.canRun !== false,
     };
 }
 
 const keyOf = (need: CoworkNeed): string => `${need.kind}-${need.itemId}-${need.runId ?? need.repair?.proposalId ?? ''}`;
 
-/** A plan that waits: tested (check it), never tested (test it once), or a test that failed or wiring to fix (fix it). */
-function planCard(need: CoworkNeed, item: CoworkItem | undefined): Pick<NeedCardData, 'kind' | 'problem' | 'changed' | 'hasSteps' | 'held'> {
+type PlanCard = Pick<NeedCardData, 'kind' | 'problem' | 'changed' | 'hasSteps' | 'held' | 'stale' | 'testing' | 'untested'>;
+
+/** Steps that cannot be approved as they are: gone, unable to run, or their test failed; null when nothing is wrong. */
+function brokenPlan(need: CoworkNeed): PlanCard | null {
+    const problem = need.fixable ? 'wiring' : need.plan === 'blocked' ? 'blocked' : 'tried_failed';
     if (need.plan === 'gone') return { kind: 'fix', problem: 'gone', hasSteps: true };
-    if (need.plan === 'blocked') return { kind: 'fix', problem: need.fixable ? 'wiring' : 'blocked', hasSteps: true };
-    if (need.tried === 'failed') return { kind: 'fix', problem: need.fixable ? 'wiring' : 'tried_failed', hasSteps: true };
-    if (need.plan === 'changed') return { kind: 'check', changed: true };
+    return need.plan === 'blocked' || need.tried === 'failed' ? { kind: 'fix', problem, hasSteps: true } : null;
+}
+
+/**
+ * A plan that waits: made from older instructions (make it again), being tested, tested (check it), never tested (test
+ * it once), or a test that failed or wiring to fix (fix it).
+ */
+function planCard(need: CoworkNeed, item: CoworkItem | undefined): PlanCard {
+    if (need.stale && need.plan !== 'gone') return { kind: 'check', stale: true, hasSteps: true };
+    const broken = brokenPlan(need);
+    if (broken) return broken;
+    const changed = need.plan === 'changed' ? { changed: true } : {};
+    if (need.tried === 'running') return { kind: 'check', ...changed, testing: true, held: waitsForSteps(item) };
     const neverRan = !!item && !item.lastRunAt && !item.runCount;
-    if (need.tried !== 'passed' && need.tried !== 'running' && neverRan) return { kind: 'first_test' };
-    return { kind: 'check', held: waitsForSteps(item) };
+    const untested = need.tried !== 'passed';
+    if (untested && (need.blocksApproval || (neverRan && need.plan !== 'changed'))) return { kind: 'first_test', ...changed };
+    return { kind: 'check', ...changed, untested, held: waitsForSteps(item) };
 }
 
 /** A repair; a change its owner asked for is no problem but waits for them to review it. */
@@ -108,15 +138,20 @@ function repairCard(base: Pick<NeedCardData, 'key' | 'itemId' | 'title'>, need: 
     return { ...base, kind: need.repair.reasonCode === 'owner_request' ? 'change' : 'repair', repair: need.repair };
 }
 
+/** A question before something is sent: which one it is, and who decides it. */
+const decisionCard = (need: CoworkNeed, item: CoworkItem | undefined): Pick<NeedCardData, 'kind' | 'runId' | 'automationId' | 'approvalId' | 'decidedBy'> => ({
+    kind: 'send', runId: need.runId, automationId: item?.planAutomationId ?? null, approvalId: need.approvalId ?? null, decidedBy: need.decidedBy ?? null,
+});
+
 function cardOf(need: CoworkNeed, item: CoworkItem | undefined): NeedCardData {
     const base = { key: keyOf(need), itemId: need.itemId, title: need.title };
     switch (need.kind) {
-        case 'decision': return { ...base, kind: 'send', runId: need.runId, automationId: item?.planAutomationId ?? null };
-        case 'review': return { ...base, kind: 'review', runId: need.runId, reason: need.reason };
+        case 'decision': return { ...base, ...decisionCard(need, item) };
+        case 'review': return { ...base, kind: 'review', runId: need.runId, reason: need.reason, canContinue: need.canContinue !== false };
         case 'sign_in': return { ...base, kind: 'sign_in', connection: need.connection };
         case 'repair': return repairCard(base, need);
         case 'incomplete':
-        case 'ai_failed': return { ...base, kind: 'fix', problem: need.kind, runId: need.runId };
+        case 'ai_failed': return { ...base, kind: 'fix', problem: need.kind, runId: need.runId, canRun: need.canRun !== false };
         case 'failed': return { ...base, ...failedCard(need) };
         case 'setup': return { ...base, kind: 'setup', cause: need.cause ?? 'failed' };
         // Steps that cannot run: the server's own sentence says which step and why (it names steps by their titles).

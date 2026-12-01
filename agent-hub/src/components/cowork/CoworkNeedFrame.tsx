@@ -14,7 +14,8 @@
  * under them, and afterwards every Cowork read is read again, so the card goes once its need is gone.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, type ReactNode } from 'react';
+import { useOnce } from './task/useOnce';
 import { ENTER, LEAVE, TINT, useLeave } from './coworkMotion';
 import { BLOCKS, type NeedCardData } from './coworkNeedsModel';
 import { ALERT, CARD_INSET, META } from './coworkUi';
@@ -22,8 +23,8 @@ import { FOCUS_RING } from '../shared/buttonClasses';
 import { useTranslation } from '@/hooks/useTranslation';
 import { errorMessage } from '@/utils/caughtError';
 
-/** Where a card can take the owner in the task: its steps (a plan to check or fix). */
-export type TaskFocus = 'steps' | 'review' | 'result';
+/** Where a card can take the owner in the assignment: its steps, what is to be decided, its last result, or a setting. */
+export type TaskFocus = 'steps' | 'review' | 'result' | 'uses' | 'when';
 export const NeedsOverview = createContext(false);
 
 /** What every card of a kind receives. */
@@ -33,6 +34,11 @@ export interface NeedKindProps {
     onOpenTask: (itemId: string, focus?: TaskFocus) => void;
     /** After the card's action worked: one sentence that says what happened (the page shows it a moment). */
     onDone: (message: string) => void;
+    /**
+     * The card is in the middle of something (a second question after its action): its page keeps it until `null`, also
+     * when what it was about is answered and no longer waits.
+     */
+    onHold?: (need: NeedCardData | null) => void;
 }
 
 interface NeedFrameProps {
@@ -101,17 +107,25 @@ export function NeedBox({ children, testId }: { children: ReactNode; testId?: st
     );
 }
 
+interface NeedAct { run: () => Promise<unknown>; done?: string; settle?: boolean }
+
 /**
- * The card's action: run it, then read every Cowork query again and say what happened. `settle: false` leaves the
- * reads alone, for a card that has a second question after its action (a message sent: "always allow?").
+ * The card's action: run it, then read every Cowork query again and say what happened. A second press while it runs
+ * does nothing. `settle: false` leaves the reads alone, for a card that has a second question after its action (a
+ * message sent: "always allow?"). An action that answers a sentence says that one instead of `done`.
  */
 export function useNeedAct(onDone: (message: string) => void) {
     const client = useQueryClient();
-    return useMutation<unknown, Error, { run: () => Promise<unknown>; done?: string; settle?: boolean }>({
+    const act = useMutation<unknown, Error, NeedAct>({
         mutationFn: ({ run }) => run(),
-        onSuccess: async (_answer, { done, settle = true }) => {
+        onSuccess: async (answer, { done, settle = true }) => {
             if (settle) await client.invalidateQueries({ queryKey: ['cowork'] });
-            if (done) onDone(done);
+            const said = typeof answer === 'string' && answer ? answer : done;
+            if (said) onDone(said);
         },
     });
+    const { mutateAsync } = act;
+    const once = useOnce();
+    const mutate = useCallback((what: NeedAct) => once(() => mutateAsync(what)), [once, mutateAsync]);
+    return { ...act, mutate };
 }

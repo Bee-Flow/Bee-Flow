@@ -7,7 +7,8 @@
  * It only says what holds: "Nothing is sent without you" is said of a plan whose level asks before sending, never of
  * a prompt the AI runs on its own; that one says nothing about sending.
  */
-import { cadenceLine, describeMoment } from './coworkSchedule';
+import { cadenceLine } from './coworkSchedule';
+import { momentWords } from './coworkTaskRowModel';
 import { isMailTriggerItem, mailProviderLabel } from './mailTrigger';
 import type { Independence } from '@/api/coworkIndependence';
 import type { PlanPermissions, PlanStepKind } from '@/api/coworkPlan.types';
@@ -66,7 +67,7 @@ function whenPart(facts: OverviewFacts, t: TranslateFn): string {
     if (event) return event;
     if (isRecurring(item)) return cadenceLine(item, t);
     if (facts.startsNow) return t('cowork_overview.when.now', 'Right away');
-    if (item.nextRunAt && item.isActive !== false) return t('cowork_overview.when.once_at', 'Once, {when}', { when: describeMoment(item.nextRunAt) });
+    if (item.nextRunAt && item.isActive !== false) return t('cowork_overview.when.once_at', 'Once, {when}', { when: momentWords(new Date(item.nextRunAt), t) });
     return t('cowork_overview.when.once', 'Once');
 }
 

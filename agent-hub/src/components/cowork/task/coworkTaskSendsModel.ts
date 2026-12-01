@@ -59,6 +59,12 @@ export function reachesOthers({ mode, plan }: SendsFacts): boolean {
     return mode === 'steps' && permissionsOf(plan)?.sends === 'others';
 }
 
+/** There is something it could ask about first: a message to somebody else, or a change. Steps that only read and tell their owner have nothing. */
+export function hasSomethingToAsk({ mode, plan }: SendsFacts): boolean {
+    const permissions = permissionsOf(plan);
+    return mode !== 'steps' || !permissions || permissions.sends === 'others' || permissions.grants.some((grant) => grant.effect !== 'reads');
+}
+
 /** Everyone the fixed steps send to, each once, the owner first. */
 function planRecipients(plan: PlanState | null | undefined, t: TranslateFn): string[] {
     const sends = permissionsOf(plan)?.sends ?? null;
