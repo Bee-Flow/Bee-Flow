@@ -66,13 +66,14 @@ export function Tooltip({ content, children, side = 'top', describes = true, del
     const hide = () => {
         clear();
         setOpen(false);
+        setFlip(false);
     };
     useEffect(() => clear, []);
 
     // Measured before paint, from the unmoved position, so a tooltip never shows cut off by the window.
     useLayoutEffect(() => {
         const tip = tipRef.current;
-        if (!open || !tip) { setFlip(false); return; }
+        if (!open || !tip) return;
         const { flip: flipped, dx } = nudgeWithin(tip.getBoundingClientRect(), side);
         tip.style.translate = dx ? `${dx}px 0` : '';
         setFlip(flipped);
@@ -80,7 +81,7 @@ export function Tooltip({ content, children, side = 'top', describes = true, del
 
     useEffect(() => {
         if (!open) return undefined;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
     }, [open]);

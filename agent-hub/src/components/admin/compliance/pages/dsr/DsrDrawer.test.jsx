@@ -105,7 +105,7 @@ describe('DsrDrawer — actions post the right bodies', () => {
         fireEvent.change(screen.getByTestId('dsr-drawer-summary-input'), { target: { value: 'Deleted 2 memories, 6 rows anonymised.' } });
         fireEvent.click(screen.getByTestId('dsr-drawer-fulfil'));
         expect(onFulfil).toHaveBeenCalledWith({ status: 'fulfilled', result_summary: 'Deleted 2 memories, 6 rows anonymised.', notify_subject: true });
-        expect(screen.getByTestId('dsr-drawer-fulfil').style.background).toBe('var(--accent-primary)');
+        expect(screen.getByTestId('dsr-drawer-fulfil').style.background).toBe('var(--button-primary-bg)');
     });
 
     it('Reject… opens an inline reason; confirm is disabled until typed; then { status:rejected, result_summary:reason }', () => {
