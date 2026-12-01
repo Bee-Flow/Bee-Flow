@@ -93,4 +93,17 @@ describe('coworkTaskModel', () => {
         expect(runReason(told, t)).toBe("The step 'A week ago' could not work out its date.");
         expect(runLine({ ...failed, status: 'success', error: null, plain: 'Wrote the overview for you.', result: 'Long text' }, t)).toBe('Wrote the overview for you.');
     });
+
+    it('a line of a result is plain words: without the marks of a checkbox, emphasis or a link', () => {
+        const ran = (result: string): CoworkRun => ({ id: 'r', status: 'success', startedAt: '', result, producedOutput: true } as CoworkRun);
+        expect(runLine(ran('- [ ] **Pick** three [wins](https://x.example)'), t)).toBe('Pick three wins');
+        expect(runLine(ran('- [x] Done that'), t)).toBe('Done that');
+    });
+
+    it('a run its owner stopped is no failure: it says who stopped it', () => {
+        const stopped = { id: 'r', status: 'stopped', startedAt: '', result: null } as CoworkRun;
+        expect(runStatus(stopped)).toBe('stopped');
+        expect(runLine(stopped, t)).toBe('You stopped it.');
+        expect(runReason(stopped, t)).toBe('You stopped this run. What it had already done stays done.');
+    });
 });
