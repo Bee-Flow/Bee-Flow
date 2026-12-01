@@ -4,7 +4,8 @@
  * The status of a row is the one vocabulary of ../coworkTaskStatus.ts. Cowork items are "assignments" in the member's
  * words; the server still calls them schedules or tasks.
  */
-import { startsByItself, taskStatus, type TaskStatus } from '../coworkTaskStatus';
+import { waitsForSteps } from '@/utils/coworkTaskState';
+import { isLiveStatus, startsByItself, taskStatus, type TaskStatus } from '../coworkTaskStatus';
 import type { NeedCardData } from '../coworkNeedsModel';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { PlanTryStep } from '@/api/coworkPlan.types';
@@ -18,12 +19,16 @@ export function statusesOf(items: readonly StatusInput[], cards: readonly NeedCa
     return new Map(items.map((item) => [item.id, taskStatus(item, cards, { outcome: outcomes[item.id] })]));
 }
 
-type FilterItem = Pick<CoworkItem, 'id' | 'isActive' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'nextRunAt' | 'inactiveReason'>;
+type FilterItem = Pick<CoworkItem, 'id' | 'isActive' | 'repeatInterval' | 'daysOfWeek' | 'triggerKind' | 'nextRunAt' | 'inactiveReason' | 'setup' | 'planId' | 'lastRunAt' | 'runCount'>;
+
+/** It never ran and waits for its owner's first yes, or could not be set up: nothing of it happens by itself yet. */
+const notStartedYet = (item: FilterItem, status: TaskStatus): boolean =>
+    waitsForSteps(item) || ((status === 'needs' || status === 'failed') && !item.lastRunAt && !item.runCount);
 
 /** It does its work (again) by itself: on the go, on a clock that repeats, on an event, or at its one moment to come. */
 function isOn(item: FilterItem, status: TaskStatus): boolean {
-    if (status === 'running' || status === 'testing') return true;
-    if (item.isActive === false) return false;
+    if (isLiveStatus(status)) return true;
+    if (item.isActive === false || notStartedYet(item, status)) return false;
     return startsByItself(item) || (!!item.nextRunAt && Date.parse(item.nextRunAt) > Date.now());
 }
 

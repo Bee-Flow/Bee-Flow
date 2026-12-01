@@ -112,15 +112,23 @@ it('shows where the result will appear while the approved one-off is waiting to 
     } });
     await user.click(await screen.findByRole('button', { name: 'Review and approve' }));
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('Approved · Bee is working on your assignment. Your result will appear in this assignment.')).toBeVisible();
+    // Due, and nothing of it runs yet: it says so, and there is nothing to stop; pausing it keeps it from starting.
+    expect(await screen.findByText('It starts in a moment. The result appears here.')).toBeVisible();
+    expect(screen.getByTestId('cowork-status')).toHaveAttribute('data-status', 'starting');
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run now' })).toBeDisabled();
+
+    Object.assign(item, { lastStatus: 'running' });
+    expect(await screen.findByText('Approved · Bee is working on your assignment. Your result will appear in this assignment.', {}, { timeout: 6000 })).toBeVisible();
     expect(screen.getByTestId('cowork-status')).toHaveAttribute('data-status', 'running');
-    expect(screen.queryByText('It starts when what it waits for happens.')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Stop' })[0]).toBeEnabled();
 
     runs.push({ ...RUN, result: 'Your meeting checklist is ready.' });
     Object.assign(item, { lastStatus: 'success', lastRunAt: RUN.startedAt, runCount: 1, isActive: false });
     expect(await screen.findByTestId('cowork-task-result-text', {}, { timeout: 6000 })).toHaveTextContent(runs[0].result);
     expect(screen.queryByText(/Bee is working on your assignment/)).toBeNull();
-}, 10000);
+}, 20_000);
 
 it('keeps an explicit clock change in the conversation and saves it only after confirmation', async () => {
     const schedule = { repeatInterval: 'weekly', timeOfDay: '15:00', daysOfWeek: ['fri'], timezone: 'Europe/Amsterdam', nextRunAt: '2099-11-27T14:00:00.000Z' };

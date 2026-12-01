@@ -17,7 +17,7 @@ import type { TaskTab } from './CoworkTaskTabs';
 import type { MomentDoes } from './MomentActions';
 import { MemoryPart, SpendingPart } from './TaskSetKeeps';
 import TaskSetTarget from './TaskSetTarget';
-import { inRunOrder, planSteps, runFailed } from './coworkTaskModel';
+import { inRunOrder, planSteps, runFailed, runStatus } from './coworkTaskModel';
 import type { TaskMoment } from './taskMoment';
 import { stoppedAt } from './tryVerdict';
 import type { TaskConversation } from './useTaskConversation';
@@ -39,8 +39,8 @@ function useMarkedSteps(itemId: string, facts: Facts): { active?: string; stoppe
     const trace = useCoworkRunTrace(itemId, facts.liveRun?.id ?? failedRunId(facts)).data;
     const steps: readonly TracedStep[] = trace?.recorded ? trace.steps : [];
     if (facts.live) return { active: runningIn(facts.tryOut.state?.steps) ?? facts.maker.making.testStep?.id ?? runningIn(steps) };
-    const tested = facts.here.tryState;
-    return { stopped: (tested?.done ? stoppedAt(tested)?.id : undefined) ?? steps.find(isStopped)?.id };
+    const tested = facts.lastTest;
+    return { stopped: (tested ? stoppedAt(tested)?.id : undefined) ?? steps.find(isStopped)?.id };
 }
 
 /** Its last result, read: as a run with its steps when it failed, else as the text it is. */
@@ -85,7 +85,11 @@ function usePart({ item, facts, parts, operation, actions, onRuns, t }: Props, c
 const withSteps = (current: OrbView, live: boolean, steps: ReactNode, part: ReactNode): ReactNode => (current === 'steps' ? <>{!live && steps}{part}</> : part);
 
 /** What was named as "edit" is the steps beside Bee; an assignment without steps has only its sentence to edit. */
-const viewOf = (view: OrbView, plan: PlanState | undefined): OrbView => (view === 'edit' && plan && !plan.draft ? 'what' : view);
+function viewOf(view: OrbView, { plan, latest, cards }: Facts): OrbView {
+    if (view === 'edit' && plan && !plan.draft) return 'what';
+    // A run that waits has no result yet: what it waits for is decided there.
+    return view === 'result' && latest && runStatus(latest) === 'needs' && cards.length > 0 ? 'review' : view;
+}
 
 /** Bee with the assignment: her workspace, or the one part she was asked to open. */
 export default function CoworkTaskBee(props: Props) {
@@ -93,7 +97,7 @@ export default function CoworkTaskBee(props: Props) {
     const { plan, live } = facts;
     const draft = plan?.draft;
     const marked = useMarkedSteps(item.id, facts);
-    const current = viewOf(view, plan);
+    const current = viewOf(view, facts);
     const activity = live ? (actions: ReactNode) => <CurrentActivity item={item} facts={facts} action={actions} t={t} /> : undefined;
     const workspace = <CoworkOrbWorkspace item={item} plan={plan} chat={chat} moment={moment} does={does} live={activity} {...marked} t={t} />;
     const part = usePart(props, current, workspace);

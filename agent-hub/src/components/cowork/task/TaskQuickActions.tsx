@@ -1,6 +1,7 @@
 /**
  * What can be done with an assignment, in the header of its page: the same row in both views and on every tab. Run now
- * and Pause or Resume; Stop instead of them while something is on the go; the rest in the menu. A button that cannot
+ * and Pause or Resume; Stop instead of them while something is on the go (Stopping until it ended; nothing to stop while
+ * its one start is still to come: that can be paused); the rest in the menu. A button that cannot
  * be used now says why (its tooltip); the page says what to do about it.
  */
 import { CalendarClock, History, Pause, Play, Settings, Share2, Square, Trash2, UserRoundPlus } from 'lucide-react';
@@ -17,8 +18,10 @@ import type { Facts } from './useTaskFacts';
 const canSwitch = (item: CoworkItem): boolean => item.isActive !== false || (item.inactiveReason !== 'ended' && item.inactiveReason !== 'choose_time' && item.inactiveReason !== 'review');
 
 export function QuickButtons({ item, facts, actions, t }: { item: CoworkItem; facts: Facts; actions: TaskActions; t: TranslateFn }) {
-    if (facts.live) {
-        return <Button variant="secondary" icon={Square} busy={actions.stopping} onClick={actions.stop} data-testid="cowork-task-stop">{t('cowork_task.action.stop', 'Stop')}</Button>;
+    if (facts.live && facts.liveKind !== 'starting') {
+        return <Button variant="secondary" icon={Square} busy={actions.stopping} onClick={actions.stop} data-testid="cowork-task-stop">
+            {actions.stopping ? t('cowork_task.action.stopping', 'Stopping…') : t('cowork_task.action.stop', 'Stop')}
+        </Button>;
     }
     const byMail = isMailTriggerItem({ triggerKind: item.triggerKind ?? null, trigger: item.trigger });
     const why = byMail ? t('cowork_task.held.by_mail', 'It starts when a new e-mail arrives, so it cannot be started by hand.') : heldWords(facts.heldBy, t);

@@ -582,7 +582,24 @@
     "cowork_task.talk.stopped_run": "Gestopt. Wat al gedaan was, blijft gedaan.",
     "cowork_task.talk.stopped_test": "De test is gestopt. Er is niets gewijzigd of verstuurd.",
     "cowork_task.uses.apps_yours": "De opdracht gebruikt de apps die voor jou aan staan. Zet er een uit of aan en ze houdt een eigen lijst bij.",
-    "cowork_task.moment.latest_ready": "Het laatste resultaat is klaar."
+    "cowork_task.moment.latest_ready": "Het laatste resultaat is klaar.",
+    "cowork_task.status.starting": "Start zo",
+    "cowork_task.status.making": "Stappen maken",
+    "cowork_task.status.changing": "Wijziging uitwerken",
+    "cowork_task.status.stopping": "Wordt gestopt",
+    "cowork_task.moment.starting": "De opdracht start zo. Het resultaat verschijnt hier.",
+    "cowork_task.moment.stopping": "Ik stop de opdracht.",
+    "cowork_task.moment.make": "Maak de stappen",
+    "cowork_task.moment.not_made": "De stappen zijn nog niet gemaakt. Tot die tijd draait er niets.",
+    "cowork_task.setup.no_ai": "De AI is nu niet beschikbaar. Vraag je beheerder de AI-instellingen te controleren en probeer het dan opnieuw.",
+    "cowork_task.setup.you_stopped": "Je hebt me gestopt voordat de stappen klaar waren.",
+    "cowork_task.setup.not_made": "De stappen zijn nog niet gemaakt.",
+    "cowork_task.held.starting": "De opdracht start zo vanzelf.",
+    "cowork_task.held.unmade": "De opdracht kan nog niet draaien: de stappen zijn nog niet gemaakt.",
+    "cowork_task.talk.stopped_first_making": "Gestopt. Er zijn nog geen stappen.",
+    "cowork_task.action.stopping": "Bezig met stoppen…",
+    "cowork_task.live.step": "Ik ben bij stap {number} van {total}: {title}",
+    "cowork_task.result.waits": "Wacht op jou · {when}"
   },
   "sameAsEnglish": [
     "cowork_task.steps.script_number"

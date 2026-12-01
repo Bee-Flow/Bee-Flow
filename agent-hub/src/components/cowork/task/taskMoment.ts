@@ -11,21 +11,21 @@ import type { CoworkItem, CoworkRun } from '@/api/cowork.types';
 import type { PlanState, PlanTryState } from '@/api/coworkPlan.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { fixTitle } from '../CoworkNeedFix';
-import { causeWords } from '../CoworkNeedSetup';
+import { causeWords, otherWaysThanMaking } from '../CoworkNeedSetup';
 import { connectionMessage, type NeedCardData } from '../coworkNeedsModel';
 import { whenLine } from '../coworkOverviewModel';
-import { pausedByOwner, startsByItself } from '../coworkTaskStatus';
+import { pausedByOwner, startsByItself, type TaskWork } from '../coworkTaskStatus';
 import type { OrbView } from './CoworkTaskOrb';
 import { triedResultOf } from './CoworkTaskTested';
 import { nextMoment, runFailed, runLine, runMarkdown, runStatus } from './coworkTaskModel';
-import { stoppedAt, testFailed } from './tryVerdict';
+import { plainProblem, stoppedAt, testFailed } from './tryVerdict';
 
 /** What something is on the go with. */
-export type LiveKind = 'making' | 'changing' | 'testing' | 'running';
+export type LiveKind = TaskWork | 'running' | 'starting';
 
 export type MomentKind = LiveKind
     | 'asking' | 'unknown' | 'change_ready' | 'pending' | 'stale' | 'make_failed' | 'test_not_started' | 'test_failed' | 'test_passed'
-    | 'sign_in' | 'send' | 'review' | 'setup' | 'fix' | 'repair' | 'colleague' | 'first_test' | 'approve'
+    | 'sign_in' | 'send' | 'review' | 'setup' | 'not_made' | 'fix' | 'repair' | 'colleague' | 'first_test' | 'approve'
     | 'choose_time' | 'budget' | 'paused' | 'failed' | 'waits' | 'stopped' | 'scheduled' | 'result' | 'ready';
 
 /** One thing to do next: open a part of the assignment, or do it right there. */
@@ -39,6 +39,8 @@ export interface TaskMoment {
     message: string;
     primary: MomentAction | null;
     more: MomentAction[];
+    /** What Bee is asked to fix, where that says more than the line. */
+    about?: string;
 }
 
 export interface MomentFacts {
@@ -56,6 +58,8 @@ export interface MomentFacts {
     pending?: 'test' | 'save' | null;
     /** What Bee is busy with in the conversation. */
     asking?: 'thinking' | 'saving' | 'applying' | 'discarding' | null;
+    /** The test of exactly the steps on screen that failed, step by step, whenever and wherever it was made. */
+    failedTest?: PlanTryState | null;
     /** How what this screen just did ended, while nothing newer happened. */
     here?: { tryState?: PlanTryState | null; testError?: string | null; makeError?: string | null; followedMaking?: boolean };
     locale?: string;
@@ -66,9 +70,9 @@ const short = (text: string, max = 200) => (text.length > max ? `${text.slice(0,
 const after = (a: string | null | undefined, b: string | null | undefined) => Date.parse(a ?? '') > Date.parse(b ?? '');
 const open = (view: OrbView, label: string): MomentAction => ({ do: 'open', view, label });
 
-/** There is a finished result to read. */
+/** There is a finished result to read: never of a run that waits for a decision. */
 export function hasOutput(latest: CoworkRun | null): boolean {
-    return !!latest && latest.producedOutput !== false && !!runMarkdown(latest);
+    return !!latest && latest.producedOutput !== false && runStatus(latest) !== 'needs' && !!runMarkdown(latest);
 }
 
 const resultLink = (f: MomentFacts): MomentAction[] => (hasOutput(f.latest) ? [open('result', f.t('cowork_task.orb.open_result', 'Open result'))] : []);
@@ -95,12 +99,17 @@ const LIVE = {
     changing: ['cowork_home.activity.proposal', 'Preparing and testing your change…'],
     testing: ['cowork_task.moment.testing', 'I’m testing the steps once. Nothing is changed or sent.'],
     running: ['cowork_task.live.working', 'Working on it'],
+    starting: ['cowork_task.moment.starting', 'It starts in a moment. The result appears here.'],
+    stopping: ['cowork_task.moment.stopping', 'I’m stopping it.'],
 } as const;
+
+/** Nothing of it runs yet, or it is being stopped already: there is nothing to stop. */
+const NO_STOP: ReadonlySet<LiveKind> = new Set<LiveKind>(['starting', 'stopping']);
 
 const live: Rule = (f) => {
     if (!f.live) return null;
     const [key, en] = LIVE[f.live];
-    return say(f, f.live, f.t(key, en), { do: 'stop', label: f.t('cowork_task.action.stop', 'Stop') });
+    return say(f, f.live, f.t(key, en), NO_STOP.has(f.live) ? null : { do: 'stop', label: f.t('cowork_task.action.stop', 'Stop') });
 };
 
 const unknownSteps: Rule = (f) => (f.planFailed && !f.plan
@@ -155,15 +164,18 @@ const planTestFailed = ({ plan }: MomentFacts): boolean => !!plan?.draft && !pla
 /** A test of the steps on screen that did not pass: what this screen saw, or what the steps themselves say. */
 const testedBadly: Rule = (f) => {
     const { plan, here, t } = f;
-    const state = here?.tryState?.done ? here.tryState : null;
-    if (!(state ? testFailed(plan, state) : planTestFailed(f))) return null;
+    const made = here?.tryState?.done ? here.tryState : null;
+    if (!(made ? testFailed(plan, made) : planTestFailed(f))) return null;
     // A wrong order of the steps is something Bee can put right by herself.
     if (f.needs?.some((need) => need.problem === 'wiring')) return null;
+    const state = made ?? f.failedTest;
     const at = state ? stoppedAt(state)?.title : undefined;
     const message = at
         ? t('cowork_task.orb.test_failed_at', 'The test stopped at “{step}”. Nothing was changed or sent.', { step: at })
         : t('cowork_task.steps.test_failed', 'The test stopped at a step. Nothing was changed or sent.');
-    return say(f, 'test_failed', message, open('steps', t('cowork_task.orb.see_what_failed', 'See what went wrong')), [{ do: 'ask', label: t('cowork_task.moment.ask_fix', 'Ask Bee to fix it') }]);
+    const moment = say(f, 'test_failed', message, open('steps', t('cowork_task.orb.see_what_failed', 'See what went wrong')), [{ do: 'ask', label: t('cowork_task.moment.ask_fix', 'Ask Bee to fix it') }]);
+    const why = plainProblem(plan?.tried);
+    return why ? { ...moment, about: [message, why].join(' ') } : moment;
 };
 
 const testedWell: Rule = (f) => (f.here?.tryState?.done && f.plan?.upToDate
@@ -181,20 +193,39 @@ const signIn: Rule = (f) => {
     return say(f, 'sign_in', connectionMessage(need, f.t), primary);
 };
 
+/** What a run that waits asks, in a line: said as it stops for it, and as long as it waits. */
+export function asksWords(need: NeedCardData, t: TranslateFn): string {
+    if (need.kind === 'review') return need.reason || t('cowork_home.need.review', 'The agent asks you to look at something');
+    return need.decidedBy
+        ? t('cowork_task.moment.decided_by', 'A message waits for {name} to decide.', { name: need.decidedBy })
+        : t('cowork_task.moment.send', 'A message waits for you. Nothing is sent until you say so.');
+}
+
 const asksSomething: Rule = (f) => {
     const need = needOf(f, 'send', 'review');
     if (!need) return null;
-    if (need.kind === 'review') return say(f, 'review', need.reason || f.t('cowork_home.need.review', 'The agent asks you to look at something'), open('review', f.t('cowork_task.moment.answer', 'Look and answer')));
-    return need.decidedBy
-        ? say(f, 'send', f.t('cowork_task.moment.decided_by', 'A message waits for {name} to decide.', { name: need.decidedBy }))
-        : say(f, 'send', f.t('cowork_task.moment.send', 'A message waits for you. Nothing is sent until you say so.'), open('review', f.t('cowork_task.moment.look_at_message', 'Look at the message')));
+    if (need.kind === 'review') return say(f, 'review', asksWords(need, f.t), open('review', f.t('cowork_task.moment.answer', 'Look and answer')));
+    return say(f, 'send', asksWords(need, f.t), need.decidedBy ? null : open('review', f.t('cowork_task.moment.look_at_message', 'Look at the message')));
 };
+
+const makeFirst = (f: MomentFacts): MomentAction => ({ do: 'make', label: f.t('cowork_task.moment.make', 'Make the steps') });
 
 const setup: Rule = (f) => {
     const need = needOf(f, 'setup');
-    return need ? say(f, 'setup', `${f.t('cowork_task.moment.setup', 'I could not make the steps yet.')} ${causeWords(need.cause, f.t)}`, { do: 'make', label: f.t('cowork_task.moment.setup_again', 'Try again') },
-        [open('review', f.t('cowork_task.moment.other_ways', 'Other ways'))]) : null;
+    if (!need) return null;
+    const others = otherWaysThanMaking(need) ? [open('review', f.t('cowork_task.moment.other_ways', 'Other ways'))] : [];
+    return need.cause === 'stopped'
+        ? say(f, 'setup', causeWords(need.cause, f.t), makeFirst(f), others)
+        : say(f, 'setup', `${f.t('cowork_task.moment.setup', 'I could not make the steps yet.')} ${causeWords(need.cause, f.t)}`, { do: 'make', label: f.t('cowork_task.moment.setup_again', 'Try again') }, others);
 };
+
+/** It waits for its steps, and nobody started making them. */
+export const stepsNotMade = (item: CoworkItem, plan: PlanState | undefined): boolean =>
+    item.setup?.steps === 'wanted' && !!plan && !plan.automationId && !plan.job && !item.planJob;
+
+const notMade: Rule = (f) => (stepsNotMade(f.item, f.plan)
+    ? say(f, 'not_made', f.t('cowork_task.moment.not_made', 'The steps are not made yet. Until they are, nothing runs.'), makeFirst(f))
+    : null);
 
 const RUN_PROBLEMS: ReadonlySet<string> = new Set(['incomplete', 'ai_failed', 'reads', 'step', 'timeout', 'failed']);
 
@@ -300,7 +331,7 @@ function nextLine({ item, t, locale = 'en' }: MomentFacts): string {
 function lastLine(f: MomentFacts): string {
     const { latest, t } = f;
     if (!latest) return '';
-    if (latest.status === 'stopped') return t('cowork_task.moment.stopped', 'You stopped the last run.');
+    if (latest.status === 'stopped' && latest.outcome?.kind !== 'rejected') return t('cowork_task.moment.stopped', 'You stopped the last run.');
     if (hasOutput(latest)) return startsByItself(f.item) ? t('cowork_task.moment.latest_ready', 'The latest result is ready.') : t('cowork_task.moment.result_ready', 'Your result is ready.');
     return short(runLine(latest, t, ''), 160);
 }
@@ -321,7 +352,7 @@ const atRest: Rule = (f) => {
 
 /** In order of urgency; the first that holds is what the assignment is at. */
 const RULES: readonly Rule[] = [
-    live, asking, unknownSteps, changeReady, pending, signIn, asksSomething, testNotStarted, setup, makeFailed, stale, testedBadly, testedWell,
+    live, asking, unknownSteps, changeReady, pending, signIn, asksSomething, testNotStarted, setup, notMade, makeFailed, stale, testedBadly, testedWell,
     broken, repair, firstTest, approve, switchedOff, lastFailed, lastWaits, colleague, atRest,
 ];
 

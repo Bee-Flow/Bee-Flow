@@ -9,7 +9,7 @@ import { readCoworkReply } from './readCoworkReply';
 import { apiJson, apiRequest } from './typedRequest';
 import { getCoworkPlan } from './coworkPlanApi';
 import { isMaking } from './coworkState';
-import { coworkPlanKey } from './queries/coworkPlan';
+import { coworkPlanKey, QUIET_PLAN_POLL_MS } from './queries/coworkPlan';
 
 type ProposalKind = 'repair' | 'fixed_step';
 type ProposalStatus = 'open' | 'approved' | 'dismissed' | 'stale';
@@ -90,6 +90,9 @@ export function useCoworkProposals(coworkId: string) {
         queryFn: async () => listOf(await readProposals(coworkId)),
         staleTime: 15_000,
         retry: false,
+        // Decided, or worked out, in another tab: it shows here too.
+        refetchInterval: QUIET_PLAN_POLL_MS,
+        refetchOnWindowFocus: 'always',
     });
 }
 
@@ -102,17 +105,21 @@ export function useCoworkProposalActions(coworkId: string) {
         void client.invalidateQueries({ queryKey: coworkPlanKey(coworkId) });
         void client.invalidateQueries({ queryKey: ['cowork', 'needs-you'] });
     };
+    // Refused: it was decided elsewhere, or it is about steps that are gone. Nothing that is over is asked again.
+    const refused = () => client.invalidateQueries({ queryKey: ['cowork'] });
     const approve = useMutation<ProposalList, Error, { proposalId: string; fingerprint: string }>({
         mutationKey: interactionKey(coworkId),
         mutationFn: ({ proposalId, fingerprint }) => apiJson<'POST /api/cowork/{id}/proposals/{proposalId}/approve', ProposalList>(
             'POST /api/cowork/{id}/proposals/{proposalId}/approve', { params: { id: coworkId, proposalId }, body: { fingerprint } }),
         onSuccess: settle,
+        onError: refused,
     });
     const dismiss = useMutation<ProposalList, Error, string>({
         mutationKey: interactionKey(coworkId),
         mutationFn: (proposalId) => apiJson<'POST /api/cowork/{id}/proposals/{proposalId}/dismiss', ProposalList>(
             'POST /api/cowork/{id}/proposals/{proposalId}/dismiss', { params: { id: coworkId, proposalId }, body: {} }),
         onSuccess: settle,
+        onError: refused,
     });
     const restore = useMutation<unknown, Error, number>({
         mutationFn: (version) => apiJson<'POST /api/cowork/{id}/plan/restore'>('POST /api/cowork/{id}/plan/restore', { params: { id: coworkId }, body: { version } }),

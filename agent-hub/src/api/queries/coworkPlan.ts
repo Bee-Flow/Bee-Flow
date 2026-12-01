@@ -40,6 +40,19 @@ const besidePlan = (coworkId: string) => ({
  * started it and wherever; when that ends, everything else Cowork shows is read again too. Its `error` is worth showing:
  * without the steps a page must not act as if the assignment had none.
  */
+/** Something of the plan is not what it was: what else shows it (the item, Needs you, the changes) is read again. */
+function movedOn(before: PlanState | undefined, now: PlanState): boolean {
+    if (!before) return false;
+    const known = (state: PlanState) => JSON.stringify([state.automationId, state.draft?.fingerprint, state.approved?.version, state.upToDate, state.stale ?? false, state.tried?.status]);
+    return (isPlanBusy(before) && !isPlanBusy(now)) || known(before) !== known(now);
+}
+
+/**
+ * At rest it is read now and then, and when the reader comes back to the window: approved, tested or made again in
+ * another tab, or by Bee herself, shows here too.
+ */
+export const QUIET_PLAN_POLL_MS = 20_000;
+
 export function useCoworkPlanQuery(coworkId: string | null | undefined) {
     const client = useQueryClient();
     return useQuery<PlanState, Error>({
@@ -48,13 +61,14 @@ export function useCoworkPlanQuery(coworkId: string | null | undefined) {
         queryFn: async () => {
             const before = client.getQueryData<PlanState>(planKey(coworkId ?? ''));
             const state = await getCoworkPlan(coworkId as string);
-            if (isPlanBusy(before) && !isPlanBusy(state)) void client.invalidateQueries(besidePlan(coworkId ?? ''));
+            if (movedOn(before, state)) void client.invalidateQueries(besidePlan(coworkId ?? ''));
             return state;
         },
         staleTime: 0,
         retry: retryRead,
         retryDelay,
-        refetchInterval: ({ state: { data } }) => (isMaking(data?.job) ? MAKING_POLL_MS : isTesting(data) ? TESTING_POLL_MS : false),
+        refetchInterval: ({ state: { data } }) => (isMaking(data?.job) ? MAKING_POLL_MS : isTesting(data) ? TESTING_POLL_MS : data ? QUIET_PLAN_POLL_MS : false),
+        refetchOnWindowFocus: 'always',
     });
 }
 
@@ -66,7 +80,9 @@ export function useCoworkPlanActions(coworkId: string) {
         // An approval puts an assignment on, a removal ends its steps: the item and the list say so too.
         void client.invalidateQueries(besidePlan(coworkId));
     };
-    const approve = useMutation<PlanState, Error, string>({ mutationFn: (fingerprint) => approveCoworkPlan(coworkId, fingerprint), onSuccess: show });
+    // Refused: what was decided on is not how it stands any more (another tab), so it is read again.
+    const refused = () => client.invalidateQueries({ queryKey: ['cowork'] });
+    const approve = useMutation<PlanState, Error, string>({ mutationFn: (fingerprint) => approveCoworkPlan(coworkId, fingerprint), onSuccess: show, onError: refused });
     const attach = useMutation<PlanState, Error, string>({ mutationFn: (automationId) => attachCoworkPlan(coworkId, automationId), onSuccess: show });
     const remove = useMutation<PlanState, Error, void>({ mutationFn: () => removeCoworkPlan(coworkId), onSuccess: show });
     /** Stop what is on the go: the making of the steps, their test, or the run. */
@@ -119,6 +135,18 @@ export function useCoworkPlanTry(coworkId: string, runningTryId: string | null =
         }
     }, [follow.error, client, coworkId]);
     return { start, started, state: follow.error ? null : follow.data ?? null, error: start.error ?? follow.error ?? null };
+}
+
+/** A test that is over, step by step, to say where it stopped: after a reload, and wherever it was made. */
+export function useCoworkPlanTryResult(coworkId: string, tryId: string | null): PlanTryState | null {
+    const read = useQuery<PlanTryState, Error>({
+        queryKey: ['cowork', 'plan-try', coworkId, tryId ?? ''],
+        enabled: !!tryId,
+        queryFn: () => getCoworkPlanTry(coworkId, tryId as string),
+        staleTime: Infinity,
+        retry: false,
+    });
+    return read.data?.done ? read.data : null;
 }
 
 /** How often the steps of a run that is still going are read again. */
