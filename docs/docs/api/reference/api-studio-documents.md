@@ -9,7 +9,7 @@ toc_max_heading_level: 2
 
 # `/api/studio-documents`
 
-71 routes, 44 with a request schema. Back to the [endpoint reference](../reference.md).
+72 routes, 44 with a request schema. Back to the [endpoint reference](../reference.md).
 
 ## `(root)`
 
@@ -80,6 +80,12 @@ No request schema.
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
 | `versionId` | string |  | max length 200 |
+
+### `GET /api/studio-documents/:id/docx`
+
+**Access:** Signed-in user
+
+No request schema.
 
 ### `POST /api/studio-documents/:id/duplicate`
 
