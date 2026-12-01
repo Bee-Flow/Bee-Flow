@@ -1,4 +1,8 @@
 import { Building2, RefreshCw, Search, UserRound } from 'lucide-react';
+import { IconButton } from '@/ui/IconButton';
+import { PageHeader } from '@/ui/PageHeader';
+import { LibraryPage } from '@/ui/PageTemplates';
+import { SegmentedControl } from '@/ui/SegmentedControl';
 import React, { useCallback, useEffect, useState } from 'react';
 import ApprovalDetail from './ApprovalDetail';
 import { approvalOriginText, approvalStatusChip, formatWhen, STATUS_TABS } from './approvalDisplay';
@@ -36,7 +40,7 @@ interface ApprovalsStudioInnerProps {
 function ApprovalsStudioInner({ user = null, initialApprovalId = null }: ApprovalsStudioInnerProps) {
     const { t } = useTranslation();
     const [statusTab, setStatusTab] = useState('pending');
-    const [scope, setScope] = useState('mine');
+    const [scope, setScope] = useState<'mine' | 'org'>('mine');
     const [openId, setOpenId] = useState(initialApprovalId || null);
     // Search is debounced into the hook so a fast typist gets one query, not
     // one per keystroke; the server intersects it with the proven scope.
@@ -91,36 +95,25 @@ function ApprovalsStudioInner({ user = null, initialApprovalId = null }: Approva
         );
     }
 
-    return (
-        <div className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-10">
-            <MobileEscapeHatch />
-            <div className="flex items-baseline justify-between gap-3 flex-wrap">
-                <h1
-                    className="text-[var(--text-primary)] [font-size:clamp(20px,3.2vw,26px)]! [font-weight:600] [letter-spacing:-0.02em]"
-                >
-                    {t('approvals.title', 'Approvals')}
-                </h1>
-                <div className="flex items-center gap-1">
-                    {isOrgAdmin && (
-                        <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-[var(--bg-secondary)]">
-                            <ScopeButton active={scope === 'mine'} onClick={() => setScope('mine')} icon={<UserRound size={12} />} label={t('approvals.scope_mine', 'My approvals')} />
-                            <ScopeButton active={scope === 'org'} onClick={() => setScope('org')} icon={<Building2 size={12} />} label={t('approvals.scope_org', 'Organisation')} />
-                        </div>
-                    )}
-                    <button
-                        type="button"
-                        onClick={reload}
-                        aria-label={t('approvals.refresh', 'Refresh')}
-                        className="p-2 rounded-full text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition"
-                    >
-                        <RefreshCw size={14} />
-                    </button>
-                </div>
-            </div>
-
-            {/* Search first, filters under it — the same order as the chat
-                start screen: one thing to type in, then the quick choices. */}
-            <div className="mt-5 relative">
+    const scopes = [
+        { id: 'mine' as const, label: t('approvals.scope_mine', 'My approvals'), icon: UserRound },
+        { id: 'org' as const, label: t('approvals.scope_org', 'Organisation'), icon: Building2 },
+    ];
+    const header = (
+        <PageHeader
+            title={t('approvals.title', 'Approvals')}
+            secondary={(
+                <>
+                    {isOrgAdmin && <SegmentedControl options={scopes} value={scope} onChange={setScope} label={t('chat_flow.approvals_scope', 'Whose approvals')} />}
+                    <IconButton icon={RefreshCw} label={t('approvals.refresh', 'Refresh')} onClick={reload} />
+                </>
+            )}
+        />
+    );
+    // Search first, filters under it, as on the chat start screen: one thing to type in, then the quick choices.
+    const toolbar = (
+        <div className="flex w-full flex-col gap-3">
+            <div className="relative">
                 <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] pointer-events-none" />
                 <input
                     type="search"
@@ -132,8 +125,7 @@ function ApprovalsStudioInner({ user = null, initialApprovalId = null }: Approva
                     className="w-full pl-10 pr-4 py-2.5 text-[13px] rounded-full border border-transparent bg-[var(--bg-secondary)] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus-visible:border-[var(--border-default)] transition"
                 />
             </div>
-
-            <div className="mt-3 flex items-center gap-1 flex-wrap">
+            <div className="flex items-center gap-1 flex-wrap">
                 {STATUS_TABS.map(tab => {
                     const n = facets?.status?.[tab.key] || 0;
                     const active = statusTab === tab.key;
@@ -154,11 +146,16 @@ function ApprovalsStudioInner({ user = null, initialApprovalId = null }: Approva
                     );
                 })}
             </div>
+        </div>
+    );
 
+    return (
+        <LibraryPage header={header} toolbar={toolbar}>
+            <MobileEscapeHatch />
             {/* No card, no dividers: rows are separated by their own hover
                 target and nothing else. A list of five approvals should read
                 like a list, not like a table someone drew a box around. */}
-            <div className="mt-4">
+            <div>
                 {error && <div className="px-1 py-3 text-[13px] text-red-600 dark:text-red-400">{error}</div>}
                 {!error && rows.length === 0 && !loading && (
                     <div className="px-1 py-14 text-center text-[13px] text-[var(--text-tertiary)]">
@@ -181,7 +178,7 @@ function ApprovalsStudioInner({ user = null, initialApprovalId = null }: Approva
                     </button>
                 )}
             </div>
-        </div>
+        </LibraryPage>
     );
 }
 
@@ -208,28 +205,6 @@ function MobileEscapeHatch() {
                 {t('approvals.back_home', '← Bee Flow')}
             </button>
         </div>
-    );
-}
-
-interface ScopeButtonProps {
-    active: boolean;
-    onClick: () => void;
-    icon: React.JSX.Element;
-    label: string;
-}
-
-function ScopeButton({ active, onClick, icon, label }: ScopeButtonProps) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-pressed={active}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] transition ${active
-                ? 'bg-[var(--bg-primary)] text-[var(--text-primary)] font-medium shadow-sm'
-                : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}
-        >
-            {icon}{label}
-        </button>
     );
 }
 
