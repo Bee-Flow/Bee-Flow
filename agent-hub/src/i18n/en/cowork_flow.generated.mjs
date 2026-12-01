@@ -41,4 +41,8 @@ export default {
     "cowork_flow.run.stopped": "You stopped this run.",
     "cowork_flow.run.timeout": "The run took too long and was stopped.",
     "cowork_flow.run.waits": "It did not run: the assignment waits for you to approve its steps.",
+    "cowork_flow.changes.restored_all": "Restored. The steps and the instructions are as they were then, and approved.",
+    "cowork_flow.changes.restored_steps": "Restored. The steps are as they were then, and approved. The instructions stay as they are now.",
+    "cowork_flow.changes.restore_hint": "Restore brings back the steps as they were approved then, with the instructions they were made from.",
+    "cowork_flow.fix.ai_unavailable": "The last run stopped: the AI was not available.",
 };

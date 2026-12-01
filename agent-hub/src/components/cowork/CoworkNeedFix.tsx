@@ -114,6 +114,7 @@ const CODES: Readonly<Partial<Record<CoworkRunCode, Copy>>> = {
     plan_refused: ['cowork_task.fix.plan_refused', 'The last run did not start: its steps are not approved as they are now.'],
     deadline: ['cowork_home.fix.timeout', 'The last run took too long and was stopped.'],
     interrupted: ['cowork_task.fix.interrupted', 'The last run was cut off before it was done.'],
+    ai_unavailable: ['cowork_flow.fix.ai_unavailable', 'The last run stopped: the AI was not available.'],
     privacy: ['cowork_task.fix.privacy', 'The last run stopped: the Privacy Shield held back personal data.'],
 };
 

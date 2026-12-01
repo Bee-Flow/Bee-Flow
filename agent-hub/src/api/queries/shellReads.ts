@@ -4,6 +4,7 @@
 import { useRef } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '../../utils/helpers';
+import { useMayListAgents } from '@/authedApp/useMayListAgents';
 import { settled } from '../settled';
 import { settingsShellApi } from '../settingsShellApi';
 
@@ -75,7 +76,9 @@ function useShellRead<T>(key: readonly unknown[], read: () => Promise<Response>,
 }
 
 /** The agents the Preferences section lists. */
-export const useSettingsAgentsQuery = <T,>() => useShellRead<T[]>(shellKeys.settings('agents'), settingsShellApi.agents);
+export function useSettingsAgentsQuery<T>() {
+    return useShellRead<T[]>(shellKeys.settings('agents'), settingsShellApi.agents, useMayListAgents());
+}
 /** The memory counters; a non-ok answer or a network failure is an error state (the panel never paints a zero for it). */
 export function useMemoryStatsQuery<T>() {
     return useQuery<T, Error>({

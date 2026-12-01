@@ -297,6 +297,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
     { pattern: '/login/*', page: 'agents' },
     // The Agents page (the hub writes this address itself, AgentHub/hubUrl), and one agent of it (links of the
     // compliance pages).
+    { pattern: '/app/agents/:agentId', page: 'agents', redirect: '/app/a/:agentId' },
     { pattern: '/app/agents/*', page: 'agents' },
     // What a website's own sign-in button may point at.
     { pattern: '/app/login/*', page: 'agents' },

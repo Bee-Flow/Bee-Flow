@@ -270,7 +270,7 @@ export default function useChatEngine({
 
         const turn = openTurn({
             text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
-            agent: selectedAgent,
+            projectId: chatProjectId, agent: selectedAgent,
             conversationId,
             serverSkewMs: serverSkewMsRef.current,
             setMessages,

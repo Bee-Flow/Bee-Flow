@@ -40,11 +40,6 @@ export default function AgentsPage({ agents, skills, onNewAgent }: { agents: Rea
                 primary={onNewAgent ? <Button variant="primary" icon={Plus} onClick={onNewAgent} data-testid="agents-new-agent">{t('shell.agents.new_agent', 'New agent')}</Button> : null}
             />
             <div className={cx('shrink-0', PAGE_COLUMN)}>
-                <p className="m-0 pb-2 text-sm text-[var(--ui-text-muted)]" data-testid="agents-explainer">
-                    {t('agents_page.explainer', 'An agent is a helper for one kind of work, with its own instructions and knowledge. A skill is a reusable set of instructions that agents and chats can use.')}
-                </p>
-            </div>
-            <div className={cx('shrink-0', PAGE_COLUMN)}>
                 <Tabs
                     items={[
                         { id: 'agents', label: t('shell.places.agents', 'Agents') },
@@ -55,6 +50,11 @@ export default function AgentsPage({ agents, skills, onNewAgent }: { agents: Rea
                     label={t('shell.agents.shelves', 'What to show')}
                     idPrefix={ID_PREFIX}
                 />
+            </div>
+            <div className={cx('shrink-0', PAGE_COLUMN)}>
+                <p className="m-0 pt-2 pb-2 text-sm text-[var(--ui-text-muted)]" data-testid="agents-explainer">
+                    {t('agents_page.explainer', 'An agent is a helper for one kind of work, with its own instructions and knowledge. A skill is a reusable set of instructions that agents and chats can use.')}
+                </p>
             </div>
             <div
                 role="tabpanel"

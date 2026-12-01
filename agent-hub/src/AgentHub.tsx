@@ -45,7 +45,7 @@ import { MAIN_ID, SkipLink } from './ui/SkipLink';
 import { useHubPageTitle } from './authedApp/pageTitle';
 import { useSearchPlaces } from './components/shell/useSearchPlaces';
 import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
-import { forgetUnsentQuestion, peekUnsentQuestion } from './utils/unsentQuestion';
+import { useRestoredQuestion } from './AgentHub/useRestoredQuestion';
 
 declare global {
     interface Window {
@@ -232,9 +232,7 @@ const AgentHub = ({
     const [directChatMode, setDirectChatMode] = useState(() => window.innerWidth < 768);
     const [selectedTier, setSelectedTier] = useState('auto');
     const [currentDirectConversation, setCurrentDirectConversation] = useState<IdRef | null>(null);
-    // A question left unanswered by a reload comes back in the composer, once.
-    const [chatInput, setChatInput] = useState(peekUnsentQuestion);
-    useEffect(() => forgetUnsentQuestion(), []);
+    const [chatInput, setChatInput] = useState('');
     useEffect(() => {
         setShowGammaPreview(false);
         setGammaPreview(null);
@@ -254,6 +252,8 @@ const AgentHub = ({
     const activeProjectLive = !activeProject ? null
         : projectsQuery.isSuccess ? (projects.find(p => p.id === activeProject.id) || null)
             : activeProject;
+    // A question left unanswered by a reload comes back in the composer, once, in the project it was asked in.
+    useRestoredQuestion(user?.id, setChatInput, (projectId) => setActiveProject(projects.find(p => p.id === projectId) ?? { id: projectId } as Project));
 
     // The URL is the source of truth for which projects view is open. Keeping
     // these in sync one-way (route → state) means a reload, a deep link and a
