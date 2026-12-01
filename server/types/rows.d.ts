@@ -1336,6 +1336,7 @@ declare namespace DbRow {
         approved_by: string;
         automation_id: string;
         brief_hash: string | null;
+        brief_json: string | null;
         definition_json: string;
         fingerprint: string;
         id: string;

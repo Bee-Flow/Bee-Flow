@@ -123,6 +123,20 @@ const DETACH_SQL = `
            setup_state = CASE WHEN setup_state IN ('wanted', 'failed') THEN 'ai' ELSE setup_state END
      WHERE id = $1`;
 
+/** The item's plan is this one from now on, with the instructions that come with it. */
+async function pointAt(client: Client, input: ApproveInput, planId: string): Promise<void> {
+    await client.query(
+        `UPDATE cowork_schedules SET plan_id = $2, plan_automation_id = $3, prompt = COALESCE($4, prompt),
+                enabled_apps = CASE WHEN $6::boolean THEN $7 ELSE enabled_apps END, model_tier = CASE WHEN $6::boolean THEN COALESCE($8, model_tier) ELSE model_tier END,
+                plan_brief_hash = (SELECT p.brief_hash FROM cowork_plans p WHERE p.id = $2),
+                last_status = CASE WHEN $5::boolean AND last_status IN ('error', 'failed', 'timeout', 'incomplete') THEN 'pending' ELSE last_status END
+          WHERE id = $1`,
+        // A person approved these steps after a run that failed: that failure is of the steps before them.
+        [input.scheduleId, planId, input.automationId, input.instructions?.prompt ?? input.brief ?? null, !input.approvedBy.startsWith('cowork:'),
+            !!input.instructions, input.instructions?.enabledApps ? JSON.stringify(input.instructions.enabledApps) : null, input.instructions?.modelTier ?? null],
+    );
+}
+
 export function makeCoworkPlans({ db = nodeRequire('../db.js') as Db, ready = async () => {} }: { db?: Db; ready?: () => Promise<unknown> } = {}) {
     /**
      * Name the automation this item's plan is made from. An approved plan, if any, stays until a new one is approved.
@@ -168,16 +182,7 @@ export function makeCoworkPlans({ db = nodeRequire('../db.js') as Db, ready = as
                     input.briefHash !== undefined, input.briefHash ?? null, input.keptBrief ? JSON.stringify(input.keptBrief) : null],
             );
             const plan = rowToPlan(inserted.rows[0]) as ApprovedPlan;
-            await client.query(
-                `UPDATE cowork_schedules SET plan_id = $2, plan_automation_id = $3, prompt = COALESCE($4, prompt),
-                        enabled_apps = CASE WHEN $6::boolean THEN $7 ELSE enabled_apps END, model_tier = CASE WHEN $6::boolean THEN COALESCE($8, model_tier) ELSE model_tier END,
-                        plan_brief_hash = (SELECT p.brief_hash FROM cowork_plans p WHERE p.id = $2),
-                        last_status = CASE WHEN $5::boolean AND last_status IN ('error', 'failed', 'timeout', 'incomplete') THEN 'pending' ELSE last_status END
-                  WHERE id = $1`,
-                // A person approved these steps after a run that failed: that failure is of the steps before them.
-                [input.scheduleId, plan.id, input.automationId, input.instructions?.prompt ?? input.brief ?? null, !input.approvedBy.startsWith('cowork:'),
-                    !!input.instructions, input.instructions?.enabledApps ? JSON.stringify(input.instructions.enabledApps) : null, input.instructions?.modelTier ?? null],
-            );
+            await pointAt(client, input, plan.id);
             return plan;
         });
     }

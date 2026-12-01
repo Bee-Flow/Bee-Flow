@@ -87,3 +87,8 @@ export function makeRunLease(control: AbortController, deps: LeaseDeps): RunLeas
         tick: word,
     };
 }
+
+/** A run that holds no lease (a store without rows, a test): nothing ends it. */
+export const NO_LEASE: RunLease = Object.freeze({
+    signal: new AbortController().signal, claimed() {}, follow() {}, async check() {}, heard() {}, reasonFor: (err: unknown) => err,
+});
