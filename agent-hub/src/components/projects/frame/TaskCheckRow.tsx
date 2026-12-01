@@ -26,7 +26,7 @@ export default function TaskCheckRow({ projectId, task, onOpen, readOnly = false
                 className={cx('mt-0.5 size-4 shrink-0 accent-[var(--ui-primary)]', FOCUS_RING)}
             />
             <button type="button" onClick={onOpen} className={cx('min-w-0 flex-1 rounded text-left', FOCUS_RING)}>
-                <span className={cx('block truncate text-[var(--ui-text)]', TEXT_SM, done && 'line-through text-[var(--ui-text-muted)]')}>{task.title}</span>
+                <span className={cx('block wrap-anywhere text-[var(--ui-text)]', TEXT_SM, done && 'line-through text-[var(--ui-text-muted)]')}>{task.title}</span>
                 {task.dueDate && (
                     <span className={cx('flex items-center gap-1', TEXT_XS, overdue ? 'font-medium text-[var(--ui-danger)]' : 'text-[var(--ui-text-muted)]')}>
                         <CalendarDays className="size-3" aria-hidden="true" />

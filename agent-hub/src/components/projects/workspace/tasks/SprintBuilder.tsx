@@ -34,11 +34,11 @@ function Candidates({ backlog, picked, toggle, canEdit }: { backlog: ProjectTask
                     const points = storyPoints(task);
                     return (
                         <li key={task.id}>
-                            <label className="flex h-10 cursor-pointer items-center gap-3 px-3 transition-colors hover:bg-[var(--item-hover-bg)] has-[:checked]:bg-[var(--item-active-bg)] has-[:disabled]:cursor-default">
+                            <label className="flex min-h-10 cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-[var(--item-hover-bg)] has-[:checked]:bg-[var(--item-active-bg)] has-[:disabled]:cursor-default">
                                 <input type="checkbox" checked={picked.has(task.id)} onChange={() => toggle(task.id)} disabled={!canEdit}
                                     className="w-3.5 h-3.5 flex-none accent-[var(--accent-primary)]" data-testid={`builder-pick-${task.id}`} />
                                 <TypeChip type={workItemType(task)} />
-                                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
+                                <span className="min-w-0 flex-1 wrap-anywhere text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
                                 {points
                                     ? <span className={`flex-none tabular-nums ${META}`}>{pointsText(t, points)}</span>
                                     : <Chip tone="warning">{t('project_tasks.builder_no_estimate', 'No estimate')}</Chip>}

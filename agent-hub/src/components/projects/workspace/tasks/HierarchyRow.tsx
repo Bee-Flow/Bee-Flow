@@ -108,7 +108,7 @@ export function HierarchyRow(props: RowProps) {
     const title = task.title || t('project_tasks.untitled', 'Untitled task');
     return (
         <li className="list-none">
-            <div className={`group relative flex items-center gap-2 h-10 pr-2 ${at(INDENT, depth)} hover:bg-[var(--item-hover-bg)] focus-within:bg-[var(--item-hover-bg)] transition-colors cursor-pointer`} data-testid={`hierarchy-row-${task.id}`}>
+            <div className={`group relative flex items-center gap-2 min-h-10 py-2 pr-2 ${at(INDENT, depth)} hover:bg-[var(--item-hover-bg)] focus-within:bg-[var(--item-hover-bg)] transition-colors cursor-pointer`} data-testid={`hierarchy-row-${task.id}`}>
                 {hasChildren ? (
                     <button type="button" onClick={() => onToggle(task.id)} aria-expanded={!isCollapsed}
                         aria-label={isCollapsed ? t('project_tasks.expand_item', 'Expand {title}', { title }) : t('project_tasks.collapse_item', 'Collapse {title}', { title })}
@@ -120,7 +120,7 @@ export function HierarchyRow(props: RowProps) {
                 <TypeChip type={type} />
                 {/* Stretched over the row: one click target with the title as its name. Its focus ring is square, like the row's full-bleed background behind it. */}
                 <button type="button" onClick={() => onOpen(task)}
-                    className={`min-w-0 flex-1 truncate text-left text-[13px] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--accent-primary)] ${type === 'epic' ? 'font-semibold' : 'font-medium'} ${done ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-primary)]'}`}>
+                    className={`min-w-0 flex-1 wrap-anywhere text-left text-[13px] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--accent-primary)] ${type === 'epic' ? 'font-semibold' : 'font-medium'} ${done ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-primary)]'}`}>
                     {title}
                 </button>
                 <RowMeta node={node} t={t} />

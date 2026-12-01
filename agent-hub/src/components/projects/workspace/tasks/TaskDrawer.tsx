@@ -250,7 +250,7 @@ function FromMeeting({ projectId, task, onOpenLink }: { projectId: string; task:
             <Mic className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="shrink-0">{t('project_work.tasks.from_meeting', 'From meeting:')}</span>
             <button type="button" onClick={() => onOpenLink?.(link)} disabled={!onOpenLink}
-                className={cx('min-w-0 truncate rounded-[var(--ui-radius-sm)] font-medium text-[var(--ui-text)] underline-offset-2 enabled:hover:underline', FOCUS_RING)}>
+                className={cx('min-w-0 wrap-anywhere rounded-[var(--ui-radius-sm)] text-left font-medium text-[var(--ui-text)] underline-offset-2 enabled:hover:underline', FOCUS_RING)}>
                 {labelOf(link)}
             </button>
         </p>

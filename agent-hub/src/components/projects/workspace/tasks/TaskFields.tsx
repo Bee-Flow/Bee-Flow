@@ -2,7 +2,8 @@
 // tasks view shares: status, type, priority and label, so a task looks the same everywhere.
 
 import { BookOpen, Check, CircleDot, Layers3, Plus, Signal, SignalHigh, User, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { cx, FOCUS_RING } from '@/ui/cx';
 import type { ChecklistItem, TaskPriority, TaskStatus } from '@/api/queries/projectTasks';
 import { isImeEnter } from '@/components/projects/workspace/chat/ime';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
@@ -105,14 +106,24 @@ export function TypeChip({ type }: { type: WorkItemType }) {
     );
 }
 
+/** The title has its own line so badges never compete with it for width. */
+export function TaskListTitle({ title, done, onOpen, children }: { title: string; done: boolean; onOpen: () => void; children: ReactNode }) {
+    return (
+        <button type="button" onClick={onOpen} className={cx('flex w-full flex-col items-start gap-1 rounded-[var(--ui-radius-sm)] text-left', FOCUS_RING)}>
+            <span className={cx('max-w-full wrap-anywhere font-medium', done ? 'text-[var(--ui-text-muted)] line-through' : 'text-[var(--ui-text)]')}>{title}</span>
+            <span className="flex max-w-full flex-wrap items-center gap-1.5 empty:hidden">{children}</span>
+        </button>
+    );
+}
+
 export function LabelChip({ label, onRemove }: { label: string; onRemove?: () => void }) {
     const { t } = useTranslation();
     return (
-        <span className={`${CHIP_CLASS} ${NEUTRAL_CHIP} max-w-[12rem] ${onRemove ? 'pr-0.5' : ''}`}>
-            <span className="truncate">{label}</span>
+        <span className={`${CHIP_CLASS} ${NEUTRAL_CHIP} !h-auto min-h-5 min-w-0 max-w-full ${onRemove ? 'pr-0.5' : ''}`}>
+            <span className="min-w-0 py-0.5 leading-tight whitespace-normal wrap-anywhere">{label}</span>
             {onRemove && (
                 <button type="button" onClick={onRemove} aria-label={t('project_tasks.remove_label', 'Remove label {name}', { name: label })}
-                    className="grid place-items-center w-4 h-4 rounded hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] transition-colors">
+                    className="grid shrink-0 place-items-center w-4 h-4 rounded hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] transition-colors">
                     <X className="w-3 h-3" aria-hidden="true" />
                 </button>
             )}

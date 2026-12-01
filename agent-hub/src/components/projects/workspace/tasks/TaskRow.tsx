@@ -33,15 +33,15 @@ export function Assignees({ ids, people, max = 3, showName = false }: { ids: str
     const summary = `${names[0]}${ids.length > 1 ? ` +${ids.length - 1}` : ''}`;
     const extra = ids.length - max;
     return (
-        <span className="inline-flex items-center gap-1.5 min-w-0 flex-none" data-testid="task-assignees" title={names.join(', ')}>
-            <span className="flex -space-x-1.5">
+        <span className="inline-flex items-center gap-1.5 max-w-full min-w-0" data-testid="task-assignees" title={names.join(', ')}>
+            <span className="flex shrink-0 -space-x-1.5">
                 {ids.slice(0, max).map(id => <Avatar key={id} name={people.nameOf(id)} size="sm" picture={people.avatarOf(id)} color={people.colorOf(id)} className="!ring-[var(--bg-card)]" />)}
                 {extra > 0 && (
                     <span className="relative inline-grid place-items-center w-6 h-6 rounded-full bg-[var(--bg-secondary)] text-[10px] font-semibold text-[var(--text-secondary)] tabular-nums ring-2 ring-[var(--bg-card)]" aria-hidden="true">+{extra}</span>
                 )}
             </span>
             {showName
-                ? <span className="text-[12px] text-[var(--text-secondary)] truncate max-w-[9rem]">{summary}</span>
+                ? <span className="text-[12px] text-[var(--text-secondary)] min-w-0 wrap-anywhere">{summary}</span>
                 : <span className="sr-only">{summary}</span>}
         </span>
     );
