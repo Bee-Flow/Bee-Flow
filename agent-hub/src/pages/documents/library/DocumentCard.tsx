@@ -15,6 +15,7 @@ export interface DocumentCardProps {
     /** What the picture and the badge are drawn from. */
     row: ThumbnailRow;
     title: string;
+    wrapTitle?: boolean;
     /** The quiet lines under the name: the first in the muted colour, the rest fainter. */
     lines: string[];
     selected?: boolean;
@@ -28,7 +29,7 @@ export interface DocumentCardProps {
     testId: string;
 }
 
-export default function DocumentCard({ row, title, lines, selected = false, onOpen, overlay, menu, tags, testId }: DocumentCardProps) {
+export default function DocumentCard({ row, title, wrapTitle = false, lines, selected = false, onOpen, overlay, menu, tags, testId }: DocumentCardProps) {
     const metaId = useId();
     const look = docTypeLook(row);
     const Icon = look.icon;
@@ -52,7 +53,7 @@ export default function DocumentCard({ row, title, lines, selected = false, onOp
                     <Icon className={`size-4 ${look.ink}`} strokeWidth={2} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cx('truncate font-medium text-[var(--ui-text)]', TEXT_MD)} title={title}>{title}</span>
+                    <span className={cx(wrapTitle ? 'wrap-anywhere' : 'truncate', 'font-medium text-[var(--ui-text)]', TEXT_MD)} title={title}>{title}</span>
                     <span id={metaId} className="flex min-w-0 flex-col">
                         {first && <span className={cx('line-clamp-2 text-[var(--ui-text-muted)]', TEXT_XS)}>{first}</span>}
                         {rest.map((line) => <span key={line} className={cx('truncate text-[var(--ui-text-subtle)]', TEXT_XS)}>{line}</span>)}
