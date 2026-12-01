@@ -252,7 +252,11 @@ export default function useHubStartup({
         if (targetAgent) setSelectedAgent(targetAgent);
         // An agent that is gone (or no longer shared) is no reason for an
         // empty screen: the composer instead.
-        else if (targetId && !initialDirectConvId) openDirectChat();
+        else if (targetId && !initialDirectConvId) {
+            // An address that named the gone agent must not keep saying so over the composer.
+            if (targetId === initialAgentId) updateDirectChatUrl(null, { replace: true });
+            openDirectChat();
+        }
     });
     useEffect(() => { runStartup(); }, []);
 
