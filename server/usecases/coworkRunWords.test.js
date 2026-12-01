@@ -165,3 +165,18 @@ test('the history is worded in the language its owner reads', async () => {
     const [run] = await worded('s1', [{ id: 'r1', status: 'stopped', error: 'x', outcome: { kind: 'stopped', stepId: null, sourceStepId: null } }], { planOfRun: async () => null, lookups: undefined, locale: 'en' });
     assert.strictEqual(run.plain, 'You stopped this run.');
 });
+
+test('an AI that is not available says so in one sentence, whether the run or a step of it hit it, also on an older row', () => {
+    const { runWordsOf, plainSentence } = require('../core/cowork/runWords.mts');
+    const { AI_UNAVAILABLE_TEXT } = require('../core/cowork/aiUnavailable.mts');
+    const error = 'Model "beeflow-test" not found in any configured provider. Check your model tier configuration.';
+    const plan = { titles: new Map([['note', 'Write the note']]), tools: new Map() };
+    for (const run of [
+        { status: 'error', error, outcome: null },
+        { status: 'error', error, outcome: { kind: 'step_failed', stepId: 'note', sourceStepId: null }, failure: { stepId: 'note', errorClass: 'IntegrationError', sourceStepId: null } },
+        { status: 'error', error: 'Unauthorized', outcome: { kind: 'ai_unavailable', stepId: null, sourceStepId: null } },
+    ]) {
+        const words = runWordsOf(run, plan);
+        assert.deepStrictEqual([words.code, plainSentence(words)], ['ai_unavailable', AI_UNAVAILABLE_TEXT]);
+    }
+});
