@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
     settingsTabFromPath,
     settingsPathForTab,
     settingsOrgDeepSegsFromPath,
 } from '@/authedApp/settingsRoutes';
+import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import { navigate, useLocation } from '@/router/history';
 import type { OrgDeepSegs } from './useComplianceNavigation';
 
 /**
@@ -19,19 +21,15 @@ export function useSettingsTab() {
         setActiveTabState(id);
         setOrgDeepSegs({ seg1: '', seg2: '' });
         const url = settingsPathForTab(id);
-        if (window.location.pathname !== url) {
-            window.history.pushState({}, '', url);
-        }
+        if (window.location.pathname !== url) navigate(url, { state: { page: 'settings' } });
     }, []);
-    useEffect(() => {
-        const onPop = () => {
-            const tab = settingsTabFromPath();
-            if (tab) setActiveTabState(tab);
-            setOrgDeepSegs(settingsOrgDeepSegsFromPath());
-        };
-        window.addEventListener('popstate', onPop);
-        return () => window.removeEventListener('popstate', onPop);
-    }, []);
+    // Back, Forward and a move from elsewhere (the menu, the search) while Settings is open: the address decides.
+    const location = useLocation();
+    useAdjustOnChange([location], () => {
+        const tab = settingsTabFromPath(location.pathname);
+        if (tab) setActiveTabState(tab);
+        setOrgDeepSegs(settingsOrgDeepSegsFromPath(location.pathname));
+    });
 
     return { activeTab, setActiveTab, setActiveTabState, orgDeepSegs, setOrgDeepSegs };
 }

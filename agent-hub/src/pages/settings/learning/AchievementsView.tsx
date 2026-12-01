@@ -66,7 +66,7 @@ export default function AchievementsView({
     const lessonsDone = levelInfo?.lessonsDone || 0;
 
     return (
-        <div className="flex flex-col gap-4 [padding:22px_28px] [font-size:13px] [color:var(--text-primary)]" data-testid="achievements-view">
+        <div className="flex flex-col gap-4 [font-size:13px] [color:var(--text-primary)]" data-testid="achievements-view">
             {/* Level card */}
             <Card className="grid items-center gap-7 [padding:16px_18px]! [grid-template-columns:auto_minmax(0,1fr)_auto]!">
                 <div className="flex items-center gap-3">

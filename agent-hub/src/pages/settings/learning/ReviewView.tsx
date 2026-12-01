@@ -31,7 +31,7 @@ export default function ReviewView({ t, locale, progressMap, reviewDue, reviewBu
     const stale = useMemo(() => deriveStaleReviewLessons(progressMap, getLesson), [progressMap]);
 
     return (
-        <div className="flex flex-col gap-4 [padding:22px_28px] [font-size:13px] [color:var(--text-primary)]" data-testid="review-view">
+        <div className="flex flex-col gap-4 [font-size:13px] [color:var(--text-primary)]" data-testid="review-view">
             <Card className="flex items-center gap-3.5 [padding:14px_16px]!">
                 <div className="grid place-items-center flex-shrink-0 w-[48px] h-[48px] [border-radius:12px] [background:color-mix(in_srgb,var(--accent-primary)_18%,transparent)] [color:var(--accent-primary)]">
                     {reviewBuilding ? <Loader2 className="animate-spin w-[22px] h-[22px]" /> : <RotateCcw className="w-[22px] h-[22px]" aria-hidden="true" />}
