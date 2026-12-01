@@ -1,6 +1,6 @@
 // One open task of mine, as a checkable row: ticking it completes the task
 // (the board's own update, so the board and the counts follow at once).
-// Used by the Overview's "My open tasks" and the Projects place's "My tasks".
+// Used by the Overview's "My open tasks".
 
 import { CalendarDays } from 'lucide-react';
 import { useUpdateTask, type ProjectTask } from '@/api/queries/projectTasks';

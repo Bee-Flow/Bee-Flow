@@ -116,18 +116,40 @@ describe('ProjectsHome — list', () => {
 });
 
 describe('ProjectsHome — My tasks', () => {
-    it('lists my open tasks from every project, grouped by project, and opens one in its project', async () => {
-        const onOpenProjectTab = vi.fn();
-        const { user } = renderHome({ onOpenProjectTab });
+    it('lists my open tasks from every project, grouped by project with a way into it, and opens a task beside the list', async () => {
+        const onSelectProject = vi.fn();
+        const { user } = renderHome({ onSelectProject });
         await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
         const a = await screen.findByTestId('my-tasks-a');
         const b = screen.getByTestId('my-tasks-b');
+        expect(within(a).getByRole('heading', { name: /Budget 2027/ })).toBeInTheDocument();
         expect(within(a).getByText('Task t1')).toBeInTheDocument();
         expect(within(a).queryByText('Task t2')).toBeNull();
         expect(within(b).getByText('Task t3')).toBeInTheDocument();
         expect(within(b).queryByText('Task t4')).toBeNull();
+        // The task with a due date comes first, and its project with it.
+        expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        await user.click(within(b).getByRole('button', { name: 'Open project Acme onboarding' }));
+        expect(onSelectProject).toHaveBeenCalledWith(PROJECTS[1]);
         await user.click(within(b).getByText('Task t3'));
-        expect(onOpenProjectTab).toHaveBeenCalledWith(PROJECTS[1], 'tasks', 't3');
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-home')).toBeInTheDocument();
+    });
+
+    it('by due date, every row names its project; the filters narrow the list and say when nothing matches', async () => {
+        const { user } = renderHome();
+        await user.click(await screen.findByRole('tab', { name: 'My tasks 2' }));
+        await screen.findByTestId('my-tasks-a');
+        await user.click(screen.getByRole('radio', { name: 'Due date' }));
+        const later = await screen.findByTestId('my-tasks-due-none');
+        expect(within(later).getByTestId('my-task-project')).toHaveTextContent('Acme onboarding');
+        await user.type(screen.getByRole('searchbox'), 'zzz');
+        expect(await screen.findByTestId('my-tasks-no-match')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Show all my tasks' }));
+        expect(await screen.findByText('Task t1')).toBeInTheDocument();
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'b');
+        expect(screen.queryByText('Task t1')).toBeNull();
+        expect(screen.getByText('Task t3')).toBeInTheDocument();
     });
 
     it('completes a task when it is ticked', async () => {

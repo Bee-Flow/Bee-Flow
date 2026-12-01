@@ -4,7 +4,7 @@ import { useWebpageListQuery } from '../../api/queries/webpagesPanels';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { WebpageRow } from '../../api/webpagesWebpageRow.types';
 import { errorMessage } from '../../utils/caughtError';
-import { useComposerMenu } from '../chat/composerMenuContext';
+import { useMenuAnchor } from '../chat/composerMenuContext';
 
 interface WebpagePickerPopoverProps {
     anchorRef?: React.RefObject<HTMLElement | null>;
@@ -32,8 +32,7 @@ export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelec
     const { t } = useTranslation();
     const popoverRef = useRef<HTMLDivElement>(null);
     // Beside the composer's "+" menu the whole menu counts as inside, and choosing closes the menu as well.
-    const menu = useComposerMenu();
-    const anchor = menu?.rootRef ?? anchorRef;
+    const { anchor, closeMenu } = useMenuAnchor(anchorRef);
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const listQuery = useWebpageListQuery(open);
@@ -118,7 +117,7 @@ export default function WebpagePickerPopover({ anchorRef, open, onClose, onSelec
                 {filtered.map((w: WebpageRow) => (
                     <button
                         key={w.id}
-                        onClick={() => { onSelect(w.id); onClose(); menu?.close(); }}
+                        onClick={() => { onSelect(w.id); onClose(); closeMenu(); }}
                         className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-[var(--bg-secondary)] transition-colors"
                     >
                         <Globe className="w-4 h-4 shrink-0 text-[var(--accent-primary)]" />
