@@ -254,18 +254,29 @@ describe('approveLabel / nextRunLine: what approving sets going, and when it run
     });
 
     it('a task planned once says the moment; one started by an event or with nothing planned says only Approve', () => {
-        expect(approveLabel({ repeatInterval: null, nextRunAt: later, timezone: 'Europe/Amsterdam' }, t, 'en', { now: NOW })).toMatch(/^Approve and run on .+\d\d:\d\d( \(Europe\/Amsterdam\))?$/);
+        expect(approveLabel({ repeatInterval: null, nextRunAt: later, timezone: 'Europe/Amsterdam' }, t, 'en', { now: NOW })).toMatch(/^Approve and run .+\d\d:\d\d( \(Europe\/Amsterdam\))?$/);
         expect(approveLabel({ repeatInterval: null, nextRunAt: later, triggerKind: 'app_event' }, t, 'en', { now: NOW })).toBe('Approve');
         expect(approveLabel({ repeatInterval: null, nextRunAt: null }, t, 'en', { now: NOW })).toBe('Approve');
         expect(approveLabel(null, t, 'en')).toBe('Approve');
     });
 
+    it('one its owner paused stays paused: only Approve', () => {
+        const weekdays = { repeatInterval: 'weekdays', timeOfDay: '09:00', nextRunAt: later, isActive: false };
+        expect(approveLabel({ ...weekdays, inactiveReason: 'owner' }, t, 'en', { now: NOW })).toBe('Approve');
+        expect(approveLabel({ ...weekdays, inactiveReason: 'review' }, t, 'en', { now: NOW })).toBe('Approve and run every weekday 09:00');
+    });
+
+    it('a day word is written small inside the button', () => {
+        const tomorrow = new Date(NOW.getTime() + 86_400_000).toISOString();
+        expect(approveLabel({ repeatInterval: null, nextRunAt: tomorrow }, t, 'en', { now: NOW })).toMatch(/^Approve and run tomorrow, \d\d:\d\d$/);
+    });
+
     it('names the next run on a 24-hour clock, with its time zone where that is not the zone of the reader, and nothing for a moment that passed', () => {
         const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const other = own === 'Asia/Tokyo' ? 'Europe/Amsterdam' : 'Asia/Tokyo';
-        expect(nextRunLine({ nextRunAt: later, timezone: own }, 'en', { now: NOW })).toMatch(/, \d\d:\d\d$/);
-        expect(nextRunLine({ nextRunAt: later, timezone: other }, 'en', { now: NOW })).toMatch(new RegExp(`\\(${other}\\)$`));
-        expect(nextRunLine({ nextRunAt: new Date(NOW.getTime() - 1000).toISOString(), timezone: 'UTC' }, 'en', { now: NOW })).toBeNull();
-        expect(nextRunLine({ nextRunAt: later, timezone: 'Not/AZone' }, 'en', { now: NOW })).toBeTruthy();
+        expect(nextRunLine({ nextRunAt: later, timezone: own }, t, 'en', { now: NOW })).toMatch(/, \d\d:\d\d$/);
+        expect(nextRunLine({ nextRunAt: later, timezone: other }, t, 'en', { now: NOW })).toMatch(new RegExp(`\\(${other}\\)$`));
+        expect(nextRunLine({ nextRunAt: new Date(NOW.getTime() - 1000).toISOString(), timezone: 'UTC' }, t, 'en', { now: NOW })).toBeNull();
+        expect(nextRunLine({ nextRunAt: later, timezone: 'Not/AZone' }, t, 'en', { now: NOW })).toBeTruthy();
     });
 });

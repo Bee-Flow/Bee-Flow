@@ -12,7 +12,7 @@
 import { parseJsonText } from '@shared/expr/path.mjs';
 import { appLabel, appsByEffect } from '../coworkPlanModel';
 import { plainStepTitle, scriptSummary } from '../coworkOverviewModel';
-import { momentWords } from '../coworkTaskRowModel';
+import { momentInSentence, momentWords } from '../coworkFormat';
 import { endedByOwner } from '@/api/coworkState';
 import { recipientWord } from './coworkTaskSendsModel';
 import type { TaskStatus } from '../coworkTaskStatus';
@@ -189,10 +189,13 @@ function firstLine(text: string | null | undefined): string {
 }
 
 /** "Tomorrow, 08:00": its next start, while it is on and that start is still to come; null otherwise. */
-export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string): string | null {
+export function nextMoment(item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string, words = momentWords): string | null {
     if (item.isActive === false || !item.nextRunAt || Date.parse(item.nextRunAt) <= Date.now()) return null;
-    return momentWords(new Date(item.nextRunAt), t, locale);
+    return words(new Date(item.nextRunAt), t, locale);
 }
+
+/** The same inside a sentence: "tomorrow, 08:00". */
+export const nextInSentence = (item: Pick<CoworkItem, 'isActive' | 'nextRunAt'>, t: TranslateFn, locale: string): string | null => nextMoment(item, t, locale, momentInSentence);
 
 /** It stopped for a decision before something is sent or done, and goes on once that is made. */
 const UNDECIDED: ReadonlySet<string> = new Set(['waiting', 'awaiting_approval']);

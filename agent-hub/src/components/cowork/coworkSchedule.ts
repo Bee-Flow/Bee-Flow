@@ -11,6 +11,7 @@
  * without a round-trip, and both sides agree on what "weekly" means.
  */
 
+import { midSentence, momentInSentence, momentWords } from './coworkFormat';
 import type { TranslateFn } from '../../hooks/useTranslation';
 import type { CoworkItem, CoworkPayload, RepeatOption, WhenPreset, WhenPresetId } from '../../api/cowork.types';
 
@@ -340,34 +341,36 @@ export function titleFromBrief(text: string | null | undefined, { maxLength = 60
     return `${(lastSpace > 20 ? cut.slice(0, lastSpace) : cut).trim()}…`;
 }
 
-type ScheduleFacts = Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind'>;
+type ScheduleFacts = Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind'> & Partial<Pick<CoworkItem, 'isActive' | 'inactiveReason'>>;
 
 /**
- * When it runs next, on its own clock: "Tue 2 Dec, 09:00", with the zone named where that is not the reader's own:
- * "Tue 2 Dec, 09:00 (Europe/Amsterdam)". Null when nothing is planned.
+ * When it runs next, on its own clock, in the words of every other planned moment: "Tomorrow, 09:00", with the zone
+ * named where that is not the reader's own: "Tue 2 Dec, 09:00 (Europe/Amsterdam)". Null when nothing is planned.
  */
-export function nextRunLine(item: Pick<CoworkItem, 'nextRunAt' | 'timezone'>, locale: string, { now = new Date() }: { now?: Date } = {}): string | null {
+export function nextRunLine(item: Pick<CoworkItem, 'nextRunAt' | 'timezone'>, t: TranslateFn, locale: string, { now = new Date() }: { now?: Date } = {}): string | null {
     const at = item.nextRunAt ? new Date(item.nextRunAt) : null;
     if (!at || Number.isNaN(at.getTime()) || at <= now) return null;
     const own = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     const zone = item.timezone || own;
+    if (zone === own) return momentWords(at, t, locale, now);
     const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
-    let text: string;
-    try { text = new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(at); } catch { return new Intl.DateTimeFormat(locale, options).format(at); }
-    return zone === own ? text : `${text} (${zone})`;
+    try { return `${new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(at)} (${zone})`; } catch { return momentWords(at, t, locale, now); }
 }
 
-const lowerFirst = (text: string): string => (text ? text.charAt(0).toLocaleLowerCase() + text.slice(1) : text);
+/** Its owner paused it: approving its steps starts nothing, so nothing of when it runs is promised with it. */
+export const staysPaused = (item: Pick<ScheduleFacts, 'isActive' | 'inactiveReason'>): boolean => item.isActive === false && item.inactiveReason === 'owner';
 
 /**
- * What approving does, on its button: "Approve and run every weekday 09:00", "Approve and run on Tue 2 Dec, 09:00".
- * Approving runs nothing by itself; the clock does. A task started by an event says only Approve.
+ * What approving does, on its button: "Approve and run every weekday 09:00", "Approve and run today, 09:00".
+ * Approving runs nothing by itself; the clock does. A task started by an event, or that stays paused, says only Approve.
  */
 export function approveLabel(item: ScheduleFacts | null | undefined, t: TranslateFn, locale: string, { now = new Date() }: { now?: Date } = {}): string {
     const plain = t('cowork_task.tested.approve', 'Approve');
-    if (!item || (item.triggerKind && item.triggerKind !== 'schedule')) return plain;
+    if (!item || staysPaused(item) || (item.triggerKind && item.triggerKind !== 'schedule')) return plain;
     const repeats = !!item.repeatInterval || (Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0);
-    if (repeats) return t('cowork_task.tested.approve_repeat', 'Approve and run {cadence}', { cadence: lowerFirst(cadenceLine(item, t)) });
-    const next = nextRunLine(item, locale, { now });
-    return next ? t('cowork_task.tested.approve_at', 'Approve and run on {moment}', { moment: next }) : plain;
+    if (repeats) return t('cowork_task.tested.approve_repeat', 'Approve and run {cadence}', { cadence: midSentence(cadenceLine(item, t)) });
+    const next = nextRunLine(item, t, locale, { now });
+    if (!next) return plain;
+    const own = momentWords(new Date(item.nextRunAt ?? ''), t, locale, now) === next;
+    return t('cowork_task.tested.approve_moment', 'Approve and run {moment}', { moment: own ? momentInSentence(new Date(item.nextRunAt ?? ''), t, locale, now) : next });
 }

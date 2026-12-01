@@ -10,7 +10,7 @@ const weekly = { isActive: true, repeatInterval: 'weekly', nextRunAt: later };
 
 describe('approvedWords', () => {
     it('says that it runs by itself only of one that does', () => {
-        expect(approvedWords('on', weekly, t, 'en')).toMatch(/^Approved\. It runs by itself from now on\. Next run: .+\d\d:\d\d\.$/);
+        expect(approvedWords('on', weekly, t, 'en')).toBe('Approved. It runs by itself from now on.');
         expect(approvedWords('on', { ...weekly, repeatInterval: null }, t, 'en')).toMatch(/^Approved\. It runs once: /);
         expect(approvedWords('on', { isActive: true, triggerKind: 'app_event' }, t, 'en')).toBe('Approved. It starts by itself from now on.');
         expect(approvedWords('on', { isActive: true }, t, 'en')).toBe('Approved. Run it whenever you like.');

@@ -7,26 +7,13 @@
  * owner is the status's own word (./coworkTaskStatus.ts); there is no second one for it.
  */
 import { waitsForSteps } from '@/utils/coworkTaskState';
+import { momentWords } from './coworkFormat';
 import { isMailTriggerItem } from './mailTrigger';
 import { isLiveStatus, runStatusFailed, type TaskStatus } from './coworkTaskStatus';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
 type RowItem = Pick<CoworkItem, 'isActive' | 'nextRunAt' | 'repeatInterval' | 'daysOfWeek' | 'trigger' | 'setup' | 'planId'> & { triggerKind?: string | null; lastStatus?: string | null };
-
-const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
-
-/** "Today, 09:00", "Tomorrow, 09:00", "Tue 1 Dec, 09:00", on the reader's clock and in their language. */
-export function momentWords(at: Date, t: TranslateFn, locale?: string, now: Date = new Date()): string {
-    // The 24-hour clock the schedules are written in ("Every Friday 16:00"), never an AM/PM beside it.
-    const time = at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    const tomorrow = new Date(now);
-    tomorrow.setDate(now.getDate() + 1);
-    if (sameDay(at, now)) return t('cowork_home.next.today', 'Today, {time}', { time });
-    if (sameDay(at, tomorrow)) return t('cowork_home.next.tomorrow', 'Tomorrow, {time}', { time });
-    const date = at.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
-    return t('cowork_home.next.on', '{date}, {time}', { date, time });
-}
 
 /** What starts it when it is not the clock, as "waits for …"; null for the clock. */
 function waitsFor(item: RowItem, t: TranslateFn): string | null {

@@ -2,6 +2,7 @@
 // that waits, one that is stopped, a test that failed, and what was decided in another tab.
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { jsonResponse } from '@/test/recordingFetch';
 import { ITEM, NEEDS_APPROVAL, NO_PLAN, MADE_JOB, openAdvancedTask, openTask, PLAN_WAITING, readyTaskInput, RUN, type World } from './taskWorld.testkit';
 
 afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
@@ -96,9 +97,35 @@ describe('a test that failed', () => {
     });
 });
 
-describe('decided in another tab', () => {
-    const PROPOSAL = { id: 'pr-2', kind: 'repair', reasonCode: 'owner_request', stepId: null, stepTitle: null, status: 'open', fingerprint: 'e'.repeat(64), createdAt: null, decidedAt: null, changes: [], widens: [], replay: null, undoVersion: null, recipients: ['owner'] };
+const PROPOSAL = { id: 'pr-2', kind: 'repair', reasonCode: 'owner_request', stepId: null, stepTitle: null, status: 'open', fingerprint: 'e'.repeat(64), createdAt: null, decidedAt: null, changes: [], widens: [], replay: null, undoVersion: null, recipients: ['owner'] };
 
+describe('"yes" to a change that is ready', () => {
+    const say = async (user: ReturnType<typeof openTask>['user'], line: string) => user.type(await readyTaskInput(), `${line}{Enter}`);
+
+    it('approves what is on screen, without asking Bee what was meant, and clears an answer that failed before', async () => {
+        const { user, sent, all } = openTask({ proposals: [PROPOSAL], conversation: () => jsonResponse({ error: 'The AI is not available right now.' }, 503) });
+        await screen.findByTestId('cowork-task-change-review');
+        await say(user, 'Is it short?');
+        expect(await screen.findByText('The AI is not available right now.')).toBeVisible();
+        await user.clear(await readyTaskInput());
+        await say(user, 'Yes, do it');
+        await waitFor(() => expect(sent('POST', `${TASK}/proposals/pr-2/approve`)?.body).toEqual({ fingerprint: PROPOSAL.fingerprint }));
+        expect(all('POST', `${TASK}/conversation`)).toHaveLength(1);
+        expect(screen.queryByText('The AI is not available right now.')).toBeNull();
+    });
+
+    it('is no yes to what cannot be seen: the change is shown first', async () => {
+        const { user, sent } = openTask({ proposals: [PROPOSAL] });
+        await screen.findByTestId('cowork-task-change-review');
+        await user.click(screen.getByRole('tab', { name: 'Runs' }));
+        expect(screen.queryByTestId('cowork-task-change-review')).toBeNull();
+        await user.type(screen.getAllByRole('textbox', { name: 'Ask Bee…' })[0], 'yes{Enter}');
+        expect(await screen.findByTestId('cowork-task-change-review')).toBeVisible();
+        expect(sent('POST', `${TASK}/proposals/pr-2/approve`)).toBeUndefined();
+    });
+});
+
+describe('decided in another tab', () => {
     it('steps that were approved there are no longer asked about here once the reader comes back', async () => {
         const world: World = { plan: PLAN_WAITING, needs: [NEEDS_APPROVAL] };
         openTask(world);
@@ -108,6 +135,14 @@ describe('decided in another tab', () => {
         await comeBack();
         await waitFor(() => expect(caption()).toBe('The latest result is ready.'));
         await waitFor(() => expect(pill()).toBe('scheduled'));
+    });
+
+    it('a decision that is refused because of that is said, and the card with its buttons goes', async () => {
+        const proposals: unknown[] = [PROPOSAL];
+        const { user } = openTask({ proposals, decide: () => { proposals.splice(0); return jsonResponse({ error: 'This proposal was already decided.' }, 409); } });
+        await user.click(within(await screen.findByTestId('cowork-task-change-review')).getByRole('button', { name: 'Approve' }));
+        expect(await screen.findByText('This proposal was already decided.')).toBeVisible();
+        await waitFor(() => expect(screen.queryByTestId('cowork-task-change-review')).toBeNull());
     });
 
     it('a change that was decided there is gone from here', async () => {

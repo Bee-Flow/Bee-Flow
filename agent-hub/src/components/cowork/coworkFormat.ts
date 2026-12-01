@@ -1,4 +1,4 @@
-import type { TranslateParams } from '../../hooks/useTranslation';
+import type { TranslateFn, TranslateParams } from '../../hooks/useTranslation';
 /**
  * Time formatting for the Cowork surface.
  *
@@ -7,6 +7,8 @@ import type { TranslateParams } from '../../hooks/useTranslation';
  * took, and exactly when — and they used to word them differently.
  *
  * CW-16 rewrote two of the three. What changed, and why:
+ *
+ * Every moment is written the same way, the day and then the time: "Today, 08:00", "Tue 1 Dec, 08:00".
  *
  *   - `fullTimestamp` said "Aug 13, 11:29 AM" on an en-US browser. Three
  *     things wrong with that in a history list: the reader has to decode a
@@ -84,8 +86,8 @@ function daysApart(then: Date, now: Date) {
 
 /**
  * When a run happened, in the words someone would use out loud (CW-16):
- * "Today 08:00", "Yesterday 08:00", "Tuesday 08:00", and past that week
- * "13 Aug 08:00" — with the year once it is not this year, because a history
+ * "Today, 08:00", "Yesterday, 08:00", "Tuesday, 08:00", and past that week
+ * "13 Aug, 08:00" — with the year once it is not this year, because a history
  * list that cannot tell August 2025 from August 2026 is worse than useless
  * on exactly the item you are trying to understand.
  *
@@ -107,14 +109,43 @@ export function fullTimestamp(dateStr: string | number | Date, t: ((key: string 
     const time = clock(d);
     const days = daysApart(d, now);
 
-    if (days === 0) return `${say('cowork.history.today', 'Today')} ${time}`;
-    if (days === 1) return `${say('cowork.history.yesterday', 'Yesterday')} ${time}`;
+    if (days === 0) return `${say('cowork.history.today', 'Today')}, ${time}`;
+    if (days === 1) return `${say('cowork.history.yesterday', 'Yesterday')}, ${time}`;
     if (days > 1 && days < 7) {
         const weekday = d.toLocaleDateString(undefined, { weekday: 'long' });
-        return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${time}`;
+        return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${time}`;
     }
     const date = d.toLocaleDateString(undefined, d.getFullYear() === now.getFullYear()
         ? { day: 'numeric', month: 'short' }
         : { day: 'numeric', month: 'short', year: 'numeric' });
-    return `${date} ${time}`;
+    return `${date}, ${time}`;
+}
+
+const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
+
+/** The words of a moment that is planned, and whether they start with a day word ("Today") or a date ("Tue 1 Dec"). */
+function planned(at: Date, t: TranslateFn, locale: string | undefined, now: Date): { words: string; dayWord: boolean } {
+    // The 24-hour clock the schedules are written in ("Every Friday 16:00"), never an AM/PM beside it.
+    const time = at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    if (sameDay(at, now)) return { words: t('cowork_home.next.today', 'Today, {time}', { time }), dayWord: true };
+    if (sameDay(at, tomorrow)) return { words: t('cowork_home.next.tomorrow', 'Tomorrow, {time}', { time }), dayWord: true };
+    const date = at.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+    return { words: t('cowork_home.next.on', '{date}, {time}', { date, time }), dayWord: false };
+}
+
+/** "Today, 09:00", "Tomorrow, 09:00", "Tue 1 Dec, 09:00", on the reader's clock and in their language. */
+export const momentWords = (at: Date, t: TranslateFn, locale?: string, now: Date = new Date()): string => planned(at, t, locale, now).words;
+
+/** Words that stood on their own, inside a sentence: "every Monday 09:00". Dutch writes the accent of "Eén" on both letters then. */
+export function midSentence(text: string): string {
+    if (text.startsWith('E\u00e9n')) return `\u00e9${text.slice(1)}`;
+    return text.charAt(0).toLocaleLowerCase() + text.slice(1);
+}
+
+/** The same moment inside a sentence: "today, 09:00", "Tue 1 Dec, 09:00". */
+export function momentInSentence(at: Date, t: TranslateFn, locale?: string, now: Date = new Date()): string {
+    const { words, dayWord } = planned(at, t, locale, now);
+    return dayWord ? midSentence(words) : words;
 }
