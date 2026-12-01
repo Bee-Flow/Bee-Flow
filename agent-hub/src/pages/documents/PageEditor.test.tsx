@@ -268,4 +268,22 @@ describe('PageEditor: a new page gets a useful name', () => {
         await act(async () => { editorProps.last?.onSave?.('<h1>Something else</h1><p>more</p>'); });
         expect(api.updateDocument).not.toHaveBeenCalledWith('pg1', expect.objectContaining({ name: expect.anything() }));
     });
+
+    it('a name that could not be saved is tried again with a later save, without an error nobody asked for', async () => {
+        collab.useCollab.mockReturnValue(null);
+        const UNTITLED = { ...PAGE, projectId: null, name: 'Untitled page' };
+        api.getDocument.mockResolvedValue(UNTITLED);
+        let refuse = true;
+        api.updateDocument.mockImplementation(async (_id: string, patch: Record<string, unknown>) => {
+            if (patch.name && refuse) { refuse = false; throw Object.assign(new Error('Offline'), { status: 500 }); }
+            return { ...UNTITLED, ...patch, versionId: 'v2' };
+        });
+        open({ projectId: null, name: 'Untitled page' });
+        const named = () => api.updateDocument.mock.calls.filter(([, patch]) => (patch as { name?: string }).name);
+        await act(async () => { editorProps.last?.onSave?.('<h1>Plan</h1><p>one</p>'); });
+        await waitFor(() => expect(named()).toHaveLength(1));
+        expect(screen.queryByTestId('document-error')).not.toBeInTheDocument();
+        await act(async () => { editorProps.last?.onSave?.('<h1>Plan</h1><p>one two</p>'); });
+        await waitFor(() => expect(named()).toHaveLength(2));
+    });
 });

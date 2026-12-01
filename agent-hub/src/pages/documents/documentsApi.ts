@@ -235,6 +235,11 @@ export async function downloadPptx(id: string, name: string | undefined, version
     return downloadRendered(id, name, versionId, 'pptx');
 }
 
+/** A page as a Word file, in the organisation's Word style. */
+export async function downloadDocx(id: string, name: string | undefined) {
+    return downloadRendered(id, name, null, 'docx');
+}
+
 /** The rendered file as a Blob (PDF, or a presentation's .pptx). */
 export async function fetchRendered(id: string, versionId: string | null | undefined, format: string = 'pdf') {
     const revision = versionId ? `?versionId=${encodeURIComponent(versionId)}` : '';
@@ -242,7 +247,7 @@ export async function fetchRendered(id: string, versionId: string | null | undef
     if (!res.ok) {
         let body = null;
         try { body = await res.json(); } catch (err) { logger.debug('the error body may be bytes', err); }
-        const err: ApiError = new Error((body && body.error) || (format === 'pptx' ? 'Failed to build the presentation' : 'Failed to render the PDF'));
+        const err: ApiError = new Error((body && body.error) || (format === 'pptx' ? 'Failed to build the presentation' : format === 'docx' ? 'Failed to build the Word file' : 'Failed to render the PDF'));
         err.status = res.status;
         err.code = body && body.code;
         throw err;

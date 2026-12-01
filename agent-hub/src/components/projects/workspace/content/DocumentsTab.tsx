@@ -14,6 +14,7 @@ import {
 import { projectKeys } from '@/api/queries/projects';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
 import StarterGallery, { type NewChoice } from '@/pages/documents/library/StarterGallery';
+import { DocumentPlaceProvider } from '@/pages/documents/editor/documentPlace';
 import DocumentCard, { CARD_GRID } from '@/pages/documents/library/DocumentCard';
 import { useLibraryLayout, type LibraryLayout } from '@/pages/documents/library/LibraryControls';
 import useRelativeTime from '@/hooks/useRelativeTime';
@@ -49,14 +50,14 @@ function DocumentPane({ projectId, documentId, onOpenSub, currentUser }: { proje
     return (
         <div className="h-full min-h-0" data-testid="project-document-pane">
             <Suspense fallback={<LoadingRow centered label={t('project_content.document_loading', 'Opening the document…')} />}>
-                <DocumentEditor
+                <DocumentPlaceProvider value="project"><DocumentEditor
                     key={documentId}
                     documentId={documentId}
                     variant="page"
                     onBack={() => { refresh(); onOpenSub(null); }}
                     onRenamed={refresh}
                     currentUser={currentUser ? { id: currentUser.id, name: currentUser.name } : null}
-                />
+                /></DocumentPlaceProvider>
             </Suspense>
         </div>
     );

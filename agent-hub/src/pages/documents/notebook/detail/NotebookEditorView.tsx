@@ -1,6 +1,5 @@
 /**
- * NotebookEditorView — one open notebook: the shared Studio header (name with
- * inline rename, "View only", "In project X", who else is here, save status), the sources on the left,
+ * NotebookEditorView — one open notebook: the shared Studio header (NotebookBar), the sources on the left,
  * the document in the middle, the private AI chat on the right, and on
  * demand the outline, the comments and the version history.
  *
@@ -10,7 +9,6 @@
  * own: the live session is the save.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState , useLayoutEffect } from 'react';
-import { BookOpen, History, ListTree, Maximize2, MessagesSquare } from 'lucide-react';
 import RichTextEditorJs from '@/editor/react/RichTextEditor.jsx';
 import CollabPresence from '@/editor/react/CollabPresence';
 import VersionHistoryPanel from '@/components/versions/VersionHistoryPanel';
@@ -21,11 +19,12 @@ import useViewport from '@/hooks/useViewport';
 import useModelTiers from '../hooks/useModelTiers';
 import useExportTargets from '../hooks/useExportTargets';
 import useSourcesPolling, { type NotebookSource } from '../hooks/useSourcesPolling';
-import NotebookWorkspaceJs from '../NotebookWorkspace';
+import NotebookWorkspace from '../NotebookWorkspace';
+import type { BuildCommandsContext } from '../shell/buildCommands';
 import NotebookTOCJs from '../NotebookTOC';
-import ExportMenu from '../ExportMenu';
+import { focusChatComposer, useRenameItem } from '../../editor/editorBarParts';
 import { canEditNotebook, useRenameNotebook, type NotebookDetailData } from '../notebookQueries';
-import NotebookHeaderStatus from './NotebookHeaderStatus';
+import NotebookBar from './NotebookBar';
 import NotebookSaveStatus from './NotebookSaveStatus';
 import NotebookConflictPanel from './NotebookConflictPanel';
 import NotebookStarters from './NotebookStarters';
@@ -65,7 +64,6 @@ const TOC_AUTO_OPEN_AT = 3;
 /** How much of an AI answer the panel's notice bar shows. */
 const ANSWER_NOTICE_CHARS = 500;
 // Untyped JS components: their props are documented where they are defined (NotebookTOC is typed).
-const NotebookWorkspace = NotebookWorkspaceJs as unknown as React.ComponentType<any>;
 const RichTextEditor = RichTextEditorJs;
 const NotebookTOC = NotebookTOCJs;
 
@@ -88,7 +86,6 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
     const [docWords, setDocWords] = useState(0);
     const [citationSource, setCitationSource] = useState<unknown>(null);
     const [signOpen, setSignOpen] = useState(false);
-    const [renameSignal, setRenameSignal] = useState(0);
 
     const openHistory = useCallback(() => setPanel('versions'), []);
     const doc = useNotebookDocument({ data, user: me, readOnly, onNotice: setNotice, onShowHistory: openHistory });
@@ -151,17 +148,18 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
         onApplied: (html) => { if (!bound) void docState.autosave.handleDocSave(html); },
     });
     const { inputRef: importInputRef, open: openImport, onChange: onImportChange } = useImportFile(nb.id, editorRef, showError);
-    const rename = useRenameNotebook(nb.id);
+    const saveName = useRenameNotebook(nb.id);
     // The header's inline rename is fire-and-forget: a failure says so in the
     // notice bar (the name snaps back to the saved one) instead of vanishing.
     const renameNotebook = useCallback((name: string) => {
         const next = name.replace(/\s+/g, ' ').trim().slice(0, 500);
         if (!next || next === nb.name) return;
-        rename.mutateAsync(next).then(
+        saveName.mutateAsync(next).then(
             () => onListChanged(),
             (e: unknown) => showError(t('notebooks.rename_failed', 'The name could not be saved: {message}', { message: errorMessage(e) })),
         );
-    }, [rename, nb.name, onListChanged, showError, t]);
+    }, [saveName, nb.name, onListChanged, showError, t]);
+    const rename = useRenameItem(nb.name, !readOnly, renameNotebook);
     useMarkNotebookSeen(nb.projectId, nb.id);
 
     const openVersions = useCallback(() => {
@@ -199,7 +197,7 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
     });
 
     const commandContext = useMemo(() => ({
-        editorRef,
+        editorRef: editorRef as BuildCommandsContext['editorRef'],
         readOnly,
         onExport: exportsApi.handleExport,
         hasExportContent,
@@ -211,22 +209,12 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
         onComments: project ? toggleComments : undefined,
         onToggleToc: tocItems.length ? toggleToc : undefined,
         onNewChat: inPanel ? undefined : () => { void chat.newChat(); },
-        onRename: readOnly ? undefined : () => setRenameSignal((n) => n + 1),
+        onRename: rename.item?.onSelect,
         onImport: readOnly ? undefined : openImport,
         onFind: () => editorRef.current?.openFind?.(),
         onShortcuts: () => editorRef.current?.openShortcuts?.(),
     }), [editorRef, readOnly, exportsApi.handleExport, exportsApi.handleNextcloudExport, hasExportContent, signRequestConfigured,
-        nextcloudConfigured, openVersions, project, toggleComments, tocItems.length, toggleToc, chat, openImport, inPanel]);
-
-    const headerExtras = [
-        {
-            id: 'toc', icon: ListTree, active: tocOpen, disabled: tocItems.length === 0, onClick: toggleToc,
-            label: tocItems.length > 0 ? t('notebooks.toggle_toc', 'Toggle Table of Contents') : t('notebooks.toc_hint', 'Add headings to enable Table of Contents'),
-        },
-        { id: 'versions', icon: History, label: t('notebooks.version_history', 'Version history'), active: panel === 'versions', onClick: openVersions },
-        ...(project ? [{ id: 'comments', icon: MessagesSquare, label: t('notebooks.toggle_comments', 'Comments'), active: panel === 'comments', onClick: toggleComments }] : []),
-        ...(inPanel && onOpenInStudio ? [{ id: 'studio', icon: Maximize2, label: t('documents.open_in_studio', 'Open in Studio'), active: false, onClick: onOpenInStudio }] : []),
-    ];
+        nextcloudConfigured, openVersions, project, toggleComments, tocItems.length, toggleToc, chat, openImport, inPanel, rename.item]);
 
     const banners = (
         <>
@@ -277,35 +265,27 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
             <input type="file" ref={importInputRef} className="hidden" onChange={onImportChange} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xlsx" aria-hidden="true" tabIndex={-1} />
             <NotebookWorkspace
                 variant={inPanel ? 'notebook-panel' : 'notebook'}
-                kind="document"
-                // The notebook glyph, as its row in the Documents library shows it.
-                icon={BookOpen}
-                title={nb.name}
-                onRename={readOnly ? undefined : renameNotebook}
-                renameRequest={renameSignal}
-                statusChip={(
-                    <NotebookHeaderStatus
-                        readOnly={readOnly}
-                        project={project}
-                        meta={meta}
-                        presence={docState.collab.handle ? <CollabPresence handle={docState.collab.handle} /> : null}
-                        saveStatus={<NotebookSaveStatus mode={docState.saveMode} lastSavedAt={docState.autosave.lastSavedAt} onRetry={docState.autosave.retrySave} />}
-                        onOpenProject={onOpenProject}
-                    />
-                )}
-                onBack={onBack}
-                backLabel={inPanel ? t('documents.close', 'Close') : t('notebooks.back_to_documents', 'Documents')}
-                headerExtras={headerExtras}
-                headerActions={(
-                    <ExportMenu
-                        onExport={exportsApi.handleExport}
-                        exporting={exportsApi.exporting}
-                        hasContent={hasExportContent}
-                        signRequestConfigured={signRequestConfigured}
-                        onSignRequest={() => setSignOpen(true)}
-                        nextcloudConfigured={nextcloudConfigured}
-                        onNextcloudExport={exportsApi.handleNextcloudExport}
-                        nextcloudExporting={exportsApi.nextcloudExporting}
+                header={(view) => (
+                    <NotebookBar
+                        data={data} me={me} readOnly={readOnly} isPanel={inPanel} onLeave={onBack} onRename={renameNotebook} rename={rename} meta={meta}
+                        status={(
+                            <>
+                                {docState.collab.handle ? <CollabPresence handle={docState.collab.handle} /> : null}
+                                <NotebookSaveStatus mode={docState.saveMode} lastSavedAt={docState.autosave.lastSavedAt} onRetry={docState.autosave.retrySave} />
+                            </>
+                        )}
+                        bee={inPanel ? { open: false, toggle: focusChatComposer } : view.right}
+                        sources={inPanel ? null : view.left}
+                        outline={tocItems.length > 0 ? { open: tocOpen, toggle: toggleToc } : null}
+                        history={{ open: panel === 'versions', toggle: openVersions }}
+                        comments={project ? { open: panel === 'comments', toggle: toggleComments } : null}
+                        onPalette={view.openPalette} onOpenProject={onOpenProject} onOpenInStudio={onOpenInStudio}
+                        onChanged={() => { onListChanged(); onReload(); }}
+                        exports={{
+                            hasContent: hasExportContent, busy: !!exportsApi.exporting || exportsApi.nextcloudExporting, onExport: exportsApi.handleExport,
+                            onSign: signRequestConfigured ? () => setSignOpen(true) : undefined,
+                            onNextcloud: nextcloudConfigured ? exportsApi.handleNextcloudExport : undefined,
+                        }}
                     />
                 )}
                 leftDrawer={inPanel ? null : {
@@ -319,8 +299,8 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
                 )}
                 secondaryRight={sidePanel}
                 rightDrawer={inPanel ? null : {
-                    label: t('notebooks.ai_chat', 'AI Chat'),
-                    node: (
+                    label: t('documents_editor.bee.title', 'Ask Bee'),
+                    node: (close: () => void) => (
                         <NotebookChatPanel
                             chat={chat}
                             modelTiers={modelTiers}
@@ -330,6 +310,7 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
                             privateHint={!!project}
                             sourceCount={sources.sourcesKnown ? sources.readySources.length : null}
                             onCitationClick={setCitationSource}
+                            onClose={close}
                         />
                     ),
                 }}

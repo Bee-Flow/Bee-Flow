@@ -26,8 +26,10 @@ import DocumentFindBar from './DocumentFindBar';
 import DocumentShortcuts from './DocumentShortcuts';
 import DocumentSidePanels from './DocumentSidePanels';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
+import { focusChatComposer } from './editorBarParts';
 import EditorNotices, { readOnlyReasonOf } from './EditorNotices';
 import EditorStatusBar from './EditorStatusBar';
+import { isUntitled } from './pageTitle';
 import { slideAt } from './useDeckDraft';
 import type { WorkspaceHandle } from './useDesignedDocument';
 import useDesignedEditor, { type DesignedEditorState } from './useDesignedEditor';
@@ -48,10 +50,14 @@ export interface DesignedEditorProps {
 }
 
 function DeckPane({ e, isPanel }: { e: DesignedEditorState; isPanel: boolean }) {
+    const { t } = useTranslation();
     const { s, deck, canvasRef } = e;
+    const nameAfterTitle = (title: string) => {
+        if (isUntitled(s.doc.name, t('documents.untitled_deck', 'Untitled presentation'), 'Untitled presentation')) s.rename(title.slice(0, 200));
+    };
     return (
         <div className={`${isPanel ? 'h-2/5 w-full' : 'h-2/5 sm:h-auto sm:w-[38%]'} min-w-0 min-h-0 shrink-0 border-r border-b border-[var(--border-subtle)]`} data-testid="deck-outline-pane">
-            <DeckOutlineEditor value={s.doc.bodyHtml} epoch={`${s.reloadKey}:${s.panelEpoch}`} disabled={s.readOnly}
+            <DeckOutlineEditor value={s.doc.bodyHtml} epoch={`${s.reloadKey}:${s.panelEpoch}`} disabled={s.readOnly} onTitle={nameAfterTitle}
                 onChange={(text) => { s.autosave.markDirty(text); deck.previewDraft({ bodyHtml: text }); }}
                 onCaret={(text, caret) => canvasRef.current?.goto(slideAt(text, caret))} />
         </div>
@@ -121,7 +127,7 @@ function Body({ e, isPanel, currentUser }: { e: DesignedEditorState; isPanel: bo
                     onPreviewDraft={isDeck ? e.deck.previewDraft : undefined}
                     onInsert={(key: string) => { e.setMode('editing'); canvasRef.current?.insert(key); }}
                     onSection={(id: string) => canvasRef.current?.section(id)} onBeforeAction={s.flushEditor}
-                    onRefresh={e.guarded(s.reload)} onFillSynced={view.onSynced} onFillSpot={view.setSpot} wide={!isPanel && filled} placement={placement} fillOnly={e.fillOnly} />
+                    onRefresh={e.guarded(s.reload)} onFillSynced={view.onSynced} onFillSpot={view.setSpot} onClose={() => { e.leaving.attempt(() => e.setTab(null), 'switch')(); }} wide={!isPanel && filled} placement={placement} fillOnly={e.fillOnly} />
             )}
             <DocumentSidePanels
                 placement={placement} side={e.side} onClose={() => e.setSide(null)} doc={s.doc} canEdit={!s.readOnly} currentUser={currentUser} people={frame.people}
@@ -170,6 +176,14 @@ function UnsavedLeaveDialog({ e }: { e: DesignedEditorState }) {
     );
 }
 
+/** Ask Bee: the document's own panel, or beside a chat that chat. */
+const askBee = (e: DesignedEditorState, isPanel: boolean) => (isPanel ? focusChatComposer
+    : () => { e.leaving.attempt(() => e.setTab(e.tab === 'assistant' ? null : 'assistant'), 'switch')(); });
+
+/** A presentation's outline beside its slides, shown or not. */
+const slidesSwitch = (e: DesignedEditorState) => (e.s.isDeck && !e.s.readOnly
+    ? { editing: e.editing, onEditing: (on: boolean) => e.setMode(on ? 'editing' : 'viewing') } : undefined);
+
 function Header({ e, isPanel, onBack, onOpenInStudio, currentUser }: { e: DesignedEditorState; isPanel: boolean; onBack?: () => void; onOpenInStudio?: (id: string) => void; currentUser: DesignedEditorProps['currentUser'] }) {
     const { s, frame, conflicts, leaving } = e;
     const editTemplate = s.readOnly ? undefined : () => { leaving.attempt(e.editTemplate, 'switch')(); };
@@ -183,13 +197,14 @@ function Header({ e, isPanel, onBack, onOpenInStudio, currentUser }: { e: Design
                 downloading={s.downloading} onLeave={leaving.attempt(() => onBack?.())} onRename={s.rename} nameKey={s.nameKey} onToggleHouseStyle={s.toggleHouseStyle}
                 onOpenInStudio={onOpenInStudio ? leaving.attempt(() => onOpenInStudio(s.doc.id)) : undefined}
                 onPrint={s.print} onDownload={s.download} onBeforeExport={s.saveAll} currentUserId={currentUser?.id ?? null}
-                onAskBee={() => { leaving.attempt(() => e.setTab(e.tab === 'assistant' ? null : 'assistant'), 'switch')(); }} askBeeOpen={e.tab === 'assistant'}
+                onAskBee={askBee(e, isPanel)} askBeeOpen={e.tab === 'assistant'}
                 fillOnly={e.fillOnly} onEditTemplate={editTemplate}
             />
             {/* While a template is filled in, "Fill in & preview" is the steps of the panel itself: no tab row repeating it. */}
             {!(e.fillOnly && e.tab === 'preview') && (
                 <WorkspaceTabs isDeck={s.isDeck} tab={e.tab} slideCount={e.slideCount} onTab={(next) => { leaving.attempt(() => e.setTab(next), 'switch')(); }}
-                    fillOnly={e.fillOnly} onEditTemplate={editTemplate} />
+                    fillOnly={e.fillOnly} onEditTemplate={editTemplate}
+                    slides={slidesSwitch(e)} />
             )}
             <EditorNotices
                 readOnly={s.readOnly} readOnlyReason={readOnlyReasonOf(s.doc)} error={s.error} onDismissError={s.clearError}

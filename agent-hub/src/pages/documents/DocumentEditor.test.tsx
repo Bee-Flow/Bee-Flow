@@ -241,12 +241,18 @@ describe('DocumentEditor: panels and keys', () => {
     });
 });
 
+/** The outline as text: the slides form is what opens first. */
+async function outlineText(u: ReturnType<typeof user>) {
+    await u.click(await screen.findByRole('radio', { name: 'Text' }));
+    return screen.findByTestId('deck-outline');
+}
+
 describe('DocumentEditor: a presentation', () => {
     it('opens a blank one straight into its outline; typing redraws the slides as a draft and saves the outline', async () => {
         api.previewDeckDraft.mockResolvedValue('<html>slides</html>');
         open({ docType: 'presentation', bodyHtml: '' });
         const u = user();
-        const outline = await screen.findByTestId('deck-outline');
+        const outline = await outlineText(u);
         await u.type(outline, '# Kick-off');
         await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
         await waitFor(() => expect(canvas.setDraft).toHaveBeenCalledWith('<html>slides</html>'));
@@ -254,10 +260,29 @@ describe('DocumentEditor: a presentation', () => {
         expect(api.updateDocument).toHaveBeenLastCalledWith('d1', expect.objectContaining({ bodyHtml: '# Kick-off' }));
     });
 
+    it('is written slide by slide, saved as the same outline, shows the slide at hand and takes its title as its name', async () => {
+        api.previewDeckDraft.mockResolvedValue('<html>slides</html>');
+        const deck = { ...DOC, name: 'Untitled presentation', docType: 'presentation', bodyHtml: '' };
+        api.getDocument.mockResolvedValue(deck);
+        api.updateDocument.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...deck, ...patch, versionId: 'v2' }));
+        open({ docType: 'presentation', bodyHtml: '', name: 'Untitled presentation' });
+        const u = user();
+        await u.type(await screen.findByLabelText('Title of the presentation'), 'Kick-off');
+        await u.click(screen.getByRole('button', { name: 'Add slide' }));
+        await waitFor(() => expect(api.updateDocument).toHaveBeenCalledWith('d1', expect.objectContaining({ name: 'Kick-off' })));
+        await u.type(screen.getByLabelText('Title of slide 1'), 'Why{Enter}');
+        await u.keyboard('Faster{Enter}Cheaper');
+        await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+        expect(api.updateDocument).toHaveBeenLastCalledWith('d1', expect.objectContaining({ bodyHtml: '# Kick-off\n\n## Why\n- Faster\n- Cheaper\n' }));
+        expect(canvas.goto).toHaveBeenLastCalledWith(1);
+        await u.click(screen.getByRole('radio', { name: 'Text' }));
+        expect(await screen.findByTestId('deck-outline')).toHaveValue('# Kick-off\n\n## Why\n- Faster\n- Cheaper\n');
+    });
+
     it('moving the caret in the outline shows its slide', async () => {
         open({ docType: 'presentation', bodyHtml: '' });
         const u = user();
-        const outline = await screen.findByTestId('deck-outline');
+        const outline = await outlineText(u);
         await u.type(outline, '# Deck{Enter}## One{Enter}## Two');
         expect(canvas.goto).toHaveBeenLastCalledWith(2);
     });
@@ -428,7 +453,7 @@ describe('DesignedEditor', () => {
             api.previewDeckDraft.mockResolvedValue('<html>old</html>');
             show({ docType: 'presentation', bodyHtml: '' });
             const u = user();
-            await u.type(await screen.findByTestId('deck-outline'), '# Old');
+            await u.type(await outlineText(u), '# Old');
             await act(async () => { window.dispatchEvent(new CustomEvent('beeflow:document-updated', { detail: { documentId: 'd1' } })); });
             await waitFor(() => expect(api.getDocument).toHaveBeenCalled());
             await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
