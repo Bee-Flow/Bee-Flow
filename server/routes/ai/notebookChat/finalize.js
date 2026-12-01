@@ -233,9 +233,10 @@ function checkOutputRegex({ regexConfig, displayContent, send, userOrgForTiers, 
  * never break the response the user just received.
  * @param {{ req: import('express').Request, message: string, attachments: Array<{ name?: string, filename?: string }>,
  *   notebookId: string, userId: string, piiTokenMap: Record<string, string> | null, _userPiiCategories: string[],
- *   fullContent: string, modelId: string, modelTier: string, _assistantTokenisationInfo: TokenisationInfo | null, send: Send }} turn
+ *   fullContent: string, modelId: string, modelTier: string, _assistantTokenisationInfo: TokenisationInfo | null, send: Send,
+ *   citations?: unknown[] }} turn  `citations`: the passages shown under the answer, kept so they are there after a reload
  */
-async function persistTurn({ req, message, attachments, notebookId, userId, piiTokenMap, _userPiiCategories, fullContent, modelId, modelTier, _assistantTokenisationInfo, send }) {
+async function persistTurn({ req, message, attachments, notebookId, userId, piiTokenMap, _userPiiCategories, fullContent, modelId, modelTier, _assistantTokenisationInfo, send, citations = [] }) {
     try {
         const encryptionKey = req.session?.encryptionKey || null;
         const nowIso = new Date().toISOString();
@@ -260,9 +261,10 @@ async function persistTurn({ req, message, attachments, notebookId, userId, piiT
             userMsg.piiTokenizedCount = Object.keys(piiTokenMap).length;
             userMsg.piiCategories = _userPiiCategories;
         }
-        /** @type {{ role: string, content: string, createdAt: string, modelId: string, modelTier: string, tokenisationInfo?: TokenisationInfo }} */
+        /** @type {{ role: string, content: string, createdAt: string, modelId: string, modelTier: string, tokenisationInfo?: TokenisationInfo, kbSources?: unknown[] }} */
         const assistantMsg = { role: 'assistant', content: fullContent || '', createdAt: nowIso, modelId, modelTier };
         if (_assistantTokenisationInfo) assistantMsg.tokenisationInfo = _assistantTokenisationInfo;
+        if (citations.length) assistantMsg.kbSources = citations;
         const turn = [userMsg, assistantMsg];
         await notebookConversationStore.appendMessages(notebookId, userId, encryptionKey, turn);
         // Chat is activity: bump the card's recency so the overview reorders.
