@@ -13,7 +13,7 @@ import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/
 import useTranslation from './useTranslation';
 import { authFetch } from '../utils/helpers';
 import { readStoredMemoryFlags } from '../utils/memoryMode';
-import { forgetUnsentQuestion, rememberUnsentQuestion } from '../utils/unsentQuestion';
+import { forgetUnsentQuestion } from '../utils/unsentQuestion';
 
 // Re-exported so the module's public surface is unchanged — the colocated unit
 // tests (and any other consumer) keep importing these from './useChatEngine'.
@@ -267,12 +267,9 @@ export default function useChatEngine({
         setIsLoading(true);
         const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
         const owner = claimTurn(!incognitoTurn && !testChat);
-        // Until the answer is stored the question exists nowhere else: a reload would lose it (utils/unsentQuestion).
-        const keepsQuestion = !incognitoTurn && !testChat && !isHidden;
-        if (keepsQuestion) rememberUnsentQuestion(text);
 
         const turn = openTurn({
-            text, attachments, isHidden, isDirectMode,
+            text, attachments, isHidden, isDirectMode, keepsQuestion: !incognitoTurn && !testChat && !isHidden,
             agent: selectedAgent,
             conversationId,
             serverSkewMs: serverSkewMsRef.current,
@@ -321,7 +318,6 @@ export default function useChatEngine({
                 onDirectConversation: (info) => { if (!owner.detached) onDirectConversationCreated?.(info); },
                 incognito: !!incognitoTurn, // drops every conversation id before the callbacks see one
             });
-            if (keepsQuestion && turn.sawDone) forgetUnsentQuestion();
             if (!owner.detached) finishStreamEnd(turn, endDeps, {
                 getMemoryLock: getMemoryLockRef.current,
                 isTestChat: !!testChatRef.current?.enabled, isIncognito: !!incognitoTurn,

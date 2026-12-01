@@ -346,6 +346,13 @@ function MessageBubble({ p, isUser, isTool, reasoningVisible, simpleMode, render
     );
 }
 
+/** Under an answer the person stopped: that it was, and (on the last one) a way to go on. */
+function StoppedFooter({ p, isUser }: { p: MessageItemProps; isUser: boolean }) {
+    const { msg } = p;
+    if (isUser || !msg.stopped || msg.isStreaming || msg.isError) return null;
+    return <StoppedNote onContinue={p.allMessages?.at(-1)?.id === msg.id ? p.onContinue : undefined} />;
+}
+
 /** The bottom of the bubble: attachments, the action row and the feedback form. */
 function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onReport }: {
     p: MessageItemProps;
@@ -364,9 +371,7 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
                 <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
             )}
 
-            {!isUser && msg.stopped && !msg.isStreaming && !msg.isError && (
-                <StoppedNote onContinue={p.allMessages?.at(-1)?.id === msg.id ? p.onContinue : undefined} />
-            )}
+            <StoppedFooter p={p} isUser={isUser} />
 
             {/* Action Buttons + Timestamp row */}
             {!isUser && !msg.isStreaming && !msg.isError && (

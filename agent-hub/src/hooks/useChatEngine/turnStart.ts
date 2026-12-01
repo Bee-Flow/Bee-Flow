@@ -4,6 +4,7 @@
  */
 import type { Dispatch, SetStateAction } from 'react';
 import { generateMessageId } from '../../utils/helpers';
+import { rememberUnsentQuestion } from '../../utils/unsentQuestion';
 import { createContentFlusher } from './contentFlusher';
 import type { ChatAttachment } from './historyAttachment';
 import type { ChatTurn } from './turnStream';
@@ -46,6 +47,8 @@ export interface OpenTurnInput {
     attachments: ChatAttachment[];
     isHidden: boolean;
     isDirectMode: boolean;
+    /** The question is kept for the tab until the answer is done (utils/unsentQuestion). */
+    keepsQuestion: boolean;
     agent?: { id?: string; name?: string; avatar?: string } | null;
     conversationId: string | undefined;
     /** Server clock minus browser clock, as learned from the last turn. */
@@ -63,8 +66,9 @@ export interface OpenTurnInput {
  * corrects the skew (`noteServerClock`), so a badly set clock cannot shift
  * the window.
  */
-export function openTurn({ text, attachments, isHidden, isDirectMode, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
+export function openTurn({ text, attachments, isHidden, isDirectMode, keepsQuestion, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
     const turnStartMs = Date.now();
+    if (keepsQuestion) rememberUnsentQuestion(text);
     const userMsgId = generateMessageId();
     const newMessage = {
         id: userMsgId,
@@ -106,6 +110,7 @@ export function openTurn({ text, attachments, isHidden, isDirectMode, agent, con
         workRef: { current: null },
         producedWork: false,
         sawDone: false,
+        keepsQuestion,
         conversationId,
         startedAt: new Date(turnStartMs - MEMORY_SINCE_SLACK_MS).toISOString(),
     };
