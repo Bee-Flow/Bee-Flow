@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -174,6 +174,16 @@ describe('a viewer', () => {
         // Typing cannot save anything for a viewer, even if a keystroke got through.
         await user.click(screen.getByRole('button', { name: 'type something' }));
         expect(puts()).toHaveLength(0);
+    });
+});
+
+describe('an archived notebook', () => {
+    it('is only read, says why, and can be restored from there', async () => {
+        renderView(detail({ role: 'owner', userId: 'erin', projectId: null, archived: true }, { project: null, collab: { eligible: false } }));
+        expect(screen.getByTestId('editor').dataset.editable).toBe('false');
+        expect(screen.getByTestId('notebook-notice')).toHaveTextContent('This notebook is in the archive.');
+        expect(within(screen.getByTestId('notebook-notice')).getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+        expect(screen.queryByTestId('editable-title')).not.toBeInTheDocument();
     });
 });
 

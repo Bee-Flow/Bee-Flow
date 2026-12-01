@@ -51,8 +51,25 @@ describe('NotebookBar', () => {
         expect(await menu('Download')).toEqual(['Download Word', 'Download PDF']);
         await userEvent.click(screen.getByRole('menuitem', { name: 'Download Word' }));
         expect(p.exports.onExport).toHaveBeenCalledWith('docx');
-        expect(await menu('More')).toEqual(['Rename', 'Outline', 'History', 'All commands', 'Move to a project']);
+        expect(await menu('More')).toEqual(['Rename', 'Outline', 'History', 'All commands', 'Move to project…', 'Archive']);
         expect(screen.getByTestId('notebook-meta')).toHaveTextContent('2 sources');
+    });
+
+    it('an archived notebook offers to restore it or delete it for good, and nothing that files it', async () => {
+        const p = barProps({ readOnly: true, data: { ...barProps().data, notebook: { ...barProps().data.notebook, archived: true } } });
+        render(<Bar {...p} />, { wrapper: queryWrapper() });
+        expect(await menu('More')).toEqual(['Outline', 'History', 'All commands', 'Restore', 'Delete for good']);
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Restore' }));
+        await vi.waitFor(() => expect(p.onChanged).toHaveBeenCalled());
+    });
+
+    it('archiving it leaves it', async () => {
+        const p = barProps();
+        render(<Bar {...p} />, { wrapper: queryWrapper() });
+        await menu('More');
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+        await vi.waitFor(() => expect(p.onLeave).toHaveBeenCalled());
+        expect(vi.mocked(globalThis.fetch).mock.calls.some(([url]) => String(url).includes('/notebooks/nb1/archive'))).toBe(true);
     });
 
     it('renames where the name stands', async () => {

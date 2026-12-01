@@ -33,6 +33,8 @@ interface NotebookRecord {
     lastEditedAt?: string | null;
     createdAt?: string | null;
     updatedAt?: string | null;
+    /** In its owner's archive: only read until it is restored. */
+    archived?: boolean;
     /** The `managed` of the GET (managedPart.managedOf), when a Solution stage owns the notebook. */
     managed?: unknown;
 }
@@ -69,6 +71,9 @@ export const notebookKeys = {
 
 /** Can this role change the notebook? */
 export const canEditNotebook = (role: NotebookRole | null | undefined): boolean => role === 'owner' || role === 'editor';
+
+/** A notebook in the archive is only read, by its owner too. */
+export const isReadOnlyNotebook = (nb: Pick<NotebookRecord, 'role' | 'archived'>): boolean => nb.archived === true || !canEditNotebook(nb.role);
 
 function normalizeDetail(raw: unknown): NotebookDetailData {
     const data = (raw || {}) as Partial<NotebookDetailData> & { notebook?: Partial<NotebookRecord> };

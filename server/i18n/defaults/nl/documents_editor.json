@@ -47,6 +47,7 @@
     "documents_editor.download.word_failed": "Het Word-bestand kon niet worden gemaakt.",
     "documents_editor.menu.commands": "Alle opdrachten",
     "documents_editor.menu.open_project": "Naar het project",
+    "documents_editor.notebook.archived": "Dit notitieboek staat in het archief. Je kunt het lezen; zet het terug om het te wijzigen.",
     "documents_editor.notebook.share_hint": "Wie dit notitieboek kan openen",
     "documents_editor.problem.back_library": "Terug naar de bibliotheek",
     "documents_editor.problem.notebook_missing": "Notitieboek niet gevonden.",

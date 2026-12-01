@@ -96,7 +96,7 @@ export interface DocumentDialogsOptions {
     projectName?: string;
     /** The name of somebody in the project, for "becomes private to …". */
     nameOf?: (userId: string | undefined) => string;
-    /** After a rename, a move or a sharing change. */
+    /** After a rename, a move, a sharing change or a restore. */
     onChanged?: (doc: DocumentRef) => void;
     /** After archiving or deleting: it is not in this list any more (the editor closes). */
     onGone?: (doc: DocumentRef) => void;
@@ -145,7 +145,7 @@ export default function useDocumentDialogs({ me, projectName, nameOf, onChanged,
     const ask = (what: What) => (doc: DocumentRef) => setAsked({ what, doc });
 
     const deleteForGood = (doc: DocumentRef) => (isNotebook(doc) ? actions.deleteNotebook : actions.deleteForGood).mutateAsync(doc.id)
-        .then(() => toast.success(t('documents_library.delete.done', '"{name}" is deleted.', { name: doc.name })));
+        .then(() => { toast.success(t('documents_library.delete.done', '"{name}" is deleted.', { name: doc.name })); onGone?.(doc); });
     const confirm = ({ what, doc }: Asked) => (what === 'archive' ? archive.run([doc]) : deleteForGood(doc)).catch(fail).finally(close);
     const pending = actions.archive.isPending || actions.archiveNotebook.isPending || actions.deleteForGood.isPending || actions.deleteNotebook.isPending;
 
@@ -155,7 +155,7 @@ export default function useDocumentDialogs({ me, projectName, nameOf, onChanged,
         move: ask('move'),
         projectFolder: ask('projectFolder'),
         archive: (doc: DocumentRef) => { if (isSeenByOthers(doc)) ask('archive')(doc); else void archive.run([doc]); },
-        restore: (doc: DocumentRef) => { void archive.restore(doc); },
+        restore: (doc: DocumentRef) => { void archive.restore(doc).then(() => onChanged?.(doc)); },
         deleteForGood: ask('delete'),
         copy: (doc: DocumentRef) => {
             actions.duplicate.mutateAsync(doc.id).then((copy) => {

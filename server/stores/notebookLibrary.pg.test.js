@@ -145,7 +145,8 @@ test('an archived notebook leaves the library, its shares and its project, and w
     // Its recipients and project members no longer reach it; its owner still does.
     assert.strictEqual(await notebooks.resolveNotebookRole(shelf.id, 'bob'), null);
     assert.strictEqual(await notebooks.getNotebook(shelf.id, 'bob'), null);
-    assert.strictEqual((await notebooks.getNotebook(shelf.id, 'alice')).role, 'owner');
+    const own = await notebooks.getNotebook(shelf.id, 'alice');
+    assert.deepStrictEqual([own.role, own.archived], ['owner', true], 'its owner reads it, and is told it is archived');
     // The owner's Archived view lists it (also under the notebook type); nobody else's does.
     const view = await documents.listDocumentsPage('alice', { archived: true, includeNotebooks: true });
     const row = view.documents.find((d) => d.id === shelf.id);

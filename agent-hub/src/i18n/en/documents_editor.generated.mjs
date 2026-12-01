@@ -53,6 +53,7 @@ export default {
     "documents_editor.download.word_failed": "Could not make the Word file.",
     "documents_editor.menu.commands": "All commands",
     "documents_editor.menu.open_project": "Open the project",
+    "documents_editor.notebook.archived": "This notebook is in the archive. You can read it; restore it to change it.",
     "documents_editor.notebook.share_hint": "Who can open this notebook",
     "documents_editor.problem.back_library": "Back to the Library",
     "documents_editor.problem.notebook_missing": "Notebook not found.",
