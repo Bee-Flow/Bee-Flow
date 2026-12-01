@@ -129,7 +129,7 @@ describe('the web logic this ports', () => {
                 "lockReason: (id: string) => (has(effSets, id) ? null : (has(ceilSets, id) ? 'not_granted' : (state.reasons[resolveId(id)] || 'ceiling'))),",
             ),
         ).toBe(true);
-        expect(contains(src, 'integration: new Set([...(state.effective.integration || []), ...(state.effective.mcp || [])]),')).toBe(true);
+        expect(contains(src, 'integration: new Set([...(sets.integration || []), ...(sets.mcp || [])]),')).toBe(true);
     });
 
     it('LicenseContext.hasFeature delegates to the entitlements', () => {

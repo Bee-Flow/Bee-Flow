@@ -531,7 +531,8 @@ app.use('/api/webpages', requireModule('webpages'), requireCapability('webpages'
 app.use('/api/webpages', requireModule('webpages'), requireCapability('webpages'), require('./routes/webpageExport'));
 // Mount the builder before CRUD so /builder resolves before /:id.
 const { requireAnyPermission } = require('./auth/permissions');
-const { requireManageApps, requireAppsUse } = require('./routes/studioApps/access');
+const { requireManageApps, requireAppsUse, useBuildGrant } = require('./routes/studioApps/access');
+useBuildGrant(requireCapability('app_studio')); // building an app: the person's own App Studio grant
 // Both the published directory and Studio use this API. Each resource still checks its audience or owner.
 app.use('/api/studio-apps', requireAnyPermission('use_apps', 'manage_apps'));
 app.use('/api/studio-apps/builder', requireModule('apps'), requireCapability('app_studio'), requireManageApps, requireTraining('apps'), require('./routes/ai/appStudioBuilder'));

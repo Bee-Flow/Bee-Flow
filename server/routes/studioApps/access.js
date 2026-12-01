@@ -47,9 +47,13 @@ const { sessionUser } = require('../../core/http/sessionUser');
 // their own per-app access rules.
 const manageAppsPermission = requirePermission('manage_apps');
 // The mount lets anyone in an organisation WITH App Studio through (requireAppsUse below), so the people
-// who use an app need no App Studio grant of their own. Building does: the role's manage_apps AND the
-// person's own App Studio grant (the org admin's "App Studio" toggle for a group).
-const appStudioGrant = requireCapability('app_studio');
+// an app is published to need no App Studio grant of their own. Building does: the role's manage_apps AND
+// the person's own grant (the org admin's "App Studio" toggle for a group). server/index.js hands that gate
+// in at boot (useBuildGrant); a router mounted on its own in a test builds on the permission alone, as before.
+/** @type {(req: import('express').Request<{ id: string }>, res: import('express').Response, next: import('express').NextFunction) => unknown} */
+let buildGrant = (_req, _res, next) => next();
+/** @param {typeof buildGrant} gate */
+function useBuildGrant(gate) { buildGrant = gate; }
 // Using an app (server/index.js mounts /api/studio-apps behind it): App Studio in the ORGANISATION. An org admin
 // gives App Studio to the group that builds; everybody an app is published to opens it.
 const requireAppsUse = requireCapability('app_studio', { orgWide: true });
@@ -64,7 +68,7 @@ function bothGates(permissionGate, grantGate) {
         permissionGate(req, res, (/** @type {unknown} */ err) => (err ? next(err) : grantGate(req, res, next)));
     }, readGate(permissionGate) || { axis: 'rbac', anyOf: ['manage_apps', 'all'] });
 }
-const requireManageApps = bothGates(manageAppsPermission, appStudioGrant);
+const requireManageApps = bothGates(manageAppsPermission, (req, res, next) => buildGrant(req, res, next));
 
 // The orgs the caller is a MEMBER of, as a plain array for the store predicates
 // (auth/audience resolveAudienceContext, memberOrgIds): a super-admin sees what is published to their
@@ -131,6 +135,7 @@ async function gateOwnedApp(req, res, next) {
 module.exports = {
     requireManageApps,
     requireAppsUse,
+    useBuildGrant,
     bothGates,
     gateOwnedApp,
     audienceFor,

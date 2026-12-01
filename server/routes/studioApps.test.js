@@ -457,6 +457,7 @@ const mockPermissions = {
 };
 
 // ── Require-cache injection (before the router loads) ───────────────
+
 const MOCKS = {
     '../stores/studioAppStore': mockStudioAppStore,
     '../stores/studioAppDataStore': mockStudioAppDataStore,
@@ -464,7 +465,6 @@ const MOCKS = {
     '../stores/userStore': mockUserStore,
     '../auth': mockAuth,
     '../auth/permissions': mockPermissions,
-    '../core/entitlements/entitlements': { requireCapability: () => (_req, _res, next) => next() }, // the App Studio grant: routes/studioApps/access.test.js
     '../auth/audience': mockAudience,
     '../appStudio/studioAppQuota': mockStudioAppQuota,
     '../appStudio/nextcloudMenuSync': mockNextcloudMenuSync,
