@@ -10,6 +10,7 @@ import {
 } from './MessageChrome';
 import { errorCardActions } from './ChatErrorCard';
 import MessageContentBody from './MessageContentBody';
+import StoppedNote from './StoppedNote';
 import { CompactionDivider, RemovedUserMessage } from './MessageNotices';
 import type { ChatMessage } from './messageTypes';
 import type { SkillSummary } from '@/hooks/useChatEngine/types';
@@ -48,6 +49,8 @@ interface MessageItemProps {
     /** An incognito chat: feedback goes without the conversation snapshot. */
     incognito?: boolean;
     onRetry?: (idx: number, tierKey?: string) => void;
+    /** Asks the answer to go on from where the person stopped it; offered under the last stopped answer. */
+    onContinue?: () => void;
     onEditMessage?: ((idx: number, text: string) => void) | null;
     modelTiers?: RetryModelTiers;
     isLastAssistant?: boolean;
@@ -359,6 +362,10 @@ function BubbleTail({ p, isUser, setLightboxImage, rowActions, feedback, onRepor
             {/* Attachments */}
             {msg.attachments && msg.attachments.length > 0 && (
                 <MessageAttachments msg={msg} isUser={isUser} setLightboxImage={setLightboxImage} />
+            )}
+
+            {!isUser && msg.stopped && !msg.isStreaming && !msg.isError && (
+                <StoppedNote onContinue={p.allMessages?.at(-1)?.id === msg.id ? p.onContinue : undefined} />
             )}
 
             {/* Action Buttons + Timestamp row */}
