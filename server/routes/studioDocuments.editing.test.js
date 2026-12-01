@@ -167,3 +167,13 @@ test('a page previews and prints with the page sheet, its body sanitised by the 
     const designed = await api.call('GET', '/api/studio-documents/d1/preview', { user: as('owner') });
     assert.doesNotMatch(designed.text, /ul\[data-type="taskList"\]/, 'a designed document keeps its own sheet');
 });
+
+test('names colleagues for a session that holds no organisation itself', async () => {
+    const people = { owner: { id: 'owner', organizationId: 'org1', displayName: 'Olga' }, editor: { id: 'editor', organizationId: 'org1', displayName: 'Ed' } };
+    const local = makeSwaps();
+    local.swap(require('../stores/userStore'), 'getUser', async (id) => people[id] || null);
+    try {
+        const res = await api.call('GET', '/api/studio-documents', { user: { id: 'owner' } });
+        assert.deepStrictEqual(res.body.people, { owner: { name: 'Olga' }, editor: { name: 'Ed' } });
+    } finally { local.restore(); }
+});
