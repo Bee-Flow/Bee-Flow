@@ -3,7 +3,7 @@ import { getCurrentUser, scopedKey } from './scopedStorage';
 
 /** Where a chat keeps the question of a turn that has no stored answer yet. */
 export interface QuestionKeeper {
-    remember: (text: string) => void;
+    remember: (text: string, projectId?: string | null) => void;
     forget: () => void;
 }
 

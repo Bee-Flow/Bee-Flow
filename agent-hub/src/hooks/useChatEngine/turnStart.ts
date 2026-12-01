@@ -53,6 +53,8 @@ export interface OpenTurnInput {
     isDirectMode: boolean;
     /** Keeps the question until the answer is done; absent for a turn that keeps none. */
     keeper?: QuestionKeeper | null;
+    /** The project this turn is filed in, kept with the question. */
+    projectId?: string | null;
     agent?: { id?: string; name?: string; avatar?: string } | null;
     conversationId: string | undefined;
     /** Server clock minus browser clock, as learned from the last turn. */
@@ -70,9 +72,9 @@ export interface OpenTurnInput {
  * corrects the skew (`noteServerClock`), so a badly set clock cannot shift
  * the window.
  */
-export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
+export function openTurn({ text, attachments, isHidden, isDirectMode, keeper, projectId, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
     const turnStartMs = Date.now();
-    keeper?.remember(text);
+    keeper?.remember(text, projectId);
     const userMsgId = generateMessageId();
     const newMessage = {
         id: userMsgId,

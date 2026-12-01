@@ -98,22 +98,24 @@ function Change({ entry, current, busy, onRestore, t }: ChangeProps) {
 export function ChangesBody({ coworkId, plan, t }: { coworkId: string; plan: PlanState | undefined; t: TranslateFn }) {
     const trail = useCoworkTrail(coworkId, true);
     const { restore } = useCoworkProposalActions(coworkId);
-    const [restored, setRestored] = useState(false);
+    const [restored, setRestored] = useState<'all' | 'steps' | null>(null);
     const entries = trail.data ?? [];
     const onRestore = (version: number) => {
-        setRestored(false);
-        restore.mutate(version, { onSuccess: () => { setRestored(true); void trail.refetch(); } });
+        setRestored(null);
+        restore.mutate(version, { onSuccess: (answer) => { setRestored(answer?.instructions === 'kept' ? 'steps' : 'all'); void trail.refetch(); } });
     };
     if (trail.isSuccess && entries.length === 0) return <p className={META}>{t('cowork_task.history.empty', 'No changes recorded yet.')}</p>;
     return (
         <>
-            {restored && <p role="status" className={META} data-testid="cowork-task-restored">{t('cowork_task.changes.restored', 'Restored. The steps are as they were then, and approved.')}</p>}
+            {restored && <p role="status" className={META} data-testid="cowork-task-restored">{restored === 'steps'
+                ? t('cowork_flow.changes.restored_steps', 'Restored. The steps are as they were then, and approved. The instructions stay as they are now.')
+                : t('cowork_flow.changes.restored_all', 'Restored. The steps and the instructions are as they were then, and approved.')}</p>}
             <ul className="list-none m-0 p-0">
                 {entries.map((entry, i) => (
                     <Change key={`${entry.action}-${entry.at ?? i}-${i}`} entry={entry} current={plan?.approved?.version ?? null} busy={restore.isPending} onRestore={onRestore} t={t} />
                 ))}
             </ul>
-            <p className={META}>{t('cowork_task.changes.restore_hint', 'Restore brings back the steps as they were approved then. Nothing else of the assignment changes.')}</p>
+            <p className={META}>{t('cowork_flow.changes.restore_hint', 'Restore brings back the steps as they were approved then, with the instructions they were made from.')}</p>
             <Failure error={trail.error || restore.error} t={t} />
         </>
     );

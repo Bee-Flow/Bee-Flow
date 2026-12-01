@@ -14,6 +14,13 @@ describe('the Agents page', () => {
         expect(screen.getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('has its tabs straight under the header and the explainer under them', () => {
+        render(<AgentsPage agents={null} skills={null} />);
+        const tabs = screen.getByRole('tablist').parentElement as HTMLElement;
+        expect(tabs.previousElementSibling).toBe(screen.getByTestId('page-header'));
+        expect(tabs.nextElementSibling).toContainElement(screen.getByTestId('agents-explainer'));
+    });
+
     it('offers New agent only to someone who may make one', async () => {
         const onNewAgent = vi.fn();
         const { unmount } = render(<AgentsPage agents={null} skills={null} onNewAgent={onNewAgent} />);

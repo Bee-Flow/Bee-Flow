@@ -171,10 +171,19 @@ function rowsOf(def: SearchGroupDef, results: Record<string, SearchHit[]>, extra
 }
 
 /** The sections the answer searched (for "Searched: …"), and the ones that failed. */
-export function groupKeys(kinds: string[] | undefined): string[] {
+export function groupKeys(kinds: string[] | undefined, openable: (group: SearchGroupDef) => boolean = () => true): string[] {
     const keys = new Set<string>();
     for (const kind of kinds || []) for (const g of groupsOfKind(kind)) keys.add(g.key);
-    return SEARCH_GROUPS.filter((g) => keys.has(g.key)).map((g) => g.key);
+    return SEARCH_GROUPS.filter((g) => keys.has(g.key) && openable(g)).map((g) => g.key);
+}
+
+/**
+ * Whether the person has anywhere to open a section: the Studio sections need Studio, Webpages the place behind More.
+ * What they cannot open is not named when the search says what it looked in.
+ */
+export function openableGroups(places: ReadonlyArray<{ id: string }>): (group: SearchGroupDef) => boolean {
+    const has = (id: string) => places.some((p) => p.id === id);
+    return (group) => (group.scope === 'studio' ? has('studio') : group.key === 'webpages' ? has('webpages') : true);
 }
 
 const ITEM_TAB: Record<string, string> = { task: 'tasks', document: 'documents', notebook: 'notebooks', meeting: 'meetings', file: 'knowledge' };
