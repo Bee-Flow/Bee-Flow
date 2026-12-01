@@ -44,6 +44,7 @@ import { ShellSearchContext } from './ui/shellChrome';
 import { MAIN_ID, SkipLink } from './ui/SkipLink';
 import { useHubPageTitle } from './authedApp/pageTitle';
 import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
+import { forgetUnsentQuestion, peekUnsentQuestion } from './utils/unsentQuestion';
 
 declare global {
     interface Window {
@@ -229,7 +230,9 @@ const AgentHub = ({
     const [directChatMode, setDirectChatMode] = useState(() => window.innerWidth < 768);
     const [selectedTier, setSelectedTier] = useState('auto');
     const [currentDirectConversation, setCurrentDirectConversation] = useState<IdRef | null>(null);
-    const [chatInput, setChatInput] = useState('');
+    // A question left unanswered by a reload comes back in the composer, once.
+    const [chatInput, setChatInput] = useState(peekUnsentQuestion);
+    useEffect(() => forgetUnsentQuestion(), []);
     useEffect(() => {
         setShowGammaPreview(false);
         setGammaPreview(null);

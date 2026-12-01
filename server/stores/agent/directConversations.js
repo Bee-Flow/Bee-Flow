@@ -16,6 +16,7 @@ const { decryptMessages } = require('./messageEncryption');
 const { resolveCrypto, conversationKey } = require('./messageCrypto');
 const { encryptField, decryptField, isEnvelope } = require('../lib/fieldEnvelope');
 const { sealTitle, openTitle, openTitles } = require('./conversationTitle');
+const { DIRECT_HAS_MESSAGES_SQL } = require('./hasMessagesSql');
 const { parseJSON } = require('../lib/json');
 const { buildUpdate } = require('../lib/sqlBuilder');
 // kbIdList, NOT kbSelection: the policy module pulls in the knowledge-base
@@ -441,7 +442,9 @@ async function updateDirectConversationMeta(id, userId, partial, options = {}) {
 
 async function listDirectConversations(userId) {
     await initDB();
-    const rows = await getAll('SELECT id, title, model_tier, project_id, shared_scope, pinned, labels_json, created_at, updated_at FROM direct_conversations WHERE user_id = $1 ORDER BY updated_at DESC', [userId]);
+    await convMessages.initMessagesTable();
+    // A row with no stored message (a first turn that failed or was left) is not a chat to list.
+    const rows = await getAll(`SELECT id, title, model_tier, project_id, shared_scope, pinned, labels_json, created_at, updated_at FROM direct_conversations WHERE user_id = $1 AND ${DIRECT_HAS_MESSAGES_SQL} ORDER BY updated_at DESC`, [userId]);
     return openTitles(rows, 'direct', await resolveCrypto({ userId }));
 }
 
