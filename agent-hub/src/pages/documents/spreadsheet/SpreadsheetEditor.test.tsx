@@ -226,6 +226,20 @@ describe('SpreadsheetEditor formula bar', () => {
         expect(screen.getByRole('textbox', { name: 'Formula bar' })).toBeInTheDocument();
     });
 
+    it('the keyboard is back in the cells after the undo button: Ctrl+Z and Ctrl+Y go on from there', async () => {
+        load({ A1: '1' });
+        const { user, cell } = await open();
+        await user.click(cell('B1'));
+        await user.keyboard('5{Enter}6{Enter}');
+        await user.click(screen.getByRole('button', { name: /^Undo/ }));
+        await waitFor(() => expect(cell('B2')).toHaveTextContent(''));
+        await user.keyboard('{Control>}z{/Control}');
+        await waitFor(() => expect(cell('B1')).toHaveTextContent(''));
+        await user.click(screen.getByRole('button', { name: /^Redo/ }));
+        await user.keyboard('{Control>}y{/Control}');
+        await waitFor(() => expect(cell('B2')).toHaveTextContent('6'));
+    });
+
     it('has undo and redo buttons that follow what can be undone', async () => {
         load({ A1: '2' });
         const { user, cell } = await open();

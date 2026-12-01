@@ -34,7 +34,7 @@ export default function DesignedAsk({ isDeck, busy, history, onAsk }: DesignedAs
     return (
         <div className="flex flex-col gap-3" data-testid="designed-ask">
             {history.length === 0
-                ? <BeeStart intro={t('documents_editor.bee.designed_intro', 'Bee proposes changes; you see them first and apply them yourself. Ask anything, or start with:')} prompts={prompts} onPick={ask} disabled={busy} />
+                ? <BeeStart intro={t('documents_editor.bee.designed_start', 'Say what to change and Bee makes a proposal: you see it first and apply it yourself. Start with:')} prompts={prompts} onPick={ask} disabled={busy} />
                 : (
                     <div className="flex flex-col gap-2" role="log" aria-label={t('documents_editor.bee.conversation', 'Conversation')}>
                         {history.map((m, i) => (
