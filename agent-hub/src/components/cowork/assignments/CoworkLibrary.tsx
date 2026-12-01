@@ -21,6 +21,7 @@ import { useCoworkHome } from '@/api/coworkHome';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import CoworkHomeNotices from '../CoworkHomeNotices';
+import { partInAddress, useAddressPart } from '../useAddressPart';
 import { useCoworkMode, type CoworkMode } from '../coworkDisplayMode';
 import type { TaskFocus } from '../CoworkNeedFrame';
 import { pageName, type CoworkSheetPanel } from '../coworkSheetPanels';
@@ -60,9 +61,13 @@ function viewItems(mode: CoworkMode, view: CoworkViewChoice, t: TranslateFn): Me
     ];
 }
 
-/** The panel's drawer: what was opened from it (an assignment, a shared one) comes back to it, at the same filter. */
+const PANEL_PATH = '/cowork';
+const PANEL = 'assignments';
+
+/** The panel's drawer, in the address (`?panel=assignments`): the browser's Back closes it. What was opened from it (an assignment, a shared one) comes back to it, at the same filter. */
 function usePanel(shown: boolean, asked: number) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(() => partInAddress(PANEL_PATH, 'panel') === PANEL);
+    const inAddress = useAddressPart(PANEL_PATH, 'panel', (value) => setOpen(value === PANEL));
     const [filter, setFilter] = useState<LibraryFilter>('all');
     // What the home was asked by the time the panel was left; null when the panel does not come back.
     const [leftAt, setLeftAt] = useState<number | null>(null);
@@ -73,8 +78,8 @@ function usePanel(shown: boolean, asked: number) {
     });
     return {
         open, filter, setFilter,
-        show: () => setOpen(true),
-        close: () => setOpen(false),
+        show: () => { setOpen(true); inAddress(PANEL, 1); },
+        close: () => { setOpen(false); inAddress(null, 0); },
         /** Leave the panel for a page that leads back to it. */
         visit: <A extends unknown[]>(go: (...args: A) => void) => (...args: A) => { setLeftAt(open ? asked : null); setOpen(false); go(...args); },
     };

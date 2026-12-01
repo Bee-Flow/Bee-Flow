@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import CoworkHomeComposer from './CoworkHomeComposer';
+import { keptSentence } from './coworkHomeDraft';
 import { softClasses } from './crisp.testkit';
 import EntitlementsContext, { type EntitlementsValue } from '../licensing/EntitlementsContext';
 import type { CoworkItem, CoworkSpec } from '@/api/cowork.types';
@@ -26,6 +27,7 @@ function serve(spec: CoworkSpec | ((brief: string) => CoworkSpec), tiers = {}, c
         if (path.endsWith('/policy/mine')) return jsonResponse({ unattendedApps: allowed, readOnly: false });
         if (path === '/api/datatables') return jsonResponse({ datatables: [{ id: 't1', name: 'Incoming', grade: 'editor' }] });
         if (path.endsWith('/config/tiers-for-user')) return jsonResponse(tiers);
+        if (path === '/api/cowork/home/intent') return jsonResponse({ action: 'create' });
         if (path === '/api/cowork/compose') return jsonResponse(typeof spec === 'function' ? spec((call.body as { brief: string }).brief) : spec);
         if (path === '/api/cowork' && call.method === 'POST') return jsonResponse({ id: 'new', title: (call.body as { title: string }).title, runCount: 0 });
         if (path.endsWith('/ai/user-settings')) return jsonResponse({ hasFirefliesKey: true, isGoogleUser: true });
@@ -593,4 +595,34 @@ it('keeps external templates hidden if the catalog could not verify connections'
     expect(await screen.findByRole('button', { name: 'Report exceptions in a table' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Weekly Fireflies summary' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Draft supplier replies' })).toBeNull();
+});
+
+describe('a sentence Bee could not read', () => {
+    it('is never read back as understood: it stays in sight, with Try again and the form to fill in', async () => {
+        serve({ composed: false });
+        const panel = vi.fn();
+        const destinations = { panel, admin: false, embedded: false, attention: null, shared: null, sharedItems: [] };
+        renderWithClient(inOrg(<CoworkHomeComposer guided destinations={destinations} atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />));
+        const user = userEvent.setup();
+        const sentence = 'Every Friday at 15:00 write three lines and send them to me';
+        await user.type(screen.getByRole('textbox', { name: 'Ask Bee…' }), `${sentence}{Enter}`);
+        expect(await screen.findByRole('alert')).toHaveTextContent('I could not read your request just now. Try again, or set it up yourself.');
+        expect(screen.queryByText(/This is what I understood/)).toBeNull();
+        expect(screen.getByTestId('cowork-you-asked')).toHaveTextContent(sentence);
+        serve(WEEKLY);
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(await screen.findByText(/This is what I understood/)).toBeVisible();
+    });
+
+    it('goes along to the form', async () => {
+        serve({ composed: false });
+        const panel = vi.fn();
+        const destinations = { panel, admin: false, embedded: false, attention: null, shared: null, sharedItems: [] };
+        renderWithClient(inOrg(<CoworkHomeComposer guided destinations={destinations} atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />));
+        const user = userEvent.setup();
+        await user.type(screen.getByRole('textbox', { name: 'Ask Bee…' }), 'Every Friday write three lines{Enter}');
+        await user.click(await screen.findByRole('button', { name: 'Set it up yourself' }));
+        expect(panel).toHaveBeenCalledWith({ kind: 'new' });
+        expect(keptSentence('new')).toBe('Every Friday write three lines');
+    });
 });

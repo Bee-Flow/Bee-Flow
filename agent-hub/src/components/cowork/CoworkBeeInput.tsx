@@ -50,12 +50,13 @@ function YouAsked({ asked, failed, busy, stop }: { asked: string; failed: string
 }
 
 /** After a failure: the sentence again, or back in the box to change it. */
-function AfterFailure({ failed, retry, edit }: { failed: string; retry: () => void; edit: () => void }) {
+function AfterFailure({ failed, retry, edit, yourself }: { failed: string; retry: () => void; edit: () => void; yourself?: () => void }) {
     const { t } = useTranslation();
     if (!failed) return null;
     return <div className="flex justify-center gap-3">
         <button type="button" className={BUTTON_SECONDARY} onClick={retry}>{t('cowork_task.retry', 'Try again')}</button>
         <button type="button" className={LINK_INLINE} onClick={edit}>{t('cowork_clarity.edit', 'Edit')}</button>
+        {yourself && <button type="button" className={LINK_INLINE} onClick={yourself}>{t('assignments.new.yourself', 'Set it up yourself')}</button>}
     </div>;
 }
 
@@ -125,7 +126,7 @@ function useKept(props: BeeInputProps, bee: ReturnType<typeof useBeeHome>) {
 }
 
 /** The sentence that could not be read, or worked out, with what to do about it. */
-function failureOf(props: BeeInputProps, bee: ReturnType<typeof useBeeHome>) {
+function failureOf(props: BeeInputProps, bee: ReturnType<typeof useBeeHome>): NonNullable<BeeInputProps['failure']> {
     if (bee.failed) return { sentence: bee.failed, retry: () => { void bee.submit(bee.failed); }, drop: bee.dropFailed };
     return props.failure ?? { sentence: '', retry: () => {}, drop: () => {} };
 }
@@ -176,7 +177,7 @@ export default function CoworkBeeInput(props: BeeInputProps) {
             <YouAsked asked={asked} failed={failure.sentence} busy={busy} stop={bee.stop} />
             <HeldAnswer sentence={bee.held?.message} goOn={bee.goOn} />
             <BeeNotes error={error} notice={notice} queued={!!queued} />
-            <AfterFailure failed={failure.sentence} retry={failure.retry}
+            <AfterFailure failed={failure.sentence} retry={failure.retry} yourself={failure.yourself}
                 edit={() => { edit(failure.sentence); failure.drop(); inputRef.current?.focus(); }} />
             <AnswerOptions responses={responses} busy={busy} submit={bee.chooseResponse} />
         </div></HasTaskOrb.Provider>
