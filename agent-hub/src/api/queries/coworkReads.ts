@@ -1,6 +1,7 @@
 // Cowork reads: the run history of one assigned task, and the mail apps a mail trigger can watch.
 
 import { useQuery } from '@tanstack/react-query';
+import { useMayListAgents } from '@/authedApp/useMayListAgents';
 import { retryDelay, retryRead } from './coworkPlan';
 import { listCoworkAgents, listCoworkMailProviders, listCoworkRuns } from '../coworkApi';
 import type { CoworkAgent, CoworkRun } from '../cowork.types';
@@ -58,7 +59,10 @@ export function useCoworkMailProvidersQuery() {
 const NO_AGENTS: CoworkAgent[] = [];
 
 /** The agents a cowork item may run as; a refusal or a failure is none (the picker then hides). */
-export function useCoworkAgents(enabled = true): CoworkAgent[] {
+export function useCoworkAgents(wanted = true): CoworkAgent[] {
+    // The list is the agent builder's: asking for it as a member is a refusal the screen would only swallow.
+    const mayList = useMayListAgents();
+    const enabled = wanted && mayList;
     const query = useQuery<CoworkAgent[]>({
         queryKey: ['cowork', 'agents'],
         enabled,
