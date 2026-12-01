@@ -697,7 +697,7 @@ router.get('/:id/preview', requireAuth, validate({ query: PreviewQuery }), async
         const mode = req.query.edit === '1' ? 'preview' : 'print';
         sendPreview(res, await previewHtmlFor(req, doc, { mode, ...(isDeckDocument(doc) ? require('../core/documents/fillPreview.mts').deckViewerValues(doc) : {}) }));
     } catch (err) {
-        if (err && err.errorClass === 'document_empty') return sendPreview(res, emptyDeckHtml());
+        if (err && err.errorClass === 'document_empty') return sendPreview(res, await emptyDeckHtml(req.session.user.id));
         sendStoreError(res, err, 'Failed to render document');
     }
 });
@@ -717,7 +717,7 @@ router.post('/:id/preview', requireAuth, validate({ body: bodies.deckDraft }), a
         if (req.body?.settings && typeof req.body.settings === 'object') draft.settings = req.body.settings;
         sendPreview(res, await previewHtmlFor(req, doc, { draft, ...require('../core/documents/fillPreview.mts').deckViewerValues({ ...doc, ...draft, settings: { ...doc.settings, ...draft.settings } }) }));
     } catch (err) {
-        if (err && err.errorClass === 'document_empty') return sendPreview(res, emptyDeckHtml());
+        if (err && err.errorClass === 'document_empty') return sendPreview(res, await emptyDeckHtml(req.session.user.id));
         if (err && /^deck_/.test(err.errorClass || '')) return res.status(422).json({ error: /** @type {Error} */ (err).message, code: err.errorClass });
         sendStoreError(res, err, 'Failed to render the presentation');
     }
