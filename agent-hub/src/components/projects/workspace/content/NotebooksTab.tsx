@@ -21,6 +21,7 @@ import SectionToolbar from '../SectionToolbar';
 import EmptyState from '@/components/shared/EmptyState';
 import { GhostButton, Notice, PrimaryButton, ViewerNote, SecondaryButton, Skeleton, WorkspaceColumn } from '../workspaceUi';
 import NewItemDialog, { type NewItemValues } from './NewItemDialog';
+import { backToLibrary } from './libraryOrigin';
 import { NotebookPicker } from './pickers';
 import ProjectNotebookCard from './ProjectNotebookCard';
 import { useMarkSeenWhenOpen, useProjectUnread } from '../useProjectUnread';
@@ -30,8 +31,8 @@ import { useMemberNames, useRemoveFromProject } from './useContentActions';
 const NotebookDetail = lazy(() => import('@/pages/documents/notebook/detail/NotebookDetail'));
 
 /** One notebook, full width inside the project, with its own Back to the grid. */
-function NotebookPane({ projectId, notebookId, currentUser, onOpenSub }: {
-    projectId: string; notebookId: string; currentUser: ContentTabProps['currentUser']; onOpenSub: ContentTabProps['onOpenSub'];
+function NotebookPane({ projectId, notebookId, currentUser, onBack }: {
+    projectId: string; notebookId: string; currentUser: ContentTabProps['currentUser']; onBack: () => void;
 }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
@@ -46,10 +47,10 @@ function NotebookPane({ projectId, notebookId, currentUser, onOpenSub }: {
                     key={notebookId}
                     notebookId={notebookId}
                     user={currentUser}
-                    onBack={() => { refresh(); onOpenSub(null); }}
+                    onBack={() => { refresh(); onBack(); }}
                     onListChanged={refresh}
                     // The notebook is already open inside its project.
-                    onOpenProject={() => { refresh(); onOpenSub(null); }}
+                    onOpenProject={() => { refresh(); onBack(); }}
                 />
             </Suspense>
         </div>
@@ -209,7 +210,7 @@ function NotebooksList({ projectId, project, role, currentUser, onOpenSub, inten
 export default function NotebooksTab(props: ContentTabProps) {
     // A notebook is opened inside the project, as a document is: `sub` is its id.
     if (props.sub && props.notebooksEnabled !== false) {
-        return <NotebookPane projectId={props.projectId} notebookId={props.sub} currentUser={props.currentUser} onOpenSub={props.onOpenSub} />;
+        return <NotebookPane projectId={props.projectId} notebookId={props.sub} currentUser={props.currentUser} onBack={() => backToLibrary(props)} />;
     }
     return <NotebooksList {...props} />;
 }

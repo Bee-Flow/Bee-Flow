@@ -38,6 +38,7 @@ const notebookRow = { id: 'nb1', name: 'Market research', userId: 'me', docType:
 const docRow = { id: 'd1', name: 'Offer', userId: 'me', docType: 'letter', versionId: 'v1', updatedAt: new Date().toISOString() };
 
 beforeEach(() => {
+    sessionStorage.clear();
     for (const fn of Object.values(api)) fn.mockReset();
     notebookApi.mockReset();
     client.get.mockReset().mockResolvedValue({ user: { id: 'me', displayName: 'Me' } });
@@ -80,7 +81,8 @@ describe('DocumentsPage: notebooks in the library', () => {
         expect(await screen.findByTestId('notebook-stub')).toHaveTextContent('notebook nb9');
     });
 
-    it('archives a notebook like a document, after a confirmation that says it leaves its project', async () => {
+    it('archives a notebook of a project like a document, after a confirmation that says it leaves it', async () => {
+        api.listDocumentsPage.mockResolvedValue({ documents: [{ ...notebookRow, projectId: 'p1' }, docRow], total: 2, people: {}, notebooks: true });
         renderPage();
         const u = userEvent.setup();
         await screen.findByTestId('library-row-nb1');
@@ -88,8 +90,8 @@ describe('DocumentsPage: notebooks in the library', () => {
         expect(await rowActions(u, 'Market research')).not.toContain('Delete for good');
         await rowAction(u, 'Market research', 'Archive');
         const dialog = await screen.findByRole('dialog');
-        expect(dialog).toHaveTextContent('Archive this notebook?');
-        expect(dialog).toHaveTextContent('the project it is filed in');
+        expect(dialog).toHaveTextContent('Archive "Market research"?');
+        expect(dialog).toHaveTextContent('It leaves the project');
         expect(api.documentRequest).not.toHaveBeenCalledWith('/notebooks/nb1/archive', {}, 'POST');
         await u.click(within(dialog).getByRole('button', { name: 'Archive' }));
         await waitFor(() => expect(api.documentRequest).toHaveBeenCalledWith('/notebooks/nb1/archive', {}, 'POST'));
@@ -108,8 +110,8 @@ describe('DocumentsPage: notebooks in the library', () => {
         expect(api.unarchiveDocument).not.toHaveBeenCalled();
 
         await rowAction(u, 'Market research', 'Delete for good');
-        const dialog = await screen.findByRole('dialog');
-        expect(dialog).toHaveTextContent('sources, its chat and its versions');
+        const dialog = await screen.findByRole('alertdialog');
+        expect(dialog).toHaveTextContent('sources, chat and versions');
         expect(dialog).toHaveTextContent('cannot be undone');
         expect(api.documentRequest).not.toHaveBeenCalledWith('/notebooks/nb1', undefined, 'DELETE');
         await u.click(within(dialog).getByRole('button', { name: 'Delete for good' }));
@@ -154,7 +156,7 @@ describe('DocumentsPage: starting a notebook', () => {
         notebookApi.mockResolvedValue({ success: true, notebook: { id: 'nb-new' } });
         renderPage();
         const u = userEvent.setup();
-        await u.click(await screen.findByRole('button', { name: /Customers/ }));
+        await u.click(await screen.findByRole('button', { name: 'Customers' }));
         await u.click(screen.getByTestId('documents-new'));
         await u.click(await screen.findByTestId('documents-new-notebook'));
         await waitFor(() => expect(notebookApi).toHaveBeenCalledWith('/', { method: 'POST', body: JSON.stringify({ name: 'Untitled notebook' }) }));

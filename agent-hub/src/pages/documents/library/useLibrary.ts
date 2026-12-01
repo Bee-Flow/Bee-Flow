@@ -5,12 +5,16 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { createDocument, createSpreadsheet, deleteDocument, documentRequest, unarchiveDocument, updateDocument } from '../documentsApi';
+import { createDocument, createSpreadsheet, deleteDocument, documentRequest, getDocument, unarchiveDocument, updateDocument } from '../documentsApi';
+import { deleteDocumentForGood, renameLibraryFolder } from '@/api/documentLibraryApi';
 import { notebookApi } from '@/api/notebookApi';
+import { logger } from '@/utils/logger';
 import { docKeys, type LibraryFilters, type LibraryRow, type StudioDocument } from '../documentQueries';
 
 export const PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 250;
+
+export type LibrarySort = NonNullable<LibraryFilters['sort']>;
 
 export type LibraryKind = LibraryFilters['kind'];
 /** '' every type; 'page' pages; 'designed' designed documents; 'presentation' decks; 'notebook' notebooks; 'spreadsheet' sheets. */
@@ -39,16 +43,24 @@ export function formatApplies(format: LibraryFormat, kind: LibraryKind, archived
     return true;
 }
 
+/** The folder the library was left in, kept for this tab of the browser: a reload opens the same one. */
+const FOLDER_KEY = 'documents.folder';
+const readFolder = (): string | undefined => { try { return sessionStorage.getItem(FOLDER_KEY) ?? undefined; } catch { return undefined; } };
+function keepFolder(id: string | undefined): void {
+    try { if (id === undefined) sessionStorage.removeItem(FOLDER_KEY); else sessionStorage.setItem(FOLDER_KEY, id); } catch (err) { logger.debug('folder not kept', err); }
+}
+
 export function useLibraryFilters() {
     const [kind, setKind] = useState<LibraryKind>('document');
     const [archived, setArchived] = useState(false);
     const [query, setQuery] = useState('');
     const [debounced, setDebounced] = useState('');
-    const [folderId, setFolderId] = useState<string | undefined>(undefined);
+    const [folderId, setFolder] = useState<string | undefined>(readFolder);
+    const setFolderId = (id: string | undefined) => { keepFolder(id); setFolder(id); };
     const [visibility, setVisibility] = useState('');
     const [format, setFormat] = useState<LibraryFormat>('');
     const [category, setCategory] = useState('');
-    const [sort, setSort] = useState<'updated' | 'name'>('updated');
+    const [sort, setSort] = useState<LibrarySort>('updated');
     const [offset, setOffset] = useState(0);
 
     useEffect(() => {
@@ -96,7 +108,17 @@ async function fileRows({ rows, patch }: { rows: LibraryRow[]; patch: Pick<Studi
     return result;
 }
 
-export interface NewDocumentInput { name: string; docType?: string; starterId?: string; bodyHtml?: string; css?: string; locale?: string; kind: LibraryKind; folderId?: string }
+interface NotebookCard { id: string; name: string; projectId?: string | null; sourceCount?: number; messageCount?: number; docWordCount?: number; pinned?: boolean }
+
+/** The notebook of this name that was started and never touched; null when there is none (or it cannot be told). */
+async function untouchedNotebook(name: string): Promise<NotebookCard | null> {
+    const query = new URLSearchParams({ filter: 'empty', search: name, limit: '20' });
+    const body = (await notebookApi(`?${query}`).catch(() => null)) as { notebooks?: NotebookCard[] } | null;
+    const same = (n: NotebookCard) => n.name === name && !n.projectId && !n.pinned && !n.sourceCount && !n.messageCount && !n.docWordCount;
+    return body?.notebooks?.find(same) ?? null;
+}
+
+export interface NewDocumentInput { name: string; docType?: string; starterId?: string; bodyHtml?: string; css?: string; locale?: string; kind: LibraryKind; folderId?: string; /** Open the one started here before and never touched, instead of a second one. */ reuseBlank?: boolean }
 
 export function useLibraryActions() {
     const qc = useQueryClient();
@@ -116,14 +138,15 @@ export function useLibraryActions() {
     // through its own routes, and deleted for good only from the archive.
     const createNotebook = useMutation({
         mutationFn: async ({ name, folderId }: { name: string; folderId?: string }) => {
-            const { notebook } = (await notebookApi('/', { method: 'POST', body: JSON.stringify({ name }) })) as { notebook: { id: string } };
+            const notebook = await untouchedNotebook(name)
+                ?? ((await notebookApi('/', { method: 'POST', body: JSON.stringify({ name }) })) as { notebook: { id: string } }).notebook;
             if (folderId) await documentRequest(`/notebooks/${encodeURIComponent(notebook.id)}/filing`, { folderId }, 'PATCH').catch(() => undefined);
             return notebook;
         },
         onSuccess: refresh,
     });
     const createSheet = useMutation({
-        mutationFn: (input: { name: string; folderId?: string }) => createSpreadsheet(input) as Promise<StudioDocument>,
+        mutationFn: (input: { name: string; folderId?: string }) => createSpreadsheet({ ...input, reuseBlank: true }) as Promise<StudioDocument>,
         onSuccess: refresh,
     });
     const archiveNotebook = useMutation({ mutationFn: (id: string) => documentRequest(`/notebooks/${encodeURIComponent(id)}/archive`, {}, 'POST'), onSuccess: refresh });
@@ -133,9 +156,20 @@ export function useLibraryActions() {
         mutationFn: ({ name, parentId }: { name: string; parentId: string | null }) => documentRequest('/folders', { name, parentId }),
         onSuccess: refresh,
     });
+    const renameFolder = useMutation({ mutationFn: ({ id, name }: { id: string; name: string }) => renameLibraryFolder(id, name), onSuccess: refresh });
+    const deleteForGood = useMutation({ mutationFn: deleteDocumentForGood, onSuccess: refresh });
+    // A document's name is content: renamed on its newest revision.
+    const rename = useMutation({
+        mutationFn: async ({ doc, name }: { doc: { id: string; docType: string }; name: string }) => {
+            if (doc.docType === 'notebook') { await notebookApi(`/${encodeURIComponent(doc.id)}`, { method: 'PUT', body: JSON.stringify({ name }) }); return; }
+            const latest = (await getDocument(doc.id)) as StudioDocument;
+            await updateDocument(doc.id, { name, expectedVersionId: latest.versionId });
+        },
+        onSuccess: refresh,
+    });
     const deleteFolder = useMutation({
         mutationFn: (id: string) => documentRequest(`/folders/${encodeURIComponent(id)}`, undefined, 'DELETE'),
         onSuccess: refresh,
     });
-    return { create, createNotebook, createSheet, duplicate, archive, unarchive, archiveNotebook, unarchiveNotebook, deleteNotebook, bulk, createFolder, deleteFolder };
+    return { create, createNotebook, createSheet, duplicate, archive, unarchive, archiveNotebook, unarchiveNotebook, deleteNotebook, deleteForGood, rename, bulk, createFolder, renameFolder, deleteFolder };
 }

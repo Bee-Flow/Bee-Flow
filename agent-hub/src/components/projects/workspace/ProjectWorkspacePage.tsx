@@ -344,7 +344,7 @@ function Workspace(props: WorkspaceProps) {
     );
 }
 
-const FILL_WITH_ITEM: ReadonlySet<WorkspaceTabId> = new Set(['chats', 'documents', 'notebooks', 'meetings']);
+const FILL_WITH_ITEM: ReadonlySet<WorkspaceTabId> = new Set(['chats', 'library', 'documents', 'notebooks', 'meetings']);
 
 /** The bands above a tab: the connection, the project's kind, archived, and a viewer's note. */
 function Bands({ project, role, onNavigate, chatOpen }: { project: Project; role: ProjectRole; onNavigate: (page: string) => void; chatOpen: boolean }) {
