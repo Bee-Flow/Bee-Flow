@@ -18,8 +18,8 @@ import { storyPoints, withPlanningMeta, workItemType } from './taskPlanning';
 import { ICON_BUTTON, META, pointsText, ProgressBar, REVEAL, ROW_LIST, SECTION_LABEL, SMALL_INPUT, StatusDot } from './sprintUi';
 
 type People = ReturnType<typeof useChatPeople>;
-const ROW = 'group flex items-center gap-3 px-3 h-10 hover:bg-[var(--item-hover-bg)] transition-colors';
-const ROW_TITLE = 'min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[var(--text-primary)] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]';
+const ROW = 'group flex items-center gap-3 px-3 min-h-10 py-2 hover:bg-[var(--item-hover-bg)] transition-colors';
+const ROW_TITLE = 'min-w-0 flex-1 wrap-anywhere text-left text-[13px] font-medium text-[var(--text-primary)] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]';
 const EMPTY_LINE = 'py-6 text-center text-[12.5px] text-[var(--text-tertiary)]';
 
 function ListLabel({ label, count, children }: { label: string; count: number; children?: React.ReactNode }) {

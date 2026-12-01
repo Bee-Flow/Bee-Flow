@@ -134,8 +134,8 @@ function FilterPills({ filters, set, people, onClear }: { filters: TaskFilters; 
         <>
             <ul className="contents list-none" aria-label={t('project_tasks.active_filters', 'Active filters')}>
                 {pills.map(pill => (
-                    <li key={pill.key} className="inline-flex items-center gap-1 h-6 pl-2 pr-1 rounded-full bg-[var(--bg-secondary)] text-[11.5px] text-[var(--text-secondary)] max-w-[16rem]" data-testid={`task-filter-pill-${pill.key}`}>
-                        <span className="truncate">{pill.text}</span>
+                    <li key={pill.key} className="inline-flex items-center gap-1 min-h-6 max-w-full py-0.5 pl-2 pr-1 rounded-full bg-[var(--bg-secondary)] text-[11.5px] text-[var(--text-secondary)]" data-testid={`task-filter-pill-${pill.key}`}>
+                        <span className="min-w-0 wrap-anywhere">{pill.text}</span>
                         <button type="button" onClick={() => set(pill.clear)} aria-label={t('project_tasks.remove_filter', 'Remove filter {name}', { name: pill.text })}
                             title={t('project_tasks.remove_filter', 'Remove filter {name}', { name: pill.text })}
                             className="grid place-items-center w-4 h-4 flex-none rounded-full text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]">

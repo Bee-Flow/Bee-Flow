@@ -9,7 +9,7 @@ import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import { cx, FOCUS_RING, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import type { useChatPeople } from '../chat/chatPeople';
 import { Assignees } from './TaskRow';
-import { LabelChip, TypeChip } from './TaskFields';
+import { LabelChip, TaskListTitle, TypeChip } from './TaskFields';
 import { visibleLabels, workItemType } from './taskPlanning';
 import { formatDue, isOverdue, statusLabel } from './taskText';
 
@@ -54,22 +54,21 @@ function Row({ task, canEdit, people, selected, onOpen, onStatus, t, locale }: {
     return (
         <tr data-testid={`project-task-${task.id}`} aria-selected={selected || undefined}
             className={cx('border-t border-[var(--ui-border)] hover:bg-[var(--ui-bg-subtle)]', selected && 'bg-[var(--ui-bg-subtle)]')}>
-            <td className="w-10 px-3 py-2">
+            <td className="w-10 px-3 py-2 align-top">
                 <input type="checkbox" checked={done} disabled={!canEdit} onChange={() => onStatus(done ? 'todo' : 'done')}
                     aria-label={t('project_frame.tasks.complete', 'Mark "{title}" as done', { title })} className={cx('size-4 accent-[var(--ui-primary)]', FOCUS_RING)} />
             </td>
-            <td className="max-w-0 px-3 py-2">
-                <button type="button" onClick={onOpen} className={cx('flex w-full min-w-0 items-center gap-2 rounded-[var(--ui-radius-sm)] text-left', FOCUS_RING)}>
+            <td className="px-3 py-2">
+                <TaskListTitle title={title} done={done} onOpen={onOpen}>
                     <TypeChip type={workItemType(task)} />
-                    <span className={cx('truncate font-medium', done ? 'text-[var(--ui-text-muted)] line-through' : 'text-[var(--ui-text)]')} title={title}>{title}</span>
                     {labels.slice(0, 2).map(label => <LabelChip key={label} label={label} />)}
-                </button>
+                </TaskListTitle>
             </td>
             <td className="px-3 py-2"><Assignees ids={task.assigneeIds} people={people} max={2} showName /></td>
-            <td className={cx('whitespace-nowrap px-3 py-2 tabular-nums', isOverdue(task.dueDate, task.status) ? 'font-medium text-[var(--ui-danger)]' : 'text-[var(--ui-text-muted)]')}>
+            <td className={cx('wrap-anywhere px-3 py-2 tabular-nums', isOverdue(task.dueDate, task.status) ? 'font-medium text-[var(--ui-danger)]' : 'text-[var(--ui-text-muted)]')}>
                 {task.dueDate ? formatDue(task.dueDate, locale) : ''}
             </td>
-            <td className="whitespace-nowrap px-3 py-2 text-[var(--ui-text-muted)]">{statusLabel(t, task.status)}</td>
+            <td className="wrap-anywhere px-3 py-2 text-[var(--ui-text-muted)]">{statusLabel(t, task.status)}</td>
         </tr>
     );
 }
@@ -83,15 +82,15 @@ export default function TaskTable({ tasks, canEdit, people, selectedId, onOpen, 
     const rows = useMemo(() => sortForTable(tasks, sort, id => people.nameOf(id) || '', locale), [tasks, sort, people, locale]);
     return (
         <div className="overflow-x-auto rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)]">
-            <table className={cx('w-full min-w-[560px] border-collapse', TEXT_SM)} data-testid="project-task-table">
+            <table className={cx('w-full min-w-[560px] table-fixed border-collapse', TEXT_SM)} data-testid="project-task-table">
                 <caption className="sr-only">{t('project_tasks.title', 'Tasks')}</caption>
                 <thead className={cx('text-[var(--ui-text-muted)]', TEXT_XS)}>
                     <tr>
                         <th scope="col" className="w-10 px-3 py-2"><span className="sr-only">{t('project_tasks.status_done', 'Done')}</span></th>
                         <Heading column="title" label={t('project_work.tasks.col_title', 'Title')} sort={sort} onSort={setSort} />
-                        <Heading column="assignee" label={t('project_tasks.filter_assignee', 'Assignee')} sort={sort} onSort={setSort} className="w-44" />
-                        <Heading column="due" label={t('project_work.tasks.due', 'Due')} sort={sort} onSort={setSort} className="w-28" />
-                        <Heading column="status" label={t('project_tasks.status_label', 'Status')} sort={sort} onSort={setSort} className="w-32" />
+                        <Heading column="assignee" label={t('project_tasks.filter_assignee', 'Assignee')} sort={sort} onSort={setSort} className="w-32 lg:w-44" />
+                        <Heading column="due" label={t('project_work.tasks.due', 'Due')} sort={sort} onSort={setSort} className="w-24" />
+                        <Heading column="status" label={t('project_tasks.status_label', 'Status')} sort={sort} onSort={setSort} className="w-28" />
                     </tr>
                 </thead>
                 <tbody>

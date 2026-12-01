@@ -12,6 +12,7 @@ import { statusLabel } from './taskText';
 // The toolbar, icon button and menu row recipes are the ones every Tasks menu uses.
 export { TOOLBAR_BUTTON_CLASS as TOOLBAR_BUTTON, ICON_BUTTON_CLASS as ICON_BUTTON, MENU_ITEM_CLASS as MENU_ITEM } from './tasksMenu';
 export const MENU_SECTION = 'px-2.5 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]';
+export const TIMELINE_LABEL = 'sticky left-0 w-[var(--timeline-label-width)] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-card)]';
 export const GROUP_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]';
 /** Hover-revealed on pointers, always shown on touch and while focused. */
 export const REVEAL = 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity';

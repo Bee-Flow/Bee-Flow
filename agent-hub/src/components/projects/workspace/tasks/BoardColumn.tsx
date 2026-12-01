@@ -142,10 +142,10 @@ export default function BoardColumn({ column, tasks, total, columns, canEdit, pe
     return (
         <section ref={setNodeRef} aria-label={title} data-testid={`board-column-${column.id}`} data-status={column.status}
             className={`group/lane flex flex-col min-w-[280px] flex-1 basis-0 min-h-40 rounded-xl border-t-[3px] p-2 gap-2 transition-colors ${LANE_LINE[column.status] ?? LANE_LINE.todo} ${isOver ? 'bg-[var(--item-hover-bg)] ring-1 ring-[var(--accent-primary)]' : 'bg-[var(--ui-bg-subtle)]'}`}>
-            <header className="flex items-center gap-2 h-8 pl-1.5 pr-0.5">
+            <header className="flex items-center gap-2 min-h-8 pl-1.5 pr-0.5">
                 <h3 className="m-0 flex items-center gap-2 flex-1 min-w-0 text-[13px] font-semibold text-[var(--text-primary)]">
                     <ColumnDot status={column.status} />
-                    <span className="truncate" title={title}>{title}</span>
+                    <span className="min-w-0 wrap-anywhere">{title}</span>
                     <ColumnCount shown={tasks.length} total={total} limit={column.wipLimit} />
                 </h3>
                 {canAdd && (

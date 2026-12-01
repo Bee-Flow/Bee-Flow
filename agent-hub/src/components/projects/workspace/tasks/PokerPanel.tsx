@@ -46,12 +46,12 @@ export default function PokerPanel({ projectId, tasks, canEdit, people }: { proj
                         {openItems.map(task => (
                             <li key={task.id}>
                                 <button type="button" onClick={() => setSelected(task.id)} aria-pressed={selected === task.id}
-                                    className="group flex h-10 w-full items-center gap-3 px-3 text-left transition-colors hover:bg-[var(--item-hover-bg)] aria-pressed:bg-[var(--item-active-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-primary)]">
+                                    className="group flex min-h-10 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-[var(--item-hover-bg)] aria-pressed:bg-[var(--item-active-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-primary)]">
                                     <span className="grid w-4 h-4 flex-none place-items-center rounded-full border border-[var(--border-default)] group-aria-pressed:border-[var(--accent-primary)] group-aria-pressed:bg-[var(--accent-primary)] group-aria-pressed:text-[var(--accent-primary-fg)]" aria-hidden="true">
                                         {selected === task.id && <Check className="w-2.5 h-2.5" />}
                                     </span>
                                     <TypeChip type={workItemType(task)} />
-                                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
+                                    <span className="min-w-0 flex-1 wrap-anywhere text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
                                 </button>
                             </li>
                         ))}

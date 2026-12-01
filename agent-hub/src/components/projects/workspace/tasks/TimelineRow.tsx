@@ -1,4 +1,4 @@
-// One 40px timeline row: the task on the left, its bar on the right. The bar
+// One timeline row: the task on the left, its bar on the right. The bar
 // moves as a whole and resizes from its edges; a knob on its right edge starts
 // (or finishes) a dependency.
 
@@ -9,7 +9,7 @@ import type { ProjectTask } from '@/api/queries/projectTasks';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { useChatPeople } from '../chat/chatPeople';
 import { monday, rangePlacement, taskRange, type DateMove } from './taskPlanning';
-import { Faces, StatusDot } from './planningParts';
+import { Faces, StatusDot, TIMELINE_LABEL } from './planningParts';
 import type { Dates, Timeline } from './TimelineControls';
 
 function Handle({ task, mode, disabled, label, className, children, onClick }: {
@@ -30,7 +30,7 @@ const TONE = {
 type RowProps = {
     task: ProjectTask; shown: Dates | ProjectTask; timeline: Timeline; people: ReturnType<typeof useChatPeople>; tooltip: string;
     canEdit: boolean; busy: boolean; previewing: boolean; onOpen: () => void; onDependency?: (task: ProjectTask, predecessor: ProjectTask) => void;
-    /** Shown beside the title: the task's project on My tasks. */
+    /** Shown below the title: the task's project on My tasks. */
     badge?: React.ReactNode;
 };
 
@@ -66,7 +66,7 @@ function TimelineBar({ task, timeline, canEdit, busy, previewing, position, date
     const locked = !canEdit || busy;
     const candidate = !!connectFrom && connectFrom.id !== task.id;
     return (
-        <div className={`group/bar absolute top-1.5 h-7 flex items-center rounded-md border text-[12px] transition-colors ${barTone(task, today)} ${connectFrom?.id === task.id ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}
+        <div className={`group/bar absolute top-1/2 -translate-y-1/2 h-7 flex items-center rounded-md border text-[12px] transition-colors ${barTone(task, today)} ${connectFrom?.id === task.id ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}
             style={box} title={`${task.title} · ${datesLabel}`}>
             {previewing && <span aria-hidden="true" className="absolute -top-6 left-0 z-40 whitespace-nowrap rounded bg-[var(--bg-tooltip)] text-[var(--text-tooltip)] text-[11px] px-1.5 py-0.5 tabular-nums pointer-events-none">{datesLabel}</span>}
             {!position.clippedStart && <Handle task={task} mode="start" disabled={locked} label={t('project_tasks.adjust_start', 'Adjust start: {title}', { title: task.title })} className={`${EDGE} rounded-l-md`}>{GRIP}</Handle>}
@@ -85,6 +85,8 @@ function TimelineBar({ task, timeline, canEdit, busy, previewing, position, date
 
 export default function TimelineRow({ task, shown, timeline, people, tooltip, canEdit, busy, previewing, onOpen, onDependency, badge }: RowProps) {
     const { first, count, dayWidth, format, connectFrom, setConnectFrom, setFirst } = timeline;
+    const { t } = useTranslation();
+    const title = task.title || t('project_tasks.untitled', 'Untitled task');
     const range = taskRange(shown)!;
     const position = rangePlacement(range.start, range.end, first, count);
     const datesLabel = `${format(range.start)} – ${format(range.end)}`;
@@ -96,21 +98,27 @@ export default function TimelineRow({ task, shown, timeline, people, tooltip, ca
     const lane = { width: count * dayWidth };
     const before = range.end < first;
     return (
-        <div className="group/row flex h-10 border-b last:border-b-0 border-[var(--border-subtle)]" data-testid={`planning-row-${task.id}`}>
+        <div className="group/row flex min-h-10 border-b last:border-b-0 border-[var(--border-subtle)]" data-testid={`planning-row-${task.id}`}>
             <button type="button" onClick={onOpen} title={tooltip}
-                className="sticky left-0 z-20 w-[220px] sm:w-[260px] shrink-0 flex items-center gap-2 px-3 bg-[var(--bg-card)] group-hover/row:bg-[var(--bg-secondary)] text-left border-r border-[var(--border-subtle)] transition-colors">
+                className={`${TIMELINE_LABEL} z-20 grid grid-cols-[auto_minmax(0,1fr)] content-start items-start gap-x-2 gap-y-1 px-3 py-2.5 @sm:grid-cols-[auto_minmax(0,1fr)_auto] text-left transition-colors group-hover/row:bg-[var(--bg-secondary)]`}>
                 <StatusDot status={task.status} />
-                <span className="flex-1 min-w-0 truncate text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
-                {badge && <span className="flex min-w-0 max-w-[45%] shrink">{badge}</span>}
-                <Faces ids={task.assigneeIds} people={people} />
+                <span className="min-w-0 flex-1 space-y-1">
+                    <span className="block wrap-anywhere text-[13px] leading-4 font-medium text-[var(--text-primary)]">{title}</span>
+                    {badge && <span className="block">{badge}</span>}
+                </span>
+                {task.assigneeIds.length > 0 && (
+                    <span className="col-start-2 @sm:col-start-3 @sm:row-start-1">
+                        <Faces ids={task.assigneeIds} people={people} />
+                    </span>
+                )}
             </button>
-            <div className={`relative shrink-0 h-10 transition-colors ${candidate ? 'group-hover/row:bg-[color-mix(in_srgb,var(--accent-primary)_6%,transparent)]' : ''}`} style={lane}>
+            <div className={`relative shrink-0 transition-colors ${candidate ? 'group-hover/row:bg-[color-mix(in_srgb,var(--accent-primary)_6%,transparent)]' : ''}`} style={lane}>
                 {position ? (
                     <TimelineBar task={task} timeline={timeline} canEdit={canEdit} busy={busy} previewing={previewing} position={position} datesLabel={datesLabel}
                         onConnect={onDependency ? connect : undefined} />
                 ) : (
                     // Off-range: a chip that jumps to the task's period, plus the connect knob so it can still take part in a dependency.
-                    <div className={`absolute top-2 flex items-center gap-1.5 ${before ? 'left-2' : 'right-2 flex-row-reverse'}`}>
+                    <div className={`absolute top-1/2 -translate-y-1/2 flex items-center gap-1.5 ${before ? 'left-2' : 'right-2 flex-row-reverse'}`}>
                         <button type="button" onClick={() => setFirst(monday(range.start))}
                             className="inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11.5px] tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--item-hover-bg)] hover:text-[var(--text-secondary)] transition-colors">
                             {before && <ArrowLeft className="w-3 h-3" aria-hidden="true" />}
