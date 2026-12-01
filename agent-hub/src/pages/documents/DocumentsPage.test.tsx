@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/shared/Toast';
 import { setCurrentUser } from '@/utils/scopedStorage';
-import { withQueryClient } from '../../test/queryWrapper';
+import { testQueryClient, withQueryClient } from '../../test/queryWrapper';
 import { filterChoice, openFilter, rowAction, rowActions, showArchive } from './library/libraryTestKit';
 
 /**
@@ -25,7 +25,7 @@ const { api, client } = vi.hoisted(() => ({
 }));
 vi.mock('./documentsApi', () => api);
 vi.mock('../../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/client')>()), apiClient: client, default: client }));
-vi.mock('./DocumentEditor', () => ({ default: ({ documentId }: { documentId: string }) => <div data-testid="editor-stub">editor {documentId}</div> }));
+vi.mock('./DocumentEditor', () => ({ default: ({ documentId, onBack }: { documentId: string; onBack?: () => void }) => <div data-testid="editor-stub">editor {documentId}<button type="button" onClick={onBack}>editor back</button></div> }));
 vi.mock('./HouseStylePanel', () => ({ default: () => <div data-testid="house-style-stub" /> }));
 
 const { default: DocumentsPage } = await import('./DocumentsPage');
@@ -36,6 +36,7 @@ const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new P
 
 beforeEach(() => {
     sessionStorage.clear();
+    window.history.replaceState(null, '', '/app/documents');
     for (const fn of Object.values(api)) fn.mockReset();
     client.get.mockReset().mockImplementation(async (path: string) => (path === '/api/studio-documents'
         ? { documents: [TEMPLATE], spreadsheets: false }
@@ -69,6 +70,19 @@ describe('DocumentsPage: workspace and Studio management', () => {
         await userEvent.click(within(screen.getByTestId('library-row-b')).getByRole('button', { name: /^Doc b/ }));
         expect(await screen.findByTestId('editor-stub')).toHaveTextContent('editor b');
         expect(onDocumentChange).toHaveBeenCalledWith('b');
+    });
+
+    it('comes back from a document to the folder it was opened in', async () => {
+        window.history.replaceState(null, '', '/app/documents?folder=f1');
+        const onDocumentChange = vi.fn();
+        const client = testQueryClient();
+        const ui = (id: string | null) => withQueryClient(<DocumentsPage initialDocumentId={id} onDocumentChange={onDocumentChange} />, client);
+        const view = render(ui(null));
+        await screen.findByTestId('library-row-a');
+        window.history.replaceState(null, '', '/app/documents/a');
+        view.rerender(ui('a'));
+        await userEvent.click(await screen.findByRole('button', { name: 'editor back' }));
+        expect(onDocumentChange).toHaveBeenLastCalledWith(null, '?folder=f1');
     });
 
     it('offers house style in Studio and removes the panel on return to workspace mode', async () => {

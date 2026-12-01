@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createDocument, createSpreadsheet, deleteDocument, documentRequest, getDocument, unarchiveDocument, updateDocument } from '../documentsApi';
 import { deleteDocumentForGood, renameLibraryFolder } from '@/api/documentLibraryApi';
 import { notebookApi } from '@/api/notebookApi';
-import { logger } from '@/utils/logger';
+import { useLibraryPlace } from './libraryPlace';
 import { docKeys, type LibraryFilters, type LibraryRow, type StudioDocument } from '../documentQueries';
 
 export const PAGE_SIZE = 30;
@@ -43,20 +43,15 @@ export function formatApplies(format: LibraryFormat, kind: LibraryKind, archived
     return true;
 }
 
-/** The folder the library was left in, kept for this tab of the browser: a reload opens the same one. */
-const FOLDER_KEY = 'documents.folder';
-const readFolder = (): string | undefined => { try { return sessionStorage.getItem(FOLDER_KEY) ?? undefined; } catch { return undefined; } };
-function keepFolder(id: string | undefined): void {
-    try { if (id === undefined) sessionStorage.removeItem(FOLDER_KEY); else sessionStorage.setItem(FOLDER_KEY, id); } catch (err) { logger.debug('folder not kept', err); }
-}
-
-export function useLibraryFilters() {
-    const [kind, setKind] = useState<LibraryKind>('document');
-    const [archived, setArchived] = useState(false);
+/** `onList`: the list is what the address names (no document is open over it). */
+export function useLibraryFilters(onList = true) {
+    const { place, setPlace, search } = useLibraryPlace(onList);
+    const { kind, archived, folderId } = place;
+    const setFolderId = (id: string | undefined) => setPlace({ folderId: id });
+    // The archive is one list, not by folder.
+    const setArchived = (on: boolean) => setPlace(on ? { archived: true, folderId: undefined } : { archived: false });
     const [query, setQuery] = useState('');
     const [debounced, setDebounced] = useState('');
-    const [folderId, setFolder] = useState<string | undefined>(readFolder);
-    const setFolderId = (id: string | undefined) => { keepFolder(id); setFolder(id); };
     const [visibility, setVisibility] = useState('');
     const [format, setFormat] = useState<LibraryFormat>('');
     const [category, setCategory] = useState('');
@@ -81,7 +76,7 @@ export function useLibraryFilters() {
     }), [kind, archived, debounced, folderId, category, visibility, format, sort, offset]);
 
     return {
-        filters, kind, setKind, archived, setArchived, query, setQuery, folderId, setFolderId, visibility, setVisibility,
+        filters, setPlace, search, kind, archived, setArchived, query, setQuery, folderId, setFolderId, visibility, setVisibility,
         format, setFormat, category, setCategory, sort, setSort, offset, setOffset,
     };
 }

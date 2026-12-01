@@ -62,7 +62,8 @@ export interface DocumentsPageProps {
     mode?: 'workspace' | 'studio';
     /** The open item: a document id, or `notebook/<id>` for a notebook (notebookRef). */
     initialDocumentId?: string | null;
-    onDocumentChange?: (id: string | null) => void;
+    /** The open item changed; back on the list (null), `search` is the query part of where in the library that is. */
+    onDocumentChange?: (id: string | null, search?: string) => void;
     /** The signed-in user as the app holds it (permissions, flags): what a notebook reads. */
     user?: unknown;
 }
@@ -149,7 +150,7 @@ function OpeningNotebook() {
 }
 
 export default function DocumentsPage({ mode = 'workspace', initialDocumentId = null, onDocumentChange, user }: DocumentsPageProps) {
-    const p = useLibraryPage(user);
+    const p = useLibraryPage(user, !initialDocumentId);
     const { t, f, actions } = p;
     const [selectedId, setSelectedId] = useState<string | null>(initialDocumentId);
     // An open document asks for the whole width: the menu folds to its rail while it is open.
@@ -162,7 +163,7 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
     // The reader's own templates, offered in the documents view once the gallery is open.
     const ownTemplates = useMyTemplatesQuery(galleryOpen && f.kind === 'document');
     useEffect(() => { setSelectedId(initialDocumentId); }, [initialDocumentId]);
-    const select = (id: string | null) => { setSelectedId(id); onDocumentChange?.(id); };
+    const select = (id: string | null) => { setSelectedId(id); if (id) onDocumentChange?.(id); else onDocumentChange?.(null, f.search); };
     const open = (row: LibraryRow) => select(isNotebookRow(row) ? notebookRef(row.id) : row.id);
 
     const create = async (choice: NewChoice) => {
@@ -219,7 +220,7 @@ export default function DocumentsPage({ mode = 'workspace', initialDocumentId = 
             <StarterGallery open={galleryOpen} busy={actions.create.isPending || actions.createNotebook.isPending || actions.createSheet.isPending || fromTemplate.isPending}
                 notebooks={p.notebooks} spreadsheets={p.spreadsheets} view={f.kind} templates={f.kind === 'document' ? ownTemplates.data?.templates : undefined} onClose={() => setGalleryOpen(false)}
                 error={createError ? projectErrorText(t, createError) || createError.message : null}
-                onChoose={choose} onSeeTemplates={() => { setGalleryOpen(false); f.setArchived(false); f.setKind('template'); }}
+                onChoose={choose} onSeeTemplates={() => { setGalleryOpen(false); f.setPlace({ kind: 'template', archived: false, folderId: undefined }); }}
                 onImportFile={() => { setGalleryOpen(false); importer.pick(); }}
                 onImport={f.kind === 'document' ? undefined : () => { setGalleryOpen(false); pickTemplateFile(); }} />
             <EncryptionUnlock open={!!locked} onClose={() => setLocked(null)}
@@ -242,7 +243,7 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
     const folderDialogs = useFolderDialogs(p);
     const listProps = useListProps(p, documents.acts, { onOpen, onCreate: onNew, onExport, onFile: setFileRow });
     const folders = p.folders.data || [];
-    const onTab = (next: LibraryTab) => { f.setArchived(false); f.setFolderId(undefined); f.setCategory(''); f.setFormat(''); f.setVisibility(''); f.setKind(kindOfTab(next)); };
+    const onTab = (next: LibraryTab) => { f.setCategory(''); f.setFormat(''); f.setVisibility(''); f.setPlace({ kind: kindOfTab(next), archived: false, folderId: undefined }); };
     // The intro says what can be made here, while there is nothing yet.
     const empty = listProps.status === 'ok' && !listProps.rows.length && !listProps.filtered && !f.archived && tab === 'documents';
     // Every category in use, not only those on this page of the list.
@@ -253,10 +254,10 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
     return (
         <LibraryPage className="text-[var(--ui-text)]"
             header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={onNew} onImport={onImport} onImportFile={importer.pick} onNewFolder={folderDialogs.newHere} importing={importing || importer.importing} />}
+            tabs={<Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
+                items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />}
             description={empty ? <span data-testid="documents-intro">{typesText({ notebooks: p.notebooks, spreadsheets: p.spreadsheets })}</span> : undefined}>
             <div className="flex flex-col gap-4" data-testid="documents-library">
-                <Tabs idPrefix="documents" label={t('doc_library.tabs', 'Documents, templates or text blocks')} value={tab} onChange={onTab}
-                    items={[{ id: 'documents', label: t('documents.library.documents', 'Documents') }, { id: 'templates', label: t('documents.library.templates', 'Templates') }]} />
                 <div id={tabPanelId('documents', tab)} role="tabpanel" aria-labelledby={tabId('documents', tab)} className="flex flex-col gap-4">
                     {f.archived && <ArchiveHeading onLeave={() => f.setArchived(false)} />}
                     {/* Only the Documents tab has a folder column: the folders of the Templates tab are a choice of the toolbar. */}

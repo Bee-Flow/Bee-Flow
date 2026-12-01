@@ -187,7 +187,7 @@ function TemplateKindChips({ f }: { f: ToolbarFilters }) {
         { kind: 'section' as const, label: t('doc_redesign.text_blocks', 'Text blocks') },
     ];
     // Another kind is another list: the folder and category of the one do not carry over.
-    const choose = (kind: 'template' | 'section') => { f.setFolderId(undefined); f.setCategory(''); f.setKind(kind); };
+    const choose = (kind: 'template' | 'section') => { f.setCategory(''); f.setPlace({ kind, folderId: undefined }); };
     return (
         <div role="group" aria-label={t('doc_library.template_kind', 'Templates or text blocks')} className="flex min-w-0 flex-1 flex-wrap items-center gap-1" data-testid="documents-template-kinds">
             {kinds.map(({ kind, label }) => <FilterChip key={kind} label={label} selected={f.kind === kind} onChange={() => choose(kind)} />)}

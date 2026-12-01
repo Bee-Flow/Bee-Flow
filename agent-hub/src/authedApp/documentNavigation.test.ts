@@ -27,6 +27,16 @@ describe('document navigation in the member workspace', () => {
         expect(window.location.pathname).toBe('/app/documents');
     });
 
+    it('returns to the place in the library a document was opened from', () => {
+        const { navigate } = navigation();
+        navigate('documents/d1');
+        navigate('documents?folder=f1');
+        expect(window.location.pathname + window.location.search).toBe('/app/documents?folder=f1');
+        const phone = renderHook(() => useNavigateToPage({ isMobile: true, isConsumerAccount: false }));
+        act(() => phone.result.current('documents?archived=1'));
+        expect(window.location.pathname + window.location.search).toBe('/app/documents?archived=1');
+    });
+
     it('honours replacement navigation without adding history entries', () => {
         const { navigate } = navigation();
         const push = vi.spyOn(window.history, 'pushState');
