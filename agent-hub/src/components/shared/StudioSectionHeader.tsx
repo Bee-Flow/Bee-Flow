@@ -55,9 +55,9 @@ import type { KindTileProps, TitleProps, StatusChipProps, TabMenuProps, BackButt
  * (`background: var(--text-primary)`); that fill was REJECTED for
  * interactive elements (user feedback 2026-09-03, recorded at
  * BuilderHeader.jsx:318-325 and in StatusActionPill's docblock). A filled
- * button a caller passes as `primary` MUST use the theme's accent recipe —
- * `style={PRIMARY_ACTION_STYLE}`, i.e. `background: var(--accent-primary);
- * color: var(--accent-primary-fg)` — or be a `StatusActionPill`, which
+ * button a caller passes as `primary` MUST use the theme's primary-button recipe —
+ * `style={PRIMARY_ACTION_STYLE}`, i.e. `background: var(--button-primary-bg);
+ * color: var(--button-primary-fg)` — or be a `StatusActionPill`, which
  * already does. Nothing in this header paints ink on a button.
  *
  * Props
@@ -114,8 +114,8 @@ const TAB_FOLD: Record<string, Readonly<{ strip: string; menu: string }>> = Obje
 
 /** The theme's filled-button recipe a caller-supplied `primary` must wear. */
 export const PRIMARY_ACTION_STYLE = Object.freeze({
-    background: 'var(--accent-primary)',
-    color: 'var(--accent-primary-fg)',
+    background: 'var(--button-primary-bg)',
+    color: 'var(--button-primary-fg)',
 });
 
 const BADGE_TONE_COLOR = Object.freeze({

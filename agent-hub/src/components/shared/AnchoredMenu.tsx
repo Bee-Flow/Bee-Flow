@@ -65,6 +65,8 @@ interface Placement {
  */
 const MENU_MARGIN = 8;
 const MENU_GAP = 4;
+/** A menu without a fixed width is as wide as its widest row, up to this (or the window). */
+const MENU_MAX_WIDTH = 'min(24rem, calc(100vw - 16px))';
 
 /**
  * Was this mousedown on an element's SCROLLBAR rather than its content?
@@ -140,6 +142,7 @@ export default function AnchoredMenu({
         const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
         const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
 
+        // A panel of its own width (`max-content`) reports the width its rows need; a forced one would only echo it back.
         const w = Math.max(minWidth, width ?? (align === 'stretch' ? rect.width : panel.offsetWidth || minWidth));
         const natural = panel.scrollHeight || 0;
 
@@ -243,13 +246,16 @@ export default function AnchoredMenu({
 
     if (!open || typeof document === 'undefined') return null;
 
+    const ownWidth = !width && align !== 'stretch';
     const panelStyle: React.CSSProperties = {
         position: 'fixed',
         // First paint happens off-screen so the measuring pass can read the
         // natural height without the user seeing the panel in the wrong place.
         top: placement ? placement.top : -9999,
         left: placement ? placement.left : -9999,
-        width: placement ? placement.width : (width || minWidth),
+        ...(ownWidth
+            ? { width: 'max-content', minWidth, maxWidth: MENU_MAX_WIDTH }
+            : { width: placement ? placement.width : (width || minWidth) }),
         maxHeight: placement ? placement.maxHeight : undefined,
         zIndex: 10050,
         overflowY: 'auto',

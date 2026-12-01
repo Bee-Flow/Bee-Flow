@@ -152,4 +152,23 @@ describe('AnchoredMenu: a text field inside a menu', () => {
         await user.keyboard('{End}');
         expect(screen.getByRole('menuitem', { name: 'last' })).toHaveFocus();
     });
+
+    it('is as wide as its widest row unless it is given a width, so no label is cut at the minimum', () => {
+        function Menu({ width }: { width?: number }) {
+            const anchorRef = useRef(null);
+            return (
+                <div ref={anchorRef}>
+                    <AnchoredMenu open onClose={() => {}} anchorRef={anchorRef} align="right" minWidth={200} width={width} role="menu">
+                        <button type="button" role="menuitem">Move an existing document here</button>
+                    </AnchoredMenu>
+                </div>
+            );
+        }
+        const { rerender } = render(<Menu />);
+        const panel = () => document.querySelector<HTMLElement>('[data-anchored-menu]')!;
+        expect(panel().style.width).toBe('max-content');
+        expect(panel().style.minWidth).toBe('200px');
+        rerender(<Menu width={300} />);
+        expect(panel().style.width).toBe('300px');
+    });
 });
