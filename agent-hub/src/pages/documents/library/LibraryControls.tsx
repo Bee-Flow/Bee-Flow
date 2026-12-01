@@ -145,7 +145,7 @@ function TypeChips({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLib
     const kinds = useKinds(f, notebooks, spreadsheets);
     const current = formatApplies(f.format, f.kind, f.archived) ? f.format : '';
     return (
-        <div role="group" aria-label={t('doc_redesign.filter.kind', 'Kind')} className="hidden min-w-0 flex-1 items-center gap-1 @[920px]:flex" data-testid="documents-type-chips">
+        <div role="group" aria-label={t('doc_redesign.filter.kind', 'Kind')} className="hidden min-w-0 flex-1 items-center gap-1 @[1080px]:flex" data-testid="documents-type-chips">
             {kinds.map((k) => {
                 const look = formatLook(k.value);
                 const Icon = look?.icon;
@@ -168,7 +168,7 @@ function TypeSelect({ f, notebooks, spreadsheets }: { f: ReturnType<typeof useLi
     const { t } = useTranslation();
     const kinds = useKinds(f, notebooks, spreadsheets);
     return (
-        <div className="hidden min-w-0 flex-1 sm:flex @[920px]:hidden">
+        <div className="hidden min-w-0 flex-1 sm:flex @[1080px]:hidden">
             <Select value={formatApplies(f.format, f.kind, f.archived) ? f.format : ''} onChange={(e) => f.setFormat(e.target.value as LibraryFormat)}
                 aria-label={t('documents_library.kind.choose', 'Kind of document')} data-testid="documents-type-select" className="h-8">
                 {kinds.map((k) => <option key={k.value || 'all'} value={k.value}>{k.label}</option>)}

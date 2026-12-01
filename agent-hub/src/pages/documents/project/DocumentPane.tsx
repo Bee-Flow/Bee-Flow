@@ -5,11 +5,11 @@ import { Suspense } from 'react';
 import { projectKeys } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
 import { lazy } from '@/utils/lazyWithReload';
-import { useMarkSeenWhenOpen, useProjectUnread } from '../useProjectUnread';
-import { LoadingRow } from '../workspaceUi';
-import type { ContentTabProps } from './types';
+import { useMarkSeenWhenOpen, useProjectUnread } from '@/components/projects/workspace/useProjectUnread';
+import { LoadingRow } from '@/components/projects/workspace/workspaceUi';
+import type { ContentTabProps } from '@/components/projects/workspace/content/types';
 
-const DocumentEditor = lazy(() => import('@/pages/documents/DocumentEditor'));
+const DocumentEditor = lazy(() => import('../DocumentEditor'));
 
 /** One document, full width, with its own Back; marked seen once it has been open a moment. */
 export default function DocumentPane({ projectId, documentId, onBack, currentUser }: { projectId: string; documentId: string; onBack: () => void; currentUser: ContentTabProps['currentUser'] }) {

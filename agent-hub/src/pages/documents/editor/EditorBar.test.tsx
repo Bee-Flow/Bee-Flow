@@ -133,6 +133,20 @@ describe('the editor bar', () => {
         expect(await screen.findByRole('combobox', { name: 'Who has access' })).toBeInTheDocument();
     });
 
+    it('in a project, Share opens the same dialog as the home chip, for every reader', async () => {
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            const url = String(input instanceof Request ? input.url : input);
+            if (url.includes('/members')) return json({ ownerId: 'me', members: [], people: { me: { name: 'Mo' } }, groups: {} });
+            return json({ id: 'p1', name: 'Launch' });
+        });
+        render(<PageToolbar {...pageProps({ currentUserId: 'you', doc: doc({ docType: 'page', projectId: 'p1' }) })} />, { wrapper: queryWrapper() });
+        await userEvent.click(screen.getByTestId('document-share'));
+        const share = await screen.findByRole('dialog', { name: 'Share Offerte De Vries BV' });
+        expect(await within(share).findByText('1 person in Launch can open this.')).toBeInTheDocument();
+        expect(within(share).queryByRole('combobox', { name: 'Who has access' })).toBeNull();
+    });
+
     it('shows a reader of somebody else\'s document where it lives, as a label', () => {
         render(<PageToolbar {...pageProps({ currentUserId: 'you', doc: doc({ docType: 'page', sharing: { audience: 'organisation' } }) })} />, { wrapper: queryWrapper() });
         const chip = screen.getByTestId('home-chip');

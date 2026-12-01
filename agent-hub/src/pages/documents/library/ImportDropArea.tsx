@@ -29,7 +29,7 @@ export default function ImportDropArea({ importer, enabled = true, children }: {
             )}
             {children}
             {over && (
-                <div className={cx('pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-[var(--ui-radius-lg)] border-2 border-dashed border-[var(--ui-accent)] bg-[var(--ui-bg-surface)]/90 font-medium text-[var(--ui-text)]', TEXT_MD)}>
+                <div className={cx('pointer-events-none absolute inset-0 z-20 flex items-start justify-center gap-2 pt-24 rounded-[var(--ui-radius-lg)] border-2 border-dashed border-[var(--ui-accent)] bg-[var(--ui-bg-surface)]/90 font-medium text-[var(--ui-text)]', TEXT_MD)}>
                     <FileUp className="size-5" aria-hidden="true" />{t('documents_library.import.drop', 'Drop a Word or PDF file to import it')}
                 </div>
             )}

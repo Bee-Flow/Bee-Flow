@@ -45,7 +45,7 @@ import StarterGallery, { type NewChoice } from './library/StarterGallery';
 import { addCategories } from './library/categoryFiling';
 import { useLibraryTypesText } from './library/labels';
 import { useTemplateCopy } from './library/useTemplateCopy';
-import { useMyTemplatesQuery } from '@/api/queries/projectContent';
+import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import LibraryPager from './library/LibraryPager';
 import { PAGE_SIZE, isNotebookRow, kindOfTab, tabOfKind, type useLibraryFilters, type LibraryKind, type LibraryTab, type NewDocumentInput } from './library/useLibrary';
 import { notebookIdOf, notebookRef } from './notebookRef';
@@ -248,7 +248,8 @@ function LibraryView({ p, onOpen, onNew, onExport, onUseStarter, onHouseStyle, o
     // Every category in use, not only those on this page of the list.
     const categories = p.list.data?.categories ?? [...new Set(listProps.rows.flatMap((r) => r.categories || []))].sort((a, b) => a.localeCompare(b));
     // The folder column shows once there is a folder (GUI review 2026-11-30); the first one is made from the page's menu.
-    const folderColumn = folders.length > 0;
+    // The archive is one list, not by folder.
+    const folderColumn = folders.length > 0 && !f.archived;
     return (
         <LibraryPage className="text-[var(--ui-text)]"
             header={<LibraryHeader p={p} tab={tab} onHouseStyle={onHouseStyle} onNew={onNew} onImport={onImport} onImportFile={importer.pick} onNewFolder={folderDialogs.newHere} importing={importing || importer.importing} />}

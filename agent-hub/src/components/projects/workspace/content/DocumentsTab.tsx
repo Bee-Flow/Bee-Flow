@@ -7,9 +7,8 @@
 
 import { AlertTriangle, FilePlus2, FileUp, FolderInput, LayoutGrid, List } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-    useCreateProjectDocument, useCreateProjectNotebook, useMyTemplatesQuery, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook,
-} from '@/api/queries/projectContent';
+import { useCreateProjectDocument, useCreateProjectNotebook, useProjectSection, type NewDocumentVars, type ProjectDocument, type ProjectNotebook } from '@/api/queries/projectContent';
+import { useMyTemplatesQuery } from '@/api/queries/projectPickers';
 import useTranslation, { readingLocale } from '@/hooks/useTranslation';
 import StarterGallery, { type NewChoice } from '@/pages/documents/library/StarterGallery';
 import ImportDropArea from '@/pages/documents/library/ImportDropArea';
@@ -23,10 +22,10 @@ import type { RowItem } from '../../frame/ProjectItemRows';
 import { useItemPin } from '../../frame/useItemPin';
 import ItemViewers from '../ItemViewers';
 import { backToLibrary } from './libraryOrigin';
-import DocumentPane from './DocumentPane';
-import DocumentsBody from './DocumentsBody';
+import DocumentPane from '@/pages/documents/project/DocumentPane';
+import DocumentsBody from '@/pages/documents/project/DocumentsBody';
 import { KindFilter, kindOfDoc, kindsPresent, type DocKind } from './documentKinds';
-import { useProjectDocumentMenu, useProjectImport } from './useProjectDocuments';
+import { useProjectDocumentMenu, useProjectImport } from '@/pages/documents/project/useProjectDocuments';
 import DocumentFolderBar from './DocumentFolderBar';
 import { DocumentPicker, NotebookPicker } from './pickers';
 import { useDocumentFolderView } from './useDocumentFolderView';
@@ -199,7 +198,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
     const documents = useProjectDocumentMenu({ projectId, projectName: project.name, role, me, documents: items, notebooks, pin, onOpen: open, onOpenSub });
     const importer = useProjectImport(projectId, onOpenSub);
     // The empty list has its own "New document": one button that says it, not two.
-    const listed = section.status === 'ok' && total > 0;
+    const empty = section.status === 'ok' && total === 0;
 
     return (
         <WorkspaceColumn testId="project-documents-tab">
@@ -210,7 +209,7 @@ function DocumentsList({ projectId, project, role, currentUser, onOpenSub, onOpe
                 count={null}
                 search={search} onSearch={total === 0 ? undefined : setSearch}
                 searchLabel={t('find.filter.documents', 'Filter documents')}
-                primary={canEdit && listed && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
+                primary={canEdit && !empty && <PrimaryButton icon={FilePlus2} onClick={openCreate} testId="documents-new">{t('project_content.documents_new', 'New document')}</PrimaryButton>}
                 extras={canEdit && <AddButtons notebooks={notebooksOn} onPick={setPicker} onImport={importer.pick} />}
                 filters={total > 0 && (
                     <>

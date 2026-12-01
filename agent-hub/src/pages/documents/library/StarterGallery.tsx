@@ -175,6 +175,7 @@ export default function StarterGallery(props: StarterGalleryProps) {
             <div className="space-y-5" data-testid="document-gallery">
                 {error && <p role="alert" className="text-[12px] text-[var(--error)]">{error}</p>}
                 {note && <p className="text-xs text-[var(--text-secondary)]" data-testid="document-gallery-note">{note}</p>}
+                {view === 'section' && <BlankTextBlock props={props} t={t} />}
                 {props.onImport && (
                     <Group id="doc-gallery-import" title={t('doc_redesign.gallery.import_group', 'From a file')}>
                         <Tile docType="import" title={t('doc_redesign.library.import', 'Import a template file')} hint={t('doc_template_file.import_hint', 'Import a .bftemplate file as a new template')} busy={busy} onClick={props.onImport} testId="documents-gallery-import" />
@@ -188,9 +189,7 @@ export default function StarterGallery(props: StarterGalleryProps) {
                 )}
                 {/* The person's own templates (and the ones shared with them) come before the built-in ones: they are what they came for. */}
                 {view === 'document' && templates.length > 0 && <OwnTemplatesGroup props={props} t={t} />}
-                {view === 'section'
-                    ? <BlankTextBlock props={props} t={t} />
-                    : <CustomerGroup props={props} t={t} starters={starters} />}
+                {view !== 'section' && <CustomerGroup props={props} t={t} starters={starters} />}
                 {view !== 'section' && <PresentGroup props={props} t={t} starters={starters} />}
             </div>
         </Modal>

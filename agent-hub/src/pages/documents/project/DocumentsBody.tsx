@@ -4,13 +4,13 @@ import { AlertTriangle, FileText, Pin } from 'lucide-react';
 import EmptyState from '@/components/shared/EmptyState';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';
-import DocumentCard, { CARD_GRID } from '@/pages/documents/library/DocumentCard';
-import type { LibraryLayout } from '@/pages/documents/library/LibraryControls';
+import DocumentCard, { CARD_GRID } from '../library/DocumentCard';
+import type { LibraryLayout } from '../library/LibraryControls';
 import { Menu, type MenuItem } from '@/ui/Menu';
-import ProjectItemRows, { type RowItem } from '../../frame/ProjectItemRows';
-import type { ItemPin } from '../../frame/useItemPin';
-import { GhostButton, LoadingRow, Notice } from '../workspaceUi';
-import { docTypeLabel } from './labels';
+import ProjectItemRows, { type RowItem } from '@/components/projects/frame/ProjectItemRows';
+import type { ItemPin } from '@/components/projects/frame/useItemPin';
+import { GhostButton, LoadingRow, Notice } from '@/components/projects/workspace/workspaceUi';
+import { docTypeLabel } from '@/components/projects/workspace/content/labels';
 
 function DocumentsEmpty({ onCreate }: { onCreate: (() => void) | null }) {
     const { t } = useTranslation();

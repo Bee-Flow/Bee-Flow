@@ -7,6 +7,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { getSheet, type SheetData } from '@/api/sheetApi';
 import { notebookApi } from '@/api/notebookApi';
+import { templateFillApi } from '@/api/templateFillApi';
+import { logger } from '@/utils/logger';
 import type { LibraryRow } from '../documentQueries';
 import { fetchPreviewHtml } from '../documentsApi';
 import { cellName, columnName, evaluateSheet } from '../spreadsheet/sheetEngine';
@@ -50,8 +52,8 @@ const PAPER_CSS = 'html,body{background:#fff!important}body{margin:0!important;b
 /** Only the first slide, at the frame's top left, without the viewer's dark desk, shadow and counter. */
 const DECK_CSS = 'html,body{background:transparent!important}.deck-viewer{padding:0!important;gap:0!important;align-items:flex-start!important}'
     + '.deck-count{display:none!important}.deck-frame{border-radius:0!important;box-shadow:none!important}';
-/** A notebook's text on a sheet, in the notebook's own plain type. */
-const NOTEBOOK_CSS = 'html,body{margin:0;background:#fff}body{padding:64px 72px;font:16px/1.6 ui-sans-serif,system-ui,sans-serif;color:#1a1d21}'
+/** A notebook's text on a sheet, in the notebook's own plain type; its right margin is what the card does not show, so no line is cut off. */
+const NOTEBOOK_CSS = 'html,body{margin:0;background:#fff}body{padding:64px 290px 64px 72px;font:16px/1.6 ui-sans-serif,system-ui,sans-serif;color:#1a1d21}'
     + 'h1{font-size:30px;line-height:1.2;margin:0 0 16px}h2{font-size:23px;margin:24px 0 10px}h3{font-size:19px;margin:20px 0 8px}'
     + 'p,ul,ol{margin:0 0 12px}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #d0d5dd;padding:4px 8px}';
 
@@ -104,7 +106,20 @@ export function sheetThumb(data: SheetData): Thumb {
     };
 }
 
-async function loadThumb(row: Pick<LibraryRow, 'id' | 'docType'>, signal: AbortSignal): Promise<Thumb> {
+/** What is laid out with fields: its card shows the values filled in, not the names of the fields. */
+const hasFields = (row: Pick<LibraryRow, 'docType' | 'kind'>) => row.docType !== 'page' && (!row.kind || row.kind === 'document');
+
+async function paperHtml(row: Pick<LibraryRow, 'id' | 'docType' | 'kind'>, signal: AbortSignal): Promise<string> {
+    if (hasFields(row)) {
+        try {
+            const filled = await templateFillApi.preview?.(row.id);
+            if (filled?.html) return filled.html;
+        } catch (err) { logger.debug('no filled-in picture; the document as it is stored', err); }
+    }
+    return fetchPreviewHtml(row.id, { signal, edit: false });
+}
+
+async function loadThumb(row: Pick<LibraryRow, 'id' | 'docType' | 'kind'>, signal: AbortSignal): Promise<Thumb> {
     const kind = thumbKindOf(row);
     if (kind === 'sheet') return sheetThumb(await getSheet(row.id));
     if (kind === 'notebook') {
@@ -112,13 +127,13 @@ async function loadThumb(row: Pick<LibraryRow, 'id' | 'docType'>, signal: AbortS
         const content = detail.notebook?.documentContent || '';
         return isBlankPage(content) ? { kind: 'blank' } : { kind: 'paper', html: notebookPaperHtml(content) };
     }
-    const html = await fetchPreviewHtml(row.id, { signal, edit: false });
-    if (kind === 'deck') return { kind, html: withStyle(html, DECK_CSS) };
+    if (kind === 'deck') return { kind, html: withStyle(await fetchPreviewHtml(row.id, { signal, edit: false }), DECK_CSS) };
+    const html = await paperHtml(row, signal);
     return isBlankPage(html) ? { kind: 'blank' } : { kind, html: withStyle(html, PAPER_CSS) };
 }
 
 /** A row's miniature, once `enabled` (on screen); per version, so an edit asks again. */
-export function useThumbnail(row: Pick<LibraryRow, 'id' | 'docType' | 'versionId' | 'updatedAt'>, enabled: boolean) {
+export function useThumbnail(row: Pick<LibraryRow, 'id' | 'docType' | 'kind' | 'versionId' | 'updatedAt'>, enabled: boolean) {
     return useQuery({
         queryKey: ['documents', 'thumbnail', row.id, row.versionId || row.updatedAt || ''],
         queryFn: ({ signal }) => loadThumb(row, signal),
