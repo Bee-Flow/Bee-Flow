@@ -29,8 +29,6 @@ export default {
     "apps.build_in_studio": "Build in Studio",
     "apps.sorted_by_name": "Sorted by name",
     "apps.new_badge": "new",
-    "apps.access_hint": "Only what you are allowed to use appears here",
-    "apps.footnote": "An app is a small tool someone in your organization built in App Studio — a form to fill in, a lookup, a job you would otherwise do by hand. You only see the apps that have been released to your group.",
     "apps.published_count": "{count} published",
     "apps.published_count_plural": "{count} published",
     "apps.run.restricted_title": "This app is shared with specific groups",

@@ -14,7 +14,7 @@ import ComposerPills from './ComposerPills';
 import { buildComposerTools } from './composerTools';
 import useComposerMentions, { useToolMentions, type ComposerMentions } from './useComposerMentions';
 import ExternalFilePickers from './ExternalFilePickers';
-import AddMeetingDialog from './AddMeetingDialog';
+import AddMeetingPicker from './AddMeetingPicker';
 import SourceBar from '../sources/SourceBar';
 import KnowledgeBasePanel from './KnowledgeBasePanel';
 import useComposerClaims from './useComposerClaims';
@@ -378,7 +378,12 @@ const InputArea = ({
     const canCreate = !!user && !incognito;
     const composerTools = buildComposerTools({
         t, onAttachClick: openFilePicker, incognito,
-        addRows, onAddMeeting: user && directMode ? openMeetingPicker : null,
+        addRows,
+        meetingPicker: user && directMode ? {
+            open: meetingPickerOpen,
+            onOpenChange: (next: boolean) => (next ? openMeetingPicker() : closeMeetingPicker()),
+            node: <AddMeetingPicker open={meetingPickerOpen} onClose={closeMeetingPicker} onFile={(file) => { void processFiles([file]); }} />,
+        } : null,
         canCreateImage: canCreate && externalToolsOk && orgOn('image-gen') && hasImageGen,
         canCreateFiles: canCreate && !!directMode, onSeed: seed,
         canCreateMedia, mediaMenuOpen, setMediaMenuOpen, ...fill,
@@ -555,11 +560,6 @@ const InputArea = ({
                     )}
                 </div>
             </div>
-            <AddMeetingDialog
-                open={meetingPickerOpen}
-                onClose={closeMeetingPicker}
-                onFile={(file) => { void processFiles([file]); }}
-            />
             <ExternalFilePickers
                 driveOpen={drivePickerOpen}
                 onDriveClose={() => setDrivePickerOpen(false)}

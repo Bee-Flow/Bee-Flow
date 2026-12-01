@@ -1,5 +1,5 @@
 import { Menu, X } from 'lucide-react';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import DocumentPickerPopover from './DocumentPickerPopover';
 import EmptyChatState from './EmptyChatState';
 import DocumentAskHome from '@/pages/documents/DocumentAskHome';
@@ -38,7 +38,6 @@ import { PhoneSearchButton } from '../components/shell/phone/PhoneTopBar';
 import type { FeedbackAgent } from '../components/chat/MessageItem/useMessageActions';
 import type { ComposerHandle } from '../components/chat/InputArea/index.types';
 import { directChatAddRows } from './directChatAddRows';
-import { CHAT_COLUMN } from '@/components/chat/chatColumn';
 
 const WebpagePickerPopover = lazy(() => import('../components/webpages/WebpagePickerPopover'));
 
@@ -162,14 +161,35 @@ const DirectChatView = ({
     const useProject = onUseProject && !incognito
         ? { name: activeProject ? activeProject.name || t('sidebar.projects', 'Projects') : null, onToggle: () => (activeProject ? onLeaveActiveProject() : setPickingProject(true)) }
         : null;
-    // "From Documents" and "Webpage" in the "+" menu open their pickers above the composer.
+    // "From Documents" and "Webpage" in the "+" menu open their pickers beside the menu (ComposerPills mounts them).
     const pickerAnchorRef = useRef<HTMLDivElement>(null);
     const [documentPickerOpen, setDocumentPickerOpen] = useState(false);
+    const openDocuments = (open: boolean) => { if (open) setWebpagePickerOpen(false); setDocumentPickerOpen(open); };
+    const openWebpages = (open: boolean) => { if (open) setDocumentPickerOpen(false); setWebpagePickerOpen(open); };
     const addRows = directChatAddRows({
-        t, incognito: !!incognito, webpages: !!canUseWebpagesSide,
-        openDocuments: () => { setWebpagePickerOpen(false); setDocumentPickerOpen(true); },
-        openWebpages: () => { setDocumentPickerOpen(false); setWebpagePickerOpen(true); },
+        t, incognito: !!incognito,
+        documents: {
+            open: documentPickerOpen, onOpenChange: openDocuments,
+            node: (
+                <div className="relative">
+                    <DocumentPickerPopover anchorRef={pickerAnchorRef} open={documentPickerOpen} onClose={() => setDocumentPickerOpen(false)}
+                        onSelect={openDocumentInSidePanel} placement="above" />
+                </div>
+            ),
+        },
+        webpages: canUseWebpagesSide ? {
+            open: webpagePickerOpen, onOpenChange: openWebpages,
+            node: (
+                <div className="relative">
+                    <Suspense fallback={null}>
+                        <WebpagePickerPopover anchorRef={pickerAnchorRef} open={webpagePickerOpen} onClose={() => setWebpagePickerOpen(false)}
+                            onSelect={openWebpageInSidePanel} placement="above" />
+                    </Suspense>
+                </div>
+            ),
+        } : null,
     });
+    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); };
     const onChip = (chip: StarterChipId) => {
         const composer = composerRef.current;
         if (!composer) return;
@@ -214,30 +234,6 @@ const DirectChatView = ({
         addRows,
         handleRef: composerRef,
     };
-    // The pickers of "From Documents" and "Webpage", anchored just above the composer.
-    const sendFromHome = (text: string, attachments: ChatAttachment[]) => { shouldForceScrollRef.current = true; sendMessage(text, attachments); };
-    const composerPickers = !incognito && (
-        <div ref={pickerAnchorRef} className={`relative mx-auto w-full ${CHAT_COLUMN}`}>
-            {documentPickerOpen && (
-                <DocumentPickerPopover
-                    anchorRef={pickerAnchorRef}
-                    open
-                    onClose={() => setDocumentPickerOpen(false)}
-                    onSelect={openDocumentInSidePanel}
-                    placement="above"
-                />
-            )}
-            {canUseWebpagesSide && (
-                <WebpagePickerPopover
-                    anchorRef={pickerAnchorRef}
-                    open={webpagePickerOpen}
-                    onClose={() => setWebpagePickerOpen(false)}
-                    onSelect={openWebpageInSidePanel}
-                    placement="above"
-                />
-            )}
-        </div>
-    );
     return (
                     /* Direct Chat Mode */
                     <>
@@ -290,7 +286,6 @@ const DirectChatView = ({
                                             {sidePanelDocumentId && !isMobile ? (
                                                 // "Ask Bee" on a page: the chat names the page beside it instead of the general home.
                                                 <DocumentAskHome documentId={sidePanelDocumentId} onAsk={(text) => sendFromHome(text, [])}>
-                                                    {composerPickers}
                                                     <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
                                                 </DocumentAskHome>
                                             ) : (
@@ -300,7 +295,6 @@ const DirectChatView = ({
                                                 disabledChips={incognito ? ['document', 'meeting', 'template'] : []}
                                                 disabledReason={t('chat_state.chip_off_incognito', 'Not in an incognito chat: files and templates have to be stored.')}
                                             >
-                                                {composerPickers}
                                                 <InputArea {...composerProps} onSendMessage={sendFromHome} shieldApplies />
                                             </ChatHome>
                                             )}
@@ -365,7 +359,6 @@ const DirectChatView = ({
                                                 </button>
                                             </div>
                                         )}
-                                        {composerPickers}
                                         <InputArea
                                             onSendMessage={(text: string, attachments: ChatAttachment[]) => {
                                                 shouldForceScrollRef.current = true;

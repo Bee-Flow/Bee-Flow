@@ -185,7 +185,7 @@ export default function FilesSection({ projectId, canEdit, uploaderName, uploadR
                 <FileList
                     status={status} files={query.data?.files || []} onRetry={() => { query.refetch(); }}
                     emptyText={canEdit
-                        ? t('project_work.knowledge.files_empty_editor', 'Drop files here or use Add knowledge.')
+                        ? t('project_work.library.files_empty_editor', 'Drop files here or use Add reference.')
                         : t('project_work.knowledge.files_empty', 'No reference files yet.')}
                     row={(file) => (
                         <FileRow onOpen={() => onOpen?.(file.id)} key={file.id} file={file} uploader={uploaderName(file.uploadedBy)} canDelete={canEdit}

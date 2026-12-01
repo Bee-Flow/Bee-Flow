@@ -90,7 +90,7 @@ export const INVENTORY: Row[] = [
     { page: 'studio', flags: 'legacy automations page', url: '/app/ai-tasks', shows: { current: 'rail-aiTasks' } },
     { page: 'notebooks', flags: '→ studio/documents (replace)', url: '/app/notebooks', lands: '/app/studio/documents', shows: { current: 'rail-documents' }, nav: 'notebooks' },
     { page: 'studio', flags: 'showStudio, studioRoute (notebook)', url: '/app/notebooks/n1', shows: { testId: 'notebook-load-error' }, nav: 'notebooks/n1', navUrl: '/app/studio/documents/notebook/n1' },
-    { page: 'webpages', flags: '→ toolbox/webpages (replace)', url: '/app/webpages', lands: '/app/toolbox/webpages', shows: { heading: 'Webpages' } },
+    { page: 'webpages', flags: '→ apps/webpages (replace)', url: '/app/webpages', lands: '/app/apps/webpages', shows: { heading: 'Webpages' } },
     // ── Cowork ────────────────────────────────────────────────────────────
     { page: 'cowork', flags: 'initialCoworkId', url: '/app/cowork', shows: { testId: 'cowork-page' }, nav: 'cowork' },
     // A page of Cowork is a destination (a task by its id, the others by name): opening one pushes, from the
@@ -113,9 +113,9 @@ export const INVENTORY: Row[] = [
     { page: 'projects', flags: 'showProjects, initialProjectRoute (create)', url: '/app/projects/new', shows: { testId: 'project-create' }, nav: 'projects/new' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id)', url: '/app/projects/p1', shows: { testId: 'project-workspace' }, nav: 'projects/p1' },
     { page: 'projects', flags: 'showProjects, initialProjectRoute (id, tab)', url: '/app/projects/p1/chats', shows: { testId: 'project-workspace' }, nav: 'projects/p1/chats' },
-    { page: 'toolbox', url: '/app/toolbox', shows: { testId: 'apps-start' }, nav: 'toolbox' },
-    { page: 'webpages', flags: 'webpageId (from the address)', url: '/app/toolbox/webpages', shows: { heading: 'Webpages' }, nav: 'webpages' },
-    { page: 'apps', url: '/app/apps', shows: { heading: 'Applications' }, nav: 'apps' },
+    { page: 'toolbox', url: '/app/apps', shows: { testId: 'apps-start' }, nav: 'toolbox' },
+    { page: 'webpages', flags: 'webpageId (from the address)', url: '/app/apps/webpages', shows: { heading: 'Webpages' }, nav: 'webpages' },
+    { page: 'apps', url: '/app/apps/list', shows: { heading: 'Applications' }, nav: 'apps' },
     { page: 'appRun', flags: 'appRunId', url: `/app/apps/${APP_ID}`, shows: { text: 'This app is not available to you' }, nav: `apps/${APP_ID}` },
     { page: 'forms', url: '/app/forms', shows: { heading: 'Forms' }, nav: 'forms' },
     { page: 'formView', flags: 'formViewToken', url: '/app/forms/tok1', shows: { heading: 'This form is not available' }, nav: 'forms/tok1' },

@@ -60,9 +60,9 @@ describe('PAGE_ROUTES is frozen', () => {
             agentWizard: '/app/agent-wizard',
             studio: '/app/studio',
             cowork: '/app/cowork',
-            apps: '/app/apps',
+            apps: '/app/apps/list',
             forms: '/app/forms',
-            toolbox: '/app/toolbox',
+            toolbox: '/app/apps',
             documents: '/app/documents',
             reports: '/app/reports',
             meetings: '/app/meetings',
@@ -71,7 +71,7 @@ describe('PAGE_ROUTES is frozen', () => {
             search: '/app/search',
             notebooks: '/app/notebooks',
             projects: '/app/projects',
-            webpages: '/app/toolbox/webpages',
+            webpages: '/app/apps/webpages',
             uiGallery: '/app/ui-gallery',
         });
     });
@@ -189,7 +189,7 @@ const FROZEN_LEGACY = [
     ['/app/admin/compliance/dpia', 'admin', 'complianceDeadlineNotifier'],
     ['/app/admin/compliance/iso_controls', 'admin', 'compliance/events'],
     ['/app/admin/compliance/iso_training', 'admin', 'complianceDeadlineNotifier'],
-    // The page's view in Apps (/app/toolbox/webpages/wp1), and the page in Studio's Webpages section, where it is changed.
+    // The page's view in Apps (/app/apps/webpages/wp1), and the page in Studio's Webpages section, where it is changed.
     ['/app/webpages/wp1', 'webpages', 'webpage builder/automation tool results'],
     ['/app/studio/webpages/wp1', 'studio', 'side-panel AI context editor URL'],
 ];
@@ -221,9 +221,9 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/studio/cowork/c1', 'cowork'],
             ['/app/meeting-notes/m1', 'meetings'], // forwards to Meetings (/app/meetings/m1)
             ['/app/studio/meeting-notes/m1', 'meetings'], // Meetings' life as a Studio section
-            ['/app/webpages/w1', 'webpages'], // forwards to the Toolbox (/app/toolbox/webpages/w1)
+            ['/app/webpages/w1', 'webpages'], // forwards to Apps (/app/apps/webpages/w1)
             ['/app/studio/webpages', 'studio'], // Studio's Webpages section (making and changing a page)
-            ['/app/toolbox', 'toolbox'],
+            ['/app/toolbox', 'toolbox'], // Apps was the Toolbox: forwards to /app/apps
             ['/app/toolbox/webpages/w1', 'webpages'],
             ['/admin', 'admin'], // bare pre-/app forms
             ['/admin/users', 'admin'],
@@ -234,7 +234,7 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
             ['/app/a/sh0rt', 'agents'],
             ['/app/agent/full-id', 'agents'],
             ['/app/d/c0nv', 'agents'],
-            ['/app/apps', 'apps'],
+            ['/app/apps', 'toolbox'], // Apps' Start page, which lists the apps too; the list itself is /app/apps/list
             ['/app/apps/app-1', 'appRun'],
             ['/app/forms', 'forms'],
             ['/app/forms/tok3n', 'formView'],
@@ -307,7 +307,7 @@ describe('FROZEN_LEGACY: paths the server has minted into mailboxes and tickets'
 describe('mobile allow-list is frozen', () => {
     it('matches the frozen set exactly', () => {
         expect([...MOBILE_ALLOWED_PAGES].sort(), MOVE_HINT).toEqual(
-            ['agents', 'approvals', 'appRun', 'apps', 'cowork', 'documents', 'formView', 'forms', 'meetings', 'projects', 'search', 'settings'].sort(),
+            ['agents', 'approvals', 'appRun', 'apps', 'cowork', 'documents', 'formView', 'forms', 'meetings', 'projects', 'search', 'settings', 'toolbox'].sort(),
         );
     });
 
@@ -391,15 +391,21 @@ describe('the route table', () => {
         expect(matchAppRoute('/app/billing').redirect).toBe('billing');
         expect(matchAppRoute('/app/agent-designer').redirect).toBe('/app/studio/agents');
         expect(matchAppRoute('/app/agent-designer/ag1').redirect).toBeNull();
-        expect(matchAppRoute('/app/webpages').redirect).toBe('/app/toolbox/webpages');
-        expect(matchAppRoute('/app/webpages/w1').redirect).toBe('/app/toolbox/webpages/w1');
-        // Studio's Webpages section is Studio's again (making and changing); Apps opens a page at /app/toolbox/webpages.
+        expect(matchAppRoute('/app/webpages').redirect).toBe('/app/apps/webpages');
+        expect(matchAppRoute('/app/webpages/w1').redirect).toBe('/app/apps/webpages/w1');
+        // Studio's Webpages section is Studio's again (making and changing); Apps opens a page at /app/apps/webpages.
         expect(matchAppRoute('/app/studio/webpages')).toMatchObject({ page: 'studio', redirect: null });
         expect(matchAppRoute('/app/studio/webpages/w1/code')).toMatchObject({ page: 'studio', redirect: null });
-        expect(matchAppRoute('/app/toolbox/webpages/w1')).toMatchObject({ page: 'webpages', params: { webpageId: 'w1' }, redirect: null });
-        expect(matchAppRoute('/app/toolbox/apps').redirect).toBe('/app/apps');
+        expect(matchAppRoute('/app/apps/webpages/w1')).toMatchObject({ page: 'webpages', params: { webpageId: 'w1' }, redirect: null });
+        // Apps was the Toolbox: every old address forwards.
+        expect(matchAppRoute('/app/toolbox/webpages/w1').redirect).toBe('/app/apps/webpages/w1');
+        expect(matchAppRoute('/app/toolbox/webpages').redirect).toBe('/app/apps/webpages');
+        expect(matchAppRoute('/app/toolbox/apps').redirect).toBe('/app/apps/list');
         expect(matchAppRoute('/app/toolbox/forms').redirect).toBe('/app/forms');
-        expect(matchAppRoute('/app/toolbox')).toMatchObject({ page: 'toolbox', redirect: null });
+        expect(matchAppRoute('/app/toolbox')).toMatchObject({ page: 'toolbox', redirect: '/app/apps' });
+        expect(matchAppRoute('/app/apps')).toMatchObject({ page: 'toolbox', redirect: null });
+        expect(matchAppRoute('/app/apps/list')).toMatchObject({ page: 'apps', redirect: null });
+        expect(matchAppRoute('/app/apps/0b9e3c5a-1d2f-4c3b-9a8e-7f6d5c4b3a21')).toMatchObject({ page: 'appRun' });
         expect(matchAppRoute('/app/notebooks').redirect).toBe('/app/studio/documents');
         expect(matchAppRoute('/app/meeting-notes').redirect).toBe('/app/meetings');
         expect(matchAppRoute('/app/studio/meeting-notes/m1').redirect).toBe('/app/meetings/m1');

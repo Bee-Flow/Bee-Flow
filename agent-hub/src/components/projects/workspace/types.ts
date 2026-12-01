@@ -17,12 +17,13 @@ export type WorkspaceTabId =
     | 'notebooks'
     | 'meetings'
     | 'knowledge'
+    | 'library'
     | 'members'
     | 'activity'
     | 'settings';
 
 const WORKSPACE_TABS: readonly WorkspaceTabId[] = Object.freeze([
-    'overview', 'chats', 'tasks', 'documents', 'notebooks', 'meetings', 'knowledge', 'members', 'activity', 'settings',
+    'overview', 'chats', 'tasks', 'documents', 'notebooks', 'meetings', 'knowledge', 'library', 'members', 'activity', 'settings',
 ]);
 
 /** Tab ids of the previous project page, so an old link still lands somewhere sensible. */
@@ -30,7 +31,7 @@ const LEGACY_TABS: Readonly<Record<string, WorkspaceTabId>> = Object.freeze({
     general: 'settings',
     threads: 'chats',
     resources: 'overview',
-    memory: 'knowledge',
+    memory: 'overview',
     danger: 'settings',
 });
 

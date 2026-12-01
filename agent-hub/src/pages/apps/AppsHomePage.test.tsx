@@ -160,7 +160,7 @@ describe('AppsHomePage when the directory could not be loaded', () => {
         await user.click(screen.getByText('Retry'));
 
         expect(await screen.findByText('CRM Pipeline')).toBeInTheDocument();
-        expect(screen.getByText(/Only what you are allowed to use appears here/i)).toBeInTheDocument();
+        expect(screen.getByRole('searchbox')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 });
@@ -708,40 +708,15 @@ describe('AppsHomePage new badge', () => {
     });
 });
 
-// ── APPS-12: the two explanations ───────────────────────────────────
+// ── APPS-12: no explanations around the directory ───────────────────
 describe('AppsHomePage explanations', () => {
-    it('says beside the filters that this is only what you may use', async () => {
+    it('shows the apps without a line about access or a footnote about what an app is', async () => {
         asMock(studioAppsApi.listAccessible).mockResolvedValue({
             apps: [{ id: 'a1', name: 'CRM Pipeline', isPublished: true }],
         });
         render(<AppsHomePage />);
         await screen.findByText('CRM Pipeline');
-
-        // The claim is true of the data: the server filters to owner /
-        // org-published / shared-group, and this page drops everything that
-        // is not published on top of that.
-        expect(screen.getByText(/Only what you are allowed to use appears here/i)).toBeInTheDocument();
-    });
-
-    it('closes with the footnote about what an app is and who sees it', async () => {
-        asMock(studioAppsApi.listAccessible).mockResolvedValue({
-            apps: [{ id: 'a1', name: 'CRM Pipeline', isPublished: true }],
-        });
-        render(<AppsHomePage />);
-        await screen.findByText('CRM Pipeline');
-
-        expect(screen.getByText(/An app is a small tool someone in your organization built/i))
-            .toBeInTheDocument();
-    });
-
-    it('explains neither when there is no directory to explain', async () => {
-        render(<AppsHomePage />);
-        await screen.findByText(/No apps have been shared with you yet/i);
-
-        // The empty state already says the whole story; two more paragraphs
-        // under it would be three ways of saying "nothing here yet".
         expect(screen.queryByText(/Only what you are allowed to use appears here/i)).not.toBeInTheDocument();
-        expect(screen.queryByText(/An app is a small tool someone in your organization built/i))
-            .not.toBeInTheDocument();
+        expect(screen.queryByText(/An app is a small tool someone in your organization built/i)).not.toBeInTheDocument();
     });
 });

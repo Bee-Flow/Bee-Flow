@@ -7,7 +7,7 @@ import {
     closestCorners, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor, useSensor, useSensors,
     type CollisionDetection, type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { DEFAULT_COLUMNS, taskColumn, type BoardColumn } from '@/api/queries/projectBoard';
 import { type ProjectTask, type TaskStatus } from '@/api/queries/projectTasks';
 import type { useChatPeople } from '../chat/chatPeople';
@@ -34,6 +34,9 @@ export interface TaskBoardProps {
     mayDelete?: (task: ProjectTask) => boolean;
     /** Opens the column settings, optionally at one column's name or WIP limit (the lane's "…" menu). */
     onConfigure?: (focus?: BoardFocus) => void;
+    /** A board across projects ("My tasks"): what a card shows of where it belongs, and which cards may move. */
+    cardBadge?: (task: ProjectTask) => ReactNode;
+    canEditTask?: (task: ProjectTask) => boolean;
 }
 
 const COLUMN_PREFIX = 'column:';
@@ -49,7 +52,7 @@ const boardCollisions: CollisionDetection = (args) => {
     return closestCorners({ ...args, droppableContainers: args.droppableContainers.filter(c => c.id !== `${CARD_PREFIX}${args.active.id}`) });
 };
 
-export default function TaskBoard({ tasks, canEdit, people, onOpen, onMove, onDelete, mayDelete, onConfigure, columns: configured, assignments = {}, onCreate, busy, allTasks = tasks }: TaskBoardProps) {
+export default function TaskBoard({ tasks, canEdit, people, onOpen, onMove, onDelete, mayDelete, onConfigure, columns: configured, assignments = {}, onCreate, busy, allTasks = tasks, cardBadge, canEditTask }: TaskBoardProps) {
     const [active, setActive] = useState<ProjectTask | null>(null);
     const sensors = useSensors(
         useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -75,7 +78,7 @@ export default function TaskBoard({ tasks, canEdit, people, onOpen, onMove, onDe
         setActive(null);
         const task = tasks.find(t => t.id === e.active.id);
         const over = e.over ? String(e.over.id) : '';
-        if (!canEdit || busy || !task || !over) return;
+        if (!canEdit || busy || !task || !over || (canEditTask && !canEditTask(task))) return;
         if (over.startsWith(COLUMN_PREFIX)) {
             // Column drops append, also when reordering within the same column.
             move(task, over.slice(COLUMN_PREFIX.length), null);
@@ -92,7 +95,8 @@ export default function TaskBoard({ tasks, canEdit, people, onOpen, onMove, onDe
                 {columns.map(c => (
                     <Lane key={c.column.id} column={c.column} total={c.total} columns={definitions} onCreate={onCreate} tasks={c.tasks}
                         canEdit={canEdit && !busy} people={people} dragging={!!active} onConfigure={onConfigure}
-                        onOpenTask={onOpen} onMoveTask={(task, columnId) => move(task, columnId, null)} onDeleteTask={onDelete} mayDelete={mayDelete} />
+                        onOpenTask={onOpen} onMoveTask={(task, columnId) => move(task, columnId, null)} onDeleteTask={onDelete} mayDelete={mayDelete}
+                        cardBadge={cardBadge} canEditTask={canEditTask} />
                 ))}
             </div>
             <DragOverlay>{active && <DragCard task={active} />}</DragOverlay>

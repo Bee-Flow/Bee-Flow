@@ -1517,8 +1517,6 @@ module.exports = {
     "automations.ready.ago_min": "{n} min ago",
     "automations.ready.ago_now": "just now",
     "automations.ready.aiact": "AI Act check",
-    "automations.ready.automap_link": "Editor preferences",
-    "automations.ready.automap_note": "\"Map fields automatically\" is a personal preference and now lives in your profile under",
     "automations.ready.description": "Description (recommended)",
     "automations.ready.description_ok": "Description",
     "automations.ready.error": "Could not check right now.",

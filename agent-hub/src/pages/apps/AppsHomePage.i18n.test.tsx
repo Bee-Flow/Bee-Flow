@@ -224,14 +224,12 @@ describe('AppsHomePage i18n — the chrome around the grid', () => {
         expect(screen.queryByText(/No apps match/i)).not.toBeInTheDocument();
     });
 
-    it('translates the order line, the access hint and the footnote', async () => {
+    it('translates the order line', async () => {
         asMock(studioAppsApi.listAccessible).mockResolvedValue({ apps: [app('a1'), app('a2')] });
         render(<AppsHomePage />);
         await screen.findByText('App a1');
 
         expect(screen.getByText('«apps.sorted_by_name»')).toBeInTheDocument();
-        expect(screen.getByText('«apps.access_hint»')).toBeInTheDocument();
-        expect(screen.getByText('«apps.footnote»')).toBeInTheDocument();
     });
 
     it('translates the card footer: the category and the "new" badge', async () => {

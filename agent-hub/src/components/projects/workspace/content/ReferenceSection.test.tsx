@@ -20,18 +20,8 @@ vi.mock('@/utils/helpers', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/utils/helpers')>()),
     authFetch: (...args: unknown[]) => helpers.authFetch(...args),
 }));
-vi.mock('@/components/knowledge/memory/MemoryPanel', () => ({
-    default: ({ projectId, canEdit, projectOnly, startAdding }: { projectId: string; canEdit: boolean; projectOnly?: boolean; startAdding?: boolean }) => (
-        <div data-testid="memory-panel" data-project={projectId} data-can-edit={String(canEdit)} data-project-only={String(!!projectOnly)} data-adding={String(!!startAdding)} />
-    ),
-}));
-const memories = vi.hoisted(() => ({ rows: [] as Array<{ id: string; content: string; summary: string | null }> }));
-vi.mock('@/api/queries/memoryList', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/api/queries/memoryList')>()),
-    useMemoryFirstPageQuery: () => ({ data: { items: memories.rows, total: memories.rows.length }, refetch: async () => undefined }),
-}));
 
-import KnowledgeTab from './KnowledgeTab';
+import ReferenceSection from './ReferenceSection';
 
 const FILES = {
     kbId: 'kb-files',
@@ -64,7 +54,7 @@ function routes(overrides: Record<string, RouteAnswer> = {}) {
 
 function renderTab(role: ContentTabProps['role'], extra: Partial<ContentTabProps> = {}) {
     const handlers = { onOpenSub: vi.fn(), onNavigate: vi.fn() };
-    render(withQueryClient(<KnowledgeTab {...tabProps(role, handlers, extra)} />));
+    render(withQueryClient(<ReferenceSection {...tabProps(role, handlers, extra)} />));
     return handlers;
 }
 
@@ -72,71 +62,32 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 beforeEach(() => {
     for (const m of ['get', 'post', 'put', 'patch', 'delete'] as const) client[m] = vi.fn();
-    memories.rows = [];
     client.get.mockImplementation(routes());
     client.put.mockImplementation(async () => ({ success: true }));
     client.delete.mockImplementation(async () => ({ success: true }));
     helpers.authFetch = vi.fn(async () => json(201, { file: { id: 'f9', name: 'plan.txt', status: 'processing' } }));
 });
 
-describe('KnowledgeTab: what the project knows', () => {
-    it('is one column of sections that says what Bee knows: instructions, everything in the project, reference files, knowledge bases, memory', async () => {
+describe('ReferenceSection: what Bee looks things up in', () => {
+    it('is the part of the Library that says what Bee looks things up in: reference files and knowledge bases', async () => {
         renderTab('editor');
         await screen.findByText('brief.pdf');
-        expect(screen.getByText('What Bee knows in this project')).toBeInTheDocument();
         expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
-            'Instructions', 'Everything in this project', 'Reference files (3)', 'Knowledge bases (1)', 'Memory',
+            'Reference for Bee', 'Reference files (3)', 'Knowledge bases (1)',
         ]);
+        expect(screen.getByText(/What Bee looks things up in\. Nobody edits these here/)).toBeInTheDocument();
         expect(screen.getByText('Files only Bee reads, such as a contract or a handbook. Up to 20 MB each.')).toBeInTheDocument();
+        // How Bee behaves is no content: instructions and memory are on the Overview.
+        expect(screen.queryByText('Instructions')).toBeNull();
+        expect(screen.queryByTestId('project-memory-section')).toBeNull();
     });
-
-    it('states in one sentence which project items Bee can read, with the numbers of the Documents and Meetings tabs', async () => {
-        renderTab('editor');
-        // One document and one notebook are the two rows of the Documents tab; one meeting is the Meetings tab.
-        expect(await screen.findByText('Bee can read the 2 documents and 1 meeting of this project.')).toBeInTheDocument();
-    });
-
-    it('edits the instructions here, in a dialog with an example, and saves them on the loaded version', async () => {
-        const user = userEvent.setup();
-        client.put.mockImplementation(async (_path: string, body: Record<string, unknown>) => ({ id: 'p1', ...body }));
-        renderTab('editor', { project: { ...tabProps('editor', { onOpenSub: vi.fn(), onNavigate: vi.fn() }).project, customInstructions: '', version: 4 } });
-        expect(await screen.findByText('Not set. Tell Bee how to work here: tone, audience, what to keep in mind.')).toBeInTheDocument();
-        await user.click(screen.getByTestId('knowledge-instructions-edit'));
-        const dialog = await screen.findByRole('dialog', { name: 'Instructions for Bee' });
-        expect(within(dialog).getByText(/^For example:/)).toBeInTheDocument();
-        await user.type(within(dialog).getByTestId('project-field-instructions'), 'Write short and practical.');
-        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/projects/p1', { customInstructions: 'Write short and practical.', version: 4 }));
-    });
-
-    it('has the memory switch, the latest facts and the way to all of them', async () => {
-        const user = userEvent.setup();
-        memories.rows = [{ id: 'm1', content: 'The move is on 12 December.', summary: null }, { id: 'm2', content: 'x', summary: 'Ilse approves spending.' }];
-        client.put.mockImplementation(async (_path: string, body: Record<string, unknown>) => ({ id: 'p1', ...body }));
-        renderTab('editor');
-        const section = within(await screen.findByTestId('project-memory-section'));
-        expect(section.getByText('Off. When on, Bee keeps useful facts from this project\'s chats.')).toBeInTheDocument();
-        expect(section.getByTestId('project-memory-latest')).toHaveTextContent('The move is on 12 December.');
-        expect(section.getByTestId('project-memory-latest')).toHaveTextContent('Ilse approves spending.');
-        await user.click(section.getByRole('switch', { name: 'Remember facts' }));
-        await waitFor(() => expect(client.put).toHaveBeenCalledWith('/api/projects/p1', expect.objectContaining({ extractMemories: true })));
-        expect(screen.queryByTestId('memory-panel')).not.toBeInTheDocument();
-        await user.click(section.getByTestId('project-memory-manage'));
-        const panel = await screen.findByTestId('memory-panel');
-        expect(panel).toHaveAttribute('data-project', 'p1');
-        expect(panel).toHaveAttribute('data-project-only', 'true');
-    });
-
-    it('offers exactly three things under Add knowledge', async () => {
+    it('offers two things under Add reference', async () => {
         const user = userEvent.setup();
         renderTab('editor');
         await screen.findByText('brief.pdf');
-        await user.click(screen.getByRole('button', { name: 'Add knowledge' }));
-        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Upload reference files', 'Link a knowledge base', 'Add a memory']);
-        await user.click(screen.getByRole('menuitem', { name: 'Add a memory' }));
-        expect(await screen.findByTestId('memory-panel')).toHaveAttribute('data-adding', 'true');
+        await user.click(screen.getByRole('button', { name: 'Add reference' }));
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Upload reference files', 'Link a knowledge base']);
     });
-
     it('lists files with their state, and the linked bases without the files base', async () => {
         renderTab('editor');
         expect(await screen.findByText('brief.pdf')).toBeInTheDocument();
@@ -164,25 +115,20 @@ describe('KnowledgeTab: what the project knows', () => {
         expect(await screen.findByText('The knowledge bases of this project could not be loaded.')).toBeInTheDocument();
     });
 
-    it('gives a viewer the same sections read-only: no Add knowledge, no Edit, no delete or unlink, a switch that cannot be flipped', async () => {
-        const user = userEvent.setup();
+    it('gives a viewer the same sections read-only: no Add reference, no delete or unlink', async () => {
         renderTab('viewer');
         await screen.findByText('brief.pdf');
         await screen.findByText('Handbook');
-        expect(screen.getByText('You can see what Bee knows in this project. Editors and owners can change it.')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Add knowledge' })).not.toBeInTheDocument();
-        expect(screen.queryByTestId('knowledge-instructions-edit')).not.toBeInTheDocument();
+        expect(screen.getByText('You can see what Bee looks things up in. Editors and owners can change it.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Add reference' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('project-files-input')).not.toBeInTheDocument();
         expect(screen.queryByTestId('project-files-dropzone')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Delete brief.pdf' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Unlink Handbook' })).not.toBeInTheDocument();
-        expect(screen.getByRole('switch', { name: 'Remember facts' })).toBeDisabled();
-        await user.click(screen.getByTestId('project-memory-manage'));
-        expect(await screen.findByTestId('memory-panel')).toHaveAttribute('data-can-edit', 'false');
     });
 });
 
-describe('KnowledgeTab: files', () => {
+describe('ReferenceSection: files', () => {
     it('uploads a picked file as multipart into the project', async () => {
         const user = userEvent.setup();
         renderTab('editor');
@@ -233,12 +179,12 @@ describe('KnowledgeTab: files', () => {
     });
 });
 
-describe('KnowledgeTab: knowledge bases', () => {
+describe('ReferenceSection: knowledge bases', () => {
     const undo = useUndoCapture();
     it('links a readable base of the same organisation', async () => {
         const user = userEvent.setup();
         renderTab('editor');
-        await user.click(await screen.findByRole('button', { name: 'Add knowledge' }));
+        await user.click(await screen.findByRole('button', { name: 'Add reference' }));
         await user.click(screen.getByRole('menuitem', { name: 'Link a knowledge base' }));
         const dialog = await screen.findByRole('dialog', { name: 'Link a knowledge base' });
         expect(await within(dialog).findByText('Sales playbook')).toBeInTheDocument();

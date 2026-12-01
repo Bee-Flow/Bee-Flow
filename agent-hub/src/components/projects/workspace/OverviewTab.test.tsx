@@ -98,11 +98,11 @@ describe('OverviewTab — the Add menu and the right column', () => {
     it('adds through one menu: the five things a tab makes, and inviting people', async () => {
         const { user, onOpenTab } = renderOverview('owner');
         await user.click(screen.getByRole('button', { name: 'Add' }));
-        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['New chat', 'Private chat with Bee', 'New task', 'New meeting', 'New document', 'Add knowledge', 'Invite people']);
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['New chat', 'Private chat with Bee', 'New task', 'New meeting', 'New document', 'Add a reference file', 'Invite people']);
         await user.click(screen.getByRole('menuitem', { name: 'Private chat with Bee' }));
         expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'private');
         await user.click(screen.getByRole('button', { name: 'Add' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Add knowledge' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Add a reference file' }));
         expect(onOpenTab).toHaveBeenCalledWith('knowledge', null, 'upload');
         await user.click(screen.getByRole('button', { name: 'Add' }));
         await user.click(screen.getByRole('menuitem', { name: 'Invite people' }));
@@ -114,14 +114,25 @@ describe('OverviewTab — the Add menu and the right column', () => {
         expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
     });
 
-    it('says what Bee knows here in one line each, once known', async () => {
+    it('says how Bee works here and what it reads, in one line each, and opens the Library', async () => {
         const { user, onOpenTab } = renderOverview('owner');
         const knows = screen.getByTestId('overview-knowledge');
+        expect(within(knows).getByRole('heading', { name: 'Bee in this project' })).toBeInTheDocument();
         expect(within(knows).getByText('Instructions: set')).toBeInTheDocument();
         expect(await within(knows).findByText('Bee can read 1 document and 1 meeting')).toBeInTheDocument();
         expect(await within(knows).findByText('1 reference file')).toBeInTheDocument();
-        await user.click(within(knows).getByRole('button', { name: 'Open Knowledge' }));
-        expect(onOpenTab).toHaveBeenCalledWith('knowledge');
+        expect(within(knows).getByText('Memory: off')).toBeInTheDocument();
+        await user.click(within(knows).getByRole('button', { name: 'Open Library' }));
+        expect(onOpenTab).toHaveBeenCalledWith('library');
+    });
+
+    it('switches the memory here, and opens the facts Bee keeps beside the page', async () => {
+        const { user, api } = renderOverview('owner', { 'PUT /api/projects/p1': (call: { body: unknown }) => ({ id: 'p1', ...(call.body as object) }) });
+        const memory = within(screen.getByTestId('knows-memory'));
+        await user.click(memory.getByRole('switch', { name: 'Remember facts' }));
+        await waitFor(() => expect(api.callsTo('PUT', '/api/projects/p1').at(-1)?.body).toEqual(expect.objectContaining({ extractMemories: true })));
+        await user.click(memory.getByTestId('project-memory-manage'));
+        expect(await screen.findByRole('dialog', { name: 'Manage memories' })).toBeInTheDocument();
     });
 
     it('changes the instructions and adds files from the overview card', async () => {
@@ -181,7 +192,9 @@ describe('OverviewTab — the start checklist of a new project', () => {
         expect(within(list).getByTestId('checklist-invite')).toHaveAttribute('data-done', 'true');
         expect(within(list).getByTestId('checklist-instructions')).not.toHaveAttribute('data-done');
         await user.click(within(list).getByRole('button', { name: /Tell Bee what this project is about/ }));
-        expect(onOpenTab).toHaveBeenCalledWith('knowledge');
+        expect(await screen.findByRole('dialog', { name: 'Instructions for Bee' })).toBeInTheDocument();
+        expect(onOpenTab).not.toHaveBeenCalledWith('knowledge');
+        await user.keyboard('{Escape}');
         await user.click(within(list).getByRole('button', { name: /Start the first chat/ }));
         expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'create');
         await user.click(within(list).getByRole('button', { name: 'Hide this list' }));

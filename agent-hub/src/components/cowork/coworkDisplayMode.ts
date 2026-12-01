@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
-export type CoworkMode = 'orb' | 'chat' | 'advanced';
+/** Talking with Bee (the orb), or the plain overview. */
+export type CoworkMode = 'orb' | 'advanced';
 export const DisplayMode = createContext<CoworkMode>('orb');
 export const useCoworkMode = () => useContext(DisplayMode);
 
@@ -15,6 +16,8 @@ export function savedMode(key: string): CoworkMode | null {
     if (fallback) return fallback;
     try {
         const value = localStorage.getItem(key);
-        return value === 'orb' || value === 'chat' || value === 'advanced' ? value : null;
+        // "Chat only" is no view any more: whoever chose it talks to Bee.
+        if (value === 'chat') return 'orb';
+        return value === 'orb' || value === 'advanced' ? value : null;
     } catch { return null; }
 }

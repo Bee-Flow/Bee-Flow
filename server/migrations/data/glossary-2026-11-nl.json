@@ -834,18 +834,6 @@
         "Je taken en hun instellingen in één overzicht."
       ]
     },
-    "cowork_home.tour.find": {
-      "nl": "Eerst zoek ik je vergaderingen op in Vergaderingen. Ik zie alleen wat jij ook mag zien.",
-      "was": [
-        "Eerst zoek ik je vergaderingen op in Meeting Notes. Ik zie alleen wat jij ook mag zien."
-      ]
-    },
-    "cowork_home.tour.find_sample": {
-      "nl": "**Vergaderingen** · Pilotoverleg\n\nBesluit · De pilot start maandag.\n\nActie · Alex deelt vrijdag de checklist.",
-      "was": [
-        "**Meeting Notes** · Pilotoverleg\n\nBesluit · De pilot start maandag.\n\nActie · Alex deelt vrijdag de checklist."
-      ]
-    },
     "cowork_home.untitled": {
       "nl": "Opdracht zonder naam",
       "was": [

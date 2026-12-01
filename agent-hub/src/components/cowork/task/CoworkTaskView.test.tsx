@@ -195,7 +195,8 @@ describe('CoworkTaskView', () => {
         expect(block).toHaveTextContent('It would have gone to you. Nothing was sent.');
         expect(within(block).getByTestId('cowork-task-would-receive-text')).toHaveTextContent('Three invoices are overdue. Two meetings moved.');
         expect(screen.queryByLabelText('What should be done?')).toBeNull();
-        await user.click(within(block).getByText('Advanced'));
+        // Approve, change and test again stand side by side: nothing to unfold first.
+        expect(within(block).getByRole('button', { name: 'Test, sends nothing' })).toBeVisible();
         await user.click(within(block).getByRole('button', { name: 'Change something' }));
         expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toHaveFocus();
         expect(screen.getByLabelText('What should be done?')).toHaveValue('Sum up the week.');

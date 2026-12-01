@@ -8,7 +8,7 @@ import type { CoworkItem, CoworkRun } from '@/api/cowork.types';
 import type { PlanState } from '@/api/coworkPlan.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { NeedCardData } from '../coworkNeedsModel';
-import { orbInsight, type OrbInsight } from './orbInsight';
+import { orbInsight, type OrbInsight, type OrbWorkDone } from './orbInsight';
 import CoworkActivity from '../CoworkActivity';
 import type { OrbWork } from '../CoworkOrbSources';
 import CoworkProposalDetails from '../CoworkProposalDetails';
@@ -21,6 +21,10 @@ import type { TaskConversation } from './useTaskConversation';
 interface Props {
     item: CoworkItem; plan?: PlanState; select: (v: OrbView) => void; chat: TaskConversation;
     saved: boolean; need?: NeedCardData; latest: CoworkRun | null; live?: ReactNode; active?: string; t: TranslateFn;
+    /** How what this screen just did with the steps ended (made again, tested). */
+    done?: OrbWorkDone;
+    /** Start the test of the steps (it changes and sends nothing); absent where they cannot be tested now. */
+    onTest?: () => void;
 }
 
 function feedback(s: TaskConversation, t: TranslateFn) {
@@ -70,7 +74,7 @@ function Destinations({ chat, t }: Pick<Props, 'chat' | 't'>) {
     </nav>;
 }
 
-function RecoveryAction({ need, chat, t, primary, select, item }: Pick<Props, 'need' | 'chat' | 't' | 'select' | 'item'> & Pick<OrbInsight, 'primary'>) {
+function RecoveryAction({ need, chat, t, primary, select, item, onTest }: Pick<Props, 'need' | 'chat' | 't' | 'select' | 'item' | 'onTest'> & Pick<OrbInsight, 'primary'>) {
     const repair = useNeedAct(chat.setReply);
     if (need?.connection?.canResume) return <button className={BUTTON_PRIMARY} onClick={chat.resume}>{t('cowork_task.action.resume', 'Resume')}</button>;
     if (need?.kind === 'sign_in' || need?.problem === 'signed_out') return <a className={BUTTON_PRIMARY}
@@ -80,20 +84,22 @@ function RecoveryAction({ need, chat, t, primary, select, item }: Pick<Props, 'n
             done: t('cowork_home.done.fixed', 'Fixed. Cowork is testing the steps once; nothing is sent.')})}>{t('cowork_home.fix.fix_it', 'Fix it for me')}</button>
         <Failure error={repair.error} t={t} />
     </>;
-    return primary && <button className={BUTTON_PRIMARY} onClick={() => select(primary.view)}>{primary.label}</button>;
+    if (!primary) return null;
+    if ('action' in primary) return onTest ? <button className={BUTTON_PRIMARY} onClick={onTest} data-testid="cowork-orb-test">{primary.label}</button> : null;
+    return <button className={BUTTON_PRIMARY} onClick={() => select(primary.view)}>{primary.label}</button>;
 }
 
-function Controls({ item, chat, need, insight: { primary, hasResult }, select, plan, t }: Props & { insight: OrbInsight }) {
+function Controls({ item, chat, need, insight: { primary, hasResult }, select, plan, onTest, t }: Props & { insight: OrbInsight }) {
     if (chat.busy) return null;
-    if (chat.pendingBrief) return <div className="flex gap-2">
+    if (chat.pendingBrief) return <div className="flex flex-wrap items-center gap-2">
         <button className={BUTTON_PRIMARY} onClick={chat.saveBrief}>{plan?.draft ? t('cowork_task.edit.save_test', 'Save and test') : t('cowork_task.edit.save', 'Save')}</button>
         <button className={LINK_INLINE} onClick={chat.cancel}>{t('cowork_task.edit.cancel', 'Cancel')}</button>
     </div>;
     if (hasDestinations(chat)) return <Destinations chat={chat} t={t} />;
     if (!primary && !hasResult) return null;
     return <div className="flex flex-wrap items-center gap-2">
-        <RecoveryAction need={need} primary={primary} select={select} chat={chat} t={t} item={item} />
-        {hasResult && primary?.view !== 'result' && <button className={LINK_INLINE} onClick={() => select('result')}><FileText size={15}/>{t('cowork_task.orb.open_result', 'Open result')}</button>}
+        <RecoveryAction need={need} primary={primary} select={select} chat={chat} t={t} item={item} onTest={onTest} />
+        {hasResult && !(primary && 'view' in primary && primary.view === 'result') && <button className={LINK_INLINE} onClick={() => select('result')}><FileText size={15}/>{t('cowork_task.orb.open_result', 'Open result')}</button>}
     </div>;
 }
 

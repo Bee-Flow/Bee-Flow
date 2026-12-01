@@ -45,6 +45,30 @@ describe('ComposerToolsMenu', () => {
         expect(screen.queryByTestId('composer-tools-panel')).not.toBeInTheDocument();
     });
 
+    it('a click on a row that hovering already opened keeps it open: a small menu and a picker never fold away on a click', async () => {
+        const user = userEvent.setup();
+        const onOpenChange = vi.fn();
+        const { rerender } = render(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
+            { id: 'create', label: 'Create', group: 'add', kind: 'menu', rows: [
+                { id: 'create-document', label: 'Document', group: 'create', kind: 'action', onSelect: vi.fn() },
+            ] },
+            { id: 'knowledge', label: 'Knowledge', group: 'reach', kind: 'panel', open: false, onOpenChange },
+        ])} />);
+        await openMenu(user);
+        await user.click(screen.getByTestId('composer-tool-create'));
+        await user.click(screen.getByTestId('composer-tool-create'));
+        expect(screen.getByTestId('composer-tool-create')).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByTestId('composer-tools-sub-create')).toBeInTheDocument();
+
+        // A picker that is open already: a click on its row asks nothing, it stays open.
+        rerender(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
+            { id: 'knowledge', label: 'Knowledge', group: 'reach', kind: 'panel', open: true, onOpenChange },
+        ])} />);
+        onOpenChange.mockClear();
+        await user.click(screen.getByTestId('composer-tool-knowledge'));
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
     it('shows one trigger, and the rows only once opened', async () => {
         const user = userEvent.setup();
         render(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
@@ -144,23 +168,6 @@ describe('ComposerToolsMenu', () => {
         expect(onSelect).not.toHaveBeenCalled();
     });
 
-    it('advertises live state while shut — otherwise collapsing the row hides it', async () => {
-        const user = userEvent.setup();
-        const { rerender } = render(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
-            { id: 'web-search', label: 'Web search', kind: 'toggle', on: false, dot: false, onSelect: vi.fn() },
-        ])} />);
-        expect(screen.queryByTestId('composer-tools-dot')).not.toBeInTheDocument();
-
-        rerender(<ComposerToolsMenu items={partial<ComponentProps<typeof ComposerToolsMenu>['items']>([
-            { id: 'web-search', label: 'Web search', kind: 'toggle', on: true, dot: true, onSelect: vi.fn() },
-        ])} />);
-        expect(screen.getByTestId('composer-tools-dot')).toBeInTheDocument();
-
-        // …and gets out of the way once the panel says the same thing in words.
-        await openMenu(user);
-        expect(screen.queryByTestId('composer-tools-dot')).not.toBeInTheDocument();
-        expect(screen.getByTestId('composer-tool-web-search')).toHaveAttribute('aria-checked', 'true');
-    });
 
     it('renders the handed-off pickers even when no row survives its gating', () => {
         // A picker row and the picker it opens are gated separately; the picker

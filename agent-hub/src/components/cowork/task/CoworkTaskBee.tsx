@@ -46,6 +46,15 @@ function GuidedResult({ item, facts, onChange, t }: { item: CoworkItem; facts: F
     return <>{notice && <p role="status">{notice}</p>}<CoworkTaskResult item={item} latest={facts.latest} locale={locale} t={t} /></>;
 }
 
+/** What the orb needs to say how this screen's own work ended, and to start a test (only where the steps can be tested now). */
+function orbWorkDone(facts: Facts) {
+    const testable = !!facts.plan && canTry(facts.plan) && !facts.live;
+    return {
+        done: { making: facts.maker.making, tryState: facts.tryOut.state, tryError: facts.tryOut.error },
+        onTest: testable ? () => facts.tryOut.start.mutate() : undefined,
+    };
+}
+
 function SelectableSteps({plan, chat, t}: {plan: PlanState | undefined; chat: TaskConversation; t: TranslateFn}) {
     if (!plan?.draft) return null;
     return <CoworkStepRail steps={planSteps(plan, t)} selected={chat.selected} toggle={chat.toggle} disabled={chat.dialog.isPending} t={t} />;
@@ -60,7 +69,7 @@ export default function CoworkTaskBee({ onGone, item, facts, view, saved, setVie
     const draft = facts.plan?.draft;
     const live = facts.live ? <CurrentActivity item={item} facts={facts} t={t} /> : undefined;
     const workspace = <CoworkOrbWorkspace item={item} plan={facts.plan} chat={chat} select={setView} saved={saved}
-        need={facts.cards[0]} latest={facts.latest} live={live}
+        need={facts.cards[0]} latest={facts.latest} live={live} {...orbWorkDone(facts)}
         active={active} t={t} />;
     const current = view === 'edit' && facts.plan && !draft ? 'what' : view;
     const result = <RunRead facts={facts} t={t}><GuidedResult item={item} facts={facts} onChange={() => setView('edit')} t={t} /></RunRead>;

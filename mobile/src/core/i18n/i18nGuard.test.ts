@@ -367,7 +367,6 @@ const SAME_WORDS_OWN_KEY = new Map<string, string>([
     ['mobile.flow.rename', OTHER_RENAME],
     ['mobile.flow.set.hide', "automations.output.hide folds an output table's technical columns; this hides a JSON extract"],
     ['mobile.flow.set.rename', OTHER_RENAME],
-    ['mobile.flow.settings.editor', "automations.header.view_editor names the builder's canvas view; this heads the device's editor preferences"],
     ['mobile.flow.status_draft', "automations.header.step_draft and automations.library.blockDraft are a library step's state; the web's automation state word has no key"],
     ['mobile.flow.tab_steps', OTHER_STEPS],
     ['mobile.flow.versions.not_saved', "automations.templates.orgEmptyTitle is the template gallery's empty state; this is an automation never saved"],

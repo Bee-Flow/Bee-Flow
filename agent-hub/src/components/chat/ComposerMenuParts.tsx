@@ -21,11 +21,10 @@ interface MenuTriggerProps {
     onToggle: () => void;
     name: string;
     testId: string;
-    showDot: boolean;
 }
 
 /** The "+" button, or a labelled one ("Tools · 2", "Tools · Handbook"). */
-export function MenuTrigger({ trigger = null, open, onToggle, name, testId, showDot }: MenuTriggerProps) {
+export function MenuTrigger({ trigger = null, open, onToggle, name, testId }: MenuTriggerProps) {
     return trigger ? (
         <button
             type="button"
@@ -65,13 +64,6 @@ export function MenuTrigger({ trigger = null, open, onToggle, name, testId, show
             <Plus
                 className={`w-[18px] h-[18px] [transition:transform_0.18s_cubic-bezier(0.22,_1,_0.36,_1)] ${open ? '[transform:rotate(45deg)]' : '[transform:none]'}`}
             />
-            {showDot && !open && (
-                <span
-                    aria-hidden="true"
-                    data-testid="composer-tools-dot"
-                    className="[position:absolute] [top:2px] [right:2px] w-[6px] h-[6px] [border-radius:9999px] [background:var(--accent-primary)] [box-shadow:0_0_0_2px_var(--bg-primary)]"
-                />
-            )}
         </button>
     );
 }

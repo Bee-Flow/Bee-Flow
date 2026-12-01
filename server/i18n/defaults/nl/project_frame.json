@@ -3,7 +3,6 @@
     "project_frame.add.chat": "Nieuwe chat",
     "project_frame.add.document": "Nieuw document",
     "project_frame.add.invite": "Mensen uitnodigen",
-    "project_frame.add.knowledge": "Kennis toevoegen",
     "project_frame.add.label": "Toevoegen",
     "project_frame.add.meeting": "Nieuwe vergadering",
     "project_frame.add.task": "Nieuwe taak",
@@ -41,8 +40,6 @@
     "project_frame.knows.meetings_other": "{count} vergaderingen",
     "project_frame.knows.memory_off": "Geheugen: uit",
     "project_frame.knows.memory_on": "Geheugen: aan",
-    "project_frame.knows.open": "Kennis openen",
-    "project_frame.knows.title": "Wat Bee hier weet",
     "project_frame.list.empty": "Een project houdt de chats, taken, vergaderingen en documenten van één klus bij elkaar, en laat je er met collega's aan werken.",
     "project_frame.list.filter": "Projecten filteren…",
     "project_frame.list.my_tasks": "Mijn taken",
@@ -118,11 +115,30 @@
     "project_frame.share.with_access": "Mensen met toegang",
     "project_frame.share.you": "(jij)",
     "project_frame.tasks.complete": "\"{title}\" afvinken",
-    "project_frame.viewer_banner": "Je kunt alles in dit project lezen. Vraag een eigenaar als je iets wilt wijzigen."
+    "project_frame.viewer_banner": "Je kunt alles in dit project lezen. Vraag een eigenaar als je iets wilt wijzigen.",
+    "project_frame.my_tasks.due_overdue": "Te laat",
+    "project_frame.my_tasks.due_today": "Vandaag",
+    "project_frame.my_tasks.due_week": "Komende 7 dagen",
+    "project_frame.my_tasks.due_none": "Geen deadline",
+    "project_frame.my_tasks.open_project": "Project openen",
+    "project_frame.my_tasks.open_project_named": "Project {name} openen",
+    "project_frame.my_tasks.search": "Taken filteren…",
+    "project_frame.my_tasks.all_projects": "Alle projecten",
+    "project_frame.my_tasks.overdue_only": "Alleen te laat",
+    "project_frame.my_tasks.group_by": "Groeperen op",
+    "project_frame.my_tasks.by_due": "Deadline",
+    "project_frame.my_tasks.no_match": "Geen van je taken past bij dit filter.",
+    "project_frame.my_tasks.show_all": "Al mijn taken tonen",
+    "project_frame.my_tasks.view": "Weergave",
+    "project_frame.my_tasks.view_list": "Lijst",
+    "project_frame.my_tasks.view_board": "Bord"
   },
   "sameAsEnglish": [
     "project_frame.kind.spreadsheet",
     "project_frame.knows.documents_one",
+    "project_frame.my_tasks.by_project",
+    "project_frame.my_tasks.due_later",
+    "project_frame.my_tasks.project_filter",
     "project_frame.overview.recent"
   ]
 }

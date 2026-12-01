@@ -204,6 +204,9 @@
 /* ComposerToolsMenu rows. The "+" panel replaced the composer's icon row, so
    its rows carry the hover affordance those buttons used to. Inline styles
    cover everything else in that component; only :hover needs a class. */
+.composer-tool-row {
+    background: transparent;
+}
 .composer-tool-row:hover:not(:disabled) {
     background: var(--bg-tertiary);
 }

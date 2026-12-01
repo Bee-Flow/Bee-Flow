@@ -49,7 +49,8 @@ describe('ReadinessRail', () => {
         expect(await screen.findByText('1 question left')).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: /Yes, customers or the public · Bee thinks this/ })).toHaveAttribute('aria-checked', 'true');
         expect(screen.getByTestId('ready-aiAct')).toHaveAttribute('data-state', 'todo');
-        expect(screen.getByRole('link', { name: 'Editor preferences' })).toHaveAttribute('href', '/app/settings/appearance');
+        // Mapping fields is no setting any more: no note sends anyone to look for it.
+        expect(screen.queryByRole('link', { name: 'Editor preferences' })).not.toBeInTheDocument();
     });
 
     it('shows no AI Act card once Bee checked it by itself, and ticks the row', async () => {

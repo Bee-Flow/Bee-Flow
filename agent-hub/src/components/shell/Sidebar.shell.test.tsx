@@ -10,7 +10,9 @@ afterEach(() => { resetChatListFilter(); });
 // approvals went when the menu became compact. Licence, entitlements and
 // polls are stubbed the way Sidebar.studioNav.test.jsx stubs them.
 
-const { licenseMock, storeMock, fetchMock, appsMock } = vi.hoisted(() => ({
+const { licenseMock, storeMock, fetchMock, appsMock, entMock } = vi.hoisted(() => ({
+    // The person's own grants (can) and what the organisation has (orgHas); everything by default.
+    entMock: { can: (_id: string): boolean => true, orgHas: (_id: string): boolean => true },
     licenseMock: { hasFeature: (_f: string): boolean => true },
     // The published apps; the menu-closing cases publish one so the Toolbox row has a panel to open.
     appsMock: { apps: [] as Array<{ id: string; name: string; isPublished: boolean }> },
@@ -25,7 +27,7 @@ vi.mock('../licensing/LicenseContext', () => ({
     useLicenseContext: () => ({ hasFeature: (f: string) => licenseMock.hasFeature(f), deploymentMode: 'cloud' }),
 }));
 vi.mock('../licensing/EntitlementsContext', () => ({
-    useEntitlements: () => ({ can: () => true, lockReason: () => null, loading: false, error: null }),
+    useEntitlements: () => ({ can: (id: string) => entMock.can(id), orgHas: (id: string) => entMock.orgHas(id), lockReason: () => null, loading: false, error: null }),
 }));
 vi.mock('../../utils/helpers', () => ({
     API_BASE: '',
@@ -77,6 +79,8 @@ beforeEach(() => {
     cleanup();
     // Without the webpages licence: someone who may make webpages gets the Toolbox row for that alone.
     licenseMock.hasFeature = (f) => f !== 'webpages';
+    entMock.can = () => true;
+    entMock.orgHas = () => true;
     storeMock.data = {};
     fetchMock.answers = {};
     appsMock.apps = [];
@@ -281,6 +285,18 @@ describe('Sidebar — Meetings is on the Apps side', () => {
         const places = within(screen.getByTestId('main-navigation'));
         expect(places.getByTestId('nav-meetings')).toBeTruthy();
         expect(places.getByTestId('nav-documents')).toBeTruthy();
+    });
+
+    it('a member outside the App Studio group opens the apps published to them, and gets no Studio', async () => {
+        appsMock.apps = [{ id: 'a1', name: 'Quote intake', isPublished: true }];
+        // App Studio is given to the group that builds: not to this member, but the organisation has it.
+        entMock.can = (id) => id !== 'app_studio';
+        entMock.orgHas = () => true;
+        const perms = [...MEMBER_PERMS, 'use_apps'];
+        renderSidebar(memberProps({ user: { id: 'm1', orgRole: 'member', permissions: perms }, hasPermission: (p: string) => perms.includes(p) }));
+        expect(await screen.findByTestId('nav-toolbox-apps')).toBeTruthy();
+        expect(document.querySelector('[data-tour="nav-studio"]')).toBeNull();
+        expect(screen.queryByTestId('workspace-switch-studio')).toBeNull();
     });
 
     it('lights Meetings in that one menu on the Meetings page, with the chats still under it', () => {

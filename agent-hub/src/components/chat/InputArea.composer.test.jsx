@@ -134,7 +134,8 @@ describe('InputArea — what is on the toolbar', () => {
 
         await user.click(plus);
         expect(screen.getByTestId('composer-tool-attach')).toBeInTheDocument();
-        expect(screen.getByTestId('composer-tools-panel')).toHaveTextContent(/^Upload files/);
+        // Upload files sits last, right above the box.
+        expect(screen.getByTestId('composer-tools-panel')).toHaveTextContent(/Upload files$/);
         await user.click(plus);
 
         // Apps waits for the integration read; each render here starts with an
@@ -364,9 +365,6 @@ describe('InputArea — Skills (C4)', () => {
         // The union, not the sum — a skill both attached and switched on is one.
         await openTools(user);
         expect(screen.getByTestId('composer-tool-skills')).toHaveTextContent(/^Skills3$/);
-        // And while the menu is shut, the "+" says something differs from the default.
-        await user.click(screen.getByTestId('composer-tools-button'));
-        expect(screen.getByTestId('composer-tools-dot')).toBeInTheDocument();
     });
 
     it('shows no Skills row where the beta is off — an empty promise is worse', async () => {

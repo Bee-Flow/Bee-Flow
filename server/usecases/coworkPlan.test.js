@@ -227,3 +227,24 @@ test('approval waits for the try-out a plan Cowork made needs; what Cowork prove
     await assert.rejects(approvePlan({ item: ITEM, fingerprint: fp }, deps), (e) => e.status === 422 && e.code === 'cowork_plan_untried' && /'X' failed/.test(e.message));
     await approvePlan({ item: ITEM, fingerprint: fp, proven: true }, deps);
 });
+
+test('a try-out left "running" (its screen was closed) is read once more, so an approval is not refused for a try-out that ended', async () => {
+    const { deps } = world();
+    const fp = (await planStateOf(ITEM, deps)).draft.fingerprint;
+    let record = { automationId: 'auto-1', fingerprint: fp, tryId: 'run-1', status: 'running', required: true, summary: null, problems: [], rounds: 1, at: '' };
+    const settled = [];
+    deps.tryOf = async () => record;
+    deps.settleTry = async (item, tryId) => { settled.push([item.id, tryId]); record = { ...record, status: 'passed' }; };
+    const state = await planStateOf(ITEM, deps);
+    assert.deepStrictEqual(settled, [['s1', 'run-1']]);
+    assert.strictEqual(state.tried.status, 'passed');
+    await approvePlan({ item: ITEM, fingerprint: fp }, deps);
+});
+
+test('a run that cannot be read keeps the try-out as it is: the plan still reads', async () => {
+    const { deps } = world();
+    const fp = (await planStateOf(ITEM, deps)).draft.fingerprint;
+    deps.tryOf = async () => ({ automationId: 'auto-1', fingerprint: fp, tryId: 'run-1', status: 'running', required: true, summary: null, problems: [], rounds: 1, at: '' });
+    deps.settleTry = async () => { throw new Error('run gone'); };
+    assert.strictEqual((await planStateOf(ITEM, deps)).tried.status, 'running');
+});

@@ -22,13 +22,15 @@ export interface SectionToolbarProps {
     /** Secondary actions (outlined buttons, menus). */
     extras?: React.ReactNode;
     testId?: string;
+    /** False where the page above already gives the section a heading (the Library): no second one for a screen reader. */
+    headed?: boolean;
 }
 
-export default function SectionToolbar({ title, count, search, onSearch, searchLabel, filters, primary, extras, testId }: SectionToolbarProps) {
+export default function SectionToolbar({ title, count, search, onSearch, searchLabel, filters, primary, extras, testId, headed = true }: SectionToolbarProps) {
     return (
         <div className="flex flex-wrap items-center gap-2" data-testid={testId ?? 'studio-section-header'} role="group" aria-label={title}>
             {/* The tab names the section on screen; a screen reader still gets its heading. */}
-            <h2 className="sr-only">{title}</h2>
+            {headed && <h2 className="sr-only">{title}</h2>}
             {onSearch && <SearchField value={search || ''} onChange={onSearch} label={searchLabel || ''} wrapperClassName="w-full sm:w-56" />}
             {filters}
             {count != null && (

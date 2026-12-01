@@ -234,8 +234,7 @@ export default function AppsHomePage({ scope }: { scope?: AppDirectoryScope | nu
     const isEmpty = !loading && !error && apps.length === 0;
     // A failure is not an answer. With the fetch broken and nothing in hand,
     // the page may not put the directory chrome on anyway: the counted pill,
-    // the search box, "Only what you are allowed to use appears here" and the
-    // footnote about who sees what are all statements about this reader's
+    // the search box and the categories are all statements about this reader's
     // ACCESS, and they would be made at the one moment the server said
     // nothing at all. The banner is then the whole page — "we could not ask"
     // has to stay distinguishable from "we asked, and it is empty".
@@ -266,13 +265,6 @@ export default function AppsHomePage({ scope }: { scope?: AppDirectoryScope | nu
                         onChange={setCategory}
                         t={t}
                     />
-                    {/* Why the directory is short: it is not the org's app
-                        list, it is yours. Said here rather than only in the
-                        footnote, because "where are the other twelve?" is
-                        asked while looking at the grid. */}
-                    <span className="ml-auto text-[11px] text-[var(--text-tertiary)]">
-                        {t('apps.access_hint', 'Only what you are allowed to use appears here')}
-                    </span>
                 </div>
             )}
 

@@ -71,6 +71,12 @@ export interface Deps {
     policyOf?: (userId: string) => Promise<CoworkPolicy>;
     /** The item's last try-out (stores/coworkPlanTries.mts); without it, none is known. */
     tryOf?: (scheduleId: string) => Promise<PlanTryRecord | null>;
+    /**
+     * Read a try-out that is still marked running, which closes its record when the run is over (./coworkPlanTry.mts
+     * tryStateOf). A try-out whose screen was closed or reloaded is never read by that screen again: without this its
+     * record would stay "running" and an approval would be refused for a try-out that in fact ended.
+     */
+    settleTry?: (item: Item, tryId: string) => Promise<unknown>;
 }
 
 function defaultDeps(): Deps {
@@ -83,6 +89,7 @@ function defaultDeps(): Deps {
         lookups: toolLookups(),
         policyOf: (userId) => policyOfOwner(userId),
         tryOf: (id) => (nodeRequire('../stores/coworkPlanTries.mts') as typeof import('../stores/coworkPlanTries.mts')).coworkPlanTries().getPlanTry(id),
+        settleTry: (item, tryId) => (nodeRequire('./coworkPlanTry.mts') as { tryStateOf: (input: { item: Item; tryId: string }) => Promise<unknown> }).tryStateOf({ item, tryId }),
     };
 }
 
@@ -173,11 +180,17 @@ export async function draftOf(automation: AutomationRow, deps: Pick<Deps, 'looku
 /** The automation a plan of `userId` can be made from (core/cowork/plan/planSource.mts), else null. */
 const ownAutomation = (automationId: string | null | undefined, userId: string, deps: Deps): Promise<AutomationRow | null> => planSourceOf(automationId, userId, deps);
 
-/** The item's last try-out, for the plan on screen. */
-async function triedFor(item: Item, automation: AutomationRow | null, draft: PlanDraft | null, deps: Pick<Deps, 'tryOf'>): Promise<PlanTried | null> {
+/** The item's last try-out, for the plan on screen. One still marked running is read first, so it is closed if it ended. */
+async function triedFor(item: Item, automation: AutomationRow | null, draft: PlanDraft | null, deps: Pick<Deps, 'tryOf' | 'settleTry'>): Promise<PlanTried | null> {
     if (!deps.tryOf || !automation || !draft) return null;
     const titles = new Map(draft.view.steps.map((s) => [s.id, s.title]));
-    return triedOf(await deps.tryOf(item.id).catch(() => null), automation.id, draft.fingerprint, titles);
+    let record = await deps.tryOf(item.id).catch(() => null);
+    if (record?.status === 'running' && record.tryId && deps.settleTry) {
+        // Best effort: a run that cannot be read keeps the record as it is, and the next read tries again.
+        await deps.settleTry(item, record.tryId).catch(() => undefined);
+        record = await deps.tryOf(item.id).catch(() => record);
+    }
+    return triedOf(record, automation.id, draft.fingerprint, titles);
 }
 
 /**

@@ -92,7 +92,7 @@ function webpagesTarget(page: string, replace: boolean): NavigationTarget | null
     const head = isPage(page, 'webpages') ? 'webpages' : null;
     if (!head) return null;
     const id = page.slice(head.length).split(/[/:?]/).filter(Boolean)[0] || null;
-    return target(id ? `/app/toolbox/webpages/${id}` : '/app/toolbox/webpages', { page: 'webpages' }, replace);
+    return target(id ? `/app/apps/webpages/${id}` : '/app/apps/webpages', { page: 'webpages' }, replace);
 }
 
 /** The page names, in the order the old navigateToPage tried them, so every alias keeps landing where it did. */

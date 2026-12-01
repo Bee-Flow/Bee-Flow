@@ -13,7 +13,6 @@ import useStepGraphEdits from './useStepGraphEdits';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
-import scopedStorage from '@/utils/scopedStorage';
 import { toast } from '@/components/shared/Toast';
 import { useBuilderConfirm } from '../BuilderConfirmContext';
 import { layerKeysThatReach, listLayers } from '../flow/flowletScope';
@@ -169,8 +168,8 @@ export default function useBuildTabModel(p: BuildTabProps) {
     const realOutputById = useMemo(() => buildRealOutputMap(scopedDef, state.steps, enteredRun), [scopedDef, state.steps, enteredRun]);
 
     // Auto-map-on-connect preference (on by default), per-user — read on mount.
-    // The toggle lives in Profile › Preferences › Editor preferences.
-    const [autoMapEnabled] = useState(() => scopedStorage.getItem('autoMapOnConnect') !== '0');
+    // Connecting two steps always fills the new step's fields from the step before it; they stay editable.
+    const autoMapEnabled = true;
 
     const manager = useFlowletsManager({ rootDef, scopeKey, setScopeKey, onVisualEditRoot, confirmAction, builderApi });
     const { paletteLayers, layerSummaries } = useLayerRows(rootDef, scopeKey);
