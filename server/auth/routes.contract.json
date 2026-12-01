@@ -498,6 +498,9 @@
     "DELETE /api/studio-documents/:id/field-notes/:noteId": {
       "gate": "auth"
     },
+    "DELETE /api/studio-documents/:id/permanently": {
+      "gate": "auth"
+    },
     "DELETE /api/studio-documents/:id/sheet/tabs/:tabId": {
       "gate": "handler",
       "via": "route"
@@ -4532,6 +4535,9 @@
       "gate": "handler",
       "via": "route"
     },
+    "PATCH /api/studio-documents/folders/:folderId": {
+      "gate": "auth"
+    },
     "PATCH /api/studio-documents/notebooks/:id/filing": {
       "gate": "middleware",
       "via": "requireNotebooks"
@@ -7004,6 +7010,9 @@
       "gate": "auth"
     },
     "POST /api/studio-documents/import": {
+      "gate": "auth"
+    },
+    "POST /api/studio-documents/import-file": {
       "gate": "auth"
     },
     "POST /api/studio-documents/notebooks/:id/archive": {
