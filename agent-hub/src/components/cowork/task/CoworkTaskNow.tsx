@@ -60,7 +60,7 @@ function startingMessage(item: CoworkItem, t: TranslateFn) {
     return status + ' ' + t('cowork_task.live.result_here', 'Your result will appear in this assignment.');
 }
 
-export function CurrentActivity({ item, facts, t }: { item: CoworkItem; facts: Facts; t: TranslateFn }) {
+export function CurrentActivity({ item, facts, action, t }: { item: CoworkItem; facts: Facts; action?: ReactNode; t: TranslateFn }) {
     const [observedRunId, setObservedRunId] = useState<string | null>(null);
     if (facts.liveRun && observedRunId !== facts.liveRun.id) setObservedRunId(facts.liveRun.id);
     const latest = facts.latest;
@@ -70,7 +70,7 @@ export function CurrentActivity({ item, facts, t }: { item: CoworkItem; facts: F
     const message = facts.firstRun ? startingMessage(item, t) : undefined;
     return <>
         {message && run && <p role="status" className={META}>{message}</p>}
-        <CoworkTaskLive startingTest={facts.startingTest} coworkId={item.id} kind={facts.liveKind} prompt={item.prompt} making={facts.maker.making} job={facts.job} tryState={facts.tryOut.state}
+        <CoworkTaskLive action={action} startingTest={facts.startingTest} coworkId={item.id} kind={facts.liveKind} prompt={item.prompt} making={facts.maker.making} job={facts.job} tryState={facts.tryOut.state}
             liveRun={run} runOrder={facts.plan?.draft?.view.runOrder} startingMessage={message} t={t} />
     </>;
 }

@@ -115,6 +115,18 @@ describe('what ended', () => {
         expect((await screen.findAllByText('Done. Your change is in the steps, and holds from the next run on.'))[0]).toBeVisible();
     });
 
+    it('an approved change is read again in the instructions it was added to', async () => {
+        const item = { ...ITEM };
+        const { user, all } = openTask({ item, proposals: [PROPOSAL] });
+        const review = await screen.findByTestId('cowork-task-change-review');
+        const before = all('GET', TASK).length;
+        item.prompt = 'Sum up the week. Keep it short.';
+        await user.click(within(review).getByRole('button', { name: 'Approve' }));
+        await waitFor(() => expect(all('GET', TASK).length).toBeGreaterThan(before));
+        await user.click(screen.getByRole('tab', { name: 'Settings' }));
+        await waitFor(() => expect(screen.getByTestId('cowork-task-setting-what-value')).toHaveTextContent('Sum up the week. Keep it short.'));
+    });
+
     it('a discarded change is not said to be applied', async () => {
         const { user } = openTask({ proposals: [PROPOSAL] });
         await user.click(within(await screen.findByTestId('cowork-task-change-review')).getByRole('button', { name: 'Discard proposal' }));

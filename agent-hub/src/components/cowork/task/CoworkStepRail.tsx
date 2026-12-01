@@ -9,7 +9,10 @@ interface Props {
     onSelect?: (ids: string[]) => void;
     /** The step that is done now; the one the last run or test stopped at. */
     active?: string; stopped?: string;
-    disabled?: boolean; t: TranslateFn;
+    disabled?: boolean;
+    /** Say what choosing a step does; not while something is on the go. */
+    hint?: boolean;
+    t: TranslateFn;
 }
 
 function detailOf(step: TaskStep, { active, stopped, t }: Pick<Props, 'active' | 'stopped' | 't'>): string {
@@ -18,8 +21,9 @@ function detailOf(step: TaskStep, { active, stopped, t }: Pick<Props, 'active' |
     return step.description || [stepWord(step, t), step.app].filter(Boolean).join(' · ');
 }
 
-export default function CoworkStepRail({ steps, selected = [], onSelect, active, stopped, disabled, t }: Props) {
-    const hint = useId();
+export default function CoworkStepRail({ steps, selected = [], onSelect, active, stopped, disabled, hint = true, t }: Props) {
+    const hintId = useId();
+    const explained = hint && !!onSelect;
     if (!steps.length) return null;
     const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter((v) => v !== id) : [...selected, id]);
     const onKeyDown = (e: KeyboardEvent) => {
@@ -29,9 +33,9 @@ export default function CoworkStepRail({ steps, selected = [], onSelect, active,
     };
     return <aside className="cowork-step-rail" aria-label={t('cowork_task.steps.heading', 'Steps')}>
         <h2>{t('cowork_task.steps.heading', 'Steps')}</h2>
-        {onSelect && <p id={hint} className="cowork-step-hint">{t('cowork_task.rail.hint', 'Choose steps to tell Bee what to change in them.')}</p>}
+        {explained && <p id={hintId} className="cowork-step-hint">{t('cowork_task.rail.hint', 'Choose steps to tell Bee what to change in them.')}</p>}
         <ol>{steps.map(step => <li key={step.id} aria-current={step.id === active ? 'step' : undefined} data-stopped={step.id === stopped ? '' : undefined}>
-            <button type="button" aria-pressed={selected.includes(step.id)} aria-describedby={onSelect ? hint : undefined} disabled={disabled || !onSelect}
+            <button type="button" aria-pressed={selected.includes(step.id)} aria-describedby={explained ? hintId : undefined} disabled={disabled || !onSelect}
                 onKeyDown={onKeyDown} onClick={() => toggle(step.id)}>
                 <StepTile step={step} />
                 <span className="min-w-0"><strong>{step.title}</strong><small>{detailOf(step, { active, stopped, t })}</small></span>

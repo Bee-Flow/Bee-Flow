@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCoworkConversation, useCoworkProposals, useCoworkProposalActions, type CoworkGlobalDestination, type CoworkMessage, type CoworkPeopleDestination, type CoworkReply } from '@/api/coworkProposals';
+import { refusalCode } from '@/api/coworkState';
 import { ReplyInterrupted } from '@/api/readCoworkReply';
 import { useCoworkItemActions } from '@/api/coworkTask';
 import type { CoworkItem } from '@/api/cowork.types';
@@ -54,6 +56,7 @@ const pendingReply = (plan: PlanState | undefined, t: TranslateFn) => (plan?.dra
 /** A failure as a person reads it: the server's own sentence, or that Bee could not be reached. */
 function failureLine(error: unknown, t: TranslateFn): string {
     if (error instanceof ReplyInterrupted) return t('cowork_task.talk.interrupted', 'My answer was cut off. Send it again.');
+    // What fetch throws when there is no connection.
     if (error instanceof TypeError) return t('cowork_task.talk.offline', 'I could not be reached. Check your connection and send it again.');
     return errorMessage(error) || t('cowork_task.failed', 'That did not work. Try again.');
 }
@@ -73,14 +76,20 @@ function useTranscript(id: string) {
 function useChange(item: CoworkItem, say: (line: string) => void, t: TranslateFn) {
     const edit = useCoworkProposalActions(item.id);
     const proposals = useCoworkProposals(item.id);
+    const client = useQueryClient();
     const once = useOnce();
     const proposal = proposals.data?.find(p => p.status === 'open' && p.reasonCode === 'owner_request');
     const request = (body: Parameters<typeof edit.requestChange.mutate>[0]) => edit.requestChange.mutate(body, {
         onSuccess: () => say(t('cowork_task.talk.change_ready', 'I worked your change out and tested it. Look at it and approve it: nothing changes before that.')),
-        onError: (err) => say(failureLine(err, t).slice(0, 2000)),
+        // Stopped by its owner: that is said where they stopped it.
+        onError: (err) => { if (refusalCode(err) !== 'stopped') say(failureLine(err, t).slice(0, 2000)); },
     });
     const approve = () => proposal && once(() => edit.approve.mutateAsync({ proposalId: proposal.id, fingerprint: proposal.fingerprint })
-        .then(() => say(t('cowork_task.talk.change_applied', 'Done. Your change is in the steps, and holds from the next run on.'))));
+        .then(() => {
+            say(t('cowork_task.talk.change_applied', 'Done. Your change is in the steps, and holds from the next run on.'));
+            // It is in the instructions and in the history from now on as well.
+            void client.invalidateQueries({ queryKey: ['cowork'] });
+        }));
     const discard = () => proposal && once(() => edit.dismiss.mutateAsync(proposal.id)
         .then(() => say(t('cowork_task.talk.change_discarded', 'Fine, I left the steps as they are.'))));
     return { edit, proposal, request, approve, discard, readError: proposals.error };

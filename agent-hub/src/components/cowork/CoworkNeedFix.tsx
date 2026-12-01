@@ -93,6 +93,9 @@ const PLANS: Readonly<Record<NeedProblem, Plan>> = {
     failed: { sub: { ai: ['cowork_home.fix.failed_sub', 'Open the assignment to see what happened.'], plain: ['cowork_home.fix.failed_sub', 'Open the assignment to see what happened.'] }, primary: 'see', secondary: both('run') },
 };
 
+/** The lines that send the reader to the assignment: not said inside it. */
+const OPENS: ReadonlySet<string> = new Set([SEE[0], SEE_OR_AI[0], 'cowork_home.fix.ai_failed_sub', 'cowork_home.fix.failed_sub']);
+
 const LABELS: Readonly<Record<FixMove, Copy>> = {
     fix_wiring: ['cowork_home.fix.fix_it', 'Fix it for me'],
     check: ['cowork_home.need.see_wrong', 'See what is wrong'],
@@ -136,9 +139,12 @@ export function fixTitle(problem: NeedProblem, words: NeedWords | undefined, t: 
 
 /** The buttons of a card: its primary action, the way out, and for a failed run to put it aside. Never to run what only an event starts. */
 function movesOf(plan: Plan, way: 'ai' | 'plain', need: NeedCardData): FixMove[] {
+    const ofRun = RUN_PROBLEMS.has(need.problem ?? 'blocked');
     const moves: FixMove[] = [plan.primary, plan.secondary[way]];
+    // A run that failed is tried again first, here as on its own page; what happened in it is the other way.
+    if (ofRun && moves.includes('run')) moves.sort((a, b) => Number(b === 'run') - Number(a === 'run'));
     const can = moves.filter((move) => move !== 'run' || need.canRun !== false);
-    if (need.runId && RUN_PROBLEMS.has(need.problem ?? 'blocked')) can.push('aside');
+    if (need.runId && ofRun) can.push('aside');
     return can.length > 0 ? can : ['see'];
 }
 
@@ -167,9 +173,10 @@ export function FixCard(props: NeedKindProps) {
     const sub = plan.sub[way];
     // Inside the task there is nothing to open: say which step and why, where the server said it.
     const said = solo && need.reason ? need.reason : null;
+    const opens = sub !== null && OPENS.has(sub[0]);
     return (
         <NeedFrame
-            {...props} title={fixTitle(problem, need.words, t, need.code)} sub={said ?? (sub ? t(...sub) : null)} error={act.error}
+            {...props} title={fixTitle(problem, need.words, t, need.code)} sub={said ?? (sub && !(solo && opens) ? t(...sub) : null)} error={act.error}
             actions={moves.map((move, i) => <Fragment key={move}>{button(move, i === 0 ? PILL_PRIMARY : PILL_QUIET)}</Fragment>)}
         />
     );
