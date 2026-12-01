@@ -133,3 +133,9 @@ export function useTaskNavigation(panel: CoworkSheetPanelProps['panel'], withBee
 }
 
 export type Nav = ReturnType<typeof useTaskNavigation>;
+
+/** Where a change that is ready is shown with its Approve: the Overview (with Bee: her workspace), and the Steps tab. */
+export function showsChange(nav: Nav, underBee: boolean): boolean {
+    if (nav.tab === 'steps') return true;
+    return nav.tab === 'overview' && (!underBee || nav.view === 'overview' || nav.view === 'edit' || nav.view === 'review');
+}

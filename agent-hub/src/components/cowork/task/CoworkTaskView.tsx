@@ -36,11 +36,12 @@ import MomentActions, { type MomentDoes } from './MomentActions';
 import ProposalReview from './ProposalReview';
 import { MoreActions, QuickButtons } from './TaskQuickActions';
 import type { TaskMoment } from './taskMoment';
+import { onACard, resultBelow } from './plainMoments';
 import { forgetTask, useIsKept } from './taskStore';
 import { useTaskActions, type TaskActions } from './useTaskActions';
 import useTaskFacts, { type Facts } from './useTaskFacts';
 import { useMoment } from './useMoment';
-import { useTaskNavigation, type AssignmentTab, type Nav } from './useTaskNavigation';
+import { showsChange, useTaskNavigation, type AssignmentTab, type Nav } from './useTaskNavigation';
 import { META } from './taskUi';
 import { useEntitlements } from '../../licensing/EntitlementsContext';
 import { useCoworkItem } from '@/api/coworkTask';
@@ -219,16 +220,6 @@ const now = ({ item, facts, mayPlan, open, nav, chat, locale, t }: PageParts): R
         onRuns={() => nav.openTab('runs')} onChange={() => nav.openSetting('what')} />
 );
 
-/** Moments whose line and next step are on a card or a preview on the page already: the advanced view does not say them twice. */
-const ON_A_CARD: ReadonlySet<TaskMoment['kind']> = new Set<TaskMoment['kind']>(['stale', 'making', 'changing', 'testing', 'running', 'starting', 'stopping', 'change_ready', 'approve', 'first_test', 'sign_in', 'send', 'review', 'setup', 'fix', 'repair', 'colleague', 'result', 'scheduled', 'pending']);
-
-/** What is on a card is told there. A failed test is, when its card is there: not twice, with two pairs of buttons. */
-const onACard = (kind: TaskMoment['kind'], { cards }: Facts): boolean =>
-    ON_A_CARD.has(kind) || (kind === 'test_failed' && cards.some((card) => card.problem === 'tried_failed'));
-
-/** The latest result stands under the line already; what a failed run did is on another tab. */
-const resultBelow = (action: TaskMoment['more'][number], { kind }: TaskMoment): boolean => action.do === 'open' && action.view === 'result' && kind !== 'failed';
-
 /** The advanced view's Overview: the status, the same line and next step as the orb, what waits and the latest result. */
 function PlainOverview({ page }: { page: PageParts }) {
     const { item, facts, nav, chat, moment, does, t } = page;
@@ -315,12 +306,6 @@ function useRebuild(facts: Facts, nav: Nav, withBee: boolean) {
         // On the Overview Bee shows the steps being made and tested; elsewhere the old result would stand there unchanged.
         nav.setView('overview');
     };
-}
-
-/** Where a change that is ready is shown with its Approve: the Overview (with Bee: her workspace), and the Steps tab. */
-function showsChange(nav: Nav, underBee: boolean): boolean {
-    if (nav.tab === 'steps') return true;
-    return nav.tab === 'overview' && (!underBee || nav.view === 'overview' || nav.view === 'edit' || nav.view === 'review');
 }
 
 /** Everything the parts of the page work with, put together once. */
