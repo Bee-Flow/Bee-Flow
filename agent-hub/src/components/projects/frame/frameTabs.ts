@@ -1,5 +1,5 @@
-// The six tabs of the project frame, and where the older sections of the
-// project page went: Notebooks are documents, Members is the Share dialog,
+// The five tabs of the project frame, and where the older sections of the
+// project page went: Documents, notebooks and Knowledge are the Library, Members is the Share dialog,
 // Activity a drawer and Settings a dialog, each opened over the Overview. An
 // old link (/projects/:id/members) still lands on what it meant.
 
@@ -7,14 +7,14 @@ import { hasUnread, useProjectChatsQuery } from '@/api/queries/projectChats';
 import { useProjectTasksQuery } from '@/api/queries/projectTasks';
 import type { WorkspaceTabId } from '../workspace/types';
 
-export type FrameTabId = 'overview' | 'chats' | 'tasks' | 'meetings' | 'documents' | 'knowledge';
+export type FrameTabId = 'overview' | 'chats' | 'tasks' | 'meetings' | 'library';
 export type FrameOverlay = 'share' | 'activity' | 'settings';
 
-export const FRAME_TABS: readonly FrameTabId[] = ['overview', 'chats', 'tasks', 'meetings', 'documents', 'knowledge'];
+export const FRAME_TABS: readonly FrameTabId[] = ['overview', 'chats', 'tasks', 'meetings', 'library'];
 
 /** The tab that is underlined for a route of the workspace. */
 export function frameTabOf(tab: WorkspaceTabId): FrameTabId {
-    if (tab === 'notebooks') return 'documents';
+    if (tab === 'notebooks' || tab === 'documents' || tab === 'knowledge') return 'library';
     if (tab === 'members' || tab === 'activity' || tab === 'settings') return 'overview';
     return tab;
 }

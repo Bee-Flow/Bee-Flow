@@ -42,7 +42,12 @@ vi.mock('./chat/ProjectChatsTab', () => section('chats'));
 vi.mock('./content/DocumentsTab', () => section('documents'));
 vi.mock('./content/NotebooksTab', () => section('notebooks'));
 vi.mock('./content/MeetingsTab', () => section('meetings'));
-vi.mock('./content/KnowledgeTab', () => section('knowledge'));
+vi.mock('./content/LibraryTab', () => ({
+    default: (props: Record<string, unknown>) => {
+        sectionProps('library', props);
+        return <div data-testid="section-library">{String(props.part ?? '')}|{String(props.sub ?? '')}|{String(props.intent ?? '')}</div>;
+    },
+}));
 
 function serve(project = makeProject(), extra: Record<string, unknown> = {}) {
     const api = makeFakeApi({
@@ -113,13 +118,13 @@ describe('ProjectWorkspacePage — create mode', () => {
 describe('ProjectWorkspacePage — navigation', () => {
     const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 
-    it('opens on the overview in one frame: breadcrumb, six tabs, Share and the presence beat; no member-count chip (the faces and Share say it)', async () => {
+    it('opens on the overview in one frame: breadcrumb, five tabs, Share and the presence beat; no member-count chip (the faces and Share say it)', async () => {
         const api = serve();
         renderPage();
         expect(await screen.findByTestId('project-overview-tab')).toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 1, name: 'Launch plan' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Projects' })).toBeInTheDocument();
-        expect(tabNames()).toEqual(['Overview', 'Chats', 'Tasks', 'Meetings', 'Documents', 'Knowledge']);
+        expect(tabNames()).toEqual(['Overview', 'Chats', 'Tasks', 'Meetings', 'Library']);
         expect(screen.queryByTestId('home-chip')).toBeNull();
         expect(screen.getByTestId('project-share')).toBeInTheDocument();
         // No second sidebar, no second bell, no project search field.
@@ -161,20 +166,27 @@ describe('ProjectWorkspacePage — navigation', () => {
         expect(tabNames()).not.toContain('Notebooks');
     });
 
-    it('an old link to the Notebooks section lands on Documents, told that notebooks are off', async () => {
+    it('an old link to the Notebooks section lands on the documents of the Library, told that notebooks are off', async () => {
         serve();
         renderPage({ notebooksEnabled: false, initialTab: 'notebooks' });
-        expect(await screen.findByTestId('section-documents')).toBeInTheDocument();
-        expect(lastPropsOf('documents').notebooksEnabled).toBe(false);
-        expect(screen.getByRole('tab', { name: 'Documents' })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByTestId('section-library')).toHaveTextContent(/^documents\|/);
+        expect(lastPropsOf('library').notebooksEnabled).toBe(false);
+        expect(screen.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('opens one notebook in place under the Documents tab', async () => {
+    it('opens the Library on its part for the old Documents and Knowledge addresses; a document opened from it fills the page', async () => {
+        serve();
+        renderPage({ initialTab: 'knowledge', initialSub: 'f1' });
+        expect(await screen.findByTestId('section-library')).toHaveTextContent('reference|f1|');
+        expect(screen.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('opens one notebook in place under the Library tab', async () => {
         serve();
         renderPage({ initialTab: 'notebooks', initialSub: 'nb1' });
         expect(await screen.findByTestId('section-notebooks')).toHaveTextContent('nb1|');
         expect(lastPropsOf('notebooks').notebooksEnabled).toBe(true);
-        expect(screen.getByRole('tab', { name: 'Documents' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'Library' })).toHaveAttribute('aria-selected', 'true');
     });
 
     it('switches tabs and reports the route', async () => {
@@ -304,8 +316,8 @@ describe('ProjectWorkspacePage — navigation', () => {
         serve();
         const { props, user } = renderPage();
         await user.click(await screen.findByRole('button', { name: 'Add' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Add knowledge' }));
-        expect(await screen.findByTestId('section-knowledge')).toHaveTextContent('|upload');
+        await user.click(screen.getByRole('menuitem', { name: 'Add a reference file' }));
+        expect(await screen.findByTestId('section-library')).toHaveTextContent('reference||upload');
         expect(props.onRouteChange).toHaveBeenLastCalledWith('knowledge', null);
     });
     it('starts afresh when the sidebar moves to another project, keeping no draft', async () => {
@@ -346,7 +358,7 @@ describe('ProjectWorkspacePage — tab counts', () => {
         });
         renderPage({ notebooksEnabled: false });
         await waitFor(() => expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(
-            ['Overview', 'Chats 1', 'Tasks 1', 'Meetings', 'Documents', 'Knowledge'],
+            ['Overview', 'Chats 1', 'Tasks 1', 'Meetings', 'Library'],
         ));
     });
 
@@ -466,8 +478,8 @@ describe('ProjectWorkspacePage — what changed', () => {
             'GET /api/projects/p1/changes': changesRoute,
         });
         renderPage();
-        expect(await screen.findByTestId('tab-dot-documents')).toBeInTheDocument();
-        expect(screen.getByRole('tab', { name: /^Documents.*New changes$/ })).toBeInTheDocument();
+        expect(await screen.findByTestId('tab-dot-library')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /^Library.*New changes$/ })).toBeInTheDocument();
         expect(screen.queryByTestId('tab-dot-meetings')).toBeNull();
     });
 

@@ -39,8 +39,7 @@ function useTabLabels(): Record<FrameTabId, string> {
         chats: t('project_home.tab.chats', 'Chats'),
         tasks: t('project_home.tab.tasks', 'Tasks'),
         meetings: t('project_home.tab.meetings', 'Meetings'),
-        documents: t('project_home.tab.documents', 'Documents'),
-        knowledge: t('project_home.tab.knowledge', 'Knowledge'),
+        library: t('project_work.library.title', 'Library'),
     };
 }
 
@@ -82,11 +81,11 @@ function useMoreItems(project: Project, role: ProjectRole, onOverlay: (o: FrameO
     return { items, confirmDialog };
 }
 
-/** The tabs where somebody else changed something since I last looked (notebooks count as Documents). */
+/** The tabs where somebody else changed something since I last looked (documents, notebooks and files count for the Library). */
 function useChangedTabs(projectId: string): Partial<Record<FrameTabId, boolean>> {
     const { tabs } = useProjectUnread(projectId);
     return useMemo(() => ({
-        chats: tabs.chats, meetings: tabs.meetings, documents: tabs.documents || tabs.notebooks, knowledge: tabs.knowledge,
+        chats: tabs.chats, meetings: tabs.meetings, library: tabs.documents || tabs.notebooks || tabs.knowledge,
     }), [tabs]);
 }
 

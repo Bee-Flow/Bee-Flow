@@ -23,7 +23,7 @@ export function useAddItems(project: Project, role: ProjectRole, go: GoTo, onInv
         ...(project.kind === 'solution' ? [] : [{ id: 'task', label: t('project_frame.add.task', 'New task'), icon: CheckSquare, onSelect: () => go('tasks', null, 'create') }]),
         { id: 'meeting', label: t('project_frame.add.meeting', 'New meeting'), icon: Mic, onSelect: () => go('meetings', null, 'capture') },
         { id: 'document', label: t('project_frame.add.document', 'New document'), icon: FileText, onSelect: () => go('documents', null, 'create') },
-        { id: 'knowledge', label: t('project_frame.add.knowledge', 'Add knowledge'), icon: BookOpen, onSelect: () => go('knowledge', null, 'upload') },
+        { id: 'knowledge', label: t('project_work.library.add_reference', 'Add a reference file'), icon: BookOpen, onSelect: () => go('knowledge', null, 'upload') },
     ] : [];
     if (canInviteTo(project, role)) items.push({ id: 'invite', label: t('project_frame.add.invite', 'Invite people'), icon: UserPlus, onSelect: onInvite });
     return items;
