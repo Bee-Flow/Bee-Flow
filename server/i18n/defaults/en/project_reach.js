@@ -5,6 +5,7 @@
 // Dutch: ../nl/project_reach.json. What the project redesign had lost a way to reach: pinning for everyone, a private
 // chat with Bee, switching project, the role on a card, an admin's ownership transfer, the member colour.
 module.exports = {
+    "project_reach.private.reopen_hint": "Only you can see this chat. Reopen it in this project under Chats → Private.",
     "project_reach.pin.pin": "Pin for everyone",
     "project_reach.pin.unpin": "Unpin from the overview",
     "project_reach.pin.pinned": "Pinned on the overview for everyone in the project.",

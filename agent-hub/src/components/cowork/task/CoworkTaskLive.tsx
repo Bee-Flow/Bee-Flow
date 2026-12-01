@@ -28,6 +28,7 @@ function RunLive({ coworkId, run, runOrder, t }: { coworkId: string; run: Cowork
 
 interface CoworkTaskLiveProps {
     startingTest?: boolean;
+    startingMessage?: string;
     coworkId: string;
     making: PlanMaking;
     tryState: PlanTryState | null;
@@ -37,16 +38,11 @@ interface CoworkTaskLiveProps {
     t: TranslateFn;
 }
 
-/** Whether there is something on the go to show. */
-export function isLive({ making, tryState, liveRun }: Pick<CoworkTaskLiveProps, 'making' | 'tryState' | 'liveRun'>): boolean {
-    return making.running || (!!tryState && !tryState.done) || !!liveRun;
-}
-
-export default function CoworkTaskLive({ startingTest, coworkId, making, tryState, liveRun, runOrder, t }: CoworkTaskLiveProps) {
+export default function CoworkTaskLive({ startingTest, startingMessage, coworkId, making, tryState, liveRun, runOrder, t }: CoworkTaskLiveProps) {
     if (making.running) return <CoworkActivity testId="cowork-task-live" {...setupActivity(making.phase, t, making.testStep, making.steps.flatMap(s => s.app ? [s.app] : []), making.steps)} />;
     if (startingTest || (tryState && !tryState.done)) {
         return <CoworkTestProgress state={tryState} runOrder={runOrder} t={t} />;
     }
     if (liveRun) return <RunLive coworkId={coworkId} run={liveRun} runOrder={runOrder} t={t} />;
-    return <CoworkActivity tone="executing" message={t('cowork_task.live.working', 'Working on it')} />;
+    return <CoworkActivity tone="executing" message={startingMessage ?? t('cowork_task.live.working', 'Working on it')} />;
 }

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Comp
 import { TaskMessageInput } from './task/TaskMessageInput';
 import type { SharedItem } from '@/api/coworkShares';
 import type { CoworkItem } from '@/api/cowork.types';
-import { useCoworkHomeRequest, type HomeAction } from '@/api/coworkHomeIntent';
+import { useCoworkHomeRequest, type HomeReply } from '@/api/coworkHomeIntent';
 import { useTranslation } from '@/hooks/useTranslation';
 import CoworkOrb, { HasTaskOrb } from './CoworkOrb';
 import type { ComposerSeed, HomeTransfer } from './coworkSheetPanels';
@@ -50,7 +50,8 @@ interface Props {
 
 type Candidate = CoworkItem & {sharedBy?: string};
 type Choices = {tasks: Candidate[]; question?: string};
-type Answer = {action: HomeAction | 'greeting'; answer?: string; indices?: number[]; section?: string; responses?: string[]; brief?: string};
+type Answer = Partial<Omit<HomeReply, 'action'>> & {action: HomeReply['action'] | 'greeting'};
+type Responses = { options: string[]; brief?: string; draft?: string };
 
 function homePanel(action: 'org' | 'preferences' | 'teamwork' | 'templates', message: string, section?: string): CoworkSheetPanel {
     if (action === 'teamwork') return teamworkRequest(message, undefined, true) ?? {kind: 'teamwork'};
@@ -145,13 +146,22 @@ function useHomeTurnQueue(preparing: boolean | undefined, submit: (message: stri
     return {queued, queue: setQueued};
 }
 
+function useHomeResponses(pendingDraft?: string) {
+    const [turn, setTurn] = useState<Responses | null>(null);
+    const active = turn?.draft === pendingDraft ? turn : null;
+    const offer = (reply: Answer, message: string) => setTurn(reply.responses?.length ? {
+        options: reply.responses, brief: reply.clarifiesTask && !pendingDraft ? message : undefined, draft: pendingDraft,
+    } : null);
+    return { responses: active?.options ?? [], original: active?.brief, offer, clear: () => setTurn(null) };
+}
+
 function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, tier, pendingDraft, onRefine, taskId, preparing}: Props) {
     const { t } = useTranslation();
     const [choices, setChoices] = useState<Choices | null>(null);
     const [notice, setNotice] = useState('');
     const [surface, setSurface] = useState<'shared' | 'attention' | null>(null);
     const { queued, queue } = useHomeTurnQueue(preparing, submit);
-    const [responses, setResponses] = useState<string[]>([]);
+    const { responses, original, offer, clear } = useHomeResponses(pendingDraft);
     const candidates = accessibleCandidates(items, destinations?.sharedItems);
     const { interpret, busy, failed, forget, asked } = useHomeInterpreter({ candidates, tier, context: destinations?.context, pendingDraft, apply, setNotice, t });
     const visit = (task: Candidate, question?: string) => visitTask(task, question, {ask, open, destinations});
@@ -173,7 +183,7 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
         const {action, section} = reply;
         setChoices(null);
         setSurface(null);
-        setResponses(reply.responses ?? []);
+        offer(reply, message);
         setNotice('');
         if (action === 'create' || action === 'refine') return createOrRefine(reply, message);
         if (action === 'task' || action === 'open') return proposeTask(reply, message);
@@ -213,11 +223,17 @@ function useBeeHome({text, edit, go, items, ask, open, atLimit, destinations, ti
         if (direct(message)) return;
         setChoices(null);
         setSurface(null);
-        setResponses([]);
+        clear();
         setNotice('');
         await interpret(message);
     }
-    return {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed, asked};
+    function chooseResponse(value: string) {
+        if (busy || !responses.includes(value)) return;
+        if (!original) return void submit(value);
+        forget();
+        apply({action: 'create'}, original + '\n' + value);
+    }
+    return {apply, submit, choices, pick, notice, surface, busy, responses, chooseResponse, queued, failed, asked};
 }
 
 function TaskChoices({choices, pick, empty}: {choices: Choices; pick: (task: Candidate) => void; empty?: ReactNode}) {
@@ -314,7 +330,7 @@ function showsStart(props: Props, bee: { busy: boolean; queued: unknown; respons
 export default function CoworkBeeInput(props: Props) {
     const { t } = useTranslation();
     const {text, edit, inputRef, error, destinations} = props;
-    const {apply, submit, choices, pick, notice, surface, busy, responses, queued, failed, asked} = useBeeHome(props);
+    const {apply, submit, choices, pick, notice, surface, busy, responses, chooseResponse, queued, failed, asked} = useBeeHome(props);
     useHomeTransfer(props, apply, submit);
     const inputIds = props.advanced ? {id: 'cowork-bee-message', testId: 'cowork-bee-message'} : {id: 'cowork-brief', testId: 'cowork-brief-input'};
     return <div className="cowork-bee-dialog">
@@ -326,7 +342,7 @@ export default function CoworkBeeInput(props: Props) {
             <YouAsked asked={asked} failed={failed} busy={busy} />
             <BeeNotes error={error} notice={notice} queued={!!queued} />
             <AfterFailure failed={failed} retry={() => void submit(failed)} edit={() => { edit(failed); inputRef.current?.focus(); }} />
-            <AnswerOptions responses={responses} busy={busy} submit={(value) => void submit(value)} />
+            <AnswerOptions responses={responses} busy={busy} submit={chooseResponse} />
         </div></HasTaskOrb.Provider>
         <div className="cowork-conversation" data-bee-pending={Boolean(queued)}>
             <TaskMessageInput text={text} setText={edit} inputRef={inputRef} send={() => { void submit(); }} busy={busy || !!queued}

@@ -1,7 +1,8 @@
 // What waits for the owner, as the cards of ./CoworkNeedCard.tsx (./coworkNeedsModel.ts): from "Needs you" and from
 // the desks the owner is on.
 import { describe, expect, it } from 'vitest';
-import { deskNeedCards, needCards, waitsForSteps } from './coworkNeedsModel';
+import { deskNeedCards, needCards } from './coworkNeedsModel';
+import { waitsForSteps } from '@/utils/coworkTaskState';
 import { taskStatus } from './coworkTaskStatus';
 import type { CoworkItem } from '@/api/cowork.types';
 import type { DeskView } from '@/api/coworkDesks';

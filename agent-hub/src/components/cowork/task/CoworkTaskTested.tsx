@@ -20,6 +20,7 @@ import type { PlanState } from '@/api/coworkPlan.types';
 import { useTranslation, type TranslateFn } from '@/hooks/useTranslation';
 import type { CoworkItem } from '@/api/cowork.types';
 import { approveLabel, nextRunLine } from '../coworkSchedule';
+import { dueOnce } from '@/utils/coworkTaskState';
 
 /** The test's result while approval waits; null once the steps are approved, or when the test produced nothing to show. */
 export function triedResultOf(plan: PlanState | undefined) {
@@ -42,7 +43,7 @@ interface CoworkTaskTestedProps {
     /** Open What in Settings. */
     onChange: () => void;
     /** The task's clock: Approve says when it then runs, and the next run is named in its own time zone. */
-    schedule?: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind'> | null;
+    schedule?: Pick<CoworkItem, 'repeatInterval' | 'daysOfWeek' | 'nextRunAt' | 'timeOfDay' | 'timezone' | 'triggerKind' | 'isActive'> | null;
     t: TranslateFn;
 }
 
@@ -79,7 +80,7 @@ export default function CoworkTaskTested({ coworkId, plan, fingerprint, changed 
         // Every Cowork read again: the card under Needs you goes, and the task's status follows.
         onSuccess: async () => {
             await client.invalidateQueries({ queryKey: ['cowork'] });
-            onApproved(t('cowork_home.done.approved', 'Approved. It runs by itself from now on.'));
+            onApproved(schedule && dueOnce(schedule) ? '' : t('cowork_home.done.approved', 'Approved. It runs by itself from now on.'));
         },
     });
     return (

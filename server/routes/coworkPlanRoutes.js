@@ -84,9 +84,8 @@ function mountPlanRoutes(router, overrides = {}) {
     router.get('/:id/plan', async (req, res) => {
         const item = await loadItem(req.params.id, userIdOf(req));
         const state = await plan().planStateOf(item);
-        // Before the approval of a plan whose test passed, its owner sees what that test produced.
-        const waits = !state.upToDate && state.tried?.status === 'passed' && state.tried.current;
-        res.json({ ...state, triedResult: waits ? await tried().triedResultOf({ item }) : null });
+        const { withTriedResult } = require('../usecases/coworkPlanTryResult.mts');
+        res.json(await withTriedResult(state, item, tried().triedResultOf));
     });
 
     router.put('/:id/plan', validate({ body: PlanAttachBody }), async (req, res) => {

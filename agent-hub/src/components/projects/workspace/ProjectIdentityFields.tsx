@@ -76,6 +76,7 @@ export function DescriptionField({ value, onChange, disabled }: FieldProps<strin
         <FormField
             label={t('project_home.field.description', 'Description')}
             htmlFor={id}
+            description={t('project_frame.description_help', 'Bee uses this description as background in team and private chats for this project.')}
             trailing={<CharCount value={value} max={MAX_DESCRIPTION} />}
         >
             <textarea
@@ -100,7 +101,7 @@ export function InstructionsField({ value, onChange, disabled, rows = 6 }: Field
         <FormField
             label={t('project_home.field.instructions', 'Instructions for Bee')}
             htmlFor={id}
-            description={t('project_home.field.instructions_help', 'Added to every AI chat in this project: tone, context, what to keep in mind.')}
+            description={t('project_frame.instructions_help', 'How you want Bee to work in this project. Set preferences for tone, format or how to handle recurring situations.')}
             trailing={<CharCount value={value} max={MAX_INSTRUCTIONS} />}
         >
             <textarea

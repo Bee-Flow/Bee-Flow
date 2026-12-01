@@ -6,6 +6,7 @@
  */
 
 export default {
+    "project_reach.private.reopen_hint": "Only you can see this chat. Reopen it in this project under Chats → Private.",
     "project_reach.pin.pin": "Pin for everyone",
     "project_reach.pin.unpin": "Unpin from the overview",
     "project_reach.pin.pinned": "Pinned on the overview for everyone in the project.",

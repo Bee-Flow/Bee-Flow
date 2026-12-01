@@ -1,5 +1,5 @@
 /**
- * Which image models the members of an organisation may use. The organisation's
+ * Which image models the server and its organisations allow. The organisation's
  * admin picks them on the "Image generation" card of the admin Models page
  * (routes/ai/config/imageGenerationRoute.mts); nothing picked means every
  * configured model. The AI then chooses among the allowed ones per request
@@ -30,6 +30,7 @@ export const seams = {
 };
 
 export const MAX_ALLOWED_IMAGE_MODELS = 50;
+const SERVER_KEY = 'image_allowed_models';
 
 const configKey = (orgId: string): string => `image_allowed_models_org_${orgId}`;
 
@@ -56,7 +57,7 @@ export async function storedAllowedIds(orgId: string | null | undefined): Promis
 
 /** Store the organisation's choice; only configured ids are kept. Returns what was stored. */
 export async function setAllowedIds(orgId: string, ids: readonly string[]): Promise<string[]> {
-    const configured = new Set((await seams.imageModels().listImageModels()).map((m) => m.id));
+    const configured = new Set((await imageModelsForServer()).allowed.map((m) => m.id));
     const keep = parseAllowedIds([...ids]).filter((id) => configured.has(id));
     // Every configured model ticked is the same as none: store "all", so a model added later is allowed too.
     const stored = keep.length === configured.size ? [] : keep;
@@ -64,12 +65,30 @@ export async function setAllowedIds(orgId: string, ids: readonly string[]): Prom
     return stored;
 }
 
-/** Every configured model with its key, and which of them the organisation allows. */
+/** Store the platform selection as stable ids. An empty list means all configured models. */
+export async function setServerAllowedIds(ids: readonly string[]): Promise<void> {
+    await seams.configStore().setConfig(SERVER_KEY, [...ids]);
+}
+
+/** Which configured models the platform offers. An explicit selection survives provider changes. */
+export async function imageModelsForServer() {
+    const [all, stored] = await Promise.all([
+        seams.imageModels().listImageModels(),
+        seams.configStore().getConfig(SERVER_KEY),
+    ]);
+    const ids = parseAllowedIds(stored);
+    return { all, allowed: ids.length ? all.filter((m) => ids.includes(m.id)) : all };
+}
+
+/** The server's allowed models, narrowed by any valid organisation selection. */
 export async function imageModelsForOrg(orgId: string | null | undefined): Promise<{ all: ImageModelChoice[]; allowed: ImageModelChoice[]; restricted: boolean }> {
-    const all = imageModelChoices(await seams.imageModels().listImageModels());
-    const ids = await storedAllowedIds(orgId);
-    const narrowed = ids.length > 0 ? all.filter((c) => ids.includes(c.id)) : [];
-    return narrowed.length > 0 ? { all, allowed: narrowed, restricted: true } : { all, allowed: all, restricted: false };
+    const [server, ids] = await Promise.all([imageModelsForServer(), storedAllowedIds(orgId)]);
+    // Assign short keys before filtering so a disabled deployment does not rename another model.
+    const allChoices = imageModelChoices(server.all);
+    const serverIds = new Set(server.allowed.map((m) => m.id));
+    const all = allChoices.filter((m) => serverIds.has(m.id));
+    const restricted = allChoices.some((m) => ids.includes(m.id));
+    return { all, allowed: restricted ? all.filter((m) => ids.includes(m.id)) : all, restricted };
 }
 
 /** The models a member of `orgId` may use, with their keys (the organisation's default first). */

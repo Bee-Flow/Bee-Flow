@@ -257,6 +257,7 @@ function ProjectsHomeInner({ projects, archivedProjects, loading, error, user, o
     return (
         <div className="h-full bg-[var(--ui-bg-surface)]" data-testid="projects-home">
             <LibraryPage header={header} tabs={tabs}
+                description={place === 'projects' ? t('project_frame.list.purpose', 'Work towards a goal with Bee, on your own or with colleagues, and keep conversations, tasks and documents together.') : undefined}
                 toolbar={place === 'projects' && (list.length > 0 || archivedList.length > 0) ? (
                     <Toolbar query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} sort={sort} setSort={setSort} counts={counts} />
                 ) : undefined}>

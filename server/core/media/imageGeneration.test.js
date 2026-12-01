@@ -84,6 +84,26 @@ test('an Azure image without a price is logged with the tokens the API reported'
     assert.equal('unit_cost' in seen.usage[0], false);
 });
 
+test('a direct OpenAI image uses the chosen model and records the reported usage', async () => {
+    const model = 'gpt-image-2.6-flare';
+    const seen = stub({ backend: { provider: 'openai', model, apiKey: 'configured', euResidency: true } });
+    const { generateOpenAIImage } = require('../providers/openaiImages.mts');
+    const createClient = (key, options) => {
+        assert.equal(key, 'configured');
+        assert.equal(options.euResidency, true);
+        return { images: { generate: async (body, opts) => {
+            assert.deepEqual(body, { model, prompt: 'a bee', size: '1536x1024', output_format: 'png', n: 1 });
+            assert.equal(opts.maxRetries, 0);
+            return { data: [{ b64_json: 'QVo=' }], usage: { input_tokens: 4, output_tokens: 120, total_tokens: 124 } };
+        } } };
+    };
+    seams.openaiImages = () => ({ generateOpenAIImage: (key, input) => generateOpenAIImage(key, input, createClient) });
+    const image = await generateImage({ prompt: 'a bee', aspectRatio: '16:9', who: WHO });
+    assert.deepEqual(image, { model, provider: 'openai', imageBase64: 'QVo=', mimeType: 'image/png', text: null });
+    assert.equal(seen.usage[0].total_tokens, 124);
+    assert.equal(seen.usage[0].provider_type, 'openai');
+});
+
 test('a provider failure is a 502 with its message, and is not billed or counted', async () => {
     const filtered = new AzureImageError('content_filtered', 'The image was blocked by the content filter. Try a different prompt.', 400);
     const seen = stub({ backend: AZURE, azureResult: filtered });

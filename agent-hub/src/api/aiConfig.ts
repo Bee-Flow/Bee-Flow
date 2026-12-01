@@ -6,6 +6,7 @@
 // hands the Response back untouched: callers keep reading `res.ok`, the
 // status and the body as before.
 
+import { apiJson } from './typedRequest';
 import { API_BASE, authFetch } from '../utils/helpers';
 
 /** GET /ai/config/<path> */
@@ -20,4 +21,23 @@ export function postAiConfig(path: string, body: unknown): Promise<Response> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
+}
+
+export interface ServerImageModel {
+    id: string;
+    label: string;
+    provider: 'google' | 'azure' | 'openai';
+    allowed: boolean;
+}
+
+interface ServerImageModels {
+    models: ServerImageModel[];
+}
+
+export function getServerImageModels() {
+    return apiJson<'GET /ai/config/image-generation', ServerImageModels>('GET /ai/config/image-generation');
+}
+
+export function saveServerImageModels(allowedModels: string[]) {
+    return apiJson<'PUT /ai/config/image-generation', ServerImageModels>('PUT /ai/config/image-generation', { body: { allowedModels } });
 }

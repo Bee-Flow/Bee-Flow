@@ -1,5 +1,9 @@
 {
   "translations": {
+    "project_frame.list.purpose": "Werk alleen of met collega’s en Bee aan een doel. Houd gesprekken, taken en documenten bij elkaar.",
+    "project_frame.overview.plan_with_bee": "Bespreek je aanpak met Bee",
+    "project_frame.description_help": "Bee gebruikt deze omschrijving als achtergrond in teamchats en privéchats van dit project.",
+    "project_frame.instructions_help": "Zo wil je dat Bee in dit project werkt. Beschrijf bijvoorbeeld de gewenste toon, de vorm of hoe Bee omgaat met terugkerende situaties.",
     "project_frame.add.chat": "Nieuwe chat",
     "project_frame.add.document": "Nieuw document",
     "project_frame.add.invite": "Mensen uitnodigen",

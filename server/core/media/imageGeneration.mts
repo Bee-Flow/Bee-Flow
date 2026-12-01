@@ -20,12 +20,12 @@ import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
 
-type Backend =
-    | { provider: 'google'; model: string; apiKey: string }
-    | { provider: 'azure'; model: string; deployment: string; endpoint: string; apiKey: string; pricePerImage: number | null };
+type Backend = import('./imageModels.mts').ImageBackend;
+const { usageLogFields } = nodeRequire('../providers/usageNormalizer') as typeof import('../providers/usageNormalizer.js');
+type ImageUsage = { inputTokens: number; outputTokens: number; modality?: ReturnType<typeof usageLogFields>['modality'] };
 
 interface ImageModels {
-    resolveImageBackend(requested?: string | null): Promise<Backend | null>;
+    resolveImageBackend: typeof import('./imageModels.mts').resolveImageBackend;
     IMAGE_PRICE_CURRENCY: string;
 }
 type ModelChoice = { key: string; id: string };
@@ -58,6 +58,7 @@ export const seams = {
     allowedModels: () => nodeRequire('./imageAllowedModels.mts') as AllowedModels,
     imageQuota: () => nodeRequire('../entitlements/imageQuota.mts') as ImageQuota,
     azureImages: () => nodeRequire('../providers/azureImages.mts') as AzureImages,
+    openaiImages: () => nodeRequire('../providers/openaiImages.mts') as typeof import('../providers/openaiImages.mts'),
     providers: () => nodeRequire('../providers') as { googleAdapter: GoogleAdapter },
     usageStore: () => nodeRequire('../../stores/usageStore') as UsageStore,
 };
@@ -111,21 +112,22 @@ export interface GeneratedImage {
     text: string | null;
     /** The model the image was made with (the model id, not an Azure deployment name). */
     model: string;
-    provider: 'google' | 'azure';
+    provider: Backend['provider'];
 }
 
-async function logImageUsage(who: ImageUsageFields, backend: Backend, prompt: string, usage: { inputTokens: number; outputTokens: number } | null) {
+async function logImageUsage(who: ImageUsageFields, backend: Backend, prompt: string, usage: ImageUsage | null) {
     const base = { ...who, model: backend.model, source: 'image_generation' };
     let entry: Record<string, unknown>;
-    if (backend.provider === 'azure') {
+    if (backend.provider !== 'google') {
         const tokens = usage || { inputTokens: 0, outputTokens: 0 };
         entry = {
             ...base,
-            provider_type: 'azure',
+            provider_type: backend.provider,
             prompt_tokens: tokens.inputTokens,
             completion_tokens: tokens.outputTokens,
             total_tokens: tokens.inputTokens + tokens.outputTokens,
-            ...(backend.pricePerImage !== null
+            ...(tokens.modality ? { modality: tokens.modality } : {}),
+            ...(backend.provider === 'azure' && backend.pricePerImage !== null
                 ? { unit_cost: { amount: backend.pricePerImage, currency: seams.imageModels().IMAGE_PRICE_CURRENCY } }
                 : {}),
         };
@@ -146,7 +148,7 @@ async function logImageUsage(who: ImageUsageFields, backend: Backend, prompt: st
 }
 
 type ImageOut = { imageBase64: string; mimeType: string; text: string | null };
-type Generated = { image: ImageOut; usage: { inputTokens: number; outputTokens: number } | null };
+type Generated = { image: ImageOut; usage: ImageUsage | null };
 
 /** One image from an Azure deployment; its failures as ImageGenerationError (502). */
 async function generateOnAzure(backend: Extract<Backend, { provider: 'azure' }>, prompt: string, aspectRatio: string): Promise<Generated> {
@@ -179,6 +181,34 @@ async function generateOnGoogle(backend: Extract<Backend, { provider: 'google' }
     return { image: { imageBase64: result.imageBase64, mimeType: result.mimeType || 'image/png', text: result.text ?? null }, usage: null };
 }
 
+async function generateOnOpenAI(backend: Extract<Backend, { provider: 'openai' }>, prompt: string, aspectRatio: string): Promise<Generated> {
+    let result;
+    try {
+        result = await seams.openaiImages().generateOpenAIImage(backend.apiKey, {
+            model: backend.model, prompt, aspectRatio, euResidency: backend.euResidency,
+        });
+    } catch (error) {
+        const status = (error as { status?: number } | null)?.status;
+        log().warn('[ImageGen] OpenAI image generation failed', { status });
+        throw new ImageGenerationError('provider_error', 'OpenAI could not generate the image. Try again or check the provider configuration.', 502);
+    }
+    const imageBase64 = result.data?.[0]?.b64_json;
+    if (!imageBase64) throw new ImageGenerationError('no_image', 'No image was generated. Try a different prompt.', 502);
+    const tokens = usageLogFields(result.usage, 'openai');
+    return {
+        image: { imageBase64, mimeType: 'image/png', text: null },
+        usage: { inputTokens: tokens.prompt_tokens, outputTokens: tokens.completion_tokens, modality: tokens.modality },
+    };
+}
+
+function generateOnBackend(backend: Backend, prompt: string, aspectRatio: string, thinkingLevel?: string): Promise<Generated> {
+    switch (backend.provider) {
+        case 'azure': return generateOnAzure(backend, prompt, aspectRatio);
+        case 'openai': return generateOnOpenAI(backend, prompt, aspectRatio);
+        case 'google': return generateOnGoogle(backend, prompt, aspectRatio, thinkingLevel);
+    }
+}
+
 /**
  * The configured id the request may use: the wished model when the
  * organisation allows it, else the organisation's default (its first allowed
@@ -193,7 +223,7 @@ async function pickModel(wish: string | null | undefined, orgId: string | null):
     return (hit || allowed[0]).id;
 }
 
-const NOT_CONFIGURED = 'Image generation is not configured. An administrator can add a Google API key or an Azure image deployment in AI Config.';
+const NOT_CONFIGURED = 'Image generation is not configured. An administrator can add an OpenAI or Google API key, or an Azure image deployment in AI Config.';
 
 export interface ImageRequest {
     prompt: string;
@@ -213,7 +243,7 @@ export interface ImageRequest {
  */
 export async function generateImages(input: ImageRequest & { count?: number }): Promise<{ images: GeneratedImage[]; remaining: ImagesLeftInfo }> {
     const modelId = await pickModel(input.model, input.who.organization_id);
-    const backend = modelId ? await seams.imageModels().resolveImageBackend(modelId) : null;
+    const backend = modelId ? await seams.imageModels().resolveImageBackend(modelId, { fallback: false }) : null;
     if (!backend) throw new ImageGenerationError('not_configured', NOT_CONFIGURED, 503);
 
     const asked = Math.max(1, Math.floor(Number(input.count) || 1));
@@ -226,9 +256,7 @@ export async function generateImages(input: ImageRequest & { count?: number }): 
     try {
         const images: GeneratedImage[] = [];
         for (let i = 0; i < reservation.granted; i++) {
-            const { image, usage } = backend.provider === 'azure'
-                ? await generateOnAzure(backend, input.prompt, aspectRatio)
-                : await generateOnGoogle(backend, input.prompt, aspectRatio, input.thinkingLevel);
+            const { image, usage } = await generateOnBackend(backend, input.prompt, aspectRatio, input.thinkingLevel);
             await logImageUsage(input.who, backend, input.prompt, usage);
             images.push({ ...image, model: backend.model, provider: backend.provider });
         }

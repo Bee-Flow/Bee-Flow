@@ -152,6 +152,8 @@
     "cowork_task.live.setting_up": "Wordt ingesteld",
     "cowork_task.live.testing": "Wordt getest. Er wordt niets gewijzigd of verstuurd.",
     "cowork_task.live.working": "Bezig",
+    "cowork_task.live.approved_running": "Goedgekeurd · Bee voert je taak uit.",
+    "cowork_task.live.result_here": "Je resultaat verschijnt bij deze taak.",
     "cowork_task.loading": "De taak wordt geopend…",
     "cowork_task.may.change": "Mag wijzigen",
     "cowork_task.may.label": "Wat deze taak mag doen",

@@ -11,6 +11,7 @@
  * Every card belongs to one of the owner's tasks (`itemId`), and makes the task's status Failed or Needs you
  * (./coworkTaskStatus.ts reads `BLOCKS`).
  */
+import { waitsForSteps } from '@/utils/coworkTaskState';
 import type { CoworkItem, CoworkSetupCause } from '@/api/cowork.types';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import type { DeskView } from '@/api/coworkDesks';
@@ -64,15 +65,6 @@ export interface NeedCardData {
     fingerprint?: string;
     /** A check: the task does not run for real until its steps are approved. */
     held?: boolean;
-}
-
-/**
- * The task waits for its owner before it runs at all: it was started to get fixed steps, and none is approved yet
- * (server core/cowork/taskSetup.mts heldForSetup). Nothing runs by itself, so no next run is promised.
- */
-export function waitsForSteps(item: Pick<CoworkItem, 'setup' | 'planId'> | null | undefined): boolean {
-    const steps = item?.setup?.steps;
-    return (steps === 'wanted' || steps === 'failed') && !item?.planId;
 }
 
 /** Which status a card gives its task: a problem (Failed) or a question (Needs you). */

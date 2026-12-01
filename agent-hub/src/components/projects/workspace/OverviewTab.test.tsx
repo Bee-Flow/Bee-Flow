@@ -182,29 +182,23 @@ describe('OverviewTab — the Add menu and the right column', () => {
     });
 });
 
-describe('OverviewTab — the start checklist of a new project', () => {
-    it('lists three steps that tick themselves off, and links each one', async () => {
-        localStorage.clear();
-        const { user, onOpenTab } = renderOverview('owner', { 'GET /api/projects/p1/chats': { chats: [] }, 'GET /api/projects/p1/threads': { threads: [] } },
-            { createdAt: ago(5), customInstructions: '' });
-        const list = await screen.findByTestId('start-checklist');
-        // The members fixture already has people in it: step 1 is done.
-        expect(within(list).getByTestId('checklist-invite')).toHaveAttribute('data-done', 'true');
-        expect(within(list).getByTestId('checklist-instructions')).not.toHaveAttribute('data-done');
-        await user.click(within(list).getByRole('button', { name: /Tell Bee what this project is about/ }));
-        expect(await screen.findByRole('dialog', { name: 'Instructions for Bee' })).toBeInTheDocument();
-        expect(onOpenTab).not.toHaveBeenCalledWith('knowledge');
-        await user.keyboard('{Escape}');
-        await user.click(within(list).getByRole('button', { name: /Start the first chat/ }));
-        expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'create');
-        await user.click(within(list).getByRole('button', { name: 'Hide this list' }));
-        expect(screen.queryByTestId('start-checklist')).toBeNull();
+describe('OverviewTab — starting a new project', () => {
+    const noChats = {
+        'GET /api/projects/p1/chats': { chats: [] },
+        'GET /api/projects/p1/threads': { threads: [] },
+        'GET /api/projects/p1/my-chats': { chats: [] },
+    };
+
+    it('offers one starting action that opens a private discussion with Bee', async () => {
+        const { user, onOpenTab } = renderOverview('owner', noChats, { createdAt: ago(5) });
+        await user.click(await screen.findByRole('button', { name: 'Discuss your approach with Bee' }));
+        expect(onOpenTab).toHaveBeenCalledWith('chats', null, 'private');
     });
 
-    it('is not shown on an older project', async () => {
-        renderOverview('owner', {}, { createdAt: ago(60 * 24 * 90) });
-        await screen.findByTestId('overview-recent');
-        expect(screen.queryByTestId('start-checklist')).toBeNull();
+    it('hides the action once the project has a private chat', async () => {
+        const { api } = renderOverview('owner', { ...noChats, 'GET /api/projects/p1/my-chats': { chats: [{ id: 'my-chat', type: 'direct' }] } }, { createdAt: ago(5) });
+        await waitFor(() => expect(api.callsTo('GET', '/api/projects/p1/my-chats')).toHaveLength(1));
+        expect(screen.queryByRole('button', { name: 'Discuss your approach with Bee' })).toBeNull();
     });
 });
 

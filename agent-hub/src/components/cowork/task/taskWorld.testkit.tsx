@@ -65,6 +65,8 @@ export interface World {
     runs?: unknown[];
     needs?: unknown[];
     testProgress?: () => unknown;
+    madePlan?: unknown;
+    approvePlan?: () => unknown;
     proposals?: unknown[];
     conversation?: (body: unknown) => unknown;
     shared?: unknown;
@@ -109,13 +111,21 @@ function otherRead(world: World): Record<string, unknown> {
 }
 
 function testResponse(world: World, path: string, method: string, body: unknown) {
-    const progress = world.testProgress;
     if (method === 'POST' && path === TASK + '/conversation' && world.conversation) {
         const reply = world.conversation(body);
         return reply instanceof Response ? reply : jsonResponse(reply);
     }
-    if (progress && path === TASK + '/plan/try' && method === 'POST') return jsonResponse({ tryId: 'try-1', fingerprint: FINGERPRINT });
-    if (progress && path === TASK + '/plan/try/try-1') return jsonResponse(progress());
+    if (method === 'POST' && path.startsWith(TASK + '/plan/')) return planWriteResponse(world, path);
+    if (world.testProgress && path === TASK + '/plan/try/try-1') return jsonResponse(world.testProgress());
+    return null;
+}
+
+function planWriteResponse(world: World, path: string) {
+    if (path === TASK + '/plan/make' && world.madePlan) {
+        return new Response('event: done\ndata: ' + JSON.stringify({ state: world.madePlan }) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+    }
+    if (path === TASK + '/plan/approve' && world.approvePlan) return jsonResponse(world.approvePlan());
+    if (path === TASK + '/plan/try' && world.testProgress) return jsonResponse({ tryId: 'try-1', fingerprint: FINGERPRINT });
     return null;
 }
 

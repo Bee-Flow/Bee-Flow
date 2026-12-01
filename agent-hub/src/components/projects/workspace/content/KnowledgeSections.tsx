@@ -10,7 +10,7 @@ import useTranslation from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Drawer } from '@/ui/Drawer';
-import { cx, TEXT_MD, TEXT_SM } from '@/ui/cx';
+import { cx, TEXT_MD } from '@/ui/cx';
 import { InstructionsField } from '../ProjectIdentityFields';
 import { projectErrorText } from '../projectErrorText';
 
@@ -53,9 +53,6 @@ export function InstructionsDialog({ project, onClose }: { project: Project; onC
             description={t('project_work.knowledge.instructions_edit_desc', 'Bee follows these in every chat of this project.')}
             primary={{ label: t('ui_kit.save', 'Save'), busy: saving, onClick: () => save({ customInstructions: text.trim() }, onClose) }}>
             <InstructionsField value={text} onChange={setText} disabled={saving} rows={8} />
-            <p className={cx('m-0 mt-2 text-[var(--ui-text-muted)]', TEXT_SM)}>
-                {t('project_work.knowledge.instructions_example', 'For example: "We are moving the office on 12 December. Write in Dutch, short and practical. The budget was approved by Ilse; ask her before anything that costs money."')}
-            </p>
         </Dialog>
     );
 }

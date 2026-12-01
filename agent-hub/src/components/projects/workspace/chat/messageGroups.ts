@@ -143,6 +143,19 @@ export function excerptOf(content: string, max = 90): string {
     return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
+/** Prefer a short heading or a full, plain-text sentence from the message for a new task. */
+export function taskTitleFromMessage(content: string): string {
+    const lines = content.replace(/```[^]*?(?:```|$)/g, '').split('\n').map(line => line.trim()).filter(Boolean);
+    const heading = lines.find(line => /^(?:#{1,6}\s|\*\*[^*]+\*\*$)/.test(line));
+    const first = heading ?? lines[0] ?? '';
+    const plain = first.replace(/^(?:#{1,6}|>|[-+*]|\d+[.)])\s+/, '')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/[*_`~]+/g, '')
+        .trim();
+    const sentence = heading ? plain : plain.split(/(?<=[.!?])\s/, 1)[0].replace(/[.!?]$/, '');
+    return sentence.length <= 120 ? sentence : '';
+}
+
 const dayKey = (iso: string) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;

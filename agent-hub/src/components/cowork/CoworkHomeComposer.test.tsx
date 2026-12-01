@@ -377,6 +377,27 @@ describe('CoworkHomeComposer', () => {
         expect(composed().map(call => (call.body as { brief: string }).brief)).toEqual([initial, completed]);
     });
 
+    it('continues the original task and its constraints when a home clarification is chosen', async () => {
+        const original = 'Help me prepare my next team meeting. Use only these notes and do not send anything.';
+        const choice = 'Draft an agenda';
+        const completed = original + '\n' + choice;
+        const calls = stubRecordingFetch(call => {
+            const path = pathOf(call);
+            if (path === '/api/cowork/home/intent') return jsonResponse({
+                action: 'answer', answer: 'What should I prepare?', responses: [choice, 'List decisions'], clarifiesTask: true,
+            });
+            if (path === '/api/cowork/compose') return jsonResponse({ ...WEEKLY, prompt: completed });
+            return jsonResponse({});
+        });
+        renderWithClient(inOrg(<CoworkHomeComposer guided atLimit={false} maxItems={10} onTemplates={() => {}} onCreated={() => {}} setup={null} />, false));
+        const user = userEvent.setup();
+        await user.type(screen.getByRole('textbox', { name: 'Ask Bee…' }), original + '{Enter}');
+        await user.click(await screen.findByRole('button', { name: choice }));
+        expect(await screen.findByRole('button', { name: 'Start' })).toBeVisible();
+        expect(calls.filter(call => call.method === 'POST').map(pathOf)).toEqual(['/api/cowork/home/intent', '/api/cowork/compose']);
+        expect(calls.find(call => pathOf(call) === '/api/cowork/compose')?.body).toMatchObject({ brief: completed });
+    });
+
     it('asks the goal before a missing schedule and allows cancellation', async () => {
         serve({ clarification: { question: 'Which source should I summarise?', options: [] } });
         renderComposer();

@@ -124,7 +124,7 @@ async function buildPromptAndHistory({ req, send, userId, message, conversationI
     // is tokenised or scrubbed (memoryProtection.js). A first message of a new
     // chat has no conversation id yet: the block carries labels now and is
     // swapped for reversible tokens once the id exists (applyMemorySwap).
-    const { memoryContext, memorySwap } = await protectMemoryContext({ memoryContext: memory.memoryContext, userId, conversationId });
+    const { memoryContext, memorySwap } = await protectMemoryContext({ memoryContext: project.descriptionContext + memory.memoryContext, userId, conversationId });
 
     const houseStyleContext = await houseStyleContextFor(userOrgForTiers);
     const notebook = notebookContextFor({ canUseNotebooks, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection });

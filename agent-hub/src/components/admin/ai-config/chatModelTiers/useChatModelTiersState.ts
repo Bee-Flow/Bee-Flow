@@ -12,6 +12,7 @@ import type { CatalogModel } from './tierTypes';
 import useClaudeSettings from './useClaudeSettings';
 import useCustomTiers from './useCustomTiers';
 import useModelSetting from './useModelSetting';
+import useServerImageModels from './useServerImageModels';
 import useReliabilitySettings from './useReliabilitySettings';
 import useTierConfigs from './useTierConfigs';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -82,6 +83,7 @@ export default function useChatModelTiersState(allModels: CatalogModel[]) {
     const aiStep = useModelSetting('ai-step-model', 'AI step model');
     // The automation Extract data step's own model, separate from the AI step one on purpose.
     const dataExtraction = useModelSetting('data-extraction-model', 'data extraction model');
+    const images = useServerImageModels();
     const hidden = useHiddenModels();
     const claude = useClaudeSettings({ setConfig: tiers.setConfig, setEuConfig: tiers.setEuConfig });
     const reliability = useReliabilitySettings();
@@ -94,23 +96,26 @@ export default function useChatModelTiersState(allModels: CatalogModel[]) {
         memory.load();
         aiStep.load();
         dataExtraction.load();
+        void images.load();
         hidden.loadHiddenModels();
         reliability.load();
     });
     useEffect(() => { return runLoadEffect(); }, []);
 
     const backgroundModels = [classifier, title, memory, aiStep, dataExtraction];
-    const dirty = tiers.tiersDirty || tiers.euDirty || custom.customDirty || backgroundModels.some(m => m.dirty);
+    const dirty = images.dirty || tiers.tiersDirty || tiers.euDirty || custom.customDirty || backgroundModels.some(m => m.dirty);
 
     const { saving, saveMessage, setSaveMessage, saveAll } = useModelsSave([
         { dirty: tiers.tiersDirty, persist: tiers.persistTiers },
         { dirty: tiers.euDirty, persist: tiers.persistEu },
+        images,
         ...backgroundModels.map(m => ({ dirty: m.dirty, persist: m.persist })),
     ], custom);
 
     const discardAll = () => {
         tiers.discardTiers();
         custom.discardCustomTiers();
+        images.discard();
         backgroundModels.forEach(m => m.discard());
         setSaveMessage(null);
     };
@@ -122,7 +127,7 @@ export default function useChatModelTiersState(allModels: CatalogModel[]) {
         expandedTier: tiers.expandedTier, setExpandedTier: tiers.setExpandedTier,
         expandedEuTier: tiers.expandedEuTier, setExpandedEuTier: tiers.setExpandedEuTier,
         expandedCustomId: custom.expandedCustomId, setExpandedCustomId: custom.setExpandedCustomId,
-        classifier, title, memory, aiStep, dataExtraction,
+        classifier, title, memory, aiStep, dataExtraction, images,
         hiddenModelIds: hidden.hiddenModelIds, toggleHiddenModel: hidden.toggleHiddenModel,
         reliability,
         claudeMessage: claude.claudeMessage, claudeRecAppliedTier: claude.claudeRecAppliedTier,

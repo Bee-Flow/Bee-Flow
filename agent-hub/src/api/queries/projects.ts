@@ -335,6 +335,7 @@ export function useMyProjectChatsQuery(projectId: string | null | undefined) {
     return useQuery<MyProjectChat[], Error>({
         queryKey: projectKeys.myChats(projectId || ''),
         enabled: !!projectId,
+        staleTime: 0,
         queryFn: async ({ signal }) => {
             const body = await apiClient.get<{ chats?: MyProjectChat[] }>(`/api/projects/${enc(projectId!)}/my-chats`, { signal });
             return body?.chats || [];

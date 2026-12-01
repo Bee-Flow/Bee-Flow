@@ -175,6 +175,8 @@ export default {
     "cowork_task.live.setting_up": "Setting up",
     "cowork_task.live.testing": "Testing it. Nothing is changed or sent.",
     "cowork_task.live.working": "Working on it",
+    "cowork_task.live.approved_running": "Approved · Bee is working on your assignment.",
+    "cowork_task.live.result_here": "Your result will appear in this assignment.",
     "cowork_task.loading": "Opening the assignment…",
     "cowork_task.may.change": "May change",
     "cowork_task.may.label": "What this assignment may do",

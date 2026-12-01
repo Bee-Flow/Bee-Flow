@@ -19,7 +19,8 @@ const { HttpError } = require('../core/http/errors');
 const { perUserRateLimit } = require('../utils/perUserRateLimit');
 
 const OWNER = { id: 'u1' };
-const STATE = { automationId: 'auto-new', draft: null, approved: null, widens: [], upToDate: false };
+const PREVIEW = { stepId: 'tell', title: null, text: 'Read the supplier mail.' };
+const STATE = { automationId: 'auto-new', approved: null, widens: [], upToDate: false, draft: { fingerprint: 'f'.repeat(64) }, tried: { status: 'passed', current: true } };
 const URL = '/api/cowork/cw-1/plan/make';
 
 /** The ownership rule of usecases/coworkItems.mts, over one item that belongs to u1. */
@@ -53,6 +54,11 @@ function apiWith({ ready = async () => ({ brief: 'b', modelId: 'm' }), make = as
             readyToPlan: async ({ item, userOrgId }) => { asked.push(['readyToPlan', { item: item.id, userOrgId }]); return /** @type {any} */ (await ready()); },
             makePlan: async (input) => { asked.push(['makePlan', { item: input.item.id, userOrgId: input.userOrgId, hasSignal: input.signal instanceof AbortSignal, hasSession: !!input.session }]); return make(input); },
         }),
+        tried: () => ({ triedResultOf: async ({ item, fingerprint }) => {
+            assert.strictEqual(item.planAutomationId, 'auto-new');
+            assert.strictEqual(fingerprint, STATE.draft.fingerprint);
+            return PREVIEW;
+        } }),
         plan: () => ({ planStateOf: async (item) => { asked.push(['planStateOf', { item: item.id, planAutomationId: item.planAutomationId }]); return /** @type {any} */ (STATE); } }),
     });
     const api = serve('/api/cowork', router, { user: OWNER });
@@ -85,7 +91,7 @@ test('making a plan streams what is being drafted and ends in the plan as its ow
     assert.deepStrictEqual(eventsOf(res.text), [
         ['progress', { phase: 'thinking', round: 0 }],
         ['progress', { phase: 'drafted', round: 1, steps: [{ id: 'a', title: 'Get the mail', kind: 'fixed' }] }],
-        ['done', { summary: 'It reads the mail.', state: STATE }],
+        ['done', { summary: 'It reads the mail.', state: { ...STATE, triedResult: PREVIEW } }],
     ]);
     assert.deepStrictEqual(asked, [
         ['readyToPlan', { item: 'cw-1', userOrgId: 'org-1' }],

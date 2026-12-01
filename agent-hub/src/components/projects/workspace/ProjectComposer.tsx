@@ -51,7 +51,7 @@ export default function ProjectComposer({ project, role, readOnly = false, onSta
             data-testid="composer-input" />
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
             <p className="m-0 flex min-w-0 flex-1 items-center gap-1.5 pl-2 text-[length:var(--ui-text-xs)] text-[var(--ui-text-subtle)]"><Users className="size-3.5 shrink-0" aria-hidden="true" />{t('project_chat.shared_ai_hint', 'Everyone in this project can read along. Mention @Bee when you want its help.')}</p>
-            <Button variant="ghost" size="sm" icon={Lock} onClick={askPrivately} disabled={!ready} data-testid="composer-private" title={t('project_reach.private.hint', 'Only you see this chat. Bee uses what the project knows.')}>
+            <Button variant="ghost" size="sm" icon={Lock} onClick={askPrivately} disabled={!ready} data-testid="composer-private" title={t('project_reach.private.reopen_hint', 'Only you can see this chat. Reopen it in this project under Chats → Private.')}>
                 {t('project_reach.private.ask', 'Ask Bee privately')}
             </Button>
             <button type="button" onClick={() => { void submit(); }} disabled={!ready} aria-busy={create.isPending || undefined} data-testid="composer-send"

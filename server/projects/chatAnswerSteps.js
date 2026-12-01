@@ -10,6 +10,7 @@
  */
 
 const log = require('../telemetry/log');
+const { projectDescriptionContext } = require('./projectDescriptionContext');
 const { registerHandle, finishTurnLogs, failTurnLogs } = require('../core/kb/queryLog/hook.mts');
 const { usageLogFields } = require('../core/providers/usageNormalizer');
 const { taggedItemsBlock, TAGGED_TOTAL_CHARS, TAGGED_ITEM_CHARS } = require('./chatTaggedItems');
@@ -301,7 +302,7 @@ async function writeAnswer(ctx, { project, chat, trigger, triggerText, userId, o
             shield: shieldConfig,
             orgId,
             userId,
-            text: tagged + buildTranscript(lines, { askerName, persona, auto }),
+            text: projectDescriptionContext(project.description) + tagged + buildTranscript(lines, { askerName, persona, auto }),
             conversationId: dlpConversationId,
             providerConfig: model.providerConfig || {},
             auditBase: { conversation_id: chat.id, model: model.modelId, agent_id: persona?.agentId || null },
