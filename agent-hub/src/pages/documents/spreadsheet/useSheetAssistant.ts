@@ -13,7 +13,7 @@ import { askSheetAssistant, type AssistantChange, type AssistantTurn } from './s
 import type { SelectionKind } from './sheetModel';
 import type { SheetChartsState } from './useSheetCharts';
 import type { SheetState } from './useSheet';
-import { messageOf } from '@/utils/caughtError';
+import { sheetErrorText } from './sheetErrorText';
 
 const FLASH_MS = 3000;
 const HISTORY_TURNS = 6;
@@ -24,12 +24,16 @@ function kindFromSelection(selection: string | null): SelectionKind | undefined 
     return selection.includes(':') ? 'range' : 'cell';
 }
 
+interface SheetQuestion { text: string; selection: string | null; modelTier: string; selectionKind?: SelectionKind }
+
 export interface AssistantMessage {
     id: number;
     role: 'user' | 'assistant';
     content: string;
     error?: boolean;
     changes?: Record<string, AssistantChange>;
+    /** On a failed answer: the question, to ask it again. */
+    asked?: SheetQuestion;
     /** The tab the changes were made on. */
     tab?: string;
     undone?: boolean;
@@ -44,6 +48,8 @@ export interface SheetAssistant {
     flashed: Set<string>;
     /** Ask. Resolves with the assistant's message (an error one when it failed), or null when nothing was sent. */
     send: (text: string, selection: string | null, modelTier: string, selectionKind?: SelectionKind) => Promise<AssistantMessage | null>;
+    /** Ask the question of a failed answer again, in its place. */
+    retry: (id: number) => void;
     stop: () => void;
     undo: (id: number) => void;
 }
@@ -102,9 +108,7 @@ export default function useSheetAssistant(docId: string, sheet: SheetState, char
                 sheetRef.current.applySaved(Object.fromEntries(names.map((k) => [k, changes[k].after])), tab);
                 if (tab === sheetRef.current.activeTab) flash(names);
             }
-            if (answer.charts?.length) {
-                applyCharts?.(answer.charts).catch(() => undefined);
-            }
+            if (answer.charts?.length) applyCharts?.(answer.charts).catch(() => undefined);
             reply = push({ role: 'assistant', content: answer.reply, changes: names.length ? changes : undefined, tab, requestedTier: modelTier, tier: answer.tier });
         } catch (e) {
             if (ctrl.signal.aborted) {
@@ -112,7 +116,7 @@ export default function useSheetAssistant(docId: string, sheet: SheetState, char
                 reply = push({ role: 'assistant', error: true, content: t('spreadsheet.assistant.stopped', 'Stopped. The sheet was reloaded in case some changes were already saved.') });
                 sheetRef.current.refresh().catch(() => undefined);
             } else {
-                reply = push({ role: 'assistant', error: true, content: messageOf(e, t('spreadsheet.assistant.failed', 'Bee could not answer.')) });
+                reply = push({ role: 'assistant', error: true, asked: { text: message, selection, modelTier, selectionKind }, content: sheetErrorText(e, t, t('spreadsheet.assistant.failed', 'Bee could not answer.')) });
             }
         } finally {
             abort.current = null;
@@ -120,6 +124,14 @@ export default function useSheetAssistant(docId: string, sheet: SheetState, char
         }
         return reply;
     }, [docId, flash, push, t, applyCharts]);
+
+    const retry = useCallback((id: number) => {
+        const asked = log.current.find((m) => m.id === id)?.asked;
+        if (!asked || abort.current) return;
+        // The question and the refusal (its id follows the question's) make room for the next try.
+        log.current = log.current.filter((m) => m.id !== id && m.id !== id - 1);
+        void send(asked.text, asked.selection, asked.modelTier, asked.selectionKind);
+    }, [send]);
 
     const stop = useCallback(() => { abort.current?.abort(); }, []);
 
@@ -131,5 +143,5 @@ export default function useSheetAssistant(docId: string, sheet: SheetState, char
         setMessages(log.current);
     }, []);
 
-    return { messages, busy, flashed, send, stop, undo };
+    return { messages, busy, flashed, send, retry, stop, undo };
 }

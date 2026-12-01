@@ -6,14 +6,13 @@ import { dispatchSSEEvent } from './useChatEngine/sseEvents';
 import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnErrorFrom, type TurnEndDeps } from './useChatEngine/turnEnd';
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
-import { noteServerClock, openTurn, turnTarget } from './useChatEngine/turnStart';
+import { noteServerClock, openTurn, TAB_QUESTION, turnTarget } from './useChatEngine/turnStart';
 import { readTurnStream } from './useChatEngine/turnStream';
 import useTurnOwner from './useChatEngine/turnOwner';
 import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/types';
 import useTranslation from './useTranslation';
 import { authFetch } from '../utils/helpers';
 import { readStoredMemoryFlags } from '../utils/memoryMode';
-import { forgetUnsentQuestion } from '../utils/unsentQuestion';
 
 // Re-exported so the module's public surface is unchanged — the colocated unit
 // tests (and any other consumer) keep importing these from './useChatEngine'.
@@ -53,6 +52,7 @@ export default function useChatEngine({
     getChatSignalsPayload,
     getMemoryLock,
     incognito = null,
+    questionKeeper = TAB_QUESTION,
 }: UseChatEngineOptions) {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -269,7 +269,7 @@ export default function useChatEngine({
         const owner = claimTurn(!incognitoTurn && !testChat);
 
         const turn = openTurn({
-            text, attachments, isHidden, isDirectMode, keepsQuestion: !incognitoTurn && !testChat && !isHidden,
+            text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
             agent: selectedAgent,
             conversationId,
             serverSkewMs: serverSkewMsRef.current,
@@ -341,14 +341,14 @@ export default function useChatEngine({
         // Deliberately NOT in deps: `messages` (read via messagesRef), `handleSSEEvent`
         // (invoked via handleSSEEventRef). Keeping them here would recreate
         // `sendMessage` on every streamed token and break child memoization.
-    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn]);
+    }, [selectedAgent, isLoading, currentConversation, getNotebookPayload, directMode, onDirectConversationCreated, activeProject, activeSkillIds, claimTurn, questionKeeper]);
 
     const stopGenerating = useCallback(() => {
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
             abortControllerRef.current = null;
         }
-        forgetUnsentQuestion();
+        questionKeeper.forget();
         // An explicit stop ends the generation: drop it from the registry too, or detach-on-unmount would keep it.
         if (streamKeyRef.current) {
             releaseStream(streamKeyRef.current);
@@ -360,7 +360,7 @@ export default function useChatEngine({
         setMessages(prev => prev.map(m =>
             m.isStreaming ? { ...m, isStreaming: false, stopped: true } : m
         ));
-    }, []);
+    }, [questionKeeper]);
 
     /**
      * Retry: regenerate the AI response at `messageIndex`.

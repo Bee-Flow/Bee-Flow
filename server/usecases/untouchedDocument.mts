@@ -10,7 +10,7 @@ import type { UntouchedQuery } from '../stores/document/libraryExtras.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
-type Doc = { id: string; userId: string; docType: string; settings?: unknown };
+type Doc = { id: string; userId: string; docType: string; bodyHtml?: string; settings?: unknown };
 
 export interface UntouchedDeps {
     store: { untouchedIds: (q: UntouchedQuery) => Promise<string[]>; getDocument: (id: string, userId: string) => Promise<Doc | null> };
@@ -39,6 +39,10 @@ async function isEmptySheet(doc: Doc, deps: UntouchedDeps): Promise<boolean> {
     }
 }
 
+/** Whether the body holds nothing: no text, no picture, no table. A document can be made with its text in it (a connected app), untouched since. */
+const isBlank = (body: string | undefined): boolean =>
+    ['<p>', '</p>', '<br>', '<br/>', '<br />', '&nbsp;'].reduce((left, empty) => left.replaceAll(empty, ''), body || '').trim() === '';
+
 export async function findUntouched(
     place: { userId: string; name: unknown; folderId?: string | null; projectId: string | null },
     docType?: string,
@@ -49,7 +53,7 @@ export async function findUntouched(
     const ids = await deps.store.untouchedIds({ userId: place.userId, name, docType: docType || DEFAULT_TYPE, folderId: place.folderId || null, projectId: place.projectId });
     for (const id of ids) {
         const doc = await deps.store.getDocument(id, place.userId);
-        if (doc && (doc.docType !== 'spreadsheet' || await isEmptySheet(doc, deps))) return doc;
+        if (doc && isBlank(doc.bodyHtml) && (doc.docType !== 'spreadsheet' || await isEmptySheet(doc, deps))) return doc;
     }
     return null;
 }

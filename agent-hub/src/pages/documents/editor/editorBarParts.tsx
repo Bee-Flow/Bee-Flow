@@ -115,23 +115,24 @@ export function useRenameItem(name: string, canRename: boolean, onRename: (name:
 }
 
 /**
- * The actions an open document shares with its card in the library (documentMenu.ts): a copy, moving it into or out of
- * a project, its folder there, archiving. `open` is the move, for the home chip's Share dialog. Renaming and sharing
+ * The actions an open document or notebook shares with its card in the library (documentMenu.ts): a copy, moving it into
+ * or out of a project, its folder there, archiving; in the archive, restoring it or deleting it for good. `open` is the move, for the home chip's Share dialog. Renaming and sharing
  * have their own places in the bar.
  */
-export function useFilingItem(doc: ShareDoc & { editable?: boolean }, currentUserId: string | null, { isPanel = false, onLeave }: { isPanel?: boolean; onLeave?: () => void } = {}) {
+export function useFilingItem(doc: ShareDoc & { editable?: boolean; archived?: boolean; managed?: unknown }, currentUserId: string | null, { isPanel = false, onLeave, onChanged }: { isPanel?: boolean; onLeave?: () => void; onChanged?: () => void } = {}) {
     const menu = useDocumentMenu();
     const documents = useDocumentDialogs({
         me: currentUserId,
         onGone: () => onLeave?.(),
+        onChanged: () => onChanged?.(),
         // Beside a chat the copy stays in the library: opening it would take the chat away.
         onCopied: (copy) => { if (!isPanel) openLibraryDocument(copy.id); },
     });
-    const { copy, move, projectFolder, archive } = documents.acts;
-    const ref: DocumentRef = { ...doc, audience: doc.sharing?.audience ?? 'private' };
+    const { copy, move, projectFolder, archive, restore, deleteForGood } = documents.acts;
+    const ref: DocumentRef = { ...doc, managed: !!doc.managed, audience: doc.sharing?.audience ?? 'private' };
     const may = !!currentUserId && (doc.userId === currentUserId || (!!doc.projectId && doc.projectRole === 'owner'));
-    const items = menu(ref, { copy, move, projectFolder, archive }, {
-        me: currentUserId, projectEditor: doc.editable !== false, mayMoveOut: may, spreadsheets: doc.userId === currentUserId, busy: documents.busy,
+    const items = menu(ref, { copy, move, projectFolder, archive, restore, deleteForGood }, {
+        me: currentUserId, archived: doc.archived === true, projectEditor: doc.editable !== false, mayMoveOut: may, spreadsheets: doc.userId === currentUserId, busy: documents.busy,
     });
     return { items, dialog: documents.dialogs, open: may && !doc.projectId ? () => move(ref) : undefined };
 }

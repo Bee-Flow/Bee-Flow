@@ -30,6 +30,9 @@ interface NotebookChatProps {
     privateHint?: boolean;
     clearingChat?: boolean;
     onClose: () => void;
+    /** A question that got no answer before the panel was left: in the field again, once. */
+    unsent?: string;
+    onUnsentShown?: () => void;
     /** What the empty chat says and offers, and what the field asks for. */
     start: { intro: string; prompts: string[] };
     placeholder: string;
@@ -50,7 +53,7 @@ export default function NotebookChat({
     modelTiers, selectedTier, onTierChange,
     onInsertToDocument, kbSourcesLookup, onCitationClick,
     locked = false,
-    onClose, start, placeholder, newChatHint, chatSource, conversationId,
+    unsent = '', onUnsentShown, onClose, start, placeholder, newChatHint, chatSource, conversationId,
     // How many sources this chat can actually reach — the READY ones, not
     // every row in the rail: a source still importing answers nothing yet, and
     // a pill that counts it promises reach the next question will not have.
@@ -66,7 +69,8 @@ export default function NotebookChat({
     const { t } = useTranslation();
     const endRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const [chatInput, setChatInput] = useState('');
+    const [chatInput, setChatInput] = useState(unsent);
+    useEffect(() => { onUnsentShown?.(); }, [onUnsentShown]);
 
     /**
      * Follow the stream, but only while the user is already at the bottom.

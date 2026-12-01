@@ -23,12 +23,13 @@ import NotebookWorkspace from '../NotebookWorkspace';
 import type { BuildCommandsContext } from '../shell/buildCommands';
 import NotebookTOCJs from '../NotebookTOC';
 import { focusChatComposer, useRenameItem } from '../../editor/editorBarParts';
-import { canEditNotebook, useRenameNotebook, type NotebookDetailData } from '../notebookQueries';
+import { isReadOnlyNotebook, useRenameNotebook, type NotebookDetailData } from '../notebookQueries';
 import NotebookBar from './NotebookBar';
 import NotebookSaveStatus from './NotebookSaveStatus';
 import NotebookConflictPanel from './NotebookConflictPanel';
 import NotebookStarters from './NotebookStarters';
 import NotebookNotice, { type NoticeWithAction } from './NotebookNotice';
+import ArchivedNotice from './ArchivedNotice';
 import SessionEndedNotice from './SessionEndedNotice';
 import { NotebookChatPanel, NotebookOverlays, NotebookSourcesPanel } from './NotebookPanels';
 import useNotebookDocument from './useNotebookDocument';
@@ -74,7 +75,7 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
     const { isDesktop } = useViewport();
     const nb = data.notebook;
     const project = data.project;
-    const readOnly = !canEditNotebook(nb.role);
+    const readOnly = isReadOnlyNotebook(nb);
     const me = user?.id ? { id: String(user.id), name: user.name || user.displayName || undefined, email: user.email || undefined } : null;
 
     const [notice, setNotice] = useState<NoticeWithAction | null>(null);
@@ -218,6 +219,7 @@ export default function NotebookEditorView({ data, user, onBack, onListChanged, 
 
     const banners = (
         <>
+            {nb.archived && <ArchivedNotice notebook={nb} me={me?.id ?? null} onRestored={() => { onListChanged(); onReload(); }} />}
             <NotebookNotice notice={notice} onDismiss={() => setNotice(null)} />
             {docState.collab.slow && (
                 <NotebookNotice

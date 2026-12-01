@@ -293,6 +293,21 @@ describe('DocumentEditor: a presentation', () => {
         expect(await screen.findByTestId('deck-outline')).toHaveValue('# Kick-off\n\n## Why\n- Faster\n- Cheaper\n');
     });
 
+    it('shows the words of a slide without their marks, and keeps the marks when they are edited', async () => {
+        const deck = { ...DOC, docType: 'presentation', bodyHtml: '# Plan\n\n## Why\n- **Faster**: ten days\n' };
+        api.getDocument.mockResolvedValue(deck);
+        api.previewDeckDraft.mockResolvedValue('<html>slides</html>');
+        open({ docType: 'presentation', bodyHtml: deck.bodyHtml });
+        const u = user();
+        await u.click(await screen.findByRole('button', { name: 'Edit slides' }));
+        await u.click(await screen.findByRole('radio', { name: 'Slides' }));
+        const point = await screen.findByLabelText('Slide 1, point 1');
+        expect(point).toHaveValue('Faster: ten days');
+        await u.type(point, '!');
+        await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+        expect(api.updateDocument).toHaveBeenLastCalledWith('d1', expect.objectContaining({ bodyHtml: '# Plan\n\n## Why\n- **Faster**: ten days!\n' }));
+    });
+
     it('moving the caret in the outline shows its slide', async () => {
         open({ docType: 'presentation', bodyHtml: '' });
         const u = user();

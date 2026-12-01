@@ -24,6 +24,7 @@ import type { ChatMessage } from '@/hooks/useChatEngine/types';
 import { apiClient } from '@/api/client';
 import { useClearNotebookChat, useNotebookConversation, type ChatHistoryMessage } from '../notebookQueries';
 import type { NotebookEditorHandle } from './editorHandle';
+import useUnsentQuestion from '../hooks/useUnsentQuestion';
 import { logger } from '@/utils/logger';
 
 export interface SelectionPayload { text: string; from: number | null; to: number | null; action: string }
@@ -128,10 +129,8 @@ export default function useNotebookChat({
     const [editorRun, setEditorRun] = useState<EditorRun | null>(null);
     // The selection a bubble-menu action attached to the NEXT turn (one-shot).
     const pendingSelectionRef = useRef<SelectionPayload | null>(null);
-    const boundRef = useRef(bound);
-    useEffect(() => { boundRef.current = bound; }, [bound]);
-    const latest = useRef({ getDocument, getDocVersion, onDocUpdate, onSourceAdded });
-    useEffect(() => { latest.current = { getDocument, getDocVersion, onDocUpdate, onSourceAdded }; });
+    const latest = useRef({ getDocument, getDocVersion, onDocUpdate, onSourceAdded, bound });
+    useEffect(() => { latest.current = { getDocument, getDocVersion, onDocUpdate, onSourceAdded, bound }; });
 
     const directMode = useMemo(() => ({
         enabled: true,
@@ -157,7 +156,9 @@ export default function useNotebookChat({
         return toMessages(notebookId, Array.isArray(data?.messages) ? data.messages : []);
     }, [notebookId]);
 
+    const { keeper, unsent, onUnsentShown } = useUnsentQuestion(`notebook:${notebookId}`);
     const engine = useChatEngine({
+        questionKeeper: keeper,
         selectedAgent: null,
         currentConversation: null,
         onConversationCreated: useCallback(() => {}, []),
@@ -168,7 +169,7 @@ export default function useNotebookChat({
         onNotebookDocUpdate: useCallback((content: unknown, _title: unknown, version: unknown) => {
             setEditorRun((run) => (run && !run.docUpdated ? { ...run, docUpdated: true } : run));
             // Co-edited: the edit already reached every editor through the session.
-            if (boundRef.current || typeof content !== 'string') return;
+            if (latest.current.bound || typeof content !== 'string') return;
             latest.current.onDocUpdate(content, typeof version === 'number' ? version : null);
         }, []),
         onNotebookSourceAdded: useCallback((source: unknown) => latest.current.onSourceAdded(source), []),
@@ -210,7 +211,9 @@ export default function useNotebookChat({
         flushEditor();
         setEditorRun({ action, docUpdated: false, started: false });
         void sendMessage(actionPrompt(actionKey, selectedText, customQuery ?? undefined, askInPlace));
-    }, [sendMessage, flushEditor, isLoading, askInPlace]);
+        // An instruction this page wrote, not a question of the person's to bring back.
+        keeper.forget();
+    }, [sendMessage, flushEditor, isLoading, askInPlace, keeper]);
 
     /**
      * Put an answer into the document, through the editor so it is saved like
@@ -235,6 +238,8 @@ export default function useNotebookChat({
         retry: engine.retryMessage,
         edit: engine.editAndRegenerate,
         send,
+        unsent,
+        onUnsentShown,
         locked,
         historyLoading: conversation.isPending,
         historyFailed: conversation.isError,

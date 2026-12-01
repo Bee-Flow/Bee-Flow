@@ -109,6 +109,13 @@ test('a stranger and another organisation read nothing', async () => {
 
 // ═══ Pages ═════════════════════════════════════════════════════════════
 
+test('a page of parts inside one another without end is refused before it is parsed', async () => {
+    const deep = '<blockquote>'.repeat(30_000);
+    await assert.rejects(make('ann', { docType: 'page', bodyHtml: deep }), (e) => e.status === 422 && e.errorClass === 'document_too_deep');
+    const page = await make('ann', { docType: 'page', bodyHtml: '<p>a</p>' });
+    await assert.rejects(store.updateDocument(page.id, 'ann', { bodyHtml: deep, expectedVersionId: page.versionId }), (e) => e.status === 422);
+});
+
 test('a page is sanitised when it is created and on every save, and keeps no stylesheet', async () => {
     const page = await store.createDocument({
         userId: 'ann', name: 'Notes', docType: 'page', settings: PLAIN, css: 'body{color:red}',
@@ -293,8 +300,31 @@ test('a stale save that touched other sections merges, and says which sections c
         bodyHtml: SECTION('intro', 'A by ann') + SECTION('pricing', 'b'), expectedVersionId: doc.versionId, mergeWith: mergeBodies,
     });
     assert.strictEqual(merged.bodyHtml, SECTION('intro', 'A by ann') + SECTION('pricing', 'B by ben'));
-    assert.deepStrictEqual(merged.merge, { merged: true, fromOthers: ['pricing'], othersOutsideSections: false });
+    const { sentVersionId, ...merge } = merged.merge;
+    assert.deepStrictEqual(merge, { merged: true, fromOthers: ['pricing'], othersOutsideSections: false });
+    assert.ok(sentVersionId && sentVersionId !== merged.versionId);
     assert.notStrictEqual(merged.versionId, other.versionId);
+});
+
+test('a save from before a rename is a plain save: the writer alone is never merged with themselves', async () => {
+    const doc = await make('ann', { bodyHtml: '<p>one</p>' });
+    const renamed = await store.updateDocument(doc.id, 'ann', { name: 'Renamed', expectedVersionId: doc.versionId });
+    const saved = await store.updateDocument(doc.id, 'ann', { bodyHtml: '<p>one two</p>', expectedVersionId: doc.versionId, mergeWith: mergeBodies });
+    assert.equal(saved.merge, undefined);
+    assert.deepStrictEqual([saved.bodyHtml, saved.name], ['<p>one two</p>', renamed.name]);
+});
+
+test('after a merge the writer goes on from the body they sent; only a part somebody else changed still conflicts', async () => {
+    const body = (a, b) => `<p>${a}</p><p>between</p><p>${b}</p>`;
+    const doc = await make('ann', { bodyHtml: body('a', 'b') });
+    await store.updateDocument(doc.id, 'ann', { bodyHtml: body('a', 'b by ben'), expectedVersionId: doc.versionId });
+    const save = (html, from) => store.updateDocument(doc.id, 'ann', { bodyHtml: html, expectedVersionId: from, mergeWith: mergeBodies });
+    const first = await save(body('a1', 'b'), doc.versionId);
+    const second = await save(body('a1 a2', 'b'), first.merge.sentVersionId);
+    assert.strictEqual(second.bodyHtml, body('a1 a2', 'b by ben'));
+    await assert.rejects(save(body('a1 a2', 'b by ann'), second.merge.sentVersionId), (e) => e.status === 409 && e.conflict.parts.some(p => p.kind === 'conflict'));
+    const listed = (await store.listVersions(doc.id, 'ann')).versions.map(v => v.id);
+    assert.ok(!listed.includes(first.merge.sentVersionId) && !listed.includes(second.merge.sentVersionId), 'the sent bodies are not in the history list');
 });
 
 test('a stale save that touched the same section is refused with the parts to choose from', async () => {
