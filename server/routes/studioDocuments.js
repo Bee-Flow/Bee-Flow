@@ -14,8 +14,7 @@
  *                            (a presentation: the slide viewer, core/documents/deckDocument.js)
  *   POST   /:id/preview      a presentation drafted but not saved (outline + look) as the viewer
  *   GET    /:id/pdf          the composed document as application/pdf (a presentation: its PDF deck)
- *   GET    /:id/pptx         a presentation as .pptx
- *   GET    /:id/docx         a page as a Word file (studioDocuments/wordFile.mts)
+ *   GET    /:id/pptx, /docx  a presentation as .pptx, a page as a Word file (studioDocuments/wordFile.mts)
  *   POST   /:id/unarchive    back from the archive (the owner)
  *   GET    /:id/stream       live transient events of one document (studioDocuments/stream.js)
  *   *      /:id/suggestions  AI suggestions: list, accept, reject (documentSuggestions.js)
