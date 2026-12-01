@@ -2,7 +2,9 @@
   "translations": {
     "chat_flow.continue": "Ga verder",
     "chat_flow.continue_prompt": "Ga verder waar je gebleven was.",
-    "chat_flow.stopped": "Gestopt"
+    "chat_flow.retry_depth_heading": "Opnieuw met diepgang",
+    "chat_flow.stopped": "Gestopt",
+    "chat_flow.templates_empty": "Nog geen sjablonen. Zodra er een is gemaakt in je organisatie, staat het hier."
   },
   "sameAsEnglish": []
 }

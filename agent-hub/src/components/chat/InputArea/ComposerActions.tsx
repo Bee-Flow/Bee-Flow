@@ -144,15 +144,17 @@ const ComposerActions = ({
                 // Dismissed on the next attempt, and clickable to
                 // dismiss now — a mic failure is usually a browser
                 // permission the user has to go and fix anyway.
-                <button
-                    type="button"
-                    onClick={dictation.clearError}
-                    className="text-[11px] text-red-500 max-w-[220px] truncate text-left"
-                    title={dictation.error}
-                    data-testid="dictate-error"
-                >
-                    {dictation.error}
-                </button>
+                <span className="relative inline-flex">
+                    <button
+                        type="button"
+                        onClick={dictation.clearError}
+                        role="alert"
+                        className="absolute bottom-full right-0 mb-2 w-64 max-w-[80vw] rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] px-3 py-2 text-left text-xs leading-snug text-red-600 shadow-lg"
+                        data-testid="dictate-error"
+                    >
+                        {dictation.error}
+                    </button>
+                </span>
             )}
 
             {/* Send / Stop Buttons */}

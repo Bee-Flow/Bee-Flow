@@ -19,6 +19,12 @@ describe('ChatHome', () => {
         expect(seen[0]).toBe('Good afternoon, Lid. How can I help?#Ask about a document|Summarise a meeting|Fill in a template|Create an image');
     });
 
+    it('has no "Fill in a template" chip where there is no template to fill in', () => {
+        render(<ChatHome onChip={vi.fn()} canFillTemplate={false}><div /></ChatHome>);
+        expect(screen.queryByTestId('starter-chip-template')).toBeNull();
+        expect(screen.getByTestId('starter-chip-document')).toBeInTheDocument();
+    });
+
     it('a chip asks the page to open its picker; a chip that cannot work here is off', async () => {
         const user = userEvent.setup();
         const onChip = vi.fn();

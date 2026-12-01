@@ -10,7 +10,7 @@
  * Nothing rotates: the greeting and the chips are the same on every visit, so
  * they can be learned. A chip opens the matching picker instead of pasting a
  * generic sentence: a file, a meeting, a template, or the start of an image
- * request.
+ * request. "Fill in a template" shows once there is a template to fill in.
  */
 import { FilePen, FileText, ImagePlus, Mic, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -60,13 +60,15 @@ export interface ChatHomeProps {
     now?: () => Date;
     /** False where no image model is set up for this person: no "Create an image" chip (ChatHomeConnected asks). */
     canCreateImage?: boolean;
+    /** False where there is no template to fill in: no "Fill in a template" chip (ChatHomeConnected asks). */
+    canFillTemplate?: boolean;
 }
 
-export default function ChatHome({ userName = null, children, onChip, disabledChips = [], disabledReason, waiting = [], now = () => new Date(), canCreateImage = true }: ChatHomeProps) {
+export default function ChatHome({ userName = null, children, onChip, disabledChips = [], disabledReason, waiting = [], now = () => new Date(), canCreateImage = true, canFillTemplate = true }: ChatHomeProps) {
     const { t } = useTranslation();
     // Read once per visit: the greeting does not change while the page is open.
     const [part] = useState(() => dayPartOf(now()));
-    const chips = STARTER_CHIPS.filter((chip) => chip.id !== 'image' || canCreateImage);
+    const chips = STARTER_CHIPS.filter((chip) => (chip.id !== 'image' || canCreateImage) && (chip.id !== 'template' || canFillTemplate));
     return (
         <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-5 px-0 py-4" data-testid="chat-home">
             <h1 className="mb-2 text-center font-medium leading-[1.2] tracking-[-0.02em] text-[var(--ui-text)] [font-size:clamp(24px,5vw,34px)] [text-wrap:balance]">

@@ -20,6 +20,8 @@ export interface PageTitleInput {
     studioSection?: string | null;
     /** The open chat's title, or null on the home of a new chat. */
     chatTitle?: string | null;
+    /** The agent the chat is with, named while its chat has no title yet. */
+    agentName?: string | null;
     /** The open project's name, or null on the list of projects. */
     projectName?: string | null;
 }
@@ -63,7 +65,7 @@ function pagePart(input: PageTitleInput, t: TranslateFn): string {
     const page = PAGES[currentPage];
     if (page) return page(t);
     // The chat surface: the open chat by its title, the home of a new chat as "New chat".
-    if (currentPage === 'agents') return input.chatTitle?.trim() || t('page_shell.title.new_chat', 'New chat');
+    if (currentPage === 'agents') return input.chatTitle?.trim() || input.agentName?.trim() || t('page_shell.title.new_chat', 'New chat');
     return '';
 }
 
