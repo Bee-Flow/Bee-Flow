@@ -3,11 +3,11 @@
  * follows from them: is something on the go, what holds it back, its status.
  */
 import { useMemo } from 'react';
+import { dueFirstRun } from '@/utils/coworkTaskState';
 import { BLOCKS, type NeedCardData } from '../coworkNeedsModel';
 import { taskStatus } from '../coworkTaskStatus';
 import useCoworkNeedCards from '../useCoworkNeedCards';
 import type { HeldBy } from './CoworkTaskHeader';
-import { isLive } from './CoworkTaskLive';
 import { latestRunOf, liveRunOf, taskModeOf } from './coworkTaskModel';
 import { useCoworkPlanQuery, useCoworkPlanTry } from '@/api/queries/coworkPlan';
 import { useCoworkRunsQuery } from '@/api/queries/coworkReads';
@@ -42,13 +42,15 @@ export default function useTaskFacts(item: CoworkItem) {
     const liveRun = liveRunOf(runs);
     const startingTest = tryOut.start.isPending || (!!tryOut.started && !tryOut.state && !tryOut.error);
     const testing = maker.making.running || startingTest || (!!tryOut.state && !tryOut.state.done);
-    const live = startingTest || isLive({ making: maker.making, tryState: tryOut.state, liveRun }) || item.lastStatus === 'running';
+    const status = taskStatus(item, cards, { testing });
+    const firstRun = status === 'running' && dueFirstRun(item);
+    const live = testing || status === 'running' || !!liveRun;
     return {
         plan, runHistory, runs: runs ?? [], maker, tryOut, startingTest, cards, liveRun, latest: latestRunOf(runs), live,
         mode: taskModeOf(item, plan),
-        blocked: holding(cards).length > 0,
+        blocked: holding(cards).length > 0, firstRun,
         heldBy: heldByOf(live, cards),
-        status: taskStatus(item, cards, { testing }),
+        status,
     };
 }
 

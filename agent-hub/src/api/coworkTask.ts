@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson, type ApiBody } from './typedRequest';
 import { ApiError } from './client';
 import type { CoworkItem } from './cowork.types';
+import { waitingForFirstRun } from '@/utils/coworkTaskState';
 
 /** How often an item that is on the go is read again, and how often at most in a row. */
 const LIVE_POLL_MS = 4000;
@@ -27,7 +28,10 @@ export function useCoworkItem(id: string) {
         },
         staleTime: 0,
         retry: false,
-        refetchInterval: (query) => (query.state.data?.lastStatus === 'running' && query.state.dataUpdateCount < LIVE_POLLS ? LIVE_POLL_MS : false),
+        refetchInterval: ({ state: { data, dataUpdateCount } }) => {
+            const active = data && (data.lastStatus === 'running' || waitingForFirstRun(data));
+            return active && dataUpdateCount < LIVE_POLLS ? LIVE_POLL_MS : false;
+        },
     });
 }
 

@@ -20,7 +20,7 @@ import { ListRow } from '@/ui/ListRow';
 import { Menu } from '@/ui/Menu';
 import { cx, TEXT_SM, TEXT_XS } from '@/ui/cx';
 import { useAddItems } from '../frame/addMenu';
-import StartChecklist from '../frame/StartChecklist';
+import StartWithBee from '../frame/StartWithBee';
 import TaskCheckRow from '../frame/TaskCheckRow';
 import { docTypeLabel } from './content/labels';
 import { mergeRecent, type RecentEntry, type RecentKind } from './overviewRecent';
@@ -221,7 +221,7 @@ export default function OverviewTab({
 }: OverviewTabProps) {
     const { t } = useTranslation();
     const addItems = useAddItems(project, role, onOpenTab, () => onOpenTab('members'));
-    // The instructions are edited in a dialog, from "Bee in this project" and from the start checklist alike.
+    // The instructions are edited in a dialog, from "Bee in this project".
     const [editingInstructions, setEditingInstructions] = useState(false);
     const openRecent = (e: RecentEntry): (() => void) | undefined => {
         if (e.kind === 'team_chat') return () => onOpenTab('chats', e.id);
@@ -237,12 +237,8 @@ export default function OverviewTab({
             <ProjectComplianceHint projectId={projectId} role={role} here="overview" onOpenTab={(tab) => onOpenTab(normalizeWorkspaceTab(tab))} />
             <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
                 <div className="flex min-w-0 flex-col gap-4">
-                    {/* The composer comes first; what is left to set up is one line under it. */}
                     <ProjectComposer project={project} role={role} readOnly={readOnly} onStartChat={onStartChat} onOpenTeamChat={(id) => onOpenTab('chats', id)} />
-                    <StartChecklist project={project} role={role}
-                        onInvite={() => onOpenTab('members')}
-                        onInstructions={() => setEditingInstructions(true)}
-                        onFirstChat={() => onOpenTab('chats', null, 'create')} />
+                    {!readOnly && <StartWithBee project={project} role={role} onStart={() => onOpenTab('chats', null, 'private')} />}
                     {/* What others changed since my last visit; it stays out of the way on a first visit. */}
                     <SinceLastVisit projectId={projectId} role={role} currentUserId={currentUser?.id}
                         onOpenItem={(type, id) => openRecent({ kind: type, id, title: '', at: null })?.()}

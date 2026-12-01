@@ -5,6 +5,7 @@
 // Working in a project (redesign increment 8): the Chats tab and team chats, the task board and drawer,
 // the Knowledge tab, "Advanced planning" in Project settings, and "Use a project" in a private chat.
 module.exports = {
+    "project_work.chats.new_private_reopen": "Only you can see this chat. Reopen it under Chats → Private in {project}.",
     "project_work.chats.add_from_project": "From this project",
     "project_work.chats.add_from_project_hint": "Mention a document, a meeting or a task: Bee reads it for this message",
     "project_work.chats.bee_always": "after every message",

@@ -22,6 +22,7 @@
  */
 
 import { createRequire } from 'node:module';
+import { gptImageSize } from './gptImageSize.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -34,22 +35,6 @@ export function azureImageFamily(model: string): AzureImageFamily {
     if (id.startsWith('flux')) return 'flux';
     return 'openai';
 }
-
-type Shape = 'square' | 'landscape' | 'portrait';
-
-/** '16:9' is landscape, '3:4' portrait, anything else (or nothing) square. */
-function shapeOf(aspectRatio: string | null | undefined): Shape {
-    const [w, h] = String(aspectRatio || '').split(':').map(Number);
-    if (!(w > 0) || !(h > 0) || w === h) return 'square';
-    return w > h ? 'landscape' : 'portrait';
-}
-
-/** The three sizes every gpt-image model accepts. */
-const OPENAI_SIZES: Record<Shape, string> = {
-    square: '1024x1024',
-    landscape: '1536x1024',
-    portrait: '1024x1536',
-};
 
 /** MAI: each edge at least 768, and inside the 1024x1024 pixel budget of the 2.5 models. */
 const MAI_SIZES: Record<string, [number, number]> = {
@@ -88,7 +73,7 @@ export function buildAzureImageRequest(input: {
     const { toV1BaseUrl } = nodeRequire('../../utils/azureUrl') as { toV1BaseUrl(endpoint: string): string };
     return {
         url: `${toV1BaseUrl(input.endpoint)}/images/generations?api-version=preview`,
-        body: { model: input.deployment, prompt: input.prompt, n: 1, size: OPENAI_SIZES[shapeOf(input.aspectRatio)] },
+        body: { model: input.deployment, prompt: input.prompt, n: 1, size: gptImageSize(input.aspectRatio) },
     };
 }
 

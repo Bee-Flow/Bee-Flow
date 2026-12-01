@@ -30,4 +30,9 @@ module.exports = {
     "cowork_proposals.replay.result": "Replayed on {full} past runs: {same} the same, {differs} different.",
     "cowork_proposals.widens.heading": "What it may newly do",
     "cowork_proposals.widens.none": "Nothing it could not do before.",
+    "cowork_proposals.steps_heading": "The steps once you approve",
+    "cowork_proposals.text_legend": "Struck out goes, marked + comes.",
+    "cowork_proposals.replay.asked_one_differs": "Tried on the last run, without sending anything: it would now come out different.",
+    "cowork_proposals.replay.asked_one_same": "Tried on the last run, without sending anything: it would come out the same.",
+    "cowork_proposals.replay.asked": "Tried on the last {full} runs, without sending anything: {differs} would now come out different.",
 };

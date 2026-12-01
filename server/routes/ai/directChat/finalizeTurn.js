@@ -45,20 +45,8 @@ const { bestEffort } = require('../../../utils/bestEffort');
 async function ensureConversationWithKbs({ convId, userId, modelTier, usableKbIds, validProjectId, send }) {
     const attachedKbIds = Array.isArray(usableKbIds) ? usableKbIds : [];
     if (!convId) {
-        const conv = await agentStore.createDirectConversation(userId, modelTier || 'fast', attachedKbIds);
+        const conv = await agentStore.createDirectConversation(userId, modelTier || 'fast', attachedKbIds, validProjectId);
         send('conversation_created', { conversationId: conv.id });
-        // Assign to the project: only one we validated the caller belongs to.
-        // Stamping a conversation with an arbitrary project id was a one-way
-        // door: unassigning goes through PUT /:id/conversations, which requires
-        // editor on that project, so a mis-stamped chat could never be cleaned up.
-        if (validProjectId) {
-            try {
-                const projectStore = require('../../../stores/projectStore');
-                await projectStore.assignConversation(conv.id, validProjectId, userId, 'direct_conversations');
-            } catch (e) {
-                log.warn('[DirectChat] Failed to assign conversation to project:', /** @type {Error} */ (e).message);
-            }
-        }
         return conv.id;
     }
     // Owner-scoped inside the store (`AND user_id = $n`): a project EDITOR

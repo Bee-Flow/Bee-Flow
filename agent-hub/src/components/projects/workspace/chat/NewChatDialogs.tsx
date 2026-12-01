@@ -23,7 +23,7 @@ export function PrivateChatDialog({ project, onStartChat, onClose }: { project: 
     const start = () => { if (onStartChat({ project, message, share: false })) onClose(); };
     return (
         <Dialog open onClose={onClose} title={t('project_work.chats.new_private', 'Just me and Bee')}
-            description={t('project_work.chats.new_private_desc', 'Only you see this chat. Bee uses what {project} knows.', { project: project.name })}
+            description={t('project_work.chats.new_private_reopen', 'Only you can see this chat. Reopen it under Chats → Private in {project}.', { project: project.name })}
             primary={{ label: t('project_chat.start_chat', 'Start chat'), onClick: start, disabled: !message.trim() }}>
             <label htmlFor={id} className="sr-only">{t('project_work.chats.new_private_label', 'What do you want to ask Bee?')}</label>
             <textarea id={id} rows={3} value={message} onChange={event => setMessage(event.target.value)} data-testid="new-private-chat-message"

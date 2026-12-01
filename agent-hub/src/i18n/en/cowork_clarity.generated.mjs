@@ -21,4 +21,8 @@ export default {
     "cowork_clarity.strip_more": "And {count} more under Advanced.",
     "cowork_clarity.more_options": "More options",
     "cowork_clarity.options": "Options",
+    "cowork_clarity.moment": "When",
+    "cowork_clarity.moment_now": "Now",
+    "cowork_clarity.moment_later": "Later",
+    "cowork_clarity.moment_repeat": "Repeat",
 };

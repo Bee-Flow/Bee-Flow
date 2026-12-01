@@ -119,6 +119,8 @@ export interface CoworkNeed {
     itemId: string;
     title: string;
     plan: string | null;
+    /** A repair, or a change its owner asked for (`owner_request`). */
+    repair?: { reasonCode?: string | null } | null;
 }
 
 /** An item's goal as the phone shows it: the sentence and its latest count (server/usecases/coworkGoals.mts). */

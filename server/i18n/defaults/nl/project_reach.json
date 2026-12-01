@@ -1,5 +1,6 @@
 {
   "translations": {
+    "project_reach.private.reopen_hint": "Alleen jij ziet deze chat. Open hem opnieuw via Chats → Privé in dit project.",
     "project_reach.pin.pin": "Vastzetten voor iedereen",
     "project_reach.pin.unpin": "Losmaken van het overzicht",
     "project_reach.pin.pinned": "Vastgezet op het overzicht voor iedereen in het project.",

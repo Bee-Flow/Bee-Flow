@@ -21,8 +21,8 @@ const ALL = [
     { key: 'gpt-image-1.5', id: 'azure/img-hq', provider: 'azure', label: 'gpt-image-1.5' },
 ];
 
-function app({ admin = true } = {}) {
-    const stored = { ids: [] };
+function app({ admin = true, platform = false } = {}) {
+    const stored = { ids: [], serverIds: [] };
     const router = createImageGenerationRouter({
         requireAuth: (req, res, next) => next(),
         resolveTarget: async (req, requested) => (admin ? { orgId: String(requested || 'own-org') } : { status: 403, error: 'Org admin access required' }),
@@ -30,11 +30,14 @@ function app({ admin = true } = {}) {
             const allowed = stored.ids.length ? ALL.filter((c) => stored.ids.includes(c.id)) : ALL;
             return { all: ALL, allowed, restricted: stored.ids.length > 0 };
         },
+        imageModelsForServer: async () => ({ all: ALL, allowed: stored.serverIds.length ? ALL.filter(c => stored.serverIds.includes(c.id)) : ALL }),
+        setServerAllowedIds: async ids => { stored.serverIds = [...ids]; },
         setAllowedIds: async (orgId, ids) => { stored.ids = [...ids]; stored.orgId = orgId; return ids; },
         orgLimits: async () => ({ day: 50 }),
     });
     const a = express();
     a.use(express.json());
+    a.use((req, res, next) => { req.session = { user: { id: 'u1', role: platform ? 'admin' : 'member' } }; next(); });
     a.use(router);
     a.use((err, req, res, _next) => res.status(err.status || 500).json({ code: err.code, error: err.message }));
     return { a, stored };
@@ -83,4 +86,24 @@ test('someone who is not an admin of the organisation gets 403 and changes nothi
     assert.equal((await call(a, 'GET', '/config/org-image-generation?orgId=o2')).status, 403);
     assert.equal((await call(a, 'PUT', '/config/org-image-generation', { orgId: 'o2', allowedModels: ['fast'] })).status, 403);
     assert.deepEqual(stored.ids, []);
+});
+
+test('the server selection requires platform access and stores configured ids', async () => {
+    const path = '/config/image-generation';
+    const azure = ALL[2].id;
+    const orgAdmin = app();
+    assert.equal((await call(orgAdmin.a, 'GET', path)).status, 403);
+    assert.equal((await call(orgAdmin.a, 'PUT', path, { allowedModels: [azure] })).status, 403);
+    assert.deepEqual(orgAdmin.stored.serverIds, []);
+
+    const { a, stored } = app({ platform: true });
+    assert.equal((await call(a, 'PUT', path, { allowedModels: ['azure/missing'] })).body.code, 'image_model_unknown');
+    assert.equal((await call(a, 'PUT', path, { allowedModels: [] })).status, 400);
+    assert.equal((await call(a, 'PUT', path, { allowedModels: [azure] })).status, 200);
+    assert.deepEqual(stored.serverIds, [azure]);
+    const read = await call(a, 'GET', path);
+    assert.deepEqual(read.body.models.filter(m => m.allowed).map(m => m.id), [azure]);
+
+    assert.equal((await call(a, 'PUT', path, { allowedModels: ALL.map(m => m.id) })).status, 200);
+    assert.deepEqual(stored.serverIds, []);
 });

@@ -7,6 +7,7 @@ import ChatTiersSection from './chatModelTiers/ChatTiersSection';
 import { hasClaudeModels } from './chatModelTiers/claudeRecommendations';
 import ClaudeSettingsSection from './chatModelTiers/ClaudeSettingsSection';
 import CustomTiersSection from './chatModelTiers/CustomTiersSection';
+import ImageModelsSection from './chatModelTiers/ImageModelsSection';
 import EuTiersSection from './chatModelTiers/EuTiersSection';
 import ReliabilitySection from './chatModelTiers/ReliabilitySection';
 import useChatModelTiersState from './chatModelTiers/useChatModelTiersState';
@@ -47,6 +48,8 @@ const ChatModelTiersConfig = ({ allModels = [] }: ChatModelTiersConfigProps) => 
                 reasoningCapable={s.reasoningCapable}
                 applyClaudeRecommendedForTier={s.applyClaudeRecommendedForTier}
             />
+
+            <ImageModelsSection state={s.images} saving={s.saving} />
 
             <CustomTiersSection
                 {...picker}

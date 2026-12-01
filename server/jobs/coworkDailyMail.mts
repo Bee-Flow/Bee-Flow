@@ -23,7 +23,7 @@ const nodeRequire = createRequire(import.meta.url);
 const log = nodeRequire('../telemetry/log.js') as { info: (m: string) => void; warn: (m: string) => void };
 
 /** One entry of the list (usecases/coworkNeedsYou.mts), as far as the mail reads it. */
-export interface MailNeed { kind: string; title: string; plan: string | null }
+export interface MailNeed { kind: string; title: string; plan: string | null; repair?: { reasonCode?: string | null } | null }
 
 interface MailUser { email?: string | null; preferredLocale?: string | null }
 
@@ -73,6 +73,7 @@ function sentenceOf(need: MailNeed): [string, string] {
     if (need.kind === 'decision') return ['cowork_needs.decision', 'A step waits for your decision.'];
     if (need.kind === 'review') return ['cowork_needs.review', 'The agent asks you to look at something.'];
     if (need.kind === 'sign_in') return ['cowork_needs.sign_in', 'An app needs you to sign in again. It paused itself.'];
+    if (need.kind === 'repair' && need.repair?.reasonCode === 'owner_request') return ['cowork_home.need.change_ready', 'Your change is ready to review'];
     if (need.kind === 'repair') return ['cowork_proposals.need.mail', 'Cowork worked out a fix for its plan. It changes nothing until you approve it.'];
     if (need.kind === 'incomplete') return ['cowork_resolver.need.incomplete', 'Did not do its work last time: a step found nothing to work on.'];
     if (need.kind === 'ai_failed') return ['cowork_resolver.need.ai_failed', 'The AI said its last run failed.'];

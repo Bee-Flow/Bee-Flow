@@ -89,28 +89,13 @@ async function addOAuthProviderTools({ userId, session, isAppOn, addTools, T, D 
     }
 }
 
-/**
- * True when the admin listed an Azure (Foundry) image deployment and the Azure
- * provider has its endpoint and key (core/media/imageModels.mts).
- * @param {{ getConfig(key: string): Promise<unknown>, getSecret(key: string): Promise<unknown> }} configStore
- */
-async function hasAzureImageModels(configStore) {
-    const { parseAzureImageModels, AZURE_IMAGE_MODELS_KEY } = require('../media/imageModels.mts');
-    if (parseAzureImageModels(await configStore.getConfig(AZURE_IMAGE_MODELS_KEY)).length === 0) return false;
-    return !!(await configStore.getConfig('azure_endpoint')) && !!(await configStore.getSecret('azure_api_key'));
-}
-
 /** Image/video generation, ElevenLabs, web search and the browser — install-wide keys and backends. */
 async function addKeyedServiceTools({ userId, userOrgId, isAppOn, addTools, T, D }) {
-    // Image Generation — a Google API key or an Azure image deployment. The
-    // tool is built for this member: the models their organisation allows and
-    // what their image limit leaves (core/tools/imageGenTool.js), plus list_images.
-    const hasGoogleKey = !!(await D.configStore.getSecret('google_api_key'));
-    if (isAppOn('image-gen') && (hasGoogleKey || await hasAzureImageModels(D.configStore))) {
-        const perTurn = await require('../tools/imageGenTool').imageGenToolsFor({ userId, orgId: userOrgId || null });
-        addTools(perTurn.length > 0 ? perTurn : T.IMAGE_GEN_TOOLS);
+    if (isAppOn('image-gen')) {
+        addTools(await D.imageGenToolsFor({ userId, orgId: userOrgId || null }));
     }
 
+    const hasGoogleKey = !!(await D.configStore.getSecret('google_api_key'));
     // Video Generation — requires Google API key (Veo 3.1)
     if (hasGoogleKey && isAppOn('video-gen')) {
         addTools(T.VIDEO_GEN_TOOLS);

@@ -7,7 +7,7 @@
  * until its owner did what its card under Needs you asks, so the row says "Waits for you". The status says the rest
  * in its one word (./coworkTaskStatus.ts); there is no second word for it.
  */
-import { waitsForSteps } from './coworkNeedsModel';
+import { waitsForSteps } from '@/utils/coworkTaskState';
 import { isMailTriggerItem } from './mailTrigger';
 import type { TaskStatus } from './coworkTaskStatus';
 import type { CoworkItem } from '@/api/cowork.types';

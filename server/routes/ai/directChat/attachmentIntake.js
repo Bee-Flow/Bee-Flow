@@ -41,16 +41,16 @@ const {
  * turn; the orphan-row risk is unchanged.
  * An incognito turn never gets a row (core/conversation/incognito.mts): it
  * carries no attachments and no notebook tools, the two reasons above.
- * @param {{ convId?: string | null, userId: string, modelTier?: string | null, send: AttachmentCtx['send'], incognito?: boolean }} p
+ * @param {{ convId?: string | null, userId: string, modelTier?: string | null, validProjectId?: string | null, send: AttachmentCtx['send'], incognito?: boolean }} p
  * @returns {Promise<string | null>}
  */
-async function ensureConversation({ convId, userId, modelTier, send, incognito = false }) {
+async function ensureConversation({ convId, userId, modelTier, validProjectId, send, incognito = false }) {
     if (convId) return convId;
     if (incognito) return null;
     // Persist the user's pick (e.g. "auto"), not the classifier's resolution.
     // On reload the UI restores `selectedTier` from this value; storing "fast"
     // here would turn Auto into Fast after refresh.
-    const newConv = await agentStore.createDirectConversation(userId, modelTier || 'fast');
+    const newConv = await agentStore.createDirectConversation(userId, modelTier || 'fast', [], validProjectId);
     send('conversation_created', { conversationId: newConv.id });
     log.info(`[DirectChat] Eagerly created conversation ${newConv.id} for workspace/tool access`);
     return newConv.id;
@@ -147,10 +147,10 @@ async function intakeAttachments({ req, res, send, userId, convId, conversationI
 }
 
 /**
- * @param {IntakeInput & { convId?: string | null, modelTier?: string | null, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], incognito?: boolean }} p
+ * @param {IntakeInput & { convId?: string | null, modelTier?: string | null, validProjectId?: string | null, messages: import('../../../core/agentRuntime/chatStream/turnState').ChatMessage[], incognito?: boolean }} p
  */
-async function processAttachmentsAndUserMessage({ req, res, send, userId, convId, conversationId, modelTier, message, attachments, adapter, modelId, config, messages, documentScope, incognito }) {
-    convId = await ensureConversation({ convId, userId, modelTier, send, incognito });
+async function processAttachmentsAndUserMessage({ req, res, send, userId, convId, conversationId, modelTier, validProjectId, message, attachments, adapter, modelId, config, messages, documentScope, incognito }) {
+    convId = await ensureConversation({ convId, userId, modelTier, validProjectId, send, incognito });
 
     /** @type {AttachmentCtx['persistedAttachments']} */
     const persistedAttachments = []; // Track attachments for conversation persistence

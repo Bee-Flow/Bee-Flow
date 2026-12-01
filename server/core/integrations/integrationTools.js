@@ -10,7 +10,7 @@
 const configStore = require('../../stores/configStore');
 const { resolveOrgAllowList, resolveOrgActiveSet } = require('./enabledIntegrations');
 const { hasPermission } = require('../../auth/permissions');
-const { IMAGE_GEN_TOOLS } = require('../tools/imageGenTool');
+const { imageGenToolsFor } = require('../tools/imageGenTool');
 const { VIDEO_GEN_TOOLS } = require('../tools/videoGenTool');
 const { ELEVENLABS_TOOLS } = require('../tools/elevenLabsTools');
 const log = require('../../telemetry/log');
@@ -57,9 +57,9 @@ const { getUserPermittedApps, isIntegrationPermittedForUser } = createUserAppGat
 // integrations/coreToolsets.js, looked up by name (core/featureModules.js: core
 // may not require a feature) on first use; the core toolsets and lazy
 // collaborators are listed here.
-const CORE_TOOLSETS = { IMAGE_GEN_TOOLS, VIDEO_GEN_TOOLS, ELEVENLABS_TOOLS };
+const CORE_TOOLSETS = { VIDEO_GEN_TOOLS, ELEVENLABS_TOOLS };
 const CORE_GROUP_DEPS = {
-    configStore, hasPermission,
+    configStore, hasPermission, imageGenToolsFor,
     googleSessionHydration: () => require('../../auth/googleSessionHydration'),
     microsoftSessionHydration: () => require('../../auth/microsoftSessionHydration'),
     pwtRunner: () => featureModule('services/pwtRunner'),

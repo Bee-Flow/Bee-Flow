@@ -265,17 +265,17 @@ function _missingKbColumn(err) {
 /**
  * @param {string} userId
  * @param {string} [modelTier]
- * @param {string[]} [knowledgeBaseIds] ALREADY-AUTHORISED ids — see the note above.
+ * @param {string[]} [knowledgeBaseIds] Already authorised ids.
  */
-async function createDirectConversation(userId, modelTier = 'fast', knowledgeBaseIds = []) {
+async function createDirectConversation(userId, modelTier = 'fast', knowledgeBaseIds = [], projectId = /** @type {string|null} */ (null)) {
     await initDB();
     const id = randomUUID();
     const ctx = await resolveCrypto({ userId, purpose: 'write' });
     const title = sealTitle('New Chat', id, 'direct', ctx);
     const kbIds = normaliseKbIds(knowledgeBaseIds);
     try {
-        await run("INSERT INTO direct_conversations (id, user_id, title, messages_json, model_tier, knowledge_base_ids, created_at, updated_at) VALUES ($1,$2,$3,'[]',$4,$5::jsonb,NOW(),NOW())",
-            [id, userId, title, modelTier, JSON.stringify(kbIds)]);
+        await run("INSERT INTO direct_conversations (id, user_id, title, messages_json, model_tier, knowledge_base_ids, project_id, created_at, updated_at) VALUES ($1,$2,$3,'[]',$4,$5::jsonb,$6,NOW(),NOW())",
+            [id, userId, title, modelTier, JSON.stringify(kbIds), projectId]);
         return { id, title: 'New Chat', messages: [], model_tier: modelTier, knowledgeBaseIds: kbIds };
     } catch (err) {
         // Pre-migration install: create the conversation anyway, without the
@@ -283,8 +283,8 @@ async function createDirectConversation(userId, modelTier = 'fast', knowledgeBas
         // would be a far worse failure than starting it with no bases — and
         // reporting the empty list back keeps the caller honest about it.
         if (!_missingKbColumn(err)) throw err;
-        await run("INSERT INTO direct_conversations (id, user_id, title, messages_json, model_tier, created_at, updated_at) VALUES ($1,$2,$3,'[]',$4,NOW(),NOW())",
-            [id, userId, title, modelTier]);
+        await run("INSERT INTO direct_conversations (id, user_id, title, messages_json, model_tier, project_id, created_at, updated_at) VALUES ($1,$2,$3,'[]',$4,$5,NOW(),NOW())",
+            [id, userId, title, modelTier, projectId]);
         return { id, title: 'New Chat', messages: [], model_tier: modelTier, knowledgeBaseIds: [] };
     }
 }

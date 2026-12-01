@@ -11,6 +11,7 @@
  *   setup        Cowork could not set up the steps, or its owner left before it finished (./CoworkNeedSetup.tsx):
  *                "Try setting up again", or "Let the AI work it out every run". Never chosen for them
  *   repair       a fix Cowork worked out after the steps kept failing: approve it, or not now
+ *   change       a change its owner asked for, tested and ready: what it will be, then approve it or discard it
  *   sign_in      an app's sign-in ran out: sign in again, then turn the task back on
  *   send         a message waits for the owner's OK: send it or not, then "always allow this recipient?"
  *   review       the agent asks to look at something: approve, or ask for changes with a note
@@ -22,7 +23,7 @@
  * and ./CoworkNeedAsks.tsx. "Let the AI work it out every run" can be undone for a few seconds wherever it is offered.
  */
 import type { ComponentType } from 'react';
-import { RepairCard, ReviewCard, SendCard } from './CoworkNeedAsks';
+import { ChangeCard, RepairCard, ReviewCard, SendCard } from './CoworkNeedAsks';
 import type { NeedKindProps, TaskFocus } from './CoworkNeedFrame';
 import { FixCard } from './CoworkNeedFix';
 import { CheckCard, FirstTestCard, HandOffCard, InvitationCard, SignInCard } from './CoworkNeedKinds';
@@ -35,6 +36,7 @@ const CARDS: Readonly<Record<NeedCardKind, ComponentType<NeedKindProps>>> = {
     fix: FixCard,
     setup: SetupCard,
     repair: RepairCard,
+    change: ChangeCard,
     sign_in: SignInCard,
     send: SendCard,
     review: ReviewCard,

@@ -26,9 +26,21 @@ const FIXED = swap('sum', { id: 'sum', type: 'set', label: 'Count the late order
 
 test('a changed, a new and a gone step; moving a box is no change', () => {
     assert.deepStrictEqual(changesOf(BASE, swap('orders', { ...BASE.steps[0], position: { x: 9, y: 9 } }), lookups), []);
-    assert.deepStrictEqual(changesOf(BASE, FIXED, lookups), [{ id: 'sum', title: 'Count the late orders', kind: 'fixed', change: 'changed' }]);
+    assert.deepStrictEqual(changesOf(BASE, FIXED, lookups), [{ id: 'sum', title: 'Count the late orders', kind: 'fixed', change: 'changed', text: [{ before: 'How many are late?', after: '' }] }]);
     const grown = { ...BASE, steps: [...BASE.steps.filter((s) => s.id !== 'tell'), { id: 'log', type: 'set', label: 'Keep a note', fields: {} }] };
     assert.deepStrictEqual(changesOf(BASE, grown, lookups).map((c) => [c.id, c.change]), [['log', 'added'], ['tell', 'removed']]);
+});
+
+test('a changed step says what its text was and is, so its owner can read what they approve', () => {
+    const checklist = (lines) => swap('sum', { ...BASE.steps[1], prompt: `Make a checklist:\n${lines.join('\n')}` });
+    const three = checklist(['- Agenda sent', '- Room booked', '- Notes shared']);
+    const two = checklist(['- Agenda sent', '- Notes shared']);
+    const [change] = changesOf(three, two, lookups);
+    assert.deepStrictEqual(change.text, [{ before: 'Make a checklist:\n- Agenda sent\n- Room booked\n- Notes shared', after: 'Make a checklist:\n- Agenda sent\n- Notes shared' }]);
+    // A setting without words (a tool, an id) is no text to read; a long text is cut.
+    assert.strictEqual(changesOf(BASE, swap('orders', { ...BASE.steps[0], tool: 'drive_list' }), lookups)[0].text, undefined);
+    const [long] = changesOf(BASE, swap('sum', { ...BASE.steps[1], prompt: 'word '.repeat(600) }), lookups);
+    assert.ok(long.text[0].after.length <= 1501 && long.text[0].after.endsWith('…'));
 });
 
 test('a fixed-step offer is exactly that step, made fixed, with the same wiring', () => {

@@ -199,3 +199,19 @@ test('control: the same turn without incognito creates its conversation', async 
     assert.strictEqual(seen.extractions, 1, 'without incognito the turn goes to memory extraction');
     assert.ok(contentReads().some((q) => /\buser_memories\b/i.test(q)), 'without incognito the memories are read for the prompt');
 });
+
+test('a new direct chat using a project is listed privately for its owner', async () => {
+    await pg.query('INSERT INTO projects (id, name, description, owner_id) VALUES ($1, $2, $3, $4)', [
+        'p-private-start', 'Customer portal', 'Codename Maple. The pilot has 12 places.', 'u1',
+    ]);
+    const response = await post({ message: 'What is the codename?', projectId: 'p-private-start', modelTier: 'fast' });
+    assert.strictEqual(response.status, 200, response.text);
+
+    const created = eventsOf(response.text).find(event => event.event === 'conversation_created');
+    assert.ok(created, response.text);
+    const { list } = require('../../../projects/myProjectChats');
+    const mine = await list('u1', 'p-private-start');
+    assert.deepStrictEqual(mine.map(chat => [chat.id, chat.shared]), [[created.data.conversationId, false]]);
+    assert.deepStrictEqual(await list('someone-else', 'p-private-start'), []);
+    assert.ok(seen.streams[0].messages.some(message => String(message.content).includes('Codename Maple')));
+});

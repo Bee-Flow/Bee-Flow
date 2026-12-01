@@ -3,7 +3,7 @@ import { readCoworkReply } from './readCoworkReply';
 import { apiRequest } from './typedRequest';
 
 export type HomeAction = 'answer' | 'refine' | 'create' | 'open' | 'task' | 'tasks' | 'attention' | 'shared' | 'teamwork' | 'preferences' | 'templates' | 'org';
-interface HomeReply {action: HomeAction; answer: string; indices: number[]; section?: string; responses?: string[]; brief?: string}
+export interface HomeReply {action: HomeAction; answer: string; indices: number[]; section?: string; responses?: string[]; brief?: string; clarifiesTask?: boolean}
 
 interface HomeQuestion {message: string; titles: string[]; tier: string; previous: string}
 

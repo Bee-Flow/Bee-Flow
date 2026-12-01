@@ -22,6 +22,7 @@ import { planFingerprint } from '../core/cowork/plan/planPermissions.mts';
 import { planViewOf } from '../core/cowork/plan/planView.mts';
 import { toolLookups } from '../core/cowork/plan/planLookups.mts';
 import { isManagedByStage, planSourceOf, type SourceRow } from '../core/cowork/plan/planSource.mts';
+import type { PlanState } from './coworkPlan.mts';
 import type { PlanTryRecord } from '../stores/coworkPlanTries.mts';
 import { parseJsonText } from '../shared/expr/path.mjs';
 
@@ -100,9 +101,9 @@ export function resultIn(definition: Definition, rows: RunStepRow[], lookups: To
 }
 
 /** What the item's last test produced; null unless it passed and tried exactly the plan as it is now. */
-export async function triedResultOf({ item }: { item: Item }, deps: TriedResultDeps = defaultDeps()): Promise<TriedResult | null> {
+export async function triedResultOf({ item, fingerprint }: { item: Item; fingerprint?: string }, deps: TriedResultDeps = defaultDeps()): Promise<TriedResult | null> {
     const record = await deps.getPlanTry(item.id);
-    if (!record?.tryId || record.status !== 'passed') return null;
+    if (!record?.tryId || record.status !== 'passed' || (fingerprint && record.fingerprint !== fingerprint)) return null;
     const automation = await planSourceOf(item.planAutomationId, item.userId, deps);
     if (!automation || automation.id !== record.automationId) return null;
     const definition = automation.definition as Definition;
@@ -116,4 +117,10 @@ export async function triedResultOf({ item }: { item: Item }, deps: TriedResultD
         .map(({ id, title, effect, preview }) => ({ id, title, effect, preview }));
     if (!effects.length) return result;
     return { ...(result ?? { stepId: '', title: null, text: '' }), effects };
+}
+
+/** Give reads and completed builds the preview of the same draft awaiting approval. */
+export async function withTriedResult(state: PlanState, item: Item, read = triedResultOf) {
+    const waits = !state.upToDate && state.tried?.status === 'passed' && state.tried.current;
+    return { ...state, triedResult: waits ? await read({ item, fingerprint: state.draft?.fingerprint }) : null };
 }

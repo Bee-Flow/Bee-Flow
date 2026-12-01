@@ -29,6 +29,7 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
 };
 
 export function needSentence(need: CoworkNeed, t: TranslateFn): string {
+    if (need.kind === 'repair' && need.repair?.reasonCode === 'owner_request') return t('cowork_home.need.change_ready', 'Your change is ready to review');
     const key = need.kind === 'plan' ? `plan:${need.plan ?? 'first'}` : need.kind;
     const [k, en] = SENTENCES[key] ?? FIRST_PLAN;
     return t(k, en);

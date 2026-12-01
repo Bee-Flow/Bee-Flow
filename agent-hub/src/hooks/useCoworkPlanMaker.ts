@@ -52,10 +52,13 @@ export default function useCoworkPlanMaker(coworkId: string) {
         try {
             const outcome = await makeCoworkPlan(coworkId, { signal: stop.signal, fromRuns, replaceId, onProgress: (progress) => { if (!stop.signal.aborted) setMaking((m) => afterProgress(m, progress)); } });
             if (stopRef.current !== stop) return;
+            if (outcome.state) await client.cancelQueries({ queryKey: coworkPlanKey(coworkId) });
+            if (stopRef.current !== stop) return;
             if (outcome.state) client.setQueryData(coworkPlanKey(coworkId), outcome.state);
             // What waits for the owner follows from the new plan (a first test, an approval).
             void client.invalidateQueries({ queryKey: COWORK_NEEDS_KEY });
             setMaking((m) => ({ ...m, running: false, phase: null, summary: outcome.summary, error: outcome.error }));
+            return outcome.state;
         } catch (e) {
             // A stop is not a failure, and a making that was replaced no longer owns the state.
             if (isStop(e) || stopRef.current !== stop) return;

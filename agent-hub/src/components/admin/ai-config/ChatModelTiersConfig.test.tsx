@@ -46,11 +46,11 @@ describe('ChatModelTiersConfig: the Claude models block', () => {
 });
 
 describe('ChatModelTiersConfig: one draft, one save bar', () => {
-    it('keeps the order tiers, EU tiers, custom tiers, background models', async () => {
+    it('shows image generation alongside the tiers and background models', async () => {
         render(<ChatModelTiersConfig allModels={[MISTRAL, LOCAL]} />);
         await screen.findByText('Background models');
         const headings = screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent);
-        expect(headings).toEqual(['Chat Model Tiers', 'EU Chat Model Tiers', 'Custom Tiers', 'Background models', 'Automations']);
+        expect(headings).toEqual(['Chat Model Tiers', 'EU Chat Model Tiers', 'Image generation', 'Custom Tiers', 'Background models', 'Automations']);
         // Nothing changed yet: no save bar, and no Save button of its own on any section.
         expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
     });
@@ -75,6 +75,29 @@ describe('ChatModelTiersConfig: one draft, one save bar', () => {
         expect(sent.find(([path]) => path === 'chat-models')?.[1].fast.modelId).toBe('qwen3:8b');
         expect(sent.find(([path]) => path === 'ai-step-model')?.[1]).toEqual({ modelId: 'qwen3:8b' });
         expect(screen.queryByText('Unsaved changes')).toBeNull();
+    });
+
+    it('saves the chosen image models with the same Save button', async () => {
+        const models = [
+            { id: 'gemini-3.1-flash-image-preview', label: 'Flash Image', provider: 'google', allowed: true },
+            { id: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare', provider: 'openai', allowed: true },
+        ];
+        fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+            if (!url.endsWith('/image-generation')) return json({});
+            if (init?.method !== 'PUT') return json({ models });
+            return json({ models: [{ ...models[0], allowed: false }, models[1]] });
+        });
+
+        const user = userEvent.setup();
+        render(<ChatModelTiersConfig />);
+        await user.click(await screen.findByRole('checkbox', { name: 'Flash Image' }));
+        expect(screen.getByRole('checkbox', { name: 'GPT Image 2.6 Flare' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+        const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+        expect(put?.[0]).toMatch(/\/ai\/config\/image-generation$/);
+        expect(JSON.parse(String(put?.[1].body))).toEqual({ allowedModels: ['gpt-image-2.6-flare'] });
+        expect(screen.getByRole('checkbox', { name: 'Flash Image' })).not.toBeChecked();
     });
 
     it('a refused part stays in the draft and the bar says so', async () => {

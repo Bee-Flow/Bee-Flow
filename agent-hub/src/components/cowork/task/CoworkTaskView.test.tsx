@@ -181,7 +181,8 @@ describe('CoworkTaskView', () => {
     it('the first approval is decided on what the test produced: Approve sends the fingerprint of the steps on screen, and no second card asks the same', async () => {
         const { user, sent } = await openAdvancedTask({ plan: PLAN_WAITING, needs: [NEEDS_APPROVAL] });
         const block = await screen.findByTestId('cowork-task-would-receive');
-        const approve = await within(block).findByRole('button', { name: 'Approve' });
+        // The button says what approving sets going: this task runs every Monday at nine.
+        const approve = await within(block).findByRole('button', { name: 'Approve and run every Monday 09:00' });
         expect(screen.queryByTestId('cowork-need-card')).toBeNull();
         expect(screen.getByRole('tabpanel', { name: 'Overview' })).toContainElement(block);
         await user.click(approve);
