@@ -42,7 +42,7 @@ function useAzure(t, { failure = null } = {}) {
         generateAzureImage: async (input) => {
             requests.push(input);
             if (failure) throw failure;
-            return { imageBase64: 'aW1n', mimeType: 'image/png', usage: null };
+            return { imageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFElEQVQImWP4f4bh/xkGEP5/hgEANj4HLWp2abcAAAAASUVORK5CYII=', mimeType: 'image/png', usage: null };
         },
     });
     const usage = [];
@@ -67,7 +67,7 @@ test('the image goes to the client once, is billed to the caller, stored and reg
     const sent = [];
     const result = await executeImageGenTool({ prompt: 'a bee', aspect_ratio: '16:9' }, (type, data) => sent.push({ type, data }), REQ, { userId: 'u1', orgId: 'org-1', conversationId: 'c1' });
     assert.strictEqual(result.success, true);
-    assert.match(result.imageUrl, /^\/api\/storage\/file\/users\/u1\/images\/img_/);
+    assert.match(result.imageUrl, /^\/api\/storage\/file\/users\/u1\/images\/[a-f0-9]+--generated-image\.png$/);
     assert.strictEqual(result.ref, 'asset:img_0123456789abcdef01234567');
     assert.strictEqual(sent.length, 1);
     assert.strictEqual(sent[0].type, 'image');
@@ -135,12 +135,18 @@ test('agent chat: one image event per image, and the image is kept for the answe
     const family = BUILTIN_TOOL_FAMILIES.find((f) => f.name === 'generate_image');
     const events = [];
     const kept = [];
-    await family.execute('generate_image', { prompt: 'a bee' }, {
+    const previews = [];
+    const result = await family.execute('generate_image', { prompt: 'a bee', filename: 'Meadow bee', count: 2 }, {
         userId: 'u1', orgId: 'org-1', conversationId: 'c1', req: REQ,
         send: (type) => events.push(type),
         onImageGenerated: (img) => kept.push(img),
+        onViewImage: (part, name) => previews.push({ part, name }),
     });
-    assert.deepStrictEqual(events, ['image']);
-    assert.strictEqual(kept.length, 1);
+    assert.deepStrictEqual(events, ['image', 'image']);
+    assert.strictEqual(kept.length, 2);
+    assert.deepEqual(kept.map((image) => image.filename), ['meadow-bee-1.png', 'meadow-bee-2.png']);
+    assert.equal(previews.length, 2);
+    assert.ok(previews.every(({ part }) => part.image_url.url.startsWith('data:image/jpeg;base64,')));
+    assert.match(result.visualReview, /Inspect every new image/);
     assert.strictEqual(kept[0].ref, 'asset:img_0123456789abcdef01234567');
 });

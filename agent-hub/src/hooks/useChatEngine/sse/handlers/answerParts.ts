@@ -44,6 +44,7 @@ export const answerPartHandlers: SseHandlerMap = {
                         // left of the image limit (shown under the image).
                         ...(data.url ? { url: data.url } : {}),
                         ...(data.ref ? { ref: data.ref } : {}),
+                        ...(data.filename ? { filename: data.filename } : {}),
                         ...(data.remaining ? { remaining: data.remaining } : {}),
                     }]
                 } : m

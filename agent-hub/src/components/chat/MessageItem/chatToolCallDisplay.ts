@@ -139,6 +139,20 @@ function skillAwareLabel(t: TranslateFn | null, entry: ToolEntry, sessionSkills:
         : match.name;
 }
 
+const isImageAsset = (value: string | null): boolean => !!value?.startsWith('asset:');
+
+function imageStepDetail(name: string, entry: ToolEntry | null | undefined, result: unknown): string | null {
+    if (name !== 'crop_image' && name !== 'generate_image') return null;
+    const filename = isPlainObject(result) ? str(result.filename) : null;
+    const image = str(entry?.args?.image);
+    return filename || str(entry?.filename) || str(entry?.args?.filename) || (!isImageAsset(image) ? image : null) || '';
+}
+
+function fileStepArgs(name: string, args: ToolEntry['args'], result: unknown, persistedName: unknown) {
+    if (name !== 'view_image' || !isImageAsset(str(args?.name))) return args;
+    return { ...args, name: (isPlainObject(result) ? str(result.filename) : null) || str(persistedName) };
+}
+
 /** The one argument that says what the call was about, cut to a line. */
 export function detailOf(args: Record<string, unknown> | null | undefined) {
     if (!isPlainObject(args)) return '';
@@ -208,10 +222,11 @@ export function resultFor(msg: ToolMessage | null | undefined, index: number) {
  */
 export function describeChatTool(entry: ToolEntry | null | undefined, { t = null, sessionSkills = [], result = null, streaming = false }: DescribeOptions = {}) {
     const name = str(entry?.name) || '';
+    const displayArgs = fileStepArgs(name, entry?.args, result, entry?.filename);
     const step = isFillStep(name) ? fillStepRow(name, entry?.args, t)
-        : isFileStep(name) ? fileStepRow(name, entry?.args, t) : null;
+        : isFileStep(name) ? fileStepRow(name, displayArgs, t) : null;
     const title = step?.title || skillAwareLabel(t, entry || {}, sessionSkills) || getToolLabel(name);
-    const detail = step ? step.detail : detailOf(entry?.args);
+    const detail = step ? step.detail : (imageStepDetail(name, entry, result) ?? detailOf(displayArgs));
     const durationMs = (Number.isFinite(entry?.startTime) && Number.isFinite(entry?.endTime))
         ? (entry as ToolTimes).endTime - (entry as ToolTimes).startTime
         : null;

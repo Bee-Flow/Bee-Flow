@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const log = require('../../telemetry/log');
 const { mediaUsageFields } = require('./mediaUsage');
+const { IMAGE_FILENAME_SCHEMA, imageFilename, imageFilenameFromKey, imageStem } = require('../media/imageFilename.mts');
 const { generateImages, ImageGenerationError, IMAGE_ASPECT_RATIOS } = require('../media/imageGeneration.mts');
 
 /** The asset store, resolved at call time so a test can replace it. */
@@ -39,7 +40,7 @@ const IMAGE_ERROR_LEAD = {
 };
 
 const SHAPE_TEXT = 'The shape of the image. Choose it from the request and its purpose: a slide or a banner 16:9, a phone screen or a story 9:16, a portrait photo 3:4, otherwise 1:1.';
-const REUSE_TEXT = 'Each image is shown to the user right away and gets a reference (ref, like asset:img_…): use that ref as the <img src> in a document, or as the value of an image field of a template, instead of generating the image again. Call list_images to find images from earlier in the conversation or uploaded by the user.';
+const REUSE_TEXT = 'Each image is shown to the user right away and gets a reference (ref, like asset:img_…): use that ref as the <img src> in a document, or as the value of an image field of a template, instead of generating the image again. Use the filename when speaking to the user. Call list_images to find images from earlier in the conversation or uploaded by the user.';
 
 /** The tool as the automations catalogue and the integration registry list it: no per-member choices. */
 const IMAGE_GEN_TOOLS = [
@@ -131,6 +132,7 @@ function imageToolDefinition({ choices, left }) {
         prompt: { type: 'string', description: 'A detailed description of the image to generate. Be specific about style, colors, composition, lighting, and subject.' },
         aspect_ratio: { type: 'string', enum: [...IMAGE_ASPECT_RATIOS], description: SHAPE_TEXT },
     };
+    properties.filename = IMAGE_FILENAME_SCHEMA;
     if (choices.length > 1) {
         properties.model = {
             type: 'string', enum: choices.map((c) => c.key),
@@ -152,16 +154,20 @@ function imageToolDefinition({ choices, left }) {
 }
 
 /**
- * The image tools for one member's turn: generate_image with the models their
- * organisation allows and what their limit leaves, and list_images. [] when no
- * image model is allowed.
+ * Image generation with the models this member's organisation allows and
+ * the capacity their image limit leaves. Null when no model is configured.
  * @param {{ userId?: string | null, orgId?: string | null }} who
  */
-async function imageGenToolsFor({ userId, orgId }) {
+async function imageGenToolFor({ userId, orgId }) {
     const { allowedImageModels } = require('../media/imageAllowedModels.mts');
     const choices = await allowedImageModels(orgId || null);
-    if (choices.length === 0) return [];
-    return [imageToolDefinition({ choices, left: await imagesLeftFor(userId) }), LIST_IMAGES_TOOL];
+    return choices.length ? imageToolDefinition({ choices, left: await imagesLeftFor(userId) }) : null;
+}
+
+/** @param {Parameters<typeof imageGenToolFor>[0]} who */
+async function imageGenToolsFor(who) {
+    const tool = await imageGenToolFor(who);
+    return tool ? [tool, LIST_IMAGES_TOOL] : [];
 }
 
 function isImageGenTool(name) {
@@ -172,7 +178,7 @@ function isImageGenTool(name) {
  * Store one generated image in the member's own storage (local disk without
  * object storage) and register it as an asset. Nothing is stored in incognito.
  * @param {{ imageBase64: string, mimeType: string }} image
- * @param {{ userId: string | null, orgId: string | null, conversationId: string | null, incognito: boolean }} owner
+ * @param {{ userId: string | null, orgId: string | null, conversationId: string | null, incognito: boolean, privateOnly?: boolean, filename?: string }} owner
  * @returns {Promise<{ imageUrl: string | null, ref: string | null }>}
  */
 async function storeImage(image, owner) {
@@ -180,15 +186,16 @@ async function storeImage(image, owner) {
     try {
         const crypto = require('crypto');
         const storageStore = require('../../stores/storageStore');
-        const ext = (image.mimeType || 'image/png').includes('jpeg') ? 'jpg' : 'png';
-        const filename = `img_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+        const name = imageFilename(owner.filename, image.mimeType, 'generated-image');
+        const filename = `${crypto.randomBytes(8).toString('hex')}--${name}`;
         if (storageStore.isAvailable()) {
             const userId = owner.userId || 'anonymous';
             const key = storageStore.buildKey(userId, 'images', filename);
             await storageStore.uploadFile(key, Buffer.from(image.imageBase64, 'base64'), image.mimeType || 'image/png');
-            log.info(`[ImageGen Tool] Saved to storage: ${key}`);
+            log.info('[ImageGen Tool] Saved image to storage');
             return { imageUrl: storageStore.buildProxyUrl(key), ref: await registerAsset(key, image.mimeType, owner) };
         }
+        if (owner.privateOnly) return { imageUrl: null, ref: null };
         const genDir = path.join(__dirname, '..', '..', 'data', 'uploads', 'generated');
         await fs.promises.mkdir(genDir, { recursive: true });
         await fs.promises.writeFile(path.join(genDir, filename), Buffer.from(image.imageBase64, 'base64'));
@@ -222,7 +229,7 @@ async function registerAsset(key, mimeType, owner) {
 /**
  * Run generate_image: up to `count` images, each sent to the client as an
  * `image` event (with its reference and what is left of the limit) and stored.
- * @param {{ prompt?: unknown, aspect_ratio?: unknown, model?: unknown, count?: unknown }} args
+ * @param {{ prompt?: unknown, aspect_ratio?: unknown, model?: unknown, count?: unknown, filename?: unknown }} args
  * @param {(type: string, data: Record<string, unknown>) => void} send
  * @param {import('express').Request | null | undefined} req
  * @param {(import('./mediaUsage').MediaCaller & { convId?: string | null, incognito?: boolean }) | null} [caller] the dispatch context
@@ -253,14 +260,16 @@ async function executeImageGenTool(args, send, req, caller = null) {
     }
 
     const owner = { userId: who.user_id, orgId: who.organization_id, conversationId: who.conversation_id, incognito: caller?.incognito === true };
-    /** @type {Array<{ ref: string | null, imageUrl: string | null }>} */
+    const stem = imageStem(args.filename) || 'generated-image';
+    /** @type {Array<{ filename: string, ref: string | null, imageUrl: string | null }>} */
     const stored = [];
     for (const [i, image] of result.images.entries()) {
         const last = i === result.images.length - 1;
-        const saved = await storeImage(image, owner);
-        stored.push(saved);
+        const filename = imageFilename(result.images.length === 1 ? stem : `${stem.slice(0, 66)}-${i + 1}`, image.mimeType, 'generated-image');
+        const saved = await storeImage(image, { ...owner, filename });
+        stored.push({ filename, ...saved });
         send('image', {
-            data: image.imageBase64, mimeType: image.mimeType,
+            data: image.imageBase64, mimeType: image.mimeType, filename,
             ...(saved.imageUrl ? { url: saved.imageUrl } : {}),
             ...(saved.ref ? { ref: saved.ref } : {}),
             // Under the last image: what is left of the limit.
@@ -271,6 +280,7 @@ async function executeImageGenTool(args, send, req, caller = null) {
     const n = stored.length;
     const refs = stored.map((s) => s.ref).filter(Boolean);
     return {
+        filename: stored[0]?.filename,
         success: true,
         message: `${n === 1 ? 'The image was' : `${n} images were`} generated and already shown to the user. Do NOT embed them again in your reply; describe briefly what was made or ask if they want changes.${refs.length ? ' To use an image in a document or a template field, pass its ref.' : ''}`,
         prompt,
@@ -304,7 +314,7 @@ async function executeListImages(args, context) {
         : await store.listRecent(userId, 20);
     return {
         scope,
-        images: assets.map((a) => ({ ref: a.ref, origin: a.origin, createdAt: a.createdAt, inThisConversation: !!conversationId && a.conversationId === conversationId })),
+        images: assets.map((a) => ({ ref: a.ref, origin: a.origin, ...(a.origin === 'generated' ? { filename: imageFilenameFromKey(a.storageKey, a.mimeType) } : {}), createdAt: a.createdAt, inThisConversation: !!conversationId && a.conversationId === conversationId })),
         message: assets.length
             ? 'Use a ref as the <img src> in a document or as the value of an image field of a template.'
             : (scope === 'conversation' ? 'No images in this conversation yet. Try scope "recent", or ask the user to upload one.' : 'The user has no images yet.'),
@@ -331,4 +341,4 @@ async function registerConversationImages(userId, orgId, conversationId) {
     }
 }
 
-module.exports = { toolSeams, IMAGE_GEN_TOOLS, LIST_IMAGES_TOOL, imageGenToolsFor, isImageGenTool, executeImageGenTool, executeListImages };
+module.exports = { toolSeams, storeImage, IMAGE_GEN_TOOLS, LIST_IMAGES_TOOL, imageGenToolFor, imageGenToolsFor, isImageGenTool, executeImageGenTool, executeListImages };

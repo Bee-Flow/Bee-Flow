@@ -20,6 +20,8 @@ const { parseToolArgs, renderValidationNote, truncateJson, RECOVERED_CALL_HINT, 
 const { gateWorkModeCall, askQuestions } = require('./workMode.mts');
 const { heldWait, gateConfirmable } = require('./heldChanges.mts');
 const { frameAppData } = require('../../../appStudio/builderPrompt/appDataFrame.mts');
+const { APP_IMAGE_TOOL, runAppImageTool } = require('./imageTool');
+const { APP_CROP_IMAGE, APP_VIEW_IMAGE } = require('./imageCropTool.mts');
 const log = require('../../../telemetry/log');
 
 /**
@@ -277,8 +279,12 @@ async function runToolCall(turn, tc, ctx, ls) {
         ls.escalateNextRound = true;
     } else {
         // A change held for the user's confirmation ends the turn at its card (./heldChanges.mts).
-        toolResult = heldWait(turn) || workModeCall(name, args, turn, ctx) || gateConfirmable(name, args, turn, ctx)
-            || (name === 'app_set_plan' ? setPlan(args, ctx) : await applyToolCall(name, args, draftWrap));
+        const refusal = heldWait(turn) || workModeCall(name, args, turn, ctx) || gateConfirmable(name, args, turn, ctx);
+        if (refusal) toolResult = refusal;
+        else if (name === APP_IMAGE_TOOL) toolResult = await runAppImageTool(args, turn, ctx, ctx.generateAppImage);
+        else if (name === APP_CROP_IMAGE) toolResult = await runAppImageTool(args, turn, ctx, ctx.cropAppImage);
+        else if (name === APP_VIEW_IMAGE) toolResult = await ctx.viewAppImage?.(args) ?? { error: 'Visual inspection is unavailable with this model.' };
+        else toolResult = name === 'app_set_plan' ? setPlan(args, ctx) : await applyToolCall(name, args, draftWrap);
     }
     addCallHints(tc, toolResult);
     const ok = !(toolResult && typeof toolResult === 'object' && toolResult.error);

@@ -6,7 +6,8 @@ import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 
 interface ImagesLeft { window?: string; limit?: number; left?: number }
-interface GeneratedImage { url?: string; data?: string; mimeType?: string; remaining?: ImagesLeft | null }
+const IMAGE_EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+interface GeneratedImage { url?: string; data?: string; mimeType?: string; filename?: string; remaining?: ImagesLeft | null }
 
 /** One sentence per window, so a language can word "today" and "this week" its own way. */
 const LEFT_LINES: Record<string, { key: string; en: string }> = {
@@ -46,7 +47,6 @@ interface GeneratedFile {
 // AI Generated Images — rendered after text (skip if album art for audio)
 export const GeneratedImages = ({ msg, setLightboxImage }: { msg: ChatMessage; setLightboxImage: (img: string) => void }) => {
     const { t } = useTranslation();
-    const stamp = useNow(60_000);
     const left = imagesLeftOf(msg.images as GeneratedImage[]);
     const line = left ? LEFT_LINES[String(left.window)] : null;
     return (
@@ -59,14 +59,14 @@ export const GeneratedImages = ({ msg, setLightboxImage }: { msg: ChatMessage; s
             <div key={i} className="relative rounded-xl overflow-hidden border border-[var(--border-subtle)] shadow-lg group/img max-w-md">
                 <img
                     src={imgSrc}
-                    alt={t('chat.media.image_alt', 'AI generated image')}
+                    alt={img.filename || t('chat.media.image_alt', 'AI generated image')}
                     className="w-full h-auto object-contain cursor-pointer hover:opacity-95 transition-opacity [background:var(--bg-tertiary)] max-h-[400px]"
                     onClick={() => setLightboxImage(imgSrc)}
                 />
                 <div className="absolute bottom-2 right-2 opacity-0 group-hover/img:opacity-100 transition-opacity">
                     <a
                         href={imgSrc}
-                        download={`ai-image-${stamp}.png`}
+                        download={img.filename || `ai-image-${i + 1}.${IMAGE_EXTENSIONS[img.mimeType || ''] || 'png'}`}
                         className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium text-white bg-black/60 backdrop-blur-sm hover:bg-black/80 transition-colors"
                     >
                         ⬇ {t('chat.download', 'Download')}

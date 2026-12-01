@@ -51,11 +51,12 @@ const { fallback } = require('../../../utils/bestEffort');
  *   effectiveMessage: string,
  *   designNotes?: (ctx: { profile: ReturnType<typeof getProfileForModel>, approvedPlan: unknown }) => Promise<string[]>,
  *   confirmation?: string|null,
+ *   imageTools?: Array<{ type: string, function: { name: string, description: string, parameters: object } }>,
  * }} opts
  */
 async function assembleTurnPrompt({
     send, userId, modelId, resolvedTier, draftWrap, priorSnapshot, isApproval, planApproval, planMode, workMode,
-    editorContext, inboundImages, modelSupportsVision, effectiveMessage, designNotes, confirmation = null,
+    editorContext, inboundImages, modelSupportsVision, effectiveMessage, designNotes, confirmation = null, imageTools = [],
 }) {
     // Capability profile for this model — with the admin override map
     // `builder_model_profiles` ({ "<modelId>": {band, temperature, …} })
@@ -129,7 +130,7 @@ async function assembleTurnPrompt({
     // so switching mode between turns keeps the cached tools array; discuss is
     // enforced by refusing calls (workMode.mts), not by a smaller menu.
     const baseTools = selectToolMenu(profile, TOOL_SCHEMAS);
-    const tools = workMode ? [...baseTools, ASK_QUESTIONS_TOOL] : baseTools;
+    const tools = [...baseTools, ...imageTools, ...(workMode ? [ASK_QUESTIONS_TOOL] : [])];
     const toolNameSet = new Set(tools.map((/** @type {{ function?: { name?: string }, name?: string }} */ t) => (t && t.function && t.function.name) || t.name).filter(Boolean));
 
     // Prior conversation from the persisted snapshot (server-owned — the

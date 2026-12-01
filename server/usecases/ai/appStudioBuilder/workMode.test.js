@@ -97,6 +97,7 @@ test('discuss fails closed: every mutating tool, plan, finalize and an unknown t
 
 test('the discuss allow-list names real tools and none that mutates', () => {
     const real = new Set(TOOL_SCHEMAS.map((t) => t.function.name));
+    real.add(require('./imageCropTool.mts').APP_VIEW_IMAGE);
     for (const name of W.DISCUSS_READ_TOOLS) {
         assert.ok(real.has(name) || ['app_search_documents', 'app_read_document'].includes(name), `${name} is not a tool`);
         assert.equal(MUTATING_TOOLS.has(name), false, name);

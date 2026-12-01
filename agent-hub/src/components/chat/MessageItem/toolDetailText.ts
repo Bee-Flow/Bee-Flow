@@ -13,6 +13,7 @@ const ARG_LABELS: Record<string, [string, string]> = {
     q: ['chat_steps.arg.query', 'Search terms'],
     name: ['chat_steps.arg.file', 'File'],
     path: ['chat_steps.arg.file', 'File'],
+    image: ['chat_steps.arg.file', 'File'],
     filename: ['chat_steps.arg.file', 'File'],
     pages: ['chat_steps.arg.pages', 'Pages'],
     max_results: ['chat_steps.arg.max_results', 'Number of results'],
@@ -44,7 +45,7 @@ export function askedLines(args: unknown, t: TranslateFn): { label: string; valu
     if (!isDict(args)) return [];
     const lines: { label: string; value: string }[] = [];
     for (const [name, raw] of Object.entries(args)) {
-        if (name.startsWith('_')) continue;
+        if (name.startsWith('_') || (typeof raw === 'string' && raw.startsWith('asset:'))) continue;
         const value = valueText(raw);
         if (value == null) continue;
         const known = ARG_LABELS[name];

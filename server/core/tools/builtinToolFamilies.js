@@ -102,19 +102,51 @@ async function executeSessionSkillTool(toolName, toolArgs, context) {
 // Each image goes to the client ONCE (the tool's own `image` event, with where
 // it is stored and its reference); onImageGenerated only keeps it for the
 // answer that is saved, it never sends it again.
+async function withImageOutput(context, execute) {
+    const { send, onImageGenerated } = context;
+    const onViewImage = context.agentId ? null : context.onViewImage;
+    const previews = [];
+    const result = await execute((type, data) => {
+        if (send) send(type, data);
+        if (type !== 'image' || !data?.data) return;
+        const { data: base64, mimeType, url, ref, filename } = data;
+        onImageGenerated?.({ data: base64, mimeType: mimeType || null, ...(url ? { url } : {}), ...(ref ? { ref } : {}), ...(filename ? { filename } : {}) });
+        if (onViewImage) previews.push({ base64, mimeType, label: filename || ref || url || `New image ${previews.length + 1}` });
+    });
+    const inspected = await showOutputPreviews(previews, onViewImage);
+    if (!context.agentId && result && !result.error) {
+        result.visualReview = inspected
+            ? 'Inspect every new image attached to the latest message before replying. Check subject placement and framing.'
+            : 'No visual preview was available to this model. Do not claim to have inspected the result.';
+    }
+    return result;
+}
+
+async function showOutputPreviews(previews, onViewImage) {
+    if (!previews.length) return false;
+    const { imageReviewUrl } = require('../media/imageReview.mts');
+    const { inlineCropSource } = require('../media/imageCrop.mts');
+    let allShown = true;
+    for (const { base64, mimeType, label } of previews) {
+        try {
+            const url = await imageReviewUrl(inlineCropSource(`data:${mimeType || 'image/png'};base64,${base64}`));
+            onViewImage({ type: 'image_url', image_url: { url, detail: 'auto' } }, `New output to inspect: ${label}`);
+        } catch (e) {
+            require('../../utils/bestEffort').bestEffort('chat:output-image-review', e);
+            allShown = false;
+        }
+    }
+    return allShown;
+}
+
 async function executeGenerateImage(toolName, toolArgs, context) {
     const { executeImageGenTool } = require('./imageGenTool');
-    const { send, onImageGenerated } = context;
-    const imgSend = (type, data) => {
-        if (send) send(type, data);
-        if (type === 'image' && data?.data && onImageGenerated) {
-            onImageGenerated({
-                data: data.data, mimeType: data.mimeType || null,
-                ...(data.url ? { url: data.url } : {}), ...(data.ref ? { ref: data.ref } : {}),
-            });
-        }
-    };
-    return await executeImageGenTool(toolArgs, imgSend, context.req, context);
+    return withImageOutput(context, (send) => executeImageGenTool(toolArgs, send, context.req, context));
+}
+
+async function executeCropImageTool(toolName, toolArgs, context) {
+    const { executeCropImage } = require('./imageCropTool.mts');
+    return withImageOutput(context, (send) => executeCropImage(toolArgs, send, context));
 }
 
 // ─── Images to reuse (list_images) ─────────────────────────────
@@ -230,6 +262,9 @@ async function executeDatatable(toolName, toolArgs, context) {
 async function executeChatFileTool(toolName, toolArgs, context) {
     const { executeViewImage, VIEW_IMAGE_TOOL_NAME } = require('../documents/chatFiles.mts');
     if (toolName === VIEW_IMAGE_TOOL_NAME) {
+        if (typeof toolArgs?.name === 'string' && toolArgs.name.trim().startsWith('asset:img_')) {
+            return require('./imageCropTool.mts').viewChatImage(toolArgs, context);
+        }
         return executeViewImage(toolArgs, context?.chatFiles || [], { onViewImage: context?.onViewImage || null });
     }
     const { executeReadFile } = require('../documents/chatFileRead.mts');
@@ -243,6 +278,7 @@ const BUILTIN_TOOL_FAMILIES = [
     { name: 'session_skills', order: 20, isTool: isSessionSkillTool, execute: executeSessionSkillTool },
     { name: 'generate_image', order: 30, isTool: n => n === 'generate_image', execute: executeGenerateImage },
     { name: 'list_images', order: 31, isTool: n => n === 'list_images', execute: executeListImagesTool },
+    { name: 'crop_image', order: 32, isTool: n => n === 'crop_image', execute: executeCropImageTool },
     { name: 'generate_video', order: 60, isTool: n => n === 'generate_video', execute: executeGenerateVideo },
     { name: 'elevenlabs', order: 70, isTool: n => require('./elevenLabsTools').isElevenLabsTool(n), execute: executeElevenLabs },
     { name: 'set_reminder', order: 400, isTool: n => n === 'set_reminder', execute: executeSetReminder },

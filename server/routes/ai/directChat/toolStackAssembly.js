@@ -97,6 +97,8 @@ async function assembleToolStack({ req, send, userId, conversationId, resolvedTi
         // the builder already injected the entitled ones (gated by
         // effective.integration).
 
+        directChatTools.push(require('../../../core/tools/imageCropTool.mts').CROP_IMAGE_TOOL);
+
         // ─── Built-in: set_reminder tool ────────────────────────────
         directChatTools.push({
             type: 'function',
