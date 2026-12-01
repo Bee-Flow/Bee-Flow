@@ -1,6 +1,7 @@
 import scopedStorage from './scopedStorage';
-import type { PublishedForm } from '../components/shell/sidebar/sidebarNav';
 import { logger } from './logger';
+
+interface PublishedForm { id: string; title?: string; description?: string | null; live?: boolean }
 
 /**
  * Which published forms this user reaches for.

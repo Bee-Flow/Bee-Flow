@@ -4,10 +4,13 @@ import type { MouseEvent } from 'react';
 import EmptyState from '../../components/shared/EmptyState';
 import useAutomationApi from '../../hooks/useAutomationApi';
 import { useTranslation } from '../../hooks/useTranslation';
+import { openableForms } from '../../utils/openableForms';
 import { rememberFormOpened } from '../../utils/formRecents';
 import type { OrgFormRow } from './FormsHomePage.types';
 import { messageOf } from '../../utils/caughtError';
+import { useOptionalSession } from '@/authedApp/SessionContext';
 import { useShellProps } from '@/authedApp/useShellProps';
+import { isStudioBuilder } from '@/components/admin/Studio/studioNav';
 
 interface FormCardProps {
     form: OrgFormRow;
@@ -78,17 +81,6 @@ function FormCard({ form, onNavigate }: FormCardProps) {
                             {form.description}
                         </div>
                     ) : null}
-                    {/* A form whose automation is paused or still a draft answers
-                        404 to its visitors (formPublic.js's loadForm). The one
-                        piece of state worth keeping on the tile: without it the
-                        card promises something the link will not deliver. */}
-                    {!form.live && (
-                        <div
-                            className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full border text-[var(--text-tertiary)] border-[var(--border-subtle)]"
-                        >
-                            {t('meetings_flow.form_not_open', 'Not open yet')}
-                        </div>
-                    )}
                 </div>
             </div>
         </a>
@@ -129,11 +121,8 @@ export default function FormsHomePage({ onNavigate: onNavigateProp = null }: Pic
         setError(null);
         try {
             const res = (await api.listOrgForms()) as { forms?: OrgFormRow[] };
-            // A tile is a form this person can FILL IN. `canOpen` is the
-            // visitor gate's own verdict per row (a form shared with specific
-            // people and groups is not for everyone); a row that predates
-            // the flag is one the gate lets through.
-            setForms((Array.isArray(res?.forms) ? res.forms : []).filter((f: OrgFormRow) => f && f.canOpen !== false));
+            // A tile is a form this person can fill in: the same rule as the menu and the search.
+            setForms(openableForms<OrgFormRow>(res?.forms));
         } catch (err) {
             setError(messageOf(err, 'Could not load the forms.'));
         } finally {
@@ -143,6 +132,8 @@ export default function FormsHomePage({ onNavigate: onNavigateProp = null }: Pic
 
     useEffect(() => { load(); }, [load]);
 
+    // Building one is only offered to someone who builds.
+    const builds = isStudioBuilder(useOptionalSession()?.user);
     const isEmpty = !loading && !error && forms.length === 0;
 
     return (
@@ -165,7 +156,9 @@ export default function FormsHomePage({ onNavigate: onNavigateProp = null }: Pic
                     <EmptyState
                         icon={<ClipboardList className="w-12 h-12" />}
                         title={t('forms.home_empty_title', 'No forms yet')}
-                        description={t('forms.home_empty_text', 'A form is a page the colleagues it is shared with can fill in. Build one in Studio and it will appear here.')}
+                        description={builds
+                            ? t('forms.home_empty_text', 'A form is a page the colleagues it is shared with can fill in. Build one in Studio and it will appear here.')
+                            : t('more_menu.forms_empty', 'When a colleague shares a form with you, it appears here.')}
                     />
                 ) : (
                     <div className={GRID_CLASSES}>

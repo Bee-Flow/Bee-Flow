@@ -49,10 +49,13 @@ const ANSWERS: Record<string, unknown> = {
     // An Enterprise licence, so a page behind a tier shows itself rather than its upgrade notice.
     '/api/license/status': { tier: 'enterprise', source: 'license', features: [], limits: {} },
     // The capabilities the feature-gated pages of the inventory sit behind.
-    '/auth/my-entitlements': { tier: 'enterprise', mode: 'self-hosted', effective: { core: ['projects', 'meeting_notes', 'webpages'] }, ceiling: { core: ['projects', 'meeting_notes', 'webpages'] }, registry: [] },
+    '/auth/my-entitlements': { tier: 'enterprise', mode: 'self-hosted', effective: { core: ['projects', 'meeting_notes', 'webpages', 'learning_center'] }, ceiling: { core: ['projects', 'meeting_notes', 'webpages', 'learning_center'] }, registry: [] },
     '/api/projects': [PROJECT],
     '/api/projects/p1': PROJECT,
     '/api/projects/p1/pins': { items: [] },
+    // One direct chat of theirs, for the addresses that name it.
+    '/ai/direct/conversations': [{ id: 'c1', title: 'A chat' }],
+    '/ai/direct/conversations/c1': { id: 'c1', title: 'A chat', messages: [] },
     '/auth/setup-status': { deploymentMode: 'self-hosted', isSetupComplete: true },
     // A self-hosted install has no marketing site: "/" and one-segment paths hand over to /app.
     '/api/cms/site': { enabled: false, appOnly: true },

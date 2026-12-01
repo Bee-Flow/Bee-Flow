@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import SidebarFooter from './SidebarFooter';
 
-/** Help and "Report a problem" are not in the profile menu: both are in Settings → Help. */
+/** Help is in the profile menu; "Report a problem" is not: it is on the Help page. */
 
 const t = (key: string, fallback?: string) => fallback ?? key;
 
@@ -21,11 +21,11 @@ function Harness() {
 }
 
 describe('SidebarFooter: Help and Report a problem', () => {
-    it('leave the profile menu of a plain member to Settings, where Help is a section', async () => {
+    it('offer a plain member Help, where a problem is reported', async () => {
         render(<Harness />);
         await userEvent.click(screen.getByTestId('sidebar-profile'));
         expect(screen.getByTestId('profile-menu-settings')).toBeInTheDocument();
-        expect(screen.queryByTestId('profile-menu-help')).not.toBeInTheDocument();
+        expect(screen.getByTestId('profile-menu-help')).toBeInTheDocument();
         expect(screen.queryByTestId('profile-menu-report-problem')).not.toBeInTheDocument();
     });
 });

@@ -1,20 +1,18 @@
-import { Map, Footprints, Ellipsis, RotateCcw, Award } from 'lucide-react';
+import { Footprints, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { readLearningPath, saveLearningPath } from '../../api/learningPath';
 import { orderCoursesForPath } from '../../components/onboarding/learningPaths';
 import { issueCertificate } from '../../api/achievements';
 import { useAchievementsQuery, useLearnerSettingsQuery, useLearningCatalogQuery } from '../../api/queries/learningCenter';
 import { getActionCheck, runActionCheck, applicableCriteria } from '../../components/onboarding/actionChecks';
-import LearningRail from './learning/LearningRail';
-import LearningHeader, { HeaderTile, PathChip } from './learning/LearningHeader';
+import { PathChip } from './learning/PathChip';
 import OverviewView from './learning/OverviewView';
 import CourseView from './learning/CourseView';
 import AchievementsView from './learning/AchievementsView';
 import ReviewView from './learning/ReviewView';
 import CertificateDrawer from './learning/CertificateDrawer';
-import { IconSquareButton, SecondaryButton } from './learning/bits';
 import { splitCapstone, nextLessonIn, CAPSTONE_CHECK_ID } from './learning/curriculum';
-import { LEARNING_NAVIGATE_EVENT, takePendingLearningNavigate } from './learning/learningEvents';
+import { learningPath, learningTargetOf } from './learning/learningRoutes';
 import { useLicenseContext } from '../../components/licensing/LicenseContext';
 import {
     resolveCourses,
@@ -52,31 +50,32 @@ import {
     REVIEW_SESSION_SIZE,
 } from '../../components/onboarding/reviewEngine';
 import { TOUR_START_EVENT } from '../../components/onboarding/tourSteps';
-import AnchoredMenu from '../../components/shared/AnchoredMenu';
+import { navigate, useLocation } from '../../router/history';
+import { Button } from '../../ui/Button';
+import { FilterChip } from '../../ui/FilterChip';
+import { SearchField } from '../../ui/fields';
+import { Menu } from '../../ui/Menu';
+import { PageHeader } from '../../ui/PageHeader';
+import { LibraryPage } from '../../ui/PageTemplates';
+import { Tabs, tabId, tabPanelId } from '../../ui/Tabs';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { ProgressMap, Course, PracticeItem, ServerCatalog, ServerLessonDoc } from '../../api/lessons.types';
 import type { LocaleCoverage } from '../../components/admin/product-website/shell/LocaleMenu';
 import type { LearningNavTarget } from './learning/learning.types';
-import type { StudioSectionHeaderTab } from '../../components/projects/workspace/studioParts';
 import type { CertificateRecord, LearningCenterSectionProps } from './LearningCenterSection.types';
 import { logger } from '../../utils/logger';
 /**
- * LearningCenterSection — "Bee Flow Academy", redesigned (handoff "Learning
- * Center.dc.html", Sep 2026): the same shell as Compliance — a 300px rail, a
- * 48px header, tables, a drawer — in place of one 768px column.
+ * The Learning Center: a page of its own with the product's header, its three parts as tabs, and a course as a page
+ * under it (an address each, learning/learningRoutes).
  *
- *   overview      one hero with two actions (continue + review) and the
- *                 curriculum map: three path columns + the capstone
- *   course/<id>   a course as its own screen with the lessons as a table
+ *   overview      one hero with two actions (continue + review), the curriculum map, and a search over it
+ *   <course>      a course with its lessons as a table
  *   review        what is due and the two lists behind it
  *   achievements  level line, badges as rows, certificates with what is missing
  *
- * Data stays exactly what it was: per-lesson progress (server-authoritative,
- * mirrored locally), the server-overlayable catalog, the achievements
- * endpoint for certificates, the review engine for sessions. Only the
- * presentation changed — plus one addition: a lesson can be opened "beside
- * the app" straight from the hero and the table (LESSON_PLAYER_OPEN_EVENT
- * carries a `layout`).
+ * Progress is server-authoritative and mirrored locally; the catalog can be overlaid by the server, certificates come
+ * from the achievements endpoint and sessions from the review engine. A lesson can be opened "beside the app" straight
+ * from the hero and the table (LESSON_PLAYER_OPEN_EVENT carries a `layout`).
  */
 
 function computeCompletedMap(progressMap: ProgressMap) {
@@ -109,7 +108,8 @@ interface CertificateRow { certificateId: string; title: string; level: string; 
 interface AchievementsRead { certificates?: Omit<CertificateRow, 'courseIds'>[]; badges?: never[] }
 const NO_BADGES: never[] = [];
 
-const TAB_VIEWS = ['overview', 'review', 'achievements'];
+type LearningView = 'overview' | 'review' | 'achievements';
+const TAB_VIEWS: readonly LearningView[] = ['overview', 'review', 'achievements'];
 
 export default function LearningCenterSection({ user }: LearningCenterSectionProps) {
     const { t, locale } = useTranslation();
@@ -123,11 +123,11 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
     const [path, setPath] = useState(() => readLearningPath(user));
     const [reviewBuilding, setReviewBuilding] = useState(false);
     const [bundledPracticeIds] = useState(() => new Set(PRACTICE_LESSON_IDS));
-    const [nav, setNav] = useState<LearningNavTarget>(() => takePendingLearningNavigate() || { view: 'overview' });
-    const [menuOpen, setMenuOpen] = useState(false);
-    const menuRef = useRef<HTMLButtonElement>(null);
+    const { pathname } = useLocation();
+    const nav = useMemo(() => learningTargetOf(pathname), [pathname]);
+    const [query, setQuery] = useState('');
+    const [onlyAvailable, setOnlyAvailable] = useState(false);
     const reviewBusyRef = useRef(false);
-    const scrollRef = useRef<HTMLDivElement>(null);
     // Server catalog overlay (structure + org courses + practiceable ids).
     const serverCatalog = useLearningCatalogQuery(overlayServerCatalog).data;
     const catVersion = serverCatalog?.version ?? bundledVersion;
@@ -179,16 +179,6 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
         window.addEventListener(LESSON_COMPLETE_EVENT, onDone);
         return () => window.removeEventListener(LESSON_COMPLETE_EVENT, onDone);
     }, [refreshLocalProgress, loadAchievements]);
-    // "Back to the course" from the player's completion screen.
-    useEffect(() => {
-        const onNav = (e: CustomEvent<LearningNavTarget>) => { if (e?.detail?.view) setNav(e.detail); };
-        window.addEventListener(LEARNING_NAVIGATE_EVENT, onNav as EventListener);
-        return () => window.removeEventListener(LEARNING_NAVIGATE_EVENT, onNav as EventListener);
-    }, []);
-
-    // A new screen starts at the top.
-    useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [nav.view, nav.courseId]);
-
     /* eslint-disable react-hooks/exhaustive-deps -- catVersion invalidates the module-level catalog */
     const doneCourseIds = useMemo(() => completedCourseIds(completedMap, user, hasFeature), [completedMap, user, hasFeature, catVersion]);
     const earnedBadgeIds = useMemo(
@@ -275,7 +265,6 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
     }, [user]);
 
     const onReset = useCallback(async () => {
-        setMenuOpen(false);
         setCompletedMap({});
         setMasteredMap({});
         setProgressMap({});
@@ -321,12 +310,6 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
     }, [courses, isLocked, isComplete, lessonsOf, completedMap]);
 
     const { capstone: capstoneCourse, rest: nonCapstone } = useMemo(() => splitCapstone(courses), [courses]);
-    const capstone = useMemo(() => (capstoneCourse ? {
-        course: capstoneCourse,
-        doneCourses: nonCapstone.filter(isComplete).length,
-        totalCourses: nonCapstone.length,
-        locked: isLocked(capstoneCourse),
-    } : null), [capstoneCourse, nonCapstone, isComplete, isLocked]);
 
     // The capstone's live checks, for the achievements table ("1/4 checks").
     const [capstoneChecks, setCapstoneChecks] = useState<{ done: number; total: number; } | null>(null);
@@ -346,109 +329,99 @@ export default function LearningCenterSection({ user }: LearningCenterSectionPro
     }, [nav.view, capstoneCourse, user, hasFeature, isComplete, nonCapstone]);
 
     const anyProgress = Object.keys(completedMap).length > 0;
-    const goto = useCallback((next: LearningNavTarget | { view: string; }) => setNav(next), []);
-    const openCourse = useCallback((courseId: string) => setNav({ view: 'course', courseId }), []);
+    const goto = useCallback((next: LearningNavTarget) => navigate(learningPath(next), { state: { page: 'settings' } }), []);
+    const openCourse = useCallback((courseId: string) => goto({ view: 'course', courseId }), [goto]);
     const openLesson = useCallback((lessonId: string) => {
         const course = courses.find((c) => lessonsOf(c).some((l) => l.id === lessonId)) || null;
         startLesson(lessonId, course?.id || null);
     }, [courses, lessonsOf, startLesson]);
 
-    const tabs: StudioSectionHeaderTab[] = [
-        { id: 'overview', label: t('learn.tabs.curriculum', 'Curriculum') },
-        { id: 'review', label: t('learn.rail.review', 'Review'), count: reviewDue.due ? reviewDue.mistakes + reviewDue.staleLessons : undefined, tone: 'warning' },
-        { id: 'achievements', label: t('learn.rail.achievements', 'Achievements') },
-    ];
-
-    const headerTitle = nav.view === 'review' ? t('learn.rail.review', 'Review')
-        : nav.view === 'achievements' ? t('learn.rail.achievements', 'Achievements')
-            : t('learn.rail.overview', 'Overview');
-    const headerIcon = nav.view === 'review' ? RotateCcw : nav.view === 'achievements' ? Award : Map;
-
     const courseNav = nav.view === 'course' ? courses.find((c) => c.id === nav.courseId) : null;
 
     if (courses.length === 0) {
         return (
-            <div className="h-full flex items-center justify-center p-8">
-                <div className="rounded-xl border p-8 text-sm text-center border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-muted)]">
+            <LibraryPage header={<PageHeader title={t('more_menu.learning', 'Learning Center')} />}>
+                <p className="m-0 text-sm text-[var(--ui-text-muted)]" data-testid="learning-empty">
                     {t('settings.learning_empty', 'No lessons available for your account yet.')}
-                </div>
+                </p>
+            </LibraryPage>
+        );
+    }
+
+    const certificate = certModal && (
+        <CertificateDrawer cert={certModal} busy={busyCertId === certModal.certificateId}
+            onTogglePublic={onTogglePublic} onClose={() => setCertModal(null)} t={t} />
+    );
+
+    if (courseNav) {
+        return (
+            <div className="h-full" data-testid="learning-center">
+                <CourseView
+                    t={t} locale={locale} course={courseNav} lessons={lessonsOf(courseNav)}
+                    progressMap={progressMap} completedMap={completedMap} masteredMap={masteredMap}
+                    locked={isLocked(courseNav)} lockedReason={lockedReasonFor(courseNav)}
+                    practiceableIds={practiceIds} reviewBuilding={reviewBuilding}
+                    onBack={() => goto({ view: 'overview' })}
+                    onStartLesson={(lessonId: string, opts?: { layout: string }) => startLesson(lessonId, courseNav.id, opts)}
+                    onPractice={startPractice}
+                />
+                {certificate}
             </div>
         );
     }
 
+    const view: LearningView = TAB_VIEWS.find((v) => v === nav.view) ?? 'overview';
+    const tabs = [
+        { id: 'overview' as const, label: t('learn.rail.overview', 'Overview') },
+        { id: 'review' as const, label: t('learn.rail.review', 'Review'), count: reviewDue.due ? reviewDue.mistakes + reviewDue.staleLessons : null },
+        { id: 'achievements' as const, label: t('learn.rail.achievements', 'Achievements') },
+    ];
+    const takeTour = () => window.dispatchEvent(new CustomEvent(TOUR_START_EVENT, { detail: { returnTo: 'settings/learning' } }));
+
     return (
-        <div className="flex h-full min-h-0 bg-[var(--bg-primary)]" data-testid="learning-center">
-            <LearningRail
-                t={t} courses={courses} lessonsOf={lessonsOf} completedMap={completedMap}
-                isLocked={isLocked} isComplete={isComplete} path={path}
-                view={nav.view} courseId={nav.courseId} reviewDue={reviewDue}
-                levelInfo={levelInfo} capstone={capstone} onNavigate={goto}
-            />
-
-            <div className="flex-1 min-w-0 flex flex-col min-h-0">
-                {courseNav ? (
-                    <CourseView
-                        t={t} locale={locale} course={courseNav} lessons={lessonsOf(courseNav)}
-                        progressMap={progressMap} completedMap={completedMap} masteredMap={masteredMap}
-                        locked={isLocked(courseNav)} lockedReason={lockedReasonFor(courseNav)}
-                        practiceableIds={practiceIds} reviewBuilding={reviewBuilding}
-                        onBack={() => goto({ view: 'overview' })}
-                        onStartLesson={(lessonId: string, opts?: { layout: string }) => startLesson(lessonId, courseNav.id, opts)}
-                        onPractice={startPractice}
+        <div className="h-full" data-testid="learning-center">
+            <LibraryPage
+                // A new part starts at the top.
+                key={view}
+                header={(
+                    <PageHeader
+                        title={t('more_menu.learning', 'Learning Center')}
+                        secondary={<Button size="sm" icon={Footprints} onClick={takeTour} title={t('settings.learning_take_tour', 'Replay the welcome tour')}>{t('learn.tour_button', 'Tour')}</Button>}
+                        more={<Menu items={[{ id: 'reset', label: t('settings.learning_reset', 'Reset progress'), icon: RotateCcw, onSelect: onReset, disabled: !anyProgress }]} />}
                     />
-                ) : (
-                    <>
-                        <LearningHeader
-                            t={t}
-                            tile={<HeaderTile icon={headerIcon} />}
-                            title={headerTitle}
-                            chips={<PathChip t={t} path={path === 'skipped' ? null : path} onPick={onPickPath} />}
-                            tabs={tabs}
-                            activeTab={TAB_VIEWS.includes(nav.view) ? nav.view : 'overview'}
-                            onTab={(id) => goto({ view: id })}
-                            actions={(
-                                <>
-                                    <SecondaryButton onClick={() => window.dispatchEvent(new CustomEvent(TOUR_START_EVENT, { detail: { returnTo: 'settings/learning' } }))} title={t('settings.learning_take_tour', 'Replay the welcome tour')}>
-                                        <Footprints className="w-[13px] h-[13px]" aria-hidden="true" />{t('learn.tour_button', 'Tour')}
-                                    </SecondaryButton>
-                                    <IconSquareButton ref={menuRef} onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t('learn.more', 'More')}>
-                                        <Ellipsis className="w-[14px] h-[14px]" />
-                                    </IconSquareButton>
-                                    <AnchoredMenu open={menuOpen} onClose={() => setMenuOpen(false)} anchorRef={menuRef} align="right" width={220} role="menu" aria-label={t('learn.more', 'More')} className="py-1">
-                                        <button type="button" role="menuitem" onClick={onReset} disabled={!anyProgress}
-                                            className="w-full text-left px-3 py-1.5 text-[13px] flex items-center gap-2 hover:bg-[var(--bg-secondary)] disabled:opacity-50 text-[var(--text-primary)]">
-                                            <RotateCcw size={13} aria-hidden="true" />{t('settings.learning_reset', 'Reset progress')}
-                                        </button>
-                                    </AnchoredMenu>
-                                </>
-                            )}
-                        />
-                        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
-                            {nav.view === 'review' ? (
-                                <ReviewView t={t} locale={locale} progressMap={progressMap} reviewDue={reviewDue} reviewBuilding={reviewBuilding}
-                                    practiceableIds={practiceIds} onStartReview={startReview} onPractice={startPractice} onOpenLesson={openLesson} />
-                            ) : nav.view === 'achievements' ? (
-                                <AchievementsView t={t} locale={locale} courses={courses} lessonsOf={lessonsOf}
-                                    completedMap={completedMap} masteredMap={masteredMap} isLocked={isLocked} isComplete={isComplete} lockedReasonFor={lockedReasonFor}
-                                    earnedBadges={earnedBadges.length ? earnedBadges : [...earnedBadgeIds].map((id) => ({ badgeId: id }))}
-                                    certificates={certificates} levelInfo={levelInfo} busyCertId={busyCertId}
-                                    onEarnCert={onEarnCert} onViewCert={onViewCert} onOpenCourse={openCourse} capstoneChecks={capstoneChecks} />
-                            ) : (
-                                <OverviewView t={t} user={user} hasFeature={hasFeature} courses={courses} lessonsOf={lessonsOf}
-                                    completedMap={completedMap} isLocked={isLocked} isComplete={isComplete} lockedReasonFor={lockedReasonFor}
-                                    path={path === 'skipped' ? null : path}
-                                    continueTarget={continueTarget} reviewDue={reviewDue} reviewBuilding={reviewBuilding}
-                                    onStartLesson={startLesson} onStartReview={startReview} onOpenCourse={openCourse} />
-                            )}
-                        </div>
-                    </>
                 )}
-            </div>
-
-            {certModal && (
-                <CertificateDrawer cert={certModal} busy={busyCertId === certModal.certificateId}
-                    onTogglePublic={onTogglePublic} onClose={() => setCertModal(null)} t={t} />
-            )}
+                tabs={<Tabs items={tabs} value={view} onChange={(id) => goto({ view: id })} label={t('more_menu.learning', 'Learning Center')} idPrefix="learning" />}
+                toolbar={view === 'overview' ? (
+                    <>
+                        <SearchField value={query} onChange={setQuery} label={t('learn.rail.search', 'Search lesson, course or badge…')} wrapperClassName="w-72" />
+                        <FilterChip label={t('learn.rail.filter_available', 'Available')} selected={onlyAvailable} onChange={setOnlyAvailable} />
+                        <span className="ml-auto"><PathChip t={t} path={path === 'skipped' ? null : path} onPick={onPickPath} /></span>
+                    </>
+                ) : undefined}
+            >
+                <div role="tabpanel" id={tabPanelId('learning', view)} aria-labelledby={tabId('learning', view)}>
+                    {view === 'review' && (
+                        <ReviewView t={t} locale={locale} progressMap={progressMap} reviewDue={reviewDue} reviewBuilding={reviewBuilding}
+                            practiceableIds={practiceIds} onStartReview={startReview} onPractice={startPractice} onOpenLesson={openLesson} />
+                    )}
+                    {view === 'achievements' && (
+                        <AchievementsView t={t} locale={locale} courses={courses} lessonsOf={lessonsOf}
+                            completedMap={completedMap} masteredMap={masteredMap} isLocked={isLocked} isComplete={isComplete} lockedReasonFor={lockedReasonFor}
+                            earnedBadges={earnedBadges.length ? earnedBadges : [...earnedBadgeIds].map((id) => ({ badgeId: id }))}
+                            certificates={certificates} levelInfo={levelInfo} busyCertId={busyCertId}
+                            onEarnCert={onEarnCert} onViewCert={onViewCert} onOpenCourse={openCourse} capstoneChecks={capstoneChecks} />
+                    )}
+                    {view === 'overview' && (
+                        <OverviewView t={t} user={user} hasFeature={hasFeature} courses={courses} lessonsOf={lessonsOf}
+                            completedMap={completedMap} isLocked={isLocked} isComplete={isComplete} lockedReasonFor={lockedReasonFor}
+                            path={path === 'skipped' ? null : path}
+                            continueTarget={continueTarget} reviewDue={reviewDue} reviewBuilding={reviewBuilding}
+                            onStartLesson={startLesson} onStartReview={startReview} onOpenCourse={openCourse}
+                            query={query} onlyAvailable={onlyAvailable} />
+                    )}
+                </div>
+            </LibraryPage>
+            {certificate}
         </div>
     );
 }

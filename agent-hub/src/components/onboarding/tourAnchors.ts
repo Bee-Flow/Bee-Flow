@@ -18,17 +18,18 @@ import type { TourAnchor } from '../../api/lessons.types';
 export const TOUR_ANCHORS: Record<string, TourAnchor> = {
     'nav-new-chat': { selector: '[data-tour="nav-new-chat"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'nav-cowork': { selector: '[data-tour="nav-cowork"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
-    // Studio is the right half of the Chats/Studio switch at the top of the sidebar (shell/sidebar/WorkspaceSwitch.tsx).
-    'nav-studio': { selector: '[data-tour="nav-studio"]', owner: 'shell/sidebar/WorkspaceSwitch.tsx', reveal: { sidebar: true } },
+    // Studio is the right half of the Chat | Studio switch in the sidebar's header (shell/sidebar/ShellRail.tsx).
+    'nav-studio': { selector: '[data-tour="nav-studio"]', owner: 'shell/sidebar/ShellRail.tsx', reveal: { sidebar: true } },
     'nav-agents': { selector: '[data-tour="nav-agents"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     // The places of the sidebar (shell/sidebar/sidebarNav.tsx buildPlaces, drawn by NavRow as data-tour="nav-<key>").
-    // Projects and Meetings only render for someone who has them; the lessons that point at them carry that gate.
+    // Projects only renders for someone who has it; the lessons that point at it carry that gate.
     // The chat list (the whole history) under the places: there is no Chats place any more.
     'sidebar-chats': { selector: '[data-tour="sidebar-chats"]', owner: 'shell/sidebar/RecentChats.tsx', reveal: { sidebar: true } },
     'nav-projects': { selector: '[data-tour="nav-projects"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
-    'nav-meetings': { selector: '[data-tour="nav-meetings"]', owner: 'shell/sidebar/NavRow.tsx (the Apps side)', reveal: { sidebar: true } },
-    // Apps (the Toolbox row until 2026-11-29): the Apps side of the Chat · Apps · Studio switch (shell/sidebar/WorkspaceSwitch.tsx).
-    'nav-toolbox': { selector: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/WorkspaceSwitch.tsx', reveal: { sidebar: true } },
+    // Meetings is under More (shell/sidebar/MorePanel.tsx): its own row when the person keeps it in the menu, else More.
+    'nav-meetings': { selector: '[data-tour="nav-meetings"]', elsewhere: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/NavRow.tsx', reveal: { sidebar: true } },
+    // More: the applications, the forms, the webpages and the rest.
+    'nav-toolbox': { selector: '[data-tour="nav-toolbox"]', owner: 'shell/sidebar/MorePanel.tsx', reveal: { sidebar: true } },
     'account': { selector: '[data-tour="account"]', owner: 'Sidebar.jsx', reveal: { sidebar: true } },
     'settings-nav-preferences': { selector: '[data-testid="settings-nav-preferences"]', owner: 'Settings nav', reveal: {} },
 
@@ -63,6 +64,11 @@ export const TOUR_ANCHORS: Record<string, TourAnchor> = {
 
 // All registered selectors (for the validator test).
 export const KNOWN_SELECTORS = new Set<string>(Object.values(TOUR_ANCHORS).map((a) => a.selector));
+
+/** Where an anchor's thing is found when the anchor itself is not drawn (Meetings, under More), or null. */
+export function elsewhereOf(selector: string | null | undefined): string | null {
+    return Object.values(TOUR_ANCHORS).find((a: TourAnchor) => a.selector === selector)?.elsewhere ?? null;
+}
 
 // Reveal directives for a given target selector, or null when the selector isn't a
 // registered anchor (e.g. an ad-hoc selector). The engine calls this before

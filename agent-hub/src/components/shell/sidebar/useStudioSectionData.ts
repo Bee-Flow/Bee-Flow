@@ -1,109 +1,27 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { SECTION_TTL_MS, readNavHas, writeNavHas } from './sidebarTokens';
+import { useState, useRef, useCallback } from 'react';
+import { SECTION_TTL_MS } from './sidebarTokens';
 import { useStudioCounts } from '@/hooks/useStudioCounts';
 import { useRuntimeStudioApps } from '@/moduleRuntime/registry';
 import { API_BASE } from '@/utils/helpers';
 import { rankStudioItems } from '@/utils/studioRecents';
 import { STUDIO_RECENT_SOURCES, normaliseRecentItems } from '@/utils/studioRecentSources';
-import { usePublishedStudioApps, type AppDirectoryScope } from '@/api/queries/publishedStudioApps';
-import { studioAppsApi } from '@/components/admin/Studio/AppStudio/studioAppsApi';
-import type { makeCanUse } from '../../admin/Studio/studioApps';
-import { canSeeForms as canSeeFormsFor } from '@/authedApp/appsAccess';
 import type { RecentItem } from '@/utils/studioRecentSources.types';
-import type { PublishedForm } from './sidebarNav';
 import { logger } from '@/utils/logger';
 import { request, RefusedError } from '@/api/mutate';
-import { usePublishedFormsRead } from '@/api/queries/automationForms';
-
-type Check = (id: string) => boolean;
 
 export type { RecentItem };
 
-interface StudioSectionDataOptions {
-    currentPage?: string;
-    canSeeApps: boolean;
-    hasPermission: Check;
-    hasLicenseFeature: Check;
-    user: (NonNullable<Parameters<typeof makeCanUse>[0]> & AppDirectoryScope) | null | undefined;
-    countsEnabled?: boolean;
-}
+/* Per-section recent items and the per-section counts of Studio's own rail.
 
-/* Published apps, published forms, per-section recent items AND the
-   per-section counts for the sidebar's Studio and Apps flyouts. Extracted
-   verbatim from Sidebar — the hook runs on Sidebar's fiber, in the exact
-   position the inline code held.
-
-   `countsEnabled` — whether this user gets a Studio row at all. The counts
-   poll is the ONE eager fetch in here (see useStudioCounts for why it is
-   eager where everything below is hover-lazy); a member with no Studio row
-   must not pay for it. */
-export function useStudioSectionData({ currentPage, canSeeApps, hasPermission, hasLicenseFeature, user, countsEnabled = false }: StudioSectionDataOptions) {
+   `countsEnabled` — whether this user gets Studio at all. The counts poll is
+   the one eager fetch in here; a member with no Studio must not pay for it. */
+export function useStudioSectionData({ countsEnabled = false }: { countsEnabled?: boolean } = {}) {
     // Runtime (remotely-installed) modules contribute extra Studio sections;
     // they join the group after the built-ins, exactly like the old tab bar.
     const runtimeStudioApps = useRuntimeStudioApps();
 
     // The rail's numbers: one gate-aware aggregate, absent until known.
     const { counts: studioCounts, makers: studioMakers } = useStudioCounts({ enabled: !!countsEnabled });
-
-    const { data: directory, isSuccess, refetch } = usePublishedStudioApps(studioAppsApi.listAccessible, user, canSeeApps);
-    const [rememberedApps] = useState(() => readNavHas('apps'));
-    const publishedApps = directory ?? [];
-    const hasApps = canSeeApps && (directory ? directory.length > 0 : rememberedApps);
-    useEffect(() => {
-        if (canSeeApps && isSuccess) writeNavHas('apps', publishedApps.length > 0);
-    }, [canSeeApps, isSuccess, publishedApps.length]);
-    const previousPage = useRef(currentPage);
-    useEffect(() => {
-        const prev = previousPage.current;
-        previousPage.current = currentPage;
-        if (canSeeApps && prev !== currentPage && (prev === 'studio' || currentPage === 'apps')) void refetch();
-    }, [canSeeApps, currentPage, refetch]);
-
-    // Published forms for the Forms group. Org-wide, not per-user: a form has a
-    // public URL, so it is the organisation's and a colleague's form has to be
-    // findable while they are away. Same refresh discipline as the apps above —
-    // once, then on entering Forms or returning from Studio, where forms are
-    // built.
-    const canSeeForms = canSeeFormsFor({ user, hasLicenseFeature, hasPermission });
-    const [publishedForms, setPublishedForms] = useState<PublishedForm[]>([]);
-    // Same idea as hasApps: the licence says forms are allowed here, this says
-    // the organisation has actually published one.
-    const [hasForms, setHasForms] = useState<boolean>(() => readNavHas('forms'));
-    // Set only once a load SUCCEEDS. Setting it before the request finishes is
-    // what emptied this menu: StrictMode runs every effect twice in dev, the
-    // first pass claimed the flag and was then cancelled by its own cleanup,
-    // and the second pass saw the flag and never fetched at all — so the state
-    // was never written. Flipping it after the fact makes the load self-heal
-    // from a double-invoke, a failed request and an offline moment alike.
-    const formsLoadedRef = useRef<boolean>(false);
-    // Its OWN previous-page ref: the apps effect above stamps prevPageRef with
-    // the current page before this one runs, so sharing it would compare
-    // currentPage against itself and never see "came back from Studio".
-    const prevPageForFormsRef = useRef<string | undefined>(undefined);
-    const readForms = usePublishedFormsRead<PublishedForm>();
-    useEffect(() => {
-        const prev = prevPageForFormsRef.current;
-        prevPageForFormsRef.current = currentPage;
-        if (!canSeeForms) {
-            formsLoadedRef.current = false;
-            setPublishedForms([]);
-            setHasForms(false);
-            return undefined;
-        }
-        if (formsLoadedRef.current && currentPage !== 'forms' && prev !== 'studio') return undefined;
-        let cancelled = false;
-        (async () => {
-            try {
-                const forms = await readForms();
-                if (cancelled || !forms) return;
-                setPublishedForms(forms);
-                setHasForms(forms.length > 0);
-                writeNavHas('forms', forms.length > 0);
-                formsLoadedRef.current = true;
-            } catch (err) { logger.debug('the row still opens the directory', err); }
-        })();
-        return () => { cancelled = true; };
-    }, [currentPage, canSeeForms, readForms]);
 
     /* ─── Recent items per Studio section ───
        Eight sections, so NOT eight eager loaders: a section is fetched the
@@ -159,8 +77,7 @@ export function useStudioSectionData({ currentPage, canSeeApps, hasPermission, h
     );
 
     return {
-        runtimeStudioApps, canSeeApps, publishedApps, hasApps,
-        canSeeForms, publishedForms, hasForms,
+        runtimeStudioApps,
         loadSectionItems, recentItemsFor,
         studioCounts, studioMakers,
     };

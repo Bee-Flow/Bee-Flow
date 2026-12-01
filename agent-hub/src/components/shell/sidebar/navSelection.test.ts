@@ -6,7 +6,7 @@ import { conversationActions } from './sidebarConversations';
 const home = { currentPage: 'agents', directChatMode: true, selectedAgent: null, currentDirectConversation: { id: null } };
 
 describe('which sidebar place is selected', () => {
-    it.each([['projects', 'projects'], ['meetings', 'meetings'], ['documents', 'documents'], ['cowork', 'cowork']])('%s selects %s', (page, place) => {
+    it.each([['projects', 'projects'], ['documents', 'documents'], ['cowork', 'cowork']])('%s selects %s', (page, place) => {
         expect(selectedPlace({ ...home, currentPage: page })).toBe(place);
     });
 
@@ -58,7 +58,8 @@ describe('which sidebar place is selected', () => {
     });
     it('a page opened after the Agents page selects that page, not Agents', () => {
         expect(selectedPlace({ currentPage: 'documents', showMarketplace: true })).toBe('documents');
-        expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBe('meetings');
+        // Meetings is behind More: no place is lit, and Agents, open underneath, is not either.
+        expect(selectedPlace({ currentPage: 'meetings', showMarketplace: true })).toBeNull();
         expect(selectedPlace({ currentPage: 'agents', showMarketplace: true })).toBe('agents');
     });
     it('Agents opened from Projects selects Agents: the projects stay underneath it, and it is what is on screen', () => {

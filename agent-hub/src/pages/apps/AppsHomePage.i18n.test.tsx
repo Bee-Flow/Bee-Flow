@@ -76,9 +76,9 @@ describe('AppsHomePage i18n', () => {
         render(<AppsHomePage />);
 
         expect(await screen.findByText('«apps.empty_title»')).toBeInTheDocument();
-        expect(screen.getByText('«apps.empty_description»')).toBeInTheDocument();
+        expect(screen.getByText('«more_menu.apps_empty»')).toBeInTheDocument();
         expect(screen.queryByText('No apps yet')).not.toBeInTheDocument();
-        expect(screen.queryByText(/No apps have been shared with you yet/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/When a colleague publishes an application for you/i)).not.toBeInTheDocument();
     });
 
     it('translates the card chrome — the hover "Open" label and the nameless-app placeholder', async () => {

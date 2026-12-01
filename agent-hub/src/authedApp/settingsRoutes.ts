@@ -251,6 +251,13 @@ export function settingsTabFromPath(pathname: string | null | undefined = window
     return 'preferences';
 }
 
+/** Whether the address names a section of Settings that does not exist (it opens the first one, at its address). */
+export function isUnknownSettingsPath(pathname: string): boolean {
+    const [app, settings, seg] = pathname.split('/').filter(Boolean);
+    return app === 'app' && settings === 'settings' && !!seg
+        && !SETTINGS_GROUP_SEGMENTS.includes(seg) && !SETTINGS_LEGACY_SEGMENT_ALIASES[seg] && !SETTINGS_TOP_LEVEL_TAB_IDS.includes(seg);
+}
+
 /**
  * Whether the address names one settings section (/app/settings/<section>…)
  * rather than Settings as a whole (/app/settings). On a phone the first opens

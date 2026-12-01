@@ -295,8 +295,21 @@ export const APP_ROUTES: readonly RouteDef[] = [
     // Declared ahead of the legacy ?page= lookup, so /login?page=<key> opens
     // the home page rather than that key.
     { pattern: '/login/*', page: 'agents' },
-    { pattern: '/app/*', page: 'agents' },
+    // The Agents page (the hub writes this address itself, AgentHub/hubUrl), and one agent of it (links of the
+    // compliance pages).
+    { pattern: '/app/agents/*', page: 'agents' },
+    // What a website's own sign-in button may point at.
+    { pattern: '/app/login/*', page: 'agents' },
+    { pattern: '/app/signup/*', page: 'agents' },
+    // Addresses people guess for the Learning Center and Help.
+    { pattern: '/app/learn/*', page: 'settings', redirect: '/app/settings/learning' },
+    { pattern: '/app/help/*', page: 'settings', redirect: '/app/settings/help_support' },
+    // Any other address in the app says so, with the way home (pages/NotFoundPage).
+    { pattern: '/app/*', page: 'notFound' },
 ];
+
+/** The address of "This chat no longer exists" (pages/NotFoundPage): no row claims it, like any page that is gone. */
+export const MISSING_CHAT_PATH = '/app/chat-not-found';
 
 /** Where an address lands: the page, the named segments and the forward it asks for. */
 export interface AppRoute {

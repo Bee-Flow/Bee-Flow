@@ -37,6 +37,7 @@ import {
     SETTINGS_LEGACY_SEGMENT_ALIASES,
     SETTINGS_ACCOUNT_ID_TO_URL,
     SETTINGS_ORG_ID_TO_URL,
+    isUnknownSettingsPath,
     settingsTabFromPath,
     settingsPathForTab,
     settingsOrgDeepSegsFromPath,
@@ -125,6 +126,13 @@ describe('the top-level tab segments are frozen', () => {
             const path = settingsPathForTab(id);
             expect(path, MOVE_HINT).toBe(`/app/settings/${id}`);
             expect(settingsTabFromPath(path), `${path} must stay the address of '${id}'. ${MOVE_HINT}`).toBe(id);
+        }
+    });
+
+    it('knows a section that does not exist from one that does, moved or is a group', () => {
+        expect(isUnknownSettingsPath('/app/settings/not-a-section-2026')).toBe(true);
+        for (const path of ['/app/settings', '/app/settings/memory', '/app/settings/security', '/app/settings/organisation/license', '/app/settings/account/license', '/app/settings/learning/course-foundations', '/app/projects/nope']) {
+            expect(isUnknownSettingsPath(path), path).toBe(false);
         }
     });
 
