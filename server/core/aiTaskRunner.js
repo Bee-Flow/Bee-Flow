@@ -31,8 +31,9 @@ const { SOURCE, logRunUsage } = require('./aiTaskRunnerUsage');
 const { executeAgentRun } = require('./cowork/agentScheduleRun');
 const { runPromptToolLoop, promptRunOutcome, MAX_TOOL_ITERATIONS } = require('./cowork/promptTaskLoop');
 const { NOTIFICATION, isRepeating, endOneOff } = require('./cowork/runShared.mts');
+const { isAiUnavailable } = require('./cowork/aiUnavailable.mts');
 const { NEUTRAL_ENDS, runCodeOf } = require('./cowork/runCodes.mts');
-const { startRunDeadline } = require('./cowork/runDeadline.mts');
+const { startRunDeadline, RunTakenOverError } = require('./cowork/runDeadline.mts');
 const { claimAttempt } = require('./cowork/runClaim.mts');
 const { executePlanRun } = require('./cowork/planRun.mts');
 const { withinRunApps } = require('./cowork/runApps.mts');
@@ -184,6 +185,9 @@ async function resolveUserSession(userId) {
  *
  * `maxMs`: this run's own time limit; without it the configured one
  * (COWORK_RUN_MAX_MINUTES, ./cowork/runDeadline.mts).
+ *
+ * `claimed`: the row this start claimed before (Run now). `lease`: what it holds while it runs
+ * (./cowork/runLease.mts), asked before everything that reaches outside.
  */
 /**
  * Does this run follow the item's plan? Not a run a new mail started, and not when the plan was taken off since the
@@ -198,17 +202,17 @@ async function followsPlan(task, trigger, store) {
     return !!(task.planId && (!trigger || /** @type {{ plan?: boolean }} */ (trigger).plan === true) && await store.getApprovedPlan?.(task.id));
 }
 
-async function executeTask(task, { manual = false, store = require('../stores/coworkStore'), trigger = null, due = false, maxMs = undefined } = {}) {
+async function executeTask(task, { manual = false, store = require('../stores/coworkStore'), trigger = null, due = false, maxMs = undefined, claimed = /** @type {string | null} */ (null), lease = /** @type {import('./cowork/runLease.mts').RunLease | null} */ (null) } = {}) {
     if (await followsPlan(task, trigger, store)) {
         // An item with an approved plan runs as that plan (./cowork/planRun.mts):
         // the plan is what its owner approved. A run a new mail started is no plan run.
-        return executePlanRun(task, { manual, store, due, trigger }, { failRun, advance: advanceAfterTaskRun, NOTIFICATION });
+        return executePlanRun(task, { manual, store, due, trigger, claimed, lease }, { failRun, advance: advanceAfterTaskRun, NOTIFICATION });
     }
     if (task.agentId) {
         // Same reason as buildTaskSystemPrompt's schedule section: an agent
         // that doesn't know the repeat is already in place tends to close
         // every run by advising the user to set one up.
-        return executeAgentRun(task, { manual, store, trigger, due, maxMs }, {
+        return executeAgentRun(task, { manual, store, trigger, due, maxMs, claimed, lease }, {
             scheduleText: describeTaskSchedule(task) + await require('./cowork/sinceLastTime.mts').sinceLine(task), resolveUserSession, isRepeating, failRun, NOTIFICATION,
         });
     }
@@ -223,16 +227,17 @@ async function executeTask(task, { manual = false, store = require('../stores/co
     const run = { userOrgForTier: null, modelId: null, usageAcc: createUsageAccumulator(), lastIter: 0, usageLogged: false, runId: null, outcome: /** @type {import('./automationRunner/aiStepVerdict.mts').Verdict | null} */ (null) };
     // The time limit of this run (./cowork/runDeadline.mts): past it the model
     // call in flight is cancelled and no further round or tool call starts.
-    const deadline = startRunDeadline(maxMs, { itemId: task.id });
+    const deadline = startRunDeadline(maxMs, { itemId: task.id, lease });
 
     try {
         // The claim (./cowork/runClaim.mts): refused when another attempt holds
         // the schedule or (`due`, the tick) its moment was already run. Nothing
         // ran here then. The id of the row it opened is the run the ledger row
         // names (run_id), when the store hands it back.
-        const attempt = await claimAttempt(store, task, { manual, due });
+        const attempt = await claimAttempt(store, task, { manual, due, runId: claimed, lease });
         if (!attempt) return;
         run.runId = attempt.runId;
+        await lease?.check();
 
         const prep = await prepareTaskRun(task, run);
         require('./cowork/outcomeTool.mts').addOutcomeTool(prep.tools, run); // the AI's verdict on the run, kept on `run`
@@ -253,7 +258,7 @@ async function executeTask(task, { manual = false, store = require('../stores/co
         // Tool-calling loop (max iterations) — see ./cowork/promptTaskLoop.
         const tierDefaults = TIER_DEFAULTS[task.modelTier] || TIER_DEFAULTS.thinking;
         const loop = await runPromptToolLoop({
-            ...prep, modelId: run.modelId, tierDefaults, usageAcc: run.usageAcc, run, signal: deadline.signal,
+            ...prep, modelId: run.modelId, tierDefaults, usageAcc: run.usageAcc, run, signal: deadline.signal, mayGoOn: () => lease?.check(),
             dispatchTool: require('./cowork/outcomeTool.mts').withOutcomeTool(run, (toolName, toolArgs) => dispatchTaskTool(task, run, prep.session, toolName, toolArgs)),
             logTermination: (type) => terminationStore.logTermination({ ...terminationBase(), termination_type: type }).catch((e) => fallback('core/aiTaskRunner:logTermination', e)),
         });
@@ -274,10 +279,12 @@ async function executeTask(task, { manual = false, store = require('../stores/co
         const finalResponse = promptRunOutcome(task, loop, { messages: prep.messages, tools: prep.tools });
         require('./cowork/outcomeTool.mts').throwIfFailed(run); // the AI said it failed: a failed run, with its reason
 
+        // Stopped, or closed meanwhile, while the last round was on its way: the item is not moved on by this run.
+        await lease?.check();
         // Move the schedule on, then close the run: once the item stops saying 'running', a tick must not find
         // this moment still due (the order the automation runner keeps too, runFinalize.js).
         await advanceAfterTaskRun(task, { manual, store, startTime });
-        await store.markCompleted(task.id, finalResponse, require('./cowork/outcomeTool.mts').outcomeClose(run));
+        if (await store.markCompleted(task.id, finalResponse, closeOf(run)) === false) return;
 
         // Create notification
         const notificationStore = require('../stores/notificationStore');
@@ -318,8 +325,11 @@ async function failTaskRun(task, run, err, { manual, store, startTime }) {
         termination_type: 'error',
         ...sanitizeError(err),
     }).catch((e) => bestEffort('core/aiTaskRunner:failTaskRun', e));
-    await failRun(task, err, { manual, store, close: require('./cowork/outcomeTool.mts').outcomeClose(run, err) });
+    await failRun(task, err, { manual, store, close: closeOf(run, err) });
 }
+
+/** What a plain-prompt run closes its row with: which row it is, and the AI's own verdict. */
+const closeOf = (run, err = null) => ({ runId: run.runId, ...require('./cowork/outcomeTool.mts').outcomeClose(run, err) });
 
 /**
  * Everything a plain-prompt run needs before its first model round: the
@@ -484,6 +494,12 @@ async function advanceAfterTaskRun(task, { manual, store, startTime }) {
  * tell the owner.
  */
 async function failRun(task, err, { manual, store, close = undefined }) { // close: an agent run's own row and activity
+    // It is no longer its item's run (./cowork/runLease.mts): it says nothing about the item any more.
+    if (err instanceof RunTakenOverError) {
+        log.info(`[AITaskRunner] The run of ${task.id} was closed meanwhile; it ends here`);
+        return;
+    }
+    const code = runCodeOf(err) ?? (isAiUnavailable(err) ? 'ai_unavailable' : null);
     // Still advance schedule on error (don't let errors block future runs) — but not for manual runs. Before the
     // error is marked: once the item stops saying 'running', a tick must not find this moment still due.
     if (isRepeating(task) && !manual) {
@@ -494,10 +510,12 @@ async function failRun(task, err, { manual, store, close = undefined }) { // clo
         // retry it — one model call and one urgent notification per minute
         // — forever. The failure notification below is the retry signal.
         await endOneOff(store, task);
+    } else if (code === 'stopped') {
+        // Stopped, and its moment came while it ran: its owner does not want that one either.
+        await store.passMoment?.(task.id);
     }
-    const code = runCodeOf(err);
     const closing = code && !close?.outcome ? { ...close, outcome: { kind: code } } : close;
-    await store.markError(task.id, err, closing);
+    if (await store.markError(task.id, err, closing) === false) return;
     // Ended by its owner's own choice: nothing went wrong, so nobody is alarmed.
     if (code && NEUTRAL_ENDS.has(code)) return;
 
@@ -579,5 +597,5 @@ module.exports = {
  */
 
 /**
- * @typedef {{ manual?: boolean, store?: typeof import('../stores/coworkStore'), due?: boolean, maxMs?: number }} RunOpts
+ * @typedef {{ manual?: boolean, store?: typeof import('../stores/coworkStore'), due?: boolean, maxMs?: number, claimed?: string | null, lease?: import('./cowork/runLease.mts').RunLease | null }} RunOpts
  */

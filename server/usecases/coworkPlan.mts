@@ -47,7 +47,7 @@ import type { PlanTryRecord, TryStatus } from '../stores/coworkPlanTries.mts';
 import type { TrySummary } from '../core/cowork/plan/planTryFacts.mts';
 import { parametersOf, type PlanParameter } from '../core/cowork/plan/planParameters.mts';
 import { sendsToOf } from '../core/cowork/planTrust.mts';
-import { madeFromOther } from '../core/cowork/plan/planBrief.mts';
+import { madeFromOther, storedBriefOf, type StoredBrief } from '../core/cowork/plan/planBrief.mts';
 import { assertMayLoseSteps } from './coworkStepsNeeded.mts';
 import { afterApproval, type Activation, type PausedItem } from './coworkPause.mts';
 import { isMaking, jobViewOf, type PlanJobView } from './coworkPlanJob.mts';
@@ -69,7 +69,7 @@ export interface Deps {
     store: {
         attachPlanAutomation: (scheduleId: string, automationId: string) => Promise<unknown>;
         detachPlan: (scheduleId: string) => Promise<unknown>;
-        approvePlan: (input: { scheduleId: string; automationId: string; definition: unknown; permissions: unknown; fingerprint: string; approvedBy: string; briefHash?: string | null; brief?: string | null }) => Promise<ApprovedPlan>;
+        approvePlan: (input: { scheduleId: string; automationId: string; definition: unknown; permissions: unknown; fingerprint: string; approvedBy: string; briefHash?: string | null; brief?: string | null; instructions?: StoredBrief; keptBrief?: StoredBrief | null }) => Promise<ApprovedPlan>;
         getApprovedPlan: (scheduleId: string) => Promise<ApprovedPlan | null>;
     };
     getAutomation: (id: string) => Promise<AutomationRow | null>;
@@ -157,7 +157,14 @@ export interface PlanState {
     job: PlanJobView | null;
     /** Only in the answer to an approval: the task is on, still paused, or waits for a moment to be chosen. */
     activation?: Activation;
+    /**
+     * Only in the answer to bringing an earlier version back: its instructions came back with it, they are the same, or
+     * they are not known for that version (an older one) and the item's own stay as they are.
+     */
+    instructions?: RestoredInstructions;
 }
+
+export type RestoredInstructions = 'restored' | 'same' | 'kept';
 
 /** One change Cowork made to the wiring, in the plan's titles: "'Notification' now waits for 'AI step'". */
 export interface WiringNote { kind: WiringChange['kind']; step: string; other: string }
@@ -323,11 +330,18 @@ const REFUSAL_TEXT = Object.freeze({
     not_entitled: 'A plan runs on the automation engine, and your organisation does not have automations.',
 });
 
+/** The item as it is once this is approved: its sentence (a change), all its instructions (a version brought back), and the instructions its plan is made from. */
+function itemAfter(item: Item, { briefHash, brief, instructions }: Pick<ApproveInput, 'briefHash' | 'brief' | 'instructions'>): Item {
+    return { ...item, ...(brief ? { prompt: brief } : {}), ...instructions, ...(briefHash === undefined ? {} : { planBriefHash: briefHash }) };
+}
+
+/** The instructions a version goes with, kept with it: the item's, unless its plan was made from older ones. */
+const keptBriefOf = (item: Item): StoredBrief | null => (madeFromOther(item, item.planBriefHash) ? null : storedBriefOf(item));
+
 /** The plan right after its approval, and where that leaves the task (an approval of Cowork's own leaves it as it was). */
-async function approvedState(item: Item, { briefHash, brief }: Pick<ApproveInput, 'briefHash' | 'brief'>, proven: boolean, deps: Deps): Promise<PlanState> {
-    const now = briefHash === undefined ? item : { ...item, planBriefHash: briefHash, prompt: brief ?? item.prompt };
-    const activation = proven ? undefined : await deps.activate?.(item);
-    return { ...await planStateOf(now, deps), ...(activation ? { activation } : {}) };
+async function approvedState(before: Item, after: Item, proven: boolean, deps: Deps): Promise<PlanState> {
+    const activation = proven ? undefined : await deps.activate?.(before);
+    return { ...await planStateOf(after, deps), ...(activation ? { activation } : {}) };
 }
 
 export interface ApproveInput {
@@ -336,6 +350,8 @@ export interface ApproveInput {
     briefHash?: string | null;
     /** The item's instructions from now on (a change its owner asked for). */
     brief?: string | null;
+    /** All its instructions from now on (an earlier version brought back). */
+    instructions?: StoredBrief;
 }
 
 /**
@@ -345,7 +361,7 @@ export interface ApproveInput {
  * finding or a wiring finding (./coworkPlanRefs.mts) does not stop it, as it did not stop that version then: Undo
  * always undoes. `proven`: Cowork's own proof stands for the try-out (./coworkPlanVersions.mts approveDefinition).
  */
-export async function approvePlan({ item, fingerprint, approvedBy, earlierVersion = false, proven = false, briefHash, brief }: ApproveInput, deps: Deps = defaultDeps()): Promise<PlanState> {
+export async function approvePlan({ item, fingerprint, approvedBy, earlierVersion = false, proven = false, briefHash, brief, instructions }: ApproveInput, deps: Deps = defaultDeps()): Promise<PlanState> {
     const automation = await ownAutomation(item.planAutomationId, item.userId, deps);
     if (!automation) throw new HttpError(409, 'cowork_plan_refused', 'This item has no plan to approve.');
     if (!proven) await assertNotMaking(item, deps);
@@ -356,12 +372,13 @@ export async function approvePlan({ item, fingerprint, approvedBy, earlierVersio
     await assertApprovable(item, automation, draft, { earlierVersion, proven }, deps);
     const refusal = await deps.ownerRefusal({ userId: item.userId, organizationId: automation.organizationId ?? null });
     if (refusal) throw new HttpError(403, 'cowork_plan_refused', REFUSAL_TEXT[refusal]);
-    const instructions = { ...(briefHash !== undefined ? { briefHash } : {}), ...(brief !== undefined ? { brief } : {}) };
+    const given = { ...(briefHash !== undefined ? { briefHash } : {}), ...(brief !== undefined ? { brief } : {}), ...(instructions ? { instructions } : {}) };
+    const after = itemAfter(item, given);
     await deps.store.approvePlan({
-        scheduleId: item.id, automationId: automation.id, definition: automation.definition,
-        permissions: draft.permissions, fingerprint: draft.fingerprint, approvedBy: approvedBy ?? item.userId, ...instructions,
+        scheduleId: item.id, automationId: automation.id, definition: automation.definition, permissions: draft.permissions,
+        fingerprint: draft.fingerprint, approvedBy: approvedBy ?? item.userId, ...given, keptBrief: keptBriefOf(after),
     });
-    return approvedState(item, instructions, proven, deps);
+    return approvedState(item, after, proven, deps);
 }
 
 /** Take the plan off: the item runs as a prompt or as its agent again. */

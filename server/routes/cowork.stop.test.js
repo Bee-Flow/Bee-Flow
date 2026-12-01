@@ -19,10 +19,14 @@ const { swaps } = h.sessionGated(['requireAuth']);
 // After the gates: sessionGated records the database too, and the answer of the one schedule row goes on top.
 /** The open runs of the item, as stop asks them. */
 let open = /** @type {Array<{ id: string, automation_run_id: string | null, silent: boolean }>} */ ([]);
+/** Its moment came, and no tick took it yet. */
+let due = false;
 const asked = /** @type {string[]} */ ([]);
 h.recordDb((sql, params) => {
     asked.push(sql);
     if (sql.includes('SET stop_requested = TRUE')) return { rows: open };
+    if (sql.includes('next_run_at <= NOW()') && sql.startsWith('SELECT id')) return { rows: due ? [{ id: row.id }] : [] };
+    if (sql.includes('FROM cowork_runs WHERE $1::text')) return { rows: open.filter((r) => r.silent).map((r) => ({ ...r, schedule_id: row.id, trigger_kind: 'manual' })) };
     return sql.includes('FROM cowork_schedules WHERE id = $1') && params?.[0] === row.id ? { rows: [row] } : undefined;
 });
 const router = require('./cowork');
@@ -82,4 +86,14 @@ test('a run whose server is gone is closed: the item is free again', async () =>
     assert.strictEqual(r.status, 200);
     assert.ok(asked.some((sql) => sql.includes('"kind":"interrupted"')));
     open = [];
+});
+
+test('a moment that came and is about to start is taken back', async () => {
+    row = { ...row, last_status: 'success' };
+    due = true;
+    asked.length = 0;
+    const r = await stop();
+    due = false;
+    assert.deepStrictEqual([r.status, r.body], [200, { stopped: true, what: 'run' }]);
+    assert.ok(asked.some((sql) => sql.includes("inactive_reason = 'ended'")), 'its one moment is over');
 });

@@ -33,7 +33,7 @@ export interface Clock {
 export const DEFAULT_ZONE = 'Europe/Amsterdam';
 const DOW_TOKENS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
-const MONTHS: Readonly<Record<string, number>> = { monthly: 1, quarterly: 3, yearly: 12 };
+export const MONTHS: Readonly<Record<string, number>> = { monthly: 1, quarterly: 3, yearly: 12 };
 const DAYS: Readonly<Record<string, number>> = { daily: 1, weekly: 7, biweekly: 14 };
 
 /** The zone as Intl knows it; an unknown one is the default. */
@@ -44,6 +44,12 @@ export function zoneOf(timezone: string | null | undefined): string {
 
 /** The day of the month of a moment, on the calendar of the zone. */
 export const dayIn = (at: string | number | Date, timezone: string | null | undefined): number => partsInZone(new Date(at), zoneOf(timezone)).day;
+
+/** The date of a moment, on the calendar of the zone. */
+export function dateIn(at: string | number | Date, timezone: string | null | undefined): string {
+    const { year, month, day } = partsInZone(new Date(at), zoneOf(timezone));
+    return `${year}-${month}-${day}`;
+}
 
 /** `09:00` as hours and minutes; null when it is no time of day. */
 function timeOf(text: string | null | undefined): { hour: number; minute: number } | null {

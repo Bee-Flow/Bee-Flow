@@ -11,6 +11,7 @@
 
 import { createRequire } from 'node:module';
 
+import { anchorOf } from '../stores/coworkClock.mts';
 import type { SendsTo } from '../stores/coworkSetup.mts';
 
 const nodeRequire = createRequire(import.meta.url);
@@ -22,7 +23,7 @@ interface Item {
     id: string; userId: string; title?: string | null; prompt?: string | null; repeatInterval?: string | null; nextRunAt?: string | null;
     modelTier?: string | null; timezone?: string | null; toolsEnabled?: unknown; agentId?: string | null; daysOfWeek?: unknown;
     timeOfDay?: string | null; enabledApps?: unknown; triggerKind?: string | null; planAutomationId?: string | null;
-    monthlyBudget?: number | null; independence?: string | null; setup?: { sendsTo?: SendsTo | null; askFirst?: boolean | null } | null;
+    anchorDay?: number | null; monthlyBudget?: number | null; independence?: string | null; setup?: { sendsTo?: SendsTo | null; askFirst?: boolean | null } | null;
 }
 interface Person { id: string; organizationId?: string | null; status?: string | null; displayName?: string | null; username?: string | null }
 
@@ -102,7 +103,7 @@ async function newItemFor(item: Item, to: Person, definition: unknown, deps: Han
         userId: to.id, title: item.title, prompt: item.prompt, repeatInterval: item.repeatInterval, nextRunAt,
         modelTier: item.modelTier, timezone: item.timezone, toolsEnabled: item.toolsEnabled, agentId: item.agentId,
         daysOfWeek: item.daysOfWeek, timeOfDay: item.timeOfDay, enabledApps: item.enabledApps, triggerKind: 'schedule',
-        initialSetup: choicesOf(item),
+        anchorDay: anchorOf(item), initialSetup: choicesOf(item),
     });
     if (!created) throw new Error('The new item could not be created.');
     try {

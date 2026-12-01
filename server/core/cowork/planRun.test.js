@@ -330,3 +330,13 @@ test('a run its owner stopped ends as stopped, one that took too long as that: a
     await executePlanRun(task, { store: gone.store, due: true }, gone.deps);
     assert.strictEqual(gone.seen.failed[0].err.runCode, 'plan_refused');
 });
+
+test('an engine run that could not be linked is cancelled: nobody could stop it', async () => {
+    const h = harness();
+    const cancelled = [];
+    h.store.linkPlanRun = async (_id, link) => { if (link.automationRunId) throw new Error('the database is away'); };
+    h.deps.cancelRun = async (id) => { cancelled.push(id); };
+    h.deps.executeAutomation = async (_a, opts) => { await opts.onRunCreated({ id: 'arun-1' }).catch(() => {}); return { id: 'arun-1', status: 'cancelled' }; };
+    await executePlanRun(task, { store: h.store, manual: true }, h.deps);
+    assert.deepStrictEqual(cancelled, ['arun-1']);
+});

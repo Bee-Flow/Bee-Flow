@@ -141,6 +141,8 @@ export interface PlanState {
     job?: PlanJob | null;
     /** Only in the answer to an approval: the assignment is on, still paused by its owner, or waits for a time to be chosen. */
     activation?: 'on' | 'paused' | 'choose_time';
+    /** Only in the answer to bringing an earlier version back: its instructions came back, are the same, or are not known for it (the item's own stay). */
+    instructions?: 'restored' | 'same' | 'kept';
 }
 
 /** One change Cowork made to the wiring, in the plan's titles. */

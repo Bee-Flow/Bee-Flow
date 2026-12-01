@@ -101,6 +101,8 @@ export function useCoworkProposalActions(coworkId: string) {
         else void client.invalidateQueries({ queryKey: coworkProposalsKey(coworkId) });
         void client.invalidateQueries({ queryKey: coworkPlanKey(coworkId) });
         void client.invalidateQueries({ queryKey: ['cowork', 'needs-you'] });
+        // An approved change adds to the instructions, and a version brought back brings its own back.
+        void client.invalidateQueries({ queryKey: ['cowork', 'item', coworkId] });
     };
     const approve = useMutation<ProposalList, Error, { proposalId: string; fingerprint: string }>({
         mutationKey: interactionKey(coworkId),
@@ -114,8 +116,9 @@ export function useCoworkProposalActions(coworkId: string) {
             'POST /api/cowork/{id}/proposals/{proposalId}/dismiss', { params: { id: coworkId, proposalId }, body: {} }),
         onSuccess: settle,
     });
-    const restore = useMutation<unknown, Error, number>({
-        mutationFn: (version) => apiJson<'POST /api/cowork/{id}/plan/restore'>('POST /api/cowork/{id}/plan/restore', { params: { id: coworkId }, body: { version } }),
+    /** Bring an earlier version back, with the instructions it went with (the answer says whether: `instructions`). */
+    const restore = useMutation<PlanState, Error, number>({
+        mutationFn: (version) => apiJson<'POST /api/cowork/{id}/plan/restore', PlanState>('POST /api/cowork/{id}/plan/restore', { params: { id: coworkId }, body: { version } }),
         onSuccess: settle,
     });
     const requestChange = useMutation<ProposalList, Error, { instruction: string; scope?: { fingerprint: string; stepIds: string[] } } | { remove: { fingerprint: string; stepIds: string[] } } | { parameter: PlanParameter & { before: string } }>({

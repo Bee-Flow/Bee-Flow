@@ -18,8 +18,8 @@ import { isAiUnavailable } from './aiUnavailable.mts';
 
 interface SetupItem { planId?: string | null; planAutomationId?: string | null; setup?: Pick<TaskSetup, 'steps' | 'cause' | 'since'> | null; planJob?: { status: string } | null }
 
-/** A task that was made to get steps, and whose making was never started (the request was lost), after this long. */
-export const SETUP_GRACE_MS = 240_000;
+/** A task that was made to get steps, and whose making was never started (the request was lost), after this long: the making is a job from its first moment, so it is only the way of the second request. */
+export const SETUP_GRACE_MS = 20_000;
 
 /** The most addresses one task sends to, and the longest one. */
 export const MAX_RECIPIENTS = 20;

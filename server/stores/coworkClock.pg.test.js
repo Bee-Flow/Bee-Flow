@@ -52,8 +52,10 @@ test('a one-off run by hand before its time still runs at its time; one whose mo
 
 test('an update says why an item is off, and nothing once it is on', async () => {
     const s = await item({ repeatInterval: 'daily', nextRunAt: '2027-01-10T08:00:00.000Z' });
-    await store.updateSchedule(s.id, { isActive: false });
+    await store.updateSchedule(s.id, { isActive: false, inactiveReason: 'owner' });
     assert.strictEqual((await fresh(s.id)).inactiveReason, 'owner');
+    await store.updateSchedule(s.id, { isActive: false });
+    assert.strictEqual((await fresh(s.id)).inactiveReason, null, 'only its owner\'s own pause is the owner\'s');
     await store.updateSchedule(s.id, { isActive: false, lastStatus: 'needs_reauth' });
     assert.strictEqual((await fresh(s.id)).inactiveReason, 'sign_in');
     await store.updateSchedule(s.id, { isActive: false, inactiveReason: 'review' });
