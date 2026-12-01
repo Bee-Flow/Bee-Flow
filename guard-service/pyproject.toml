@@ -11,13 +11,13 @@ name = "beeflow-guard-service"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi==0.162.0",
+  "fastapi==0.165.0",
   "uvicorn[standard]==0.54.0",
-  "pydantic==2.14.1",
-  "pydantic-settings==2.16.2",
-  "httpx==0.28.1",
-  "redis==8.1.0",
-  "certifi==2026.10.23",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.3",
+  "httpx==0.29.0",
+  "redis==8.2.0",
+  "certifi==2026.11.20",
   # GLiNER multilingual PII NER (Apache 2.0) — CPU PII detection backend.
   # PINNED: every eval baseline records the library version in its provenance;
   # a floating floor let a rebuild silently drift the engine underneath the
@@ -28,7 +28,7 @@ dependencies = [
   # eval/MODEL-DECISIONS.md). A bare version bump does NOT work: 0.2.29 rejects
   # low_cpu_mem_usage with an ONNX runtime, see model_loading.py.
   # The [onnx] extra: since 0.2.29 gliner no longer pulls onnxruntime in itself.
-  "gliner[onnx]==0.2.29",
+  "gliner[onnx]==0.2.30",
   # gliner's own dependencies that decide what the model sees, pinned for the
   # same reason (see requirements.txt, the pin of record).
   "transformers==5.16.1",
@@ -37,7 +37,7 @@ dependencies = [
   # ONNX runtime for fp32 CPU inference (much faster than fp32 PyTorch; we do
   # NOT INT8-quantize — that collapsed person-name recall, BFSF-269)
   "onnx==1.23.2",
-  "onnxruntime==1.31.1",
+  "onnxruntime==1.32.0",
   # Declared even though nothing here imports it directly: gliner requires it,
   # and leaving it implicit means the resolver picks the default PyPI build
   # (CUDA, ~2.5 GB of nvidia-* wheels) for a service that runs CPU-only.
