@@ -81,7 +81,7 @@ export function Tooltip({ content, children, side = 'top', describes = true, del
 
     useEffect(() => {
         if (!open) return undefined;
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setFlip(false); } };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
     }, [open]);
