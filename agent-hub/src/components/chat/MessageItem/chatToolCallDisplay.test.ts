@@ -26,6 +26,19 @@ describe('visibleToolHistory', () => {
     });
 });
 
+describe('a tool that works on a library document', () => {
+    const DOC_ID = '5335d072-8f23-4c1a-9e0b-7a3d1f2c4b66';
+    it('says what happened in plain words, without the document id beside it', () => {
+        const row = describeChatTool(entry('document_read', { args: { documentId: DOC_ID } }));
+        expect(row).toMatchObject({ title: 'Read the document', detail: '' });
+    });
+    it('keeps a readable argument and drops an id next to it', () => {
+        expect(detailOf({ id: DOC_ID, title: 'Offer for Jansen' })).toBe('Offer for Jansen');
+        expect(detailOf({ id: DOC_ID })).toBe('');
+        expect(detailOf({ query: 'notice period' })).toBe('notice period');
+    });
+});
+
 describe('detailOf', () => {
     it('picks the telling argument over the first one', () => {
         expect(detailOf({ limit: 10, query: 'vat rate 2026' })).toBe('vat rate 2026');
