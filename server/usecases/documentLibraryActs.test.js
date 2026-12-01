@@ -54,9 +54,9 @@ test('a failure in what hangs off it does not undo the delete', async () => {
     assert.ok(d.calls.includes('table me t1'));
 });
 
-const importing = (text, maxBytes = 1000) => {
+const importing = (page) => {
     const made = [];
-    return { made, deps: { parse: async () => text, create: async (input) => { made.push(input); return { id: 'p1', name: input.name }; }, maxBytes } };
+    return { made, deps: { parse: async () => (typeof page === 'string' ? { html: page, picturesLeftOut: false } : page), create: async (input) => { made.push(input); return { id: 'p1', name: input.name }; }, maxBytes: 1000 } };
 };
 const file = (originalname, mimetype) => ({ buffer: Buffer.from('x'), mimetype, originalname });
 
@@ -67,31 +67,23 @@ test('a Word file becomes a private page with its layout, named after the file, 
     assert.deepEqual(made, [{ userId: 'me', name: 'Offer 2027', docType: 'page', kind: 'document', visibility: 'private', bodyHtml: '<h1>Offer</h1><ul><li>One</li></ul>', folderId: 'f1' }]);
 });
 
-test('the text of a PDF becomes paragraphs, and what looks like markup in it stays text', async () => {
-    const { made, deps } = importing('First line\nsecond line\n\nUse <b> here');
-    await importAsPage({ userId: 'me', file: file('Report.pdf', PDF_MIME) }, deps);
-    assert.equal(made[0].bodyHtml, '<p>First line<br>second line</p><p>Use &lt;b&gt; here</p>');
-});
-
 test('the name the person sees wins over the one in the upload header', async () => {
     const { made, deps } = importing('<p>x</p>');
     await importAsPage({ userId: 'me', name: 'Één.docx', file: file('Ã©n.docx', DOCX_MIME) }, deps);
     assert.equal(made[0].name, 'Één');
 });
 
-test('pictures that make the page too large are left out, and the answer says so', async () => {
-    const { made, deps } = importing(`<p>Text</p><img src="data:image/png;base64,${'A'.repeat(2000)}">`);
-    const out = await importAsPage({ userId: 'me', file: file('Photos.docx', DOCX_MIME) }, deps);
-    assert.equal(out.picturesLeftOut, true);
-    assert.equal(made[0].bodyHtml, '<p>Text</p>');
+test('a file whose pictures were left out says so', async () => {
+    const { deps } = importing({ html: '<p>Text</p>', picturesLeftOut: true });
+    assert.equal((await importAsPage({ userId: 'me', file: file('Photos.docx', DOCX_MIME) }, deps)).picturesLeftOut, true);
 });
 
-test('a file the parser could not read makes no page', async () => {
-    for (const notice of ['[PDF: scan.pdf — no extractable text (may be image-based)]', '[Document: scan.pdf — failed to parse: time-out]', '  ']) {
-        const { made, deps } = importing(notice);
-        await assert.rejects(importAsPage({ userId: 'me', file: file('scan.pdf', PDF_MIME) }, deps), UnreadableFileError);
-        assert.deepEqual(made, []);
-    }
+test('a file that cannot be read, or is too long for a page, makes no page and says which', async () => {
+    const unreadable = importing({ problem: 'unreadable' });
+    await assert.rejects(importAsPage({ userId: 'me', file: file('scan.pdf', PDF_MIME) }, unreadable.deps), UnreadableFileError);
+    const long = importing({ problem: 'too_large' });
+    await assert.rejects(importAsPage({ userId: 'me', file: file('long.pdf', PDF_MIME) }, long.deps), (e) => e.status === 413 && e.errorClass === 'document_too_large');
+    assert.deepEqual([...unreadable.made, ...long.made], []);
 });
 
 test('the page is named after the file without its extension', () => {

@@ -48,6 +48,8 @@ const { SHEET_DOC_TYPE, applySheetRules, keepSheetOnUpdate, sheetSettingsForCrea
 // a Postgres row into something the PDF renderer will choke on anyway.
 const MAX_HTML_BYTES = 512 * 1024;
 const MAX_CSS_BYTES = 128 * 1024;
+// Far deeper than anything the editor makes.
+const MAX_PAGE_DEPTH = 500;
 
 // The kinds the UI knows how to label and the model is told to pick from. An
 // unknown value is stored as 'document' rather than rejected — the type is a
@@ -85,11 +87,14 @@ function normaliseType(t) {
 /**
  * A page body as it may be stored: the composer's sanitiser (no script, no
  * remote fetch, no forms), applied on write. Required on first use so loading
- * the store does not load jsdom.
+ * the store does not load jsdom. Its time grows with the square of the depth,
+ * so the depth is measured first (utils/htmlNesting.mts).
  *
  * @param {unknown} html
  */
 function sanitizePageBody(html) {
+    const { depth } = require('../utils/htmlNesting.mts').measureHtml(String(html ?? ''), { maxDepth: MAX_PAGE_DEPTH });
+    if (depth > MAX_PAGE_DEPTH) throw Object.assign(new Error('This page has too many parts inside one another to be stored.'), { status: 422, errorClass: 'document_too_deep' });
     return require('../services/documentCompose').sanitizeDocumentBody(String(html ?? ''));
 }
 
