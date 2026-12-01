@@ -16,22 +16,25 @@ export interface SheetToolsProps {
     onFormulaBar: () => void;
     chartOpen: boolean;
     onChart: () => void;
+    /** A cell tool was used: the keyboard goes back to the cells (Ctrl+Z undoes there). */
+    onUsed: () => void;
     /** Nothing in the sheet yet: the row says how to start. */
     empty: boolean;
 }
 
-export default function SheetTools({ sheet, grid, ready, formulaBar, onFormulaBar, chartOpen, onChart, empty }: SheetToolsProps) {
+export default function SheetTools({ sheet, grid, ready, formulaBar, onFormulaBar, chartOpen, onChart, onUsed, empty }: SheetToolsProps) {
     const { t } = useTranslation();
+    const use = (tool: () => void) => () => { tool(); onUsed(); };
     const formulaLabel = formulaBar ? t('spreadsheet.hide_formula_bar', 'Hide formula bar') : t('spreadsheet.show_formula_bar', 'Show formula bar');
     return (
         <div className="flex h-11 shrink-0 items-center gap-1 border-b border-[var(--border-subtle)] px-4 sm:px-8" role="toolbar"
             aria-label={t('documents_editor.sheet.tools', 'Spreadsheet tools')} data-testid="sheet-tool-row">
             {!sheet.readOnly && (
                 <>
-                    <IconButton size="sm" icon={Undo2} label={t('documents_editor.sheet.undo', 'Undo (Ctrl+Z)')} disabled={!ready || !sheet.canUndo} onClick={() => grid.actions.undo()} />
-                    <IconButton size="sm" icon={Redo2} label={t('documents_editor.sheet.redo', 'Redo (Ctrl+Y)')} disabled={!ready || !sheet.canRedo} onClick={() => grid.actions.redo()} />
+                    <IconButton size="sm" icon={Undo2} label={t('documents_editor.sheet.undo', 'Undo (Ctrl+Z)')} disabled={!ready || !sheet.canUndo} onClick={use(grid.actions.undo)} />
+                    <IconButton size="sm" icon={Redo2} label={t('documents_editor.sheet.redo', 'Redo (Ctrl+Y)')} disabled={!ready || !sheet.canRedo} onClick={use(grid.actions.redo)} />
                     <span className="mx-1 h-5 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
-                    <IconButton size="sm" icon={Sigma} label={t('documents_editor.sheet.sum', 'Add up the numbers next to the selected cell')} disabled={!ready} onClick={() => grid.actions.autoSum()} />
+                    <IconButton size="sm" icon={Sigma} label={t('documents_editor.sheet.sum', 'Add up the numbers next to the selected cell')} disabled={!ready} onClick={use(grid.actions.autoSum)} />
                 </>
             )}
             <IconButton size="sm" icon={SquareFunction} label={formulaLabel} pressed={formulaBar} disabled={!ready} onClick={onFormulaBar} />

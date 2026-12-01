@@ -6,7 +6,7 @@
  */
 import { readEventStream } from '../../api/readEventStream';
 import { logger } from '../../utils/logger';
-import { forgetUnsentQuestion } from '../../utils/unsentQuestion';
+import type { QuestionKeeper } from '../../utils/questionKeeper';
 import type { ContentFlusher } from './contentFlusher';
 import { WORK_EVENT_KINDS, extractMdHeading, type WorkItem } from './workSummary';
 import type { SseDispatchIds, SseEventData } from './types';
@@ -32,8 +32,8 @@ export interface ChatTurn {
      * failure (BFSF-221).
      */
     producedWork: boolean;
-    /** Its question waits in unsentQuestion until `done` says the answer was stored. */
-    keepsQuestion?: boolean;
+    /** Its question waits here until `done` says the answer was stored. */
+    keeper?: QuestionKeeper | null;
     /**
      * The server sent its terminal `done` event: the turn completed and was
      * persisted. Anything that fails after this is teardown noise (a socket
@@ -117,7 +117,7 @@ export function applyTurnEvent(turn: ChatTurn, event: string, raw: SseEventData,
     if (WORK_EVENTS.has(event)) turn.producedWork = true;
     if (event === 'done') {
         turn.sawDone = true;
-        if (turn.keepsQuestion) forgetUnsentQuestion();
+        turn.keeper?.forget();
     }
     if ((event === 'done' || event === 'conversation_created') && typeof data.conversationId === 'string') {
         turn.conversationId = data.conversationId;

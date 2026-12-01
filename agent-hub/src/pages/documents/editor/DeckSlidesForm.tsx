@@ -13,6 +13,7 @@ import {
     addSlide, coverTitle, moveSlide, parseOutline, removeSlide, serializeOutline, setCoverTitle, setPoints, setSlideTitle, slideCaret,
     type Outline, type OutlinePoint, type OutlineSlide,
 } from './deckOutline';
+import { editPlainLine, plainLine } from './inlineMarks';
 
 export interface DeckSlidesFormProps {
     text: string;
@@ -66,10 +67,10 @@ function PointRow({ slide, index, point, count, disabled, onChange }: PointRowPr
     return (
         <li className={cx('group/point flex items-center gap-1', point.level === 1 && 'pl-6')}>
             <span className="size-1.5 shrink-0 rounded-full bg-[var(--ui-text-subtle)]" aria-hidden="true" />
-            <input data-field={at(index)} value={point.text} disabled={disabled} className={FIELD}
+            <input data-field={at(index)} value={plainLine(point.text)} disabled={disabled} className={FIELD}
                 aria-label={t('documents_editor.deck.point', 'Slide {slide}, point {point}', { slide: slide + 1, point: index + 1 })}
                 placeholder={t('documents_editor.deck.point_placeholder', 'Point')}
-                onChange={(e) => onChange(set({ text: e.target.value.replace(/[\r\n]+/g, ' ') }))} onKeyDown={onKeyDown} />
+                onChange={(e) => onChange(set({ text: editPlainLine(point.text, e.target.value.replace(/[\r\n]+/g, ' ')) }))} onKeyDown={onKeyDown} />
             {!disabled && (
                 <span className="opacity-0 focus-within:opacity-100 group-hover/point:opacity-100 group-focus-within/point:opacity-100">
                     <IconButton size="sm" icon={deeper ? IndentIncrease : IndentDecrease} disabled={deeper && index === 0}
@@ -107,10 +108,10 @@ function SlideCard({ slide, index, count, disabled, onEdit, onFocus, onShowText 
         <li className="rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-2" data-testid="deck-slide" onFocus={onFocus}>
             <div className="flex items-center gap-1">
                 <span className={cx('w-5 shrink-0 text-center text-[var(--ui-text-subtle)]', TEXT_SM)} aria-hidden="true">{index + 1}</span>
-                <input data-field={`${index}-title`} value={slide.title} disabled={disabled} className={cx(FIELD, 'font-semibold')}
+                <input data-field={`${index}-title`} value={plainLine(slide.title)} disabled={disabled} className={cx(FIELD, 'font-semibold')}
                     aria-label={t('documents_editor.deck.slide_title', 'Title of slide {slide}', { slide: index + 1 })}
                     placeholder={t('documents_editor.deck.slide_title_placeholder', 'Slide title')}
-                    onChange={(e) => onEdit((o) => setSlideTitle(o, index, e.target.value))}
+                    onChange={(e) => onEdit((o) => setSlideTitle(o, index, editPlainLine(slide.title, e.target.value)))}
                     onKeyDown={(e) => {
                         if (e.key !== 'Enter' || e.nativeEvent.isComposing || slide.rich) return;
                         e.preventDefault();
@@ -156,13 +157,13 @@ export default function DeckSlidesForm({ text, disabled, onText, onCaret, onTitl
     const title = coverTitle(outline);
     return (
         <div ref={root} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-[var(--ui-bg-subtle)] p-3" data-testid="deck-slides">
-            <input data-field="cover" value={title} disabled={disabled}
+            <input data-field="cover" value={plainLine(title)} disabled={disabled}
                 className={cx(FIELD, 'flex-none border-[var(--ui-border)] bg-[var(--ui-bg-surface)] !px-3 !py-2 font-semibold')}
                 aria-label={t('documents_editor.deck.title', 'Title of the presentation')}
                 placeholder={t('documents_editor.deck.title', 'Title of the presentation')}
                 onFocus={() => onCaret(text, 0)}
-                onChange={(e) => edit((o) => setCoverTitle(o, e.target.value))}
-                onBlur={() => { if (title.trim()) onTitle?.(title.trim()); }} />
+                onChange={(e) => edit((o) => setCoverTitle(o, editPlainLine(title, e.target.value)))}
+                onBlur={() => { if (title.trim()) onTitle?.(plainLine(title).trim()); }} />
             {blocks.length > 0 && (
                 <ol className="m-0 flex list-none flex-col gap-2 p-0">
                     {blocks.map((slide, i) => (

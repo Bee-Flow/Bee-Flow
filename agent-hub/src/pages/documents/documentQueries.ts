@@ -45,7 +45,7 @@ export interface StudioDocument {
     /** The `managed` of the GET (managedPart.managedOf): a Solution stage owns this document. */
     managed?: unknown;
     contract?: { sections?: ContractSection[] };
-    merge?: { merged: boolean; fromOthers: string[]; othersOutsideSections: boolean };
+    merge?: { merged: boolean; fromOthers: string[]; othersOutsideSections: boolean; sentVersionId?: string };
 }
 
 export interface LibraryRow {

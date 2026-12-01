@@ -99,7 +99,7 @@ export default function SpreadsheetEditor({ initial, variant, currentUser, onBac
                 downloading={page.downloading} onDownload={(format) => { page.download(format).catch(() => undefined); }}
                 onOpenInStudio={isPanel && onOpenInStudio ? () => { page.openIn(() => onOpenInStudio(initial.id)).catch(() => undefined); } : undefined} />
             <SheetTools sheet={sheet} grid={grid} ready={ready} formulaBar={formulaBarVisible} onFormulaBar={toggleFormulaBar}
-                chartOpen={chartCreatorOpen} onChart={() => setChartCreatorOpen((o) => !o)} empty={ready && Object.keys(sheet.cells).length === 0} />
+                chartOpen={chartCreatorOpen} onChart={() => setChartCreatorOpen((o) => !o)} onUsed={() => gridRef.current?.focus()} empty={ready && Object.keys(sheet.cells).length === 0} />
             <SheetEditorNotices
                 sheet={sheet} notice={page.notice} chartError={chartCreatorOpen ? null : charts.error}
                 limit={grid.limit} onDismissLimit={grid.clearLimit} unsaved={page.unsaved}

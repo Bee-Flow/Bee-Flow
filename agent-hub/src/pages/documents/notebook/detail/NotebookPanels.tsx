@@ -4,7 +4,7 @@
  * the signing dialog, the version history drawer).
  */
 import React, { useState } from 'react';
-import useTranslation from '@/hooks/useTranslation';
+import useTranslation, { type TranslateFn } from '@/hooks/useTranslation';
 import NotebookSources from '../NotebookSources';
 import NotebookChat from '../NotebookChat';
 import CitationOverlay from '../CitationOverlay';
@@ -50,6 +50,28 @@ export function NotebookSourcesPanel({ sources, readOnly, showMeetingNotes }: {
     );
 }
 
+/** What the empty chat says and offers: to a reader (or in the archive) only answers, and nothing to ask about before the first source is there. */
+function startOf(t: TranslateFn, readOnly: boolean, noSources: boolean) {
+    if (noSources) {
+        return {
+            intro: readOnly
+                ? t('documents_editor.bee.notebook_intro_reader_empty', 'This notebook has no sources yet for Bee to answer from.')
+                : t('documents_editor.bee.notebook_intro_empty', 'Add a source on the left, and Bee answers from it. Bee can also write in this notebook.'),
+            prompts: [],
+        };
+    }
+    return {
+        intro: readOnly
+            ? t('documents_editor.bee.notebook_intro_reader', 'Bee answers from the sources of this notebook. Ask anything, or start with:')
+            : t('documents_editor.bee.notebook_intro', 'Bee answers from your sources and can write in this notebook. Ask anything, or start with:'),
+        prompts: [
+            t('documents_editor.bee.notebook_summary', 'Summarise my sources'),
+            t('documents_editor.bee.notebook_points', 'List the most important points'),
+            ...(readOnly ? [] : [t('documents_editor.bee.notebook_draft', 'Write a first draft from my sources')]),
+        ],
+    };
+}
+
 export function NotebookChatPanel({ chat, modelTiers, selectedTier, onTierChange, readOnly, privateHint, sourceCount, onCitationClick, onClose }: {
     chat: ReturnType<typeof useNotebookChat>;
     modelTiers: unknown;
@@ -68,6 +90,8 @@ export function NotebookChatPanel({ chat, modelTiers, selectedTier, onTierChange
             messages={chat.messages}
             isLoading={chat.isLoading}
             locked={chat.locked}
+            unsent={chat.unsent}
+            onUnsentShown={chat.onUnsentShown}
             onSend={chat.send}
             onStop={chat.stop}
             onRetry={chat.retry}
@@ -79,17 +103,7 @@ export function NotebookChatPanel({ chat, modelTiers, selectedTier, onTierChange
             onInsertToDocument={readOnly ? null : chat.insertIntoDocument}
             onCitationClick={onCitationClick}
             onClose={onClose}
-            start={{
-                intro: sourceCount === 0
-                    ? t('documents_editor.bee.notebook_intro_empty', 'Add a source on the left, and Bee answers from it. Bee can also write in this notebook.')
-                    : t('documents_editor.bee.notebook_intro', 'Bee answers from your sources and can write in this notebook. Ask anything, or start with:'),
-                // Nothing to ask about before the first source is there.
-                prompts: sourceCount === 0 ? [] : [
-                    t('documents_editor.bee.notebook_summary', 'Summarise my sources'),
-                    t('documents_editor.bee.notebook_points', 'List the most important points'),
-                    t('documents_editor.bee.notebook_draft', 'Write a first draft from my sources'),
-                ],
-            }}
+            start={startOf(t, readOnly, sourceCount === 0)}
             placeholder={t('documents_editor.bee.notebook_placeholder', 'Ask about your sources')}
             newChatHint={t('notebooks.new_chat_hint', 'Start a new chat (this history is deleted)')}
             // null until the sources are known: "0 sources" only when it IS none.
