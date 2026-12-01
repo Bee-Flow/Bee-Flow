@@ -151,6 +151,16 @@ describe('timeline relationships', () => {
         expect(edges[0].path).toMatch(/^M 288 20 .* L 2 60$/);
     });
 
+    it('anchors dependencies at the centers of wrapped rows and accounts for off-range rows', () => {
+        const a = planned('a');
+        const offRange = planned('off-range', { startDate: '2026-09-10', dueDate: '2026-09-12' });
+        const b = planned('b', { links: [{ kind: 'task', id: 'a', relation: 'depends_on' }] });
+        const [edge] = timelineRelations([a, offRange, b], '2026-10-01', 14, 58, [72, 56, 48]);
+        expect(edge.source).toEqual({ x: 288, y: 36 });
+        expect(edge.target).toEqual({ x: 2, y: 152 });
+        expect(edge.path).toMatch(/^M 288 36 .* L 2 152$/);
+    });
+
     it('draws ordinary related task links once without treating overlapping dates as a dependency', () => {
         const a = planned('a', { links: [{ kind: 'task', id: 'b' }, { kind: 'task', id: 'b' }] });
         const b = planned('b', { links: [{ kind: 'task', id: 'a' }] });

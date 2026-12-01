@@ -109,8 +109,8 @@ export function PlanningRows(p: PlanningRowsProps) {
                 {locked ? (
                     parent ? (
                         <button type="button" onClick={() => p.onOpen?.({ kind: 'task', id: parent.id })} disabled={!p.onOpen}
-                            className={`${PROPERTY_CONTROL} !cursor-pointer flex items-center gap-1.5 text-left disabled:!cursor-default`}>
-                            <TypeIcon type={workItemType(parent)} /><span className="truncate">{parent.title}</span>
+                            className={`${PROPERTY_CONTROL} !h-auto min-h-8 !cursor-pointer flex items-center gap-1.5 py-1 text-left disabled:!cursor-default`}>
+                            <TypeIcon type={workItemType(parent)} /><span className="min-w-0 wrap-anywhere">{parent.title}</span>
                         </button>
                     ) : <span className="block px-2 text-[13px] text-[var(--text-tertiary)]">—</span>
                 ) : (

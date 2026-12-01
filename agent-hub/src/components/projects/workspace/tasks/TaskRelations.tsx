@@ -9,7 +9,7 @@ import { workItemType } from './taskPlanning';
 import { statusLabel } from './taskText';
 import { SectionHeader } from './taskDialogParts';
 
-export const ROW = 'group flex items-center gap-2 h-9 px-2 -mx-2 rounded-lg hover:bg-[var(--item-hover-bg)] transition-colors';
+export const ROW = 'group flex items-center gap-2 min-h-9 px-2 py-1.5 -mx-2 rounded-lg hover:bg-[var(--item-hover-bg)] transition-colors';
 const ROW_TITLE = 'flex-1 min-w-0 flex items-center gap-2 text-left text-[13px] text-[var(--text-primary)] disabled:cursor-default';
 
 export function TaskTitle({ item, onOpen }: { item: ProjectTask; onOpen?: (link: TaskLink) => void }) {
@@ -17,7 +17,7 @@ export function TaskTitle({ item, onOpen }: { item: ProjectTask; onOpen?: (link:
     return (
         <button type="button" onClick={() => onOpen?.({ kind: 'task', id: item.id })} disabled={!onOpen} className={ROW_TITLE}>
             <TypeIcon type={workItemType(item)} />
-            <span className={`truncate ${item.status === 'done' ? 'line-through text-[var(--text-tertiary)]' : ''}`}>{item.title || t('project_tasks.untitled', 'Untitled task')}</span>
+            <span className={`min-w-0 wrap-anywhere ${item.status === 'done' ? 'line-through text-[var(--text-tertiary)]' : ''}`}>{item.title || t('project_tasks.untitled', 'Untitled task')}</span>
         </button>
     );
 }

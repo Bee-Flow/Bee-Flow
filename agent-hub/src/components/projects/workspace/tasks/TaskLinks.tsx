@@ -51,9 +51,9 @@ function LinkPicker({ open, onClose, anchorRef, label, options, onPick }: {
                     <div key={kind} role="group" aria-label={name}>
                         <div className={MENU_LABEL} aria-hidden="true">{name}</div>
                         {of.map(o => (
-                            <button key={linkKey(o.link)} type="button" className={MENU_ITEM} onClick={() => { setSearch(''); onPick(o.link); }}>
+                            <button key={linkKey(o.link)} type="button" className={`${MENU_ITEM} !h-auto min-h-8 py-1`} onClick={() => { setSearch(''); onPick(o.link); }}>
                                 <Icon className="w-3.5 h-3.5 flex-none text-[var(--text-tertiary)]" aria-hidden="true" />
-                                <span className="truncate">{o.label}</span>
+                                <span className="min-w-0 wrap-anywhere">{o.label}</span>
                             </button>
                         ))}
                     </div>
@@ -129,7 +129,7 @@ function LinkRows({ task, tasks, links, labelOf, onChange, onOpen, disabled }: R
                     <li key={linkKey(link)} className={ROW}>
                         <button type="button" onClick={() => onOpen?.(link)} disabled={!onOpen} className={ROW_TITLE}>
                             <Icon className="w-3.5 h-3.5 flex-none text-[var(--text-tertiary)]" aria-hidden="true" />
-                            <span className="truncate">{name}</span>
+                            <span className="min-w-0 wrap-anywhere">{name}</span>
                         </button>
                         {!disabled && <RemoveLink name={name} onRemove={() => remove(link)} />}
                     </li>

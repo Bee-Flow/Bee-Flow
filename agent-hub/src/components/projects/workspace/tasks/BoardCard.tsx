@@ -108,8 +108,8 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
                 className={`group/card relative rounded-[var(--ui-radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-bg-surface)] p-3 space-y-2 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:border-[var(--ui-border-strong)] transition-colors ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40' : ''}`}>
                 {/* The title is the open button, so opening, dragging and the menu stay separate keyboard stops. */}
                 <button type="button" data-card-title onClick={onOpen}
-                    className={`block w-full text-left bg-transparent p-0 border-0 cursor-[inherit] rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${canEdit ? '[@media(hover:none)]:pr-14' : ''}`}>
-                    <span className={`line-clamp-3 break-words text-[13px] leading-snug font-medium ${done ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>
+                    className={`block w-full text-left bg-transparent p-0 border-0 cursor-[inherit] rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${canEdit ? 'pr-14' : ''}`}>
+                    <span className={`block wrap-anywhere text-[13px] leading-snug font-medium ${done ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>
                         {task.title || t('project_tasks.untitled', 'Untitled task')}
                     </span>
                 </button>
@@ -117,7 +117,7 @@ export default function BoardCard({ task, canEdit, people, columns, columnId, on
                 <CardChips task={task} />
                 <ItemViewers type="task" id={task.id} />
                 {facts ? (
-                    <div className="flex items-center gap-2.5 min-h-5 text-[11.5px] text-[var(--text-tertiary)] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2.5 min-h-5 text-[11.5px] text-[var(--text-tertiary)] tabular-nums">
                         <TaskMeta task={task} showPriority={false} />
                         <span className="ml-auto inline-flex"><Assignees ids={task.assigneeIds} people={people} max={2} /></span>
                     </div>
@@ -142,7 +142,7 @@ export function DragCard({ task }: { task: ProjectTask }) {
     const { t } = useTranslation();
     return (
         <div className="w-[264px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 shadow-lg ring-1 ring-[var(--accent-primary)] rotate-[1deg] cursor-grabbing">
-            <span className="line-clamp-3 break-words text-[13px] leading-snug font-medium text-[var(--text-primary)]">{task.title || t('project_tasks.untitled', 'Untitled task')}</span>
+            <span className="block wrap-anywhere text-[13px] leading-snug font-medium text-[var(--text-primary)]">{task.title || t('project_tasks.untitled', 'Untitled task')}</span>
         </div>
     );
 }

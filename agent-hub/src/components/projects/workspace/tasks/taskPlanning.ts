@@ -136,13 +136,12 @@ export function rangePlacement(start: string, end: string, first: string, count:
     return { left: Math.max(0, a), width: Math.min(count - 1, b) - Math.max(0, a) + 1, clippedStart: a < 0, clippedEnd: b >= count };
 }
 
-/** One timeline row in px; bars sit 6px from its top and are 28px tall. */
+/** Minimum timeline row height in pixels. */
 export const TIMELINE_ROW = 40;
-const MID = TIMELINE_ROW / 2;
 // Connectors travel in the 3px gutters just inside a row's edges, clear of the bars.
 const GUTTER = 3;
 
-type TimelinePosition = { task: ProjectTask; row: number; start: number; end: number };
+type TimelinePosition = { task: ProjectTask; row: number; top: number; height: number; start: number; end: number };
 
 function roundedConnector(points: [number, number][]) {
     let path = `M ${points[0][0]} ${points[0][1]}`;
@@ -160,7 +159,7 @@ function roundedConnector(points: [number, number][]) {
 function relationshipPath(source: TimelinePosition, target: TimelinePosition, positions: TimelinePosition[], width: number, relation: TimelineRelation) {
     const lane = relation === 'parent_child' ? 4 : relation === 'related' ? -4 : 0;
     const x1 = source.end, x2 = target.start;
-    const y1 = source.row * TIMELINE_ROW + MID, y2 = target.row * TIMELINE_ROW + MID;
+    const y1 = source.top + source.height / 2, y2 = target.top + target.height / 2;
     const between = positions.filter(position => position.row > Math.min(source.row, target.row) && position.row < Math.max(source.row, target.row));
     const clear = (x: number) => between.every(position => x < position.start || x > position.end);
     const preferred = x2 - x1 >= 24 ? (x1 + x2) / 2 + lane : Math.max(1, x2 - 10 + lane * 2);
@@ -172,9 +171,9 @@ function relationshipPath(source: TimelinePosition, target: TimelinePosition, po
     const candidates = [preferred, 1, width - 1, ...between.flatMap(position => [position.start - 8, position.end + 8])];
     const corridor = candidates.filter(x => x >= 1 && x <= width - 1 && clear(x)).sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0];
     const down = target.row > source.row;
-    const low = TIMELINE_ROW - GUTTER + lane / 2, high = GUTTER - lane / 2;
-    const sourceGap = source.row * TIMELINE_ROW + (down ? low : high);
-    const targetGap = target.row * TIMELINE_ROW + (down ? high : low);
+    const inset = GUTTER - lane / 2;
+    const sourceGap = source.top + (down ? source.height - inset : inset);
+    const targetGap = target.top + (down ? inset : target.height - inset);
     const exit = Math.min(width - 1, x1 + 10), entry = Math.max(1, x2 - 10);
     return roundedConnector([[x1, y1], [exit, y1], [exit, sourceGap], [corridor, sourceGap], [corridor, targetGap], [entry, targetGap], [entry, y2], [x2, y2]]);
 }
@@ -182,11 +181,15 @@ function relationshipPath(source: TimelinePosition, target: TimelinePosition, po
 export type TimelineRelation = 'depends_on' | 'parent_child' | 'related';
 
 /** Connections come from the same parent and task links shown in Relationships. */
-export function timelineRelations(tasks: ProjectTask[], first: string, count: number, dayWidth: number) {
+export function timelineRelations(tasks: ProjectTask[], first: string, count: number, dayWidth: number, rowHeights?: number[]) {
+    let nextTop = 0;
     const positions = new Map(tasks.map((task, row) => {
+        const top = nextTop;
+        const height = rowHeights?.[row] ?? TIMELINE_ROW;
+        nextTop += height;
         const range = taskRange(task);
         const position = range && rangePlacement(range.start, range.end, first, count);
-        return [task.id, position ? { task, row, start: position.left * dayWidth + 2, end: (position.left + position.width) * dayWidth - 2 } : null] as const;
+        return [task.id, position ? { task, row, top, height, start: position.left * dayWidth + 2, end: (position.left + position.width) * dayWidth - 2 } : null] as const;
     }));
     const bars = [...positions.values()].filter((position): position is TimelinePosition => !!position);
     const held = new Set<string>();
@@ -210,8 +213,8 @@ export function timelineRelations(tasks: ProjectTask[], first: string, count: nu
         return [{
             id, relation, predecessor: source.task, successor: target.task,
             path: relationshipPath(source, target, bars, count * dayWidth, relation),
-            source: { x: source.end, y: source.row * TIMELINE_ROW + MID },
-            target: { x: target.start, y: target.row * TIMELINE_ROW + MID },
+            source: { x: source.end, y: source.top + source.height / 2 },
+            target: { x: target.start, y: target.top + target.height / 2 },
             conflict: dependency && taskRange(source.task)!.end >= taskRange(target.task)!.start,
         }];
     };

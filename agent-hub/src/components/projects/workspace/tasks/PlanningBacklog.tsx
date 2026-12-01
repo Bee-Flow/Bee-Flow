@@ -56,10 +56,10 @@ export default function PlanningBacklog({ backlog, tasks, people, onOpen }: {
                     {backlog.map(task => (
                         <li key={task.id}>
                             <button type="button" onClick={() => onOpen(task)} title={tooltip(task)}
-                                className="group w-full flex items-center gap-3 px-3 h-10 text-left hover:bg-[var(--item-hover-bg)] transition-colors">
+                                className="group w-full flex items-center gap-3 px-3 min-h-10 py-2 text-left hover:bg-[var(--item-hover-bg)] transition-colors">
                                 <StatusDot status={task.status} />
                                 <TypeChip type={workItemType(task)} />
-                                <span className="flex-1 min-w-0 truncate text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
+                                <span className="flex-1 min-w-0 wrap-anywhere text-[13px] font-medium text-[var(--text-primary)]">{task.title}</span>
                                 <PriorityIcon priority={task.priority} />
                                 {!!storyPoints(task) && <span className="flex-none text-[11.5px] text-[var(--text-tertiary)] tabular-nums whitespace-nowrap">{t('project_tasks.points_short', '{points} pts', { points: storyPoints(task) })}</span>}
                                 <Faces ids={task.assigneeIds} people={people} />

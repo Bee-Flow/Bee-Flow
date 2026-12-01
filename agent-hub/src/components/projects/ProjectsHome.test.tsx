@@ -176,7 +176,8 @@ describe('ProjectsHome — My tasks', () => {
         expect(row.getAllByText('Task t1').length).toBeGreaterThan(0);
         expect(row.getByTestId('my-task-project')).toHaveTextContent('Budget 2027');
         // An undated task waits underneath the timeline.
-        expect(within(planning).getByText('Task t3')).toBeInTheDocument();
+        const unscheduled = within(planning).getByRole('button', { name: /Task t3/ });
+        expect(within(unscheduled).getByTestId('my-task-project')).toHaveTextContent('Acme onboarding');
     });
 
     it('completes a task when it is ticked', async () => {

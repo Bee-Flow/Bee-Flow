@@ -57,9 +57,9 @@ function Queue({ session }: { session: Session }) {
             {open && (
                 <ol className="m-0 list-none divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg bg-[var(--bg-secondary)] p-0">
                     {queue.map((title, i) => (
-                        <li key={session.queueTaskIds?.[i] || i} className="flex h-8 items-center gap-2.5 px-3 text-[12.5px] text-[var(--text-secondary)]">
+                        <li key={session.queueTaskIds?.[i] || i} className="flex min-h-8 items-center gap-2.5 px-3 py-1 text-[12.5px] text-[var(--text-secondary)]">
                             <span className="w-4 flex-none text-right tabular-nums text-[var(--text-tertiary)]">{i + 1}</span>
-                            <span className="min-w-0 truncate">{title || t('project_tasks.poker_item_gone', 'An item that is no longer available')}</span>
+                            <span className="min-w-0 wrap-anywhere">{title || t('project_tasks.poker_item_gone', 'An item that is no longer available')}</span>
                         </li>
                     ))}
                 </ol>
@@ -78,8 +78,8 @@ function SessionHeader({ session, startedBy, children }: { session: Session; sta
     return (
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex min-w-0 items-center gap-2">
-                    <h3 className="m-0 min-w-0 truncate text-[14px] font-semibold text-[var(--text-primary)]">{session.taskTitle}</h3>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <h3 className="m-0 min-w-0 wrap-anywhere text-[14px] font-semibold text-[var(--text-primary)]">{session.taskTitle}</h3>
                     {voting
                         ? <Chip tone="info">{t('project_tasks.poker_voting_count', 'Voting · {count} voted', { count: session.voterIds.length })}</Chip>
                         : <Chip tone="success">{t('project_tasks.poker_revealed', 'Revealed')}</Chip>}
