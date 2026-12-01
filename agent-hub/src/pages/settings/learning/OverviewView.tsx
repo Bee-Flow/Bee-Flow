@@ -56,12 +56,16 @@ interface OverviewViewProps {
     onStartLesson: (lessonId: string, courseId: string, opts?: { layout?: string }) => void;
     onStartReview: () => Promise<void>;
     onOpenCourse: (value: string) => void;
+    /** The words in the search field; while there are some the list is what matches them. */
+    query: string;
+    /** Only what can be started or continued now. */
+    onlyAvailable: boolean;
 }
 
 export default function OverviewView({
     t, user, hasFeature, courses, lessonsOf, completedMap, isLocked, isComplete, lockedReasonFor,
     path, continueTarget, reviewDue, reviewBuilding,
-    onStartLesson, onStartReview, onOpenCourse,
+    onStartLesson, onStartReview, onOpenCourse, query, onlyAvailable,
 }: OverviewViewProps) {
     const { capstone, rest } = useMemo(() => splitCapstone(courses), [courses]);
     const columns = useMemo(() => buildCurriculumColumns(rest, path), [rest, path]);
@@ -75,8 +79,16 @@ export default function OverviewView({
         ? (columns.length ? colKey(columns[0]) : null)
         : (columns.some((c) => colKey(c) === pickedCol) ? pickedCol : null);
 
+    const needle = query.trim().toLowerCase();
+    if (needle || onlyAvailable) {
+        return (
+            <CoursesFound t={t} needle={needle} onlyAvailable={onlyAvailable} courses={courses} lessonsOf={lessonsOf} completedMap={completedMap}
+                isLocked={isLocked} isComplete={isComplete} lockedReasonFor={lockedReasonFor} onOpenCourse={onOpenCourse} />
+        );
+    }
+
     return (
-        <div className="@container flex flex-col gap-6 [padding:28px] [font-size:13px] [color:var(--text-primary)]">
+        <div className="@container flex flex-col gap-6 [font-size:13px] [color:var(--text-primary)]">
             <ContinueHero t={t} target={continueTarget} reviewDue={reviewDue} reviewBuilding={reviewBuilding}
                 onStartLesson={onStartLesson} onStartReview={onStartReview} />
 
@@ -96,7 +108,7 @@ export default function OverviewView({
                                 className="w-full flex items-center gap-3 text-left transition hover:bg-[var(--bg-secondary)] [padding:14px]">
                                 <EmojiTile icon={pathDef?.icon || '📚'} size={44} />
                                 <span className="flex-1 min-w-0 flex flex-col gap-[2px]">
-                                    <span className="font-semibold truncate">
+                                    <span className="font-semibold line-clamp-2">
                                         {pathDef ? t(pathDef.titleKey, pathDef.titleFallback) : t('learn.rail.other_courses', 'Your organisation')}
                                     </span>
                                     <span className="text-[11px] leading-[15px] line-clamp-2 text-[var(--text-tertiary)]">
@@ -134,6 +146,35 @@ export default function OverviewView({
             )}
         </div>
     );
+}
+
+type CoursesFoundProps = Pick<OverviewViewProps, 't' | 'courses' | 'lessonsOf' | 'completedMap' | 'isLocked' | 'isComplete' | 'lockedReasonFor' | 'onOpenCourse' | 'onlyAvailable'> & { needle: string };
+
+/** In place of the map: the courses the search or the filter leaves, in one list. */
+function CoursesFound({ t, needle, onlyAvailable, courses, lessonsOf, completedMap, isLocked, isComplete, lockedReasonFor, onOpenCourse }: CoursesFoundProps) {
+    const found = courses.filter((c) => (!onlyAvailable || (!isLocked(c) && !isComplete(c))) && courseMatches(t, c, lessonsOf(c), needle));
+    return (
+        <div className="[font-size:13px] [color:var(--text-primary)]" data-testid="curriculum-found">
+            {found.length === 0 ? (
+                <p className="m-0 text-[var(--text-tertiary)]">{t('more_menu.learning_none', 'No course matches.')}</p>
+            ) : (
+                <Card className="overflow-hidden">
+                    {found.map((course) => (
+                        <CourseRow key={course.id} t={t} course={course} lessons={lessonsOf(course)}
+                            completedMap={completedMap} locked={isLocked(course)} complete={isComplete(course)}
+                            lockedReason={lockedReasonFor(course)} onOpen={() => onOpenCourse(course.id)} />
+                    ))}
+                </Card>
+            )}
+        </div>
+    );
+}
+
+/** Whether a course is about the words: its name, its badge or one of its lessons. */
+function courseMatches(t: TFn, course: Course, lessons: LessonDoc[], needle: string): boolean {
+    if (!needle) return true;
+    return [t(course.titleKey, course.titleFallback), t(course.badge?.titleKey, course.badge?.titleFallback), ...lessons.map((l) => t(l.titleKey, l.titleFallback))]
+        .some((text) => text.toLowerCase().includes(needle));
 }
 
 /**

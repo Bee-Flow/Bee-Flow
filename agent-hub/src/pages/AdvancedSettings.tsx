@@ -274,16 +274,8 @@ const AdvancedSettings = ({ onNavigate: onNavigateProp, onLogout, user: userProp
             );
         }
     } else if (isLearn) {
-        // Learn sits under Help: the global sidebar and Learn's own course
-        // list are the only two navigation columns.
-        page = (
-            <SettingsAreaPage
-                width="full"
-                header={<PageHeader title={t('member_settings.learn', 'Learn')} crumbs={[{ label: helpTitle, onClick: () => setActiveTab('help_support') }]} />}
-            >
-                {content}
-            </SettingsAreaPage>
-        );
+        // The Learning Center is a page of its own: it brings the header and its own tabs.
+        page = <div className="h-full" data-testid="settings-area-page">{content}</div>;
     } else if (wide) {
         page = (
             <div className="flex h-full min-w-0 flex-col">

@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@/hooks/useTranslation';
 import { StepKindIcon, stepKindLabel } from '@/pages/settings/learning/bits';
-import { requestLearningNavigate } from '@/pages/settings/learning/learningEvents';
 import { useLicenseContext } from '../../licensing/LicenseContext';
 import { PRIMARY_ACTION_STYLE } from '../../shared/StudioSectionHeader';
 import { getCourse, courseLessons } from '../courses';
@@ -531,8 +530,8 @@ function CompletionScreen({ t, celebration, lesson, steps, onClose, onNavigate, 
     };
     const backToCourse = () => {
         onClose?.();
-        requestLearningNavigate(courseId ? { view: 'course', courseId } : { view: 'overview' });
-        try { onNavigate?.('settings/learning'); } catch (err) { logger.debug('ignore', err); }
+        // The course has an address of its own (pages/settings/learning/learningRoutes).
+        try { onNavigate?.(courseId ? `settings/learning/${encodeURIComponent(courseId)}` : 'settings/learning'); } catch (err) { logger.debug('ignore', err); }
     };
     return (
         <div className="flex flex-col items-center gap-3.5 text-center [padding:12px_2px_4px]" data-testid="lesson-complete">

@@ -35,18 +35,15 @@ const PAGE_PAD = 'px-4 py-6 sm:px-8';
 
 /**
  * A page in the settings area that is not a section of Settings, or a section
- * that needs the full width (Learn, the consumer plan grid, Compliance on a
- * phone): the header, then the content. `width` is the reading column (680,
- * as SettingsPage), wide (1024) or full.
+ * that needs more than the reading column (the consumer plan grid): the header,
+ * then the content. `width` is the reading column (680, as SettingsPage) or wide (1024).
  */
-export function SettingsAreaPage({ header, width = 'reading', children }: { header: ReactNode; width?: 'reading' | 'wide' | 'full'; children: ReactNode }) {
+export function SettingsAreaPage({ header, width = 'reading', children }: { header: ReactNode; width?: 'reading' | 'wide'; children: ReactNode }) {
     return (
         <div className="flex h-full min-w-0 flex-col" data-testid="settings-area-page">
             {header}
-            <div className={`min-h-0 flex-1 ${width === 'full' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-                {width === 'full' ? children : (
-                    <div className={`w-full ${width === 'wide' ? 'max-w-5xl' : 'max-w-[680px]'} ${PAGE_PAD}`}>{children}</div>
-                )}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className={`w-full ${width === 'wide' ? 'max-w-5xl' : 'max-w-[680px]'} ${PAGE_PAD}`}>{children}</div>
             </div>
         </div>
     );
