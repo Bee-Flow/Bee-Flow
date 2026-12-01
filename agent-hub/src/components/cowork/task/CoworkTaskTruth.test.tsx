@@ -69,7 +69,7 @@ describe('a change asked of Bee before the first approval', () => {
         await tell(user, 'Make it short');
         await user.click(within(await question()).getByRole('button', { name: 'Cancel' }));
         expect(screen.queryByRole('group', { name: 'Not saved yet' })).toBeNull();
-        expect(sessionStorage.getItem('cowork-task::w1:pending')).toBeNull();
+        expect(sessionStorage.getItem('beeflow::cowork-task:w1:pending')).toBeNull();
     });
 });
 

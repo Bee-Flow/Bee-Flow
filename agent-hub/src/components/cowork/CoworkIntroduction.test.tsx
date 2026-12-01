@@ -51,10 +51,23 @@ it('lets a newcomer step ahead and back, skip to the choice and watch the story 
     expect(choose).toHaveBeenCalledWith('advanced');
 });
 
-it('opens on the choice for someone who saw the story and only wants another view', () => {
-    render(<CoworkIntroduction choose={vi.fn()} atChoice />);
-    expect(screen.getByRole('button', {name: 'Talk to Bee'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Chat only'})).toBeNull();
-    expect(screen.queryByText(/Hi, I’m Bee\./)).toBeNull();
-    expect(screen.getByRole('button', {name: 'Watch the intro again'})).toBeInTheDocument();
+it('someone who watches it again has a way back at any moment, by the button and by Escape, and sees which view they have', async () => {
+    const onClose = vi.fn();
+    render(<CoworkIntroduction choose={vi.fn()} current="advanced" onClose={onClose} />);
+    const user = userEvent.setup();
+    expect(screen.getByText(/Hi, I’m Bee\./)).toBeInTheDocument();
+    const back = screen.getByRole('button', {name: 'Back to Cowork'});
+    expect(back).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', {name: 'Skip intro'}));
+    expect(await screen.findByRole('button', {name: 'Advanced'})).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', {name: 'Talk to Bee'})).toHaveAttribute('aria-pressed', 'false');
+    await user.click(back);
+    expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+it('someone who sees it for the first time chooses a view: there is nothing to go back to', () => {
+    render(<CoworkIntroduction choose={vi.fn()} />);
+    expect(screen.queryByRole('button', {name: 'Back to Cowork'})).toBeNull();
 });

@@ -11,7 +11,7 @@ import type { CoworkPayload } from '@/api/cowork.types';
 import CoworkTimeField from '../CoworkTimeField';
 import { UsesRow } from '../CoworkConfirmRows';
 import {
-    dayWords, hasTimeOfDay, isAddress, isClockPayload, schedulePartOf, WEEK_DAYS, withDay, withoutRecipient, withRecipient, withTime,
+    dayWords, hasTimeOfDay, isAddress, isClockPayload, schedulePartOf, timeOf, WEEK_DAYS, withDay, withoutRecipient, withRecipient, withTime,
     type ConfirmChoices, type ConfirmView, type DayChoice,
 } from '../coworkConfirmModel';
 import { FIELD, LINK, MUTED, PANEL } from './assignmentUi';
@@ -29,8 +29,6 @@ export interface AssignmentReviewProps {
     /** Back to the description. */
     onEditDescription: () => void;
 }
-
-const timeOf = (payload: CoworkPayload): string => payload.timeOfDay || new Date(payload.nextRunAt).toTimeString().slice(0, 5);
 
 function dayChoiceOf(payload: CoworkPayload): DayChoice | '' {
     const days = payload.daysOfWeek ?? [];
@@ -62,10 +60,12 @@ function WhenRow({ view, asksWhen, onChoose }: Pick<AssignmentReviewProps, 'view
     const time = timeOf(payload);
     const choice = dayChoiceOf(payload);
     const showTime = hasTimeOfDay(payload);
+    // Right away has no time of day to say.
+    const saysTime = showTime && !(payload.startNow && !payload.repeatInterval && !payload.daysOfWeek?.length);
     if (!editing) {
         return (
             <span className="flex flex-wrap items-center gap-2">
-                <span data-testid="assignment-review-when">{dayWords(payload, t)}{showTime ? ` ${t('assignments.when.at', 'at {time}', { time })}` : ''}</span>
+                <span data-testid="assignment-review-when">{dayWords(payload, t)}{saysTime ? ` ${t('assignments.when.at', 'at {time}', { time })}` : ''}</span>
                 <button type="button" className={LINK} onClick={() => setEditing(true)}>{t('assignments.review.change', 'Change')}</button>
             </span>
         );
@@ -138,7 +138,7 @@ function SendsRow({ view, steps, asksRecipient, onChoose }: Pick<AssignmentRevie
                         aria-describedby={`${approvalId}-hint`} data-testid="assignment-review-approval" />
                     <span>
                         <label htmlFor={approvalId} className="font-medium">{t('assignments.review.approval', 'Needs your approval each time')}</label>
-                        <span id={`${approvalId}-hint`} className={`block ${MUTED}`}>{t('assignments.review.approval_hint', 'Bee shows you each message before it goes to someone else, under Waiting for you.')}</span>
+                        <span id={`${approvalId}-hint`} className={`block ${MUTED}`}>{t('cowork_home_flow.review.approval_hint', 'Bee shows you each message before it goes to someone else, under Needs you.')}</span>
                     </span>
                 </span>
             ) : <span className={MUTED}>{t('assignments.review.approval_ai', 'Without fixed steps Bee cannot ask you first: what it writes is sent as it is.')}</span>)}
@@ -155,7 +155,7 @@ export default function AssignmentReview(props: AssignmentReviewProps) {
     const nameId = useId();
     return (
         <section className={`${PANEL} p-4 sm:p-6`} aria-labelledby="assignment-review-heading" data-testid="assignment-review" data-tour="cowork-options">
-            <h2 id="assignment-review-heading" className="m-0 mb-1 text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.review.heading', 'This is what Bee will do')}</h2>
+            <h2 id="assignment-review-heading" tabIndex={-1} className="m-0 mb-1 text-[length:var(--ui-text-lg)] font-semibold outline-none">{t('assignments.review.heading', 'This is what Bee will do')}</h2>
             <p className={`${MUTED} mb-4`}>{t('assignments.review.intro', 'Check it once. You can change anything here before the test.')}</p>
             <dl className="m-0 grid grid-cols-1 items-start gap-x-6 gap-y-1 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-y-4">
                 <dt className={LABEL}><label htmlFor={nameId}>{t('assignments.review.name', 'Name')}</label></dt>

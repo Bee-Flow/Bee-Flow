@@ -1,7 +1,7 @@
 /**
  * A task's status as a small label, in the one vocabulary of ./coworkTaskStatus.ts: green Done, red Failed, amber
- * Needs you, a spinner while Running or Testing, quiet grey for Scheduled, Paused, Stopped and Nothing to do. The home's rows
- * show it, and the opened task's header. When the status changes, the new one fades in (SWAP of ./coworkMotion.ts).
+ * Needs you, a spinner while Running or Testing, quiet grey for On, Paused, Stopped and Nothing to do. The rows of the
+ * list show it, and the opened task's header. `detail` adds what is going on ("step 2 of 4"). When the status changes, the new one fades in (SWAP of ./coworkMotion.ts).
  */
 import { SPIN, SWAP } from './coworkMotion';
 import { taskStatusLabel, type TaskStatus } from './coworkTaskStatus';
@@ -20,7 +20,7 @@ const TONE: Readonly<Record<TaskStatus, string>> = {
     stopped: TAG_PLAIN,
 };
 
-export default function CoworkStatusPill({ status, animate = true }: { status: TaskStatus; animate?: boolean }) {
+export default function CoworkStatusPill({ status, animate = true, detail }: { status: TaskStatus; animate?: boolean; detail?: string }) {
     const { t } = useTranslation();
     const live = status === 'running' || status === 'testing';
     return (
@@ -28,7 +28,7 @@ export default function CoworkStatusPill({ status, animate = true }: { status: T
             {live && animate
                 ? <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full border-2 border-current border-t-transparent ${SPIN}`} />
                 : <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />}
-            {taskStatusLabel(status, t)}
+            {taskStatusLabel(status, t)}{detail ? ` · ${detail}` : ''}
         </span>
     );
 }

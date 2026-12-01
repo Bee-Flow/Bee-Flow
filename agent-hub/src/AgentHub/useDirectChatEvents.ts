@@ -29,6 +29,8 @@ interface UseDirectChatEventsArgs {
     loadDirectConversations: () => Promise<void>;
     loadModelTiers: () => Promise<void>;
     selectConversation: (agentId: string, convId: string) => Promise<void>;
+    /** Leave whatever page or overlay is on screen: the chat that opens must be what the person sees. */
+    showChat: () => void;
 }
 
 /** The detail the "Open in Direct Chat" event carries (NotificationCenter). */
@@ -40,6 +42,13 @@ interface OpenWithContextDetail {
     surface?: string;
 }
 
+/** A finished run's result as the first turn of a chat. */
+function resultTurn(noun: string, title: string | undefined, content: string, timestamp: string, avatar: string): ChatMessage[] {
+    return [
+        { id: generateMessageId(), role: 'user', content: `Show me the result from my ${noun} "${title}"`, timestamp },
+        { id: generateMessageId(), role: 'assistant', content, timestamp, respondingAgentAvatar: avatar },
+    ];
+}
 
 const useDirectChatEvents = ({
     setChatHistoryMode,
@@ -47,7 +56,7 @@ const useDirectChatEvents = ({
     setDirectChatMode, setSelectedAgent,
     setCurrentConversation, setCurrentDirectConversation, setMessages,
     setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
-    updateDirectChatUrl, loadDirectConversations, loadModelTiers, selectConversation,
+    updateDirectChatUrl, loadDirectConversations, loadModelTiers, selectConversation, showChat,
 }: UseDirectChatEventsArgs) => {
     // Listen for mode changes from Settings panel
     useEffect(() => {
@@ -63,6 +72,7 @@ const useDirectChatEvents = ({
     const openWithContext = useEffectEvent(async (detail: OpenWithContextDetail | null | undefined) => {
             const { title, content, agentId, conversationId, surface } = detail || {};
             if (!content) return;
+            showChat();
             // What the seeded first message calls the thing — a cowork result
             // announcing itself as "my automation" is the wrong feature's name.
             const noun = surface === 'cowork' ? 'cowork' : 'automation';
@@ -93,13 +103,7 @@ const useDirectChatEvents = ({
                         }
                         const now = new Date().toISOString();
                         setCurrentConversation(null);
-                        setMessages([
-                            { id: generateMessageId(), role: 'user',
-                              content: `Show me the result from my ${noun} "${title}"`, timestamp: now },
-                            { id: generateMessageId(), role: 'assistant',
-                              content, timestamp: now,
-                              respondingAgentAvatar: pickAgentAvatar(agent) || DEFAULT_AGENT_EMOJI },
-                        ]);
+                        setMessages(resultTurn(noun, title, content, now, pickAgentAvatar(agent) || DEFAULT_AGENT_EMOJI));
                         return;
                     }
                 } catch (err) {
@@ -125,12 +129,7 @@ const useDirectChatEvents = ({
 
             const now = new Date().toISOString();
             setTimeout(() => {
-                setMessages([
-                    { id: generateMessageId(), role: 'user',
-                      content: `Show me the result from my ${noun} "${title}"`, timestamp: now },
-                    { id: generateMessageId(), role: 'assistant',
-                      content, timestamp: now, respondingAgentAvatar: '🤖' },
-                ]);
+                setMessages(resultTurn(noun, title, content, now, '🤖'));
             }, 100);
     });
     // The listener is the Effect Event itself (a reference, never called here):

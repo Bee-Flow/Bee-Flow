@@ -7,7 +7,8 @@
  *
  * A sentence handed over from chat ("Make this an assignment", ../makeAssignment.ts) is read at once, so the page
  * opens at step 2. Reading the sentence is Cowork's composer (../useCoworkComposer.ts with `confirm`): nothing is
- * created before step 3.
+ * created before step 3. What the member changed on the review (the name, the time, who gets it) stays theirs when the
+ * sentence is read again; the sentence itself is kept for this tab (../coworkHomeDraft.ts).
  */
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Banner } from '@/ui/Banner';
@@ -21,6 +22,7 @@ import useCoworkList from '../useCoworkList';
 import { useMayHaveSteps } from '../useMayHaveSteps';
 import { confirmView, isClockPayload, missingDestination, needsScheduleAnswer, startPayload, type ConfirmChoices } from '../coworkConfirmModel';
 import { takeHandedBrief } from '../coworkHandedBrief';
+import { keepSentence, keptSentence } from '../coworkHomeDraft';
 import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
 import useCoworkApps from '../useCoworkApps';
 import useCoworkComposer, { type CoworkDraft } from '../useCoworkComposer';
@@ -64,20 +66,24 @@ function questionOf(draft: CoworkDraft, t: TranslateFn): { question: string; opt
     return null;
 }
 
-function Question({ question, options, busy, onAnswer }: { question: string; options: string[]; busy: boolean; onAnswer: (answer: string) => void }) {
+function Question({ question, options, busy, error, onAnswer, onBack }: {
+    question: string; options: string[]; busy: boolean; error: string | null; onAnswer: (answer: string) => void; onBack: () => void;
+}) {
     const { t } = useTranslation();
     const [answer, setAnswer] = useState('');
     return (
         <section className={`${PANEL} flex flex-col gap-3 p-4 sm:p-6`} data-testid="assignment-question">
-            <h2 className="m-0 text-[length:var(--ui-text-lg)] font-semibold">{t('assignments.ask.heading', 'Bee has a question')}</h2>
+            <h2 tabIndex={-1} className="m-0 text-[length:var(--ui-text-lg)] font-semibold outline-none">{t('assignments.ask.heading', 'Bee has a question')}</h2>
             <p className="m-0">{question}</p>
             {options.length > 0 && <div className="flex flex-wrap gap-2">{options.map((o) => <Button key={o} size="sm" variant="secondary" disabled={busy} onClick={() => onAnswer(o)}>{o}</Button>)}</div>}
             <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (answer.trim()) onAnswer(answer.trim()); }}>
+                <Button variant="secondary" onClick={onBack}>{t('assignments.back', 'Back')}</Button>
                 <label className="min-w-0 flex-1"><span className="sr-only">{question}</span>
                     <input className={FIELD} value={answer} maxLength={300} onChange={(e) => setAnswer(e.target.value)} />
                 </label>
                 <Button type="submit" variant="primary" busy={busy} disabled={!answer.trim()}>{t('assignments.ask.answer', 'Answer')}</Button>
             </form>
+            {error && <Banner tone="danger" message={error} />}
         </section>
     );
 }
@@ -115,7 +121,8 @@ function Describe({ text, setText, busy, error, onNext, onCancel, limit, stepTyp
 /** The sentence, what Bee read in it, and the member's own changes; the page moves to Review when a reading arrives. */
 function useDraftOfSentence(modelTier: string) {
     const [handed] = useState(takeHandedBrief);
-    const [text, setText] = useState(handed.brief);
+    const [text, setText] = useState(() => handed.brief || keptSentence('new'));
+    useEffect(() => { keepSentence('new', text); }, [text]);
     const [choices, setChoices] = useState<ConfirmChoices>({});
     const [step, setStep] = useState<Step>('describe');
     const cowork = useCoworkComposer({ confirm: true, weeklyOn: handed.weekday });
@@ -125,7 +132,7 @@ function useDraftOfSentence(modelTier: string) {
         setSeen(cowork.draft);
         if (cowork.draft) setStep((s) => (s === 'describe' ? 'review' : s));
     }
-    const read = (sentence: string) => { setChoices({}); void cowork.submit(sentence, { modelTier }); };
+    const read = (sentence: string) => { void cowork.submit(sentence, { modelTier }); };
     // A sentence handed over from chat is read once, on arrival.
     const handedRead = useRef(false);
     const submit = cowork.submit;
@@ -172,6 +179,24 @@ function ReviewStep({ review, catalogue, onChoose, onBack, onNext }: {
     );
 }
 
+/** The most assignments there can be, when there is no room for another one; the one this page made and tests is no other. */
+function limitOf(list: ReturnType<typeof useCoworkList>['data'], made: boolean): number | null {
+    if (!list || made) return null;
+    return list.items.length >= list.maxItems ? list.maxItems : null;
+}
+
+/** Each step starts at its own heading (the description at its box), so the keyboard goes on from there. */
+function useStepFocus(step: Step | 'question') {
+    const page = useRef<HTMLDivElement>(null);
+    const shown = useRef(step);
+    useEffect(() => {
+        if (shown.current === step) return;
+        shown.current = step;
+        page.current?.querySelector<HTMLElement>(step === 'describe' ? '#assignment-brief' : 'section h2')?.focus({ preventScroll: true });
+    }, [step]);
+    return page;
+}
+
 export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
     const { t } = useTranslation();
     const steps = useMayHaveSteps();
@@ -180,26 +205,31 @@ export default function NewAssignment({ close, open }: CoworkSheetPanelProps) {
     const list = useCoworkList();
     const { selectedTier, setSelectedTier, modelTiers } = useModelTierSelection({ storageKey: 'coworkPreferredTier', legacyStorageKey: 'coworkTier', defaultTier: 'thinking', taskType: 'automation' });
     const { text, setText, choices, setChoices, step, setStep, cowork, read } = useDraftOfSentence(selectedTier);
-    const maxItems = list.data?.maxItems ?? 10;
-    const limit = list.data && list.data.items.length >= maxItems ? maxItems : null;
-    const test = useAssignmentTest({ fallback: t('assignments.test.failed', 'The test did not work. Open the assignment to see why.'), onTurnedOn: (id) => open({ kind: 'task', id }) });
+    const test = useAssignmentTest({
+        fallback: t('assignments.test.failed', 'The test did not work. Open the assignment to see why.'),
+        onTurnedOn: (id) => { keepSentence('new', ''); open({ kind: 'task', id }); },
+    });
+    const limit = limitOf(list.data, !!test.again);
     const review = reviewOf(cowork.draft, choices, text, catalogue, steps);
     const question = cowork.draft && step === 'review' ? questionOf(cowork.draft, t) : null;
+    const page = useStepFocus(question ? 'question' : step);
+    const leave = () => { keepSentence('new', ''); close(); };
+    const back = (to: Step) => { test.reset(); setStep(to); };
     const header = <PageHeader title={t('assignments.new.title', 'New assignment')} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: close }]} />;
     return (
         <ItemPage header={header}>
-            <div className="mx-auto w-full max-w-[720px]" data-testid="new-assignment">
+            <div ref={page} className="mx-auto w-full max-w-[720px]" data-testid="new-assignment">
                 <StepIndicator step={step} t={t} />
-                {step === 'describe' && <Describe text={text} setText={setText} busy={cowork.submitting} error={cowork.error} onCancel={close} onNext={() => read(text)}
+                {step === 'describe' && <Describe text={text} setText={setText} busy={cowork.submitting} error={cowork.error} onCancel={leave} onNext={() => read(text)}
                     limit={limit} stepTypes={list.data?.stepTypes} model={{ tiers: modelTiers, tier: selectedTier, onTier: setSelectedTier }} />}
-                {question && <Question question={question.question} options={question.options} busy={cowork.submitting}
+                {question && <Question key={question.question} question={question.question} options={question.options} busy={cowork.submitting} error={cowork.error} onBack={() => setStep('describe')}
                     onAnswer={(answer) => { const sentence = `${text.trimEnd()}\n${question.question} ${answer}`; setText(sentence); read(sentence); }} />}
                 {step === 'review' && !question && review && <ReviewStep review={review} catalogue={catalogue}
                     onChoose={(change) => setChoices((was) => ({ ...was, ...change }))} onBack={() => setStep('describe')} onNext={() => setStep('test')} />}
                 {step === 'test' && review && (
                     <AssignmentTestStep state={test.state} steps={review.fixed} turningOn={test.turningOn} turnOnError={test.turnOnError}
-                        onStart={() => test.start(withTier(startPayload(review.view, review.fixed), selectedTier), review.fixed)} onTurnOn={() => { void test.turnOn(); }}
-                        onBack={() => setStep('review')} onOpen={(id) => open({ kind: 'task', id })} />
+                        onStart={() => { void test.start(withTier(startPayload(review.view, review.fixed), selectedTier), review.fixed); }} onTurnOn={() => { void test.turnOn(); }}
+                        onAgain={test.again} onStop={test.stop} onBack={() => back('review')} onReword={() => back('describe')} onOpen={(id) => open({ kind: 'task', id })} />
                 )}
             </div>
         </ItemPage>

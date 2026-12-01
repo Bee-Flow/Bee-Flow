@@ -192,7 +192,7 @@ export default function AnchoredMenu({
         const panel = panelRef.current;
         const anchorEl = anchorRef?.current || null;
         if (!panel) return undefined;
-        const items = () => Array.from(panel.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'));
+        const items = () => Array.from(panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'));
         items()[0]?.focus?.();
         const onKey = (e: KeyboardEvent) => {
             const list = items();
