@@ -57,7 +57,7 @@ const RetryTierMenu = ({ idx, onRetry, setShowRetryMenu, retryMenuRef, retryMenu
             }}
         >
             <div className="px-3 py-2 border-b border-[var(--border-subtle)]">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-tertiary)]">{t('chat.msg.retry_with_model', 'Retry with model')}</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-tertiary)]">{t('chat_flow.retry_depth_heading', 'Retry with depth')}</span>
             </div>
             {Object.entries(RETRY_TIERS).map(([key, meta]: [string, RetryTierMeta]) => {
                 const isConfigured = key === 'auto' || !!modelTiers[key]?.modelId;

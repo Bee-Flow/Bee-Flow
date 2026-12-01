@@ -16,6 +16,8 @@ describe('pageTitle', () => {
     it('uses the chat title in a chat and the project name in a project', () => {
         expect(pageTitle({ currentPage: 'agents', chatTitle: 'Offer for Jansen' }, t)).toBe('Offer for Jansen - Bee Flow');
         expect(pageTitle({ currentPage: 'agents', chatTitle: null }, t)).toBe('New chat - Bee Flow');
+        expect(pageTitle({ currentPage: 'agents', chatTitle: null, agentName: 'Contract reviewer' }, t)).toBe('Contract reviewer - Bee Flow');
+        expect(pageTitle({ currentPage: 'agents', chatTitle: 'Offer for Jansen', agentName: 'Contract reviewer' }, t)).toBe('Offer for Jansen - Bee Flow');
         expect(pageTitle({ currentPage: 'projects', projectName: 'Office move' }, t)).toBe('Office move - Bee Flow');
     });
 

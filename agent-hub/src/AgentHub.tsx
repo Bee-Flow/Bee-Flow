@@ -492,7 +492,7 @@ const AgentHub = ({
     // The one search: the sidebar field, Ctrl+K and the phone top bar's magnifier.
     const openSearch = () => { closeAllOverlays({ keepPage: true }); setShowSearch(true); };
     const shownPage = showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage;
-    useHubPageTitle({ currentPage: shownPage, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
+    useHubPageTitle({ currentPage: shownPage, agentName: directChatMode ? null : selectedAgent?.name, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
         chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }), openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);
     if (designMode) {
         return (
