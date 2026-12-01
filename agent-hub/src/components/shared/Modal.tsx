@@ -384,10 +384,8 @@ export default function Modal({
                             )}
                         </header>
                     )}
-                    {/* A dialog that is only a title, a sentence and buttons has no body: its padding was an empty band between two lines. */}
-                    {(variant === 'bare' || (children != null && children !== false && children !== '')) && (
-                        <div className={BODY_CHROME[variant]}>{children}</div>
-                    )}
+                    {/* No body when there is nothing in it: its padding was an empty band between the title and the buttons. */}
+                    {(variant === 'bare' || (children != null && children !== false && children !== '')) && <div className={BODY_CHROME[variant]}>{children}</div>}
                     {footer != null && (
                         <footer className="px-5 py-3 border-t border-[var(--border-subtle)] flex items-center justify-end gap-2">
                             {footer}
