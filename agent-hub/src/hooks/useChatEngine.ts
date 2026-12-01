@@ -13,6 +13,7 @@ import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/
 import useTranslation from './useTranslation';
 import { authFetch } from '../utils/helpers';
 import { readStoredMemoryFlags } from '../utils/memoryMode';
+import { forgetUnsentQuestion, rememberUnsentQuestion } from '../utils/unsentQuestion';
 
 // Re-exported so the module's public surface is unchanged — the colocated unit
 // tests (and any other consumer) keep importing these from './useChatEngine'.
@@ -266,6 +267,9 @@ export default function useChatEngine({
         setIsLoading(true);
         const testChat = !incognitoTurn && testChatRef.current?.enabled ? testChatRef.current : null;
         const owner = claimTurn(!incognitoTurn && !testChat);
+        // Until the answer is stored the question exists nowhere else: a reload would lose it (utils/unsentQuestion).
+        const keepsQuestion = !incognitoTurn && !testChat && !isHidden;
+        if (keepsQuestion) rememberUnsentQuestion(text);
 
         const turn = openTurn({
             text, attachments, isHidden, isDirectMode,
@@ -317,6 +321,7 @@ export default function useChatEngine({
                 onDirectConversation: (info) => { if (!owner.detached) onDirectConversationCreated?.(info); },
                 incognito: !!incognitoTurn, // drops every conversation id before the callbacks see one
             });
+            if (keepsQuestion && turn.sawDone) forgetUnsentQuestion();
             if (!owner.detached) finishStreamEnd(turn, endDeps, {
                 getMemoryLock: getMemoryLockRef.current,
                 isTestChat: !!testChatRef.current?.enabled, isIncognito: !!incognitoTurn,
@@ -347,6 +352,7 @@ export default function useChatEngine({
             abortControllerRef.current.abort();
             abortControllerRef.current = null;
         }
+        forgetUnsentQuestion();
         // An explicit stop is the one case that really should end the
         // generation, so drop it from the registry too — otherwise the
         // detach-on-unmount path would keep a stream the user just cancelled.

@@ -22,13 +22,15 @@
 
 'use strict';
 
+const { DIRECT_HAS_MESSAGES_SQL } = require('../stores/agent/hasMessagesSql');
+
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
 
 const LIST_SQL = `
     SELECT id, title, updated_at, shared_scope, NULL::text AS agent_id, 'direct' AS conv_type
       FROM direct_conversations
-     WHERE user_id = $1 AND project_id = $2
+     WHERE user_id = $1 AND project_id = $2 AND ${DIRECT_HAS_MESSAGES_SQL}
     UNION ALL
     SELECT id, title, updated_at, shared_scope, agent_id::text AS agent_id, 'agent' AS conv_type
       FROM agent_conversations
@@ -40,7 +42,7 @@ const LIST_SQL = `
 const LEGACY_SQL = `
     SELECT id, title, updated_at, 'private' AS shared_scope, NULL::text AS agent_id, 'direct' AS conv_type
       FROM direct_conversations
-     WHERE user_id = $1 AND project_id = $2
+     WHERE user_id = $1 AND project_id = $2 AND ${DIRECT_HAS_MESSAGES_SQL}
     UNION ALL
     SELECT id, title, updated_at, 'private' AS shared_scope, agent_id::text AS agent_id, 'agent' AS conv_type
       FROM agent_conversations
@@ -107,7 +109,7 @@ function makeMyProjectChats(db, deps = {}) {
 
 const defaultInstance = makeMyProjectChats(
     { query: (sql, params) => require('../db').pool.query(sql, params) },
-    { ready: () => require('../stores/agent/initSchema').initDB() },
+    { ready: async () => { await require('../stores/agent/initSchema').initDB(); await require('../stores/agent/conversationMessages').initMessagesTable(); } },
 );
 
 module.exports = { makeMyProjectChats, list: defaultInstance.list, DEFAULT_LIMIT, MAX_LIMIT };
