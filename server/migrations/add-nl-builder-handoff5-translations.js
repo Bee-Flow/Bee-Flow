@@ -49,7 +49,7 @@ const DATA = require(path.join(__dirname, 'data', 'builder-handoff5-nl.json'));
  * install that already ran this migration. Pinning the data's hash here makes
  * every data change a change to this file; the test fails until it is updated.
  */
-const DATA_SHA256 = '212ab0e3ae88a9fd2150aba99d895fd2ccb22d4b3dc9637a7c156834c02aa1cc';
+const DATA_SHA256 = 'cf1b37be7415949397c292cd50f926fd5cd4b94a83102f80e1ced58e5153181d';
 
 const NL_TRANSLATIONS = Object.freeze({ ...DATA.translations });
 

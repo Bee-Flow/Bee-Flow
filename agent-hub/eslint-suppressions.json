@@ -7207,9 +7207,6 @@
     },
     "max-statements": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "src/components/chat/InputArea/usePasteAttachments.ts": {
