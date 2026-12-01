@@ -8,7 +8,7 @@ import type { CollabHandle } from '@/editor/collab/useCollab';
 import useCollab from '@/editor/collab/useCollab';
 import useTranslation from '@/hooks/useTranslation';
 import { projectErrorText } from '@/components/projects/workspace/projectErrorText';
-import { downloadDocx, downloadPdf, fetchRendered, getDocument, updateDocument } from '../documentsApi';
+import { downloadDocx, downloadPdf, fetchRendered, getDocument } from '../documentsApi';
 import type { StudioDocument } from '../documentQueries';
 import useDocumentAutosave from '../useDocumentAutosave';
 import usePageRecovery from './usePageRecovery';
@@ -78,28 +78,22 @@ function restoredHandler(live: boolean, autosave: ReturnType<typeof useDocumentA
 }
 
 /** Rename the page: on the newest revision, in the save queue. Answers whether it went through; `quiet` says nothing when not. */
-function useRename({ id, autosave, docRef, apply, onRenamed, onError }: {
-    id: string; autosave: ReturnType<typeof useDocumentAutosave>; docRef: React.RefObject<StudioDocument | null>;
-    apply: (doc: StudioDocument) => void; onRenamed?: (doc: StudioDocument) => void; onError: (e: unknown) => void;
+function useRename({ autosave, docRef, onRenamed, onError }: {
+    autosave: ReturnType<typeof useDocumentAutosave>; docRef: React.RefObject<StudioDocument | null>;
+    onRenamed?: (doc: StudioDocument) => void; onError: (e: unknown) => void;
 }) {
     return useCallback(async (name: string, quiet = false): Promise<boolean> => {
         const trimmed = name.trim();
         if (!trimmed || trimmed === docRef.current?.name) return true;
         try {
-            // A live page moves its revision with every checkpoint: rename on the newest, read in the
-            // save queue (a body save still out would otherwise make "newest" stale at once).
-            const saved = await autosave.enqueue(async () => {
-                const latest = await getDocument(id) as StudioDocument;
-                return updateDocument(id, { name: trimmed, expectedVersionId: latest.versionId }) as Promise<StudioDocument>;
-            });
-            apply({ ...docRef.current, ...saved });
-            onRenamed?.(saved);
+            const renamed = await autosave.rename(trimmed);
+            onRenamed?.(renamed);
             return true;
         } catch (e) {
             if (!quiet) onError(e);
             return false;
         }
-    }, [id, autosave, docRef, apply, onRenamed, onError]);
+    }, [autosave, docRef, onRenamed, onError]);
 }
 
 /** A page still called "Untitled page" is named after its first line once that line is done (pageTitle.ts), once; a try that failed is made again with a later save. */
@@ -143,7 +137,7 @@ export default function usePageDocument({ initial, currentUser, editorRef, onRen
         onLive: recovery.onLive,
     });
 
-    const rename = useRename({ id: initial.id, autosave, docRef, apply, onRenamed, onError: (e) => setError(errorText(e)) });
+    const rename = useRename({ autosave, docRef, onRenamed, onError: (e) => setError(errorText(e)) });
     const nameAfterFirstLine = useNameAfterFirstLine(docRef, rename);
 
     /** The editor's debounced save, in the revision mode; in both modes a new page is named after its first line. */

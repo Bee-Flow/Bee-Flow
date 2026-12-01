@@ -256,4 +256,63 @@ describe('useDocumentAutosave', () => {
         await act(async () => { await hook.result.current.restoreDraft({ html: '<p>from yesterday</p>', base: 'v0', at: 1 }); });
         expect(api.updateDocument).toHaveBeenCalledWith('d1', { bodyHtml: '<p>from yesterday</p>', expectedVersionId: 'v0', merge: true });
     });
+
+    describe('renames between the saves', () => {
+        /** A server with revisions: it counts them, and refuses a name from an older one. */
+        function server() {
+            const held = { ...DOC };
+            const stale: unknown[] = [];
+            let n = 1;
+            api.getDocument.mockImplementation(async () => ({ ...held }));
+            api.updateDocument.mockImplementation(async (_id: string, patch: { name?: string; bodyHtml?: string; expectedVersionId: string }) => {
+                if (patch.expectedVersionId !== held.versionId) {
+                    if (patch.name) throw conflictError();
+                    stale.push(patch);
+                }
+                n += 1;
+                Object.assign(held, { ...(patch.name ? { name: patch.name } : {}), ...(patch.bodyHtml ? { bodyHtml: patch.bodyHtml } : {}), versionId: `v${n}` });
+                return { ...held };
+            });
+            return { held, stale, somebodyElseSaves: (bodyHtml: string) => { n += 1; Object.assign(held, { bodyHtml, versionId: `v${n}` }); } };
+        }
+
+        it('every save of one writer is made on the newest revision, however often the page is renamed', async () => {
+            const s = server();
+            const { hook, docRef } = setup();
+            for (const round of [1, 2, 3]) {
+                act(() => hook.result.current.markDirty(`<p>a ${round}</p>`));
+                await act(async () => { await hook.result.current.flush(); });
+                await act(async () => { await hook.result.current.rename(`Offer ${round}`); await hook.result.current.rename(`Offer ${round}b`); });
+                act(() => hook.result.current.markDirty(`<p>a ${round} more</p>`));
+                // The rename is out while this save leaves.
+                await act(async () => { await Promise.all([hook.result.current.rename(`Offer ${round}c`), hook.result.current.flush()]); });
+            }
+            expect(s.stale).toEqual([]);
+            expect(s.held).toMatchObject({ name: 'Offer 3c', bodyHtml: '<p>a 3 more</p>' });
+            expect(docRef.current).toMatchObject({ name: 'Offer 3c', bodyHtml: '<p>a 3 more</p>' });
+        });
+
+        it('a rename does not hide what somebody else saved: the next save still says which revision it grew from', async () => {
+            const s = server();
+            const { hook } = setup();
+            s.somebodyElseSaves('<p>by somebody else</p>');
+            await act(async () => { await hook.result.current.rename('Renamed'); });
+            act(() => hook.result.current.markDirty('<p>a!</p>'));
+            await act(async () => { await hook.result.current.flush(); });
+            expect(s.stale).toEqual([{ bodyHtml: '<p>a!</p>', expectedVersionId: 'v1', merge: true }]);
+        });
+    });
+
+    it('after a merge the frame does not show, the next save grows from the body that was sent', async () => {
+        api.updateDocument
+            .mockResolvedValueOnce({ ...DOC, versionId: 'v3', merge: { merged: true, fromOthers: [], othersOutsideSections: true, sentVersionId: 'sent-1' } })
+            .mockResolvedValueOnce({ ...DOC, versionId: 'v4', merge: { merged: true, fromOthers: [], othersOutsideSections: true, sentVersionId: 'sent-2' } })
+            .mockResolvedValueOnce({ ...DOC, versionId: 'v5' });
+        const { hook } = setup(vi.fn(async () => false));
+        for (const text of ['one', 'two', 'three']) {
+            act(() => hook.result.current.markDirty(`<p>${text}</p>`));
+            await act(async () => { await hook.result.current.flush(); });
+        }
+        expect(api.updateDocument.mock.calls.map(([, patch]) => patch.expectedVersionId)).toEqual(['v1', 'sent-1', 'sent-2']);
+    });
 });

@@ -112,8 +112,8 @@ type Autosave = ReturnType<typeof useDocumentAutosave>;
  * a stale base would only be refused). When it fails anyway, the name field
  * goes back to the saved name (`nameKey`) and the reason is said plainly.
  */
-function useRename({ id, docRef, autosave, apply, onRenamed, setError, errorText }: {
-    id: string; docRef: React.MutableRefObject<StudioDocument | null>; autosave: Autosave; apply: (d: StudioDocument) => void;
+function useRename({ docRef, autosave, onRenamed, setError, errorText }: {
+    docRef: React.MutableRefObject<StudioDocument | null>; autosave: Autosave;
     onRenamed?: (doc: StudioDocument) => void; setError: (e: string | null) => void; errorText: (e: unknown) => string;
 }) {
     const { t } = useTranslation();
@@ -122,23 +122,15 @@ function useRename({ id, docRef, autosave, apply, onRenamed, setError, errorText
         const trimmed = name.trim();
         if (!trimmed || trimmed === docRef.current?.name) { setNameKey((k) => k + 1); return; }
         try {
-            // Read in the save queue: a body save still out would otherwise make "newest" stale at once.
-            const { latest, saved } = await autosave.enqueue(async () => {
-                const newest = await getDocument(id) as StudioDocument;
-                return { latest: newest, saved: await updateDocument(id, { name: trimmed, expectedVersionId: newest.versionId }) as StudioDocument };
-            });
-            // Somebody else saved meanwhile: keep the revision this editor has
-            // seen, so its next save is still merged with theirs, never over it.
-            const behind = latest.versionId !== docRef.current?.versionId;
-            apply({ ...docRef.current!, name: saved.name, ...(behind ? {} : { versionId: saved.versionId, updatedAt: saved.updatedAt }) });
-            onRenamed?.(docRef.current!);
+            const renamed = await autosave.rename(trimmed);
+            onRenamed?.(renamed);
         } catch (e) {
             setNameKey((k) => k + 1);
             setError(errorStatus(e) === 409
                 ? t('doc_editor.rename_conflict', 'Rename failed: the document changed meanwhile. Try again.')
                 : t('doc_editor.rename_failed', 'Rename failed: {reason}', { reason: errorText(e) }));
         }
-    }, [id, docRef, autosave, apply, onRenamed, setError, errorText, t]);
+    }, [docRef, autosave, onRenamed, setError, errorText, t]);
     return { rename, nameKey };
 }
 
@@ -279,7 +271,7 @@ export default function useDesignedDocument({ initial, canvasRef, workspaceRef, 
 
     const fillSynced = useFillSync({ id: initial.id, docRef, apply, syncedTo: autosave.syncedTo });
 
-    const { rename, nameKey } = useRename({ id: initial.id, docRef, autosave, apply, onRenamed, setError, errorText });
+    const { rename, nameKey } = useRename({ docRef, autosave, onRenamed, setError, errorText });
 
     const toggleHouseStyle = useCallback(async () => {
         const settings = docRef.current?.settings || {};
