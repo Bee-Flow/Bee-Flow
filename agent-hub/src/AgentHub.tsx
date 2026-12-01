@@ -44,6 +44,7 @@ import { ShellSearchContext } from './ui/shellChrome';
 import { MAIN_ID, SkipLink } from './ui/SkipLink';
 import { useHubPageTitle } from './authedApp/pageTitle';
 import { useToolboxSearchAccess } from './components/shell/useToolboxSearch';
+import { forgetUnsentQuestion, peekUnsentQuestion } from './utils/unsentQuestion';
 
 declare global {
     interface Window {
@@ -229,7 +230,9 @@ const AgentHub = ({
     const [directChatMode, setDirectChatMode] = useState(() => window.innerWidth < 768);
     const [selectedTier, setSelectedTier] = useState('auto');
     const [currentDirectConversation, setCurrentDirectConversation] = useState<IdRef | null>(null);
-    const [chatInput, setChatInput] = useState('');
+    // A question left unanswered by a reload comes back in the composer, once.
+    const [chatInput, setChatInput] = useState(peekUnsentQuestion);
+    useEffect(() => forgetUnsentQuestion(), []);
     useEffect(() => {
         setShowGammaPreview(false);
         setGammaPreview(null);
@@ -304,7 +307,7 @@ const AgentHub = ({
     const { agents, agentCategories, refreshAgents } = useAgentCatalog();
     const { directChatKbs } = useHubKnowledgeBases(directChatMode);
     const {
-        conversations, directConversations, conversationLabels, allAgentConversations, modelTiers,
+        conversations, directConversations, conversationLabels, allAgentConversations, modelTiers, chatsLoading,
         setConversations, setDirectConversations, setConversationLabels, setAllAgentConversations,
         loadConversations, loadDirectConversations, loadLabels, loadModelTiers,
     } = useConversationLists({ selectedAgentId: selectedAgent?.id, directChatMode, chatHistoryMode });
@@ -333,6 +336,8 @@ const AgentHub = ({
             selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
             currentConversation, setCurrentConversation, currentDirectConversation, setCurrentDirectConversation,
             selectedTier, setSelectedTier, activeProject: activeProjectLive, coworkMode, setCoworkMode,
+            // The projects may not have arrived yet at startup: a bare id stands in until activeProjectLive reads the row.
+            adoptProject: (projectId) => setActiveProject(projectId ? projects.find(p => p.id === projectId) ?? { id: projectId } as Project : null),
         },
         skills: {
             activeSkillIds, directSessionSkills, directActivatedSessionSkillIds,
@@ -487,7 +492,7 @@ const AgentHub = ({
     // The one search: the sidebar field, Ctrl+K and the phone top bar's magnifier.
     const openSearch = () => { closeAllOverlays({ keepPage: true }); setShowSearch(true); };
     const shownPage = showProjectsStore && currentPage === 'agents' ? 'projects' : currentPage;
-    useHubPageTitle({ currentPage: shownPage, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
+    useHubPageTitle({ currentPage: shownPage, agentName: directChatMode ? null : selectedAgent?.name, showSettings, showMarketplace, studioRoute, activeProjectId, projects,
         chats: sidebarConversations({ chatHistoryMode, allAgentConversations, directChatMode, directConversations, groupedConversations: getGroupedConversations(), activeProject: null }), openChatId: currentDirectConversation?.id ?? currentConversation?.id ?? null }, t);
     if (designMode) {
         return (
@@ -583,6 +588,7 @@ const AgentHub = ({
                 onEditLabel={handleEditLabel}
                 chatHistoryMode={chatHistoryMode}
                 allAgentConversations={allAgentConversations}
+                chatsLoading={chatsLoading}
                 onSelectAllChatsConversation={onSelectAllChatsConversation}
             />
             {/* The page: the one main landmark, and where "Skip to content" lands. */}

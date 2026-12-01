@@ -13,6 +13,7 @@ import type { ChatMessage, SseDispatchIds, SseEventData } from './useChatEngine/
 import useTranslation from './useTranslation';
 import { authFetch } from '../utils/helpers';
 import { readStoredMemoryFlags } from '../utils/memoryMode';
+import { forgetUnsentQuestion } from '../utils/unsentQuestion';
 
 // Re-exported so the module's public surface is unchanged — the colocated unit
 // tests (and any other consumer) keep importing these from './useChatEngine'.
@@ -268,7 +269,7 @@ export default function useChatEngine({
         const owner = claimTurn(!incognitoTurn && !testChat);
 
         const turn = openTurn({
-            text, attachments, isHidden, isDirectMode,
+            text, attachments, isHidden, isDirectMode, keepsQuestion: !incognitoTurn && !testChat && !isHidden,
             agent: selectedAgent,
             conversationId,
             serverSkewMs: serverSkewMsRef.current,
@@ -347,19 +348,17 @@ export default function useChatEngine({
             abortControllerRef.current.abort();
             abortControllerRef.current = null;
         }
-        // An explicit stop is the one case that really should end the
-        // generation, so drop it from the registry too — otherwise the
-        // detach-on-unmount path would keep a stream the user just cancelled.
+        forgetUnsentQuestion();
+        // An explicit stop ends the generation: drop it from the registry too, or detach-on-unmount would keep it.
         if (streamKeyRef.current) {
             releaseStream(streamKeyRef.current);
             streamKeyRef.current = null;
         }
-        // Cancel any pending content frame so a late flush can't resurrect
-        // streaming text after the user stopped generation.
+        // A pending content frame must not resurrect streaming text after a stop.
         activeFlusherRef.current?.cancel();
         setIsLoading(false);
         setMessages(prev => prev.map(m =>
-            m.isStreaming ? { ...m, isStreaming: false } : m
+            m.isStreaming ? { ...m, isStreaming: false, stopped: true } : m
         ));
     }, []);
 

@@ -36,7 +36,7 @@ const useAgentHubData = ({
     const {
         selectedAgent, setSelectedAgent, directChatMode, setDirectChatMode,
         currentConversation, setCurrentConversation, currentDirectConversation, setCurrentDirectConversation,
-        selectedTier, setSelectedTier, activeProject, coworkMode, setCoworkMode,
+        selectedTier, setSelectedTier, activeProject, coworkMode, setCoworkMode, adoptProject,
     } = chat;
     const {
         activeSkillIds, directSessionSkills, directActivatedSessionSkillIds,
@@ -284,7 +284,7 @@ const useAgentHubData = ({
         selectedAgent, setSelectedAgent, setDirectChatMode,
         setCurrentConversation, setCurrentDirectConversation, setSelectedTier, setDirectChatKBIds,
         setMessages: replaceMessages, setNotebookContent, setNotebookSelection, setShowNotebook, setNotebookLinkedId,
-        openAtLatest, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
+        openAtLatest, adoptProject, refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers, selectConversation,
     });
 
     return {

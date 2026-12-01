@@ -45,6 +45,8 @@ export interface RecentChatsProps {
     actions: ReturnType<typeof conversationActions>;
     agents: SidebarAgent[];
     rowHandlers: ConvRowHandlers;
+    /** The lists have not answered yet: say nothing about there being no chats. */
+    loading?: boolean;
     /** The element that scrolls (the recent chats): an open nav panel closes when it does. */
     scrollRef?: React.RefObject<HTMLDivElement | null>;
     /** The pinned projects and favourite agents (PinnedPlaces), above the pinned chats, and how many rows they are. */
@@ -113,13 +115,14 @@ interface HistoryListProps {
     /** Every chat, and how many are left after the filter. */
     total: number;
     shown: number;
+    loading: boolean;
     scrollRef?: React.RefObject<HTMLDivElement | null>;
     onScroll: (e: React.UIEvent<HTMLDivElement>) => void;
     row: (c: SidebarConversation) => React.ReactNode;
 }
 
 /** The scrolling list: date groups under sticky headers, or why it is empty. */
-function HistoryList({ t, groups, total, shown, scrollRef, onScroll, row }: HistoryListProps) {
+function HistoryList({ t, groups, total, shown, loading, scrollRef, onScroll, row }: HistoryListProps) {
     const note = (text: string) => <p className="px-2.5 py-2 text-[length:var(--ui-text-sm)] text-[var(--ui-text-subtle)]">{text}</p>;
     return (
         <div
@@ -129,7 +132,7 @@ function HistoryList({ t, groups, total, shown, scrollRef, onScroll, row }: Hist
             data-testid="sidebar-history"
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar pb-2"
         >
-            {total === 0 && note(t('shell.no_chats_yet', 'No chats yet. Start one with New chat.'))}
+            {total === 0 && !loading && note(t('shell.no_chats_yet', 'No chats yet. Start one with New chat.'))}
             {total > 0 && shown === 0 && note(t('shell.chats.no_match', 'No chats match this filter.'))}
             {groups.map(grp => (
                 <div key={grp.id} role="group" aria-label={grp.label} className="space-y-px">
@@ -141,7 +144,7 @@ function HistoryList({ t, groups, total, shown, scrollRef, onScroll, row }: Hist
     );
 }
 
-export default function RecentChats({ t, convs, actions, agents, rowHandlers, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
+export default function RecentChats({ t, convs, actions, agents, rowHandlers, loading = false, scrollRef, pinnedPlaces = null }: RecentChatsProps) {
     const { locale } = useTranslation();
     const [pinnedOpen, togglePinned] = useFold('pinned');
     const filter = useChatListFilter();
@@ -197,6 +200,7 @@ export default function RecentChats({ t, convs, actions, agents, rowHandlers, sc
                     groups={groups}
                     total={convs.length}
                     shown={filtered.length}
+                    loading={loading}
                     scrollRef={scrollRef}
                     onScroll={onScroll}
                     row={row}

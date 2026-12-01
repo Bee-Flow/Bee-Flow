@@ -30,7 +30,7 @@ export function TemplateFillList({ templates, loading, failed, onPick }: Templat
     let note: string | null = null;
     if (loading) note = t('chat_templates.loading', 'Loading templates…');
     else if (failed) note = t('chat_templates.load_error', 'Your templates could not be loaded.');
-    else if (templates.length === 0) note = t('chat_templates.empty', 'No templates yet. Make one in Studio → Documents.');
+    else if (templates.length === 0) note = t('chat_flow.templates_empty', 'No templates yet. Once one is made in your organisation, it shows up here.');
     else if (shown.length === 0) note = t('chat_templates.no_match', 'No template matches your search.');
 
     return (

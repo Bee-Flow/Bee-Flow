@@ -61,6 +61,16 @@ describe('DirectChatView: the title and home of an open chat', () => {
         expect(screen.queryByTestId('home-chip')).toBeNull();
     });
 
+    it('the project pill can be left before the first message, not after: the chat is filed there already', () => {
+        const project = { id: 'p1', name: 'Kantoorverhuizing' };
+        const fresh = renderDirectChatView({ ...directChatViewProps([], { id: null }), activeProject: project });
+        expect(screen.getByRole('button', { name: 'Stop chatting in project Kantoorverhuizing' })).toBeInTheDocument();
+        fresh.unmount();
+        renderDirectChatView({ ...directChatViewProps(MESSAGES, { id: 'c1', title: 'Notes', user_id: 'u1', project_id: 'p1' }), activeProject: project });
+        expect(screen.getByRole('button', { name: 'Open project Kantoorverhuizing' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Stop chatting in project Kantoorverhuizing' })).toBeNull();
+    });
+
     it('a new chat and an incognito chat have no title or chip', () => {
         const fresh = renderDirectChatView(directChatViewProps([], { id: null }));
         expect(screen.queryByTestId('chat-title-home')).toBeNull();

@@ -348,6 +348,14 @@ describe('Sidebar — Pinned and Recent chats', () => {
         expect(within(recent).queryByText('Lunch plan')).toBeNull();
     });
 
+    it('does not say "No chats yet" while the lists are still being read', () => {
+        const { unmount } = renderSidebar({ allAgentConversations: [], agents, chatsLoading: true });
+        expect(screen.queryByText(/No chats yet/)).toBeNull();
+        unmount();
+        renderSidebar({ allAgentConversations: [], agents, chatsLoading: false });
+        expect(screen.getByText(/No chats yet/)).toBeTruthy();
+    });
+
     it('leaves Pinned out while nothing is pinned', () => {
         renderSidebar({ allAgentConversations: convs.filter(c => !c.pinned), agents });
         expect(screen.queryByTestId('sidebar-pinned')).toBeNull();

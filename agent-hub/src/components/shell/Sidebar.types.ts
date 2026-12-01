@@ -42,6 +42,8 @@ export interface SidebarProps extends ConversationHandlers, ConversationSource {
     onDirectChat?: (() => void) | null;
     directChatMode: boolean;
     directConversations: SidebarConversation[];
+    /** The chat lists are still being read for the first time: no "No chats yet" until they have answered. */
+    chatsLoading?: boolean;
     onToggleFavorite?: (agentId: string) => void;
     projects?: Project[];
     onOpenProject?: (project: Project) => void;
