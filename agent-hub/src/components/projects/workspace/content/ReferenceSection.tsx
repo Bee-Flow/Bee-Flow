@@ -28,7 +28,7 @@ export default function ReferenceSection({ projectId, project, role, currentUser
     const files = useProjectFilesQuery(projectId);
     const filesKbIds = useMemo(() => [project?.filesKbId, files.data?.kbId], [project?.filesKbId, files.data?.kbId]);
     const add = [
-        { id: 'upload', label: t('project_work.knowledge.add_files', 'Upload reference files'), icon: Upload, onSelect: () => setUpload(n => n + 1) },
+        { id: 'upload', label: t('documents_library.reference.upload', 'Upload reference files'), icon: Upload, onSelect: () => setUpload(n => n + 1) },
         { id: 'kb', label: t('project_work.knowledge.add_kb', 'Link a knowledge base'), icon: BookOpen, onSelect: () => setLinkBase(n => n + 1) },
     ];
     const title = t('project_work.library.reference_title', 'Reference for Bee');

@@ -6,7 +6,7 @@
 // creating a document or notebook straight inside a project, the project's own
 // files, and the caller's own items for the "add existing" pickers.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type UseInfiniteQueryResult } from '@tanstack/react-query';
 import { API_BASE, authFetch } from '../../utils/helpers';
 import { apiClient } from '../client';
 import { projectErrorFromResponse, toProjectError } from './projectErrors';
@@ -188,7 +188,7 @@ function useInvalidateContent(projectId: string) {
     };
 }
 
-export interface NewDocumentVars { name: string; docType?: string; starterId?: string; templateId?: string; locale?: string }
+export interface NewDocumentVars { name: string; docType?: string; starterId?: string; templateId?: string; locale?: string; /** Open the one started here before and never touched, instead of a second one. */ reuseBlank?: boolean }
 
 export function useCreateProjectDocument(projectId: string) {
     const invalidate = useInvalidateContent(projectId);
@@ -298,16 +298,59 @@ export function useDeleteProjectFile(projectId: string) {
 
 // ── The caller's own items, for the "add existing" pickers ──────────────────
 
+interface Page<T> { items: T[]; next: number | null }
+
+/** A list read page by page (a picker's "Show more"); the search is the server's, so it finds what is not loaded yet. */
+export type PagedQuery<T> = UseInfiniteQueryResult<InfiniteData<Page<T>>, Error>;
+
+const PICKER_PAGE = 100;
+
+/** Every page of a list the server pages. */
+async function everyPage<T>(read: (offset: number) => Promise<T[]>): Promise<T[]> {
+    const items: T[] = [];
+    for (let offset = 0; ; offset += PICKER_PAGE) {
+        const page = await read(offset);
+        items.push(...page);
+        if (page.length < PICKER_PAGE) return items;
+    }
+}
+
+function usePaged<T>(key: readonly unknown[], enabled: boolean, read: (offset: number, signal: AbortSignal) => Promise<T[]>): PagedQuery<T> {
+    return useInfiniteQuery<Page<T>, Error, InfiniteData<Page<T>>, readonly unknown[], number>({
+        queryKey: key,
+        enabled,
+        initialPageParam: 0,
+        queryFn: async ({ pageParam, signal }) => {
+            const items = await read(pageParam, signal);
+            return { items, next: items.length < PICKER_PAGE ? null : pageParam + PICKER_PAGE };
+        },
+        getNextPageParam: (last) => last.next,
+        // What was found stays on screen while the next search runs.
+        placeholderData: keepPreviousData,
+    });
+}
+
+/** The caller's own documents, notebooks left out (they are moved as notebooks). */
+export function useMyDocumentPages(enabled: boolean, search = '') {
+    return usePaged<MyDocument>([...contentKeys.mine('documents'), search], enabled, async (offset, signal) => {
+        const body = await apiClient.get<{ documents?: MyDocument[] }>('/api/studio-documents', {
+            signal, query: { kind: 'document', sort: 'updated', mine: '1', notebooks: '0', limit: PICKER_PAGE, offset, ...(search ? { query: search } : {}) },
+        });
+        return Array.isArray(body?.documents) ? body!.documents! : [];
+    });
+}
+
+/** Every document the caller may read (their own, and what is shared with them). */
 export function useMyDocumentsQuery(enabled: boolean) {
     return useQuery<MyDocument[], Error>({
-        queryKey: contentKeys.mine('documents'),
+        queryKey: [...contentKeys.mine('documents'), 'readable'],
         enabled,
-        queryFn: async ({ signal }) => {
+        queryFn: ({ signal }) => everyPage(async (offset) => {
             const body = await apiClient.get<{ documents?: MyDocument[] }>('/api/studio-documents', {
-                signal, query: { kind: 'document', sort: 'updated', limit: 100 },
+                signal, query: { kind: 'document', sort: 'updated', limit: PICKER_PAGE, offset },
             });
             return Array.isArray(body?.documents) ? body!.documents! : [];
-        },
+        }),
     });
 }
 
@@ -326,25 +369,26 @@ export function useMyTemplatesQuery(enabled: boolean) {
         queryKey: contentKeys.mine('templates'),
         enabled,
         queryFn: async ({ signal }) => {
-            const body = await apiClient.get<{ documents?: MyTemplate[]; spreadsheets?: boolean }>('/api/studio-documents', {
-                signal, query: { kind: 'template', sort: 'updated', limit: 100 },
+            let spreadsheets = false;
+            // Every template, not the first page of them: one that is not offered cannot be used.
+            const rows = await everyPage(async (offset) => {
+                const body = await apiClient.get<{ documents?: MyTemplate[]; spreadsheets?: boolean }>('/api/studio-documents', {
+                    signal, query: { kind: 'template', sort: 'updated', limit: PICKER_PAGE, offset },
+                });
+                spreadsheets = body?.spreadsheets === true;
+                return Array.isArray(body?.documents) ? body!.documents! : [];
             });
-            const rows = Array.isArray(body?.documents) ? body!.documents! : [];
-            return { templates: rows.filter(d => d.docType !== 'spreadsheet'), spreadsheets: body?.spreadsheets === true };
+            return { templates: rows.filter(d => d.docType !== 'spreadsheet'), spreadsheets };
         },
     });
 }
 
-export function useMyNotebooksQuery(enabled: boolean) {
-    return useQuery<MyNotebook[], Error>({
-        queryKey: contentKeys.mine('notebooks'),
-        enabled,
-        queryFn: async ({ signal }) => {
-            const body = await apiClient.get<{ notebooks?: MyNotebook[] }>('/api/notebooks', {
-                signal, query: { sort: 'activity', limit: 60 },
-            });
-            return Array.isArray(body?.notebooks) ? body!.notebooks! : [];
-        },
+export function useMyNotebookPages(enabled: boolean, search = '') {
+    return usePaged<MyNotebook>([...contentKeys.mine('notebooks'), search], enabled, async (offset, signal) => {
+        const body = await apiClient.get<{ notebooks?: MyNotebook[] }>('/api/notebooks', {
+            signal, query: { sort: 'activity', limit: PICKER_PAGE, offset, ...(search ? { search } : {}) },
+        });
+        return Array.isArray(body?.notebooks) ? body!.notebooks! : [];
     });
 }
 
@@ -355,10 +399,10 @@ export function useMyMeetingsQuery(enabled: boolean) {
         queryKey: contentKeys.mine('meetings'),
         enabled,
         queryFn: async ({ signal }) => {
-            const body = await apiClient.get<{ transcriptions?: MyMeeting[] }>('/api/transcriptions', {
-                signal, query: { limit: 100 },
+            const rows = await everyPage(async (offset) => {
+                const body = await apiClient.get<{ transcriptions?: MyMeeting[] }>('/api/transcriptions', { signal, query: { limit: PICKER_PAGE, offset } });
+                return Array.isArray(body?.transcriptions) ? body!.transcriptions! : [];
             });
-            const rows = Array.isArray(body?.transcriptions) ? body!.transcriptions! : [];
             return rows.filter(m => m.isOwner !== false);
         },
     });

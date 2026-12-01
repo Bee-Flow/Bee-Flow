@@ -81,7 +81,7 @@ describe('the editor bar', () => {
         expect(p.onPrint).toHaveBeenCalled();
         await userEvent.click(screen.getByRole('button', { name: 'More' }));
         const more = screen.getAllByRole('menuitem').map((m) => m.textContent);
-        expect(more).toEqual(expect.arrayContaining(['Rename', 'Edit template', 'Stop using the house style', 'Outline', 'Find in document', 'Comments', 'History', 'Keyboard shortcuts', 'Move to a project']));
+        expect(more).toEqual(expect.arrayContaining(['Rename', 'Edit template', 'Stop using the house style', 'Outline', 'Find in document', 'Comments', 'History', 'Keyboard shortcuts', 'Make a copy', 'Move to project…', 'Archive']));
         expect(more).not.toContain('Read without editing');
     });
 
@@ -125,10 +125,9 @@ describe('the editor bar', () => {
         expect(await within(share).findByText('2 people and 1 group can open this.')).toBeInTheDocument();
         expect(within(share).getByTestId('share-person-user:u-ilse')).toHaveTextContent('Ilse VerbeekEditor');
         expect(within(share).getByTestId('share-person-group:g-tax')).toHaveTextContent('Team BelastingenEditor');
-        // The move is the document's own filing (a project and a folder), not a second way to move it.
         await userEvent.click(within(share).getByRole('button', { name: 'Move to project…' }));
-        expect(await screen.findByRole('dialog', { name: 'Move to a project' })).toBeInTheDocument();
-        await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+        expect(await screen.findByRole('dialog', { name: 'Move "Offerte De Vries BV" to a project' })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         await userEvent.click(screen.getByTestId('home-chip'));
         await userEvent.click(await screen.findByRole('button', { name: 'Change who can open this…' }));
         expect(await screen.findByRole('combobox', { name: 'Who has access' })).toBeInTheDocument();

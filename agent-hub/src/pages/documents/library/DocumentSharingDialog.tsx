@@ -12,7 +12,7 @@ interface Sharing { audience: 'private' | 'organisation' | 'restricted'; sharedG
 const CONTROL = 'rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 text-sm';
 const needsRecipient = (value: Sharing | undefined) => value?.audience === 'restricted' && !value.sharedGroups.length && !value.sharedUserIds.length;
 
-export default function DocumentSharingDialog({ row, onClose }: { row: LibraryRow; onClose: () => void }) {
+export default function DocumentSharingDialog({ row, onClose }: { row: Pick<LibraryRow, 'id' | 'name' | 'docType'> & { userId?: string }; onClose: () => void }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const base = `${isNotebookRow(row) ? '/notebooks' : ''}/${encodeURIComponent(row.id)}/sharing`;

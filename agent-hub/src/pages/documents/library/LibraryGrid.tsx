@@ -10,7 +10,7 @@ import { Menu } from '@/ui/Menu';
 import type { LibraryRow } from '../documentQueries';
 import DocumentCard, { CARD_GRID, CardGridSkeleton } from './DocumentCard';
 import type { LibraryListProps } from './LibraryList';
-import { CategoryChips, KindLabel, useRowActions, useRowMetaParts, type Ask } from './libraryRowParts';
+import { CategoryChips, KindLabel, useRowActions, useRowMetaParts } from './libraryRowParts';
 
 /**
  * The card's one line under the name: its kind (the badge shows it, but only to the eye), its sources (a
@@ -33,10 +33,10 @@ function cardTags(row: LibraryRow, archived: boolean) {
     );
 }
 
-function DocCard({ row, props, onAsk }: { row: LibraryRow; props: LibraryListProps; onAsk: Ask }) {
+function DocCard({ row, props }: { row: LibraryRow; props: LibraryListProps }) {
     const { t } = useTranslation();
     const lines = useCardLines(row, props);
-    const actions = useRowActions(row, props, onAsk);
+    const actions = useRowActions(row, props);
     const selected = props.selection.includes(row.id);
     const selectable = !props.archivedView && !row.managed && row.userId === props.currentUserId;
     return (
@@ -58,10 +58,10 @@ export function GridSkeleton({ label }: { label: string }) {
     return <CardGridSkeleton label={label} />;
 }
 
-export default function LibraryGrid({ props, onAsk }: { props: LibraryListProps; onAsk: Ask }) {
+export default function LibraryGrid({ props }: { props: LibraryListProps }) {
     return (
         <ul className={cx(CARD_GRID, 'transition-opacity', props.refreshing && 'opacity-60')} aria-busy={props.refreshing || undefined} data-testid="library-grid">
-            {props.rows.map((row) => <DocCard key={row.id} row={row} props={props} onAsk={onAsk} />)}
+            {props.rows.map((row) => <DocCard key={row.id} row={row} props={props} />)}
         </ul>
     );
 }

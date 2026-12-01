@@ -30,7 +30,7 @@ export interface SheetBarProps {
 export default function SheetBar(props: SheetBarProps) {
     const { t } = useTranslation();
     const { initial, readOnly, ready, downloading } = props;
-    const filing = useFilingItem(initial, props.currentUserId);
+    const filing = useFilingItem({ ...initial, name: props.name }, props.currentUserId, { isPanel: props.isPanel, onLeave: props.onLeave });
     const share = useEditorShare({ ...initial, name: props.name }, props.currentUserId, filing.open);
     const rename = useRenameItem(props.name, !readOnly, props.onRename);
     const downloads: EditorMenuItem[] = [
@@ -39,7 +39,7 @@ export default function SheetBar(props: SheetBarProps) {
     ];
     const more: EditorMenuItem[] = [
         ...(rename.item ? [rename.item] : []),
-        ...(filing.item ? [filing.item] : []),
+        ...filing.items,
         ...(props.onOpenInStudio ? [{ id: 'full-screen', label: t('doc_redesign.menu.full_screen', 'Open full screen'), icon: Maximize2, onSelect: props.onOpenInStudio }] : []),
     ];
     return (

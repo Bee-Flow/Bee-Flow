@@ -145,8 +145,12 @@ describe('NotebooksTab: create and add', () => {
         renderTab('editor');
         await user.click(await screen.findByTestId('notebooks-add-existing'));
         const dialog = await screen.findByRole('dialog', { name: 'Move a notebook here' });
-        expect(await within(dialog).findByText(/In another project, adding moves it here/)).toBeInTheDocument();
+        expect(await within(dialog).findByText(/In another project/)).toBeInTheDocument();
         await user.click(within(dialog).getByRole('button', { name: 'Move Old notes here' }));
+        // It leaves that project: asked first, nothing moved yet.
+        expect(within(dialog).getByText(/Moving it here takes it out of there/)).toBeInTheDocument();
+        expect(client.put).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Move it here' }));
         expect(await within(dialog).findByText('Not found, or not yours to move')).toBeInTheDocument();
     });
 });
