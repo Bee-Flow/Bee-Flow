@@ -146,7 +146,7 @@ describe('sheet assistant panel errors and states', () => {
     it('remembers whether the panel is open', async () => {
         const { user } = await open();
         expect(localStorage.getItem('sheetAssistantOpen')).toBe('1');
-        await user.click(screen.getByRole('button', { name: 'Close Bee' }));
+        await user.click(screen.getByRole('button', { name: 'Close Ask Bee' }));
         expect(localStorage.getItem('sheetAssistantOpen')).toBe('0');
     });
 });
