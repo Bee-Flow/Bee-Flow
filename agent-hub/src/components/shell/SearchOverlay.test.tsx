@@ -131,6 +131,23 @@ describe('SearchOverlay', () => {
         expect(screen.getByTestId('search-empty-where').textContent).toBe('Searched: Projects, Chats, Documents.');
     });
 
+    it('does not name what the person has no way to open when it says what was searched', async () => {
+        answer({ results: { chats: [], documents: [], automations: [], skills: [], webpages: [] }, searched: ['chats', 'documents', 'automations', 'skills', 'webpages'] });
+        renderOverlay();
+        await type('zebra');
+        await waitFor(() => expect(screen.getByTestId('search-empty')).toBeTruthy());
+        expect(screen.getByTestId('search-empty-where').textContent).toBe('Searched: Chats, Documents.');
+    });
+
+    it('names the Studio sections and Webpages for someone who has those places', async () => {
+        answer({ results: { chats: [], automations: [], webpages: [] }, searched: ['chats', 'automations', 'webpages'] });
+        const places = ['studio', 'webpages'].map((id) => ({ id, label: id, Icon: () => null, page: id, words: [] }));
+        renderOverlay({ places });
+        await type('zebra');
+        await waitFor(() => expect(screen.getByTestId('search-empty')).toBeTruthy());
+        expect(screen.getByTestId('search-empty-where').textContent).toBe('Searched: Chats, Webpages, Automations.');
+    });
+
     it('under encryption says how many recent chats were read, and reads older ones on request', async () => {
         const user = userEvent.setup();
         fetchMock
