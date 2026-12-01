@@ -8,16 +8,16 @@
  * next step, what waits and the latest result, with "Ask Bee" beside the page. The other tabs are the same for
  * everyone, and have "Ask Bee" beside them.
  */
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useCoworkMode } from '../coworkDisplayMode';
 import { canTry } from '../coworkPlanModel';
 import { teamworkRequest } from '../coworkTeamworkRequest';
 import type { CoworkGlobalDestination } from '@/api/coworkProposals';
 import { administersOrg } from '../coworkViewer';
-import { TaskBack } from '../CoworkPageFrame';
 import CoworkPendingPage from '../CoworkPendingPage';
 import { useTakePendingQuestion } from '../usePendingBeeDraft';
-import type { CoworkSheetPanelProps } from '../coworkSheetPanels';
+import { pageName, type CoworkSheetPanelProps } from '../coworkSheetPanels';
 import CoworkOrbComposer from './CoworkOrbComposer';
 import useTaskConversation, { type TaskConversation } from './useTaskConversation';
 import CoworkTaskBee from './CoworkTaskBee';
@@ -31,7 +31,7 @@ import CoworkTaskPeople, { type PeopleRowId } from './CoworkTaskPeople';
 import CoworkTaskSettings, { SETTING_DRAFTS } from './CoworkTaskSettings';
 import CoworkTaskShared from './CoworkTaskShared';
 import CoworkTaskSteps from './CoworkTaskSteps';
-import type { TaskTab } from './CoworkTaskTabs';
+import type { TaskTab } from './orbViews';
 import MomentActions, { type MomentDoes } from './MomentActions';
 import ProposalReview from './ProposalReview';
 import { MoreActions, QuickButtons } from './TaskQuickActions';
@@ -54,7 +54,8 @@ import { ItemPage } from '@/ui/PageTemplates';
 import { PageHeader } from '@/ui/PageHeader';
 import { Tabs, tabId as uiTabId, tabPanelId } from '@/ui/Tabs';
 
-type OwnProps = CoworkSheetPanelProps & { item: CoworkItem };
+/** `onGone`: it is deleted or given away, so nothing of it is read any more. */
+type OwnProps = CoworkSheetPanelProps & { item: CoworkItem; onGone: () => void };
 
 /** Whether the organisation has automations: then a task may get fixed steps. */
 function useMayPlan(): boolean {
@@ -101,14 +102,19 @@ function useTabs(item: CoworkItem, t: TranslateFn): Array<{ id: AssignmentTab; l
     ];
 }
 
+/** A row of Settings that was asked for has the focus: after the menu it was asked from gave it back. */
+function focusRow(id: string) {
+    window.setTimeout(() => document.querySelector<HTMLElement>(`[data-row="${id}"]`)?.focus({ preventScroll: true }), 0);
+}
+
 /** What the header's menu opens. */
 function openFromMenu({ nav }: PageParts, what: Parameters<Parameters<typeof MoreActions>[0]['onOpen']>[0]) {
     switch (what) {
         case 'delete': return nav.setView('delete');
         case 'runs': return nav.openTab('runs');
         case 'settings': return nav.openTab('settings');
-        case 'when': nav.setSetting('when'); return nav.openTab('settings');
-        default: nav.setPeople(what); return nav.openTab('settings');
+        case 'when': nav.setSetting('when'); nav.openTab('settings'); return focusRow('when');
+        default: nav.setPeople(what); nav.openTab('settings'); return focusRow(what);
     }
 }
 
@@ -318,7 +324,7 @@ function showsChange(nav: Nav, underBee: boolean): boolean {
 }
 
 /** Everything the parts of the page work with, put together once. */
-function usePage({ item, facts, panel, open: openPage, close, user, fillComposer }: OwnProps & { facts: Facts }) {
+function usePage({ item, facts, panel, open: openPage, close, user, fillComposer, onGone }: OwnProps & { facts: Facts }) {
     const { t, locale } = useTranslation();
     const mayPlan = useMayPlan();
     const agents = useCoworkAgents(facts.mode === 'agent');
@@ -337,8 +343,8 @@ function usePage({ item, facts, panel, open: openPage, close, user, fillComposer
     const actions = useTaskActions({ item, facts, nav, withBee, say: chat.say });
     const { moment, does } = useMoment({ item, facts, nav, chat, actions, withBee, rebuild });
     const page: PageParts = { item, facts, nav, chat, moment, does, actions, mayPlan, locale, t, open, close, rebuild, select,
-        gone: () => { forgetTask(item.id); close(); },
-        share: () => { nav.setPeople('share'); nav.openTab('settings'); },
+        gone: () => { forgetTask(item.id); onGone(); close(); },
+        share: () => { nav.setPeople('share'); nav.openTab('settings'); focusRow('share'); },
         agentName: agents.find((a) => a.id === item.agentId)?.name ?? null };
     return { page, withBee, underBee };
 }
@@ -386,13 +392,19 @@ function CoworkTaskView(props: CoworkSheetPanelProps) {
     const { t } = useTranslation();
     const id = props.panel.kind === 'task' ? props.panel.id : '';
     const item = useCoworkItem(id);
-    const back = <TaskBack onBack={props.close} />;
+    const [gone, setGone] = useState('');
+    const page = (content: ReactNode) => (
+        <ItemPage header={<PageHeader title={pageName('task', t)} crumbs={[{ label: t('sidebar.cowork', 'Cowork'), onClick: props.close }]} />}>{content}</ItemPage>
+    );
     const ask = (message: string) => props.fillComposer(message, 'ask');
-    if (item.isPending) return <CoworkPendingPage waitForTask message={t('cowork_task.loading', 'Opening the assignment…')} ask={ask}>{back}</CoworkPendingPage>;
+    // At once, before everything of Cowork is read again: what is not shown any more is not read, and answers no "not found".
+    const leave = () => flushSync(() => setGone(id));
+    if (gone && gone === id) return page(null);
+    if (item.isPending) return page(<CoworkPendingPage waitForTask message={t('cowork_task.loading', 'Opening the assignment…')} ask={ask} />);
     // Not the reader's own: a task a colleague shared with them, or one that is gone.
     if (item.data === null) return <CoworkTaskShared {...props} />;
-    if (!item.data) return <CoworkPendingPage key="unavailable" message={t('cowork_task.load_failed', 'I couldn’t open this assignment.')} ask={ask} retry={() => { void item.refetch(); }}>{back}</CoworkPendingPage>;
-    return <OwnTask key={id} {...props} item={item.data} />;
+    if (!item.data) return page(<CoworkPendingPage key="unavailable" message={t('cowork_task.load_failed', 'I couldn’t open this assignment.')} ask={ask} retry={() => { void item.refetch(); }} />);
+    return <OwnTask key={id} {...props} item={item.data} onGone={leave} />;
 }
 
 export default CoworkTaskView;

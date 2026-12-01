@@ -5,6 +5,7 @@
  * (the wording itself) goes back to the box with "Change my request", or is simply told to Bee.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { closesOnEscape } from './closesOnEscape';
 import CoworkActivity from './CoworkActivity';
 import CoworkConfirmAgent from './CoworkConfirmAgent';
 import { SendsToRow, UsesRow } from './CoworkConfirmRows';
@@ -46,6 +47,14 @@ function Row({ label, children, testId }: { label: string; children: ReactNode; 
     </>;
 }
 
+/** Closing the fields of a row: the link that opened them takes the focus back. */
+function useFocusBack(row: 'cowork-readback-when' | 'cowork-readback-result') {
+    const box = useRef<HTMLDivElement>(null);
+    const [backs, setBacks] = useState(0);
+    useEffect(() => { if (backs > 0) box.current?.closest('[data-testid="cowork-confirm"]')?.querySelector<HTMLElement>(`[data-testid="${row}"] button`)?.focus(); }, [backs, row]);
+    return [box, () => setBacks(n => n + 1)] as const;
+}
+
 /** What it says now, with the link that opens its fields. */
 function Said({ children, onChange, label, t }: { children: ReactNode; onChange?: () => void; label: string; t: TranslateFn }) {
     return <span className="flex flex-wrap items-baseline gap-x-2">
@@ -80,15 +89,16 @@ function othersWords(steps: boolean, showFirst: boolean, t: TranslateFn): string
 
 function ResultRow({ view, steps, onChoose, t }: Pick<CoworkReadbackProps, 'steps' | 'onChoose'> & { view: ConfirmView; t: TranslateFn }) {
     const [changing, setChanging] = useState(false);
+    const [row, focusBack] = useFocusBack('cowork-readback-result');
     const label = t('cowork_home_flow.readback.result', 'Result to');
     const editable = view.deliveryRequested && isClockPayload(view.payload);
     const fields = useRef<HTMLDivElement>(null);
     useEffect(() => { if (changing) fields.current?.querySelector<HTMLElement>('input, button')?.focus(); }, [changing]);
-    return <Row label={label} testId="cowork-readback-result">
-        {changing ? <div ref={fields}><SendsToRow view={view} onChoose={onChoose} t={t} steps={steps} /></div>
+    return <Row label={label} testId="cowork-readback-result"><div ref={row}>
+        {changing ? <div ref={fields} onKeyDownCapture={closesOnEscape(() => { setChanging(false); focusBack(); })}><SendsToRow view={view} onChoose={onChoose} t={t} steps={steps} /></div>
             : <Said label={label} t={t} onChange={editable ? () => setChanging(true) : undefined}>{resultWords(view, t)}</Said>}
         {!changing && view.sendsToOthers && <span className={`block ${META}`}>{othersWords(steps, view.showFirst, t)}</span>}
-    </Row>;
+    </div></Row>;
 }
 
 /** Why the button waits, in the words of the row that is still open. */
@@ -112,14 +122,6 @@ function useWhen({ draft, choices }: Pick<CoworkReadbackProps, 'draft' | 'choice
     return { clock, asked, open, setChanging };
 }
 
-/** Closing the fields of the When row remounts the card: the link that opened them takes the focus back. */
-function useFocusBack() {
-    const card = useRef<HTMLDivElement>(null);
-    const [backs, setBacks] = useState(0);
-    useEffect(() => { if (backs > 0) card.current?.querySelector<HTMLElement>('[data-testid="cowork-readback-when"] button')?.focus(); }, [backs]);
-    return [card, () => setBacks(n => n + 1)] as const;
-}
-
 type When = ReturnType<typeof useWhen>;
 
 /** The fields of the When row. Opened by its Change link, the focus goes into them. */
@@ -129,7 +131,7 @@ function WhenFields({ draft, when, input, onKeep, t }: { draft: CoworkDraft; whe
     useEffect(() => { if (change) box.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], select, input')?.focus(); }, [change]);
     const known = change ? {} : scheduleInputs(draft);
     const gapWords = draft.spec?.mailStartGap;
-    return <div ref={box} className="grid justify-items-start gap-2">
+    return <div ref={box} className="grid justify-items-start gap-2" onKeyDownCapture={change ? closesOnEscape(onKeep) : undefined}>
         {when.asked && gapWords && <p className={`m-0 ${META}`} role="note" data-testid="cowork-mail-gap">{mailGapWords(gapWords, t)}</p>}
         <div className="flex flex-wrap items-end gap-x-3 gap-y-2 text-[13px]"><ScheduleFields input={input} {...known} /></div>
         {change && <button type="button" className={LINK_BUTTON} onClick={onKeep}>{t('cowork_home_flow.readback.keep', 'Keep it as it was')}</button>}
@@ -213,7 +215,7 @@ export default function CoworkReadback(props: CoworkReadbackProps) {
     const { t } = useTranslation();
     const view = confirmView(draft, choices, sentence, catalogue);
     const when = useWhen(props, view);
-    const [card, focusBack] = useFocusBack();
+    const [card, focusBack] = useFocusBack('cowork-readback-when');
     return <CoworkActivity message={t('cowork_home_flow.readback.heading', 'This is what I understood. Is it right?')} work={{ action: 'ask' }} tone="rest" testId="cowork-confirm">
         {/* Opened and closed, the When row starts again from what the assignment says then. */}
         <div ref={card}><ReadbackCard key={when.open ? 'choosing' : 'said'} {...props} view={view} when={when} onKeep={() => { when.setChanging(false); focusBack(); }} /></div>

@@ -62,7 +62,9 @@ export function RunHistory({itemId, facts, onSteps, t}: {itemId: string; facts: 
     </RunRead>;
 }
 
-function startingMessage(item: CoworkItem, t: TranslateFn) {
+/** While the first run of an approved one-off is on the go; nothing at any other time. */
+function startingMessage(item: CoworkItem, { firstRun, liveKind }: Facts, t: TranslateFn): string | undefined {
+    if (!firstRun || liveKind !== 'running') return undefined;
     const status = item.planId
         ? t('cowork_task.live.approved_running', 'Approved · Bee is working on your assignment.')
         : t('cowork_task.live.working', 'Working on it');
@@ -76,7 +78,7 @@ export function CurrentActivity({ item, facts, action, t }: { item: CoworkItem; 
     const completed = latest && latest.id === observedRunId && runStatus(latest) === 'done' ? latest : null;
     if (!facts.live && (!completed || facts.blocked)) return null;
     const run = facts.liveRun ?? completed;
-    const message = facts.firstRun && facts.liveKind === 'running' ? startingMessage(item, t) : undefined;
+    const message = startingMessage(item, facts, t);
     return <>
         {message && run && <p role="status" className={META}>{message}</p>}
         <CoworkTaskLive action={action} startingTest={facts.startingTest} coworkId={item.id} kind={facts.liveKind} prompt={item.prompt} making={facts.maker.making} job={facts.job} tryState={facts.tryOut.state}

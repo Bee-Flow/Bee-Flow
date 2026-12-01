@@ -3,7 +3,7 @@
 // on it. A test replaces only the part of the world it is about.
 import type { ReactNode } from 'react';
 import { screen } from '@testing-library/react';
-import CoworkPageFrame from '../CoworkPageFrame';
+import { createPendingBeeDraft, PendingBeeDraft } from '../usePendingBeeDraft';
 import { vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { renderWithClient } from '@/test/render';
@@ -203,8 +203,9 @@ function openTaskAs(mode: CoworkMode, world: World = {}, panel: CoworkSheetPanel
     const fillComposer = vi.fn();
     const props: CoworkSheetPanelProps = { panel, user: null, close, open, fillComposer };
     const page = panel.kind === 'shared' ? <CoworkTaskShared {...props} /> : <CoworkTaskView {...props} />;
+    const draft = createPendingBeeDraft();
     const { unmount } = renderWithClient(<DisplayMode.Provider value={mode}>
-        <CoworkPageFrame label="Cowork" onBack={close} ownBack>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</CoworkPageFrame>
+        <PendingBeeDraft.Provider value={draft}>{world.automations ? <WithAutomations>{page}</WithAutomations> : page}</PendingBeeDraft.Provider>
     </DisplayMode.Provider>);
     return { ...served, leave: unmount, close, open, fillComposer, user: userEvent.setup() };
 }

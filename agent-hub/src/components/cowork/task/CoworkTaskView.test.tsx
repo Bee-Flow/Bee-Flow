@@ -242,8 +242,9 @@ describe('CoworkTaskView', () => {
         await selectTab(user, 'Overview');
         await user.click(screen.getByRole('button', { name: 'More actions' }));
         await user.click(screen.getByRole('menuitem', { name: 'Share' }));
-        expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toHaveFocus();
+        expect(screen.getByRole('tab', { name: 'Settings', selected: true })).toBeVisible();
         expect(shareRow()).toHaveAttribute('aria-expanded', 'true');
+        await waitFor(() => expect(shareRow()).toHaveFocus());
         // Nobody is chosen for them: one click must not share it with the first of the alphabet.
         expect(await within(people).findByLabelText('Colleague')).toHaveValue('');
         expect(within(people).getAllByRole('button', { name: 'Share' }).at(-1)).toBeDisabled();
@@ -346,7 +347,7 @@ describe('CoworkTaskView', () => {
             shared: { role: 'viewer', item: { id: 'w1', title: 'Stock check', prompt: 'Check the stock.', repeatInterval: 'daily', nextRunAt: null, lastStatus: 'success', isActive: true, triggerKind: 'schedule' }, runs: [{ id: 'r9', status: 'success', startedAt: '2026-11-23T08:00:00.000Z', result: 'All in stock.', durationMs: 900 }] },
         });
         const shared = await screen.findByTestId('cowork-task-shared');
-        expect(await within(shared).findByTestId('cowork-task-shared-by')).toHaveTextContent('Shared by Sam Peters');
+        expect(await within(shared).findByTestId('cowork-task-shared-by')).toHaveTextContent('You can see it. Only Sam Peters can change it.');
         expect(within(shared).getByTestId('cowork-task-when')).toHaveTextContent('as Sam Peters set it up');
         const bee = within(shared).getByRole('textbox', { name: 'Ask Bee…' });
         await user.type(bee, 'Toon de eerdere uitvoeringen{Enter}');
@@ -355,10 +356,13 @@ describe('CoworkTaskView', () => {
         expect(within(shared).getByText('Only the owner can change this shared assignment.')).toBeVisible();
         await user.type(bee, 'Toon het resultaat{Enter}');
         expect(within(shared).getByTestId('cowork-task-result-text')).toHaveTextContent('All in stock.');
-        await user.click(within(shared).getByRole('button', { name: 'Advanced' }));
-        expect(within(shared).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Result', 'History']);
-        expect(within(await selectTab(user, 'History')).getByTestId('cowork-task-run-line')).toHaveTextContent('All in stock.');
-        for (const name of ['Run now', 'Pause', 'Share', 'More actions']) expect(within(shared).queryByRole('button', { name })).toBeNull();
+        // The page of every item: where it is and who shared it in the header, its parts as tabs.
+        expect(screen.getByRole('heading', { level: 1, name: 'Stock check' })).toBeVisible();
+        expect(screen.getByTestId('home-chip')).toHaveTextContent('Shared by Sam Peters');
+        expect(within(screen.getByTestId('page-header')).getByRole('button', { name: 'Cowork' })).toBeVisible();
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Result', 'Earlier runs']);
+        expect(within(await selectTab(user, 'Earlier runs')).getByTestId('cowork-task-run-line')).toHaveTextContent('All in stock.');
+        for (const name of ['Run now', 'Pause', 'Share', 'More actions', 'Advanced', 'Back to the orb']) expect(screen.queryByRole('button', { name })).toBeNull();
         expect(calls.some((c) => c.method !== 'GET')).toBe(false);
     });
 });

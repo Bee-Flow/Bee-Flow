@@ -28,6 +28,25 @@ describe('deleting an assignment', () => {
         expect(said).toHaveBeenCalledWith('Assignment deleted');
     });
 
+    it('is a question with the focus, and Escape its way out; nothing of it is read again once it is gone', async () => {
+        const { user, sent, all } = await openAdvancedTask({});
+        const ask = async () => {
+            await user.click(screen.getByRole('button', { name: 'More actions' }));
+            await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+            await waitFor(() => expect(screen.getByRole('group', { name: 'Delete this assignment' })).toHaveFocus());
+        };
+        await screen.findByTestId('cowork-task-header');
+        await ask();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByTestId('cowork-task-delete-confirm')).toBeNull();
+        await ask();
+        const before = all('GET', '/api/cowork/w1/plan').length;
+        await user.click(screen.getByRole('button', { name: 'Delete assignment' }));
+        await waitFor(() => expect(sent('DELETE', '/api/cowork/w1')).toBeTruthy());
+        await waitFor(() => expect(screen.queryByTestId('cowork-task-header')).toBeNull());
+        expect(all('GET', '/api/cowork/w1/plan')).toHaveLength(before);
+    });
+
     it('reads the assignments again (the sidebar and the bell count from them) after a delete, a pause or a run', async () => {
         stubRecordingFetch(() => jsonResponse({ success: true }));
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

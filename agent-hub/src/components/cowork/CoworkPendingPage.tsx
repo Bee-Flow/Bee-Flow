@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useState } from 'react';
 import CoworkOrb from './CoworkOrb';
 import { PendingBeeDraft } from './usePendingBeeDraft';
 import { TaskMessageInput } from './task/TaskMessageInput';
@@ -10,10 +10,9 @@ interface Props {
     ask?: (message: string) => void;
     waitForTask?: boolean;
     retry?: () => void;
-    children?: ReactNode;
 }
 
-export default function CoworkPendingPage({message, ask, retry, waitForTask, children}: Props) {
+export default function CoworkPendingPage({message, ask, retry, waitForTask}: Props) {
     const {t} = useTranslation();
     const draft = useContext(PendingBeeDraft);
     const [text, setText] = useState(draft?.read().text || (!waitForTask && draft?.read().question) || '');
@@ -22,7 +21,6 @@ export default function CoworkPendingPage({message, ask, retry, waitForTask, chi
         <CoworkOrb tone={retry ? 'rest' : 'thinking'} />
         <p role={retry ? 'alert' : 'status'}>{message}</p>
         {retry && <button type="button" className={LINK_INLINE} onClick={retry}>{t('cowork_task.retry', 'Try again')}</button>}
-        {children}
         {queued && <p role="status">{t('cowork_home.dialog.queued', 'I’ll take this up with your assignment in a moment.')}</p>}
         {ask && <div className="cowork-conversation" onFocusCapture={() => { draft?.update({focused: true}); }}
             onBlurCapture={() => { draft?.update({focused: false}); }}>
