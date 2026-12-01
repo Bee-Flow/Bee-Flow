@@ -216,19 +216,46 @@ describe('SpreadsheetEditor formulas', () => {
 });
 
 describe('SpreadsheetEditor formula bar', () => {
-    it('is hidden by default and can be toggled', async () => {
+    it('is there by default, and stays hidden once it was hidden', async () => {
         const { user } = await open();
-        expect(screen.queryByRole('textbox', { name: 'Formula bar' })).not.toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Show formula bar' }));
         expect(screen.getByRole('textbox', { name: 'Formula bar' })).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Hide formula bar' }));
         expect(screen.queryByRole('textbox', { name: 'Formula bar' })).not.toBeInTheDocument();
+        expect(localStorage.getItem('sheetFormulaBarVisible')).toBe('0');
+        await user.click(screen.getByRole('button', { name: 'Show formula bar' }));
+        expect(screen.getByRole('textbox', { name: 'Formula bar' })).toBeInTheDocument();
+    });
+
+    it('has undo and redo buttons that follow what can be undone', async () => {
+        load({ A1: '2' });
+        const { user, cell } = await open();
+        const [undo, redo] = [screen.getByRole('button', { name: /^Undo/ }), screen.getByRole('button', { name: /^Redo/ })];
+        expect(undo).toBeDisabled();
+        await user.click(cell('A1'));
+        await user.keyboard('5{Enter}');
+        expect(redo).toBeDisabled();
+        await user.click(undo);
+        expect(cell('A1')).toHaveTextContent('2');
+        expect(undo).toBeDisabled();
+        await user.click(redo);
+        expect(cell('A1')).toHaveTextContent('5');
+        expect(redo).toBeDisabled();
+    });
+
+    it('says how to start in the tool row, so the first value does not move the rows', async () => {
+        load({});
+        const { user, cell } = await open();
+        const row = screen.getByTestId('sheet-tool-row');
+        expect(row).toContainElement(screen.getByTestId('sheet-empty-hint'));
+        await user.click(cell('A1'));
+        await user.keyboard('5{Enter}');
+        expect(screen.queryByTestId('sheet-empty-hint')).not.toBeInTheDocument();
+        expect(row).toBeInTheDocument();
     });
 
     it('shows the raw formula of the selected cell and edits it', async () => {
         load({ A1: '2', B1: '=A1*3' });
         const { user, cell } = await open();
-        await user.click(screen.getByRole('button', { name: 'Show formula bar' }));
         await user.click(cell('B1'));
         const bar = screen.getByRole('textbox', { name: 'Formula bar' });
         expect(bar).toHaveValue('=A1*3');
@@ -240,7 +267,6 @@ describe('SpreadsheetEditor formula bar', () => {
 
     it('offers the functions that match what is being typed', async () => {
         const { user, cell } = await open();
-        await user.click(screen.getByRole('button', { name: 'Show formula bar' }));
         await user.click(cell('A1'));
         await user.type(screen.getByRole('textbox', { name: 'Formula bar' }), '=SU');
         await user.click(screen.getByRole('button', { name: 'SUM' }));
@@ -250,7 +276,6 @@ describe('SpreadsheetEditor formula bar', () => {
     it('in a Dutch sheet, says how to separate arguments while a formula is typed', async () => {
         sheetApi.getSheet.mockResolvedValue({ columns: 26, rows: 0, cells: { A1: '1,5', A2: '2,5' }, readOnly: false, locale: 'nl' });
         const { user, cell } = await open();
-        await user.click(screen.getByRole('button', { name: 'Show formula bar' }));
         await user.click(cell('A3'));
         const hint = /Use ; or , between arguments; function names are English/;
         expect(screen.queryByText(hint)).not.toBeInTheDocument();
@@ -263,7 +288,6 @@ describe('SpreadsheetEditor formula bar', () => {
 
     it('in an English sheet, shows no separator hint', async () => {
         const { user, cell } = await open();
-        await user.click(screen.getByRole('button', { name: 'Show formula bar' }));
         await user.click(cell('A1'));
         await user.type(screen.getByRole('textbox', { name: 'Formula bar' }), '=');
         expect(screen.queryByText(/between arguments/)).not.toBeInTheDocument();
@@ -404,7 +428,6 @@ describe('SpreadsheetEditor view only', () => {
         expect(selected()).toBe('B1');
         await user.paste('nope');
         expect(cell('B1')).toHaveTextContent('');
-        await user.click(screen.getByRole('button', { name: 'Show formula bar' }));
         expect(screen.getByRole('textbox', { name: 'Formula bar' })).toHaveAttribute('readonly');
         await user.click(document.body);
         expect(sheetApi.patchSheet).not.toHaveBeenCalled();
