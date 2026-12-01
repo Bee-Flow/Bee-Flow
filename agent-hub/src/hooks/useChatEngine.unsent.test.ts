@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import scopedStorage from '../utils/scopedStorage';
-import { peekUnsentQuestion } from '../utils/unsentQuestion';
+import { peekUnsentProject, peekUnsentQuestion } from '../utils/unsentQuestion';
 import useChatEngine from './useChatEngine';
 
 /**
@@ -39,6 +39,14 @@ describe('the question of a turn that is not answered yet', () => {
     it('is kept when the stream ends before the answer is done', async () => {
         await ask(() => sse(['event: conversation_created\ndata: {"conversationId":"c1"}\n\n'], 'error'));
         expect(peekUnsentQuestion()).toBe('What is the notice period for Anna Jansen?');
+    });
+
+    it('is kept with the project of a private chat started in one', async () => {
+        fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => sse([], 'error'));
+        const { result } = renderHook(() => useChatEngine({ directMode: { enabled: true }, getMemoryLock: () => null, activeProject: { id: 'p7' } as never }));
+        await act(async () => { await result.current.sendMessage('Question in a project'); });
+        expect(peekUnsentQuestion()).toBe('Question in a project');
+        expect(peekUnsentProject()).toBe('p7');
     });
 
     it('is let go once the answer is done', async () => {

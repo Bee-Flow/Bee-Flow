@@ -49,6 +49,8 @@ export interface OpenTurnInput {
     isDirectMode: boolean;
     /** The question is kept for the tab until the answer is done (utils/unsentQuestion). */
     keepsQuestion?: boolean;
+    /** The project this turn is filed in, kept with the question. */
+    projectId?: string | null;
     agent?: { id?: string; name?: string; avatar?: string } | null;
     conversationId: string | undefined;
     /** Server clock minus browser clock, as learned from the last turn. */
@@ -66,9 +68,9 @@ export interface OpenTurnInput {
  * corrects the skew (`noteServerClock`), so a badly set clock cannot shift
  * the window.
  */
-export function openTurn({ text, attachments, isHidden, isDirectMode, keepsQuestion, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
+export function openTurn({ text, attachments, isHidden, isDirectMode, keepsQuestion, projectId, agent, conversationId, serverSkewMs, setMessages }: OpenTurnInput): ChatTurn {
     const turnStartMs = Date.now();
-    if (keepsQuestion) rememberUnsentQuestion(text);
+    if (keepsQuestion) rememberUnsentQuestion(text, projectId);
     const userMsgId = generateMessageId();
     const newMessage = {
         id: userMsgId,

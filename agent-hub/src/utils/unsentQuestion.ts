@@ -13,30 +13,48 @@ import { getCurrentUser, scopedKey } from './scopedStorage';
  */
 
 const KEY = 'unsentQuestion';
+/** The project a private chat was started in, so the question is offered back inside it. */
+const PROJECT_KEY = 'unsentQuestionProject';
 const MAX_CHARS = 20_000;
 
-function slot(): string | null {
-    const user = getCurrentUser();
-    return user ? scopedKey(user, KEY) : null;
+/** The slot of `userId`, or of the registered user. The first render of the app runs before the registered user is set, so a caller that knows the account passes it. */
+function slot(userId?: string | null, name = KEY): string | null {
+    const user = userId || getCurrentUser();
+    return user ? scopedKey(user, name) : null;
 }
 
 /** Remember the question of the turn that just started. */
-export function rememberUnsentQuestion(text: string): void {
+export function rememberUnsentQuestion(text: string, projectId?: string | null): void {
     const key = slot();
     if (!key || !text.trim()) return;
-    try { sessionStorage.setItem(key, text.slice(0, MAX_CHARS)); } catch (err) { logger.debug('unsent question not kept (storage blocked or full)', err); }
+    try {
+        sessionStorage.setItem(key, text.slice(0, MAX_CHARS));
+        const projectKey = slot(null, PROJECT_KEY) as string;
+        if (projectId) sessionStorage.setItem(projectKey, projectId);
+        else sessionStorage.removeItem(projectKey);
+    } catch (err) { logger.debug('unsent question not kept (storage blocked or full)', err); }
 }
 
 /** The turn was answered or stopped: nothing to bring back. */
-export function forgetUnsentQuestion(): void {
-    const key = slot();
+export function forgetUnsentQuestion(userId?: string | null): void {
+    const key = slot(userId);
     if (!key) return;
-    try { sessionStorage.removeItem(key); } catch (err) { logger.debug('unsent question not cleared (storage blocked)', err); }
+    try {
+        sessionStorage.removeItem(key);
+        sessionStorage.removeItem(slot(userId, PROJECT_KEY) as string);
+    } catch (err) { logger.debug('unsent question not cleared (storage blocked)', err); }
 }
 
 /** The question a turn left behind, or an empty string. Reading does not remove it. */
-export function peekUnsentQuestion(): string {
-    const key = slot();
+export function peekUnsentQuestion(userId?: string | null): string {
+    const key = slot(userId);
     if (!key) return '';
     try { return sessionStorage.getItem(key) ?? ''; } catch (err) { logger.debug('unsent question not read (storage blocked)', err); return ''; }
+}
+
+/** The project the question was asked in, or null. */
+export function peekUnsentProject(userId?: string | null): string | null {
+    const key = slot(userId, PROJECT_KEY);
+    if (!key) return null;
+    try { return sessionStorage.getItem(key) || null; } catch (err) { logger.debug('unsent question project not read (storage blocked)', err); return null; }
 }
