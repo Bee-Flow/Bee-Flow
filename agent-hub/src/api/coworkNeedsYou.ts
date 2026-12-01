@@ -9,6 +9,8 @@ type CoworkNeedKind = 'decision' | 'review' | 'sign_in' | 'repair' | 'incomplete
 
 /** Why a last run failed, as a class (server usecases/coworkRunWords.mts). */
 export type CoworkFailureCause = 'permission' | 'sign_in' | 'reads' | 'nothing_found' | 'ai_failed' | 'nothing_to_do' | 'timeout' | 'waits' | 'step' | 'other';
+/** Why a run ended, where there is a code for it (server stores/coworkRunCodes.mts). */
+type CoworkRunCode = 'stopped' | 'rejected' | 'deadline' | 'budget' | 'policy' | 'plan_refused' | 'interrupted' | 'privacy';
 type CoworkPlanNeed = 'first' | 'changed' | 'blocked' | 'gone';
 
 export interface CoworkNeed {
@@ -28,7 +30,18 @@ export interface CoworkNeed {
     /** A set-up that ended without steps: why, as a class. */
     cause?: CoworkSetupCause;
     /** A failed last run in words: the class of the cause, the step and the step it reads by their titles, the app by its name. */
-    failure?: { cause: CoworkFailureCause; step: string | null; source: string | null; app: string | null };
+    failure?: { cause: CoworkFailureCause; step: string | null; source: string | null; app: string | null; code?: CoworkRunCode | null };
+    /** A plan: its steps are older than the instructions: make them again, they cannot be approved. */
+    stale?: boolean;
+    /** A plan: approving it waits for a test that passes. */
+    blocksApproval?: boolean;
+    /** It can be started by hand: "Run it again" is a way out. Absent from an older server. */
+    canRun?: boolean;
+    /** A decision: the question to decide (usePendingApproval), and who decides it when that is someone else. */
+    approvalId?: string | null;
+    decidedBy?: string | null;
+    /** A review: the agent can go on with an answer; when not, close it ("I did it myself", "Not needed"). */
+    canContinue?: boolean;
     /** The task has fixed steps, so "let the AI work it out every run" is a way out. */
     hasSteps?: boolean;
 }

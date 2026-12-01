@@ -30,16 +30,19 @@ const itemUrl = (id: string, suffix = ''): string => `${BASE()}/${encodeURICompo
 /** An Error that also carries the server's machine-readable `code` (e.g. `mail_not_connected`). */
 export class CoworkRequestError extends Error {
     code?: string;
-    constructor(message: string, code?: string) {
+    /** The HTTP status; a refusal (4xx) is not tried again. */
+    status?: number;
+    constructor(message: string, code?: string, status?: number) {
         super(message);
         this.name = 'CoworkRequestError';
         this.code = code;
+        this.status = status;
     }
 }
 
 async function readError(res: Response, fallback: string): Promise<Error> {
     const body = await res.json().catch(() => ({}));
-    return new CoworkRequestError(body.error || fallback, typeof body.code === 'string' ? body.code : undefined);
+    return new CoworkRequestError(body.error || fallback, typeof body.code === 'string' ? body.code : undefined, res.status);
 }
 
 export async function listCowork(): Promise<{ items: CoworkItem[]; maxItems: number; stepTypes?: string[] }> {
@@ -89,8 +92,8 @@ export async function runCoworkNow(id: string): Promise<unknown> {
     return res.json();
 }
 
-/** Stop the run that is on the go now. A refusal (nothing runs, or it cannot be stopped from here) throws its sentence. */
-export async function stopCowork(id: string): Promise<{ stopped: boolean }> {
+/** Stop what is on the go now: the making of its steps, their test, or its run. A refusal (nothing is) throws its sentence. */
+export async function stopCowork(id: string): Promise<{ stopped: boolean; what?: 'making' | 'test' | 'run' }> {
     const res = await authFetch(itemUrl(id, '/stop'), { method: 'POST' });
     if (!res.ok) throw await readError(res, 'Could not stop this run');
     return res.json();

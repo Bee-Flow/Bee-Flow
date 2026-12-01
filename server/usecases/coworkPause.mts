@@ -58,6 +58,13 @@ export async function resume(item: PausedItem, deps: PauseDeps = pauseDeps()): P
     return { isActive: true };
 }
 
+/** Pause a task that is on, resume one that is off. */
+export async function toggled(item: PausedItem, deps: PauseDeps = pauseDeps()): Promise<{ isActive: boolean; code?: 'already_ran' }> {
+    if (!item.isActive) return resume(item, deps);
+    await deps.store.updateSchedule(item.id, { isActive: false });
+    return { isActive: false };
+}
+
 /** Switched off by its own end: said so, or (an older one) a task that runs once, ran, and is off. */
 const ended = (item: PausedItem): boolean => item.isActive === false
     && (item.inactiveReason === 'ended' || (!item.inactiveReason && !isRepeating(item) && !startsOnEvent(item) && ranAlready(item)));

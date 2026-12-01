@@ -273,6 +273,15 @@ async function assertApprovable(item: Item, automation: AutomationRow, draft: Pl
     }
 }
 
+/** The approved plan as its owner sees it. */
+const approvedOf = (row: ApprovedPlan): NonNullable<PlanState['approved']> => ({ version: row.version, fingerprint: row.fingerprint, approvedAt: row.approvedAt, permissions: row.permissions as PlanPermissions });
+
+/** The steps that changed against the approved plan; none while they are the same, or nothing was approved. */
+function changesAgainst(approved: ApprovedPlan | null, automation: AutomationRow | null, upToDate: boolean, lookups: ToolLookups): StepChange[] {
+    if (!automation || !approved?.definition || upToDate) return [];
+    return changesOf(approved.definition as Definition, automation.definition as Definition, lookups);
+}
+
 /** The plan of an item, as its owner sees it. */
 export async function planStateOf(item: Item, deps: Deps = defaultDeps()): Promise<PlanState> {
     const [automation, approvedRow, job] = await Promise.all([
@@ -282,12 +291,8 @@ export async function planStateOf(item: Item, deps: Deps = defaultDeps()): Promi
     ]);
     const draft = automation ? await draftOf(automation, deps, item) : null;
     const upToDate = !!draft && !!approvedRow && draft.fingerprint === approvedRow.fingerprint;
-    const stepChanges = automation && approvedRow?.definition && !upToDate
-        ? changesOf(approvedRow.definition as Definition, automation.definition as Definition, deps.lookups)
-        : [];
-    const approved = approvedRow
-        ? { version: approvedRow.version, fingerprint: approvedRow.fingerprint, approvedAt: approvedRow.approvedAt, permissions: approvedRow.permissions as PlanPermissions }
-        : null;
+    const stepChanges = changesAgainst(approvedRow, automation, upToDate, deps.lookups);
+    const approved = approvedRow ? approvedOf(approvedRow) : null;
     return {
         automationId: item.planAutomationId ?? null,
         draft,
@@ -318,6 +323,13 @@ const REFUSAL_TEXT = Object.freeze({
     not_entitled: 'A plan runs on the automation engine, and your organisation does not have automations.',
 });
 
+/** The plan right after its approval, and where that leaves the task (an approval of Cowork's own leaves it as it was). */
+async function approvedState(item: Item, { briefHash, brief }: Pick<ApproveInput, 'briefHash' | 'brief'>, proven: boolean, deps: Deps): Promise<PlanState> {
+    const now = briefHash === undefined ? item : { ...item, planBriefHash: briefHash, prompt: brief ?? item.prompt };
+    const activation = proven ? undefined : await deps.activate?.(item);
+    return { ...await planStateOf(now, deps), ...(activation ? { activation } : {}) };
+}
+
 export interface ApproveInput {
     item: Item; fingerprint: string; approvedBy?: string; earlierVersion?: boolean; proven?: boolean;
     /** The instructions this plan was made from, when they are not those of the item's plan (an earlier version). */
@@ -344,13 +356,12 @@ export async function approvePlan({ item, fingerprint, approvedBy, earlierVersio
     await assertApprovable(item, automation, draft, { earlierVersion, proven }, deps);
     const refusal = await deps.ownerRefusal({ userId: item.userId, organizationId: automation.organizationId ?? null });
     if (refusal) throw new HttpError(403, 'cowork_plan_refused', REFUSAL_TEXT[refusal]);
+    const instructions = { ...(briefHash !== undefined ? { briefHash } : {}), ...(brief !== undefined ? { brief } : {}) };
     await deps.store.approvePlan({
         scheduleId: item.id, automationId: automation.id, definition: automation.definition,
-        permissions: draft.permissions, fingerprint: draft.fingerprint, approvedBy: approvedBy ?? item.userId,
-        ...(briefHash !== undefined ? { briefHash } : {}), ...(brief !== undefined ? { brief } : {}),
+        permissions: draft.permissions, fingerprint: draft.fingerprint, approvedBy: approvedBy ?? item.userId, ...instructions,
     });
-    const activation = proven ? undefined : await deps.activate?.(item);
-    return { ...await planStateOf(briefHash === undefined ? item : { ...item, planBriefHash: briefHash, prompt: brief ?? item.prompt }, deps), ...(activation ? { activation } : {}) };
+    return approvedState(item, instructions, proven, deps);
 }
 
 /** Take the plan off: the item runs as a prompt or as its agent again. */

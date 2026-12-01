@@ -120,3 +120,14 @@ test('an approval keeps what the steps were made from; a change its owner asked 
     await store.attachPlanAutomation(item.id, 'auto-2');
     assert.strictEqual((await store.getSchedule(item.id))?.planBriefHash, null, 'one named by hand says nothing about what it was made from');
 });
+
+test('steps a person approved after a failed run leave that failure behind; an automatic fix does not', async () => {
+    const item = await newItem();
+    const status = async () => (await store.getSchedule(item.id))?.lastStatus;
+    const approve = (/** @type {string} */ approvedBy) => store.approvePlan({ scheduleId: item.id, automationId: 'auto-1', definition: {}, permissions: {}, fingerprint: 'f', approvedBy });
+    await store.updateSchedule(item.id, { lastStatus: 'error' });
+    await approve('cowork:auto_fix');
+    assert.strictEqual(await status(), 'error');
+    await approve(USER);
+    assert.strictEqual(await status(), 'pending');
+});

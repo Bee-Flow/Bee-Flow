@@ -25,9 +25,8 @@ import { randomUUID } from 'node:crypto';
 import type { Definition, PlanPermissions, ToolLookups } from '../core/cowork/plan/planTypes.mts';
 import type { CoworkProposalsStore, Proposal, ProposalKind } from '../stores/coworkProposals.mts';
 import type { Item as PlanItem, PlanDraft, PlanState } from './coworkPlan.mts';
-import { briefHashOf, madeFromOther } from '../core/cowork/plan/planBrief.mts';
-import { AI_UNAVAILABLE_TEXT, isAiUnavailable } from '../core/cowork/aiUnavailable.mts';
-import { jobDeps, jobDone, jobViewOf, startJob, type JobDeps, type JobHandle, type PlanJobView } from './coworkPlanJob.mts';
+import { jobDeps, type JobDeps, type JobHandle } from './coworkPlanJob.mts';
+import { instructionsWith, notWorkedOut } from './coworkChangeWords.mts';
 import { localeOfUser } from '../core/cowork/failureNotice.mts';
 import type { AmendFacts, AmendInput, Amended } from './coworkPlanAmend.mts';
 import type { ReplayOptions, ReplayState } from './coworkReplay.mts';
@@ -53,7 +52,7 @@ export const SAME_SHARE = 0.95;
 /** ...out of at least this many past runs replayed. */
 export const MIN_REPLAYED = 10;
 
-interface Item extends PlanItem { title?: string | null }
+export interface Item extends PlanItem { title?: string | null }
 interface Approved { id: string; version: number; definition: unknown; permissions: unknown; fingerprint: string }
 
 export interface ProposalDeps {
@@ -168,46 +167,59 @@ function scopedInstruction(approved: Approved, request: ProposalRequest, deps: P
     return 'Apply the requested change to these selected steps. Preserve unrelated steps. ' + JSON.stringify({ steps, instruction: request.remove ? 'Remove all listed steps. Repair only the inputs that depended on them.' : request.ownerRequest });
 }
 
-/** Why a change its owner asked for could not be worked out, in words: a refusal meant for them, the AI, or anything else. */
-function notWorkedOut(e: unknown): Error {
-    const { status, code, message } = (e && typeof e === 'object' ? e : {}) as { status?: unknown; code?: unknown; message?: unknown };
-    if (typeof status === 'number' && typeof code === 'string' && typeof message === 'string' && (status < 500 || code === 'cowork_amend_timeout')) return e as Error;
-    if (isAiUnavailable(e)) return new HttpError(503, 'ai_unavailable', AI_UNAVAILABLE_TEXT);
-    return new HttpError(422, 'cowork_change_failed', 'Bee could not work out this change. Say it in other words, or try again.');
+/** A change its owner asked for: they hear in words why it is not offered, where anything else is dropped. */
+const forOwner = (request: ProposalRequest): boolean => request.reasonCode === 'owner_request';
+
+/** The approved definition with the change: one value of a step, steps left out, or what the amend mode works out. */
+async function changedDefinition(item: Item, approved: Definition, request: ProposalRequest, deps: ProposalDeps): Promise<Definition | 'unchanged' | 'failed'> {
+    const { job } = request;
+    const amend = async () => (await deps.amend({
+        item, approved, facts: request.facts, ownerRequest: request.ownerRequest,
+        userOrgId: request.userOrgId ?? null, bookOn: request.bookOn ?? null, signal: job?.signal,
+    })).definition;
+    try {
+        if (request.parameter) return changeParameter(approved, request.parameter) ?? 'unchanged';
+        return request.remove ? await removePlanSteps(approved, request.remove.stepIds, amend) : await amend();
+    } catch (e) {
+        log.warn(`[Cowork] no ${request.kind} could be worked out for ${item.id}: ${(e as Error).message}`);
+        if (forOwner(request)) throw job?.signal.aborted ? e : notWorkedOut(e);
+        return 'failed';
+    }
+}
+
+/** A change its owner asked for is tested before it is offered; throws what made the test fail, in words. */
+async function assertTestPasses(item: Item, automation: SourceRow, definition: Definition, { job }: ProposalRequest, deps: ProposalDeps): Promise<void> {
+    job?.onProgress({ phase: 'trying', round: 1 });
+    const tried = await deps.tryDefinition({ item, automation, definition, onRunCreated: job?.onTryId });
+    job?.signal.throwIfAborted();
+    if (!tried.passed) throw new HttpError(422, 'cowork_change_test_failed', ['The changed steps did not pass their test.', ...tried.problems.slice(0, 2)].join(' '));
+    job?.onProgress({ phase: 'replaying' });
+}
+
+/** The replay of a change on past runs; a fixed step only on runs of the approved plan. Null when there was nothing to replay. */
+async function replayOf(item: Item, approved: Approved, definition: Definition, request: ProposalRequest, deps: ProposalDeps): Promise<ReplayState | null> {
+    const fixed = request.kind === 'fixed_step' && request.stepId ? { onlyPlan: approved.fingerprint, outputOnly: [request.stepId] } : {};
+    return deps.replay.run({ item, definition, ...fixed }).catch((e: Error) => {
+        log.info(`[Cowork] the ${request.kind} of ${item.id} was not replayed: ${e.message}`);
+        return null;
+    });
 }
 
 /** The change worked out, and judged as approval would judge it; null with the reason it is not offered. */
 async function workedOut(item: Item, approved: Approved, automation: SourceRow, request: ProposalRequest, deps: ProposalDeps): Promise<{ definition: Definition; draft: PlanDraft } | ProposeOutcome> {
-    let definition: Definition;
     const ownerRequest = scopedInstruction(approved, request, deps);
     if (request.remove && planFingerprint(automation.definition as Definition) !== approved.fingerprint) {
         throw new HttpError(409, 'cowork_steps_changed', 'The steps have changed. Select them again.');
     }
-    try {
-        if (request.parameter) {
-            const changed = changeParameter(approved.definition as Definition, request.parameter);
-            if (!changed) return 'unchanged';
-            definition = changed;
-        } else {
-            const amend = async () => (await deps.amend({
-                item, approved: approved.definition as Definition, facts: request.facts, ownerRequest,
-                userOrgId: request.userOrgId ?? null, bookOn: request.bookOn ?? null, signal: request.job?.signal,
-            })).definition;
-            definition = request.remove ? await removePlanSteps(approved.definition as Definition, request.remove.stepIds, amend) : await amend();
-        }
-    } catch (e) {
-        log.warn(`[Cowork] no ${request.kind} could be worked out for ${item.id}: ${(e as Error).message}`);
-        if (request.reasonCode === 'owner_request') throw request.job?.signal.aborted ? e : notWorkedOut(e);
-        return 'failed';
-    }
+    const definition = await changedDefinition(item, approved.definition as Definition, { ...request, ownerRequest }, deps);
+    if (typeof definition === 'string') return definition;
     if (planFingerprint(definition) === approved.fingerprint) return 'unchanged';
     if (request.kind === 'fixed_step' && !onlyStepMadeFixed(approved.definition as Definition, definition, request.stepId ?? '', deps.lookups)) return 'not_fixed';
     const draft = await deps.judge({ ...automation, definition }, item);
     // A proposal with findings is dropped, never shown.
-    if (draft.findings.length > 0 && request.reasonCode === 'owner_request') {
-        throw new HttpError(422, 'cowork_change_not_allowed', `This change cannot be made: ${draft.findings[0]?.message ?? ''}`);
-    }
-    return draft.findings.length > 0 ? 'findings' : { definition, draft };
+    if (draft.findings.length === 0) return { definition, draft };
+    if (forOwner(request)) throw new HttpError(422, 'cowork_change_not_allowed', `This change cannot be made: ${draft.findings[0]?.message ?? ''}`);
+    return 'findings';
 }
 
 /** Work out, judge, replay and keep a proposal for this item. Changes nothing of the item or its plan. */
@@ -217,18 +229,8 @@ export async function propose(item: Item, request: ProposalRequest, deps: Propos
     if (!approved || !automation) return 'no_plan';
     const made = await workedOut(item, approved, automation, request, deps);
     if (typeof made === 'string') return made;
-    if (request.reasonCode === 'owner_request') {
-        request.job?.onProgress({ phase: 'trying', round: 1 });
-        const tried = await deps.tryDefinition({ item, automation, definition: made.definition, onRunCreated: request.job?.onTryId });
-        request.job?.signal.throwIfAborted();
-        if (!tried.passed) throw new HttpError(422, 'cowork_change_test_failed', ['The changed steps did not pass their test.', ...tried.problems.slice(0, 2)].join(' '));
-        request.job?.onProgress({ phase: 'replaying' });
-    }
-    const fixed = request.kind === 'fixed_step' && request.stepId ? { onlyPlan: approved.fingerprint, outputOnly: [request.stepId] } : {};
-    const replay = await deps.replay.run({ item, definition: made.definition, ...fixed }).catch((e: Error) => {
-        log.info(`[Cowork] the ${request.kind} of ${item.id} was not replayed: ${e.message}`);
-        return null;
-    });
+    if (forOwner(request)) await assertTestPasses(item, automation, made.definition, request, deps);
+    const replay = await replayOf(item, approved, made.definition, request, deps);
     if (request.kind === 'fixed_step' && !replayPasses(replay)) return 'below_threshold';
     const stored = await deps.store.createProposal({
         id: randomUUID(), scheduleId: item.id, userId: item.userId, kind: request.kind, reasonCode: request.reasonCode,
@@ -237,65 +239,6 @@ export async function propose(item: Item, request: ProposalRequest, deps: Propos
         ownerBrief: request.briefAddition ?? null,
     });
     return stored ? 'proposed' : 'open_exists';
-}
-
-/** What the owner asks to change: an instruction (about some steps), steps to leave out, or one value of a step. */
-export interface ChangeEdit { instruction?: string; scope?: ProposalRequest['scope']; remove?: ProposalRequest['remove']; parameter?: ParameterEdit }
-
-/** The change as a line of the item's instructions: the instruction itself, or what was left out or filled in. */
-async function additionOf(item: Item, approved: Approved | null, edit: ChangeEdit, deps: ProposalDeps): Promise<string | null> {
-    const say = deps.say;
-    if (!say || !approved) return edit.instruction ?? null;
-    const titles = new Map(planViewOf(approved.definition as Definition, deps.lookups).steps.map((s) => [s.id, s.title]));
-    const named = (ids: readonly string[]) => ids.map((id) => titles.get(id)).filter((t): t is string => !!t).join(', ');
-    if (edit.remove) return say(item.userId, 'cowork_flow.brief.without_steps', { steps: named(edit.remove.stepIds) });
-    if (edit.parameter) return say(item.userId, 'cowork_flow.brief.use_value', { step: titles.get(edit.parameter.stepId) ?? '', value: edit.parameter.value });
-    const about = edit.scope ? await say(item.userId, 'cowork_flow.brief.about_steps', { steps: named(edit.scope.stepIds) }) : '';
-    return [about, edit.instruction ?? ''].filter(Boolean).join('\n');
-}
-
-const NO_CHANGE: Readonly<Partial<Record<ProposeOutcome, readonly [string, string]>>> = {
-    unchanged: ['cowork_change_same', 'With this change the steps stay as they are. Say what should be different, or change it under Settings.'],
-    open_exists: ['cowork_open_change', 'A change is waiting for you already. Approve it or put it aside first.'],
-    no_plan: ['cowork_plan_refused', 'This assignment has no approved steps to change.'],
-};
-
-/** Work out the change and keep it as a proposal; throws why it is not one, in words. */
-async function workOutChange(item: Item, edit: ChangeEdit, job: ProposalRequest['job'], deps: ProposalDeps): Promise<void> {
-    const approved = await deps.plans.getApprovedPlan(item.id);
-    const outcome = await propose(item, {
-        kind: 'repair', reasonCode: 'owner_request', stepId: null, stepTitle: null, facts: { kind: 'owner_request' }, job,
-        ownerRequest: edit.instruction, scope: edit.scope, remove: edit.remove, parameter: edit.parameter,
-        userOrgId: await deps.orgOf?.(item.userId) ?? null, briefAddition: await additionOf(item, approved, edit, deps),
-    }, deps);
-    if (outcome === 'proposed') return;
-    const [code, message] = NO_CHANGE[outcome] ?? ['cowork_change_failed', 'Bee could not work out this change. Say it in other words, or try again.'];
-    throw new HttpError(409, code, message);
-}
-
-/** The change as a job: answers it at once, or (a caller that waits) how it ended. */
-async function changeAsJob(item: Item, edit: ChangeEdit, jobs: JobDeps, background: boolean, deps: ProposalDeps): Promise<{ proposals: ProposalView[]; job?: PlanJobView | null }> {
-    const { job, started } = await startJob({
-        item, kind: 'change', briefHash: null,
-        work: async (handle) => { await workOutChange(item, edit, handle, deps); return {}; },
-    }, jobs);
-    if (!started) throw new HttpError(409, 'cowork_plan_making', 'Bee is still working on this assignment. Wait until it is done, or stop it.');
-    if (background) return { proposals: [], job: jobViewOf(job, item) };
-    await jobDone(job.jobId);
-    const ended = await jobs.jobs.getJob(item.id);
-    if (ended?.jobId === job.jobId && ended.status !== 'done') throw new HttpError(ended.errorCode === 'ai_unavailable' ? 503 : 422, ended.errorCode ?? 'cowork_change_failed', ended.errorText ?? 'Bee could not work out this change. Try again.');
-    return proposalsOf(item, deps);
-}
-
-/** A request from the authenticated task owner, tested on a copy before it is offered. */
-export async function requestChange(item: Item, edit: ChangeEdit, deps: ProposalDeps = proposalDeps(), { background = false }: { background?: boolean } = {}): Promise<{ proposals: ProposalView[]; job?: PlanJobView | null }> {
-    // One made on another plan than the approved one no longer waits for anybody: it is put aside before it is counted.
-    await deps.store.markStale(item.id, (await deps.plans.getApprovedPlan(item.id))?.fingerprint ?? null);
-    const existing = await deps.store.openProposalOf(item.id, 'repair');
-    if (existing) throw new HttpError(409, 'cowork_open_change', 'A change is waiting for you already. Approve it or put it aside first.');
-    if (deps.jobs) return changeAsJob(item, edit, deps.jobs, background, deps);
-    await workOutChange(item, edit, undefined, deps);
-    return proposalsOf(item, deps);
 }
 
 /** One proposal as its owner sees it. */
@@ -393,18 +336,6 @@ async function openOne(item: Item, proposalId: string, deps: ProposalDeps): Prom
     if (!p) throw new HttpError(404, 'cowork_proposal_not_found', 'That proposal does not exist.');
     if (p.status !== 'open') throw new HttpError(409, 'cowork_proposal_closed', 'This proposal was already decided.');
     return p;
-}
-
-/**
- * The instructions once a change its owner asked for is approved: the change is added to them, so what they read under
- * What is what the item does, and the steps are made from it. Instructions that changed since the steps were made stay
- * newer than them. Any other proposal changes no instructions.
- */
-function instructionsWith(item: Item, p: Proposal): { brief?: string; briefHash?: string | null } {
-    if (!p.ownerBrief) return {};
-    const brief = [(item.prompt ?? '').trim(), p.ownerBrief].filter(Boolean).join('\n\n');
-    const older = madeFromOther(item, item.planBriefHash);
-    return { brief, briefHash: older ? item.planBriefHash ?? null : briefHashOf({ ...item, prompt: brief }) };
 }
 
 /** Approve the proposal the caller looked at (`fingerprint`): its plan becomes the approved one, through every check. */

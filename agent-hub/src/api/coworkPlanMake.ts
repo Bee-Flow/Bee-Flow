@@ -2,15 +2,24 @@
 // comes back as an ordinary answer with a sentence; otherwise the answer is a stream of `progress`, ending in `done`
 // with the plan, or in `error` with a sentence.
 //
+// The making is a job of the server: leaving the stream leaves it alone, and starting it again while it runs is that
+// same job. `startPlanMaking` starts it without a stream; its state is then the plan's own (`PlanState.job`).
+//
 // The request is handed in (by default the typed request layer), so a test reads a stream it wrote itself.
 
-import { apiFetch } from './typedRequest';
+import { apiFetch, apiJson } from './typedRequest';
 import { readEventStream } from './readEventStream';
-import type { PlanMakeOutcome, PlanMakeProgress, PlanState } from './coworkPlan.types';
+import type { PlanJob, PlanMakeOutcome, PlanMakeProgress, PlanState } from './coworkPlan.types';
 
 type MakeRequest = (id: string, signal: AbortSignal, fromRuns?: boolean, replaceId?: string) => Promise<Response>;
 
 const defaultRequest: MakeRequest = (id, signal, fromRuns = false, replaceId) => apiFetch('POST /api/cowork/{id}/plan/make', { params: { id }, ...(fromRuns || replaceId ? { body: { fromRuns, replaceId } } : {}), init: { signal } });
+
+/** Start making the steps of an item, or find the making that runs already. A refusal throws with its sentence and code. */
+export async function startPlanMaking(id: string, { fromRuns = false, replaceId }: { fromRuns?: boolean; replaceId?: string } = {}): Promise<PlanJob | null> {
+    const body = { background: true, ...(fromRuns ? { fromRuns } : {}), ...(replaceId ? { replaceId } : {}) };
+    return (await apiJson<'POST /api/cowork/{id}/plan/make', { job?: PlanJob | null }>('POST /api/cowork/{id}/plan/make', { params: { id }, body })).job ?? null;
+}
 
 interface MakeEvent {
     error?: unknown;
@@ -28,8 +37,8 @@ async function refusalOf(response: Response): Promise<string> {
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /**
- * Make the plan of an item and follow it until it is over. Resolves with how it ended; a stop by the caller (the
- * signal) rejects with the AbortError, like any stopped request.
+ * Make the plan of an item and follow it until it is over. Resolves with how it ended; a caller that stops following
+ * (the signal) rejects with the AbortError, and the making goes on without it.
  */
 export async function makeCoworkPlan(
     id: string,

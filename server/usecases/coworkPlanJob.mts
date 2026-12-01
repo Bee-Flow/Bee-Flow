@@ -204,14 +204,19 @@ function wordsOf(job: PlanJob, told: { steps: string; at: string }): JobProgress
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms).unref?.(); });
 
+/** Hear a job that runs here until it is over or the caller leaves. */
+async function hear(job: Running, onProgress: ((p: JobProgress) => void) | undefined, signal: AbortSignal | null | undefined): Promise<void> {
+    if (onProgress) job.listeners.add(onProgress);
+    const left = new Promise<void>((resolve) => { signal?.addEventListener('abort', () => resolve(), { once: true }); });
+    await Promise.race(signal ? [job.done, left] : [job.done]);
+    if (onProgress) job.listeners.delete(onProgress);
+}
+
 /** Follow a job until it is over or the caller leaves; answers it as it then is (null: it is gone). */
 export async function followJob(scheduleId: string, jobId: string, { onProgress, signal }: { onProgress?: (p: JobProgress) => void; signal?: AbortSignal | null } = {}, deps: JobDeps = jobDeps()): Promise<PlanJob | null> {
     const here = local.get(jobId);
     if (here) {
-        if (onProgress) here.listeners.add(onProgress);
-        const left = new Promise<void>((resolve) => { signal?.addEventListener('abort', () => resolve(), { once: true }); });
-        await Promise.race(signal ? [here.done, left] : [here.done]);
-        if (onProgress) here.listeners.delete(onProgress);
+        await hear(here, onProgress, signal);
         return deps.jobs.getJob(scheduleId);
     }
     const told = { steps: '', at: '' };

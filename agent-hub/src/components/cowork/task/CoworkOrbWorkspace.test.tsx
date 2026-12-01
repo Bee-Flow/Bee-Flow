@@ -161,7 +161,7 @@ it('sends a named removal to the proposal endpoint without modifying the task di
     const remove = {stepIds:['tell'], fingerprint:'f'.repeat(64)};
     const {user, sent} = openTask({conversation: () => ({action:'change', answer:'Preparing a change.', instruction:'Remove Tell me', remove})});
     await user.type(await readyTaskInput(), 'Remove the notification step{Enter}');
-    await waitFor(() => expect(sent('POST', '/api/cowork/w1/proposals')?.body).toEqual({remove}));
+    await waitFor(() => expect(sent('POST', '/api/cowork/w1/proposals')?.body).toMatchObject({remove}));
     expect(sent('PUT','/api/cowork/w1')).toBeUndefined();
 });
 
