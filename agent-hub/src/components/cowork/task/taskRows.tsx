@@ -10,7 +10,7 @@ import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ENTER, Expand, SWAP, TINT, useReveal } from '../coworkMotion';
 import { CARD as SURFACE, FOCUS_INSET } from '../coworkUi';
-import { BTN_LINK, BTN_PRIMARY, BTN_QUIET, Chevron, Failure, META, ROW_ACTIONS, TAG_OK } from './taskUi';
+import { BTN_LINK, BTN_PRIMARY, BTN_QUIET, Chevron, Failure, META, ROW_ACTIONS, TAG_OK, TAG_WARN } from './taskUi';
 import type { SaveState } from './useTaskSettingsSave';
 import type { TranslateFn } from '@/hooks/useTranslation';
 
@@ -34,6 +34,8 @@ interface SettingRowProps<Id extends string> {
     open: boolean;
     /** It was saved a moment ago: the closed row says so. */
     saved?: boolean;
+    /** It was edited and not saved yet: the closed row says so. */
+    unsaved?: boolean;
     focused?: boolean;
     onToggle: (id: Id | null) => void;
     t: TranslateFn;
@@ -41,7 +43,7 @@ interface SettingRowProps<Id extends string> {
 }
 
 /** One row of Settings: opened, it is edited in place, right under its value. Only the opened row renders its body. */
-export function SettingRow<Id extends string>({ id, label, value, note, open, saved = false, focused, onToggle, t, children }: SettingRowProps<Id>) {
+export function SettingRow<Id extends string>({ id, label, value, note, open, saved = false, unsaved = false, focused, onToggle, t, children }: SettingRowProps<Id>) {
     const bodyId = useId();
     const ref = useReveal<HTMLDivElement>(open);
     if (focused) return open ? <div className="flex flex-col gap-4">{children}</div> : null;
@@ -61,6 +63,7 @@ export function SettingRow<Id extends string>({ id, label, value, note, open, sa
                 </span>
                 <span className="inline-flex items-center gap-1 text-[13px] font-medium leading-5 text-[var(--text-secondary)]">
                     {saved && !open && <span role="status" className={`${TAG_OK} ${ENTER} mr-1`} data-testid={`cowork-task-setting-${id}-saved`}>{t('cowork_task.edit.saved', 'Saved')}</span>}
+                    {unsaved && !open && <span className={`${TAG_WARN} mr-1`}>{t('cowork_task.set.unsaved', 'Not saved yet')}</span>}
                     {open ? t('cowork_task.close', 'Close') : t('cowork_task.set.change', 'Change')}
                     <Chevron open={open} />
                 </span>
@@ -86,23 +89,24 @@ export function SaveBar({ state, onCancel, t }: { state: SaveState; onCancel: ()
     const note = saveNote(state, t);
     return (
         <div className="flex flex-col gap-2.5">
+            {state.changedMeanwhile && <p role="status" className="m-0 text-[13px] leading-5 text-[var(--warning-ink)]">{t('cowork_task.set.changed_meanwhile', 'This was changed elsewhere while you were editing it. Saving replaces that with what you see here.')}</p>}
             <p key={note} className={`${META} ${SWAP}`} data-testid="cowork-task-save-note">{note}</p>
             <Failure error={state.error} t={t} />
             <div className={ROW_ACTIONS}>
                 <button type="submit" className={BTN_PRIMARY} disabled={state.saving || state.locked || !state.ready}>
                     {state.effect === 'rebuild' ? t('cowork_task.edit.save_test', 'Save and test') : t('cowork_task.edit.save', 'Save')}
                 </button>
-                <button type="button" className={BTN_QUIET} onClick={onCancel}>{t('cowork_task.edit.cancel', 'Cancel')}</button>
+                <button type="button" className={BTN_QUIET} onClick={() => { state.forget(); onCancel(); }}>{t('cowork_task.edit.cancel', 'Cancel')}</button>
             </div>
         </div>
     );
 }
 
-/** The raw words of the system, for whoever has to look into it: folded, never part of the sentence a person reads. */
-export function TechnicalDetails({ text, t }: { text: string | null | undefined; t: TranslateFn }) {
+/** The raw words of the system (and `more`: the run's receipt), for whoever has to look into it: folded, never part of the sentence a person reads. */
+export function TechnicalDetails({ text, more, t }: { text: string | null | undefined; more?: ReactNode; t: TranslateFn }) {
     const [open, setOpen] = useState(false);
     const bodyId = useId();
-    if (!text) return null;
+    if (!text && !more) return null;
     return (
         <div className="flex flex-col" data-testid="cowork-task-technical">
             <div>
@@ -111,7 +115,8 @@ export function TechnicalDetails({ text, t }: { text: string | null | undefined;
                 </button>
             </div>
             <Expand open={open} id={bodyId} className="pt-1.5">
-                <pre className="m-0 whitespace-pre-wrap break-words rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-[12px] leading-5 text-[var(--text-secondary)]">{text}</pre>
+                {text && <pre className="m-0 whitespace-pre-wrap break-words rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-[12px] leading-5 text-[var(--text-secondary)]">{text}</pre>}
+                {more}
             </Expand>
         </div>
     );

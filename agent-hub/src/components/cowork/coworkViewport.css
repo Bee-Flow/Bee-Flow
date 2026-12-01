@@ -80,7 +80,7 @@
     bottom: 0;
     z-index: 1;
     padding-block: .5rem;
-    background: var(--ui-bg-app);
+    background: var(--ui-bg-surface);
 }
 .cowork-viewport .cowork-task-identity > p { justify-content: center; }
 .cowork-viewport .cowork-task-footer:empty { display: none; }
@@ -102,7 +102,7 @@
 .cowork-viewport .cowork-task-guided .cowork-orb-workspace:is(.is-review,[data-choosing="true"]) .cowork-orb,
 .cowork-viewport .cowork-task-guided:has(.cowork-transcript) .cowork-orb-workspace .cowork-orb { width: min(100%, 24cqh, 14rem); }
 .cowork-viewport .cowork-task-guided .cowork-orb-workspace .cowork-activity { padding: 0; gap: .4rem; }
-.cowork-viewport .cowork-workspace-steps, .cowork-viewport .cowork-review {
+.cowork-viewport .cowork-workspace-steps {
     min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
@@ -115,10 +115,46 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background: var(--ui-bg-app);
+    background: var(--ui-bg-surface);
 }
 .cowork-viewport .cowork-step-rail ol { max-height: none; overflow: visible; }
-.cowork-viewport .cowork-review { max-height: 24cqh; }
+/* The yes or no to what is on screen stays in sight above "Ask Bee" while what it is about scrolls
+   (task/useDockHeight.ts measures how high that is; beside the page it is not there). */
+.cowork-viewport .cowork-decision {
+    position: sticky;
+    bottom: var(--cowork-dock, 0px);
+    z-index: 2;
+    margin: 0 -1rem -1rem;
+    padding: .75rem 1rem;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    background: var(--bg-card);
+}
+.cowork-viewport .cowork-detail-content .cowork-decision { margin-inline: 0; padding-inline: 0; background: var(--ui-bg-surface); }
+.cowork-viewport .cowork-detail-content .cowork-review .cowork-decision { margin-inline: -1rem; padding-inline: 1rem; background: var(--bg-card); }
+.cowork-viewport .cowork-review { width: min(100%, 54rem); margin-inline: auto; }
+/* The next step stands right under the line it belongs to, above the orb. */
+.cowork-viewport .cowork-moment-actions { margin-block-start: .25rem; min-height: 2.25rem; }
+.cowork-viewport .cowork-step-hint { margin: -.25rem 0 .35rem; font-size: .8125rem; line-height: 1.25rem; color: var(--text-secondary); }
+.cowork-viewport .cowork-step-rail li[data-stopped] small { color: var(--error-ink); }
+/* A question Bee asks before something changes, with its yes and its way out. */
+.cowork-viewport .cowork-chat-question {
+    display: grid;
+    gap: .5rem;
+    margin-block: .5rem;
+    padding: .75rem 1rem;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+}
+/* While a part of the assignment is read, the conversation under it leaves room for it. */
+.cowork-viewport .is-detail > .cowork-conversation:has(.cowork-chat-context) { max-height: 28cqh; }
+.cowork-viewport .is-detail .cowork-chat-context .cowork-transcript { max-height: 14cqh; }
+.cowork-viewport .cowork-conversation > p[role="alert"] { margin: .35rem 0 0; font-size: .8125rem; line-height: 1.25rem; color: var(--error-ink); }
+/* Beside the page Bee has the whole height of her panel. */
+.cowork-viewport .cowork-ask-bee > .cowork-conversation:has(.cowork-chat-context) { flex: 1; max-height: none; }
+.cowork-viewport .cowork-ask-bee .cowork-chat-context { flex: 1; }
+.cowork-viewport .cowork-ask-bee .cowork-chat-context .cowork-transcript { max-height: none; }
 .cowork-viewport .cowork-task-guided:not(.is-detail) > .cowork-task-footer { margin-block-start: auto; }
 .cowork-viewport .cowork-conversation:has(.cowork-chat-context) {
     display: flex;

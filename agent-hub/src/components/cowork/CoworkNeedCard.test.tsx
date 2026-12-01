@@ -1,9 +1,10 @@
 // One card for everything that waits for the owner (./CoworkNeedCard.tsx): per kind one sentence, a primary action
 // that calls the right API, and a way out. The network is the seam (a recording fetch); no module is mocked.
-import { screen, waitFor } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderWithClient } from '@/test/render';
+import { makeTestQueryClient, renderWithClient } from '@/test/render';
 import { jsonResponse, stubRecordingFetch, type RecordedCall } from '@/test/recordingFetch';
 import CoworkNeedCard from './CoworkNeedCard';
 import { softClasses } from './crisp.testkit';
@@ -39,9 +40,9 @@ async function press(need: NeedCardData, name: string, props: { solo?: boolean }
 }
 
 describe('CoworkNeedCard — the primary action of each kind', () => {
-    it('check, on the home: "Open and approve" opens the assignment at its steps', async () => {
+    it('check, on the home: "Open and approve" opens the assignment where it is decided', async () => {
         const { onOpenTask } = await press(card({ kind: 'check', held: true }), 'Open and approve');
-        expect(onOpenTask).toHaveBeenCalledWith('w1', 'steps');
+        expect(onOpenTask).toHaveBeenCalledWith('w1', 'review');
         expect(screen.getByText('The steps are ready and tested. Check them once.')).toBeInTheDocument();
         expect(screen.getByText('It does not run for real until you approve them.')).toBeInTheDocument();
     });
@@ -74,9 +75,9 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         expect(screen.getByText('The steps are in the wrong order, so it cannot run.')).toBeInTheDocument();
     });
 
-    it('a run that did not do its work: "See what is wrong" opens the assignment at its steps; the way out runs it again', async () => {
+    it('a run that did not do its work: "See what is wrong" opens the assignment at that run; the way out runs it again', async () => {
         const { onOpenTask } = await press(card({ kind: 'fix', problem: 'incomplete', words: { step: 'Get each meeting summary', source: null, app: null } }), 'See what is wrong');
-        expect(onOpenTask).toHaveBeenCalledWith('w1', 'steps');
+        expect(onOpenTask).toHaveBeenCalledWith('w1', 'result');
         expect(screen.getByText('‘Get each meeting summary’ found nothing to work on in the last run.')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Run it again' }));
         await waitFor(() => expect(posted('/api/cowork/w1/run-now')).toBeTruthy());
@@ -85,7 +86,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
     it('an app that is no longer allowed: names the app, says where to allow it, and offers one primary action', async () => {
         const need = card({ kind: 'fix', problem: 'permission', hasSteps: true, words: { step: 'List last week’s meetings', source: null, app: 'Fireflies' } });
         const { onOpenTask } = await press(need, 'See what is wrong');
-        expect(onOpenTask).toHaveBeenCalledWith('w1', undefined);
+        expect(onOpenTask).toHaveBeenCalledWith('w1', 'uses');
         expect(screen.getByText('Fireflies is no longer allowed for this assignment.')).toBeInTheDocument();
         expect(screen.getByText('Allow it again under Uses, or let Bee work it out every run.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Let Bee work it out every run' })).toBeInTheDocument();
@@ -105,7 +106,7 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
 
     it('a run that just failed says so without the error', async () => {
         const { onOpenTask } = await press(card({ kind: 'fix', problem: 'failed' }), 'See what is wrong');
-        expect(onOpenTask).toHaveBeenCalledWith('w1', undefined);
+        expect(onOpenTask).toHaveBeenCalledWith('w1', 'result');
         expect(screen.getByText('The last run failed.')).toBeInTheDocument();
     });
 
@@ -127,15 +128,19 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
     });
 
     it('a set-up that did not work: says why and that the assignment waits; "Try setting up again" makes the steps once more', async () => {
-        const made = 'event: done\ndata: {"summary":"ok","state":{"automationId":"auto-1"}}\n\n';
-        calls = stubRecordingFetch(({ url }) => (url.endsWith('/plan/make') ? new Response(made, { status: 200, headers: { 'content-type': 'text/event-stream' } }) : jsonResponse({})));
+        const job = { id: 'j1', kind: 'make', status: 'running', phase: 'thinking', round: 0, steps: [], step: null, tryId: null, startedAt: '2026-12-01T09:00:00Z', finishedAt: null, errorCode: null, error: null, summary: null, stale: false };
+        calls = stubRecordingFetch(({ url, method }) => {
+            if (url.endsWith('/plan/make')) return jsonResponse({ job });
+            if (method === 'GET' && url.endsWith('/plan')) return jsonResponse({ automationId: 'auto-1', draft: null, approved: null, widens: [], upToDate: false, job: posted('/api/cowork/w1/plan/make') ? { ...job, status: 'done', phase: null } : null });
+            return jsonResponse({});
+        });
         const onDone = vi.fn();
         renderWithClient(<CoworkNeedCard need={card({ kind: 'setup', cause: 'left' })} onDone={onDone} />);
         expect(screen.getByText('Cowork could not set up the steps.')).toBeInTheDocument();
         expect(screen.getByText('It was not finished: the page was closed while Cowork was setting up. Until you choose, this assignment does not run.')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Try setting up again' }));
-        await waitFor(() => expect(posted('/api/cowork/w1/plan/make')).toBeTruthy());
-        await waitFor(() => expect(onDone).toHaveBeenCalledWith('The steps are ready and tested. Open and approve them under Needs you.'));
+        await waitFor(() => expect(posted('/api/cowork/w1/plan/make')?.body).toMatchObject({ background: true }));
+        await waitFor(() => expect(onDone).toHaveBeenCalledWith('The steps are ready and tested. Look at the result and approve it.'), { timeout: 5000 });
     });
 
     it('a set-up that fails again keeps the assignment waiting and says so; choosing Bee there can be undone too', async () => {
@@ -248,6 +253,70 @@ describe('CoworkNeedCard — the primary action of each kind', () => {
         const { container } = renderWithClient(<>{needs.map((need, i) => <CoworkNeedCard key={need.key} need={need} solo={i % 2 === 1} />)}</>);
         expect(screen.getAllByTestId('cowork-need-card')).toHaveLength(needs.length);
         expect(softClasses(container)).toEqual([]);
+    });
+
+    it('steps older than the instructions are made again, never approved; steps that are being tested wait for that', async () => {
+        await press(card({ kind: 'check', stale: true, fingerprint: 'abc' }), 'Make the steps again', { solo: true });
+        await waitFor(() => expect(posted('/api/cowork/w1/plan/make')?.body).toMatchObject({ background: true }));
+        expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'check', testing: true, key: 'k2', fingerprint: 'abc' })} solo />);
+        expect(screen.getByText('Bee is testing the steps.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    });
+
+    it('what an approval brings is what holds: one that waits for a time asks for it, and does not say it runs by itself', async () => {
+        calls = stubRecordingFetch(({ url }) => jsonResponse(url.endsWith('/plan/approve') ? { activation: 'choose_time' } : {}));
+        const onOpenTask = vi.fn();
+        const onDone = vi.fn();
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'check', fingerprint: 'abc' })} solo onOpenTask={onOpenTask} onDone={onDone} />);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Approve' }));
+        await waitFor(() => expect(onDone).toHaveBeenCalledWith('Approved. Choose when it runs; until then it waits.'));
+        expect(onOpenTask).toHaveBeenCalledWith('w1', 'when');
+    });
+
+    it('a double click on a card sends one request', async () => {
+        const slow = vi.fn((_url: string) => new Promise<Response>((resolve) => { setTimeout(() => resolve(jsonResponse({})), 50); }));
+        vi.stubGlobal('fetch', slow);
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'check', fingerprint: 'abc' })} solo />);
+        await userEvent.setup().dblClick(screen.getByRole('button', { name: 'Approve' }));
+        await waitFor(() => expect(slow).toHaveBeenCalled());
+        expect(slow.mock.calls.filter(([url]) => String(url).endsWith('/plan/approve'))).toHaveLength(1);
+    });
+
+    it('a failed run that only an event starts is not offered to run again; any failed run can be put aside', async () => {
+        const { onDone } = await press(card({ kind: 'fix', problem: 'failed', runId: 'r7', canRun: false }), 'Put this aside');
+        expect(screen.queryByRole('button', { name: 'Run it again' })).toBeNull();
+        await waitFor(() => expect(posted('/api/cowork/w1/runs/r7/review')?.body).toEqual({ action: 'dismiss' }));
+        await waitFor(() => expect(onDone).toHaveBeenCalledWith('Fine, I put it aside.'));
+    });
+
+    it('a review the agent cannot go on with is closed, not answered', async () => {
+        await press(card({ kind: 'review', runId: 'r2', reason: 'Is this right?', canContinue: false }), 'I did it myself');
+        await waitFor(() => expect(posted('/api/cowork/w1/runs/r2/review')?.body).toEqual({ action: 'done_myself' }));
+    });
+
+    it('a message someone else decides about is told, without buttons that are not the reader’s', () => {
+        serve();
+        renderWithClient(<CoworkNeedCard need={card({ kind: 'send', approvalId: 'ap-1', decidedBy: 'Noor' })} />);
+        expect(screen.getByText('A message waits for Noor to decide.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    });
+
+    it('after Send the question about the recipient stays, also when what waits is read again', async () => {
+        const need = card({ kind: 'send', runId: 'r1', automationId: 'auto-1' });
+        let decided = false;
+        calls = stubRecordingFetch(({ url }) => {
+            if (url.endsWith('/decide')) { decided = true; return jsonResponse({}); }
+            if (url.includes('/api/automation/approvals?')) return jsonResponse({ approvals: decided ? [] : [{ id: 'ap-1', prompt: 'Send it?', detailsMd: null }] });
+            if (url.endsWith('/plan/trust')) return jsonResponse(TRUST);
+            return jsonResponse({});
+        });
+        const client = makeTestQueryClient();
+        render(<QueryClientProvider client={client}><CoworkNeedCard need={need} /></QueryClientProvider>);
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Send' }));
+        expect(await screen.findByRole('button', { name: 'Always allow' })).toBeVisible();
+        await client.invalidateQueries({ queryKey: ['cowork', 'approval'] });
+        expect(screen.getByRole('button', { name: 'Always allow' })).toBeVisible();
     });
 
     it('a refusal is said in the server\'s words under the buttons', async () => {

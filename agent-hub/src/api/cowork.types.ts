@@ -94,7 +94,7 @@ export interface CoworkItem {
 }
 
 /** Why Cowork could not set up a task's steps, as a class (server stores/coworkSetup.mts). */
-export type CoworkSetupCause = 'no_model' | 'not_available' | 'timeout' | 'unclear' | 'budget' | 'left' | 'failed';
+export type CoworkSetupCause = 'no_model' | 'not_available' | 'timeout' | 'unclear' | 'budget' | 'left' | 'stopped' | 'interrupted' | 'failed';
 
 /** A task's set-up (server stores/coworkSetup.mts). */
 export interface CoworkSetup {

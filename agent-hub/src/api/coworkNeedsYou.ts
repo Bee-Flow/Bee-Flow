@@ -10,7 +10,7 @@ type CoworkNeedKind = 'decision' | 'review' | 'sign_in' | 'repair' | 'incomplete
 /** Why a last run failed, as a class (server usecases/coworkRunWords.mts). */
 export type CoworkFailureCause = 'permission' | 'sign_in' | 'reads' | 'nothing_found' | 'ai_failed' | 'nothing_to_do' | 'timeout' | 'waits' | 'step' | 'other';
 /** Why a run ended, where there is a code for it (server stores/coworkRunCodes.mts). */
-type CoworkRunCode = 'stopped' | 'rejected' | 'deadline' | 'budget' | 'policy' | 'plan_refused' | 'interrupted' | 'privacy';
+export type CoworkRunCode = 'stopped' | 'rejected' | 'deadline' | 'budget' | 'policy' | 'plan_refused' | 'interrupted' | 'privacy';
 type CoworkPlanNeed = 'first' | 'changed' | 'blocked' | 'gone';
 
 export interface CoworkNeed {

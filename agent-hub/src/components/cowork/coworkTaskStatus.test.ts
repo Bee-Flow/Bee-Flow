@@ -13,9 +13,36 @@ const card = (kind: NeedCardKind, itemId = 'w1') => ({ itemId, kind });
 const t = (_key: string | undefined, fallback?: unknown) => String(fallback);
 
 describe('taskStatus', () => {
-    it('a good last run is Done; one that found nothing to do says so', () => {
-        expect(taskStatus(item())).toBe('done');
-        expect(taskStatus(item(), [], { outcome: 'nothing_to_do' })).toBe('nothing');
+    const once = (over: Partial<CoworkItem> = {}) => item({ repeatInterval: null, ...over });
+
+    it('a good last run of one that runs once is Done; one that found nothing to do says so', () => {
+        expect(taskStatus(once())).toBe('done');
+        expect(taskStatus(once(), [], { outcome: 'nothing_to_do' })).toBe('nothing');
+    });
+
+    it('one that goes on running by itself is Scheduled, however its last run went; one stopped by its owner is no failure', () => {
+        expect(taskStatus(item())).toBe('scheduled');
+        expect(taskStatus(item({ lastStatus: 'stopped' }))).toBe('scheduled');
+        expect(taskStatus(item({ triggerKind: 'app_event', repeatInterval: null }))).toBe('scheduled');
+        expect(taskStatus(once({ lastStatus: 'stopped' }))).toBe('stopped');
+    });
+
+    it('one predicate says it runs: a run of it that is still open, however the server says so', () => {
+        expect(taskStatus(item({ running: true }))).toBe('running');
+        expect(taskStatus(item({ planJob: { status: 'running' } as CoworkItem['planJob'] }))).toBe('testing');
+    });
+
+    it('why it is off decides: paused by its owner, over, or waiting for them', () => {
+        const off = (inactiveReason: CoworkItem['inactiveReason'], over: Partial<CoworkItem> = {}) => taskStatus(once({ isActive: false, inactiveReason, ...over }));
+        expect(off('owner', { lastStatus: null, lastRunAt: null, runCount: 0 })).toBe('paused');
+        expect(off('ended')).toBe('done');
+        expect(off('choose_time')).toBe('needs');
+        expect(off('review')).toBe('needs');
+        expect(off('budget')).toBe('needs');
+    });
+
+    it('steps that wait for their owner are Needs you before the card that says so is read', () => {
+        expect(taskStatus(item(), [], { waits: true })).toBe('needs');
     });
 
     it('never ran: Scheduled', () => {
@@ -32,7 +59,7 @@ describe('taskStatus', () => {
         for (const kind of ['fix', 'repair', 'sign_in'] as const) expect(taskStatus(item(), [card(kind)])).toBe('failed');
         for (const kind of ['check', 'first_test', 'setup', 'send', 'review', 'hand_off', 'invitation'] as const) expect(taskStatus(item(), [card(kind)])).toBe('needs');
         expect(taskStatus(item(), [card('check'), card('fix')])).toBe('failed');
-        expect(taskStatus(item(), [card('fix', 'someone-else')])).toBe('done');
+        expect(taskStatus(item(), [card('fix', 'someone-else')])).toBe('scheduled');
     });
 
     it('a last run that failed, or a sign-in that ran out, is Failed, also when the server paused the task for it', () => {
@@ -64,7 +91,7 @@ describe('taskStatus', () => {
     });
 
     it('says each status in the shared words', () => {
-        expect(['done', 'failed', 'needs', 'scheduled', 'running', 'testing', 'paused', 'nothing'].map((s) => taskStatusLabel(s as never, t)))
-            .toEqual(['Done', 'Failed', 'Needs you', 'Scheduled', 'Running', 'Testing', 'Paused', 'Nothing to do']);
+        expect(['done', 'failed', 'needs', 'scheduled', 'running', 'testing', 'paused', 'nothing', 'stopped'].map((s) => taskStatusLabel(s as never, t)))
+            .toEqual(['Done', 'Failed', 'Needs you', 'Scheduled', 'Running', 'Testing', 'Paused', 'Nothing to do', 'Stopped']);
     });
 });

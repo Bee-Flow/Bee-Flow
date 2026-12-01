@@ -52,11 +52,13 @@ export interface CoworkNeedCardProps {
     onOpenTask?: (itemId: string, focus?: TaskFocus) => void;
     /** After an action worked: one sentence that says what happened. */
     onDone?: (message: string) => void;
+    /** The card is in the middle of something: keep it, whatever is read meanwhile, until `null`. */
+    onHold?: (need: NeedCardData | null) => void;
 }
 
 const nothing = () => {};
 
-export default function CoworkNeedCard({ need, solo = false, onOpenTask = nothing, onDone = nothing }: CoworkNeedCardProps) {
+export default function CoworkNeedCard({ need, solo = false, onOpenTask = nothing, onDone = nothing, onHold }: CoworkNeedCardProps) {
     const Card = CARDS[need.kind];
-    return <Card need={need} solo={solo} onOpenTask={onOpenTask} onDone={onDone} />;
+    return <Card need={need} solo={solo} onOpenTask={onOpenTask} onDone={onDone} onHold={onHold} />;
 }
