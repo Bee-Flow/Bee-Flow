@@ -7,14 +7,14 @@ import type { ProjectDocument, ProjectNotebook } from '@/api/queries/projectCont
 import { ProjectRequestError } from '@/api/queries/projectErrors';
 import { projectKeys, useAttachResource } from '@/api/queries/projects';
 import useTranslation from '@/hooks/useTranslation';
-import { useDocumentMenu, type DocumentRef } from '@/pages/documents/library/documentMenu';
-import useDocumentDialogs from '@/pages/documents/library/useDocumentDialogs';
-import useDocumentImport from '@/pages/documents/library/useDocumentImport';
+import { useDocumentMenu, type DocumentRef } from '../library/documentMenu';
+import useDocumentDialogs from '../library/useDocumentDialogs';
+import useDocumentImport from '../library/useDocumentImport';
 import type { MenuItem } from '@/ui/Menu';
-import type { RowItem } from '../../frame/ProjectItemRows';
-import type { ItemPin } from '../../frame/useItemPin';
-import { canEditContent, canRemoveItem, type ContentTabProps } from './types';
-import { useMemberNames } from './useContentActions';
+import type { RowItem } from '@/components/projects/frame/ProjectItemRows';
+import type { ItemPin } from '@/components/projects/frame/useItemPin';
+import { canEditContent, canRemoveItem, type ContentTabProps } from '@/components/projects/workspace/content/types';
+import { useMemberNames } from '@/components/projects/workspace/content/useContentActions';
 
 /** The menu of each card and row: the one document menu, with the project's own entries (Open, Pin for everyone) in it. */
 export function useProjectDocumentMenu({ projectId, projectName, role, me, documents, notebooks, pin, onOpen, onOpenSub }: {

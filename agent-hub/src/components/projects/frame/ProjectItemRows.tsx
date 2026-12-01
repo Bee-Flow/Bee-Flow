@@ -39,7 +39,7 @@ function iconOf(item: RowItem): LucideIcon {
 }
 
 /** A row's menu: Open, pin for everyone (editors and owners), and Move out of project for who may. */
-export function useRowMenuItems() {
+function useRowMenuItems() {
     const { t } = useTranslation();
     return (item: RowItem, onOpen: (item: RowItem) => void, onMoveOut?: (item: RowItem) => void, pin?: ItemPin) => [
         { id: 'open', label: t('project_frame.row.open', 'Open'), icon: SquareArrowOutUpRight, onSelect: () => onOpen(item) },

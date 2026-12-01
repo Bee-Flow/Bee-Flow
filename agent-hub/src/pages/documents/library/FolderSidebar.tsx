@@ -27,7 +27,7 @@ const INDENT = ['', 'pl-4', 'pl-8', 'pl-12'];
 interface TreeNode { folder: FolderRow; depth: number }
 
 /** The folders in reading order, children under their parent; one whose parent is gone stands at the top. */
-export function folderTree(folders: FolderRow[]): TreeNode[] {
+function folderTree(folders: FolderRow[]): TreeNode[] {
     const known = new Set(folders.map((f) => f.id));
     const seen = new Set<string>();
     const under = (parentId: string | null, depth: number): TreeNode[] => folders

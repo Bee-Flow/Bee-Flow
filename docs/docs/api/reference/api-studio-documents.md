@@ -572,6 +572,7 @@ No request schema.
 
 | Field | Type | Required | Notes |
 |-------|------|:--------:|-------|
+| `name` | string |  | max length 400 |
 | `folderId` | string |  | max length 200 |
 
 ## `notebooks`

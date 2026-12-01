@@ -68,7 +68,7 @@ export interface LibraryListProps {
 }
 
 /** The columns of a row on a wide list, and of their headings: kind, where it lives, whose it is, when it changed. */
-const COLUMNS = 'hidden shrink-0 grid-cols-[110px_150px_120px_96px] gap-3 @[860px]:grid';
+const COLUMNS = 'hidden shrink-0 grid-cols-[130px_150px_110px_90px] gap-3 @[860px]:grid';
 const CELL = cx('truncate text-[var(--ui-text-muted)]', TEXT_XS);
 
 /** The headings of the rows; the name and the date order the list. */
@@ -83,7 +83,7 @@ function ColumnHeads({ props }: { props: LibraryListProps }) {
         </button>
     );
     return (
-        <div className={cx('hidden items-center gap-3 pb-1 pl-[60px] pr-[54px] text-[var(--ui-text-muted)] @[860px]:flex', TEXT_XS)} data-testid="library-columns">
+        <div className={cx('hidden items-center gap-3 pb-1 pl-[60px] pr-[60px] text-[var(--ui-text-muted)] @[860px]:flex', TEXT_XS)} data-testid="library-columns">
             {head(t('documents_library.column.name', 'Name'), 'name', 'min-w-0 flex-1')}
             <span className={COLUMNS}>
                 <span>{t('doc_redesign.filter.kind', 'Kind')}</span>
@@ -123,7 +123,7 @@ function Row({ row, props }: { row: LibraryRow; props: LibraryListProps }) {
                     onChange={(e) => props.onSelect(e.target.checked ? [...props.selection, row.id] : props.selection.filter((x) => x !== row.id))} />
             ) : <span className="w-[13px] shrink-0" aria-hidden="true" />}
             {/* With columns, the line under the name is for a narrow list only. */}
-            <div className={cx('min-w-0 flex-1', columns && '@[860px]:[&_[data-row-meta]]:hidden')}>
+            <div className={cx('min-w-0 flex-1', columns && '@[860px]:[&>div]:min-h-[var(--ui-height-row)] @[860px]:[&_[data-row-meta]]:hidden')}>
                 <ListRow icon={docTypeLook(row).icon} title={row.name} meta={meta} selected={selected}
                     onOpen={props.archivedView ? undefined : () => props.onOpen(row)}
                     trailing={(

@@ -4,9 +4,7 @@
 // refusal (not yours, not readable, other organisation) lands on the row.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-    useMyDocumentPages, useMyMeetingsQuery, useMyNotebookPages, useReadableKnowledgeBasesQuery, type PagedQuery,
-} from '@/api/queries/projectContent';
+import { useMyDocumentPages, useMyMeetingsQuery, useMyNotebookPages, useReadableKnowledgeBasesQuery, type PagedQuery } from '@/api/queries/projectPickers';
 import { useAttachResource } from '@/api/queries/projects';
 import useRelativeTime from '@/hooks/useRelativeTime';
 import useTranslation from '@/hooks/useTranslation';

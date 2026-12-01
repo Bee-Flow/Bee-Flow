@@ -1,7 +1,7 @@
 import type { Folder } from '../documentQueries';
 
 /** A folder by its path, so two folders of one name in different places differ. */
-export function folderPath(folder: Folder, folders: Folder[]): string {
+function folderPath(folder: Folder, folders: Folder[]): string {
     const names = [folder.name];
     const seen = new Set([folder.id]);
     let parent = folders.find((x) => x.id === folder.parentId);

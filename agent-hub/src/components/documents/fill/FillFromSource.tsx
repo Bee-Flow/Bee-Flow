@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { CalendarDays, FileText, Sparkles } from 'lucide-react';
 
 import { useTranscriptionsQuery } from '@/api/queries/meetingLibrary';
-import { useMyDocumentsQuery } from '@/api/queries/projectContent';
+import { useMyDocumentsQuery } from '@/api/queries/projectPickers';
 import useTranslation from '@/hooks/useTranslation';
 import { proposeFromSource, type FillProposal, type FillProposals, type FillSourceKind } from '@/api/templateFillProposeApi';
 import { messageOf } from '@/utils/caughtError';

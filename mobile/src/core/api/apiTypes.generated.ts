@@ -5633,6 +5633,7 @@ export interface ApiOperations {
     }>;
     'POST /api/studio-documents/import-file': Op<NoParams, UndeclaredQuery, {
         folderId?: string;
+        name?: string;
     }>;
     'DELETE /api/studio-documents/notebooks/{id}': Op<{ id: string | number }>;
     'POST /api/studio-documents/notebooks/{id}/archive': Op<{ id: string | number }, UndeclaredQuery, Record<string, never>>;

@@ -10,7 +10,7 @@
  */
 import { useState } from 'react';
 
-import type { MyTemplate } from '@/api/queries/projectContent';
+import type { MyTemplate } from '@/api/queries/projectPickers';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import { templatePickMessage } from '../templatePick';
 
