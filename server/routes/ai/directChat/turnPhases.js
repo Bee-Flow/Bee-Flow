@@ -75,7 +75,7 @@ async function runSetupPhases(turn, body) {
     Object.assign(turn, await assembleToolStack({
         req, send, userId, conversationId, resolvedTier: turn.resolvedTier, attachments, history, disabledMedia,
         webSearchEnabled, disableSearchOnUpload: turn.disableSearchOnUpload, message, notebookspaceContent,
-        activeSkillIds, userOrgForTiers: turn.userOrgForTiers, incognito: turn.incognito,
+        activeSkillIds, userOrgForTiers: turn.userOrgForTiers, incognito: turn.incognito, createImage,
     }));
     turn.filesOnDemand = filesOnDemandFor(turn);
 
@@ -85,7 +85,7 @@ async function runSetupPhases(turn, body) {
     Object.assign(turn, await buildPromptAndHistory({
         req, send, userId, message, conversationId, history, timezone, requestSystemPrompt, activeSkillIds,
         requestedKbIds, projectId, notebookspaceAvailable, notebookspaceContent, notebookspaceSelection,
-        sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage, userOrgForTiers: turn.userOrgForTiers,
+        sidePanelWebpage, sidePanelDocument, webpagePlanExecution, createImage: createImage === true || (turn.imageSwitchedOff ? false : null), userOrgForTiers: turn.userOrgForTiers,
         orgIdsForTiers: turn.orgIdsForTiers, notebooksEnabled: turn.notebooksEnabled,
         canUseNotebooks: turn.canUseNotebooks, toolCatalogText: turn.toolCatalogText,
         directChatTools: turn.directChatTools, filesOnDemand: turn.filesOnDemand,

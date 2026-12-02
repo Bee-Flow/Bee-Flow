@@ -2,7 +2,8 @@
 /**
  * read_url in the direct-chat tool stack: offered wherever agent_search is,
  * removed together with it when the user turned web search off or the
- * disableSearchOnUpload policy applies.
+ * disableSearchOnUpload policy applies. And generate_image, taken out for a
+ * message the composer's Image switch was off for.
  */
 
 const test = require('node:test');
@@ -11,7 +12,8 @@ const { installResolveStub } = require('../../../testUtils/stubRequire');
 const { READ_URL_TOOLS } = require('../../../integrations/readUrlTools');
 const { AGENT_SEARCH_TOOLS } = require('../../../integrations/agentSearchTools');
 
-const searchTools = () => AGENT_SEARCH_TOOLS.map(t => ({ ...t }));
+const IMAGE_TOOL = { type: 'function', function: { name: 'generate_image', description: 'Make an image', parameters: { type: 'object', properties: {} } } };
+const searchTools = () => [...AGENT_SEARCH_TOOLS.map(t => ({ ...t })), { ...IMAGE_TOOL }];
 
 const restore = installResolveStub({
     '../../../stores/agentStore': { getDirectConversation: async () => null, getDirectConversationMeta: async () => null },
@@ -60,4 +62,20 @@ test('read_url is removed by disableSearchOnUpload when files are attached', asy
     assert.ok(!n.includes('read_url'));
     const kept = await names({ disableSearchOnUpload: true });
     assert.ok(kept.includes('read_url'), 'policy only applies once a file is in the conversation');
+});
+
+test('generate_image is offered when Image was on, and by a client without the switch', async () => {
+    assert.ok((await names({ createImage: true })).includes('generate_image'));
+    assert.ok((await names()).includes('generate_image'));
+});
+
+test('generate_image is taken out when the Image switch was off, and the turn knows it', async () => {
+    const out = await assembleToolStack({
+        req: { session: {} }, send: () => {}, userId: 'u1', conversationId: null, resolvedTier: 'fast',
+        attachments: [], history: [], disabledMedia: null, webSearchEnabled: true, disableSearchOnUpload: false,
+        message: 'a singing horse', notebookspaceContent: undefined, activeSkillIds: [], userOrgForTiers: null, createImage: false,
+    });
+    assert.ok(!out.directChatTools.some(t => t.function?.name === 'generate_image'));
+    assert.strictEqual(out.imageSwitchedOff, true);
+    assert.ok(out.directChatTools.some(t => t.function?.name === 'agent_search'), 'only the image tool goes');
 });

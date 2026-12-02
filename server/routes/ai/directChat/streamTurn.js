@@ -143,6 +143,10 @@ async function holdForTitle(pendingTitle) {
     ]);
 }
 
+
+/** The composer's Image switch: true on, false off, null when the client has no such switch. */
+const imageSwitchOf = (/** @type {unknown} */ value) => (typeof value === 'boolean' ? value : null);
+
 /**
  * A failed turn: quiet on a client cancel, otherwise org-health + persist + error event.
  * @param {Partial<Error>} error
@@ -221,7 +225,7 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
     incognitoRules.assertIncognitoRequest(req.body, 'direct');
     incognitoRules.applyIncognitoPolicy(req.body, 'direct');
     const incognito = incognitoRules.isIncognito(req.body);
-    const { message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings, disabledMedia, webSearchEnabled = true, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument, projectId, timezone, systemPrompt: requestSystemPrompt, activeSkillIds, reasoningEffort: requestReasoningEffort, sessionSkills: requestSessionSkills, activatedSessionSkillIds: requestActivatedSessionSkillIds, knowledgeBaseIds: requestedKbIds, planExecution: webpagePlanExecution, createImage = false } = req.body;
+    const { message, conversationId, modelTier, history, attachments, imageGenSettings, nanoBananaSettings, disabledMedia, webSearchEnabled = true, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument, projectId, timezone, systemPrompt: requestSystemPrompt, activeSkillIds, reasoningEffort: requestReasoningEffort, sessionSkills: requestSessionSkills, activatedSessionSkillIds: requestActivatedSessionSkillIds, knowledgeBaseIds: requestedKbIds, planExecution: webpagePlanExecution, createImage } = req.body;
     const userId = sessionUser(req).id;
 
     if (!message && (!attachments || attachments.length === 0)) {
@@ -262,7 +266,8 @@ router.post('/chat/direct/stream', requireAuth, directChatLimiter, validate({ bo
         disabledMedia, webSearchEnabled, notebookspaceContent, notebookspaceSelection, notebookspaceAvailable,
         sidePanelWebpage, sidePanelDocument, projectId, timezone, requestSystemPrompt, activeSkillIds, requestReasoningEffort,
         requestSessionSkills, requestActivatedSessionSkillIds, requestedKbIds, webpagePlanExecution, incognito,
-        createImage: createImage === true,
+        // The composer's Image switch: true on, false off (no image tool then), null from a client without it.
+        createImage: imageSwitchOf(createImage),
     };
     // The schema leaves the lists' items open; createTurnState reads them as it always has.
     const turn = createTurnState(/** @type {Parameters<typeof createTurnState>[0]} */ ({ req, res, send, clientAbort, userId, ...body }));
