@@ -37,7 +37,7 @@ test('the walk keeps the order of the former dispatcher chain', () => {
         'google_contacts', 'google_keep', 'google_groups',
         'n8n_workflow', 'n8n',
         'agent_search', 'read_url', 'browse_web',
-        'set_reminder', 'set_ai_task', 'chat_files',
+        'set_reminder', 'set_ai_task', 'chat_files', 'file_pictures',
         'notebook', 'memory', 'automation_evolution', 'kb_search',
         'datatable',
         'kb_ingest', 'sanctions', 'maps', 'linkedin', 'github',
@@ -64,6 +64,8 @@ test('names on an overlap go to the family that used to win', () => {
     assert.equal(ownerOf('read_file'), 'chat_files');
     assert.equal(ownerOf('view_image'), 'chat_files');
     assert.equal(ownerOf('read_attachment'), 'chat_files');
+    assert.equal(ownerOf('view_file_pages'), 'file_pictures');
+    assert.equal(ownerOf('extract_file_images'), 'file_pictures');
     assert.equal(ownerOf('no_such_tool_anywhere'), null);
 });
 
