@@ -53,7 +53,7 @@ export default function MailTriggerPanel({ value, onChange, disabled = false }: 
     if (loaded && available.length === 0) {
         return (
             <div role="status" data-testid="mail-trigger-none" className="px-3 py-2 text-[12px] text-[var(--text-tertiary)]">
-                {t('cowork.mail_trigger.none_connected', 'Connect Gmail or Outlook in Settings → Connections first.')}
+                {t('cowork.mail_trigger.none_connected_any', 'Connect your mail in Settings → Connections first.')}
             </div>
         );
     }
@@ -107,11 +107,13 @@ export default function MailTriggerPanel({ value, onChange, disabled = false }: 
 
 /**
  * Hands its child the first connected mail app (undefined while unknown), so the
- * place that starts a trigger starts it on the app the user has, not on the Gmail default.
+ * place that starts a trigger starts it on the app the user has, not on the Gmail default,
+ * and every connected one, so its text names only those.
  */
-export function FirstConnectedMailApp({ children }: { children: (first: MailProvider | undefined) => React.ReactNode }) {
-    const connected = useCoworkMailProvidersQuery().data;
-    return <>{children(MAIL_PROVIDERS.find(id => connected?.includes(id)))}</>;
+export function FirstConnectedMailApp({ children }: { children: (first: MailProvider | undefined, connected: MailProvider[]) => React.ReactNode }) {
+    const data = useCoworkMailProvidersQuery().data;
+    const connected = MAIL_PROVIDERS.filter(id => data?.includes(id));
+    return <>{children(connected[0], connected)}</>;
 }
 
 interface FilterFieldsProps {
