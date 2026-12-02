@@ -23,6 +23,17 @@ describe('MessageAttachments open button', () => {
     });
 });
 
+describe('MessageAttachments name', () => {
+    it('a long file name wraps to a second line before it is cut', () => {
+        const name = 'Geschiedenis-van-de-kunstmatige-intelligentie-2026.pptx';
+        const msg = { id: 'm1', attachments: [{ name, storageKey: `users/u1/uploads/1_${name}`, url: `/api/storage/file/users/u1/uploads/1_${name}` }] };
+        render(<MessageAttachments msg={msg} isUser setLightboxImage={() => {}} />);
+        const el = screen.getByTestId('attachment-name-open');
+        expect(el).toHaveClass('line-clamp-2');
+        expect(el).not.toHaveClass('truncate');
+    });
+});
+
 describe('MessageAttachments read state', () => {
     it('says what the chat could read of each file', () => {
         const msg = { id: 'm1', attachments: [

@@ -37,6 +37,19 @@ describe('GeneratedFiles', () => {
         expect(screen.getByText('Download').closest('a')!.getAttribute('href')).toMatch(/\/documents\/x_Offerte-Acme\.docx\?name=Offerte-Acme\.docx$/);
     });
 
+    it('a long name wraps to a second line before it is cut (narrow chat column, large zoom)', () => {
+        const name = 'Geschiedenis-van-de-kunstmatige-intelligentie-2026.pptx';
+        render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
+            { kind: 'presentation', name, url: `/api/storage/file/users/u1/documents/x_${name}`, source: 'create_presentation' },
+            { kind: 'pdf', name: `${name}.pdf`, url: `/api/storage/file/users/u1/documents/y_${name}.pdf`, source: 'document_download' },
+        ] })} />);
+        for (const shown of [name, `${name}.pdf`]) {
+            const el = screen.getByTitle(shown);
+            expect(el).toHaveClass('line-clamp-2');
+            expect(el).not.toHaveClass('truncate');
+        }
+    });
+
     it('a deck kept in the library gets an Open button that hands it to the chat shell, and falls back to the Studio page', async () => {
         const user = userEvent.setup();
         render(<GeneratedFiles msg={partial<ComponentProps<typeof GeneratedFiles>['msg']>({ files: [
