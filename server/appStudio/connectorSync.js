@@ -74,12 +74,7 @@ function syncError(status, message, code) {
 // ── scheduling ──────────────────────────────────────────────────────
 
 /**
- * When should this connector run again? A cron schedule is resolved with the
- * SAME parser the automation scheduler uses, so a schedule the editor accepted is
- * one this can actually compute.
- */
-/**
- * The scheduling rules now live in `core/scheduling/nextRun.js`, because a
+ * When should this connector run again? The scheduling rules now live in `core/scheduling/nextRun.js`, because a
  * second scheduler needs them: knowledge-base source refresh
  * (`core/kb/sources`), and `core/` may not require a product feature.
  *
@@ -244,6 +239,7 @@ function defaultDeps() {
         adoptRecordedReplies: (/** @type {Parameters<typeof import('./mailboxRecordedReplies.mts').adoptRecordedReplies>} */ ...a) => require('./mailboxRecordedReplies.mts').adoptRecordedReplies(...a),
         ensureLabelColumns: (/** @type {Parameters<typeof import('./mailboxLabelColumn.mts').ensureLabelColumns>} */ ...a) => require('./mailboxLabelColumn.mts').ensureLabelColumns(...a),
         refreshThreadLabels: (/** @type {Parameters<typeof import('./mailboxThreadLabels.mts').refreshThreadLabels>} */ ...a) => require('./mailboxThreadLabels.mts').refreshThreadLabels(...a),
+        runFileImport: (/** @type {Parameters<typeof import('./mailboxFileImportRun.mts').runFileImport>} */ ...a) => require('./mailboxFileImportRun.mts').runFileImport(...a),
     };
 }
 
@@ -512,6 +508,8 @@ async function runClaimedSync(run, reason, started) {
     const priorWatermark = claim?.watermark || null;
     const children = Array.isArray(sync.children) ? sync.children : [];
     const { result, grains, rows, skipped } = await pullRows(run, { incremental, priorWatermark, children });
+    // Attached spreadsheets of NEW mail go in before the mail is written (mailboxFileImportRun.mts says why).
+    const fileImport = connector.kind === 'mailbox' ? await deps.runFileImport(run, grains) : null;
 
     const viewer = ownerViewer(app);
     const primary = await writeGrain(app, model, table, rows, {
@@ -534,7 +532,7 @@ async function runClaimedSync(run, reason, started) {
 
     return syncSummary({
         inserted, updated, skipped, rowCount: rows.length, purged, hook, watermark, nextRunAt, reason,
-        durationMs: Date.now() - started, childResults, partial: result?.partial,
+        durationMs: Date.now() - started, childResults, partial: result?.partial, fileImport,
     });
 }
 

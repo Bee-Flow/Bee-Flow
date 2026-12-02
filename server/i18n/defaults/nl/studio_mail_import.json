@@ -1,0 +1,41 @@
+{
+  "translations": {
+    "studio_mail_import.act_preview_mailbox_import": "Bestandsimport uit mail bekeken",
+    "studio_mail_import.act_set_mailbox_import": "Bestandsimport uit mail ingesteld",
+    "studio_mail_import.choose_table": "Kies een tabel…",
+    "studio_mail_import.column_for": "Kolom voor {field}",
+    "studio_mail_import.columns": "Kolommen",
+    "studio_mail_import.columns_hint": "Een veld neemt de kolom met dezelfde naam. Typ een andere kolomnaam als het bestand die kolom anders noemt. Kolommen die geen veld neemt, worden overgeslagen.",
+    "studio_mail_import.enable": "Bijgevoegde bestanden in een tabel zetten",
+    "studio_mail_import.file_name_field": "Bestandsnaam schrijven in",
+    "studio_mail_import.file_name_none": "Nergens",
+    "studio_mail_import.file_types": "Bestandstypen",
+    "studio_mail_import.file_types_hint": "Niets aangevinkt neemt ze allemaal.",
+    "studio_mail_import.header_row": "Kopregel",
+    "studio_mail_import.hint": "Excel-, CSV-, TSV- of JSON-bestanden die bij nieuwe mail in deze map zitten, worden rijen in de tabel. Elke mail wordt één keer geïmporteerd; een bestand dat niet te lezen is, wordt overgeslagen.",
+    "studio_mail_import.ignored": "Overgeslagen kolommen: {columns}",
+    "studio_mail_import.kind_app_desc": "Kies een van de apps die je gebruikt en daarna wat hij moet ophalen.",
+    "studio_mail_import.kind_mailbox_desc": "Leest mail in een tabel met het account waarmee je bij Bee Flow inlogt. Je eigen inbox, of een gedeelde waar je toegang toe hebt.",
+    "studio_mail_import.kind_mailbox_desc_named": "Leest mail in een tabel met het {provider}-account waarmee je bij Bee Flow inlogt. Je eigen inbox, of een gedeelde waar je toegang toe hebt.",
+    "studio_mail_import.missing": "Niet in het bestand: {columns}",
+    "studio_mail_import.name_contains": "Alleen bestanden waarvan de naam dit bevat (optioneel)",
+    "studio_mail_import.preview": "Import vooraf bekijken",
+    "studio_mail_import.preview_failed": "Vooraf bekijken is niet gelukt.",
+    "studio_mail_import.preview_hint": "Leest nu de mailbox en toont de rijen die de volgende synchronisatie zou toevoegen. Er wordt niets weggeschreven.",
+    "studio_mail_import.preview_more": "Nog {n} niet getoond.",
+    "studio_mail_import.preview_none": "Geen bijgevoegde bestanden om te importeren in de recente mail.",
+    "studio_mail_import.preview_rows": "{n} rijen",
+    "studio_mail_import.preview_summary": "Bestanden die geïmporteerd zouden worden: {n}. Al geïmporteerd: {done}.",
+    "studio_mail_import.problem_provider": "heeft nog het mailaccount nodig dat hij leest",
+    "studio_mail_import.problem_table": "heeft nog de tabel nodig waar de rijen uit de bestanden in komen",
+    "studio_mail_import.refresh_files": "Bijgevoegde bestanden: {imported} van {files} geïmporteerd ({rows} rijen).",
+    "studio_mail_import.same_name": "zelfde naam",
+    "studio_mail_import.sheet": "Werkblad (naam of nummer)",
+    "studio_mail_import.sheet_placeholder": "het eerste",
+    "studio_mail_import.table": "Rijen komen in",
+    "studio_mail_import.uses_signed_in_account": "Gebruikt het account waarmee je bij Bee Flow inlogt — je logt hier niet apart in."
+  },
+  "sameAsEnglish": [
+    "studio_mail_import.refresh_problem"
+  ]
+}

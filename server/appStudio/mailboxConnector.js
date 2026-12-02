@@ -351,6 +351,8 @@ function groupIntoThreads(messages, partialThreads = null) {
 module.exports = {
     runMailboxConnector,
     computeThreadKey: emailFetch.computeThreadKey,
+    // The file import (mailboxFileImportRun.mts) fetches attachments through the same read layer.
+    getAttachmentBytes: emailFetch.getAttachmentBytes,
     classifyMailboxError,
     MAILBOX_TABLE_TEMPLATE,
     MAILBOX_THREAD_TABLE_TEMPLATE,

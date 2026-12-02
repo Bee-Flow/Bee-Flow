@@ -8,6 +8,7 @@ import { INPUT, LABEL, PARAM_TYPES, kinds } from './connectorModel';
 import type { Connector, ConnectorParam } from './connectorModel';
 import useAutomationApi from '@/hooks/useAutomationApi';
 import useTranslation from '@/hooks/useTranslation';
+import { signedInAccountName, useMailAccounts } from './mailboxAccounts';
 import ChoiceCards from '@/components/shared/ChoiceCards';
 import Disclosure from '@/components/shared/Disclosure';
 import AutomationPickerJs from '../../inspector/AutomationPicker';
@@ -178,6 +179,8 @@ interface KindChooserProps {
  */
 export function KindChooser({ onCreate, onCancel, onPickApps, disabled }: KindChooserProps) {
     const { t } = useTranslation();
+    // The mailbox card names the person's own account, and only when they use exactly one.
+    const mailAccount = signedInAccountName(useMailAccounts());
     const [kind, setKind] = useState('integration_tool');
     const pickingApps = kind === 'integration_tool';
     return (
@@ -189,7 +192,7 @@ export function KindChooser({ onCreate, onCancel, onPickApps, disabled }: KindCh
             <ChoiceCards
                 value={kind}
                 onChange={setKind}
-                options={kinds(t)}
+                options={kinds(t, { mailAccount })}
                 columns={1}
                 ariaLabel={t('studio_apps_bi.connectors.where_data', 'Where should this get its data?')}
                 disabled={disabled}
