@@ -19,10 +19,19 @@ export const EXCEL_EDIT_BLOCK = 'Excel: cells by ref: "Data!B2:D9", whole column
     + '(2) Never retype data the file holds: point at it with formulas and change only the cells that change. (3) One number format per column: format_range over the column\'s data. '
     + '(4) ONE office_edit with every operation. The workbook is changed in place, never rebuilt.';
 
-/** The inspect arguments Excel reads, added to `props` (refs and fields may be shared with PowerPoint). */
+type Schema = { description?: string; items?: { enum?: string[] } };
+
+/** A shared argument's description with Excel's meaning added after the other formats'. */
+const joined = (before: unknown, excel: string): string => [(before as Schema | undefined)?.description, excel].filter(Boolean).join(' ');
+
+/** The inspect arguments Excel reads, added to `props`; refs and fields shared with other formats keep their meaning and gain Excel's. */
 export function addExcelInspectProperties(props: Record<string, unknown>): void {
     props.sheet = { type: 'string', description: 'Excel: the sheet (or put it in range).' };
     props.range = { type: 'string', description: 'Excel: "Data!A1:H60", or "A1:H60" with sheet.' };
-    props.refs ??= { type: 'array', items: { type: 'string' }, description: 'Excel: ranges such as "Data!B2:D9".' };
-    props.fields ??= { type: 'array', items: { type: 'string', enum: ['format'] }, description: 'Excel cells: "format" adds each cell\'s look.' };
+    props.refs = { type: 'array', items: { type: 'string' }, description: joined(props.refs, 'Excel: ranges such as "Data!B2:D9".') };
+    const fields = (props.fields as Schema | undefined)?.items?.enum ?? [];
+    props.fields = {
+        type: 'array', items: { type: 'string', enum: [...new Set([...fields, 'format'])] },
+        description: joined(props.fields, 'Excel cells: "format" adds each cell\'s look.'),
+    };
 }
