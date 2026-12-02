@@ -4,7 +4,7 @@
  * the AI can put a logo into a new document or file by its ref.
  *
  *   extract_file_images { file?, pages?, minPx?, includePhotos? }
- *     → { images: [{ ref: "asset:img_…", page, box, widthPx, heightPx, kind: "raster", likely, hasAlpha }],
+ *     → { images: [{ ref: "asset:img_…", page, box, shownMm, widthPx, heightPx, kind: "raster", likely, hasAlpha }],
  *         skipped: [{ page, box, reason }], note? }
  *
  * PDF: the raster pictures pdf.js decodes (core/documents/pagePictures/pdfPictures.mts), PNG.
@@ -59,7 +59,7 @@ export interface ExtractContext extends PictureFileContext {
     orgId?: string | null;
 }
 
-interface Found { page: number | null; box: Box | null; widthPx: number; heightPx: number; likely: string; hasAlpha: boolean; mimeType: string; bytes: Buffer }
+interface Found { page: number | null; box: Box | null; shownMm?: { w: number; h: number }; widthPx: number; heightPx: number; likely: string; hasAlpha: boolean; mimeType: string; bytes: Buffer }
 interface Skipped { page: number | null; box: Box | null; reason: string }
 
 export interface ExtractDeps extends PictureFileDeps {
@@ -119,7 +119,7 @@ async function storeAll(keep: Found[], stem: string, owner: Owner, deps: Extract
         const ext = image.mimeType === 'image/jpeg' ? 'jpg' : 'png';
         const ref = await deps.store(image.bytes, image.mimeType, `${stem}-${image.page ? `p${image.page}-` : ''}${i + 1}.${ext}`, owner);
         if (!ref) return null;
-        images.push({ ref, page: image.page, box: frac(image.box), widthPx: image.widthPx, heightPx: image.heightPx, kind: 'raster', likely: image.likely, hasAlpha: image.hasAlpha });
+        images.push({ ref, page: image.page, box: frac(image.box), ...(image.shownMm ? { shownMm: image.shownMm } : {}), widthPx: image.widthPx, heightPx: image.heightPx, kind: 'raster', likely: image.likely, hasAlpha: image.hasAlpha });
     }
     return images;
 }
@@ -131,6 +131,7 @@ function answer(images: Array<Record<string, unknown>>, skipped: Skipped[], isPd
         skipped: skipped.filter((s) => !QUIET.has(s.reason)).map((s) => ({ page: s.page, box: frac(s.box), reason: REASONS[s.reason] ?? s.reason })),
     };
     const notes = [];
+    if (images.some((i) => i.shownMm)) notes.push('shownMm is the size the page shows each picture at: give a rebuilt logo that width (width: <w>mm) so it is not smaller than in the original.');
     if (quiet) notes.push(`${quiet} small or one-colour shapes were left out.`);
     if (isPdf) notes.push('Logos drawn as vector shapes are not taken out; view_file_pages shows them.');
     if (notes.length) out.note = notes.join(' ');
