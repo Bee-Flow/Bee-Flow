@@ -9,6 +9,11 @@
 # service that did not change in the release commit itself still ships the
 # image it had at that point, never one from a later commit.
 #
+# It tags only images a prod run gated: a green channel=prod run of
+# build-push-ghcr.yml on the release commit must have resolved exactly the
+# same digests (its shipped-images / shipped-containers jobs). So the order is:
+# that prod run, green, then publish the release on its commit.
+#
 # Only product releases count: a published, non-prerelease release whose tag
 # starts with `v`. The Android (android-*) and Learning Center (learn-media)
 # releases on the same page never move a server image.
@@ -48,6 +53,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Reads the prod run that gated the images (require-gated-release.sh).
+      actions: read
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       IMAGE_PREFIX: ghcr.io/bee-flow
@@ -96,6 +103,17 @@ jobs:
           # gated in the release run of this commit.
           bash scripts/resolve-shipped-images.sh "$SHA" "$RUNNER_TEMP/plan.txt"
 
+      # Only images a prod run put through its gates move :latest: a green
+      # channel=prod run of build-push-ghcr.yml on this commit whose
+      # shipped-images job resolved exactly this plan. Publishing an existing
+      # release again (a rollback) passes when every image already carries the
+      # tag, since those are the images it shipped before.
+      - name: Require a green prod run that gated these images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash scripts/require-gated-release.sh "$SHA" "$TAG" "$RUNNER_TEMP/plan.txt"
+
       - name: Tag the images without rebuilding
         run: |
           set -euo pipefail
@@ -120,9 +138,14 @@ jobs:
   # everybody, with its checksum next to it. A tag from before the installer
   # existed has no such file and is left as it is.
   installer:
+    # Only after the images carry the release tag: the installer installs
+    # exactly that tag. An installer repair (installer_only) skips `latest`.
+    needs: latest
     if: >-
-      ${{ github.event_name == 'workflow_dispatch'
-      || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v')) }}
+      ${{ !cancelled()
+      && (needs.latest.result == 'success' || (needs.latest.result == 'skipped' && inputs.installer_only))
+      && (github.event_name == 'workflow_dispatch'
+      || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -239,3 +262,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --latest --repo "$GITHUB_REPOSITORY"
+
+  # A published release whose images did not get its tag must not stay the
+  # latest release: its installer would install images that do not exist.
+  # It goes back to being a draft, so the previous release stays the latest,
+  # until the reason `latest` gave is fixed and it is published again.
+  unpublish-on-failure:
+    needs: latest
+    if: ${{ failure() && github.event_name == 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Turn the release back into a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=true
+          echo "::error::${TAG} did not move :latest, so it is a draft again and the previous release stays the latest. Fix what the latest job reports, then publish it again: gh release edit ${TAG} --draft=false"

@@ -1177,7 +1177,7 @@ jobs:
         id: plan
         run: |
           set -euo pipefail
-          bash scripts/resolve-shipped-images.sh "$GITHUB_SHA" "$RUNNER_TEMP/plan.txt"
+          bash scripts/resolve-shipped-images.sh "$GITHUB_SHA" "$RUNNER_TEMP/shipped-images.txt"
           {
             echo "### Images this release ships"
             echo
@@ -1194,8 +1194,15 @@ jobs:
               MATRIX="$(jq -c --arg s "$svc" --arg r "${IMAGE_PREFIX}/${svc}@${digest}" '. + [{service: $s, ref: $r}]' <<< "$MATRIX")"
             fi
             echo "| \`${svc}\` | \`${commit:0:9}\` | \`${digest}\` | ${gate} |" >> "$GITHUB_STEP_SUMMARY"
-          done < "$RUNNER_TEMP/plan.txt"
+          done < "$RUNNER_TEMP/shipped-images.txt"
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+      # release-latest.yml tags only images a green run of this workflow
+      # resolved here (scripts/require-gated-release.sh).
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shipped-images-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/shipped-images.txt
+          if-no-files-found: error
 
   shipped-containers:
     needs: shipped-images
