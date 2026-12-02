@@ -127,6 +127,7 @@ per directory is in [`LICENSE.md`](https://github.com/Bee-Flow/Bee-Flow/blob/mai
 | `desktop/`, `mobile/` | Desktop client (Electron) and Android client (Expo) | SUL |
 | `nextcloud-connector/` | NC ExApp (Node.js + Express, Docker); mirrored to `Bee-Flow/connector` for the App Store release | AGPL-3.0-or-later |
 | `guard-service/`, `classify-service/` | PII guard and topic classifier sidecars (Python + FastAPI) | SUL |
+| `office-render/` | Document converter sidecar: Office files to PDF with LibreOffice (Node wrapper) | SUL |
 | `docs/` | This site | CC-BY-4.0 + MIT |
 | License server (private repository, not in this one) | Licence-key minting service and module hub | **PRIVATE** (Bee Flow B.V.) |
 

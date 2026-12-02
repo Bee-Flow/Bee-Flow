@@ -31,6 +31,15 @@ The images are the same public ones the compose install pulls — per service, f
 | Object storage | `rustfs/rustfs` (or any S3) | `9000` | Required — documents and meeting recordings live here. |
 | Guard (optional) | `ghcr.io/bee-flow/guard` | `8100` | Privacy Shield PII detection. CPU, ~1.2 GB model at start-up. |
 | Classify (optional) | `ghcr.io/bee-flow/classify` | `8300` | Zero-shot topic classifier for the Condition node. CPU only. |
+| Document converter (optional) | `ghcr.io/bee-flow/office-render` | `8400` | Word, Excel and PowerPoint to PDF for previews. Set `OFFICE_RENDER_URL` on the server. See the note below. |
+
+**The document converter** reads untrusted files, so give it what the compose files give it: a
+NetworkPolicy that allows only the server pods in and nothing out, `readOnlyRootFilesystem: true`
+with an `emptyDir` (`medium: Memory`) on `/tmp`, `runAsNonRoot` (it runs as uid 1000),
+`allowPrivilegeEscalation: false`, all capabilities dropped, and a memory limit of about 1 GB per
+conversion it may run at once (`OFFICE_RENDER_CONCURRENCY`, default 1). Give it and the server the
+same `OFFICE_RENDER_API_KEY`. No manifests or Helm chart are published for it; the settings are
+under [Office previews](env.md#office-previews-the-document-converter).
 
 Run the **server and web UI on the same image tag**, and upgrade them together — see
 [Upgrades](upgrades.md) for how versions and immutable tags work. (There is no image called
