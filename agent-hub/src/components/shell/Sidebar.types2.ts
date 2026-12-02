@@ -83,6 +83,8 @@ export interface SidebarPanelProps {
     scrollRef: React.RefObject<HTMLDivElement | null>;
     /** The menu was just opened from its collapsed state: it slides in. */
     slideIn: boolean;
+    /** The slide-in has played: it does not play again when the panel mounts again (Studio back to Chat). */
+    onSlidIn?: () => void;
 }
 
 /** Pinned (when something is pinned) and the recent chats, which scroll. */

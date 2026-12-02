@@ -48,8 +48,8 @@ describe('StudioRail', () => {
         const rail = screen.getByTestId('studio-rail');
         expect(rail.className).toContain('w-[260px]');
         expect(rail.className).toContain('bg-[var(--ui-bg-app)]');
-        // No line at its edge: the menu is one tone, as in Chat.
-        expect(rail.className).not.toContain('border-r');
+        // The same edge as the Chat menu, so switching Chat | Studio moves nothing.
+        expect(rail.className).toContain('border-r border-[var(--ui-border)]');
         expect(screen.getByText('Studio')).toBeTruthy();
         expect(screen.getByTestId('rail-start')).toBeTruthy();
         expect(screen.queryByTestId('sidebar-profile')).toBeNull();

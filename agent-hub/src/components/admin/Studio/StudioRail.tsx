@@ -196,7 +196,8 @@ export default function StudioRail({
 
     return (
         <div
-            className="h-full w-[260px] flex flex-col flex-shrink-0 bg-[var(--ui-bg-app)]"
+            // The Chat menu's box exactly (width, edge): switching Chat | Studio moves nothing.
+            className="h-full w-[260px] max-w-[75vw] flex flex-col flex-shrink-0 border-r border-[var(--ui-border)] bg-[var(--ui-bg-app)]"
             data-testid="studio-rail"
             data-surface="subtle"
             data-static
