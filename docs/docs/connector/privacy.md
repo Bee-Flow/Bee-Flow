@@ -78,6 +78,9 @@ If the assistant chooses to fetch a file's body to answer a search-style query, 
 - Items belonging to other users
 - NC admin secrets, system config, or audit logs
 - Browser cookies, session tokens, or device fingerprints
+- The language you set in Nextcloud. Bee Flow opens in that language, but it gets there inside your
+  browser: the Nextcloud page hands it to the Bee Flow frame in the part of the address after the `#`,
+  which a browser does not send to any server. Once you pick a language in Bee Flow, that one is used.
 
 The connector forwards individual requests; nothing is copied, mirrored or indexed by default.
 

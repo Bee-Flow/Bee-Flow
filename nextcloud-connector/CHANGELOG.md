@@ -9,6 +9,10 @@ The Nextcloud App Store reads the entry whose heading matches `<version>` in `ap
 
 ## [Unreleased]
 
+### Added
+
+- **Bee Flow opens in the language you set in Nextcloud.** The Nextcloud page hands its language to the Bee Flow frame inside the browser, in the part of the address after the `#`, so it is not sent to the Bee Flow server. A language you pick in Bee Flow itself still wins.
+
 ### Fixed
 
 - **A long App Studio step stopped after one minute.** An app step answers only when it is done, and an AI step that reads a stack of documents takes minutes; the connector gave up waiting after 60 seconds and the app said the step failed. App steps now get 7 minutes. Every other request keeps the 60-second guard (`BEEFLOW_UPSTREAM_HEADERS_TIMEOUT_MS`).

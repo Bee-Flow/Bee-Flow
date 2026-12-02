@@ -11,6 +11,7 @@ import { createContext, useContext, useState, useEffect, useEffectEvent, useCall
 import { API_BASE, authFetch } from '../utils/helpers';
 import { isPublicMarketingPath } from '../utils/cmsPublicRouting';
 import { demoLangOverride } from './demoLang';
+import { ncLanguage } from '../utils/ncLanguage';
 import { loadEnglishDefaults } from '../i18n/loadEnglishDefaults';
 import {
     buildStampedCacheKey,
@@ -131,7 +132,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
     const [demoLang] = useState(() => demoLangOverride(window.location.pathname, window.location.search));
     const hasStoredLocale = useRef(!demoLang && !!localStorage.getItem(STORAGE_KEY));
     const [locale, setLocaleState] = useState(() => {
-        const stored = demoLang ?? localStorage.getItem(STORAGE_KEY); // a framed demo follows its page
+        // A framed demo follows its page; then the person's own choice; then, inside Nextcloud, the language set there.
+        const stored = demoLang ?? localStorage.getItem(STORAGE_KEY) ?? ncLanguage();
         if (stored) return stored;
         // Auto-detect browser language (nl, nl-NL → nl)
         const nav: Navigator & { userLanguage?: string } = navigator;
@@ -251,7 +253,8 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
 
     // Post-auth: check for org default locale
     const runDemoLangEffect = useEffectEvent(() => {
-        if (!hasStoredLocale.current && !demoLang) {
+        // The language a person set in Nextcloud is their own choice: the organisation's default does not replace it.
+        if (!hasStoredLocale.current && !demoLang && !ncLanguage()) {
             authFetch(`${API_BASE}/api/languages/user/locales`)
                 .then(r => r.json())
                 .then(data => {
