@@ -116,8 +116,9 @@ function Unsent() {
     return <Centered><div>{t('chat_file_panel.unsent', 'This file shows here once your message is sent.')}</div></Centered>;
 }
 
-function OlderBanner({ version, step, onRestore, restoring, failed }: { version: number; step?: VersionStep; onRestore: () => void; restoring: boolean; failed: boolean }) {
+function OlderBanner({ version, steps, onRestore, restoring, failed }: { version: number; steps?: readonly VersionStep[]; onRestore: () => void; restoring: boolean; failed: boolean }) {
     const { t } = useTranslation();
+    const step = steps?.find((s) => s.version === version);
     return (
         <div className="flex shrink-0 items-center gap-3 border-b border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-2 text-[13px]" role="status" data-testid="file-panel-older">
             <span className="flex-1">{failed ? t('chat_file_viewer.restore_failed', 'This version could not be restored. Try again.') : olderVersionText(step, version, t)}</span>
@@ -195,7 +196,7 @@ export default function SideFileView(p: SideFileViewProps) {
             </span>
             <FileVersionBar name={p.name} versions={p.versions} shown={p.shown} onStep={p.onStep} downloadUrl={p.downloadUrl} onClose={p.onClose}
                 stepping={preview.status !== 'unavailable' || !p.isLatest} steps={p.steps} onBack={p.onBack} headingRef={headingRef} headingId={`${ids}-name`} />
-            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} step={p.steps?.find((s) => s.version === p.shown)} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
+            {!p.isLatest && p.shown !== null && <OlderBanner version={p.shown} steps={p.steps} onRestore={p.onRestore} restoring={p.restoring} failed={p.restoreFailed} />}
             {p.grid ?? <PanelPages {...p} onSelect={select} />}
             {fullScreen && selected.length > 0 && (
                 <div className="shrink-0 border-t border-[var(--border-subtle)] p-3">
