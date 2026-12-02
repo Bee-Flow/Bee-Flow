@@ -51,5 +51,7 @@ class ClockTimesTests(unittest.TestCase):
 
     def test_hours_are_only_dropped_as_a_phone_number(self):
         text = "Open 08:30 to 17:00."
-        ents = _precision_filter([_model_span(text, "08:30 to 17:00", "HealthInsuranceNumber")])
+        ents = _precision_filter(
+            [_model_span(text, "08:30 to 17:00", "HealthInsuranceNumber")]
+        )
         self.assertEqual(len(ents), 1)

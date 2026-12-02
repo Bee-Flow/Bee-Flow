@@ -195,7 +195,7 @@ export default function CommentComposer(props: CommentComposerProps) {
                     aria-controls={c.menuOpen ? menuId : undefined}
                     aria-activedescendant={c.menuOpen ? `${menuId}-${c.current}` : undefined}
                     placeholder={props.placeholder}
-                    className="block w-full resize-none rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2.5 py-2 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus:border-[var(--border-strong,var(--text-tertiary))]"
+                    className="block w-full resize-none rounded-lg border border-[var(--border-default)] bg-[var(--bg-primary)] px-2.5 py-2 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none focus:border-[var(--text-tertiary)]"
                 />
                 {c.menuOpen && <MentionList id={menuId} items={c.matches} active={c.current} onPick={c.pick} onHover={c.setActive} />}
             </div>

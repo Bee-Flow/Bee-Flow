@@ -214,12 +214,15 @@ const withoutText = (run: CoworkRun): boolean =>
     runFailed(run) || UNDECIDED.has(run.status) || (endedByOwner(run.status) && run.producedOutput !== true);
 
 /** A run writes plain lines as often as Markdown: a single line break stays one (a hard break), outside code fences. */
+const isFence = (line: string): boolean => { const s = line.trimStart(); return s.startsWith('```') || s.startsWith('~~~'); };
+
 export function keepLineBreaks(md: string): string {
     const lines = md.split('\n');
     let fenced = false;
     return lines.map((line, i) => {
-        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-        const joinsNext = !fenced && line.trim() !== '' && (lines[i + 1] ?? '').trim() !== '' && !/^\s*(```|~~~)/.test(line);
+        const fence = isFence(line);
+        if (fence) fenced = !fenced;
+        const joinsNext = !fenced && !fence && line.trim() !== '' && (lines[i + 1] ?? '').trim() !== '';
         return joinsNext && !line.endsWith('  ') ? `${line}  ` : line;
     }).join('\n');
 }
