@@ -366,6 +366,15 @@ test('T7 normal dispatch: events, history entry, usage row', async () => {
     assert.strictEqual(opts.timezone, 'Europe/Amsterdam');
 });
 
+test('T7b a step that answered with an error keeps that verdict on its history row, whatever the preview cut off', async () => {
+    dispatcher.impl = async () => ({ error: `Say which file: this conversation has "${'a'.repeat(300)}" and "b.docx".` });
+    const { ctx } = mkCtx();
+    await executeDirectChatToolCall(mkToolCall('my_tool', { a: 1 }), ctx);
+    const [entry] = ctx.collectedToolHistory;
+    assert.strictEqual(entry.failed, true);
+    assert.strictEqual(entry.resultPreview.length, 200);
+});
+
 // ── T8: session-skill activation ─────────────────────────────────────
 test('T8 activation: dedup ids, rounds reset, SSE payload, model swap awaited', async () => {
     dispatcher.impl = async () => ({ activatedSkillIds: ['a', 'a', 'b'] });

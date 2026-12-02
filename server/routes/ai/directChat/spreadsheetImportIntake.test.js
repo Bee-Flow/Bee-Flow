@@ -1,16 +1,19 @@
 'use strict';
 
 /**
- * A spreadsheet attachment opens as a document (spreadsheetImportIntake.js):
- * the scope and the SSE event are told, the note names the caveats, and any
- * problem or missing access leaves the old text-only behaviour.
+ * A spreadsheet attachment is imported as a document (spreadsheetImportIntake.js).
+ * A workbook the file panel shows (its original kept) takes ONE route: the file
+ * itself, changed with office_edit; the import is an analysis copy that nothing
+ * opens or links. Any other spreadsheet opens as the document: the scope and the
+ * SSE event are told, the note names the caveats. A problem or missing access
+ * leaves the old text-only behaviour.
  *
  * Run: cd server && node --test routes/ai/directChat/spreadsheetImportIntake.test.js
  */
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { importUploadedSpreadsheet, importNote, isSpreadsheetUpload } = require('./spreadsheetImportIntake');
+const { importUploadedSpreadsheet, importNote, isSpreadsheetUpload, opensInFilePanel } = require('./spreadsheetImportIntake');
 
 const result = {
     documentId: '11111111-2222-3333-4444-555555555555', name: 'Budget',
@@ -19,6 +22,30 @@ const result = {
 };
 const NOTHING = { base: {}, note: '' };
 const att = { name: 'Budget.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+
+test('a workbook the file panel shows: the copy opens nothing, links nothing, and the note sends changes to office_edit', async () => {
+    const events = []; const marked = [];
+    const out = await importUploadedSpreadsheet({
+        req: {}, send: (e, d) => events.push([e, d]), userId: 'u', buffer: Buffer.from('x'), att, beside: false,
+        documentScope: { markCreated: (id) => marked.push(id) },
+        deps: { sheetsAllowedFor: async () => true, importWorkbook: async () => result },
+    });
+    assert.deepStrictEqual(events, [], 'nothing opens beside the chat');
+    assert.deepStrictEqual(out.base, {}, 'the chip keeps opening the file itself');
+    assert.deepStrictEqual(marked, [result.documentId], 'the copy stays usable for analysis');
+    assert.match(out.note, /An analysis copy of "Budget\.xlsx" is kept as document 11111111-2222-3333-4444-555555555555 \(tabs: Main, Totals\); it is not shown in the chat/);
+    assert.match(out.note, /only for calculations, pivot tables, charts or a dashboard/);
+    assert.match(out.note, /Never change the person's data in this copy: when they ask to change their file .* use office_edit on "Budget\.xlsx"/);
+    assert.doesNotMatch(out.note, /opened in the side panel/);
+});
+
+test('the file panel route is for a kept xlsx or xlsm original only', () => {
+    assert.ok(opensInFilePanel({ storageKey: 'users/u/uploads/a.xlsx', format: 'xlsx' }));
+    assert.ok(opensInFilePanel({ storageKey: 'users/u/uploads/a.xlsm', format: 'xlsm' }));
+    assert.ok(!opensInFilePanel({}), 'not kept: the document is the only route');
+    assert.ok(!opensInFilePanel({ storageKey: 'users/u/uploads/a.csv' }), 'csv has no file panel view');
+    assert.ok(!opensInFilePanel(null));
+});
 
 test('an allowed import marks the scope, sends document_open and returns the note', async () => {
     const events = []; const marked = [];
@@ -31,7 +58,7 @@ test('an allowed import marks the scope, sends document_open and returns the not
     assert.deepStrictEqual(marked, [result.documentId]);
     assert.deepStrictEqual(events, [['document_open', { documentId: result.documentId, name: 'Budget', docType: 'spreadsheet', filename: 'Budget.xlsx' }]]);
     assert.match(out.note, /imported as document 11111111-2222-3333-4444-555555555555 and opened in the side panel/);
-    assert.match(out.note, /without the workbook's formatting\. To change the person's workbook itself and give it back, use office_inspect and office_edit on the upload/);
+    assert.match(out.note, /this document is the file to change; document_download gives it back, built from the cells, without the original's formatting/);
     assert.match(out.note, /mode: "outline"[\s\S]*document_write\(\{ documentId, tab, cells, charts \}\)/);
     assert.match(out.note, /5 row\(s\) past row 2000 and 1 column\(s\) past column Z/);
     assert.match(out.note, /XLOOKUP/);

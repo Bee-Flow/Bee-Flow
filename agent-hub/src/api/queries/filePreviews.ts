@@ -138,14 +138,24 @@ export interface GridStyle {
     bold?: boolean;
     italic?: boolean;
     underline?: boolean;
+    strike?: boolean;
+    /** Font name and size (pt) when they differ from the workbook's default font. */
+    font?: string;
+    size?: number;
     color?: string;
     fill?: string;
     horizontal?: string;
     vertical?: string;
     wrap?: boolean;
+    indent?: number;
+    /** Drawn edges as "thin #RRGGBB". */
+    border?: Partial<Record<'top' | 'right' | 'bottom' | 'left', string>>;
+    /** The colour of the cell's data bar. */
+    bar?: string;
 }
 
-export interface GridCell { column: number; text: string; style?: number }
+/** `bar`: a data bar's length as a share of the cell; `pending`: a formula not computed yet, `text` is the formula. */
+export interface GridCell { column: number; text: string; style?: number; bar?: number; pending?: true }
 
 export interface GridWindow {
     sheets: Array<{ name: string; hidden?: boolean }>;
@@ -156,6 +166,9 @@ export interface GridWindow {
     defaultWidth?: number;
     columns: Array<{ column: number; width: number }>;
     merges: string[];
+    /** CSS px of a row of the workbook's default height, and the rows of this window of another height (0: hidden). */
+    defaultHeight?: number;
+    heights?: Record<string, number>;
     styles: GridStyle[];
     from: number;
     to: number;

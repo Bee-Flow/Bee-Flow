@@ -16,7 +16,8 @@
  *     refs that name nothing there are dropped, with a note;
  *   - passes the block through the same Privacy Shield scan as a file's text (`scan`);
  *   - returns it for the per-turn (volatile) part of the prompt, with the rule that "this" means
- *     the selection, and the one-line stub plus refs the stored user message keeps (never the text).
+ *     the selection, and the one-line stub plus refs the stored user message keeps (never the text,
+ *     except the first words of a quote on a page, which its chip names).
  *
  * Dependencies are injected; the defaults read storage and run the worker jobs.
  */
@@ -27,7 +28,7 @@ import { readOwnFile, type OfficeStorage } from '../../../core/documents/officeF
 import { officeEditLimits } from '../../../core/documents/ooxml/limits.mts';
 import { previewFormatOf } from '../../../core/documents/preview/previewSource.mts';
 import type { DescribedSelection, QuoteSelectionInput } from '../../../core/documents/preview/selectionSources.mts';
-import { pdfSelection, selectionStub, type PdfItem } from './fileSelectionText.mts';
+import { pdfSelection, quoteGlance, selectionStub, type PdfItem } from './fileSelectionText.mts';
 
 export { selectionStub };
 export type { DescribedSelection };
@@ -51,6 +52,8 @@ export interface StoredFileSelection {
     items: string[];
     /** Role per ref ("title", "picture", "slide", "cells", "paragraph", "quote", "area"), so a chip can say what it is. */
     roles: Record<string, string>;
+    /** Per quote ref the first words of what was selected (as the Privacy Shield let them through), so its chip reads the same after a reload. */
+    labels?: Record<string, string>;
     stub: string;
 }
 
@@ -72,7 +75,7 @@ const KIND_OF: Readonly<Record<string, Kind>> = Object.freeze({
     pptx: 'slides', pptm: 'slides', xlsx: 'cells', xlsm: 'cells', docx: 'words', docm: 'words', pdf: 'pdf',
 });
 
-const INSTRUCTION = '\n\n## Selected in the file panel\n"This", "these" and "it" mean these items; change only these unless asked. Act, then say in one line what you did.\n';
+const INSTRUCTION = '\n\n## Selected in the file panel\n"This", "it" and a wish naming no place mean these items; change only these unless the person names something else (then say so). Act, then say in one line what you did.\n';
 
 const refsOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is string => typeof i === 'string');
 const quotesOf = (items: readonly FileSelectionItem[]) => items.filter((i): i is { page: number; quote: string } => typeof i === 'object' && 'quote' in i);
@@ -122,6 +125,23 @@ async function blockOf(described: DescribedSelection, input: FileSelectionInput,
     return `${INSTRUCTION}${[...notes, body].join('\n')}`;
 }
 
+/** The quotes by the ref the stored message keeps for them: a PDF numbers every item, a Word file its quotes. */
+function quotesByRef(kind: Kind, items: readonly FileSelectionItem[]): Array<[string, string]> {
+    if (kind === 'pdf') return items.flatMap((item, i): Array<[string, string]> => (typeof item === 'object' && 'quote' in item ? [[`page:${item.page}/quote:${i + 1}`, item.quote]] : []));
+    return quotesOf(items).map((q, i): [string, string] => [`page:${q.page}/quote:${i + 1}`, q.quote]);
+}
+
+/** What a chip needs of a quote to read the same after a reload: its first words, scanned like the text the model gets. */
+async function quoteLabels(kind: Kind, input: FileSelectionInput, described: DescribedSelection, scan: FileSelectionDeps['scan'], name: string): Promise<Record<string, string> | null> {
+    const labels: Record<string, string> = {};
+    for (const [ref, quote] of quotesByRef(kind, input.items)) {
+        if (described.roles[ref] !== 'quote' || !described.known.includes(ref)) continue;
+        const scanned = await scan(quoteGlance(quote), name);
+        if (!('blocked' in scanned) && scanned.text) labels[ref] = scanned.text;
+    }
+    return Object.keys(labels).length ? labels : null;
+}
+
 /** The block for the volatile prompt and the stored stub, or null when there is nothing to say. */
 export async function resolveFileSelection(
     input: FileSelectionInput | null | undefined,
@@ -134,8 +154,9 @@ export async function resolveFileSelection(
     const { file, kind, latest } = found;
     const described = await describeFor(kind, input, () => deps.readBytes(file.storageKey, ctx.userId), `${file.name} v${latest} = latest`, deps);
     if (!described) return null;
+    const labels = await quoteLabels(kind, input, described, deps.scan, file.name);
     const stored: StoredFileSelection = {
-        name: file.name, version: latest, items: described.known, roles: described.roles,
+        name: file.name, version: latest, items: described.known, roles: described.roles, ...(labels ? { labels } : {}),
         stub: selectionStub(file.name, latest, described.known, described.roles),
     };
     return { block: await blockOf(described, input, latest, file.name, deps.scan), stored };

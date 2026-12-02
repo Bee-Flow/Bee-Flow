@@ -2,10 +2,10 @@
  * The chat tools that look into and change a file the person gave the chat, keeping THEIR file:
  *
  *   office_inspect { file: { name?, version? }, view, sheet?, range?, from?, slides?, refs?, fields?, cursor? }
- *   office_edit    { file: { name?, version? }, operations: [...], saveAs?, acknowledge? }
+ *   office_edit    { file: { name?, version? }, operations: [...], saveAs?, acknowledge?, outsideSelection? }
  *
- * office_edit answers the model with { version, madeFrom, applied: [{ i, op, refs?, summary }],
- * after: [lines of the changed objects], warnings: [{ ref, kind, detail }], notChanged }; the
+ * office_edit answers the model with { note?, version, madeFrom, applied: [{ i, op, refs?, summary }],
+ * after: [lines of the changed objects], warnings: [{ ref, kind, detail }], notChanged, look? }; the
  * version's card goes to the chat in `file` and is left out of what the model reads
  * (usecases/ai/directChat/toolExec.js). An `image` field of an operation is resolved and
  * prepared here (./officeFileImages.mts), never in the engine.
@@ -22,23 +22,27 @@
  * OFFICE_EDIT_MAX_VERSIONS, OFFICE_EDIT_MAX_FILE_BYTES) are enforced here. The source of every
  * edit passes the upload guard's malware check (UPLOAD_AV_HOOK) before a version is stored.
  *
+ * In a turn with a selection, an edit must touch what the person selected (./officeEditGuards.mts).
+ *
  * Results are ordinary tool results: the chat's tool-result privacy step reads them (both tools
  * classify as 'internal', core/privacy/orgShield.js classifyToolClass).
  */
 import { createRequire } from 'node:module';
 import type { ChatFile } from '../core/documents/chatFiles.mts';
-import { applyEdit, checkOperations, type EditDeps } from '../core/documents/officeEdit.mts';
-import { latestVersionOf, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
+import { applyEdit, checkOperations, type EditDeps, type Operation } from '../core/documents/officeEdit.mts';
+import { latestVersionOf, latestVersionOfLine, lineOf, officeFilesOf, OFFICE_EDIT_TOOL_NAME, OFFICE_INSPECT_TOOL_NAME, resolveOfficeFile, type ResolvedOfficeFile } from '../core/documents/officeFileRef.mts';
 import {
-    filesOfTurn, OfficeFileUnavailable, readOwnFile, rememberVersion, storeVersion, versionCard, type OfficeStorage, type OfficeTurnFiles,
+    filesOfTurn, OfficeFileUnavailable, readOwnFile, rememberVersion, sha256, storeVersion, versionCard, type OfficeStorage, type OfficeTurnFiles,
 } from '../core/documents/officeFileVersions.mts';
 import { inspectFile, type InspectDeps } from '../core/documents/officeInspect.mts';
 import { isOfficeFileError } from '../core/documents/ooxml/errors.mts';
 import { exceeds, officeEditLimits } from '../core/documents/ooxml/limits.mts';
 import { OOXML_HANDLERS, runOoxmlJob } from '../core/documents/ooxml/worker.mts';
-import { editAnswer } from './officeEditAnswer.mts';
+import { editAnswer, withNewParagraphIds } from './officeEditAnswer.mts';
+import { checkSelection, lookHint, withSelectionSheet } from './officeEditGuards.mts';
 import { defaultOfficeImageDeps, withResolvedImages, type OfficeImageDeps } from './officeFileImages.mts';
-import { officeToolDefinitions } from './officeFileToolDefs.mts';
+import { formatFamily, officeToolDefinitions } from './officeFileToolDefs.mts';
+import { executeShowFile, SHOW_FILE_TOOL_NAME } from './showFileTool.mts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -137,33 +141,55 @@ function targetName(file: ResolvedOfficeFile, saveAs: unknown): string {
 
 const ackOf = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []);
 
-async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Result> {
-    const checked = checkOperations(args.operations, deps.limits.maxOps);
-    if ('error' in checked) return checked;
-    const all = filesFor(ctx, ctx.userId);
+/** The name and the latest version the edit's copy is stored under, or why it cannot be. */
+function targetOf(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): { name: string; latest: number; line: string } | { error: string } {
     const name = targetName(file, args.saveAs);
-    const latest = latestVersionOf(all, name);
-    if (name !== file.name && latest > 0) return { error: `This conversation already has a file called "${name}". Choose another name, or leave saveAs out to make a new version of "${file.name}".` };
+    const all = filesFor(ctx, ctx.userId);
+    if (name !== file.name && latestVersionOf(all, name) > 0) return { error: `This conversation already has a file called "${name}". Choose another name, or leave saveAs out to make a new version of "${file.name}".` };
+    // A new name continues the file's line: the numbers go on, and the upload stays its version 1.
+    const line = lineOf(file);
+    const latest = latestVersionOfLine(all, line);
     if (exceeds(latest, deps.limits.maxVersions)) {
         return { error: `"${name}" already has ${latest - 1} changed versions in this conversation, the most that are kept for one file. Start a new conversation with the latest version to change it further.` };
     }
-    const bytes = await readOwnFile(file.storageKey, ctx.userId, deps.storage, deps.limits.maxFileBytes);
-    const verdict = await deps.scan(bytes);
-    if (!verdict.clean) return { error: 'This file did not pass the malware check, so it is not changed here.' };
+    return { name, latest, line };
+}
+
+/** The engine's work on the bytes, then the selection rule; the outcome, or a result to answer with. */
+async function changed(job: { file: ResolvedOfficeFile; bytes: Buffer; ops: Operation[]; args: Result }, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps) {
+    const { file, bytes, ops, args } = job;
     const caller = { userId: ctx.userId, incognito: ctx.incognito === true, attachments: ctx.attachments, chatFiles: ctx.chatFiles ?? [], conversationId: ctx.conversationId ?? null };
-    const prepared = await withResolvedImages(checked.ops, caller, deps.images ?? defaultOfficeImageDeps());
-    if ('error' in prepared) return { error: prepared.error, stored: false };
+    const selection = ctx.officeFiles?.selection?.() ?? null;
+    const prepared = await withResolvedImages(withSelectionSheet(ops, file, selection), caller, deps.images ?? defaultOfficeImageDeps());
+    if ('error' in prepared) return { result: { error: prepared.error, stored: false } };
     const outcome = await applyEdit(file, bytes, prepared.ops, ackOf(args.acknowledge), deps);
-    if (outcome.ok === false) return { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors.map((e) => ({ i: e.i })), stored: false };
-    const answer = editAnswer(outcome);
+    if (outcome.ok === false) return { result: { error: outcome.errors.map((e) => e.message).join(' '), errors: outcome.errors.map((e) => ({ i: e.i })), stored: false } };
+    const scope = checkSelection({ file, ops: prepared.ops, outcome, outsideSelection: args.outsideSelection === true }, selection);
+    if (scope.ok === false) return { result: { error: scope.error, stored: false } };
+    const said = editAnswer(outcome);
+    const answer = outcome.bytes && formatFamily(file.format || file.name) === 'docx' ? withNewParagraphIds(said, prepared.ops, sha256(bytes), sha256(outcome.bytes)) : said;
+    return { outcome, answer, note: scope.note };
+}
+
+async function editOne(file: ResolvedOfficeFile, args: Result, ctx: OfficeToolContext & { userId: string }, deps: OfficeToolDeps): Promise<Result> {
+    const checked = checkOperations(args.operations, deps.limits.maxOps);
+    if ('error' in checked) return checked;
+    const target = targetOf(file, args, ctx, deps);
+    if ('error' in target) return target;
+    const bytes = await readOwnFile(file.storageKey, ctx.userId, deps.storage, deps.limits.maxFileBytes);
+    if (!(await deps.scan(bytes)).clean) return { error: 'This file did not pass the malware check, so it is not changed here.' };
+    const done = await changed({ file, bytes, ops: checked.ops, args }, ctx, deps);
+    if ('result' in done) return done.result;
+    const { outcome, answer, note } = done;
     if (!outcome.bytes) return { ...answer.model, stored: false, note: 'Nothing in the file needed changing, so no new version was stored.' };
-    const version = latest + 1;
-    const derivedFrom = { name: file.name, version: file.version };
-    const stored = await storeVersion({ userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format }, deps.storage);
+    const { name, line } = target;
+    const version = target.latest + 1;
+    const kept = await storeVersion({ userId: ctx.userId, name, bytes: outcome.bytes, format: outcome.format }, deps.storage);
     deps.warmPreview?.({ bytes: outcome.bytes, format: outcome.format, ownerPrefix: `users/${ctx.userId}/` });
-    const card = versionCard({ name, version, derivedFrom, key: stored.key, url: stored.url, format: outcome.format, bytes: outcome.bytes, changed: answer.changed, summary: answer.lastChange });
+    const card = versionCard({ name, version, derivedFrom: { name: file.name, version: file.version }, key: kept.key, url: kept.url, format: outcome.format, bytes: outcome.bytes, changed: answer.changed, summary: answer.lastChange, line });
     rememberVersion(ctx.officeFiles, card, filesOfTurn(ctx.chatFiles, ctx.officeFiles, ctx.userId), ctx.userId);
-    return { file: card, version, madeFrom: `${file.name} v${file.version}`, ...answer.model };
+    const look = lookHint(file, outcome, ctx.officeFiles?.pagesViewable?.());
+    return { ...(note ? { note } : {}), file: card, version, madeFrom: `${file.name} v${file.version}`, ...answer.model, ...(look ? { look } : {}) };
 }
 
 /** office_edit. Never throws. Edits of one file in one turn run one after the other. */
@@ -184,10 +210,11 @@ export async function executeOfficeEdit(raw: unknown, ctx: OfficeToolContext, de
             return failure(err);
         }
     };
-    return ctx.officeFiles ? ctx.officeFiles.serialise(first.file.name, run) : run();
+    return ctx.officeFiles ? ctx.officeFiles.serialise(lineOf(first.file), run) : run();
 }
 
-/** The dispatcher's entry (integrations/toolFamilies.js). */
+/** The dispatcher's entry (integrations/toolFamilies.js); show_file opens a file beside the chat (./showFileTool.mts). */
 export function executeOfficeFileTool(toolName: string, args: unknown, ctx: OfficeToolContext): Promise<Result> {
+    if (toolName === SHOW_FILE_TOOL_NAME) return Promise.resolve(executeShowFile(args, ctx, defaultOfficeToolDeps().storage));
     return toolName === OFFICE_EDIT_TOOL_NAME ? executeOfficeEdit(args, ctx) : executeOfficeInspect(args, ctx);
 }

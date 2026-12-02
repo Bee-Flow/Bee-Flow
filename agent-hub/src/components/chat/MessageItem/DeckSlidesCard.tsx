@@ -4,7 +4,7 @@ import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
 import useNearScreen from '@/hooks/useNearScreen';
 import Modal from '../../shared/Modal';
-import { FileActions, FileCardRow, fileMeta, type GeneratedFile } from './FileCard';
+import { CARD_NAME, FileActions, FileCardRow, fileMeta, type GeneratedFile } from './FileCard';
 import { useDeckSlides, type LoadDeckHtml } from './deckSlides';
 import SlideStage from './SlideStage';
 import { useReached, useSlideKeys } from './useCardSteps';
@@ -77,7 +77,7 @@ function DeckCardShell({ file, slide, t }: { file: GeneratedFile; slide: ReactNo
             <div className="flex items-center gap-3 px-3 py-2.5">
                 <Presentation size={18} aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]" />
                 <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium" title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
+                    <div className={`text-sm font-medium ${CARD_NAME}`} title={file.name}>{file.name || t('chat.files.file', 'File')}</div>
                     {meta && <div className="truncate text-[11px] text-[var(--text-secondary)]">{meta}</div>}
                 </div>
                 <FileActions file={file} />

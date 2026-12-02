@@ -13,7 +13,7 @@ import { insertInOrder, WORKBOOK_ORDER } from './xmlOrder.mts';
 import { XlsxDraft } from './draft.mts';
 import { SharedStringsWriter } from './sharedStrings.mts';
 import { scanSheet, type ScanOptions, type SheetScan } from './sheetScan.mts';
-import { clearStaleResults } from './staleResults.mts';
+import { writeCachedResults } from './cachedResults.mts';
 import { StylesBook } from './styles.mts';
 import { findSheet, readWorkbook, type SheetEntry, type WorkbookInfo } from './workbook.mts';
 import { attributeValue, firstChild, setAttribute, walkXml } from '../xmlSpans.mts';
@@ -98,10 +98,17 @@ export class XlsxEditContext {
         this.#workbook = null;
     }
 
-    /** A worksheet by name (any case); refuses a missing sheet or one that holds no cells. */
+    /**
+     * A worksheet by name (any case); without a name the workbook's only worksheet. Refuses a missing
+     * sheet, a missing name in a workbook of several worksheets (naming them) and a sheet without cells.
+     */
     sheet(name: unknown): SheetEntry & { part: string } {
-        if (typeof name !== 'string' || !name) throw new XlsxRefusal('Say which sheet to change.');
         const wb = this.workbook();
+        if (typeof name !== 'string' || !name) {
+            const worksheets = wb.sheets.filter((s) => s.kind === 'worksheet');
+            if (worksheets.length !== 1) throw new XlsxRefusal(`Say which sheet to change: ${worksheets.map((s) => `"${s.name}"`).join(', ')}.`);
+            return this.sheet((worksheets[0] as SheetEntry).name);
+        }
         const entry = findSheet(wb, name);
         if (!entry) throw new XlsxRefusal(`There is no sheet called "${name}". The sheets are: ${wb.sheets.map((s) => s.name).join(', ')}.`);
         if (entry.kind !== 'worksheet' || !entry.part || !this.draft.hasPart(entry.part)) {
@@ -152,14 +159,17 @@ export class XlsxEditContext {
     }
 
     /**
-     * Pending shared strings written; when formulas have to be recalculated, the cached
-     * results the edit made stale removed (./staleResults.mts) and Excel told to recalculate.
+     * Pending shared strings written; when formulas have to be recalculated, the results the
+     * edit made stale written again where the product can compute them, removed elsewhere
+     * (./cachedResults.mts), and Excel told to recalculate. Returns the refs of the cells
+     * whose stored result changed.
      */
-    finish(): void {
+    finish(): string[] {
         this.#strings?.flush();
-        if (!this.recalc) return;
-        clearStaleResults(this.draft, this.workbook(), this.#changedSheets);
+        if (!this.recalc) return [];
+        const moved = writeCachedResults(this.draft, this.workbook(), this.#changedSheets);
         this.#markRecalc();
+        return moved;
     }
 
     /** calcChain removed (Excel rebuilds it) and fullCalcOnLoad set on calcPr. */

@@ -22,6 +22,8 @@ export interface ToolActivity {
     endTime?: number;
     /** The result cut to a line, which is all a saved turn keeps. */
     resultPreview?: string;
+    /** The server's verdict on a saved row: the call answered with an error (the preview is cut, the verdict is not). */
+    failed?: boolean;
     /** The whole result, while the turn is live. A reloaded turn has only the preview. */
     result?: unknown;
 }

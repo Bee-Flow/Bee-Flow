@@ -138,10 +138,10 @@ export function AssistantAttachments({ msg }: { msg: ChatMessage }) {
  * Media a turn produced, after its text. Images the turn put into a deck or a document it built are material:
  * the file card comes first and those images follow it, folded under "Images used" (imagesUsedInFiles.ts).
  */
-export function GeneratedMediaBlock({ msg, setLightboxImage }: { msg: ChatMessage; setLightboxImage: (img: unknown) => void }) {
+export function GeneratedMediaBlock({ msg, allMessages, setLightboxImage }: { msg: ChatMessage; allMessages?: ChatMessage[]; setLightboxImage: (img: unknown) => void }) {
     const hasAudio = !!(msg.audioFiles && msg.audioFiles.length > 0);
     const { shown, used } = hasAudio ? { shown: [], used: [] } : splitImagesUsedInFiles(msg);
-    const files = msg.files && msg.files.length > 0 ? <GeneratedFiles msg={msg} /> : null;
+    const files = msg.files && msg.files.length > 0 ? <GeneratedFiles msg={msg} allMessages={allMessages} /> : null;
     const filesFirst = used.length > 0;
     return (
         <>

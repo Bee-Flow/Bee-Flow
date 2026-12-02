@@ -22,7 +22,7 @@ test('values, a formula and a number format; untouched cells, merges, names, val
     });
     assert.equal(result.recalcOnOpen, true);
     const sheet = partText(after, SHEET1);
-    assert.ok(sheet.includes('<c r="E2"><f>B2*2</f></c>'), 'a written formula has no cached value');
+    assert.ok(sheet.includes('<c r="E2"><f>B2*2</f><v>10</v></c>'), 'a written formula gets its computed result');
     assert.ok(sheet.includes('<c r="A2" t="s"><v>4</v></c>'), 'an existing shared string is reused');
     assert.ok(sheet.includes('<row r="4"><c r="A4" t="s"><v>8</v></c></row><row r="5"'), 'a new row goes between its neighbours');
     const sst = partText(after, 'xl/sharedStrings.xml');
@@ -33,7 +33,7 @@ test('values, a formula and a number format; untouched cells, merges, names, val
     assert.equal(ws.getCell('B2').value, 5);
     assert.equal(ws.getCell('A4').value, 'New & <ok>');
     assert.equal(ws.getCell('C3').numFmt, '0.00');
-    assert.deepEqual(ws.getCell('D2').value, { formula: 'B2*C2' });
+    assert.deepEqual(ws.getCell('D2').value, { formula: 'B2*C2', result: 7.5 }, 'an untouched formula gets its result again after B2 changed');
     assert.equal(ws.getCell('A2').note.texts?.[0]?.text ?? ws.getCell('A2').note, 'Checked');
     assert.deepEqual(ws.model.merges, ['A5:D5']);
     assert.equal(ws.getCell('B2').dataValidation.type, 'whole');
@@ -118,14 +118,14 @@ test('overwriting the first cell of a shared formula gives the others their own 
     const before = await fx.exceljsWorkbookXlsx();
     const sheet = 'xl/worksheets/sheet2.xml';
     assert.ok(partText(before, sheet).includes('t="shared"'));
-    const { after } = await editAndCheck(before, [set('Calc', { C2: 100 })]);
+    const { after } = await editAndCheck(before, [{ ...set('Calc', { C2: 100 }), replaceFormula: true }]);
     const text = partText(after, sheet);
     assert.ok(!text.includes('t="shared"'));
     const { sheetjs } = await reopen(after);
     const calc = sheetjs.Sheets.Calc;
     assert.equal(calc.C2.v, 100);
     assert.deepEqual(['C3', 'C4', 'C5'].map((a) => calc[a].f), ['A3*B3', 'A4*B4', 'A5*B5']);
-    assert.ok(text.includes('<c r="C4"><f>A4*B4</f></c>'), 'the cached result of a formula on the changed sheet is removed, so every office suite computes it');
+    assert.ok(text.includes('<c r="C4"><f>A4*B4</f><v>42</v></c>'), 'a formula on the changed sheet gets its computed result');
 });
 
 test('a table header cell renames its column and every structured reference to it', async () => {
@@ -148,7 +148,7 @@ test('a stale calculation chain is removed when values change', async () => {
         }),
         'xl/_rels/workbook.xml.rels', `<Relationship Id="rId9" Type="${rel}" Target="calcChain.xml"/>`,
     );
-    const { changes } = await editAndCheck(withChain, [set('Data', { D3: 1 })]);
+    const { changes } = await editAndCheck(withChain, [{ ...set('Data', { D3: 1 }), replaceFormula: true }]);
     assert.deepEqual(changes.removed, ['xl/calcChain.xml']);
 });
 

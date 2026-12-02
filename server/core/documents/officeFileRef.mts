@@ -9,6 +9,10 @@
  * changed copies this chat stored (their cards carry `officeOf`). A file
  * without kept bytes, or with a key outside the person's prefix, is never
  * a candidate: collectChatFiles drops such keys before this module sees them.
+ *
+ * A file line: a copy saved under another name (office_edit saveAs) continues the line of the file
+ * it was made from (`line`, the name of the line's first file). Versions are numbered over the whole
+ * line, so the person's upload stays version 1 of it, and `{ name: <new name>, version: 1 }` finds it.
  */
 import { isOwnKey, type ChatFile } from './chatFiles.mts';
 
@@ -26,6 +30,8 @@ export interface ResolvedOfficeFile {
     format?: string;
     packageHash?: string;
     derivedFrom?: { name: string; version: number };
+    /** The name of the line this version belongs to, when it is not its own name. */
+    line?: string;
 }
 
 const OFFICE_ENDINGS = [
@@ -69,6 +75,7 @@ export function officeFilesOf(files: readonly ChatFile[], userId: string | null 
         if (file.format) entry.format = file.format;
         if (file.packageHash) entry.packageHash = file.packageHash;
         if (file.derivedFrom) entry.derivedFrom = file.derivedFrom;
+        if (file.line) entry.line = file.line;
         out.push(entry);
     }
     return out;
@@ -88,6 +95,23 @@ function namesOf(files: readonly ResolvedOfficeFile[]): string[] {
 export function latestVersionOf(files: readonly ResolvedOfficeFile[], name: string): number {
     const wanted = name.toLowerCase();
     return files.reduce((max, f) => (f.name.toLowerCase() === wanted && f.version > max ? f.version : max), 0);
+}
+
+/** The name of the line a version belongs to: the first file's name. */
+export const lineOf = (file: Pick<ResolvedOfficeFile, 'name' | 'line'>): string => file.line || file.name;
+
+const inLine = (file: ResolvedOfficeFile, line: string): boolean => lineOf(file).toLowerCase() === line.toLowerCase();
+
+/** The highest version in a line (0 when it has none): a new version of the line takes the next number. */
+export function latestVersionOfLine(files: readonly ResolvedOfficeFile[], line: string): number {
+    return files.reduce((max, f) => (inLine(f, line) && f.version > max ? f.version : max), 0);
+}
+
+/** The line's newest version: its name is the name the line goes by now. */
+export function newestOfLine(files: readonly ResolvedOfficeFile[], line: string): ResolvedOfficeFile | null {
+    let newest: ResolvedOfficeFile | null = null;
+    for (const f of files) if (inLine(f, line) && (!newest || f.version >= newest.version)) newest = f;
+    return newest;
 }
 
 const listOf = (names: string[]): string => names.map((n) => `"${n}"`).join(', ');
@@ -129,9 +153,13 @@ export function resolveOfficeFile(raw: unknown, files: readonly ResolvedOfficeFi
     if ('error' in matching) return matching;
     const latest = matching[matching.length - 1] as ResolvedOfficeFile;
     if (ref.version === undefined) return { file: latest };
-    for (let i = matching.length - 1; i >= 0; i -= 1) {
-        if ((matching[i] as ResolvedOfficeFile).version === ref.version) return { file: matching[i] as ResolvedOfficeFile };
+    // The name's own versions first, then the rest of its line (the upload a renamed copy came from).
+    const line = files.filter((f) => inLine(f, lineOf(latest)));
+    for (const pool of [matching, line]) {
+        for (let i = pool.length - 1; i >= 0; i -= 1) {
+            if ((pool[i] as ResolvedOfficeFile).version === ref.version) return { file: pool[i] as ResolvedOfficeFile };
+        }
     }
-    const versions = [...new Set(matching.map((f) => f.version))].sort((a, b) => a - b).join(', ');
+    const versions = [...new Set([...matching, ...line].map((f) => f.version))].sort((a, b) => a - b).join(', ');
     return { error: `"${latest.name}" has no version ${ref.version}. Its versions are: ${versions}.` };
 }

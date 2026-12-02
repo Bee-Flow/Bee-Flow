@@ -5,6 +5,7 @@ import BasedOnLine from './BasedOnLine';
 import SourceBar from './SourceBar';
 import SourceLostNotice from './SourceLostNotice';
 import SourcesDrawer from './SourcesDrawer';
+import { OPEN_FILE_SIDE_EVENT } from '../sideFile/sideFileEvents';
 import type { ChatSourceItem } from './chatSources';
 import { projectSourceOf } from './UseProject';
 
@@ -55,14 +56,31 @@ describe('SourceBar', () => {
 
 describe('SourcesDrawer', () => {
     it('explains each state, links the original and marks the file it was opened at', () => {
-        render(<SourcesDrawer open onClose={vi.fn()} sources={SOURCES} focusName="oud.PDF" />);
+        const notes = { key: 'notes.txt', name: 'Notes.txt', status: 'ready', url: '/api/storage/file/users/u/n.txt' } as ChatSourceItem;
+        render(<SourcesDrawer open onClose={vi.fn()} sources={[...SOURCES, notes]} focusName="oud.PDF" />);
         const list = screen.getByTestId('chat-sources-drawer');
         expect(list).toHaveTextContent('Bee is reading this file.');
         expect(list).toHaveTextContent('3 pages');
-        expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', expect.stringContaining('/api/storage/file/users/u/b.xlsx'));
+        expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', expect.stringContaining('/api/storage/file/users/u/n.txt'));
         const focused = list.querySelector('[data-focused]');
         expect(focused).toHaveTextContent('Oud.pdf');
         expect(focused).toHaveTextContent('Add it again to use it.');
+    });
+
+    it('opens a PDF or Office file beside the chat (the drawer closes); Download is its own link', async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const opened = vi.fn((e: Event) => { e.preventDefault(); });
+        window.addEventListener(OPEN_FILE_SIDE_EVENT, opened);
+        try {
+            render(<SourcesDrawer open onClose={onClose} sources={SOURCES} />);
+            expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'Begroting.xlsx');
+            await user.click(screen.getByRole('button', { name: 'Open Begroting.xlsx beside the chat' }));
+            expect((opened.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({ name: 'Begroting.xlsx' });
+            expect(onClose).toHaveBeenCalled();
+        } finally {
+            window.removeEventListener(OPEN_FILE_SIDE_EVENT, opened);
+        }
     });
 });
 

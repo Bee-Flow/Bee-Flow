@@ -15,7 +15,8 @@
  *            (core/documents/preview/wordParagraphs.mts: the panel outlines a changed paragraph
  *            by finding it on the page); { selectable: false, pages: [] } for every other file
  *   GET  /?file=<storage key>&part=grid&sheet=<name>&rowsFrom=<n>&rowsTo=<n>
- *        200 a window of rows of a workbook's sheet for the panel's own grid
+ *        200 a window of rows of a workbook's sheet for the panel's own grid, its values in the
+ *            person's language (their preferred locale, else the request's Accept-Language)
  *            (core/documents/preview/gridSource.mts; the first sheet without `sheet`; at most
  *            OFFICE_GRID_MAX_ROWS rows per window, ooxml/limits.mts)
  *        422 { code: 'grid_unreadable' }   the sheet is not there or the workbook cannot be read
@@ -64,6 +65,8 @@ export interface FilePreviewDeps {
     limits: { maxFileBytes: number; maxVersions: number };
     /** The conversation reads and writes of a restore, for this request (its encryption key). */
     conversations: (req: Request) => Pick<RestoreDeps, 'readMessages' | 'appendRow'>;
+    /** The language the person reads in, for the grid's numbers and dates. */
+    localeOf: (req: Request, userId: string) => Promise<string>;
 }
 
 const KEY_TEXT = 'file is the storage key of one of your files.';
@@ -105,6 +108,17 @@ function realConversations(req: Request): Pick<RestoreDeps, 'readMessages' | 'ap
     };
 }
 
+type GetUser = (id: string) => Promise<{ preferredLocale?: string | null } | null>;
+
+/** The person's language: their account's preferred one, else the first the request accepts, else English. */
+export async function personLocale(req: Pick<Request, 'acceptsLanguages'>, userId: string, getUser?: GetUser): Promise<string> {
+    const read = getUser ?? (nodeRequire('../stores/userStore.js') as { getUser: GetUser }).getUser;
+    const user = await read(userId).catch(() => null);
+    if (user?.preferredLocale) return user.preferredLocale;
+    const accepted = req.acceptsLanguages().find((l) => l && l !== '*');
+    return accepted || 'en';
+}
+
 function defaults(): FilePreviewDeps {
     const worker = nodeRequire('../core/documents/ooxml/worker.mts') as typeof import('../core/documents/ooxml/worker.mts');
     const limits = officeEditLimits();
@@ -115,6 +129,7 @@ function defaults(): FilePreviewDeps {
         runJob: (request) => worker.runOoxmlJob(request),
         limits: { maxFileBytes: limits.maxFileBytes, maxVersions: limits.maxVersions },
         conversations: realConversations,
+        localeOf: (req, userId) => personLocale(req, userId),
     };
 }
 
@@ -160,10 +175,11 @@ export function gridRows(query: Pick<PreviewQueryShape, 'rowsFrom' | 'rowsTo'>, 
     return { rowsFrom, rowsTo: max > 0 ? Math.min(asked, rowsFrom + max - 1) : asked };
 }
 
-async function sendGrid(res: Response, file: { storageKey: string; userId: string; format: string }, query: PreviewQueryShape, deps: FilePreviewDeps): Promise<void> {
+async function sendGrid(req: Request, res: Response, file: { storageKey: string; userId: string; format: string }, query: PreviewQueryShape, deps: FilePreviewDeps): Promise<void> {
     const { format } = file;
     if (!GRID_FORMATS.has(format)) throw new HttpError(415, 'preview_unsupported', 'Only a workbook is shown as a grid.');
-    const answer = await gridWindowOf({ bytes: await bytesOf(file.storageKey, file.userId, deps), format, sheet: query.sheet ?? null, ...gridRows(query) }, deps);
+    const locale = await deps.localeOf(req, file.userId);
+    const answer = await gridWindowOf({ bytes: await bytesOf(file.storageKey, file.userId, deps), format, sheet: query.sheet ?? null, ...gridRows(query), locale }, deps);
     if (answer.status === 'failed') throw new HttpError(422, 'grid_unreadable', answer.message);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(answer.grid);
@@ -186,7 +202,7 @@ export function makeFilePreviewsRouter(over: Partial<FilePreviewDeps> = {}): Rou
             return void res.json(await hitMapOf({ bytes: await bytesOf(key, userId, deps), format }, deps.runJob));
         }
         if (!format) throw new HttpError(415, 'preview_unsupported', 'There is no preview for this kind of file.');
-        if (query.part === 'grid') return void await sendGrid(res, { storageKey: key, userId, format }, query, deps);
+        if (query.part === 'grid') return void await sendGrid(req, res, { storageKey: key, userId, format }, query, deps);
         await sendPdf(res, key, userId, format, deps);
     });
 

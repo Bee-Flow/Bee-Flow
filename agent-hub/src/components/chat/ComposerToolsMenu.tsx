@@ -57,6 +57,7 @@ import type { TranslateParams } from '../../hooks/useTranslation';
 import type { ComposerTool } from './InputArea/composerTools';
 import { ComposerMenuContext } from './composerMenuContext';
 import { FLYOUT_GAP, SUB_WIDTH, ownerRow, useFlyoutNudge, useMenuPlacement, useSubMenu } from './composerMenuState';
+import useComposerMenuKeys from './composerMenuKeys';
 
 export { placeMenu,  } from './composerMenuState';
 
@@ -249,6 +250,7 @@ export default function ComposerToolsMenu({ items = [], className = '', children
     useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
     useOpenRequest(openRequest, setOpen);
+    const keys = useComposerMenuKeys({ open, setOpen, panelRef, trigger: () => rootRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}-button"]`) ?? null });
 
     // A picker in the flyout closes the whole menu once something was chosen in it.
     const menuHandle = useMemo(() => ({ rootRef, close: () => { setOpen(false); closePanels(); } }), [rootRef, closePanels]);
@@ -318,7 +320,7 @@ export default function ComposerToolsMenu({ items = [], className = '', children
 
     return (
         <div className={`relative ${className}`} ref={rootRef}>
-            <MenuTrigger trigger={trigger} open={open} onToggle={() => { setSubId(null); setOpen(v => !v); }} name={name} testId={testId} />
+            <MenuTrigger trigger={trigger} open={open} onToggle={(e) => { keys.pressed(e?.detail); setSubId(null); setOpen(v => !v); }} onKeyDown={keys.onTriggerKeyDown} name={name} testId={testId} />
 
             {open && (
                 <div
@@ -329,6 +331,7 @@ export default function ComposerToolsMenu({ items = [], className = '', children
                     data-flip={placement.flip ? 'down' : 'up'}
                     data-solid-popover
                     onMouseLeave={() => clearTimeout(hoverTimer.current)}
+                    onKeyDown={keys.onPanelKeyDown}
                     style={{
                         position: 'absolute', left: 0,
                         ...(placement.flip

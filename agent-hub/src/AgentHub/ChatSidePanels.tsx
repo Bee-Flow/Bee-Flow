@@ -155,7 +155,7 @@ const ChatSidePanels = ({
                         <SideFilePanel state={sideFile} messages={messages} conversationId={conversationId ?? null} fullScreen
                             onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
                     ) : (
-                        <ResizableSidePanel className={documentWrapperClass} storageKey="fileViewerWidth">
+                        <ResizableSidePanel className={documentWrapperClass} storageKey="fileViewerWidth" layer>
                             <SideFilePanel state={sideFile} messages={messages} conversationId={conversationId ?? null}
                                 onRestored={(m) => setMessages?.((prev) => [...prev, m as ChatMessage])} />
                         </ResizableSidePanel>

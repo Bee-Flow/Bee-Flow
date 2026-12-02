@@ -15,11 +15,22 @@ describe('MessageAttachments open button', () => {
         window.addEventListener('beeflow:open-document-side', seen);
         const msg = { id: 'm1', attachments: [{ name: 'a.xlsx', documentId: 'd1' }] };
         render(<MessageAttachments msg={msg} isUser setLightboxImage={() => {}} />);
-        await userEvent.click(screen.getByRole('button', { name: 'Open a.xlsx as a document' }));
-        expect(screen.getByRole('button', { name: 'Open a.xlsx as a document' }).textContent).toBe('Open');
+        await userEvent.click(screen.getByRole('button', { name: 'Open a.xlsx' }));
+        expect(screen.getByRole('button', { name: 'Open a.xlsx' }).textContent).toBe('Open');
         window.removeEventListener('beeflow:open-document-side', seen);
         expect(seen).toHaveBeenCalledTimes(1);
         expect((seen.mock.calls[0][0] as CustomEvent<{ id: string }>).detail.id).toBe('d1');
+    });
+});
+
+describe('MessageAttachments name', () => {
+    it('a long file name wraps to a second line before it is cut', () => {
+        const name = 'Geschiedenis-van-de-kunstmatige-intelligentie-2026.pptx';
+        const msg = { id: 'm1', attachments: [{ name, storageKey: `users/u1/uploads/1_${name}`, url: `/api/storage/file/users/u1/uploads/1_${name}` }] };
+        render(<MessageAttachments msg={msg} isUser setLightboxImage={() => {}} />);
+        const el = screen.getByTestId('attachment-name-open');
+        expect(el).toHaveClass('line-clamp-2');
+        expect(el).not.toHaveClass('truncate');
     });
 });
 

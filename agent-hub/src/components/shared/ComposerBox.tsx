@@ -21,6 +21,7 @@
  * where the apps picker ended up floating once Cowork mode added the schedule
  * chips, so both sides arrive as one node each.
  */
+import { CHAT_FILE_ACCEPT } from './composerAccept';
 import React from 'react';
 
 import useTranslation from '../../hooks/useTranslation';
@@ -117,7 +118,7 @@ const ComposerBox = ({
                 ref={fileInputRef}
                 onChange={handleFileSelect}
                 multiple
-                accept="image/*,.pdf,.docx,.csv,.xlsx,.xls,.txt,.md,.json,.js,.jsx,.ts,.tsx,.py,.html,.css"
+                accept={CHAT_FILE_ACCEPT}
                 className="hidden"
                 aria-label={t('chat.composer.upload_input_label', 'Upload file attachment')}
                 data-testid="file-upload"

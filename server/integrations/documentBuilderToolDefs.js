@@ -42,7 +42,7 @@ const DOCUMENT_TOOLS = [
                         type: 'object',
                         properties: { name: { type: 'string' }, version: { type: 'integer' } },
                         required: ['name'],
-                        description: 'RESTYLE A FILE the person gave the chat (PDF, Word, PowerPoint) as a new designed document: that file, by name. Then: 1. look at its pages (view_file_pages) or its layout facts and judge in a few lines; 2. take its logos out with extract_file_images, use them as <img src="asset:img_…">; 3. write it with every amount, name, date and condition copied verbatim; 4. document_download format "pdf" (checks the facts against this file); 5. look once at the result, fix overflow, logo size or a nearly empty last page; 6. say briefly what improved and what was kept.',
+                        description: 'RESTYLE A FILE the person gave the chat (PDF, Word, PowerPoint) as a new designed document: that file, by name. Then: 1. look at its pages (view_file_pages) or its layout facts and judge in a few lines; 2. take its logos out with extract_file_images, use them as <img src="asset:img_…"> at their shownMm width; 3. write it with every amount, name, date and condition copied verbatim; 4. document_download format "pdf" (checks the facts against this file); 5. fix every layoutWarning (overlaps too) and look once at the result before delivering; 6. say briefly what improved and what was kept.',
                     },
                 },
                 required: ['name'],

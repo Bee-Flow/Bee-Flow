@@ -72,9 +72,9 @@ async function exceljsWorkbookXlsx() {
     const locked = wb.addWorksheet('Locked');
     locked.getCell('A1').value = 'protected';
     await locked.protect('', { selectLockedCells: true });
-    const secret = wb.addWorksheet('Secret');
-    secret.state = 'veryHidden';
-    secret.getCell('A1').value = 'very hidden';
+    const hiddenSheet = wb.addWorksheet('Secret');
+    hiddenSheet.state = 'veryHidden';
+    hiddenSheet.getCell('A1').value = 'very hidden';
     wb.definedNames.add('Sales!$C$2:$C$4', 'Qty');
     return Buffer.from(await wb.xlsx.writeBuffer());
 }

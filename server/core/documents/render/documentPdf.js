@@ -4,6 +4,7 @@ const { featureModule } = require('../../featureModules');
 const { escapeHtml } = require('../../../templates/exportTemplate');
 const log = require('../../../telemetry/log');
 const { documentPageSize } = require('./pageSize.mts');
+const { liftPageFooter } = require('./pageFooter.mts');
 const { blockContextNetwork } = require('../../http/browserRouteGuard');
 const { AI_MARK_SUBJECT, AI_MARK_PRODUCER, markingText, markingKeywords } = require('./documentMarking');
 const { deckToSlidesHtml, deckToPlainText } = require('./deckHtml');
@@ -205,13 +206,17 @@ async function renderStyledHtmlToPdf({ html, title = '', marking = null, timeout
             // every remote url, so there is no network to go idle and waiting
             // for it only buys a guaranteed timeout.
             await page.setContent(source, { waitUntil: 'load', timeout: timeoutMs });
-            // The PDF is made all the same when the page cannot be measured.
+            // A footer the document asks for becomes the footer of every page (./pageFooter.mts), before the
+            // page is measured: the bottom margin grows to hold it. The PDF is made all the same when the page
+            // cannot be measured.
+            const footer = await liftPageFooter(page);
             if (inspectPage) inspected = await inspectPage(page).catch((e) => require('../../../utils/bestEffort').fallback('documentPdf:inspectPage', e, null));
             return page.pdf({
                 preferCSSPageSize: true,
                 margin: { top: '0', right: '0', bottom: '0', left: '0' },
                 printBackground: true,
-                displayHeaderFooter: false,
+                displayHeaderFooter: !!footer,
+                ...(footer ? { headerTemplate: '<span></span>', footerTemplate: footer.template } : {}),
             });
         });
     } catch (e) {

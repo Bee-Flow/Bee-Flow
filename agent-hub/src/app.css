@@ -169,6 +169,11 @@
 .chat-composer:focus-within {
     border-color: var(--ui-border-strong);
 }
+/* The message box has the keyboard: the app's focus ring around the whole box (its textarea draws none of its own). */
+.chat-composer:has(textarea:focus-visible) {
+    outline: var(--ui-focus-width, 2px) solid var(--ui-focus);
+    outline-offset: 2px;
+}
 [data-theme="dark"] .chat-composer {
     background: var(--ui-bg-subtle);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
