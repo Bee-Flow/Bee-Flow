@@ -3,16 +3,22 @@
  * what it changes. Nothing is changed. Slides come in the order the
  * presentation shows them.
  *
- *   args { view?: 'overview' | 'slides', slides?: '1-5' | '3' | '2,4-6', cursor?: string }
- *   overview  per slide: number, hidden, layout name, title, whether it has
- *             notes, and how many shapes, pictures, charts and tables it holds
+ *   args { view?: 'overview' | 'slides' | 'layout', slides?: '1-5' | '3' | '2,4-6', cursor?: string,
+ *          refs?: ['s2/7'], fields?: ['text', 'box', 'format', 'notes'] }
+ *   overview  per slide: number, hidden, layout name, title (the title
+ *             placeholder, else the shape whose role guess is title), whether
+ *             it has notes, and how many shapes, pictures, charts and tables
  *   slides    per slide: every shape (id, name, kind, placeholder, autofit,
  *             text per paragraph, table cells) and the notes text
+ *   layout    compact text lines about geometry and formatting: an overview
+ *             without slides/refs, shape lines with them (./layoutView.mts)
  *
  * Pages are capped by OFFICE_INSPECT_MAX_ROWS and OFFICE_INSPECT_MAX_CHARS.
  */
 import { clip, cursorIndex, inspectCaps, takePage } from '../docx/paging.mts';
 import type { OoxmlPackage } from '../package.mts';
+import { deckOf } from './deck.mts';
+import { layoutView, slideTitle } from './layoutView.mts';
 import { openPptx, shapeText, type PptxModel, type PptxShape, type PptxSlide } from './model.mts';
 
 const TEXT_CAP = 2000;
@@ -26,11 +32,6 @@ export interface PptxShapeView {
     autofit?: PptxShape['autofit'];
     paragraphs?: string[];
     table?: { rows: number; columns: number; cells: string[][] };
-}
-
-function titleOf(slide: PptxSlide): string {
-    const title = slide.shapes.find((s) => s.placeholder?.type === 'title' || s.placeholder?.type === 'ctrTitle');
-    return title ? clip(shapeText(title), 200) : '';
 }
 
 function notesText(slide: PptxSlide): string | null {
@@ -54,9 +55,9 @@ function count(slide: PptxSlide, kinds: Array<PptxShape['kind']>): number {
     return slide.shapes.filter((s) => kinds.includes(s.kind)).length;
 }
 
-function summary(slide: PptxSlide): Record<string, unknown> {
+function summary(slide: PptxSlide, title: string): Record<string, unknown> {
     return {
-        number: slide.number, hidden: slide.hidden, layout: slide.layoutName ?? null, title: titleOf(slide),
+        number: slide.number, hidden: slide.hidden, layout: slide.layoutName ?? null, title: clip(title, 200),
         hasNotes: Boolean(notesText(slide)), shapes: slide.shapes.length,
         pictures: count(slide, ['picture', 'media']), charts: count(slide, ['chart']), tables: count(slide, ['table']),
     };
@@ -80,20 +81,24 @@ export function selectSlides(model: PptxModel, spec: unknown): PptxSlide[] {
 }
 
 export interface PptxInspectArgs {
-    view?: 'overview' | 'slides';
+    view?: 'overview' | 'slides' | 'layout';
     slides?: string;
     cursor?: string;
+    refs?: unknown;
+    fields?: unknown;
 }
 
 export function inspectPptx(pkg: OoxmlPackage, args: PptxInspectArgs = {}): Record<string, unknown> {
     const model = openPptx(pkg);
+    if (args.view === 'layout') return { ...layoutView(deckOf(model), args) };
     const caps = inspectCaps();
     const head = { format: pkg.format.format, packageHash: pkg.sourceHash, slideCount: model.slides.length, hasNotesMaster: Boolean(model.notesMasterPart) };
     if (args.view === 'slides') {
         const page = takePage(selectSlides(model, args.slides).map(detail), cursorIndex(args.cursor), caps);
         return { view: 'slides', ...head, slides: page.items, nextCursor: page.nextCursor };
     }
-    const page = takePage(model.slides.map(summary), cursorIndex(args.cursor), caps);
+    const deck = deckOf(model);
+    const page = takePage(model.slides.map((slide, i) => summary(slide, slideTitle(deck.slides[i] as Parameters<typeof slideTitle>[0]))), cursorIndex(args.cursor), caps);
     return { view: 'overview', ...head, slides: page.items, nextCursor: page.nextCursor };
 }
 
