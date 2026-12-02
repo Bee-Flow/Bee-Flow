@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { layoutWarnings, pageStarts, lastPageWarning, rawLayoutOf, probeLayout, MEASURE_SCRIPT } = require('./layoutLint.mts');
 
 const A4 = { contentW: 680, contentH: 1000 };
-const raw = (over) => ({ ...A4, height: 1800, overflow: [], clipped: [], images: [], rows: [], breaks: [], ...over });
+const raw = (over) => ({ ...A4, height: 1800, overflow: [], outside: [], clipped: [], images: [], rows: [], breaks: [], overlaps: [], blocks: [], footerChars: 0, ...over });
 
 test('pages follow the content height, and a forced break starts a page early', () => {
     assert.deepStrictEqual(pageStarts(2500, 1000, []), [1000, 2000]);
@@ -30,6 +30,13 @@ test('a table row across a page break is named; a row kept whole is not', () => 
     assert.ok(lines[0].includes('tr "Beltrafo 1"') && lines[0].includes('page 1 to 2'));
 });
 
+test('a row of one line is never named as split: the renderer moves it to the next page whole', () => {
+    const one = { what: 'tr "Kabel 3x2,5"', top: 990, bottom: 1015, avoid: false, lineH: 15 };
+    const two = { what: 'tr "Montage en afwerking"', top: 990, bottom: 1040, avoid: false, lineH: 15 };
+    assert.deepStrictEqual(layoutWarnings(raw({ rows: [one] }), null), []);
+    assert.match(layoutWarnings(raw({ rows: [two] }), null)[0], /tr "Montage en afwerking"/);
+});
+
 test('too wide, cut off, a picture wider than the page and a logo shown larger than its pixels', () => {
     const lines = layoutWarnings(raw({
         overflow: [{ what: 'table.lines "Omschrijving"', by: 42 }],
@@ -40,7 +47,83 @@ test('too wide, cut off, a picture wider than the page and a logo shown larger t
     assert.ok(lines[0].startsWith('Wider than the page by 42 px: table.lines'));
     assert.ok(lines[1].startsWith('Cut off: div.box'));
     assert.ok(lines[2].includes('img.photo'));
-    assert.ok(lines[3].includes('img.logo') && lines[3].includes('at most 120 px'));
+    assert.ok(lines[3].includes('img.logo') && lines[3].includes('at most 96 px'));
+});
+
+test('a picture is soft when it prints below 120 pixels per inch, also when it is shown at its own size', () => {
+    const soft = (width, natural) => layoutWarnings(raw({ images: [{ what: 'img.logo', width, natural }] }), null);
+    assert.strictEqual(soft(125, 600).length, 0, '600 px over 125 CSS px: sharp');
+    assert.strictEqual(soft(125, 125).length, 1, 'at its own size it is 96 ppi: soft in print');
+    assert.match(soft(125, 125)[0], /about 96 pixels per inch.*at most 100 px/);
+    assert.strictEqual(soft(125, 160).length, 0, '123 ppi');
+    assert.strictEqual(soft(20, 20).length, 0, 'an icon is not a print picture');
+});
+
+test('text of two blocks that cross is named by both texts', () => {
+    const lines = layoutWarnings(raw({ overlaps: [{ a: 'Offerte', b: 'Offertenummer', kind: 'overlap', by: 9, top: 70 }] }), null);
+    assert.strictEqual(lines.length, 1);
+    assert.match(lines[0], /^'Offerte' overlaps 'Offertenummer' by 9 px\./);
+    assert.match(lines[0], /gap|flex-shrink|separate/);
+});
+
+test('text of two blocks that touch with no space between is named too', () => {
+    const lines = layoutWarnings(raw({ overlaps: [{ a: 'Offerte', b: 'Offertenummer', kind: 'touch', by: 0, top: 70 }] }), null);
+    assert.match(lines[0], /^'Offerte' touches 'Offertenummer' with no space between\./);
+    assert.match(lines[0], /width: auto/);
+});
+
+test('at most three overlaps are named, crossing before touching', () => {
+    const overlaps = [
+        { a: 't1', b: 't2', kind: 'touch', by: 0, top: 1 }, { a: 'o1', b: 'o2', kind: 'overlap', by: 3, top: 2 },
+        { a: 'o3', b: 'o4', kind: 'overlap', by: 8, top: 3 }, { a: 'o5', b: 'o6', kind: 'overlap', by: 5, top: 4 }, { a: 'o7', b: 'o8', kind: 'overlap', by: 4, top: 5 },
+    ];
+    const lines = layoutWarnings(raw({ overlaps }), null);
+    assert.strictEqual(lines.length, 3);
+    assert.ok(lines.every((l) => l.includes('overlaps')));
+});
+
+test('one text touching two others is named once', () => {
+    const lines = layoutWarnings(raw({ overlaps: [
+        { a: 'Offerte', b: 'Offertenummer', kind: 'touch', by: 0, top: 70 }, { a: 'Offerte', b: 'Datum', kind: 'touch', by: 0, top: 70 },
+    ] }), null);
+    assert.strictEqual(lines.length, 1);
+});
+
+test('a block whose class merely contains the letters of "sign" is not the signature block', () => {
+    const blocks = [{ what: 'div.a', chars: 1500 }, { what: 'div.design-notes "Ontwerp"', chars: 90 }];
+    const lines = layoutWarnings(raw({ blocks }), { pages: 2, pageChars: [1500, 90] });
+    assert.doesNotMatch(lines[0], /signature/);
+    const heading = layoutWarnings(raw({ blocks: [{ what: 'div.a', chars: 1500 }, { what: 'div.box "Akkoord"', chars: 90 }] }), { pages: 2, pageChars: [1500, 90] });
+    assert.match(heading[0], /signature block/);
+});
+
+test('an element that starts left of the paper is named', () => {
+    const lines = layoutWarnings(raw({ outside: [{ what: 'div.banner "Nieuw"', by: 60 }] }), null);
+    assert.match(lines[0], /Starts 60 px left of the page: div\.banner/);
+});
+
+test('the last page names the block that sits alone on it, the signature block first', () => {
+    const blocks = [
+        { what: 'header.letterhead', chars: 160 }, { what: 'table.lines', chars: 900 }, { what: 'div.two', chars: 600 },
+        { what: 'section.sign "Akkoord"', chars: 210 },
+    ];
+    const lines = layoutWarnings(raw({ blocks, footerChars: 130 }), { pages: 2, pageChars: [1900, 330] });
+    assert.strictEqual(lines.length, 1);
+    assert.match(lines[0], /^Page 2 holds only the signature block: section\.sign "Akkoord"/);
+    assert.match(lines[0], /keep the block before it with it|fits on 1 page|move/i);
+});
+
+test('a last page of one ordinary block is named without calling it a signature', () => {
+    const blocks = [{ what: 'div.a', chars: 1500 }, { what: 'p.note "Let op"', chars: 90 }];
+    const lines = layoutWarnings(raw({ blocks }), { pages: 2, pageChars: [1500, 90] });
+    assert.match(lines[0], /^Page 2 holds only p\.note "Let op"/);
+});
+
+test('a fuller last page, or one that cannot be told apart, gets no name', () => {
+    const blocks = [{ what: 'div.a', chars: 1000 }, { what: 'div.b', chars: 800 }, { what: 'div.c', chars: 700 }];
+    assert.deepStrictEqual(layoutWarnings(raw({ blocks }), { pages: 2, pageChars: [1500, 1300] }), []);
+    const none = layoutWarnings(raw({ blocks: [] }), { pages: 2, pageChars: [1500, 200] });
+    assert.match(none[0], /last page \(2\) holds only 200 characters/);
 });
 
 test('an empty or almost empty last page, from the PDF', () => {
@@ -55,7 +138,7 @@ test('what the page answers is checked field by field', () => {
     assert.strictEqual(rawLayoutOf(null), null);
     assert.strictEqual(rawLayoutOf({ contentW: 0, contentH: 10 }), null);
     const out = rawLayoutOf({ contentW: 600, contentH: 900, height: 'x', overflow: [{ what: 5, by: 'y' }, null], rows: 'no', breaks: [1, 'b'] });
-    assert.deepStrictEqual(out, { contentW: 600, contentH: 900, height: 0, overflow: [{ what: '', by: 0 }], clipped: [], images: [], rows: [], breaks: [1, 0] });
+    assert.deepStrictEqual(out, { contentW: 600, contentH: 900, height: 0, overflow: [{ what: '', by: 0 }], outside: [], clipped: [], images: [], rows: [], breaks: [1, 0], overlaps: [], blocks: [], footerChars: 0 });
 });
 
 test('the probe asks for print media and runs one script; a page that fails gives no measurements', async () => {
