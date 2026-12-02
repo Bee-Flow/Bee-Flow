@@ -29,7 +29,7 @@ import { freshRelationshipId, type NewRelationship } from '../rels.mts';
 import { replacementSplices, type ParagraphText, type Replacement } from '../runText.mts';
 import type { Span, Splice, XmlElement } from '../xmlSpans.mts';
 
-export interface Applied { i: number; op: string; summary: string }
+export interface Applied { i: number; op: string; summary: string; refs?: string[] }
 export interface NotChanged { i: number; where: string; text: string; reason: string }
 export interface EditError { i?: number; message: string }
 

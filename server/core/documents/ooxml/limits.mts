@@ -9,6 +9,12 @@
  *   OFFICE_INSPECT_MAX_ROWS      200               rows (cells view) or items of one inspect result page
  *   OFFICE_EDIT_MAX_VERSIONS     20                stored versions per file per conversation
  *
+ * Formatting and pictures (officeFormatLimits):
+ *   OFFICE_EDIT_MAX_TARGETS      2000              shape changes of one edit after slides + match are expanded
+ *   OFFICE_EDIT_MAX_IMAGES       10                pictures one edit puts into a file
+ *   OFFICE_IMAGE_MAX_LONG_EDGE   2560              pixels on the long edge of a picture put into a file
+ *   OFFICE_IMAGE_MAX_BYTES       2097152 (2 MB)    bytes of one such picture after re-encoding
+ *
  * The package guards (entries, unpacked bytes, bytes per part) are the shared
  * OFFICE_PACKAGE_* caps of core/documents/zipGuard.js.
  */
@@ -66,4 +72,30 @@ export function officeEditLimits(): OfficeEditLimits {
 /** True when `count` passes `cap` (a cap of 0 never is passed). */
 export function exceeds(count: number, cap: number): boolean {
     return cap > 0 && count > cap;
+}
+
+export const OFFICE_FORMAT_DEFAULTS = Object.freeze({
+    maxTargets: 2000,
+    maxImages: 10,
+    imageMaxLongEdge: 2560,
+    imageMaxBytes: 2 * MIB,
+});
+
+export interface OfficeFormatLimits {
+    maxTargets: number;
+    maxImages: number;
+    imageMaxLongEdge: number;
+    imageMaxBytes: number;
+}
+
+/** The caps of formatting and picture operations. */
+export function officeFormatLimits(): OfficeFormatLimits {
+    const d = OFFICE_FORMAT_DEFAULTS;
+    const atLeastZero = { min: 0 };
+    return {
+        maxTargets: envInt('OFFICE_EDIT_MAX_TARGETS', d.maxTargets, atLeastZero),
+        maxImages: envInt('OFFICE_EDIT_MAX_IMAGES', d.maxImages, atLeastZero),
+        imageMaxLongEdge: envInt('OFFICE_IMAGE_MAX_LONG_EDGE', d.imageMaxLongEdge, atLeastZero),
+        imageMaxBytes: envInt('OFFICE_IMAGE_MAX_BYTES', d.imageMaxBytes, atLeastZero),
+    };
 }

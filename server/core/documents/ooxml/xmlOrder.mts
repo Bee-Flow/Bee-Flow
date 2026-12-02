@@ -136,13 +136,24 @@ const BODY = orderTable(['a:bodyPr'], [
 const TEXT_BODY = orderTable(['p:txBody', 'a:txBody'], ['a:bodyPr', 'a:lstStyle', 'a:p']);
 const TEXT_PARAGRAPH = orderTable(['a:p'], ['a:pPr', { any: ['a:r', 'a:br', 'a:fld'] }, 'a:endParaRPr']);
 const TEXT_RUN = orderTable(['a:r'], ['a:rPr', 'a:t']);
+const TEXT_FIELD = orderTable(['a:fld'], ['a:rPr', 'a:pPr', 'a:t']);
+const TEXT_BREAK = orderTable(['a:br'], ['a:rPr']);
 
 /** CT_BlipFillProperties (a fill, and the picture of p:pic / pic:pic). */
 const BLIP_FILL = orderTable(['a:blipFill', 'p:blipFill', 'pic:blipFill'], [
     'a:blip', 'a:srcRect', { choice: ['a:tile', 'a:stretch'] },
 ]);
 
+/** CT_TextSpacing (a:lnSpc, a:spcBef, a:spcAft): a percentage or points. */
+const TEXT_SPACING = orderTable(['a:lnSpc', 'a:spcBef', 'a:spcAft'], [{ choice: ['a:spcPct', 'a:spcPts'] }]);
+
 const SOLID_FILL = orderTable(['a:solidFill'], [COLOR]);
+
+/** CT_Color: a slot of a theme's colour scheme (a:dk1 ... a:folHlink) holds one colour. */
+const COLOR_SLOT = orderTable(
+    ['a:dk1', 'a:lt1', 'a:dk2', 'a:lt2', 'a:accent1', 'a:accent2', 'a:accent3', 'a:accent4', 'a:accent5', 'a:accent6', 'a:hlink', 'a:folHlink'],
+    [COLOR],
+);
 
 /* ---------------------------------------------------------------- PresentationML */
 
@@ -199,7 +210,7 @@ const TABLE_PROPERTIES = orderTable(['w:tblPr'], [
 /** Every table above, by the canonical names of the elements they order. */
 export const SCHEMA_ORDERS: readonly OrderTable[] = [
     SHAPE_PROPERTIES, GROUP_SHAPE_PROPERTIES, TRANSFORM, LINE, CHARACTER, PARAGRAPH, BODY, TEXT_BODY, TEXT_PARAGRAPH,
-    TEXT_RUN, BLIP_FILL, SOLID_FILL, SHAPE, PICTURE, NV_SHAPE, NV_PICTURE, COMMON_SLIDE_DATA, BACKGROUND,
+    TEXT_RUN, TEXT_FIELD, TEXT_BREAK, BLIP_FILL, TEXT_SPACING, SOLID_FILL, COLOR_SLOT, SHAPE, PICTURE, NV_SHAPE, NV_PICTURE, COMMON_SLIDE_DATA, BACKGROUND,
     BACKGROUND_PROPERTIES, SLIDE, RUN_PROPERTIES, PARAGRAPH_PROPERTIES, SECTION_PROPERTIES, TABLE_PROPERTIES,
 ];
 

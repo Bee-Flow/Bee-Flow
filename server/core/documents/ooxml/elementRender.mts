@@ -97,9 +97,12 @@ function attributeSplices(r: Renderer, el: XmlElement, patch: ElementPatch, adde
     const fresh = patch.fresh !== null;
     const splices: Splice[] = [];
     const scope: Scope = { ctx: el, declared: new Map() };
-    if (fresh) for (const a of el.attributes) if (!isNamespaceDeclaration(a)) splices.push(removeAttribute(el, a.name) as Splice);
-    for (const change of patch.attributes.values()) {
-        const existing = fresh ? undefined : el.attributes.find((a) => a.uri === change.uri && a.local === change.local);
+    const changes = [...patch.attributes.values()];
+    const changed = (a: XmlAttribute): boolean => changes.some((c) => c.uri === a.uri && c.local === a.local);
+    // Written fresh: every attribute goes, except those the patch sets (their value is replaced in place below).
+    if (fresh) for (const a of el.attributes) if (!isNamespaceDeclaration(a) && !changed(a)) splices.push(removeAttribute(el, a.name) as Splice);
+    for (const change of changes) {
+        const existing = el.attributes.find((a) => a.uri === change.uri && a.local === change.local);
         if (existing) splices.push(change.value === null ? removeAttribute(el, existing.name) as Splice : setAttribute(r.source, el, existing.name, change.value));
         else if (change.value !== null) added.push([qualify(scope, change, decls, true), change.value]);
     }
