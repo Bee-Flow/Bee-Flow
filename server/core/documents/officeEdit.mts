@@ -14,7 +14,8 @@
  * is refused by the PDF writer itself.
  *
  * Refusals are result data ({ ok: false, errors: [{ i?, message }] }, i counting operations from
- * 1). Nothing is returned to store when any operation refused.
+ * 1 over the whole call, and a message that names its operation names it by that same number).
+ * Nothing is returned to store when any operation refused.
  */
 import { findMaskedToken } from '../privacy/maskedTokens.mts';
 import { SIGNATURE_REMOVED, SIGNED_REFUSAL } from './ooxml/docx/signature.mts';
@@ -138,11 +139,23 @@ function refusalsOf(r: FormatResult): EditError[] {
     return r.errors?.length ? r.errors : [{ message: 'The edit was refused.' }];
 }
 
+/**
+ * A format handler names an operation by its place in the list it was given ("Operation 2 (…)",
+ * "Operation 2: …"); the call's list may hold metadata operations before it, so the name is moved to
+ * the operation's place in the whole call, the number `i` already carries.
+ */
+export function renumbered(message: string, local: number, global: number): string {
+    const head = `Operation ${local}`;
+    if (local === global || !message.startsWith(head)) return message;
+    const next = message.charAt(head.length);
+    return next === ':' || next === ' ' ? `Operation ${global}${message.slice(head.length)}` : message;
+}
+
 async function runFormatGroup(group: Group, handler: string, acknowledge: string[], w: Working, deps: EditDeps): Promise<EditError[]> {
     const { result, output } = await deps.runJob({ handler, buffer: w.bytes, args: { operations: group.ops, acknowledge } });
     const r = result as FormatResult;
     const at = (i: number | undefined) => (typeof i === 'number' ? group.start + i : undefined);
-    if (!r.ok) return refusalsOf(r).map((e) => (e.i === undefined ? { message: e.message } : { i: at(e.i), message: e.message }));
+    if (!r.ok) return refusalsOf(r).map((e) => (e.i === undefined ? { message: e.message } : { i: at(e.i), message: renumbered(e.message, e.i, at(e.i) as number) }));
     for (const a of r.applied ?? []) w.applied.push({ ...a, i: at(a.i) as number });
     for (const n of r.notChanged ?? []) w.notChanged.push({ ...n, i: at(n.i) });
     w.warn(r.warnings ?? []);
