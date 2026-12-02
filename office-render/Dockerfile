@@ -24,7 +24,7 @@ RUN echo "os patch ${OS_PATCH_DATE}" \
         libreoffice-core-nogui libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
         fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && installed="$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 == "ii" { print $2 }')" \
-    && if echo "$installed" | grep -E '^(default-jre|openjdk-|libreoffice-(base|math|gtk|qt|kf|help-|l10n-|java))'; then \
+    && if echo "$installed" | grep -E '^(default-jre|openjdk-|libreoffice-(base$|base-nogui|base-drivers|sdbc-|report-builder|math|gtk|qt|kf|help-|l10n-|java))'; then \
          echo "a package the converter must not carry was pulled in (above)"; exit 1; \
        fi \
     && echo "python packages pulled in by dependencies (none expected):" && (echo "$installed" | grep -E '^python3' || echo "  none") \
