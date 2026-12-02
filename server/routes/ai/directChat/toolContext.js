@@ -12,6 +12,7 @@
 const configStore = require('../../../stores/configStore');
 const { makeTierToolParamsGetter } = require('../../../usecases/ai/directChat/toolExec');
 const { handleSessionSkillCompleteResult } = require('../../../usecases/ai/directChat/stepMachine');
+const { keepPageRows } = require('../../../core/documents/pagePictures/trustRow.mts');
 
 /** @param {ReturnType<typeof import('./turnState').createTurnState>} turn */
 function createToolContextFactory(turn) {
@@ -58,7 +59,8 @@ function createToolContextFactory(turn) {
         setRoundsInCurrentStep: /** @param {number} n */ (n) => { turn.roundsInCurrentStep = n; },
         markWebpagePlanProposed: () => { turn.webpagePlanProposedThisTurn = true; },
         onImageGenerated: /** @param {{ data: string, mimeType: string | null, url?: string, filename?: string }} data */ (data) => turn.generatedImages.push(data),
-        send: turn.send,
+        // Page pictures' trust rows (view_file_pages) are also kept with the stored answer.
+        send: /** @type {typeof turn.send} */ ((event, data) => { keepPageRows(turn, event, data); return turn.send(event, data); }),
         applyLoadTools: turn.applyLoadTools,
         swapModelForActiveStage: turn.swapModelForActiveStage,
         handleSessionSkillCompleteResult: /** @param {Parameters<typeof handleSessionSkillCompleteResult>[1]} toolArgs @param {Parameters<typeof handleSessionSkillCompleteResult>[2]} toolResult */ (toolArgs, toolResult) => handleSessionSkillCompleteResult(turn, toolArgs, toolResult),

@@ -138,6 +138,8 @@ export interface ChatMessage {
     // privacy shield
     piiCategories?: unknown[];
     piiScanWarnings?: unknown[];
+    /** Pages of a file the AI saw as pictures this turn, with the values covered (live; ./filePictureRows.ts). */
+    filePictureRows?: unknown[];
     piiTokenizedCount?: number;
     tokenisationInfo?: TokenisationInfo | null;
     // what this turn is credited with creating

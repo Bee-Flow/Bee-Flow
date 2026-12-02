@@ -8,6 +8,8 @@ import PrivacyLine from './PrivacyLine';
 import { findTurnTokenMap, messageTextOf, normaliseScanWarnings } from './privacyLine';
 import { isImageAvatar, resolveAvatarSrc } from '@/utils/agentAvatar';
 import { TokenisedBadge } from './jsChildren';
+import FilePicturesBadge from '../filePictures/FilePicturesBadge';
+import { turnFilePictureRows } from '@/hooks/useChatEngine/filePictureRows';
 import { useLocaleFormat } from '@/hooks/useLocaleFormat';
 import useTranslation from '@/hooks/useTranslation';
 
@@ -194,7 +196,9 @@ export function FeedbackForm(p: FeedbackFormProps) {
 export function UserPrivacyRow({ msg, allMessages, idx, t }: { msg: ChatMessage; allMessages: ChatMessage[]; idx: number; t: Translate }) {
     const scanWarnings = normaliseScanWarnings(msg.piiScanWarnings);
     const count = Math.max(msg.dlpRedactedCount || 0, msg.piiTokenizedCount || 0);
-    if (!count && scanWarnings.length === 0) return null;
+    // Pages the AI saw as pictures, with what was covered: live on this message, stored with its answer.
+    const pictureRows = turnFilePictureRows(allMessages, idx);
+    if (!count && scanWarnings.length === 0 && pictureRows.length === 0) return null;
     return (
         <div data-testid="privacy-row" className="mt-1 mr-1 flex justify-end items-center gap-2 flex-wrap">
             <PrivacyLine
@@ -205,6 +209,7 @@ export function UserPrivacyRow({ msg, allMessages, idx, t }: { msg: ChatMessage;
                 t={t}
             />
             <TokenisedBadge warnings={scanWarnings} t={t} />
+            <FilePicturesBadge rows={pictureRows} t={t} />
         </div>
     );
 }
