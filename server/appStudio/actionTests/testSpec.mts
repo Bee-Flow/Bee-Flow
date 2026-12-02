@@ -6,13 +6,14 @@
  * error with a fix hint instead of a misleading pass or fail.
  *
  *   name     1-80 characters, no line break
- *   scope    as app_run_action's (readScope, at most 64 KB)
- *   mock     keys on mockable walker paths of the action (checkMock), at most 50, 64 KB
+ *   scope    as app_run_action's (readScope, at most the action body limit, runBodyLimit.mts)
+ *   mock     keys on mockable walker paths of the action (checkMock), at most 50, the same limit
  *   expect   1-50 items { path ≤300, op, value ≤4 KB }; a parseable path with a known root
- *   whole    at most 128 KB as JSON
+ *   whole    at most a scope and a mock at their limit plus 128 KB, as JSON
  */
 
 import { readScope } from '../mcpRunActionPolicy.mts';
+import { scopeBodyLimit } from '../runBodyLimit.mts';
 import type { Obj, RunScope } from '../mcpRunActionPolicy.mts';
 import { stepPaths } from '../sequenceWalk.mts';
 import { checkMock, mockablePaths } from './mockStep.mts';
@@ -24,7 +25,8 @@ export const MAX_TEST_NAME = 80;
 export const MAX_EXPECTATIONS = 50;
 export const MAX_EXPECT_PATH = 300;
 export const MAX_EXPECT_VALUE_BYTES = 4 * 1024;
-export const MAX_SPEC_BYTES = 128 * 1024;
+/** The whole test: a scope and a mock each at their limit, plus 128 KB for the name and the expectations. */
+export const maxSpecBytes = (): number => 2 * scopeBodyLimit() + 128 * 1024;
 
 export type TestSpec = { scope: RunScope; mock: Obj; expect: Expectation[] };
 export type CheckedTest = { name: string; spec: TestSpec; mockPaths: string[]; unmockedAiPaths: string[]; hints: string[] };
@@ -85,7 +87,7 @@ export function normaliseTestSpec(args: Obj, action: unknown, actionId: string, 
     const expect = readExpectations(args.expect, action, opts);
     if ('error' in expect) return expect;
     const spec: TestSpec = { scope, mock: mock.mock, expect };
-    if (bytes(spec) > MAX_SPEC_BYTES) return { error: `The test is larger than ${MAX_SPEC_BYTES / 1024} KB.` };
+    if (bytes(spec) > maxSpecBytes()) return { error: `The test is larger than ${Math.round(maxSpecBytes() / 1024)} KB.` };
     const mockPaths = Object.keys(mock.mock);
     const unmocked = mockablePaths(action, opts).filter((p) => !Object.hasOwn(mock.mock, p.path));
     const hints = unmocked.slice(0, 10).map((p) => `${p.path} (${p.kind}) is not mocked: running this test calls the model or reads a knowledge base or dataset, and counts against the rate limit.`);

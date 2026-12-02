@@ -90,29 +90,16 @@ const { requireAuth } = require('../auth/permissions');
 const { envInt } = require('../utils/envNumber.mts');
 
 // ── Body budget ─────────────────────────────────────────────────────
-// Form values ride in the JSON body; 64KB is far above any real form and far
-// below the app-definition ceiling. The route-level parser enforces it when
-// this router parses the body itself; the guard re-measures req.body so the
-// cap also holds when an app-level parser with a bigger limit ran first.
-
-const MAX_BODY_BYTES = 64 * 1024;
-const jsonBody = express.json({ limit: MAX_BODY_BYTES });
-
-/**
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
-function bodySizeGuard(req, res, next) {
-    if (req.body && typeof req.body === 'object') {
-        let bytes = 0;
-        try { bytes = Buffer.byteLength(JSON.stringify(req.body), 'utf8'); } catch { bytes = MAX_BODY_BYTES + 1; }
-        if (bytes > MAX_BODY_BYTES) {
-            return res.status(413).json({ error: 'Request body too large (max 64KB)' });
-        }
-    }
-    next();
-}
+// A click, a step or a background start carries the scope roots its steps read
+// (form values, the variables a step reads, the row). The limit is a tunable
+// (appStudio/runBodyLimit.mts, STUDIO_APP_RUN_BODY_BYTES); the route parser
+// enforces it when this router parses the body itself, and the guard measures
+// req.body because an app-level parser with a bigger limit runs first. A
+// refusal names the part that is too big (code body_too_large).
+const runBodyLimits = require('../appStudio/runBodyLimit.mts');
+const bodyLimit = runBodyLimits.bodyLimit(runBodyLimits.runBodyLimit);
+const jsonBody = bodyLimit.jsonBody;
+const bodySizeGuard = bodyLimit.guard;
 
 // Sync-wait cap (see routes/automation/runs.js) — long runs still complete
 // server-side; the app polls the run by id after a 202. Env knob for tests.
@@ -252,7 +239,7 @@ router.post('/:id/actions/:actionId/step', requireAuth, stepLimiter, jsonBody, b
 
     const formValues = visibleFormValues(def, actionId, role, sanitizeBag(req.body?.formValues)); // without the fields this role does not see
     const vars = sanitizeBag(req.body?.vars);
-    const item = req.body?.item; // bounded by the 64KB body guard
+    const item = req.body?.item; // bounded by the body guard
     // The loop position beside the loop's row. `index` is a declared scope
     // root the executor already reads, and it arrived undefined on every
     // server step inside a loop — so `index + 1` in a column binding wrote
@@ -597,7 +584,7 @@ router.post('/:id/ai/chat', requireAuth, stepLimiter, jsonBody, bodySizeGuard, v
 // Map body-parser failures to JSON (default handler answers HTML).
 router.use(/** @param {{ type?: string, status?: number, statusCode?: number }} err @param {import('express').Request} req @param {import('express').Response} res @param {import('express').NextFunction} next */ (err, req, res, next) => {
     if (err?.type === 'entity.too.large' || err?.status === 413 || err?.statusCode === 413) {
-        return res.status(413).json({ error: 'Request body too large (max 64KB)' });
+        return res.status(413).json(bodyLimit.parserRefusal(/** @type {{ length?: unknown, limit?: unknown }} */ (err)));
     }
     if (err?.type === 'entity.parse.failed') {
         return res.status(400).json({ error: 'Invalid JSON body' });
