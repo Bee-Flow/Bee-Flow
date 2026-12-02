@@ -50,6 +50,14 @@ test('a list number in front of a line still finds the paragraph; nothing found 
     assert.deepEqual(matchQuotes(stories, [{ quote: ' a ', page: 1 }])[0].refs, []);
 });
 
+test('a word the page hyphenated at a line end still finds its paragraph; a real hyphen is kept first', () => {
+    const SHY = '\u00AD';
+    const stories = [body('Intro', `De arbeids${SHY}ongeschiktheids${SHY}verzekering is apart.`, 'Stuur een e-mail naar ons.')];
+    assert.deepEqual(matchQuotes(stories, [{ quote: 'Arbeids-', page: 1 }])[0].refs, ['p:2']);
+    assert.deepEqual(matchQuotes(stories, [{ quote: 'De arbeids-\nongeschiktheids-\nverzekering', page: 1 }])[0].refs, ['p:2']);
+    assert.deepEqual(matchQuotes(stories, [{ quote: 'Stuur een e-\nmail naar ons', page: 1 }])[0].refs, ['p:3']);
+});
+
 test('a header line matches its own story, never text running into the body', () => {
     const stories = [body('Body text'), { body: false, paragraphs: [{ ref: 'p:h1', text: 'Company report' }] }];
     assert.deepEqual(matchQuotes(stories, [{ quote: 'Company report', page: 3 }], 5)[0].refs, ['p:h1']);
