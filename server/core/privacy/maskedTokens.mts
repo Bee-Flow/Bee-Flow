@@ -47,3 +47,25 @@ export function findMaskedToken(value: unknown, depth = 0): string | null {
     }
     return null;
 }
+
+/**
+ * The text with every placeholder taken out, and the spaces around it tidied. For a text a provider outside Bee Flow
+ * turns into something people see (an image): a placeholder there is drawn as is, `[organization_6]` on the picture.
+ */
+export function withoutMaskedTokens(text: string): string {
+    let out = '';
+    let at = 0;
+    let open = text.indexOf('[');
+    while (open !== -1) {
+        const close = text.indexOf(']', open + 1);
+        if (close === -1) break;
+        const inner = text.slice(open + 1, close);
+        if (inner.length <= MAX_TOKEN && isTokenBody(inner)) {
+            out += text.slice(at, open);
+            at = close + 1;
+        }
+        open = text.indexOf('[', close + 1);
+    }
+    out += text.slice(at);
+    return out === text ? text : out.split(' ').filter((w, i, all) => w !== '' || i === 0 || i === all.length - 1).join(' ').trim();
+}
