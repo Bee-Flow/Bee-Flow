@@ -75,7 +75,7 @@ test('the PDF card: pages, the check against the original, the layout warnings a
     assert.strictEqual(compactToolResultForLLM(out).file, undefined);
 });
 
-test('a second PDF in the same turn replaces the card and is the next version', async () => {
+test('a second PDF in the same turn replaces the card and keeps its version: no "Version 2" without a 1', async () => {
     const w = world();
     const files = [];
     const first = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
@@ -84,7 +84,19 @@ test('a second PDF in the same turn replaces the card and is the next version', 
     const replaced = addGeneratedFile(files, second.file);
     assert.strictEqual(replaced, first.file);
     assert.deepStrictEqual(files, [second.file]);
-    assert.deepStrictEqual([first.pdf.version, second.pdf.version], [1, 2]);
+    assert.deepStrictEqual([first.pdf.version, second.pdf.version], [1, 1]);
+    assert.deepStrictEqual(w.ctx.officeFiles.versions.map((v) => [v.version, v.storageKey]), [[1, second.file.officeOf.storageKey]]);
+});
+
+test('after a delivery in an earlier turn, this turn\'s re-renders are all the next version, listed once', async () => {
+    const w = world();
+    const earlier = await deliverDocumentPdf(DOC, {}, w.ctx, w.deps);
+    const next = world();
+    next.ctx.chatFiles = [{ name: earlier.pdf.name, kind: 'pdf', state: 'readable', storageKey: earlier.file.officeOf.storageKey, format: 'pdf', version: 1 }];
+    const a = await deliverDocumentPdf(DOC, {}, next.ctx, next.deps);
+    const b = await deliverDocumentPdf(DOC, {}, next.ctx, next.deps);
+    assert.deepStrictEqual([a.pdf.version, b.pdf.version], [2, 2]);
+    assert.strictEqual(next.ctx.officeFiles.versions.length, 1);
 });
 
 test('the fourth PDF of one document in one turn is refused: deliver what is there', async () => {
