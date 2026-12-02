@@ -315,6 +315,17 @@ describe('Sidebar — More', () => {
         expect(screen.queryByTestId('nav-more')).toBeNull();
     });
 
+    it('opened with the mouse, chooses no line (so no pin stays up); opened from the keyboard, starts on the first line', async () => {
+        const user = userEvent.setup();
+        renderSidebar();
+        await user.click(screen.getByTestId('nav-more'));
+        expect(screen.getByTestId('more-panel')).toHaveFocus();
+        await user.keyboard('{Escape}');
+        expect(screen.getByTestId('nav-more')).toHaveFocus();
+        await user.keyboard('{Enter}');
+        expect(screen.getByTestId('more-panel').querySelector('a')).toHaveFocus();
+    });
+
     it('closes on Escape and gives the focus back, without closing what is under it', async () => {
         const user = userEvent.setup();
         const under = vi.fn();
