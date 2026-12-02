@@ -31,6 +31,8 @@ export interface RunLease {
     heard(state: { ours: boolean; stop: boolean }): void;
     /** Why the lease ended, else `err`. */
     reasonFor(err: unknown): unknown;
+    /** The row it claimed (null: none), and whether that row was taken from it (RunTakenOverError). */
+    held(): { runId: string | null; takenOver: boolean };
 }
 
 export interface LeaseDeps {
@@ -84,6 +86,7 @@ export function makeRunLease(control: AbortController, deps: LeaseDeps): RunLeas
             signal.throwIfAborted();
         },
         reasonFor: (err) => (signal.aborted ? signal.reason : err),
+        held: () => ({ runId: row, takenOver: signal.aborted && signal.reason instanceof RunTakenOverError }),
         tick: word,
     };
 }
@@ -91,4 +94,5 @@ export function makeRunLease(control: AbortController, deps: LeaseDeps): RunLeas
 /** A run that holds no lease (a store without rows, a test): nothing ends it. */
 export const NO_LEASE: RunLease = Object.freeze({
     signal: new AbortController().signal, claimed() {}, follow() {}, async check() {}, heard() {}, reasonFor: (err: unknown) => err,
+    held: () => ({ runId: null, takenOver: false }),
 });

@@ -67,13 +67,17 @@ async function startRefusal(schedule, deps) {
 }
 
 /**
- * Say that a run ended (./runEnded.mts): the items that start after this one hear it (./afterCowork.mts).
+ * Say that a run ended (./runEnded.mts): the items that start after this one hear it (./afterCowork.mts). The run is the
+ * row its lease claimed: the item's newest row may be another run of it. A run whose row was taken from it says nothing;
+ * one without a row (a store that keeps none) names the item's newest.
  * @param {Parameters<typeof executeTask>[0]} schedule
+ * @param {{ runId: string | null, takenOver: boolean }} held
  */
-async function announceEnd(schedule) {
+async function announceEnd(schedule, held) {
+    if (held.takenOver) return;
     const starts = require('../../stores/coworkStarts.mts').coworkStarts();
-    const latest = await starts.latestRunId(schedule.id).catch((/** @type {unknown} */ e) => fallback('core/cowork/coworkRunner:latestRunId', e, null));
-    require('./runEnded.mts').runEnded(schedule, latest);
+    const ended = held.runId ?? await starts.latestRunId(schedule.id).catch((/** @type {unknown} */ e) => fallback('core/cowork/coworkRunner:latestRunId', e, null));
+    require('./runEnded.mts').runEnded(schedule, ended);
 }
 
 /**
@@ -133,8 +137,11 @@ async function startCowork(schedule, { manual, due, trigger, claimed }, deps) {
     const silent = quiet && due && !trigger && isRepeating(schedule);
     if (silent) return coworkStore.advanceSchedule(schedule.id, schedule.nextRunAt, schedule.repeatInterval, schedule.daysOfWeek);
     if (refusal) return refuseTask(schedule, refusal, { manual, due, runId: runIdOf(trigger) ?? claimed, quiet, code });
-    await withHeartbeat(schedule.id, (lease) => (deps.executeTask || executeTask)(taskOfRun(schedule, ownerPolicy), { manual, due, store: coworkStore, lease, ...(claimed ? { claimed } : {}), ...(trigger ? { trigger } : {}) }));
-    await announceEnd(schedule);
+    const held = await withHeartbeat(schedule.id, async (lease) => {
+        await (deps.executeTask || executeTask)(taskOfRun(schedule, ownerPolicy), { manual, due, store: coworkStore, lease, ...(claimed ? { claimed } : {}), ...(trigger ? { trigger } : {}) });
+        return lease.held();
+    });
+    await announceEnd(schedule, held);
 }
 
 /**
