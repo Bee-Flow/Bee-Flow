@@ -3,6 +3,7 @@ import type { GammaPreview } from '../hooks/useChatEngine/sse/gammaPreview';
 import type { PreviewSelection } from '../pages/webpages/preview/usePreviewToken';
 import type { WebpageRow } from '../api/webpageEditorTypes';
 import useAdjustOnChange from '@/hooks/useAdjustOnChange';
+import useSideFileState from './useSideFileState';
 
 // Side-panel state for the chat workspace: the notebook pane, the Gamma
 // preview, the webpage side panel and the document side panel (all mutually
@@ -42,6 +43,14 @@ const useSidePanelState = () => {
     const [webpagePickerOpen, setWebpagePickerOpen] = useState(false);
     const webpageButtonRef = useRef<HTMLButtonElement | null>(null);
     const webpageButtonRefDirect = useRef<HTMLButtonElement | null>(null);
+    // The file panel (a person's PDF or Office file, with selection): the fifth occupant of the slot.
+    const { close: closeFile, ...sideFileRest } = useSideFileState(useCallback(() => {
+        setShowNotebook(false);
+        setShowGammaPreview(false);
+        setSidePanelWebpageId(null);
+        setSidePanelDocumentId(null);
+        setWebpagePickerOpen(false);
+    }, []));
 
     const toggleNotebookPanel = useCallback(() => {
         setShowNotebook(prev => {
@@ -50,17 +59,19 @@ const useSidePanelState = () => {
                 setShowGammaPreview(false);
                 setSidePanelWebpageId(null);
                 setSidePanelDocumentId(null);
+                closeFile();
             }
             return next;
         });
-    }, []);
+    }, [closeFile]);
 
     const closeSidePreview = useCallback(() => {
         setShowNotebook(false);
         setShowGammaPreview(false);
         setSidePanelWebpageId(null);
         setSidePanelDocumentId(null);
-    }, []);
+        closeFile();
+    }, [closeFile]);
 
     const openWebpageInSidePanel = useCallback((id: string | null | undefined) => {
         if (!id) return;
@@ -74,7 +85,8 @@ const useSidePanelState = () => {
         setShowGammaPreview(false);
         setSidePanelDocumentId(null);
         setWebpagePickerOpen(false);
-    }, []);
+        closeFile();
+    }, [closeFile]);
 
     const closeWebpagePanel = useCallback(() => {
         setSidePanelWebpageId(null);
@@ -90,7 +102,8 @@ const useSidePanelState = () => {
         setShowGammaPreview(false);
         setSidePanelWebpageId(null);
         setWebpagePickerOpen(false);
-    }, []);
+        closeFile();
+    }, [closeFile]);
 
     const closeDocumentPanel = useCallback(() => setSidePanelDocumentId(null), []);
 
@@ -107,23 +120,19 @@ const useSidePanelState = () => {
             e.preventDefault();
             openWebpageInSidePanel(id);
         };
-        window.addEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
-        return () => window.removeEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
-    }, [openWebpageInSidePanel]);
 
-    // Same contract for DocumentLinkCard: claim the event with preventDefault
-    // so the card knows the chat shell handled it, and falls back to plain
-    // navigation when a message is rendered outside the shell.
-    //
-    // ...EXCEPT on a phone, where ChatSidePanels renders nothing at all (every
-    // panel there is `!isMobile`). Claiming the event on a narrow viewport
-    // would set an id that nothing displays, and the tap would look like a
-    // dead link. Declining to claim it hands the click back to the card, which
-    // navigates to the full-screen Studio view — the only place a document
-    // fits on a phone anyway. The breakpoint is useViewport's own MOBILE_QUERY,
-    // read at click time rather than subscribed to: what matters is the width
-    // when somebody taps, not a re-render.
-    useEffect(() => {
+        // Same contract for DocumentLinkCard: claim the event with preventDefault
+        // so the card knows the chat shell handled it, and falls back to plain
+        // navigation when a message is rendered outside the shell.
+        //
+        // ...EXCEPT on a phone, where ChatSidePanels renders no side panel (only
+        // the file viewer, full screen). Claiming the event on a narrow viewport
+        // would set an id that nothing displays, and the tap would look like a
+        // dead link. Declining to claim it hands the click back to the card, which
+        // navigates to the full-screen Studio view — the only place a document
+        // fits on a phone anyway. The breakpoint is useViewport's own MOBILE_QUERY,
+        // read at click time rather than subscribed to: what matters is the width
+        // when somebody taps, not a re-render.
         const onOpenDocSide = (e: CustomEvent<{ id?: string } | null>) => {
             const id = e?.detail?.id;
             if (!id) return;
@@ -134,9 +143,13 @@ const useSidePanelState = () => {
             e.preventDefault();
             openDocumentInSidePanel(id);
         };
+        window.addEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
         window.addEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
-        return () => window.removeEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
-    }, [openDocumentInSidePanel]);
+        return () => {
+            window.removeEventListener('beeflow:open-webpage-side', onOpenSide as EventListener);
+            window.removeEventListener('beeflow:open-document-side', onOpenDocSide as EventListener);
+        };
+    }, [openWebpageInSidePanel, openDocumentInSidePanel]);
 
     return {
         notebookContent, setNotebookContent,
@@ -156,6 +169,7 @@ const useSidePanelState = () => {
         toggleNotebookPanel, closeSidePreview,
         openWebpageInSidePanel, closeWebpagePanel, clearWebpageSelection,
         openDocumentInSidePanel, closeDocumentPanel,
+        sideFile: { ...sideFileRest, close: closeFile },
     };
 };
 

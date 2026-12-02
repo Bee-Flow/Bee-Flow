@@ -1,0 +1,160 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import SideFileView, { type SideFileViewProps } from './SideFileView';
+import type { HitMap } from './fileSelection';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
+
+/**
+ * The file panel's screen, with a stand-in PDF engine: the states before there are pages, the pages with their
+ * selection layer (boxes from the hit map), Escape and typing, and an older version (a banner with Restore,
+ * selecting off).
+ */
+const engine = (pages: number) => vi.fn(async (): Promise<PdfDocHandle> => ({
+    numPages: pages,
+    getPage: async () => ({ width: 960, height: 540, render: () => ({ promise: Promise.resolve(), cancel: () => {} }) }),
+    destroy: () => {},
+}));
+
+const MAP: HitMap = {
+    selectable: true,
+    pages: [1, 2].map((n) => ({
+        page: n, slide: n, hidden: false, aspect: 1.7778,
+        objects: [
+            { ref: `s${n}/bg`, kind: 'background', role: 'background', label: `Slide ${n} · background`, box: [0, 0, 1, 1], z: 0 },
+            { ref: `s${n}/2`, kind: 'text', role: 'title', label: 'Title', box: [0.1, 0.1, 0.6, 0.2], z: 1 },
+        ],
+    })),
+};
+
+function props(over: Partial<SideFileViewProps> = {}): SideFileViewProps {
+    return {
+        name: 'Deck.pptx', versions: [1, 2], shown: 2, isLatest: true, shownKey: 'users/u1/d2.pptx',
+        preview: { status: 'ready', blob: new Blob(['%PDF']) }, map: MAP, selectable: true, selected: [], flash: [],
+        onSelect: vi.fn(), onStep: vi.fn(), onRestore: vi.fn(), restoring: false, restoreFailed: false, onRetry: vi.fn(),
+        onClose: vi.fn(), onAsk: vi.fn(), downloadUrl: '/api/storage/file/users/u1/d2.pptx', openPdf: engine(2),
+        hintSeen: false, onHintSeen: vi.fn(), ...over,
+    };
+}
+
+// jsdom lays nothing out: give the scroller a width so pages are drawn.
+let restoreWidth: () => void;
+beforeAll(() => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(648);
+    restoreWidth = () => spy.mockRestore();
+});
+afterAll(() => restoreWidth());
+
+const overlay = (slide: number) => document.querySelector(`[data-file-overlay="${slide}"]`) as HTMLElement;
+const clickAt = (user: ReturnType<typeof userEvent.setup>, target: HTMLElement, x: number, y: number) =>
+    user.pointer({ keys: '[MouseLeft]', target, coords: { clientX: x, clientY: y } });
+
+describe('SideFileView', () => {
+    it('says it is preparing, and after ten seconds that it is still preparing', () => {
+        vi.useFakeTimers();
+        try {
+            render(<SideFileView {...props({ preview: { status: 'loading' } })} />);
+            expect(screen.getByRole('status')).toHaveTextContent('Preparing the preview…');
+            act(() => { vi.advanceTimersByTime(10_000); });
+            expect(screen.getByRole('status')).toHaveTextContent('Still preparing…');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('without a renderer: says so and offers the download; a failure offers Try again', async () => {
+        const { unmount } = render(<SideFileView {...props({ preview: { status: 'unavailable' } })} />);
+        expect(screen.getByText('No preview for this file here. You can still ask the AI to change it.')).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: 'Download' }).at(-1)).toHaveAttribute('href', '/api/storage/file/users/u1/d2.pptx');
+        unmount();
+        const p = props({ preview: { status: 'failed' } });
+        render(<SideFileView {...p} />);
+        expect(screen.getByText('The preview could not be made.')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+        expect(p.onRetry).toHaveBeenCalled();
+    });
+
+    it('shows the bar bare: name, the version arrows, Download and close', async () => {
+        const p = props();
+        render(<SideFileView {...p} />);
+        const bar = screen.getByTestId('file-panel-bar');
+        expect(bar).toHaveTextContent('Deck.pptx');
+        expect(within(bar).getByTestId('file-panel-version')).toHaveTextContent('Version 2');
+        expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Previous version', 'Next version', 'Close']);
+        await userEvent.setup().click(within(bar).getByRole('button', { name: 'Previous version' }));
+        expect(p.onStep).toHaveBeenCalledWith(1);
+        expect(screen.getByTestId('file-panel-hint')).toHaveTextContent('Select something in the file to ask for a change.');
+    });
+
+    it('draws every page with its layer; a click selects the object, Shift-click adds, empty space is the slide', async () => {
+        const user = userEvent.setup();
+        const p = props();
+        const { rerender } = render(<SideFileView {...p} />);
+        await waitFor(() => expect(overlay(2)).toBeTruthy());
+        expect(screen.getByText('1 / 2')).toBeInTheDocument();
+        await clickAt(user, overlay(1), 0.3, 0.15);
+        expect(p.onSelect).toHaveBeenLastCalledWith([{ ref: 's1/2', slide: 1, role: 'title' }]);
+        expect(p.onHintSeen).toHaveBeenCalled();
+
+        rerender(<SideFileView {...p} selected={[{ ref: 's1/2', slide: 1, role: 'title' }]} />);
+        await user.keyboard('{Shift>}');
+        await clickAt(user, overlay(2), 0.9, 0.9);
+        await user.keyboard('{/Shift}');
+        expect(p.onSelect).toHaveBeenLastCalledWith([{ ref: 's1/2', slide: 1, role: 'title' }, { ref: 's2/bg', slide: 2, role: 'slide' }]);
+        expect(document.querySelector('[data-outline="selected"][data-ref="s1/2"]')).toBeTruthy();
+        await user.click(screen.getByTestId('ask-for-change'));
+        expect(p.onAsk).toHaveBeenCalled();
+    });
+
+    it('a dragged rectangle takes what is inside it', async () => {
+        const user = userEvent.setup();
+        const p = props();
+        render(<SideFileView {...p} />);
+        await waitFor(() => expect(overlay(1)).toBeTruthy());
+        await user.pointer([
+            { keys: '[MouseLeft>]', target: overlay(1), coords: { clientX: 0.05, clientY: 0.05 } },
+            { target: overlay(1), coords: { clientX: 0.8, clientY: 0.5 } },
+            { keys: '[/MouseLeft]', target: overlay(1), coords: { clientX: 0.8, clientY: 0.5 } },
+        ]);
+        expect(p.onSelect).toHaveBeenLastCalledWith([{ ref: 's1/2', slide: 1, role: 'title' }]);
+    });
+
+    it('Escape clears what is selected; typing goes to the composer', async () => {
+        const user = userEvent.setup();
+        const p = props({ selected: [{ ref: 's1/2', slide: 1, role: 'title' }] });
+        render(<SideFileView {...p} />);
+        screen.getByTestId('side-file-panel').focus();
+        await user.keyboard('{Escape}');
+        expect(p.onSelect).toHaveBeenCalledWith([]);
+        await user.keyboard('b');
+        expect(p.onAsk).toHaveBeenCalledWith('b');
+    });
+
+    it('an older version: a banner with Restore, and clicks select nothing', async () => {
+        const user = userEvent.setup();
+        const p = props({ shown: 1, isLatest: false, selectable: false });
+        render(<SideFileView {...p} />);
+        expect(screen.getByTestId('file-panel-older')).toHaveTextContent('You are looking at version 1.');
+        expect(screen.getByTestId('file-panel-version')).toHaveTextContent('Version 1 of 2');
+        await user.click(screen.getByRole('button', { name: 'Restore this version' }));
+        expect(p.onRestore).toHaveBeenCalled();
+        await waitFor(() => expect(overlay(1)).toBeTruthy());
+        await clickAt(user, overlay(1), 0.3, 0.15);
+        expect(p.onSelect).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('file-panel-hint')).toBeNull();
+    });
+
+    it('outlines what the last change touched', async () => {
+        render(<SideFileView {...props({ flash: ['s2/2'] })} />);
+        await waitFor(() => expect(document.querySelector('[data-outline="flash"][data-ref="s2/2"]')).toBeTruthy());
+    });
+
+    it('on a phone: one bar at the bottom instead of the floating button', async () => {
+        const p = props({ fullScreen: true, selected: [{ ref: 's1/2', slide: 1, role: 'title' }] });
+        render(<SideFileView {...p} />);
+        await waitFor(() => expect(overlay(1)).toBeTruthy());
+        expect(screen.getAllByTestId('ask-for-change')).toHaveLength(1);
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Ask for a change' }));
+        expect(p.onAsk).toHaveBeenCalled();
+    });
+});

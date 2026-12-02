@@ -1,11 +1,15 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, PanelRight } from 'lucide-react';
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
+import SelectionChips from '../SelectionChips';
+import { selectionChips, storedItems } from '../sideFile/fileSelection';
+import { attachmentKey, isPreviewableName } from '../sideFile/fileVersions';
+import { openFileBeside } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
 import type { ChatMessage } from './messageTypes';
 
 interface ReadState { state?: string; pages?: number }
-interface Attachment { type?: string; url?: string; content?: string; name?: string; documentId?: string; read?: ReadState }
+interface Attachment { type?: string; url?: string; content?: string; name?: string; documentId?: string; storageKey?: string; read?: ReadState }
 
 /** What the chat could read of a file, as the chip says it; null when the server did not say. */
 function readLabel(read: ReadState | undefined, t: ReturnType<typeof useTranslation>['t']): string | null {
@@ -40,16 +44,43 @@ function AttachmentName({ att }: { att: Attachment }) {
     );
 }
 
+/** "Open" beside the chat for an uploaded PDF or Office file whose original was kept; elsewhere its address. */
+function OpenBeside({ att }: { att: Attachment }) {
+    const { t } = useTranslation();
+    if (att.documentId || !isPreviewableName(att.name) || !attachmentKey(att)) return null;
+    const name = att.name as string;
+    const open = () => { if (!openFileBeside({ name }) && att.url) window.open(resolveUrl(att.url), '_blank', 'noopener'); };
+    return (
+        <button type="button" onClick={open} aria-label={t('chat_file_viewer.open_label', 'Open {name} beside the chat', { name })}
+            className="flex items-center gap-1 px-2 py-1.5 font-medium hover:underline flex-shrink-0">
+            <PanelRight size={12} aria-hidden="true" />
+            {t('chat_file_viewer.open', 'Open')}
+        </button>
+    );
+}
+
+/** The objects a message was about, selected in a file beside the chat ("Slide 3 · Title"). */
+function SentSelection({ msg, isUser }: { msg: ChatMessage; isUser: boolean }) {
+    const { t } = useTranslation();
+    const stored = msg.fileSelection as { name?: unknown; items?: unknown; roles?: unknown } | undefined;
+    const chips = selectionChips(storedItems(stored), t).map((c) => ({ id: c.refs.join(' '), label: c.label }));
+    if (!chips.length) return null;
+    return <SelectionChips chips={chips} onBubble={isUser} className="mt-2" />;
+}
+
 /**
- * The attachment chips under a message bubble. Lifted verbatim out of
- * MessageItem/index.jsx — the caller still owns the
- * `msg.attachments && msg.attachments.length > 0` gate.
+ * Under a message bubble: the objects it was about in a file beside the chat, and the attachment
+ * chips. Renders nothing for a message with neither.
  */
 const MessageAttachments = ({ msg, isUser, setLightboxImage }: { msg: ChatMessage; isUser: boolean; setLightboxImage: (img: string) => void }) => {
     const { t } = useTranslation();
+    const attachments = Array.isArray(msg.attachments) ? msg.attachments as Attachment[] : [];
     return (
+    <>
+    <SentSelection msg={msg} isUser={isUser} />
+    {attachments.length > 0 && (
     <div className="mt-2 flex flex-wrap gap-2">
-        {(msg.attachments as Attachment[]).map((att: Attachment, i: number) => {
+        {attachments.map((att: Attachment, i: number) => {
             const isImage = att.type?.startsWith('image/');
             const previewSrc = isImage ? (resolveUrl(att.url) || att.content) : null;
             return (
@@ -69,10 +100,13 @@ const MessageAttachments = ({ msg, isUser, setLightboxImage }: { msg: ChatMessag
                             {t('chat.attachments.open_document', 'Open')}
                         </button>
                     )}
+                    <OpenBeside att={att} />
                 </div>
             );
         })}
     </div>
+    )}
+    </>
     );
 };
 

@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import { stepZoom } from '../pdfCompare/pdfCompareMath';
-import { usePdfDocument } from '../pdfCompare/hooks';
-import type { PdfDocHandle } from '../pdfCompare/pdfTypes';
-import { useElementSize, useIsFullscreen, useScrolledPage } from './hooks';
-import ViewerPage from './ViewerPage';
+import { usePdfDocument } from '@/components/shared/pdf/usePdfDocument';
+import type { PdfDocHandle } from '@/components/shared/pdf/pdfTypes';
+import { useElementSize } from '@/components/shared/pdf/useElementSize';
+import { useIsFullscreen, useScrolledPage } from './hooks';
+import ViewerPage from '@/components/shared/pdf/ViewerPage';
 import ViewerToolbar from './ViewerToolbar';
 import { FALLBACK_ASPECT, nextRotation, turnedAspect, viewerPageWidth, type FitMode } from './viewerMath';
 

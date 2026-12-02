@@ -1,0 +1,73 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { directChatViewProps, renderDirectChatView, stubEmptyFetch, type DirectChatViewProps } from '../test/directChatViewKit';
+import { focusComposer } from '../components/chat/sideFile/sideFileEvents';
+import type { SideFileState } from './useSideFileState';
+import type { SelectedItem } from '../components/chat/sideFile/fileSelection';
+
+/**
+ * What is selected in the file beside the chat sits above the composer as chips ("Slide 3 · Title"; more than three
+ * collapse), the placeholder asks what should change, a chip's × takes it out, sending clears the selection, and
+ * "Ask for a change" puts the cursor in the composer. The webpage selection chip stays as it was.
+ */
+stubEmptyFetch();
+
+const item = (ref: string, slide: number, role = 'title'): SelectedItem => ({ ref, slide, role });
+
+function sideFile(items: SelectedItem[]): SideFileState {
+    return {
+        file: { name: 'Deck.pptx', version: null }, selection: items.length ? { name: 'Deck.pptx', version: 3, items } : null,
+        open: vi.fn(), close: vi.fn(), dismiss: vi.fn(), showVersion: vi.fn(), setSelection: vi.fn(), removeRefs: vi.fn(), clearSelection: vi.fn(),
+    };
+}
+
+const MESSAGES: DirectChatViewProps['messages'] = [{ id: 'u0', role: 'user', content: 'Kijk' }, { id: 'a0', role: 'assistant', content: 'Gezien.' }];
+
+function renderView(extra: Partial<DirectChatViewProps>) {
+    return renderDirectChatView({ ...directChatViewProps(MESSAGES), ...extra });
+}
+
+describe('DirectChatView: a selection in the file beside the chat', () => {
+    it('shows one chip per object, asks what should change, and a chip’s × takes it out', async () => {
+        const state = sideFile([item('s3/2', 3), item('s4/bg', 4, 'slide')]);
+        renderView({ sideFile: state });
+        const chips = screen.getAllByText(/^Slide \d/);
+        expect(chips.map((c) => c.textContent)).toEqual(['Slide 3 · Title', 'Slide 4']);
+        expect(screen.getByPlaceholderText('What should change?')).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Remove Slide 4' }));
+        expect(state.removeRefs).toHaveBeenCalledWith(['s4/bg']);
+    });
+
+    it('collapses more than three into one chip', () => {
+        renderView({ sideFile: sideFile([item('s2/2', 2), item('s3/2', 3), item('s3/4', 3, 'picture'), item('s4/2', 4)]) });
+        expect(screen.getByText('4 items on slides 2–4')).toBeInTheDocument();
+    });
+
+    it('sending clears the selection; the message goes as typed', async () => {
+        const state = sideFile([item('s3/2', 3)]);
+        const sendMessage = vi.fn();
+        renderView({ sideFile: state, chatInput: 'Make it yellow', sendMessage });
+        await userEvent.setup().click(screen.getByTestId('send-message-button'));
+        expect(sendMessage).toHaveBeenCalledWith('Make it yellow', []);
+        expect(state.clearSelection).toHaveBeenCalled();
+    });
+
+    it('"Ask for a change" moves the cursor to the composer with what was typed', async () => {
+        const setChatInput = vi.fn();
+        renderView({ sideFile: sideFile([item('s3/2', 3)]), chatInput: 'Make ', setChatInput });
+        focusComposer('i');
+        await vi.waitFor(() => expect(setChatInput).toHaveBeenCalledWith('Make i'));
+    });
+
+    it('no selection: no chips and the usual placeholder; the webpage chip is unchanged', () => {
+        renderView({
+            sideFile: sideFile([]), sidePanelWebpageId: 'w1',
+            attachedWebpageSelection: { text: 'Welcome to our shop', tagName: 'h1' } as DirectChatViewProps['attachedWebpageSelection'],
+        });
+        expect(screen.queryByPlaceholderText('What should change?')).toBeNull();
+        expect(screen.getByText('Selection from page · <h1>')).toBeInTheDocument();
+        expect(screen.getByText('Welcome to our shop')).toBeInTheDocument();
+        expect(screen.getByTitle('Remove selection')).toBeInTheDocument();
+    });
+});

@@ -10,7 +10,8 @@ import { EmptyText } from '../uiBits';
 import type { NodeProps } from './appNode.types';
 import { firstDescriptor } from './fileLoading';
 import CompareView from './pdfCompare/CompareView';
-import { useFileBlob, usePdfDocument } from './pdfCompare/hooks';
+import { useFileBlob } from './pdfCompare/hooks';
+import { usePdfDocument } from '@/components/shared/pdf/usePdfDocument';
 import type { Mode } from './pdfCompare/Toolbar';
 
 /**
@@ -25,7 +26,7 @@ import type { Mode } from './pdfCompare/Toolbar';
  * This file owns loading and the status screens; ./pdfCompare/CompareView owns
  * everything once the documents are open. Loading goes through the same
  * authFetch → blob path as file_preview (./fileLoading). The pdf.js engine is
- * lazy (./pdfCompare/pdfEngine) and the headless screenshot bundle swaps it for
+ * lazy (components/shared/pdf/pdfEngine) and the headless screenshot bundle swaps it for
  * a stub: this component then shows its placeholder instead of throwing.
  */
 

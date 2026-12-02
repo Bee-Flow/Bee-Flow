@@ -6,6 +6,7 @@ import useHubStartup from './useHubStartup';
 import useIncognitoSession, { useIncognitoControls } from './useIncognitoSession';
 import useSelectConversation from './useSelectConversation';
 import { useCloseDocumentOnChatSwitch } from './useSidePanelState';
+import { fileSelectionExtras, fileSelectionPayload } from './sideFileTurn';
 import useChatSignals from '../components/chat/chatSignals/useChatSignals';
 import useChatEngine from '../hooks/useChatEngine';
 import { chatSignalsSurfaceFor, resolveTurnEndpoint, type ChatSignalsTurnSurface } from '../hooks/useChatEngine/turnEndpoint';
@@ -49,7 +50,7 @@ const useAgentHubData = ({
     } = notebook;
     const {
         sidePanelWebpageId, sidePanelWebpage, sidePanelWebpageFiles, setSidePanelWebpageFiles,
-        setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection,
+        setSidePanelReloadKey, sidePanelDocumentId, closeDocumentPanel, attachedWebpageSelection, sideFile,
     } = webpage;
     useCloseDocumentOnChatSwitch((directChatMode ? currentDirectConversation?.id : currentConversation?.id) ?? null, !!sidePanelDocumentId, closeDocumentPanel);
     const { refreshAgents, loadConversations, loadDirectConversations, loadLabels, loadModelTiers } = lists;
@@ -134,10 +135,13 @@ const useAgentHubData = ({
             // Webpage Editor uses, so the AI gets the full toolbelt
             // (file/multi-file/db tools + sources).
             ...(webpagePanelId ? { customEndpoint: '/ai/chat/webpage/stream' } : {}),
+            getUserMessageExtras: () => (webpagePanelId ? {} : fileSelectionExtras(sideFile)),
             getExtraPayload: () => ({
                 ...(Array.isArray(directSessionSkills) && directSessionSkills.length > 0 ? { sessionSkills: directSessionSkills } : {}),
                 ...(Array.isArray(directActivatedSessionSkillIds) && directActivatedSessionSkillIds.length > 0 ? { activatedSessionSkillIds: directActivatedSessionSkillIds } : {}),
                 ...(Array.isArray(directChatKBIds) && directChatKBIds.length > 0 ? { knowledgeBaseIds: directChatKBIds } : {}),
+                // What is selected in the file beside the chat; the webpage endpoint does not read it.
+                ...(webpagePanelId ? {} : fileSelectionPayload(sideFile)),
                 ...(webpagePanelId ? {
                     webpageId: webpagePanelId,
                     htmlContent: sidePanelWebpageFiles.html,
