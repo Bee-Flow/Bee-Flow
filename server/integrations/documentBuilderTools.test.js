@@ -57,7 +57,10 @@ const restore = installResolveStub({
         },
         updateDocument: async (id, userId, updates) => {
             store.calls.push({ op: 'update', id, updates });
-            if (store.conflict) throw Object.assign(new Error('This document changed while you were editing.'), { status: 409, errorClass: 'document_conflict' });
+            if (store.conflict || store.conflictOnce) {
+                store.conflictOnce = false;
+                throw Object.assign(new Error('This document changed while you were editing.'), { status: 409, errorClass: 'document_conflict' });
+            }
             const d = store.docs.get(id);
             if (!d || (d.userId !== userId && !['editor', 'owner'].includes(roleOf(d, userId)))) return null;
             Object.assign(d, updates);
@@ -403,6 +406,51 @@ test('a presentation: create explains the outline (no css), read returns it as `
     const edited = await executeDocumentTool('document_edit', { documentId: created.documentId, slot: 'body', find_text: '- b', replace_text: '- b\n- c', expectedVersionId: read.versionId }, CTX);
     assert.strictEqual(edited.error, undefined);
     assert.strictEqual(store.docs.get(created.documentId).bodyHtml, '# Kick-off\n\n## Goals\n- b\n- c');
+});
+
+// ── A stylesheet edit ────────────────────────────────────────────────
+
+function cssDocument(css) {
+    resetStore();
+    store.docs.set('inv', { id: 'inv', userId: 'u1', name: 'Offerte', docType: 'quote', bodyHtml: '<p>x</p>', css, settings: {}, versionId: 'v1', projectId: null });
+    const scope = createDocumentScope();
+    scope.markCreated('inv');
+    return { documentScope: scope };
+}
+
+test('a stylesheet edit needs no version token: the snippet is the guard', async () => {
+    const ctx = cssDocument('.top {\n  display: flex;\n  margin-bottom: 14px;\n}');
+    const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: '.top{display:flex;margin-bottom:14px;}', replace_text: '.top { margin-bottom: 8px; }' }, { ...CTX, ...ctx });
+    assert.ok(!out.error, out.error);
+    assert.strictEqual(store.docs.get('inv').css, '.top { margin-bottom: 8px; }', 'whitespace beside punctuation is no difference');
+});
+
+test('a stylesheet edit that does not match says what was searched and shows the nearest rule', async () => {
+    const ctx = cssDocument('h1 { font-size: 22pt; }\n.top {\n  display: flex;\n  margin-bottom: 14px;\n}');
+    const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: '.top { margin-bottom: 20px; }', replace_text: 'x', expectedVersionId: 'v1' }, { ...CTX, ...ctx });
+    assert.match(out.error, /Could not find the find_text snippet in The stylesheet/);
+    assert.match(out.error, /- \.top \{ margin-bottom: 20px; \}/);
+    assert.match(out.error, /\+ \.top \{⏎  display: flex;⏎  margin-bottom: 14px;⏎\}/);
+    assert.ok(!store.calls.some((c) => c.op === 'update'));
+});
+
+test('a second edit in the same round, with a version that has moved on, lands on the newer text', async () => {
+    const ctx = cssDocument('.a { color: red; }\n.b { color: blue; }');
+    store.conflictOnce = true;
+    const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: '.b { color: blue; }', replace_text: '.b { color: green; }', expectedVersionId: 'v1' }, { ...CTX, ...ctx });
+    assert.ok(!out.error, out.error);
+    assert.strictEqual(store.calls.filter((c) => c.op === 'update').length, 2, 'refused once, stored on the retry');
+    assert.strictEqual(store.docs.get('inv').css, '.a { color: red; }\n.b { color: green; }');
+});
+
+test('a conflict that stays is reported, not retried for ever', async () => {
+    const ctx = cssDocument('.a { color: red; }');
+    store.conflict = true;
+    try {
+        const out = await executeDocumentTool('document_edit', { documentId: 'inv', slot: 'css', find_text: 'red', replace_text: 'blue', expectedVersionId: 'v1' }, { ...CTX, ...ctx });
+        assert.match(out.error, /changed/);
+        assert.strictEqual(store.calls.filter((c) => c.op === 'update').length, 2);
+    } finally { store.conflict = false; }
 });
 
 // ── Pages ────────────────────────────────────────────────────────────
