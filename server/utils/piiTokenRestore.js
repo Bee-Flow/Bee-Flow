@@ -15,6 +15,34 @@ function _normToken(s) {
     return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// The small words a name can open with. A detected name may have taken the
+// preposition in front of it along ("van Pieter Vandermeer" in "het boek van
+// Pieter Vandermeer"); the model, seeing only the token, writes that word
+// again, and the answer then reads "van van Pieter Vandermeer".
+const NAME_PARTICLES = ['van', 'de', 'der', 'den', 'ter', 'ten', 'te', 'von', 'du', 'le', 'la', 'di', 'da'];
+const isLetter = (/** @type {string} */ c) => c.toLowerCase() !== c.toUpperCase();
+
+/**
+ * The value to write at a token: when it opens with a small-written name
+ * particle before two or more words, and the text right before the token
+ * already ends in that same word, the word is written once.
+ * @param {string} value   the real value of the token
+ * @param {string} before  the text in front of the token (its last few characters are enough)
+ */
+function withoutRepeatedParticle(value, before) {
+    if (typeof value !== 'string') return value;
+    const space = value.indexOf(' ');
+    if (space < 2 || space > 3) return value;
+    // Only the preposition taken along: written small, with a first and a last
+    // name behind it. A surname's own particle ("het boek van Van Dijk") stays.
+    const particle = value.slice(0, space);
+    if (!NAME_PARTICLES.includes(particle) || !value.slice(space + 1).trim().includes(' ')) return value;
+    const tail = before.toLowerCase();
+    if (!tail.endsWith(`${particle} `)) return value;
+    const lead = tail.charAt(tail.length - particle.length - 2);
+    return lead && isLetter(lead) ? value : value.slice(space + 1);
+}
+
 /**
  * Restore PII tokens in text back to real values.
  * Call on AI response before displaying to user.
@@ -61,20 +89,21 @@ function restoreTokens(text, tokenMap) {
     // restores every occurrence; `i` only widens the drift branch — the exact
     // branch still resolves through a case-sensitive map lookup below.
     const re = new RegExp(`(?:${exactSrc})|(\\[[a-z0-9_ ]{1,60}\\])([ \\t]?\\d{1,4})?`, 'gi');
-    return text.replace(re, (m, bracket, tail) => {
-        if (Object.prototype.hasOwnProperty.call(tokenMap, m)) return tokenMap[m];
+    return text.replace(re, (m, bracket, tail, offset, whole) => {
+        const at = (/** @type {string} */ value) => withoutRepeatedParticle(value, whole.slice(Math.max(0, offset - 6), offset));
+        if (Object.prototype.hasOwnProperty.call(tokenMap, m)) return at(tokenMap[m]);
         if (bracket) {
             if (tail) {
                 // `[email]2` — counter outside the brackets. Try the whole span
                 // first; fall back to the bracket alone so a real token trailed
                 // by an unrelated digit keeps that digit (`[person2]5` → `Jane5`).
                 const withTail = byNorm.get(_normToken(bracket + tail));
-                if (withTail !== undefined) return withTail;
+                if (withTail !== undefined) return at(withTail);
                 const bracketOnly = byNorm.get(_normToken(bracket));
-                if (bracketOnly !== undefined) return bracketOnly + tail;
+                if (bracketOnly !== undefined) return at(bracketOnly) + tail;
             } else {
                 const v = byNorm.get(_normToken(bracket));
-                if (v !== undefined) return v;
+                if (v !== undefined) return at(v);
             }
         }
         return m;
