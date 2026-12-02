@@ -20,7 +20,11 @@
     "meetings.import_error_not_found": "Microsoft kan deze opname nog niet aanleveren. Meestal wordt die nog verwerkt: probeer het over een tijdje opnieuw.",
     "meetings.row_actions_open_one": "1 actie open",
     "meetings.duration_h": "{h} u",
-    "meetings.duration_h_min": "{h} u {m} min"
+    "meetings.duration_h_min": "{h} u {m} min",
+    "meetings.empty_desc_apps": "Neem live op, upload een bestand of koppel {apps} om opgenomen vergaderingen automatisch te importeren.",
+    "meetings.empty_desc_any": "Neem een vergadering live op of upload een opname.",
+    "meetings.upcoming_empty_desc_apps": "Vergaderingen in je agenda met een link van {apps} verschijnen hier.",
+    "meetings.upcoming_empty_desc_any": "Vergaderingen in je agenda met een link naar een online vergadering verschijnen hier."
   },
   "sameAsEnglish": [
     "meetings.admin_sources.talk_title",

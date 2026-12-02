@@ -7,6 +7,7 @@ import LibraryEmptyState from '../library/LibraryEmptyState';
 import MeetingCard from '../library/MeetingCard';
 import MeetingRow from '../library/MeetingRow';
 import { omitted, stub } from '@/test/mocks';
+import { renderWithClient } from '@/test/render';
 import type { ComponentProps } from 'react';
 
 describe('getSourceMeta', () => {
@@ -75,8 +76,9 @@ describe('source badges', () => {
 
 describe('LibraryEmptyState', () => {
     it('describes the real capture options instead of the removed bot', () => {
-        render(<LibraryEmptyState onCapture={() => {}} />);
-        expect(screen.getByText(/connect Microsoft Teams, Google Meet or Nextcloud Talk/)).toBeTruthy();
+        // Which meeting apps it names depends on what the person uses (./LibraryEmptyState.test.tsx); unknown names none.
+        renderWithClient(<LibraryEmptyState onCapture={() => {}} />);
+        expect(screen.getByText('Record a meeting live, or upload a recording.')).toBeTruthy();
         expect(screen.queryByText(/send a bot/)).toBeNull();
     });
 });
