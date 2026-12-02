@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 
 import { AppDef, seedTextForApp } from '../../apps/appCatalog';
 import CoworkComposer from '../../cowork/CoworkComposer';
-import ActiveSkillChips from '../../skills/ActiveSkillChips';
 import useDictation from '../useDictation';
 
 import AttachmentTray from './AttachmentTray';
@@ -472,14 +471,6 @@ const InputArea = ({
                         hasThreadBanner={!!activeThreadParent}
                     />
 
-                    {/* Active Skills Preview — shows which skills apply to the next send */}
-                    <ActiveSkillChips
-                        activeSkillIds={activeSkillIds}
-                        attachedSkillIds={agentAttachedSkillIds}
-                        onToggleSkill={onToggleSkill}
-                        hasThreadBanner={!!activeThreadParent}
-                        hasAttachments={attachments.length > 0}
-                    />
                     {inCoworkMode ? (
                         /* Cowork mode hands the whole box to the shared
                            composer — the same component /app/cowork renders, so

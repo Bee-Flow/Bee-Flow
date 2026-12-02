@@ -27,6 +27,7 @@ import React from 'react';
 import useTranslation from '@/hooks/useTranslation';
 import AppsPicker from '../../apps/AppsPicker';
 import SkillsPopover, { type SkillsPopoverProps } from '../../skills/SkillsPopover';
+import ActiveSkillsPill from '../../skills/ActiveSkillChips';
 import ComposerPill from '../ComposerPill';
 import ComposerToolsMenu from '../ComposerToolsMenu';
 
@@ -209,6 +210,8 @@ const ComposerPills = ({
 
             <KnowledgePill tools={tools} compact={compact} />
             <WebSearchPill tools={tools} compact={compact} />
+            {/* The skills on for the next message: a count, the names on hover; chosen under + → Skills. */}
+            <ActiveSkillsPill activeSkillIds={activeSkillIds} attachedSkillIds={agentAttachedSkillIds} compact={compact} />
 
             {/* C2 — the tier, by name, and only where no model choice is on
                 screen. In agent chat there is no choice at all, so this is the
