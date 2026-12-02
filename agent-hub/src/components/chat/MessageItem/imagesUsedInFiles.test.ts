@@ -47,4 +47,15 @@ describe('which images went into the file the answer built', () => {
         expect(split.used.map((i) => i.filename)).toEqual(['sheet.png', ...crops.map((c) => c.filename)]);
         expect(split.shown.map((i) => i.filename)).toEqual(['cat.png']);
     });
+
+    it('a crop that names no source was cut from the image made just before it, so that sheet is used too', () => {
+        const toolHistory = [
+            { name: 'generate_image', args: { prompt: 'a 2x2 sheet' }, filename: 'sheet.png' },
+            ...crops.slice(0, 4).map((c) => ({ name: 'crop_image', args: { region: { left: 0, top: 0, width: 50, height: 50 } }, filename: c.filename })),
+            { name: 'create_presentation', args: { title: 'History', slides: crops.slice(0, 4).map((c, i) => ({ title: `s${i}`, image: { url: c.url } })) } },
+        ];
+        const split = splitImagesUsedInFiles({ images: [sheet, ...crops.slice(0, 4)], files: [deck], toolHistory });
+        expect(split.shown).toHaveLength(0);
+        expect(split.used).toHaveLength(5);
+    });
 });
