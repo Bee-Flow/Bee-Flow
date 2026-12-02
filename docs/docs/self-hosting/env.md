@@ -178,6 +178,8 @@ Optional; empty means the default.
 | `VIEW_PAGES_TIMEOUT_MS` | `30000` (30 s) | How long reading or drawing pages of one file may take. It runs in a document parse worker (`DOCUMENT_PARSE_MEMORY_MB` applies). `0` = no deadline: the work runs on the server's main thread. |
 | `VIEW_PAGES_MAX_FILE_BYTES` | `52428800` (50 MB) | Largest file whose pages are drawn, or whose pictures are taken out. `0` = unlimited. |
 | `FILE_IMAGES_MAX_PER_CALL` | `20` | Pictures one `extract_file_images` call takes out of a file and keeps. `0` = unlimited. |
+| `DOCUMENT_REVIEW_MAX_RENDERS` | `3` | PDFs the chat may make of one document in one turn (`document_download` with format `pdf`, its review loop included). After that the AI delivers what it has and says what is still off. `0` = unlimited. |
+| `DOCUMENT_FACTS_CHECK_MAX_CHARS` | `200000` | Characters of the original file and of the new document that the fact check of a rebuilt document compares (amounts, names, dates, conditions). |
 | `SPREADSHEET_TOOL_MAX_RULES` | `200` | Number formats, conditional formatting rules and charts the chat's Excel tool (`create_spreadsheet`) takes per sheet, each. More is refused with a message the AI can act on. `0` = unlimited. |
 | `OUTBOUND_HTTP_TIMEOUT_MS` | `30000` (30 s) | How long an outbound HTTP call of the server (an integration, an OAuth token exchange, a sidecar such as the guard or search service) may take when the code sets no time-out of its own. Streams and downloads count only the wait for the answer, not the body. `0` = no time-out. |
 | `LEGACY_MCP_TOKEN_MAX_AGE_DAYS` | `365` | MCP access tokens that carry no expiry of their own stop working this many days after they were created. `0` = no limit. |

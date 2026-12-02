@@ -78,7 +78,7 @@ Use a designed document for what is meant to be PRINTED or sent as a PDF in a la
 The flow, in one turn — do NOT propose a plan first:
   1. \`create_document({ name, docType })\` → returns { documentId, url }. docType is one of invoice | quote | letter | report | document.
   2. \`document_write({ documentId, bodyHtml, css })\` — both slots at once.
-  3. End your reply with: "[<name>](<url>)" so the user can open, hand-edit and download it.
+  3. When the user asks for a PDF or a file to send: \`document_download({ documentId, format: "pdf" })\`; the chat shows the PDF, so never send them to Documents for it. Otherwise end with "[<name>](<url>)" so they can open and hand-edit it.
 
 THE TWO SLOTS:
 • \`bodyHtml\` — BODY MARKUP ONLY. No <html>, <head>, <body>, <style> or <script> tags. Scripts are stripped; a document does not execute.

@@ -1,0 +1,274 @@
+/**
+ * Did the facts survive a rebuild? The text of the file the person gave the chat (read again from its original
+ * bytes, so real values) against the text of the document the AI made from it:
+ *
+ *   - amounts and numbers, dates, percentages, IBANs, e-mail addresses, phone numbers, postcodes, names and codes
+ *     with digits (./factsScan.mts), compared as multisets of their keys: one that is gone is `missing`, one whose
+ *     value differs (paired by the word before it, or in order for amounts and dates) is `changed`, one that is
+ *     there fewer times than before is `fewer` (a note: a restyle may show a total once instead of twice);
+ *   - sentences of six words or more: each needs a counterpart in the new text holding at least 90% of its words,
+ *     else it is `reworded` (40% or more) or `missing`;
+ *   - Privacy Shield placeholders such as `[person_1]` left in the new text: an error, the real value is not there.
+ *
+ * Pure: two texts in, a report out. Plain string scanning, no regular expression over the document text.
+ */
+import { maskedTokensIn } from '../privacy/maskedTokens.mts';
+import { isDigit, isUpper, lettersOnly, scanFacts, wordsOf, type Fact, type FactKind, type Word } from './factsScan.mts';
+
+export type IssueKind = FactKind | 'sentence';
+
+export interface FactIssue {
+    kind: IssueKind;
+    /** As the source has it. */
+    text: string;
+    /** What the new text has in its place (changed). */
+    now?: string;
+    /** How often the source and the new text have it (fewer). */
+    count?: number;
+    nowCount?: number;
+}
+
+export interface FactsCheckResult {
+    ok: boolean;
+    /** Distinct amounts, names, dates and the like in the source, and how many of them the new text has. */
+    facts: number;
+    kept: number;
+    sentences: number;
+    sentencesKept: number;
+    missing: FactIssue[];
+    changed: FactIssue[];
+    fewer: FactIssue[];
+    reworded: FactIssue[];
+    placeholders: string[];
+    /** The source has no readable text (a scan): nothing was checked. */
+    sourceEmpty: boolean;
+    /** A text was longer than `maxChars` and was checked up to there. */
+    truncated: boolean;
+}
+
+export interface FactsCheckOptions {
+    /** Characters of each text that are checked. */
+    maxChars?: number;
+}
+
+const DEFAULT_MAX_CHARS = 200_000;
+const KEPT_OVERLAP = 0.9;
+const REWORDED_OVERLAP = 0.4;
+const MIN_SENTENCE_WORDS = 6;
+/** Words starting with a small letter a sentence needs: an address line or a table row is no sentence. */
+const MIN_PLAIN_WORDS = 4;
+const MAX_SENTENCES = 1000;
+/** Kinds whose leftovers pair in order when no word before them matches. */
+const PAIRS_IN_ORDER = new Set<string>(['n', 'percent', 'date']);
+
+/** The pages of a source as one text, where a line that comes back on a later page (a footer, a page number) counts once. */
+export function withoutRepeatedLines(pages: readonly (readonly string[])[]): string {
+    const firstPage = new Map<string, number>();
+    const out: string[] = [];
+    pages.forEach((lines, page) => {
+        const kept: string[] = [];
+        for (const line of lines) {
+            const key = [...line.trim()].map((ch) => (isDigit(ch) ? '#' : ch)).join('');
+            const seen = firstPage.get(key);
+            if (seen === undefined) firstPage.set(key, page);
+            if (seen === undefined || seen === page) kept.push(line);
+        }
+        out.push(kept.join('\n'));
+    });
+    return out.join('\n\n');
+}
+
+/** The comparison group of a fact: amounts and numbers are one ("€1975.30" in the source, "1.975,30" in a table). */
+const groupOf = (fact: Fact): string => (fact.kind === 'amount' || fact.kind === 'number' ? 'n' : fact.kind);
+const slotOf = (fact: Fact): string => `${groupOf(fact)}|${fact.key}`;
+
+function countBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
+    const out = new Map<string, T[]>();
+    for (const item of items) {
+        const key = keyOf(item);
+        const list = out.get(key);
+        if (list) list.push(item);
+        else out.set(key, [item]);
+    }
+    return out;
+}
+
+interface FactOutcome { facts: number; kept: number; missing: FactIssue[]; changed: FactIssue[]; fewer: FactIssue[] }
+
+/** Pair the source facts that are gone with the new facts nobody asked for: a changed value, else missing. */
+function pairLeftovers(gone: Fact[], extras: Fact[]): { missing: FactIssue[]; changed: FactIssue[] } {
+    const missing: FactIssue[] = [];
+    const changed: FactIssue[] = [];
+    const free = [...extras];
+    for (const fact of gone) {
+        const group = groupOf(fact);
+        let at = free.findIndex((e) => groupOf(e) === group && !!fact.context && e.context === fact.context);
+        if (at < 0 && PAIRS_IN_ORDER.has(group)) at = free.findIndex((e) => groupOf(e) === group);
+        const kind: FactKind = fact.kind === 'number' && at >= 0 && free[at]?.kind === 'amount' ? 'amount' : fact.kind;
+        if (at < 0) missing.push({ kind, text: fact.text });
+        else changed.push({ kind, text: fact.text, now: (free.splice(at, 1)[0] as Fact).text });
+    }
+    return { missing, changed };
+}
+
+function compareFacts(source: string, rebuilt: string): FactOutcome {
+    const before = countBy(scanFacts(source), slotOf);
+    const afterFacts = scanFacts(rebuilt);
+    const after = countBy(afterFacts.filter((f) => f.kind !== 'name'), slotOf);
+    // A name of the source is kept when the new text has the word anywhere, at the start of a line too.
+    const words = countBy(wordsOf(rebuilt).filter((w) => w.core), (w) => `name|${w.core.toLowerCase()}`);
+    const gone: Fact[] = [];
+    const fewer: FactIssue[] = [];
+    for (const [slot, list] of before) {
+        const have = (slot.startsWith('name|') ? words.get(slot) : after.get(slot))?.length ?? 0;
+        const first = list[0] as Fact;
+        if (have === 0) gone.push(first);
+        else if (have < list.length) fewer.push({ kind: first.kind, text: first.text, count: list.length, nowCount: have });
+    }
+    const extras = [...after].filter(([slot]) => !before.has(slot)).map(([, list]) => list[0] as Fact);
+    const { missing, changed } = pairLeftovers(gone, extras);
+    return { facts: before.size, kept: before.size - gone.length, missing, changed, fewer };
+}
+
+/** A sentence: its words (letters only, lower-cased) and its text. */
+interface Sentence { words: string[]; text: string; plain: number }
+
+function sentencesOf(text: string): Sentence[] {
+    const out: Sentence[] = [];
+    let current: Word[] = [];
+    const flush = () => {
+        if (!current.length) return;
+        const letterWords = current.filter((w) => lettersOnly(w.core));
+        out.push({
+            words: letterWords.map((w) => w.core.toLowerCase()),
+            text: text.slice((current[0] as Word).start, (current[current.length - 1] as Word).rawEnd),
+            plain: letterWords.filter((w) => !isUpper(w.core[0] as string)).length,
+        });
+        current = [];
+    };
+    for (const word of wordsOf(text)) {
+        if (word.initial) flush();
+        current.push(word);
+    }
+    flush();
+    return out;
+}
+
+/** The share of `words` (with repeats) found in `bag`. */
+function containment(words: readonly string[], bag: ReadonlyMap<string, number>): number {
+    const left = new Map(bag);
+    let found = 0;
+    for (const w of words) {
+        const n = left.get(w) ?? 0;
+        if (n > 0) { found += 1; left.set(w, n - 1); }
+    }
+    return words.length ? found / words.length : 1;
+}
+
+const bagOf = (words: readonly string[]): Map<string, number> => {
+    const bag = new Map<string, number>();
+    for (const w of words) bag.set(w, (bag.get(w) ?? 0) + 1);
+    return bag;
+};
+
+function compareSentences(source: string, rebuilt: string): { sentences: number; kept: number; missing: FactIssue[]; reworded: FactIssue[] } {
+    const wanted = sentencesOf(source).filter((s) => s.words.length >= MIN_SENTENCE_WORDS && s.plain >= MIN_PLAIN_WORDS).slice(0, MAX_SENTENCES);
+    const segments = sentencesOf(rebuilt).slice(0, MAX_SENTENCES);
+    // A sentence the new text split over two lines is found in the two together.
+    const bags = segments.flatMap((s, i) => {
+        const next = segments[i + 1];
+        return next ? [bagOf(s.words), bagOf([...s.words, ...next.words])] : [bagOf(s.words)];
+    });
+    const missing: FactIssue[] = [];
+    const reworded: FactIssue[] = [];
+    let kept = 0;
+    for (const sentence of wanted) {
+        let best = 0;
+        for (const bag of bags) {
+            best = Math.max(best, containment(sentence.words, bag));
+            if (best >= KEPT_OVERLAP) break;
+        }
+        if (best >= KEPT_OVERLAP) kept += 1;
+        else (best >= REWORDED_OVERLAP ? reworded : missing).push({ kind: 'sentence', text: sentence.text });
+    }
+    return { sentences: wanted.length, kept, missing, reworded };
+}
+
+/** Check that `rebuilt` keeps the facts of `source`. */
+export function checkFacts(sourceText: string, rebuiltText: string, opts: FactsCheckOptions = {}): FactsCheckResult {
+    const maxChars = opts.maxChars && opts.maxChars > 0 ? opts.maxChars : DEFAULT_MAX_CHARS;
+    const truncated = sourceText.length > maxChars || rebuiltText.length > maxChars;
+    const source = sourceText.slice(0, maxChars);
+    const rebuilt = rebuiltText.slice(0, maxChars);
+    const placeholders = [...new Set(maskedTokensIn(rebuilt))];
+    if (!source.trim()) {
+        return {
+            ok: placeholders.length === 0, facts: 0, kept: 0, sentences: 0, sentencesKept: 0,
+            missing: [], changed: [], fewer: [], reworded: [], placeholders, sourceEmpty: true, truncated,
+        };
+    }
+    const facts = compareFacts(source, rebuilt);
+    const sentences = compareSentences(source, rebuilt);
+    const missing = [...facts.missing, ...sentences.missing];
+    return {
+        ok: !missing.length && !facts.changed.length && !sentences.reworded.length && !placeholders.length,
+        facts: facts.facts, kept: facts.kept, sentences: sentences.sentences, sentencesKept: sentences.kept,
+        missing, changed: facts.changed, fewer: facts.fewer, reworded: sentences.reworded, placeholders, sourceEmpty: false, truncated,
+    };
+}
+
+const MODEL_ITEMS = 8;
+const CARD_ITEMS = 20;
+const clip = (text: string, n: number): string => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+
+export interface ModelFactsCheck {
+    ok: boolean;
+    summary: string;
+    missing?: string[];
+    changed?: string[];
+    reworded?: string[];
+    placeholders?: string[];
+}
+
+/** The check as the model reads it: one line, and the values to put right (a few of each). */
+export function modelCheck(result: FactsCheckResult, sourceName: string): ModelFactsCheck {
+    if (result.sourceEmpty) {
+        return { ok: result.ok, summary: `${sourceName} has no readable text (a scan?), so nothing could be checked.`, ...(result.placeholders.length ? { placeholders: result.placeholders } : {}) };
+    }
+    const parts = [`Checked against ${sourceName}: ${result.kept} of ${result.facts} amounts, names and other facts kept`];
+    if (result.sentences) parts.push(`${result.sentencesKept} of ${result.sentences} sentences kept`);
+    const out: ModelFactsCheck = { ok: result.ok, summary: `${parts.join('; ')}.` };
+    const missing = result.missing.slice(0, MODEL_ITEMS).map((m) => clip(m.text, 80));
+    const changed = result.changed.slice(0, MODEL_ITEMS).map((c) => `${c.text} → ${c.now}`);
+    const reworded = result.reworded.slice(0, 3).map((r) => clip(r.text, 80));
+    if (missing.length) out.missing = missing;
+    if (changed.length) out.changed = changed;
+    if (reworded.length) out.reworded = reworded;
+    if (result.placeholders.length) out.placeholders = result.placeholders.slice(0, MODEL_ITEMS);
+    return out;
+}
+
+export interface CardFactsCheck {
+    ok: boolean;
+    source: string;
+    facts: number;
+    kept: number;
+    sentences: number;
+    sentencesKept: number;
+    missing: FactIssue[];
+    changed: FactIssue[];
+    fewer: FactIssue[];
+    reworded: FactIssue[];
+    placeholders: string[];
+    sourceEmpty?: boolean;
+}
+
+/** The check as the card under the reply shows it to the person (their own values). */
+export function cardCheck(result: FactsCheckResult, sourceName: string): CardFactsCheck {
+    const cap = (list: FactIssue[]) => list.slice(0, CARD_ITEMS).map((i) => ({ ...i, text: clip(i.text, 200), ...(i.now ? { now: clip(i.now, 200) } : {}) }));
+    return {
+        ok: result.ok, source: sourceName, facts: result.facts, kept: result.kept, sentences: result.sentences, sentencesKept: result.sentencesKept,
+        missing: cap(result.missing), changed: cap(result.changed), fewer: cap(result.fewer), reworded: cap(result.reworded),
+        placeholders: result.placeholders.slice(0, CARD_ITEMS), ...(result.sourceEmpty ? { sourceEmpty: true } : {}),
+    };
+}

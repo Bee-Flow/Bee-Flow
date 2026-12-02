@@ -1,0 +1,31 @@
+{
+  "translations": {
+    "chat_pdf_card.previous_page": "Vorige pagina",
+    "chat_pdf_card.next_page": "Volgende pagina",
+    "chat_pdf_card.pages": "{count} pagina’s",
+    "chat_pdf_card.one_page": "1 pagina",
+    "chat_pdf_card.made_from": "Gemaakt van {name}",
+    "chat_pdf_card.open": "Openen",
+    "chat_pdf_card.open_label": "{name} naast de chat openen",
+    "chat_pdf_card.download": "Downloaden",
+    "chat_pdf_card.shown_right": "Rechts getoond",
+    "chat_pdf_card.loading": "Pagina’s laden…",
+    "chat_pdf_card.no_preview": "De pagina’s kunnen hier niet getoond worden. Je kunt de pdf wel openen of downloaden.",
+    "chat_pdf_card.check_ok": "Alle {count} bedragen en namen kloppen met {name}",
+    "chat_pdf_card.check_ok_one": "Het bedrag of de naam in {name} klopt",
+    "chat_pdf_card.check_ok_text": "Alles klopt met {name}",
+    "chat_pdf_card.check_unreadable": "{name} heeft geen leesbare tekst, dus er kon niets gecontroleerd worden",
+    "chat_pdf_card.check_warn": "Vergeleken met {name}: {count} dingen om na te kijken",
+    "chat_pdf_card.check_warn_one": "Vergeleken met {name}: 1 ding om na te kijken",
+    "chat_pdf_card.missing": "Ontbreekt: {text}",
+    "chat_pdf_card.changed": "Veranderd: {text} → {now}",
+    "chat_pdf_card.reworded": "Anders verwoord: {text}",
+    "chat_pdf_card.fewer": "Minder vaak: {text} ({now} in plaats van {count} keer)",
+    "chat_pdf_card.placeholder": "Niet ingevuld: {text}",
+    "chat_pdf_card.step_doing": "Pdf maken",
+    "chat_pdf_card.step_done": "Pdf gemaakt"
+  },
+  "sameAsEnglish": [
+    "chat_pdf_card.page_of"
+  ]
+}

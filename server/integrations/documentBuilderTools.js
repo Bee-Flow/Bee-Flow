@@ -158,7 +158,7 @@ function isDocumentTool(toolName) {
 }
 
 /**
- * @typedef {{ documentId?: string, name?: string, settings?: import('../stores/documentStore').DocSettings, useHouseStyle?: boolean, docType?: string,
+ * @typedef {{ documentId?: string, name?: string, settings?: import('../stores/documentStore').DocSettings, useHouseStyle?: boolean, docType?: string, basedOn?: unknown, fileName?: string,
  *   description?: string, kind?: string, expectedVersionId?: string, bodyHtml?: string, outline?: string,
  *   css?: string, summary?: string, slot?: string, find_text?: string, replace_text?: string,
  *   replace_all?: boolean, format?: string, tab?: string, mode?: string, range?: string }} DocumentToolArgs
@@ -172,16 +172,13 @@ async function createDocument(args, ctx, userId) {
     const name = typeof args.name === 'string' && args.name.trim()
         ? args.name.trim().slice(0, 200)
         : 'Untitled document';
-    // Only record a DECISION. An absent key means "nobody decided", which
-    // reads as the default ON — so a document made before the house style
-    // existed picks the letterhead up the moment one is configured.
-    const settings = { ...(args.settings || {}), ...(args.useHouseStyle === false ? {houseStyle:false} : {}) };
+    // The house style decision, and the chat file it is made from (core of ./documentBasedOn.mts).
+    const made = await require('./documentBasedOn.mts').newDocumentSettings(args, ctx, userId);
+    if ('error' in made) return { error: made.error };
     const doc = await documentStore.createDocument({
-        userId,
-        name,
-        docType: args.docType,
+        userId, name, docType: args.docType,
         description: typeof args.description === 'string' ? args.description.slice(0, 2000) : '',
-        settings, kind: args.kind,
+        settings: made.settings, kind: args.kind,
     });
 
     // The letterhead, handed over at the one moment it is useful: the model
@@ -189,8 +186,8 @@ async function createDocument(args, ctx, userId) {
     // composer injects (nothing to do); the FACTS are content, so they have
     // to be written into the body — which is also what lets the user
     // correct them by hand on this one invoice afterwards.
-    const house = args.useHouseStyle !== false && doc.docType !== 'page' ? await houseFactsFor(ctx.orgId) : null;
-    const lines = createdDocumentLines(doc, house);
+    const house = made.houseStyle && doc.docType !== 'page' ? await houseFactsFor(ctx.orgId) : null;
+    const lines = [...createdDocumentLines(doc, house), ...made.lines];
 
     // Made in this chat: the model may carry on with it for the rest of the turn.
     if (scope && typeof scope.markCreated === 'function') scope.markCreated(doc.id);
@@ -207,9 +204,9 @@ async function createDocument(args, ctx, userId) {
 }
 
 /** @type {DocumentHandler} */
-async function downloadDocument(args, _ctx, userId) {
+async function downloadDocument(args, ctx, userId) {
     const doc = await documentStore.getDocument(String(args.documentId || ''), userId);
-    return doc ? require('./sheetDownloadTool').downloadSheetDocument(doc, args, { userId }) : { error: 'Document not found.' };
+    return doc ? require('./sheetDownloadTool').downloadDocumentFile(doc, args, { userId, orgId: ctx.orgId || null, chatFiles: ctx.chatFiles, officeFiles: ctx.officeFiles, renders: ctx.documentRenders }) : { error: 'Document not found.' };
 }
 
 /** @type {DocumentHandler} */
@@ -407,7 +404,9 @@ const HANDLERS = {
 /**
  * @param {string} toolName
  * @param {DocumentToolArgs} args
- * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any}} [ctx]
+ * @param {{userId?: string, orgId?: string, conversationId?: string, agentId?: string, documentScope?: {has(id: string): boolean, add(id: string): void, markCreated?(id: string): void, createdInChat?(id: string): boolean}, suggestionStore?: any, announceSuggestions?: Function, engine?: any,
+ *   chatFiles?: import('../core/documents/chatFiles.mts').ChatFile[] | null, officeFiles?: import('../core/documents/officeFileVersions.mts').OfficeTurnFiles | null, documentRenders?: Map<string, number> | null}} [ctx]
+ *   the chat's files (create_document basedOn, document_download pdf) and the PDFs made per document this turn
  */
 async function executeDocumentTool(toolName, args = {}, ctx = {}) {
     const userId = ctx.userId;

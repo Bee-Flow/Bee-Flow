@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Presentation, X } from 'lucide-react';
 import useTranslation from '@/hooks/useTranslation';
 import type { TranslateFn } from '@/hooks/useTranslation';
@@ -7,6 +7,7 @@ import Modal from '../../shared/Modal';
 import { FileActions, FileCardRow, fileMeta, type GeneratedFile } from './FileCard';
 import { useDeckSlides, type LoadDeckHtml } from './deckSlides';
 import SlideStage from './SlideStage';
+import { useReached, useSlideKeys } from './useCardSteps';
 
 /**
  * The card of a deck the chat built, with its slides: the slide on top (16:9), previous/next and "3 / 10" over
@@ -40,42 +41,6 @@ function SlideControls({ index, count, onStep, t }: { index: number; count: numb
             </span>
         </>
     );
-}
-
-/** Where a key takes the slides: the arrows one slide, Home and End to either end; null for any other key. */
-function slideFor(pressed: string, index: number, count: number): number | null {
-    const keys: Record<string, number> = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: count - 1 };
-    return Object.hasOwn(keys, pressed) ? keys[pressed] : null;
-}
-
-/** Keys pressed with the focus anywhere inside `target` (the whole document when null) step through the slides. */
-function useSlideKeys(target: RefObject<HTMLElement | null> | null, active: boolean, index: number, count: number, onStep: (to: number) => void): void {
-    useEffect(() => {
-        const el: HTMLElement | Document | null = target ? target.current : document;
-        if (!el || !active) return undefined;
-        const onKey = (event: Event) => {
-            const to = slideFor((event as KeyboardEvent).key, index, count);
-            if (to === null) return;
-            event.preventDefault();
-            onStep(to);
-        };
-        el.addEventListener('keydown', onKey);
-        return () => el.removeEventListener('keydown', onKey);
-    });
-}
-
-/** Someone reaching for the card (the focus or the pointer comes into it) asks for its slides. */
-function useReached(ref: RefObject<HTMLElement | null>): boolean {
-    const [reached, setReached] = useState(false);
-    useEffect(() => {
-        const el = ref.current;
-        if (!el || reached) return undefined;
-        const reach = () => setReached(true);
-        el.addEventListener('focusin', reach);
-        el.addEventListener('pointerenter', reach);
-        return () => { el.removeEventListener('focusin', reach); el.removeEventListener('pointerenter', reach); };
-    }, [ref, reached]);
-    return reached;
 }
 
 /** One slide large, with the same arrows; Escape and the scrim close it. */
