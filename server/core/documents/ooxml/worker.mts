@@ -43,6 +43,10 @@ export const OOXML_HANDLERS: OoxmlHandlerTable = Object.freeze({
     'package.probe': () => import('./probe.mts'),
     'meta.inspect': () => import('./metaInspect.mts'),
     'meta.edit': () => import('./metaEdit.mts'),
+    'docx.inspect': () => import('./docx/inspect.mts'),
+    'docx.edit': () => import('./docx/edit.mts'),
+    'pptx.inspect': () => import('./pptx/inspect.mts'),
+    'pptx.edit': () => import('./pptx/edit.mts'),
 });
 
 export interface OoxmlJobRequest {

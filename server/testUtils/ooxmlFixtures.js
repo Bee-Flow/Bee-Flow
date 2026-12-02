@@ -30,6 +30,16 @@
  *                                 EncryptionInfo and EncryptedPackage streams of a
  *                                 password-protected Office file
  *
+ * Word and PowerPoint (docx/ and pptx/ tests):
+ *   richDocx()                    headings, split formatting, a footnote, a hyperlink, a comment,
+ *                                 tracked changes, a list, a tab, an image, a bookmark, a table, a text box, a
+ *                                 header and a PAGE footer, plus (injected) a two-paragraph table of
+ *                                 contents field and an inline content control
+ *   richPptx()                    a master with title/body placeholders, a hidden slide, notes, a
+ *                                 picture, a chart, a table, a hyperlink, a shrink-to-fit box
+ *   editPart(buffer, part, edit)  one part's text through edit(text)
+ *   withTrackRevisions / withParaIds / withSlideOrder / withoutNotes / withoutNotesMaster
+ *
  * Format modules add their own builders here, next to these.
  */
 
@@ -253,6 +263,124 @@ function cfbContainer({ encrypted = false } = {}) {
     return Buffer.from(CFB.write(cfb, { type: 'buffer' }));
 }
 
+/** @param {Buffer} buffer @param {string} part @param {(text: string) => string} edit */
+async function editPart(buffer, part, edit) {
+    const file = (await JSZip.loadAsync(buffer)).file(part);
+    if (!file) throw new Error(`editPart: no ${part}`);
+    return injectParts(buffer, { set: { [part]: edit(await file.async('string')) } });
+}
+
+const TOC_XML = '<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Introduction</w:t></w:r><w:r><w:tab/><w:t>1</w:t></w:r></w:p>'
+    + '<w:p><w:pPr><w:pStyle w:val="TOC2"/></w:pPr><w:r><w:t>Figures</w:t></w:r><w:r><w:tab/><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+const SDT_XML = '<w:p><w:r><w:t xml:space="preserve">Client: </w:t></w:r><w:sdt><w:sdtPr><w:alias w:val="Client"/><w:tag w:val="client"/></w:sdtPr><w:sdtContent><w:r><w:t>Acme Corp</w:t></w:r></w:sdtContent></w:sdt></w:p>';
+
+/** @returns {Promise<Buffer>} */
+async function richDocx() {
+    const d = require('docx');
+    const date = '2026-01-01T00:00:00Z';
+    const run = (/** @type {string} */ text, /** @type {{ bold?: boolean, italics?: boolean, style?: string }} */ more = {}) => new d.TextRun({ text, ...more });
+    const doc = new d.Document({
+        comments: { children: [{ id: 0, author: 'Reviewer', date: new Date(date), children: [new d.Paragraph('Check')] }] },
+        numbering: { config: [{ reference: 'list', levels: [{ level: 0, format: d.LevelFormat.DECIMAL, text: '%1.', alignment: d.AlignmentType.START }] }] },
+        footnotes: { 1: { children: [new d.Paragraph('Source: Acme ledger')] } },
+        sections: [{
+            headers: { default: new d.Header({ children: [new d.Paragraph('Acme report')] }) },
+            footers: { default: new d.Footer({ children: [new d.Paragraph({ children: [run('Page '), new d.TextRun({ children: [d.PageNumber.CURRENT] }), run(' of Acme')] })] }) },
+            children: [
+                new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, children: [run('Introduction')] }),
+                new d.Paragraph({ children: [run('Revenue '), run('grew', { bold: true }), run(' strongly at Acme', { italics: true }), new d.FootnoteReferenceRun(1)] }),
+                new d.Paragraph({ children: [run('See '), new d.ExternalHyperlink({ link: 'https://example.com', children: [run('the Acme site', { style: 'Hyperlink' })] }), run(' for details.')] }),
+                new d.Paragraph({ children: [new d.CommentRangeStart(0), run('Acme review'), new d.CommentRangeEnd(0), new d.TextRun({ children: [new d.CommentReference(0)] })] }),
+                new d.Paragraph({ children: [run('Kept '), new d.InsertedTextRun({ text: 'added', id: 1, author: 'Editor', date }), new d.DeletedTextRun({ text: 'removed', id: 2, author: 'Editor', date }), run(' tail')] }),
+                new d.Paragraph({ text: 'First Acme item', numbering: { reference: 'list', level: 0 } }),
+                new d.Paragraph({ heading: d.HeadingLevel.HEADING_2, children: [run('Figures')] }),
+                new d.Paragraph({ children: [new d.TextRun({ children: ['Name', new d.Tab(), 'Value'] })] }),
+                new d.Paragraph({ children: [new d.ImageRun({ type: 'png', data: Buffer.from(PNG_1X1, 'base64'), transformation: { width: 10, height: 10 } })] }),
+                new d.Paragraph({ children: [new d.Bookmark({ id: 'mark', children: [run('Bookmarked Acme')] })] }),
+                new d.Table({ rows: [['Name', 'Amount'], ['Acme', '10'], ['Beta', '20']].map((cells, r) => new d.TableRow({ children: cells.map((c) => new d.TableCell({ children: [new d.Paragraph({ children: [run(c, { bold: r === 0 })] })] })) })) }),
+                new d.Paragraph('Closing paragraph'),
+                new d.Textbox({ style: { width: '2in', height: '0.5in' }, children: [new d.Paragraph('Boxed Acme')] }),
+            ],
+        }],
+    });
+    return editPart(await d.Packer.toBuffer(doc), 'word/document.xml', (xml) => {
+        const body = xml.indexOf('<w:body>') + '<w:body>'.length;
+        const sect = xml.lastIndexOf('<w:sectPr');
+        return xml.slice(0, body) + TOC_XML + xml.slice(body, sect) + SDT_XML + xml.slice(sect);
+    });
+}
+
+/** @param {Buffer} buffer */
+function withTrackRevisions(buffer) {
+    return editPart(buffer, 'word/settings.xml', (xml) => {
+        const at = xml.indexOf('>', xml.indexOf('<w:settings')) + 1;
+        return `${xml.slice(0, at)}<w:trackRevisions/>${xml.slice(at)}`;
+    });
+}
+
+/** Every <w:p> of the body gets a w14:paraId, as Word writes them. @param {Buffer} buffer */
+function withParaIds(buffer) {
+    return editPart(buffer, 'word/document.xml', (xml) => xml.split('<w:p>')
+        .map((piece, i) => (i === 0 ? piece : `<w:p w14:paraId="${(0x1a2b0000 + i).toString(16).toUpperCase()}" w14:textId="77777777">${piece}`)).join(''));
+}
+
+/** @returns {Promise<Buffer>} */
+async function richPptx() {
+    const PptxGenJS = /** @type {typeof import('pptxgenjs').default} */ (/** @type {unknown} */ (require('pptxgenjs')));
+    const pres = new PptxGenJS();
+    const ph = (/** @type {string} */ name, /** @type {'title' | 'body'} */ type, /** @type {number} */ y, /** @type {number} */ h) => ({ placeholder: { options: { name, type, x: 0.5, y, w: 9, h }, text: '' } });
+    pres.defineSlideMaster({ title: 'BRANDED', objects: [{ text: { text: 'Acme Corp', options: { x: 0.3, y: 5.2, w: 4, h: 0.3, fontSize: 10 } } }, ph('title', 'title', 0.3, 1), ph('body', 'body', 1.5, 3.5)] });
+    const first = pres.addSlide({ masterName: 'BRANDED' });
+    first.addText('Acme quarterly review', { placeholder: 'title' });
+    first.addText([{ text: 'Revenue ', options: { bold: true } }, { text: 'grew at Acme', options: { breakLine: true } }, { text: 'Visit the Acme site', options: { hyperlink: { url: 'https://example.com' } } }], { placeholder: 'body' });
+    first.addNotes('Mention Acme growth');
+    const second = pres.addSlide();
+    second.addText('Small box with Acme', { x: 0.5, y: 0.5, w: 3, h: 0.5, fit: 'shrink' });
+    second.addImage({ data: `image/png;base64,${PNG_1X1}`, x: 4, y: 0.5, w: 1, h: 1 });
+    second.addChart(pres.ChartType.bar, [{ name: 'Sales', labels: ['Q1', 'Q2'], values: [3, 5] }], { x: 0.5, y: 1.5, w: 5, h: 3 });
+    const third = pres.addSlide();
+    third.hidden = true;
+    third.addTable([[{ text: 'Region' }, { text: 'Owner' }], [{ text: 'North' }, { text: 'Acme' }]], { x: 0.5, y: 0.5, w: 6 });
+    third.addNotes('Hidden slide notes');
+    return /** @type {Buffer} */ (await pres.write({ outputType: 'nodebuffer' }));
+}
+
+/** presentation.xml's slide list in another order (`order` lists 1-based positions). @param {Buffer} buffer @param {number[]} order */
+function withSlideOrder(buffer, order) {
+    return editPart(buffer, 'ppt/presentation.xml', (xml) => {
+        const start = xml.indexOf('<p:sldIdLst>') + '<p:sldIdLst>'.length;
+        const end = xml.indexOf('</p:sldIdLst>');
+        const items = xml.slice(start, end).split('/>').filter(Boolean).map((item) => `${item}/>`);
+        return xml.slice(0, start) + order.map((n) => items[n - 1]).join('') + xml.slice(end);
+    });
+}
+
+/** @param {string} xml @param {string} marker @param {string} open @param {string} close */
+function dropElementWith(xml, marker, open, close) {
+    const at = xml.indexOf(marker);
+    if (at < 0) return xml;
+    const start = xml.lastIndexOf(open, at);
+    return xml.slice(0, start) + xml.slice(xml.indexOf(close, at) + close.length);
+}
+
+/** Slide n (part number) without its notes page. @param {Buffer} buffer @param {number} n */
+async function withoutNotes(buffer, n) {
+    const slideRels = `ppt/slides/_rels/slide${n}.xml.rels`;
+    const zip = await JSZip.loadAsync(buffer);
+    const rels = await /** @type {JSZip.JSZipObject} */ (zip.file(slideRels)).async('string');
+    const types = await /** @type {JSZip.JSZipObject} */ (zip.file('[Content_Types].xml')).async('string');
+    const notesName = `notesSlide${n}.xml`;
+    return injectParts(buffer, {
+        remove: [`ppt/notesSlides/${notesName}`, `ppt/notesSlides/_rels/${notesName}.rels`],
+        set: { [slideRels]: dropElementWith(rels, notesName, '<Relationship ', '/>'), '[Content_Types].xml': dropElementWith(types, `/ppt/notesSlides/${notesName}`, '<Override ', '/>') },
+    });
+}
+
+/** The presentation's link to its notes master removed. @param {Buffer} buffer */
+function withoutNotesMaster(buffer) {
+    return editPart(buffer, 'ppt/_rels/presentation.xml.rels', (xml) => dropElementWith(xml, 'notesMaster1.xml', '<Relationship ', '/>'));
+}
+
 module.exports = {
     OOXML_FIXTURES,
     spreadsheetToolXlsx,
@@ -268,4 +396,5 @@ module.exports = {
     zipWithEntries,
     minimalXlsxEntries,
     cfbContainer,
+    editPart, richDocx, richPptx, withTrackRevisions, withParaIds, withSlideOrder, withoutNotes, withoutNotesMaster,
 };
