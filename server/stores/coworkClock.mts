@@ -7,7 +7,8 @@
  *   - A new time its owner saved while the item ran stays: the row is only moved when its moment has passed.
  *   - A one-off is switched off with the reason 'ended', and only when its moment has passed: running it by hand before
  *     its time leaves that time standing. A new time later switches exactly such an item on again.
- *   - A moment whose run was stopped or cut off is over too (`passMoment`): it is never run again by itself.
+ *   - A moment whose run was stopped or cut off is over too (`passMoment`): it is never run again by itself. Only a
+ *     cut-off run that is known to have changed and sent nothing leaves its moment standing (core/cowork/runRestart.mts).
  */
 
 import { createRequire } from 'node:module';

@@ -179,7 +179,8 @@ async function processDueCowork() {
         // an open history row behind, and getDueSchedules skips 'running' — so
         // without this sweep that schedule never runs again. Reaping before
         // the query means a wedged item recovers on the very next tick.
-        await coworkStore.reapStaleRuns({ olderThanMs: staleAfterMs(), fence: require('./runFence.mts').cancelEngineRun }).catch((e) => bestEffort('core/cowork/coworkRunner:processDueCowork', e));
+        // A run that changed and sent nothing keeps its moment (./runRestart.mts), and is due again right below.
+        await coworkStore.reapStaleRuns({ olderThanMs: staleAfterMs(), fence: require('./runFence.mts').cancelEngineRun, startsAgain: require('./runRestart.mts').startsAgain }).catch((e) => bestEffort('core/cowork/coworkRunner:processDueCowork', e));
 
         // Makings of steps whose server stopped are closed, so their task says so instead of "being set up" (stores/coworkPlanJobs.mts).
         // Beside the tick, never in front of it: what is due does not wait for it.
