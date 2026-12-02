@@ -382,6 +382,8 @@ jobs:
               - 'agent-hub/src/utils/managedPart.ts'
               # required by agent-hub/src/hooks/useTranslation.tsx (catch blocks log at debug)
               - 'agent-hub/src/utils/logger.ts'
+              # required by agent-hub/src/hooks/useTranslation.tsx (the language the app starts in)
+              - 'agent-hub/src/utils/ncLanguage.ts'
               - 'agent-hub/src/i18n/en-defaults.js'
               - 'scripts/gen-i18n-defaults.mjs'
               - 'agent-hub/src/index.css'
