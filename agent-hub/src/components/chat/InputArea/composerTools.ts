@@ -310,7 +310,7 @@ function reachRowsOf(p: ComposerToolsProps): (ComposerTool | false)[] {
         p.canPickApps && {
             id: 'apps', group: 'reach', kind: 'panel', icon: LayoutGrid,
             label: t('chat.composer.tools_apps', 'Apps'),
-            hint: t('chat.composer.tools_apps_hint', 'What this chat may reach — Drive, Gmail, and the rest'),
+            hint: t('chat.composer.tools_apps_reach_hint', 'What this chat may reach: your files, mail and other apps'),
             open: p.appsOpen, onOpenChange: p.setAppsOpen,
         },
     ];
