@@ -108,3 +108,17 @@ test('replace_picture on something that is not a picture, and an image the tool 
     const unresolved = await S.editDeck(before, [{ op: 'set_background', image: 'asset:img_1' }]);
     assert.ok(unresolved.result.errors[0].message.includes('the image "asset:img_1" was not resolved to a picture'), unresolved.result.errors[0].message);
 });
+
+test('a whole-slide ref ("s2/bg", as a selection names a slide) or a target object names the slides of a slide operation, never all of them', async () => {
+    const before = await layoutDeck();
+    const bySelection = await S.editDeck(before, [{ op: 'set_background', refs: ['s2/bg'], fill: '#FFFFFF' }]);
+    assert.equal(bySelection.result.ok, true, JSON.stringify(bySelection.result.errors));
+    assertPackageDiff(before, bySelection.out, { touched: ['ppt/slides/slide2.xml'], spans: bySelection.spans });
+    assert.deepEqual(bySelection.result.changed, ['s2/bg']);
+    const byTarget = await S.editDeck(before, [{ op: 'set_background', target: { slides: '2' }, fill: '#FFFFFF' }]);
+    assertPackageDiff(before, byTarget.out, { touched: ['ppt/slides/slide2.xml'], spans: byTarget.spans });
+    const shapeRef = await S.editDeck(before, [{ op: 'set_background', refs: ['s2/2'], fill: '#FFFFFF' }]);
+    assert.ok(shapeRef.result.errors[0].message.includes('name them with "slides"'), shapeRef.result.errors[0].message);
+    const onShapes = await S.editDeck(before, [{ op: 'format_text', refs: ['s2/bg'], bold: true }]);
+    assert.ok(onShapes.result.errors[0].message.includes('s2/bg is the whole of slide 2. For its background use set_background {"slides":"2"}'), onShapes.result.errors[0].message);
+});

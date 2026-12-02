@@ -121,9 +121,17 @@ export function applyPptxEdit(pkg: OoxmlPackage, args: unknown, options: PptxEdi
         dropSignature(pkg);
         plan.warn(SIGNATURE_REMOVED);
     }
-    const result = plan.result();
-    if (!changed || !before || !result.ok || !ctx.changes.slides.size) return { result, changed, spans };
-    return { result: { ...result, ...reviewEdit(pkg, before, ctx.changes) }, changed, spans };
+    return { result: withReview(pkg, ctx, plan.result(), changed, before), changed, spans };
+}
+
+/**
+ * The result with what a formatting edit did (./editReview.mts) when it changed slides; a text-only
+ * edit is not reviewed, but the shapes whose text it set are still what the preview outlines.
+ */
+function withReview(pkg: OoxmlPackage, ctx: PptxEditContext, result: PptxEditResult, changed: boolean, before: Deck | undefined): PptxEditResult {
+    if (!changed || !result.ok) return result;
+    if (before && ctx.changes.slides.size) return { ...result, ...reviewEdit(pkg, before, ctx.changes) };
+    return ctx.changes.refs.size ? { ...result, changed: [...ctx.changes.refs] } : result;
 }
 
 const hasImage = (args: unknown): boolean => {

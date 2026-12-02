@@ -45,6 +45,33 @@ export function slidesOf(ctx: PptxEditContext, spec: unknown, a: OpArgs): PptxSl
     return slides;
 }
 
+/** The slide number of a whole-slide ref ("s4/bg", as the hit map and the selection name a slide), or 0. */
+export function wholeSlideOf(ref: unknown): number {
+    if (typeof ref !== 'string' || !ref.startsWith('s') || !ref.endsWith('/bg')) return 0;
+    const n = Number(ref.slice(1, -3));
+    return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+const refsIn = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : []);
+
+/**
+ * The slides an operation on whole slides names (set_background, add_shape, add_picture,
+ * set_slide_layout): "slides" or "slide", in the operation or its `target`, or whole-slide refs
+ * ("refs": ["s4/bg"]). Nothing named: every slide when `all`, else a refusal.
+ */
+export function opSlides(ctx: PptxEditContext, a: OpArgs, options: { all?: boolean } = {}): PptxSlide[] | undefined {
+    const src = targetSource(a.op);
+    const spec = src.slides ?? src.slide;
+    if (spec !== undefined && spec !== null) return slidesOf(ctx, spec, a);
+    const refs = refsIn(src.refs);
+    if (refs.length) {
+        const numbers = refs.map(wholeSlideOf);
+        if (numbers.some((n) => !n)) return a.fail(`this operation works on whole slides: name them with "slides" ("4", "2-8", "all") or with whole-slide refs such as "s4/bg", not with shape refs.`);
+        return slidesOf(ctx, [...new Set(numbers)].join(','), a);
+    }
+    return options.all ? ctx.model.slides : slidesOf(ctx, undefined, a);
+}
+
 function deckShapeOf(ctx: PptxEditContext, slide: PptxSlide, id: string): DeckShape | undefined {
     return ctx.deck.slides[slide.number - 1]?.shapes.find((s) => s.id === id);
 }
@@ -83,6 +110,7 @@ function oneRef(ctx: PptxEditContext, ref: string, groups: boolean): Target | st
     const slide = Number.isInteger(n) ? ctx.model.slides[n - 1] : undefined;
     const id = slash > 0 ? ref.slice(slash + 1) : '';
     if (!slide || !id) return null;
+    if (id === 'bg') return `${ref} is the whole of slide ${n}. For its background use set_background {"slides":"${n}"}; for shapes on it use {"slides":"${n}","match":{"role":…}} or their refs.`;
     const shape = slide.shapes.find((s) => s.id === id);
     if (shape) return shapeTarget(ctx, slide, shape);
     if (!groupElement(slide, id)) return null;

@@ -51,6 +51,7 @@ test('replace_text scope: slides or notes only', async () => {
 test('set_shape_text: more paragraphs than before take the last paragraph style; an unchanged paragraph is left alone', async () => {
     const r = await edit(base, [{ op: 'set_shape_text', slide: 1, shape: '3', paragraphs: ['Revenue grew at Acme', 'Costs fell', 'Margin up\nagain'] }]);
     assertPackageDiff(base, r.out, { touched: ['ppt/slides/slide1.xml'], spans: r.spans });
+    assert.deepEqual(r.result.changed, ['s1/3'], 'the shape whose text was set is what the preview outlines');
     const xml = partText(r.out, 'ppt/slides/slide1.xml');
     const original = partText(base, 'ppt/slides/slide1.xml');
     const firstParagraph = original.slice(original.indexOf('<a:p>', original.indexOf('Revenue') - 400), original.indexOf('</a:p>', original.indexOf('Revenue')) + 6);

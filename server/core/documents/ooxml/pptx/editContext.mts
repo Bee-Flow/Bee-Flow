@@ -80,6 +80,20 @@ export function touched(ctx: PptxEditContext, slide: PptxSlide, id: string): str
     return ref;
 }
 
+/**
+ * Note a moved or resized group: its ref for the summary, and every shape inside it (nested groups
+ * too) as changed, since those are what the layout lines and the preview's outline name.
+ */
+export function touchedGroup(ctx: PptxEditContext, slide: PptxSlide, id: string): string {
+    for (const shape of slide.shapes) {
+        for (let g = shape.group; g; g = g.parent) {
+            if (g.id === id) { ctx.changes.refs.add(`s${slide.number}/${shape.id}`); break; }
+        }
+    }
+    ctx.changes.slides.add(slide.number);
+    return `s${slide.number}/${id}`;
+}
+
 /** A fresh shape id on a slide: above every cNvPr id in the part, and above those this edit already gave out. */
 export function nextShapeId(ctx: PptxEditContext, slide: PptxSlide): number {
     let next = ctx.nextIds.get(slide.part);

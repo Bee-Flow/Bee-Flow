@@ -7,6 +7,7 @@ import { finishPermissionDenied, finishStreamEnd, finishWithError, httpTurnError
 import type { UseChatEngineOptions } from './useChatEngine/options';
 import { buildTurnRequest } from './useChatEngine/turnRequest';
 import { markResendImage, takeImageRequest, type ResendOptions } from './useChatEngine/imageRequest';
+import { editPlan, retryPlan, takeResent, type ResendPlan } from './useChatEngine/resend';
 import { noteServerClock, openTurn, TAB_QUESTION, turnTarget } from './useChatEngine/turnStart';
 import { closeTurn, readTurnStream } from './useChatEngine/turnStream';
 import useTurnOwner from './useChatEngine/turnOwner';
@@ -67,6 +68,8 @@ export default function useChatEngine({
     // Key of the stream currently owned by this component, so unmount knows
     // which registry entry to detach.
     const streamKeyRef = useRef<string | null>(null);
+    // The user message an edit or a retry sends again, for the send that follows (./useChatEngine/resend.ts).
+    const resentRef = useRef<ChatMessage | null>(null);
 
     // Keep a ref in sync with messages so `sendMessage` can read the current
     // conversation without listing `messages` in its dep array. With `messages`
@@ -236,9 +239,8 @@ export default function useChatEngine({
         }, event, data, ids);
     }, [onConversationCreated, onNotebookUpdate, onSessionSkillsChanged]);
 
-    // Ref wrapper so `sendMessage` can dispatch SSE events without listing
-    // `handleSSEEvent` in its deps. Keeps `sendMessage`'s identity stable as
-    // long as its real inputs (selectedAgent, directMode, …) don't change.
+    // Ref wrapper so `sendMessage` can dispatch SSE events without listing `handleSSEEvent` in its deps.
+    // Keeps `sendMessage`'s identity stable as long as its real inputs (selectedAgent, directMode, …) don't change.
     const handleSSEEventRef = useRef(handleSSEEvent);
     useEffect(() => { handleSSEEventRef.current = handleSSEEvent; }, [handleSSEEvent]);
 
@@ -254,9 +256,9 @@ export default function useChatEngine({
         historyOverride: ChatMessage[] | null = null,
         overrideTier: string | null = null,
     ) => {
+        const resent = takeResent(resentRef); // the message an edit or a retry sends again, or null
         const isDirectMode = !!directMode?.enabled;
-        if (!isDirectMode && !selectedAgent) return;
-        if (isLoading || (!text && attachments.length === 0)) return;
+        if ((!isDirectMode && !selectedAgent) || isLoading || (!text && attachments.length === 0)) return;
 
         const createImage = takeImageRequest(); // the Image switch's mark is this message's (the direct chat reads it)
         abortControllerRef.current?.abort();
@@ -274,7 +276,7 @@ export default function useChatEngine({
             text, attachments, isHidden, isDirectMode, keeper: !incognitoTurn && !testChat && !isHidden ? questionKeeper : null,
             projectId: chatProjectId, agent: selectedAgent,
             conversationId,
-            serverSkewMs: serverSkewMsRef.current, createImage, extras: directMode?.getUserMessageExtras?.(),
+            serverSkewMs: serverSkewMsRef.current, createImage, extras: directMode?.getUserMessageExtras?.(resent),
             setMessages,
         });
         activeFlusherRef.current = turn.flusher;
@@ -293,7 +295,7 @@ export default function useChatEngine({
                 agentId: selectedAgent?.id,
                 conversationId: currentConversation?.id, getNotebookPayload,
                 testChat: testChat && { asGroup: testChat.asGroup, sessionId: testSessionIdRef.current, toolDecisions: toolDecisionsRef.current },
-                getChatSignalsPayload: getChatSignalsPayloadRef.current, incognito: incognitoTurn, createImage,
+                getChatSignalsPayload: getChatSignalsPayloadRef.current, incognito: incognitoTurn, createImage, resent,
             });
             // The outbox is in the body: sent is consumed. The LEDGER stays, so the clicked card keeps its colour.
             if (testChat && !isDirectMode) toolDecisionsRef.current = {};
@@ -363,63 +365,32 @@ export default function useChatEngine({
         ));
     }, [questionKeeper]);
 
-    /**
-     * Retry: regenerate the AI response at `messageIndex` (truncate it and everything after, resend the user message).
-     * @param {number} messageIndex - Index of the assistant message to retry
-     * @param {string} [overrideTier] - Optional model tier override (e.g. 'fast', 'think')
-     */
-    const retryMessage = useCallback((messageIndex: number, overrideTier?: string, options?: ResendOptions) => {
-        if (isLoading) return;
-
-        // Compute truncation outside the state updater so the side-effect
-        // (sendMessage) runs exactly once — React 19 StrictMode double-invokes
-        // updater functions, which would otherwise fire sendMessage twice.
-        const currentMessages = messagesRef.current;
-        const visibleMessages = currentMessages.filter(m => !m.parentId);
-        const assistantMsg = visibleMessages[messageIndex];
-        if (!assistantMsg || assistantMsg.role !== 'assistant') return;
-
-        let userMsgIndex = messageIndex - 1;
-        while (userMsgIndex >= 0 && visibleMessages[userMsgIndex]?.role !== 'user') {
-            userMsgIndex--;
-        }
-        const userMsg = visibleMessages[userMsgIndex];
-        if (!userMsg) return;
-
-        const userIdx = currentMessages.indexOf(userMsg);
-        const truncated = currentMessages.slice(0, userIdx);
-
-        setMessages(truncated);
+    /** Send a user message again (an edit or a retry): the conversation cut before it, what it was sent with kept. */
+    const resend = useCallback((plan: ResendPlan | null, text: string, overrideTier: string | null, options?: ResendOptions) => {
+        if (isLoading || !plan) return;
+        // The cut runs outside the state updater, so the send fires once (React 19 StrictMode runs updaters twice).
+        setMessages(plan.truncated);
         setTimeout(() => {
-            markResendImage(userMsg, options);
-            sendMessage(userMsg.content ?? '', (userMsg.attachments as ChatAttachment[]) || [], false, truncated, overrideTier || null);
+            markResendImage(plan.userMsg, options);
+            resentRef.current = plan.userMsg;
+            sendMessage(text, (plan.userMsg.attachments as ChatAttachment[]) || [], false, plan.truncated, overrideTier);
         }, 50);
     }, [isLoading, sendMessage]);
 
+    /** Retry: regenerate the AI response at `messageIndex` (cut it and everything after, send its user message again). */
+    const retryMessage = useCallback((messageIndex: number, overrideTier?: string, options?: ResendOptions) => {
+        const plan = retryPlan(messagesRef.current, messageIndex);
+        resend(plan, plan?.userMsg.content ?? '', overrideTier || null, options);
+    }, [resend]);
+
     /**
-     * Edit a user message and regenerate the response: truncate from the user message onward, then send newContent.
+     * Edit a user message and regenerate the response: cut from the user message onward, then send newContent.
      * `options.createImage` on either: the composer's Image switch is on at that moment (imageRequest.markResendImage).
-     * @param {number} messageIndex - Index of the user message to edit
-     * @param {string} newContent - The edited message content
      */
     const editAndRegenerate = useCallback((messageIndex: number, newContent: string, options?: ResendOptions) => {
-        if (isLoading) return;
         if (!newContent?.trim()) return;
-
-        const currentMessages = messagesRef.current;
-        const visibleMessages = currentMessages.filter(m => !m.parentId);
-        const userMsg = visibleMessages[messageIndex];
-        if (!userMsg || userMsg.role !== 'user') return;
-
-        const userIdx = currentMessages.indexOf(userMsg);
-        const truncated = currentMessages.slice(0, userIdx);
-
-        setMessages(truncated);
-        setTimeout(() => {
-            markResendImage(userMsg, options);
-            sendMessage(newContent.trim(), (userMsg.attachments as ChatAttachment[]) || [], false, truncated);
-        }, 50);
-    }, [isLoading, sendMessage]);
+        resend(editPlan(messagesRef.current, messageIndex), newContent.trim(), null, options);
+    }, [resend]);
 
     return {
         messages,

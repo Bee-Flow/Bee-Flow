@@ -135,13 +135,14 @@ const useAgentHubData = ({
             // Webpage Editor uses, so the AI gets the full toolbelt
             // (file/multi-file/db tools + sources).
             ...(webpagePanelId ? { customEndpoint: '/ai/chat/webpage/stream' } : {}),
-            getUserMessageExtras: () => (webpagePanelId ? {} : fileSelectionExtras(sideFile)),
-            getExtraPayload: () => ({
+            // A resent message (an edit or a retry) carries the selection it was first sent with.
+            getUserMessageExtras: (resent?: ChatMessage | null) => (webpagePanelId ? {} : fileSelectionExtras(sideFile, resent ?? null)),
+            getExtraPayload: (resent?: ChatMessage | null) => ({
                 ...(Array.isArray(directSessionSkills) && directSessionSkills.length > 0 ? { sessionSkills: directSessionSkills } : {}),
                 ...(Array.isArray(directActivatedSessionSkillIds) && directActivatedSessionSkillIds.length > 0 ? { activatedSessionSkillIds: directActivatedSessionSkillIds } : {}),
                 ...(Array.isArray(directChatKBIds) && directChatKBIds.length > 0 ? { knowledgeBaseIds: directChatKBIds } : {}),
                 // What is selected in the file beside the chat; the webpage endpoint does not read it.
-                ...(webpagePanelId ? {} : fileSelectionPayload(sideFile)),
+                ...(webpagePanelId ? {} : fileSelectionPayload(sideFile, resent ?? null)),
                 ...(webpagePanelId ? {
                     webpageId: webpagePanelId,
                     htmlContent: sidePanelWebpageFiles.html,

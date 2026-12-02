@@ -30,7 +30,7 @@ import type { ImageData } from './media.mts';
 import { P_NS, partsBelow, PPTX_REL, type PptxLayout, type PptxSlide } from './model.mts';
 import { OpArgs } from './opArgs.mts';
 import { imageArg, replaceBlip } from './pictureOps.mts';
-import { slidesOf } from './targets.mts';
+import { opSlides } from './targets.mts';
 
 interface BackgroundSpec { fill?: Color; image?: ImageData; transparency?: number }
 
@@ -114,8 +114,7 @@ function replaceCover(ctx: PptxEditContext, slide: PptxSlide, image: ImageData, 
 }
 
 function readBackground(ctx: PptxEditContext, a: OpArgs): { slides: PptxSlide[]; spec: BackgroundSpec; hide: boolean } | undefined {
-    const op = a.op;
-    const slides = op.slides === undefined && op.slide === undefined ? ctx.model.slides : slidesOf(ctx, op.slides ?? op.slide, a);
+    const slides = opSlides(ctx, a, { all: true });
     const fill = a.color('fill');
     const image = a.has('image') ? imageArg(a) : undefined;
     const transparency = a.number('transparency', { min: 0, max: 0.8 });
@@ -232,7 +231,7 @@ function relayout(ctx: PptxEditContext, slide: PptxSlide, layoutPart: string, re
 
 export const setSlideLayout: OpHandler = (ctx, op, i) => {
     const a = new OpArgs(op, i);
-    const slides = slidesOf(ctx, op.slides ?? op.slide, a);
+    const slides = opSlides(ctx, a);
     const name = a.text('layout', { required: true });
     const reset = a.boolean('resetPlaceholders') === true;
     if (a.error || !slides || !name) return { error: a.error as string };

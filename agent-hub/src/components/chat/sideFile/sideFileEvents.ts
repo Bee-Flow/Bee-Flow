@@ -16,6 +16,8 @@ export interface OpenFileDetail {
     name: string;
     /** A version to show; absent: the latest, and follow new ones. */
     version?: number | null;
+    /** The panel opens by itself because this version just arrived in the chat (its changes are outlined). */
+    arrived?: number;
 }
 
 /** Ask the chat shell to show a file beside the chat. True when something took it. */

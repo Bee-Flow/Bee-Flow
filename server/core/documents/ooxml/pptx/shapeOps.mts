@@ -21,11 +21,11 @@ import { resolveBox } from './geometry.mts';
 import {
     boxToEmu, connectorXml, cropToFill, EMU_PER_CM, imageAspect, isOffSlide, prefixesAt, shapeXml, writeCrop, type EmuBox,
 } from './drawingXml.mts';
-import { count, nextShapeId, touched, type OpHandler, type PptxEditContext } from './editContext.mts';
+import { count, nextShapeId, touched, touchedGroup, type OpHandler, type PptxEditContext } from './editContext.mts';
 import { P_NS, partsBelow, shapeTree, type PptxSlide } from './model.mts';
 import { ALIGN_VALUES, ANCHOR_VALUES, OpArgs } from './opArgs.mts';
 import type { Crop } from './shapeProps.mts';
-import { slidesOf, targetSource, targetsOf, type Target } from './targets.mts';
+import { opSlides, targetSource, targetsOf, type Target } from './targets.mts';
 
 interface Placed {
     t: Target;
@@ -109,7 +109,7 @@ function writeBox(ctx: PptxEditContext, p: Placed, next: EmuBox, i: number, keep
         const crop = cropToFill(imageAspect(p.box, p.picture.crop), next.w / Math.max(1, next.h));
         writeCrop(ctx.plan.patch({ part: slide.part, source: slide.doc.source }, p.picture.blipFill, { label: `the picture of "${p.t.shape.name}" on slide ${slide.number}` }), crop, i);
     }
-    const ref = touched(ctx, p.t.slide, p.t.kind === 'group' ? p.t.id : p.t.shape.id);
+    const ref = p.t.kind === 'group' ? touchedGroup(ctx, p.t.slide, p.t.id) : touched(ctx, p.t.slide, p.t.shape.id);
     return { ref, placeholder: !p.own };
 }
 
@@ -285,7 +285,7 @@ function textFor(a: OpArgs, slide: number): string | undefined {
 
 export const addShape: OpHandler = (ctx, op, i) => {
     const a = new OpArgs(op, i);
-    const slides = slidesOf(ctx, op.slides ?? op.slide, a);
+    const slides = opSlides(ctx, a);
     const kind = a.oneOf('kind', KINDS, { required: true });
     const given = a.box('box', { full: true });
     const unit = a.unit();

@@ -25,9 +25,10 @@ interface DirectMode {
     conversationId?: string;
     customEndpoint?: string;
     systemPrompt?: string;
-    getExtraPayload?: () => Record<string, unknown>;
+    /** More of the turn body; `resent` is the message an edit or a retry sends again (null for a new one). */
+    getExtraPayload?: (resent?: ChatMessage | null) => Record<string, unknown>;
     /** Fields the user message on screen keeps beside its text (a selection in the file panel). */
-    getUserMessageExtras?: () => Record<string, unknown>;
+    getUserMessageExtras?: (resent?: ChatMessage | null) => Record<string, unknown>;
     [key: string]: unknown;
 }
 
