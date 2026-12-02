@@ -53,3 +53,8 @@ test('the rest of the prompt is still there', () => {
         assert.ok(DEFAULT_SYSTEM_PROMPT.includes(heading), heading);
     }
 });
+
+test('several small pictures come from one sheet that is cut up, one crop per slide', () => {
+    assert.match(DEFAULT_SYSTEM_PROMPT, /make ONE sheet, not one image per picture, and never put the same picture on several slides/);
+    assert.match(DEFAULT_SYSTEM_PROMPT, /cut each panel out with crop_image/);
+});
