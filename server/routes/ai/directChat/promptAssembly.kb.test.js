@@ -548,7 +548,8 @@ test('memory read off: no memory_used event and an empty list', async () => {
 test('Image on asks for an image for this one message; off says where to switch it on; no switch says nothing', async () => {
     reset();
     const on = promptText(await runTurn({ createImage: true }));
-    assert.match(on, /switched on Image for this message: make one image with the image tool/);
+    assert.match(on, /has Image switched on: when this message describes or asks for an image/);
+    assert.match(on, /clearly about something else .* gets a normal answer and no image/);
     reset();
     const off = promptText(await runTurn({ createImage: false }));
     assert.doesNotMatch(off, /switched on Image/);
