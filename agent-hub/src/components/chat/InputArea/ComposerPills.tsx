@@ -23,6 +23,7 @@
  * own row is inside the picker and cannot close it in the gesture that opens it.
  */
 import React from 'react';
+import { ImagePlus } from 'lucide-react';
 
 import useTranslation from '@/hooks/useTranslation';
 import AppsPicker from '../../apps/AppsPicker';
@@ -112,7 +113,9 @@ function ImagePill({ tools, compact }: { tools: readonly ComposerTool[]; compact
     if (!row) return null;
     return (
         <ComposerPill
-            kind="image"
+            // The colour of a made artefact, with the image's own icon (not grey: it is on, and it changes the send).
+            kind="document"
+            icon={ImagePlus}
             label={t('chat_state.image_chip', 'Image on')}
             onClick={row.onSelect ?? null}
             testId="composer-pill-image"

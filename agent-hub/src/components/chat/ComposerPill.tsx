@@ -31,11 +31,14 @@
  * that cannot substantiate a claim simply renders nothing.
  */
 
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 
 import { kindColorVar, kindIcon, kindTint } from '../shared/kindColors';
 
 /** One shape for both, so a statement and a control cannot look different. */
+/** Its own icon when it brings one, else its kind's. */
+const pillIcon = (kind: string, icon?: LucideIcon): LucideIcon | null => icon ?? kindIcon(kind);
+
 function pillStyle(kind: string | null, { open, interactive, compact }: { open: boolean; interactive: boolean; compact: boolean }) {
     return {
         display: 'inline-flex', alignItems: 'center', gap: compact ? '4px' : '5px',
@@ -63,6 +66,8 @@ interface ComposerPillProps {
     title: string;
     testId: string;
     compact?: boolean;
+    /** Its own icon, where the kind's colour fits but its icon does not (an image is a made artefact, not a document). */
+    icon?: LucideIcon;
 }
 
 export default function ComposerPill({
@@ -74,8 +79,9 @@ export default function ComposerPill({
     title,
     testId,
     compact = false,
+    icon,
 }: ComposerPillProps) {
-    const Icon = kindIcon(kind);
+    const Icon = pillIcon(kind, icon);
     const interactive = typeof onClick === 'function';
     const showCount = typeof count === 'number' && count > 0;
     const style = pillStyle(kind, { open, interactive, compact });
@@ -93,7 +99,8 @@ export default function ComposerPill({
                     style={{ color: kindColorVar(kind), flexShrink: 0 }}
                 />
             )}
-            <span className="min-w-[0] [overflow:hidden] [text-overflow:ellipsis] [white-space:nowrap]">
+            {/* Line height above 1: the label hides its overflow, and at 1 that cut off the bottom of g, j and y. */}
+            <span className="min-w-[0] [overflow:hidden] [text-overflow:ellipsis] [white-space:nowrap] [line-height:1.35]">
                 {label}
             </span>
             {showCount && (
