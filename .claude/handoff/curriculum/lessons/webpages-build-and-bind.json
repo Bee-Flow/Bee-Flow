@@ -12,25 +12,25 @@
       "id": "what",
       "icon": "🧭",
       "title": "One page, one owner, one job",
-      "bodyMd": "Miriam buys for **Van Dijk Groep**, a Dutch SME. Ten times a week a supplier e-mails to ask where their quote stands, and every answer means opening the datatable `Offertes` and copying two cells across.\n\nA **webpage** is a small web app that Bee builds for you and that lives in your **Toolbox**, next to the apps and forms. It can show rows from your datatables, run your automations, call apps you have connected, and carry an inline chat with one of your agents.\n\nOne person owns it: the owner edits the code, the chat and the settings, and everyone else only reads it. It is not the organisation's marketing website — that is a separate, admin-only editor.\n\nMiriam's page will be **Offertestatus**: a supplier types a quote reference and sees where that quote stands."
+      "bodyMd": "Miriam buys for **Van Dijk Groep**, a Dutch SME. Ten times a week a supplier e-mails to ask where their quote stands, and every answer means opening the datatable `Offertes` and copying two cells across.\n\nA **webpage** is a small web app that Bee builds for you and that you make in **Studio → Webpages**; colleagues open it under **More → Webpages**, next to the applications and forms. It can show rows from your datatables, run your automations, call apps you have connected, and carry an inline chat with one of your agents.\n\nOne person owns it: the owner edits the code, the chat and the settings, and everyone else only reads it. It is not the organisation's marketing website — that is a separate, admin-only editor.\n\nMiriam's page will be **Offertestatus**: a supplier types a quote reference and sees where that quote stands."
     },
     {
       "type": "tour",
       "id": "where",
-      "target": "[data-tour=\"nav-toolbox\"]",
+      "target": "[data-tour=\"nav-studio\"]",
       "placement": "right",
       "optional": true,
       "timeoutMs": 7000,
       "icon": "🗂️",
-      "title": "Webpages live in the Toolbox",
-      "body": "Open the Toolbox in the left menu and pick the Webpages tab. The gallery shows the pages you can open, the most recently changed first, with a search field above it."
+      "title": "Webpages are made in Studio",
+      "body": "Switch to **Studio** here and pick **Webpages**. The gallery shows the pages you can open, the most recently changed first, with a search field above it. Under **More → Webpages** you only open pages, like everyone else."
     },
     {
       "type": "slide",
       "id": "create",
       "icon": "✏️",
       "title": "Describe it, Bee builds it",
-      "bodyMd": "There is no blank page to start from: you describe the page and Bee builds it.\n\n1. On the Webpages tab, write what the page is for in **\"Describe the page…\"** — Miriam writes *A page where a supplier types a quote reference and sees the status of that quote, from the table Offertes.*\n2. If you like, press **\"Pick a source\"** and choose the datatable or automation it should use.\n3. Press **\"Build\"**.\n\nBee names the page, and it opens beside Bee's chat with your description as the first message. The page is **private**: only you can open it until you share it.\n\nTo change it later, open the page and press **\"Ask Bee to change it\"**. If you write code yourself, the code editor is under **⋯ → Advanced → Edit code**."
+      "bodyMd": "There is no blank page to start from: you describe the page and Bee builds it.\n\n1. In Studio → Webpages, write what the page is for in **\"Describe the page…\"** — Miriam writes *A page where a supplier types a quote reference and sees the status of that quote, from the table Offertes.*\n2. If you like, press **\"Pick a source\"** and choose the datatable or automation it should use.\n3. Press **\"Build\"**.\n\nBee names the page, and it opens beside Bee's chat with your description as the first message. The page is **private**: only you can open it until you share it.\n\nTo change it later, open the page and press **\"Ask Bee to change it\"**. If you write code yourself, the code editor is under **⋯ → Advanced → Edit code**."
     },
     {
       "type": "slide",
@@ -181,8 +181,8 @@
       "icon": "🏗️",
       "checkId": "webpage-created",
       "title": "Build it — we'll verify it",
-      "instruction": "Open the Toolbox and pick Webpages. In \"Describe the page…\" write a page of your own — for example: \"A lookup page where a supplier types a quote reference and sees its status.\" — pick one of your datatables under \"Pick a source\" and press \"Build\". Watch the turn card appear under Bee's reply, press \"Done\", then open Data & links → Overview to read what the page is linked to so far.",
-      "launch": { "navigateTo": "webpages", "label": "Open Webpages" }
+      "instruction": "Switch to Studio and pick Webpages. In \"Describe the page…\" write a page of your own — for example: \"A lookup page where a supplier types a quote reference and sees its status.\" — pick one of your datatables under \"Pick a source\" and press \"Build\". Watch the turn card appear under Bee's reply, press \"Done\", then open Data & links → Overview to read what the page is linked to so far.",
+      "launch": { "navigateTo": "studio/webpages", "label": "Open Webpages" }
     },
     {
       "type": "slide",
@@ -209,9 +209,9 @@
   },
   "practiceTopic": {
     "title": "Building and binding a webpage",
-    "summary": "Making a webpage in the Toolbox by describing it, changing it with Bee, binding datatables and automations to it, and undoing edits at the right size.",
+    "summary": "Making a webpage in Studio by describing it, changing it with Bee, binding datatables and automations to it, and undoing edits at the right size.",
     "facts": [
-      "A webpage is made only by describing it on the Toolbox's Webpages tab (\"Describe the page…\", optionally \"Pick a source\") and pressing \"Build\"; it opens beside Bee's chat with the description as its first message. \"Ask Bee to change it\" reopens that chat; ⋯ → Advanced → Edit code is the code editor.",
+      "A webpage is made only by describing it in Studio → Webpages (\"Describe the page…\", optionally \"Pick a source\") and pressing \"Build\"; it opens beside Bee's chat with the description as its first message. \"Ask Bee to change it\" reopens that chat; ⋯ → Advanced → Edit code is the code editor.",
       "The chat mode selector is \"How the assistant edits\", with \"Edit automatically\" (the default) and \"Propose first\"; each AI turn gets a card with \"How I did this\", \"Keep\", \"Undo\" and \"Change in code\".",
       "Every new page is a React + Material UI project with its code under src/; asking the chat for plain HTML, CSS and JavaScript switches it to vanilla, where index.html, style.css and script.js are the page.",
       "The five special elements are bf-table, bf-stat, bf-button, bf-form and bf-agent; bf-table shows at most 100 rows, bf-stat aggregates at most 500, and bf-agent is for signed-in readers only.",
@@ -226,12 +226,12 @@
       "checkId": "webpage-created",
       "existing": false,
       "label": "Create a webpage and bind a table to it",
-      "hint": "On the Toolbox's Webpages tab, describe a page, pick one of your datatables as its source and press \"Build\".",
+      "hint": "In Studio → Webpages, describe a page, pick one of your datatables as its source and press \"Build\".",
       "endpoints": [
         { "method": "GET", "path": "/api/webpages", "returns": "{ webpages: [ { id, userId (owner), name, bridgeGrants: { tables[], automations[], integrations[], agent }, isPublished, slug, updatedAt } ] } — max 50 rows, newest first" }
       ],
       "criteria": [
-        { "id": "page", "label": "A webpage you own exists", "hint": "Toolbox → Webpages → describe the page → \"Build\".", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
+        { "id": "page", "label": "A webpage you own exists", "hint": "Studio → Webpages → describe the page → \"Build\".", "rule": "webpages[] contains at least one row whose userId equals the learner's user id", "endpoint": "/api/webpages", "expect": { "kind": "rows", "field": "webpages" } },
         { "id": "bound", "label": "That page is bound to a datatable", "hint": "Open the page, press \"Ask Bee to change it\" and ask Bee to show the rows of one of your datatables.", "rule": "that row's bridgeGrants.tables is a non-empty array" }
       ]
     }

@@ -38,7 +38,7 @@
       "optional": true,
       "timeoutMs": 7000,
       "title": "This is where you ask",
-      "body": "The box reads \"Message AI...\" in a direct chat. Press Enter to send — the send button's own tooltip says \"Send message (Enter)\". Shift+Enter gives you a new line without sending, and the reminder sits in small print under the box.",
+      "body": "In a new direct chat the box reads \"Ask Bee anything...\"; once the conversation is under way it reads \"Ask a follow-up...\". Press Enter to send — the send button's own tooltip says \"Send message (Enter)\". Shift+Enter gives you a new line without sending, and the reminder sits in small print under the box.",
       "icon": "⌨️"
     },
     {
@@ -46,7 +46,7 @@
       "id": "starters",
       "icon": "✨",
       "title": "The chips only prepare the question",
-      "bodyMd": "Click **New chat** at the top of the sidebar and Bee greets you by the time of day — *\"Good morning, Sanne.\"* — with four chips under the composer, **Start with**: **Ask about a document**, **Summarise a meeting**, **Fill in a template** and **Create an image**. They are the same on every visit, so you learn where they are.\n\nClicking a chip **opens the matching picker and stops there**: a file to ask about, a meeting, a template, or the start of an image request. Nothing is sent. For anything else Sanne simply types her own question about order 4412, and only then presses Enter."
+      "bodyMd": "Click **New chat** at the top of the sidebar and Bee greets you by the time of day — *\"Good morning, Sanne.\"* — with up to four chips under the composer, **Start with**: **Ask about a document**, **Summarise a meeting**, **Fill in a template** and **Create an image** — the last two only where there is a template to fill in and images can be made. They are the same on every visit, so you learn where they are.\n\nClicking a chip **opens the matching picker and stops there**: a file to ask about, a meeting, a template — or, for **Create an image**, it switches **Image** on, so what you type next becomes a picture. Nothing is sent. For anything else Sanne simply types her own question about order 4412, and only then presses Enter."
     },
     {
       "type": "slide",
@@ -206,7 +206,7 @@
       "id": "recap",
       "icon": "🏁",
       "title": "What you can do now",
-      "bodyMd": "- **Ask and steer.** Enter sends, Shift+Enter breaks the line, the red button stops a runaway answer — and a follow-up in the same chat beats starting over.\n- **Read the screen.** The lines above an answer say what is happening; **How I got this answer** says what it used afterwards.\n- **Get it out.** **Copy** or **Copy as Markdown** for a document, **Export as PDF** for someone outside, **Edit message** when the question itself was wrong.\n\nYour conversation is now in the sidebar under **Recent chats**, and on the Chats page under **Today**, with a title Bee Flow wrote for it. Next chapter: choosing how deep an answer should think."
+      "bodyMd": "- **Ask and steer.** Enter sends, Shift+Enter breaks the line, the red button stops a runaway answer — and a follow-up in the same chat beats starting over.\n- **Read the screen.** The lines above an answer say what is happening; **How I got this answer** says what it used afterwards.\n- **Get it out.** **Copy** or **Copy as Markdown** for a document, **Export as PDF** for someone outside, **Edit message** when the question itself was wrong.\n\nYour conversation is now in the sidebar under **Chats**, in **Today**, with a title Bee Flow wrote for it. Next chapter: choosing how deep an answer should think."
     }
   ],
   "rubrics": {
@@ -227,10 +227,10 @@
     "title": "Asking in chat and using the answer",
     "summary": "Sending a first question in a direct chat, reading the phase lines while it builds, and using the actions under the answer instead of retyping it.",
     "facts": [
-      "In a direct chat the composer placeholder reads \"Message AI...\"; in an agent chat it reads \"Message {agent name}...\".",
+      "In a direct chat the composer placeholder reads \"Ask Bee anything...\" (and \"Ask a follow-up...\" once the chat has started); in an agent chat it reads \"Message {agent name}...\".",
       "The send button's tooltip is \"Send message (Enter)\"; while an answer streams that same button becomes \"Stop generating\".",
       "On desktop Enter sends and Shift+Enter makes a new line; on a true touch device Enter makes a new line and you send with the ↑ button.",
-      "Clicking one of the three suggestion pills on the empty chat screen — three drawn at random from twenty-four — only drops its text into the composer; it never sends on its own.",
+      "Clicking a starter chip on the empty chat screen (Ask about a document, Summarise a meeting, Fill in a template, Create an image) opens the matching picker, or for Create an image switches Image on; it never sends on its own.",
       "Under a finished answer sit Copy, Good response and Bad response, Retry response and Retry with different model; Copy as Markdown and Export as PDF sit behind More export options, and the pencil under your own message is Edit message, confirmed with Save & Regenerate.",
       "The depth control offers Auto, Fast, Think and Deep Thinking and nothing else; Write, Flow and Swarm are separate kinds of work, not deeper settings on that scale.",
       "The panel How I got this answer carries chips such as \"2 tools · 5.8s\", \"Auto → Think\" and \"4 sources\".",
@@ -254,7 +254,7 @@
         {
           "id": "conversation",
           "label": "You have a direct conversation of your own",
-          "hint": "Click New chat in the sidebar and send a message; the chat then appears under Recent chats.",
+          "hint": "Click New chat in the sidebar and send a message; the chat then appears in the sidebar under Chats.",
           "rule": "GET /ai/direct/conversations returns at least one row",
           "endpoint": "/ai/direct/conversations",
           "expect": {

@@ -46,7 +46,7 @@
           { "id": "p2", "left": "\"Our margin on this quote disagrees with the finance sheet — work out where.\" — one hard problem, no new sources needed.", "right": "Think", "note": "Depth, not breadth. Nothing new has to be gathered, so extra researchers add nothing." },
           { "id": "p3", "left": "\"Should we move part of our steel orders to a second supplier next year: what is true, who inside the firm it affects, and where the case could be wrong.\"", "right": "Swarm", "note": "Open-ended and multi-angle — exactly the facts / context / risks split the Research Swarm runs." },
           { "id": "p4", "left": "\"Halve the length of this paragraph in the supplier letter.\"", "right": "Write", "note": "A short edit needs no research at all, let alone three researchers." },
-          { "id": "p5", "left": "\"Which clauses in our own purchasing terms cover late delivery?\"", "right": "A chat grounded on the knowledge base", "note": "One source you already own. Attach the base with the Knowledge pill — a swarm would send three workers after something one lookup answers." }
+          { "id": "p5", "left": "\"Which clauses in our own purchasing terms cover late delivery?\"", "right": "A chat grounded on the knowledge base", "note": "One source you already own. Attach the base under + → Knowledge — a swarm would send three workers after something one lookup answers." }
         ]
       }
     },

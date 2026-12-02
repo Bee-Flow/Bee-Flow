@@ -171,9 +171,9 @@
       "icon": "🏗️",
       "checkId": "webpage-external-link",
       "title": "Mint a link of your own",
-      "instruction": "Open one of your own webpages from the Toolbox and press Share. Under External link press + New link, pick any mode, leave Expires on 30 days and press Create link. Copy the URL from the banner, then come back and run the check.",
+      "instruction": "Open one of your own webpages in Studio → Webpages and press Share. Under External link press + New link, pick any mode, leave Expires on 30 days and press Create link. Copy the URL from the banner, then come back and run the check.",
       "launch": {
-        "navigateTo": "webpages",
+        "navigateTo": "studio/webpages",
         "label": "Open Webpages"
       }
     },
@@ -256,7 +256,7 @@
       "checkId": "webpage-external-link",
       "existing": false,
       "label": "Create an external link",
-      "hint": "From the Toolbox, open one of your pages, press Share and use + New link under External link.",
+      "hint": "In Studio → Webpages, open one of your pages, press Share and use + New link under External link.",
       "endpoints": [
         {
           "method": "GET",
@@ -268,7 +268,7 @@
         {
           "id": "owned",
           "label": "You own at least one webpage",
-          "hint": "Make one in the Toolbox (the Webpages tab) first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
+          "hint": "Make one in Studio → Webpages first if the list is empty. The link you mint is stored beside the page, where this check cannot look — the banner with the URL is your proof.",
           "rule": "GET /api/webpages → webpages[] holds a row whose userId is the learner (publicShareCount is per row and not readable by the runtime)",
           "endpoint": "/api/webpages",
           "expect": {

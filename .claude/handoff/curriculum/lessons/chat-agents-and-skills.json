@@ -12,7 +12,7 @@
       "id": "why",
       "icon": "🧭",
       "title": "Someone has already built this",
-      "bodyMd": "Anna at Van Dijk Groep writes quotations. Her colleague Bram has already saved an assistant that knows the quotation template and the price list, and published it to the organisation.\n\nAnna does not need to build anything. She opens **Agents** in the left sidebar, picks Bram's assistant, and asks.\n\nTwo kinds of chat share one composer:\n\n- **New Chat** — the bare assistant. You set how deep the answer should go, per message.\n- **Agent chat** — a saved agent. It brings its own instructions and runs at the depth its maker chose.\n\nYou can see which one you are in without looking anywhere else: the box says *Message AI...* in a direct chat, and *Message* followed by the agent's own name in an agent chat."
+      "bodyMd": "Anna at Van Dijk Groep writes quotations. Her colleague Bram has already saved an assistant that knows the quotation template and the price list, and published it to the organisation.\n\nAnna does not need to build anything. She opens **Agents** in the left sidebar, picks Bram's assistant, and asks.\n\nTwo kinds of chat share one composer:\n\n- **New Chat** — the bare assistant. You set how deep the answer should go, per message.\n- **Agent chat** — a saved agent. It brings its own instructions and runs at the depth its maker chose.\n\nYou can see which one you are in without looking anywhere else: the box says *Ask Bee anything...* in a direct chat, and *Message* followed by the agent's own name in an agent chat."
     },
     {
       "type": "tour",
@@ -38,7 +38,7 @@
       "id": "skills",
       "icon": "⚡",
       "title": "Skills: a way of working, for one chat",
-      "bodyMd": "A **skill** is a written method someone saved once — steps, always-and-never rules, and the fields it delivers.\n\nIn the composer, **Tools** holds **Skills** — *Reusable instruction packs for this chat*. Open it and you can switch a skill on for the conversation you are in, up to **five active at once**; beyond that the rest grey out and their tooltip reads *Maximum 5 skills active*.\n\nNo Skills under Tools? Then your organisation has not switched Skills on. That is a feature an admin grants; in Studio the row is then disabled with the hint *Not switched on for your organisation — ask an admin*."
+      "bodyMd": "A **skill** is a written method someone saved once — steps, always-and-never rules, and the fields it delivers.\n\nIn the composer, the **+** menu holds **Skills** — *Reusable instruction packs for this chat*. Open it and you can switch a skill on for the conversation you are in, up to **five active at once**; beyond that the rest grey out and their tooltip reads *Maximum 5 skills active*. What is on shows as one pill under the box — **1 skill on**, or **3 skills on** — with the names when you hover it.\n\nNo Skills in the + menu? Then your organisation has not switched Skills on. That is a feature an admin grants; in Studio the row is then disabled with the hint *Not switched on for your organisation — ask an admin*."
     },
     {
       "type": "quiz",
@@ -68,7 +68,7 @@
           "id": "d",
           "label": "Skills can only be switched off in your own preferences, not from the chat box.",
           "correct": false,
-          "feedback": "The opposite: the composer's Skills pill is exactly where you switch a skill on or off for a chat. There is no skills switch in your preferences."
+          "feedback": "The opposite: + → Skills in the composer is exactly where you switch a skill on or off for a chat. There is no skills switch in your preferences."
         }
       ],
       "explanation": "Two kinds of skill meet in that panel. The ones the maker attached live on the agent's saved configuration, so they are part of what the agent is — changing them means editing the agent. The ones you switch on are yours, for this conversation. Both kinds count towards the five."
@@ -98,11 +98,11 @@
             "id": "p3",
             "left": "For this afternoon only, make every answer follow the tender checklist she uses once a quarter.",
             "right": "A skill switched on for this chat",
-            "note": "A method she needs now and not tomorrow. Switch it on from the Skills pill, up to five active, and switch it off when the afternoon is over."
+            "note": "A method she needs now and not tomorrow. Switch it on under + → Skills, up to five active, and switch it off when the afternoon is over."
           },
           {
             "id": "p4",
-            "left": "Pull in a document that sits in her own Drive, which this chat cannot reach yet.",
+            "left": "Pull in a document from her own file storage, which this chat cannot reach yet.",
             "right": "The Apps panel behind the + button",
             "note": "This is about reach, not about wording. Apps is where you decide which connected apps a chat may touch."
           }
@@ -125,7 +125,7 @@
       "id": "apps",
       "icon": "🔌",
       "title": "What this chat may reach",
-      "bodyMd": "Behind the **+** sits **Apps**, hinted as *What this chat may reach — Drive, Gmail, and the rest*. The panel is headed **Apps** with a chip like \"3/7 active\" and the line *Click to use · Toggle to enable/disable*.\n\nTwo things worth knowing:\n\n- Only apps **you** have connected, and that your organisation allows, appear in the list. An app you never connected is not hidden from you — it is simply not there.\n- The switches are a preference of yours, not a setting for this one conversation. Switch Gmail off here and it stays off in the chat you open tomorrow, until you switch it back on.\n\nWhat an agent may do on its own is a separate thing: that comes from the agent's own configuration, decided by its maker."
+      "bodyMd": "Behind the **+** sits **Apps**, hinted as *What this chat may reach: your files, mail and other apps*. The panel is headed **Apps** with a chip like \"3/7 active\" and the line *Click to use · Toggle to enable/disable*.\n\nTwo things worth knowing:\n\n- Only apps **you** have connected, and that your organisation allows, appear in the list. An app you never connected is not hidden from you — it is simply not there.\n- The switches are a preference of yours, not a setting for this one conversation. Switch your mail off here and it stays off in the chat you open tomorrow, until you switch it back on.\n\nWhat an agent may do on its own is a separate thing: that comes from the agent's own configuration, decided by its maker."
     },
     {
       "type": "quiz",
@@ -155,7 +155,7 @@
           "id": "d",
           "label": "Conversations with an agent are cleared after a day, so the history behind the tab is gone.",
           "correct": false,
-          "feedback": "Nothing is cleared. Your threads stay on the Chats page under Today, Yesterday, Last 30 Days and Older until you delete them yourself."
+          "feedback": "Nothing is cleared. Your threads stay in the sidebar under Chats, grouped by date, until you delete them yourself."
         }
       ],
       "explanation": "Add an agent to favourites and it is stored with your account, so it follows you to every machine you sign in from. Last Used is a convenience of the browser in front of you. And when you want to start clean with the same agent, use the ⋮ menu in the agent's chat header: **New Chat** there keeps the agent and empties the thread, while **New Chat** in the sidebar takes you back to the bare assistant."
@@ -177,7 +177,7 @@
       "id": "now",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Find someone else's work.** The Agents store, its filter chips and search box, and the description line that tells you what an agent is for before you open it.\n- **Choose the lane.** Bare assistant for a one-off, an agent when the answer has to be the same for everyone, a skill from the Skills pill when one chat needs a particular method — five active at most.\n- **Know what is yours and what is the agent's.** The depth and the attached skills belong to the agent; the skills you switch on, the apps you connect and the favourite you set belong to you."
+      "bodyMd": "- **Find someone else's work.** The Agents store, its filter chips and search box, and the description line that tells you what an agent is for before you open it.\n- **Choose the lane.** Bare assistant for a one-off, an agent when the answer has to be the same for everyone, a skill from + → Skills when one chat needs a particular method — five active at most.\n- **Know what is yours and what is the agent's.** The depth and the attached skills belong to the agent; the skills you switch on, the apps you connect and the favourite you set belong to you."
     }
   ],
   "rubrics": {
@@ -199,11 +199,11 @@
     "summary": "How a published agent, a skill switched on for one conversation and the bare assistant differ, and what the chat composer lets you change.",
     "facts": [
       "The Agents store is headed \"Agents\" with a count like \"12 of 40 agents\", a \"Search agents...\" box and the fixed chips Popular, Last Used, Favorites and All, with any categories the organisation made sitting between Last Used and Favorites.",
-      "The composer box reads \"Message AI...\" in a direct chat and \"Message {agent name}...\" in an agent chat.",
+      "The composer box reads \"Ask Bee anything...\" in a new direct chat and \"Message {agent name}...\" in an agent chat.",
       "In an agent chat the depth pill is read-only, with the tooltip \"The depth this agent runs at\"; only a direct chat lets you set the depth per message.",
-      "Skills under Tools, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\".",
+      "Skills in the composer's + menu, tooltip \"Reusable instruction packs for this chat\", allows at most five active skills; beyond that the others read \"Maximum 5 skills active\"; the active ones show as one pill under the box (\"1 skill on\", names on hover).",
       "A skill attached by the agent shows a link badge and the tooltip \"Attached by this agent — always on\"; it counts towards the five and cannot be switched off from the chat.",
-      "Skills, under Tools in the composer, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
+      "Skills, in the composer's + menu, only appears when the organisation has Skills switched on; otherwise the Studio row is disabled with \"Not switched on for your organisation — ask an admin\".",
       "The Apps panel is headed \"Apps\" with an \"{active}/{total} active\" chip and the line \"Click to use · Toggle to enable/disable\"; its switches are a personal preference that carries to your next chat.",
       "Favourites are stored with your account, while the Last Used tab is remembered by the browser you are sitting at; the ⋮ menu in an agent chat offers New Chat, Add to favorites and Remove from favorites."
     ]

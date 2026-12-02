@@ -96,14 +96,14 @@
       "timeoutMs": 7000,
       "icon": "⌨️",
       "title": "Everything happens around this box",
-      "body": "Your question goes in the box. The small \"+\" button beside it is labelled \"Message tools\" — that menu holds the Web search switch we are about to look at. Nothing in this lesson needs a separate page."
+      "body": "Your question goes in the box. The small \"+\" button beside it is labelled \"Message tools\" — that menu holds the web-search switch we are about to look at. Nothing in this lesson needs a separate page."
     },
     {
       "type": "slide",
       "id": "the-switch",
       "icon": "🔀",
       "title": "The real web-search switch",
-      "bodyMd": "Open **+** (\"Message tools\") and you will see a row with a globe called **Web search**, with a small dot when it is on. It is **on by default**, and its hint reads *\"Let this turn look things up online\"*.\n\nSwitching it off does something quite literal: the web-search tool is removed from that turn. The assistant is not asked to be restrained — it simply has no way to search, and answers from what it already knows.\n\nOne trap. The **Apps** panel in the same menu also lists a row called **Web Search**. Toggling that one does **not** switch searching off; web search is always on at user level there. The row in the **+** menu is the switch that counts."
+      "bodyMd": "Open **+** (\"Message tools\") and you will see a row with a globe called **Search the internet**. It is **on by default**, its hint reads *\"Let this turn look things up online\"*, and while it is on a pill under the box says **Web search on** — one click on that pill switches it off for this chat.\n\nSwitching it off does something quite literal: the web-search tool is removed from that turn. The assistant is not asked to be restrained — it simply has no way to search, and answers from what it already knows.\n\nOne trap. The **Apps** panel in the same menu also lists a row called **Web Search**. Toggling that one does **not** switch searching off; web search is always on at user level there. The row in the **+** menu is the switch that counts."
     },
     {
       "type": "slide",
@@ -249,7 +249,7 @@
           {
             "id": "p3",
             "left": "What does Van Dijk Groep's own standard purchase contract say about late delivery?",
-            "right": "The Knowledge pill on the composer",
+            "right": "Knowledge in the + menu",
             "note": "Internal documents are not on the web. Ground the chat on your own knowledge base instead — and nothing leaves the organisation."
           },
           {
@@ -324,7 +324,7 @@
       "id": "policy",
       "icon": "🛡️",
       "title": "When searching is not yours to switch on",
-      "bodyMd": "Two settings above your head can take the choice away.\n\nAn administrator can switch on **\"No web search while a file is attached\"**. While a document sits in the composer, the Web search row is greyed out and reads *\"Web search disabled by organisation policy (files attached)\"*. The block outlasts that one message: once a file has been sent in a chat, search stays out of every later turn there, even though the row looks normal again. So keep the quote PDF and the market question in separate chats.\n\nThe second setting, **\"Protect web searches\"** (an Enterprise feature), keeps search terms containing personal data from reaching an outside search engine. The rule at Van Dijk Groep: a company name in a search box is fine, a named contact person is not."
+      "bodyMd": "Two settings above your head can take the choice away.\n\nAn administrator can switch on **\"No web search while a file is attached\"**. While a document sits in the composer, the Search the internet row is greyed out and reads *\"Web search disabled by organisation policy (files attached)\"*. The block outlasts that one message: once a file has been sent in a chat, search stays out of every later turn there, even though the row looks normal again. So keep the quote PDF and the market question in separate chats.\n\nThe second setting, **\"Protect web searches\"** (an Enterprise feature), keeps search terms containing personal data from reaching an outside search engine. The rule at Van Dijk Groep: a company name in a search box is fine, a named contact person is not."
     },
     {
       "type": "action",
@@ -332,7 +332,7 @@
       "icon": "🏗️",
       "checkId": "web-cited",
       "title": "Get one answer you could show someone",
-      "instruction": "Open a new chat and check in the + menu that Web search is on. Ask a real question from your own work that needs current information, and read the Sources section at the bottom. Then, in the same chat, paste an address you care about and write \"open this page and …\". We look for a turn in that conversation where the web-search or Browse Web tool actually ran.",
+      "instruction": "Open a new chat and check that the **Web search on** pill shows under the box (or switch on Search the internet in the + menu). Ask a real question from your own work that needs current information, and read the Sources section at the bottom. Then, in the same chat, paste an address you care about and write \"open this page and …\". We look for a turn in that conversation where the web-search or Browse Web tool actually ran.",
       "launch": {
         "navigateTo": "agents",
         "label": "Open a chat"
@@ -343,7 +343,7 @@
       "id": "recap",
       "icon": "✅",
       "title": "What you can do now",
-      "bodyMd": "- **Switch searching on or off knowingly.** The row that counts is **Web search** in the **+** menu; it is on by default, and turning it off removes the tool from the turn. The Apps row of the same name does not.\n- **Steer the query and the depth, not the sentence.** Name the two or three words that must appear and the language to search in, and say how deeply you need each page read — a headline figure, or the full wording of a clause. If it comes back with nothing, change the words or try English — zero results is rarely proof that nothing exists.\n- **Ask for the page you already have.** Say \"open this page\" and check the **Pages read** list the answer normally ends with; for a search answer, check the **Sources** section and click one link before you quote it."
+      "bodyMd": "- **Switch searching on or off knowingly.** The switch that counts is **Search the internet** in the **+** menu, with the **Web search on** pill under the box while it is on; it is on by default, and turning it off removes the tool from the turn. The Apps row called Web Search does not.\n- **Steer the query and the depth, not the sentence.** Name the two or three words that must appear and the language to search in, and say how deeply you need each page read — a headline figure, or the full wording of a clause. If it comes back with nothing, change the words or try English — zero results is rarely proof that nothing exists.\n- **Ask for the page you already have.** Say \"open this page\" and check the **Pages read** list the answer normally ends with; for a search answer, check the **Sources** section and click one link before you quote it."
     }
   ],
   "rubrics": {
@@ -364,14 +364,14 @@
     "title": "Web search and Browse Web in chat",
     "summary": "Switching web search on, steering the query and how deeply each page is read, telling search and Browse Web apart, and checking the receipts an answer leaves behind.",
     "facts": [
-      "The web-search switch is the row named \"Web search\" in the composer's \"+\" menu (its button is labelled \"Message tools\"); it is on by default and its hint reads \"Let this turn look things up online\".",
+      "The web-search switch is the row named \"Search the internet\" in the composer's \"+\" menu (its button is labelled \"Message tools\"); it is on by default, its hint reads \"Let this turn look things up online\", and while it is on a \"Web search on\" pill shows under the box.",
       "Turning that row off removes the web-search tool from the turn entirely; the row also called \"Web Search\" in the Apps panel does not switch searching off.",
       "The assistant is instructed to write a short search-box query of two to six words and to search in the language most likely to give good results.",
       "A search also chooses how much of each page comes back: \"basic\" is a 3-5 bullet summary of about 300 tokens for quick facts, \"detailed\" is the default (key points plus sections), and \"highly_detailed\" preserves the maximum content — 2000 tokens or more — for technical documents and full articles.",
       "A web-search answer should carry links inside the text and end with a \"Sources\" section; the tool tells the assistant to cite only addresses that came back in the results and never to invent one.",
       "An empty search is returned to the assistant as an error suggesting a shorter query or a retry in English, and ending with an instruction not to fabricate sources or article content.",
       "Browse Web drives a real browser and shows a live thumbnail in the message (\"Opening the browser…\", then \"done\"); its result ends with a \"Pages read:\" list of the addresses actually visited, and one browse runs 8 steps by default and 20 at most inside a 90-second limit.",
-      "With the organisation setting \"No web search while a file is attached\" switched on, the Web search row is disabled and reads \"Web search disabled by organisation policy (files attached)\" while a file is attached, and the search tool then stays out of every later turn in that conversation."
+      "With the organisation setting \"No web search while a file is attached\" switched on, the Search the internet row is disabled and reads \"Web search disabled by organisation policy (files attached)\" while a file is attached, and the search tool then stays out of every later turn in that conversation."
     ]
   },
   "actionChecks": [
@@ -379,7 +379,7 @@
       "checkId": "web-cited",
       "existing": false,
       "label": "Get a web-sourced answer in a chat",
-      "hint": "New chat, + menu, Web search on, ask a question that needs current information; then paste an address and write \"open this page and …\".",
+      "hint": "New chat, + menu, Search the internet on, ask a question that needs current information; then paste an address and write \"open this page and …\".",
       "endpoints": [
         {
           "method": "GET",
@@ -396,7 +396,7 @@
         {
           "id": "web-turn",
           "label": "A chat turn where web search or Browse Web ran",
-          "hint": "Check Web search is on in the + menu, then ask something that needs current information — or paste an address and ask for it to be opened.",
+          "hint": "Check that Search the internet is on in the + menu, then ask something that needs current information — or paste an address and ask for it to be opened.",
           "rule": "for the newest conversations from GET /ai/direct/conversations, fetch each and pass when any assistant message has a toolHistory entry whose name is 'agent_search' or 'browse_web'"
         }
       ]

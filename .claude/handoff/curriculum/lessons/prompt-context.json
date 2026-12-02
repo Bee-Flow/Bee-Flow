@@ -273,7 +273,7 @@
       "Context is three lines: your role, the audience the answer is for, and the goal the answer has to achieve.",
       "Role prompting such as \"Act as a recruitment copywriter for technical trades\" primes tone, vocabulary and caution; \"act as a helpful assistant\" adds nothing because it describes the default.",
       "Generic context like \"for everyone, to be helpful\" does not pass the AI coach: a context line must be one that could not be pasted unchanged onto another company's prompt.",
-      "In the chat composer the Knowledge pill's tooltip reads \"What this chat is grounded on\", and once a base is picked it reads \"Grounded on\" plus the name; Skills are \"Reusable instruction packs for this chat\".",
+      "In the chat composer the Knowledge row in the + menu has the hint \"What this chat is grounded on\", and once a base is picked it reads \"Grounded on\" plus the name; Skills are \"Reusable instruction packs for this chat\".",
       "Standing facts live in Settings under Memory, where \"Manage memories\" lets you review, edit or remove anything that has been stored.",
       "When the shield's \"One last check before an outside AI\" is set to Ask, a prompt with personal data opens \"Check this before it goes to the AI\", naming the AI service it would be sent to, marking it external, and offering Block, Send anyway and Redact and send.",
       "Describing the case beats pasting the person: \"a candidate without an F-gas certificate\" produces the same letter as a pasted CV."
