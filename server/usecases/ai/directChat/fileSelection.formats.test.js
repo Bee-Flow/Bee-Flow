@@ -80,7 +80,8 @@ test('Word: a quote maps to its paragraph in the latest version; one that matche
     assert.ok(out.block.includes(`${paragraph} Normal "Payment within 30 days`), out.block);
     assert.equal(out.stored.stub, '[Selection: Offer.docx v3, 1 paragraph and 1 quote on page 1]');
     assert.ok(out.block.includes('Page 1, no paragraph found; the selected text: "Text that is not there"'));
-    assert.ok(!JSON.stringify(out.stored).includes('Payment'), 'the stored row keeps no text');
+    assert.ok(!JSON.stringify(out.stored).includes('Payment'), 'a quote that is a paragraph keeps no text');
+    assert.deepEqual(out.stored.labels, { 'page:1/quote:2': 'Text that is…' }, 'only the first words of a loose quote, for its chip');
 });
 
 test('Word: a paragraph ref a resent message kept is checked against the latest version and described by docx.selection', async () => {
@@ -110,6 +111,7 @@ test('PDF: quotes and areas as they are, through the Privacy Shield scan; no byt
     assert.ok(out.block.includes('page:1/area:2 x 0.10 y 0.20 w 0.35 h 0.10'));
     assert.ok(out.block.includes('area = fractions of the page from its top left'));
     assert.deepEqual(out.stored.roles, { 'page:2/quote:1': 'quote', 'page:1/area:2': 'area' });
+    assert.deepEqual(out.stored.labels, { 'page:2/quote:1': 'Totaal € [amount_1]' }, 'the chip reads its first words after a reload, as scanned');
     assert.equal(out.stored.stub, '[Selection: Offer.pdf v1, 2 items on pages 1–2]');
 });
 

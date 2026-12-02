@@ -87,6 +87,21 @@ export function selectionFormatOf(name: string): SelectionFormat | null {
     return dot < 0 ? null : FORMAT_OF_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? null;
 }
 
+const GLANCE_WORDS = 3;
+const GLANCE_CHARS = 24;
+
+/** The first words of a selected quote, cut with "…" when there is more: what its chip shows ("Total incl. VAT…"). */
+export function quoteGlance(text: string): string {
+    const words = [...text].map((c) => (c.trim() === '' ? ' ' : c)).join('').split(' ').filter(Boolean);
+    let out = '';
+    for (const w of words.slice(0, GLANCE_WORDS)) {
+        const next = out ? `${out} ${w}` : w;
+        if (next.length > GLANCE_CHARS) { out = out || w.slice(0, GLANCE_CHARS); break; }
+        out = next;
+    }
+    return out.length < words.join(' ').length ? `${out}…` : out;
+}
+
 const fraction = (n: number) => Math.min(1, Math.max(0, n)).toFixed(2);
 const clip = (text: string) => (text.length > QUOTE_CLIP ? `${text.slice(0, QUOTE_CLIP - 1)}…` : text);
 

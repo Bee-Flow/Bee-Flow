@@ -2,7 +2,7 @@ import { ExternalLink, PanelRight } from 'lucide-react';
 import { resolveUrl } from './messageItemHelpers';
 import { openLibraryDocument } from './openLibraryDocument';
 import SelectionChips from '../SelectionChips';
-import { selectionChips, storedItems } from '../sideFile/selectionChips';
+import { sentSelectionChips } from './sentSelection';
 import { attachmentKey, isPreviewableName } from '../sideFile/fileVersions';
 import { openFileBeside } from '../sideFile/sideFileEvents';
 import useTranslation from '@/hooks/useTranslation';
@@ -62,8 +62,7 @@ function OpenBeside({ att }: { att: Attachment }) {
 /** The objects a message was about, selected in a file beside the chat ("Slide 3 · Title"). */
 function SentSelection({ msg, isUser }: { msg: ChatMessage; isUser: boolean }) {
     const { t } = useTranslation();
-    const stored = msg.fileSelection as { name?: unknown; items?: unknown; roles?: unknown } | undefined;
-    const chips = selectionChips(storedItems(stored), t).map((c) => ({ id: c.refs.join(' '), label: c.label }));
+    const chips = sentSelectionChips(msg.fileSelection as Parameters<typeof sentSelectionChips>[0], t);
     if (!chips.length) return null;
     return <SelectionChips chips={chips} onBubble={isUser} className="mt-2" />;
 }
@@ -93,7 +92,7 @@ const MessageAttachments = ({ msg, isUser, setLightboxImage }: { msg: ChatMessag
                         <button
                             type="button"
                             onClick={() => openLibraryDocument(att.documentId as string)}
-                            aria-label={t('chat.attachments.open_document_label', 'Open {name} as a document', { name: att.name || t('chat.msg.attachment', 'Attachment') })}
+                            aria-label={t('chat_file_steps.open_named', 'Open {name}', { name: att.name || t('chat.msg.attachment', 'Attachment') })}
                             className="flex items-center gap-1 px-2 py-1.5 font-medium hover:underline flex-shrink-0"
                         >
                             <ExternalLink size={12} aria-hidden="true" />

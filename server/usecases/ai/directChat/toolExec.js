@@ -31,6 +31,7 @@ const { restoreDlpTokens, notebookWriteRefusal, searchGuardRefusal, runTool, log
 const { fallback, bestEffort } = require('../../../utils/bestEffort');
 
 const { compactToolResultForLLM, modelCopyOf } = require('./toolModelCopy.mts');
+const { failedMark } = require('../../../core/tools/toolOutcome.mts');
 
 /**
  * Per-request memo of the `direct_chat_tier_tool_params` config read.
@@ -143,6 +144,7 @@ async function executeDirectChatToolCall(toolCall, ctx) {
         name: toolName, args: toolArgs, status: 'done',
         ...((toolName === 'crop_image' || toolName === 'generate_image' || toolName === 'view_image') && typeof toolResult?.filename === 'string' ? { filename: toolResult.filename } : {}),
         resultPreview: (typeof toolResult === 'string' ? toolResult : JSON.stringify(toolResult || '')).slice(0, 200),
+        ...failedMark(toolResult),
         ...madeDocument,
     });
 
