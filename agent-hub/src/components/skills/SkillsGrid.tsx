@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Sparkles, Plus, X, Search, Zap } from 'lucide-react';
+import { Plus, X, Search, Zap } from 'lucide-react';
 import SkillCard from './SkillCard';
 import type { SkillRecord } from './SkillCard';
 import useTranslation from '../../hooks/useTranslation';
@@ -71,7 +71,7 @@ export default function SkillsGrid({
                             <div
                                 className="w-10 h-10 rounded-xl flex items-center justify-center border-[1.5px] [background:linear-gradient(135deg,rgba(245,158,11,.3)_0%,rgba(251,191,36,.15)_100%)] [border-color:rgba(245,158,11,.25)]!"
                             >
-                                <Sparkles size={20} color="#f59e0b" />
+                                <Zap size={20} color="#f59e0b" />
                             </div>
                             <div>
                                 <div className="flex items-center gap-2">

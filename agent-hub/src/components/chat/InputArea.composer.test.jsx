@@ -547,8 +547,10 @@ describe('InputArea — Enter and the input method editor', () => {
         const onSendMessage = vi.fn();
         render(<Harness onSendMessage={onSendMessage} />);
         await user.click(await screen.findByTestId('composer-tools-button'));
-        // Here Create holds more than Image (document, spreadsheet, presentation): it opens as its own list.
-        await user.click(await screen.findByTestId('composer-tool-create'));
+        // A switch like Search the internet, right under it at the top of the menu (not inside Create).
+        const panel = screen.getByTestId('composer-tools-panel');
+        const order = [...panel.querySelectorAll('[data-testid^="composer-tool-"]')].map((e) => e.getAttribute('data-testid'));
+        expect(order.indexOf('composer-tool-create-image')).toBe(order.indexOf('composer-tool-web-search') + 1);
         await user.click(await screen.findByTestId('composer-tool-create-image'));
         const box = screen.getByRole('textbox');
         expect(box).toHaveValue('');
