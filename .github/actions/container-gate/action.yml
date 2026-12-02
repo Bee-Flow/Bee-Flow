@@ -1,0 +1,59 @@
+# The container release gate for one immutable image: Trivy, the runtime checks the
+# reachability reviews rely on, the Debian security tracker, and the dated-review gate
+# (scripts/container-release-gate.mjs). One definition for every place that asks "may this
+# image be released": candidate-containers and shipped-containers in build-push-ghcr.yml, and
+# release-gate-preview in image-scan.yml. The calling job must have checked the repository out
+# first and needs packages: read.
+name: container gate
+description: Scan one image by digest and fail on a high or critical finding without a valid dated reachability review
+
+inputs:
+  image-ref:
+    description: The image by digest, ghcr.io/bee-flow/<service>@sha256:...
+    required: true
+  service:
+    description: The service name the reviews and runtime checks are keyed on (server, guard, ...)
+    required: true
+  registry-token:
+    description: A token that may pull the image (the job's GITHUB_TOKEN)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+    - name: Scan
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: ${{ inputs.image-ref }}
+        format: json
+        output: container-scan.json
+        scanners: vuln
+        severity: HIGH,CRITICAL
+        ignore-unfixed: false
+        exit-code: '0' # The reviewed-exception gate below decides.
+      env:
+        TRIVY_USERNAME: ${{ github.actor }}
+        TRIVY_PASSWORD: ${{ inputs.registry-token }}
+    - name: Verify runtime prerequisites for reachability reviews
+      id: runtime
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image-ref }}
+        SERVICE: ${{ inputs.service }}
+      run: bash scripts/check-release-container.sh "$SERVICE" "$IMAGE_REF"
+    - name: Fetch the Debian security tracker
+      # container-release-gate.mjs reads it for exceptions with debianTracker: those hold
+      # only while Debian still has no fixed build for the release.
+      shell: bash
+      run: curl -fsSL --retry 3 --max-time 300 -o debian-tracker.json https://security-tracker.debian.org/tracker/data/json
+    - name: Require dated reachability reviews for remaining findings
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image-ref }}
+        CONTAINER_RUNTIME_VERIFIED: ${{ steps.runtime.outputs.verified }}
+        DEBIAN_TRACKER_JSON: debian-tracker.json
+      run: node scripts/container-release-gate.mjs container-scan.json "$IMAGE_REF"

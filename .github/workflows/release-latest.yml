@@ -92,46 +92,9 @@ jobs:
             echo "::error::Release tag $TAG points at $SHA, which is not on main. Only main is built per commit."
             exit 1
           fi
-          # Newest first. 500 first-parent commits is months of main; a service
-          # not built in that window keeps whatever :latest it has.
-          git rev-list --first-parent --max-count=500 "$SHA" > "$RUNNER_TEMP/commits.txt"
-
-          # server, agent-hub and pwt-runner must be found; the rest ship when
-          # this repository has built them.
-          REQUIRED="server agent-hub pwt-runner"
-          SERVICES="server agent-hub pwt-runner guard classify"
-          : > "$RUNNER_TEMP/plan.txt"
-          for svc in $SERVICES; do
-            if ! crane ls "${IMAGE_PREFIX}/${svc}" > "$RUNNER_TEMP/tags.txt" 2>/dev/null; then
-              : > "$RUNNER_TEMP/tags.txt"
-            fi
-            commit=""
-            while IFS= read -r c; do
-              if grep -qxF "dev-sha-${c}" "$RUNNER_TEMP/tags.txt"; then commit="$c"; break; fi
-            done < "$RUNNER_TEMP/commits.txt"
-            if [[ -z "$commit" ]]; then
-              if [[ " $REQUIRED " == *" $svc "* ]]; then
-                echo "::error::No ${svc} image built at or before ${SHA:0:9} in the last 500 commits on main."
-                exit 1
-              fi
-              echo "::notice::${svc}: no image built at or before ${SHA:0:9}; its :latest stays where it is."
-              continue
-            fi
-            digest="$(crane digest "${IMAGE_PREFIX}/${svc}:dev-sha-${commit}")"
-            echo "${svc} ${commit} ${digest}" >> "$RUNNER_TEMP/plan.txt"
-          done
-
-          # The browser sidecar's Playwright must match the server's
-          # (scripts/check-playwright-lockstep.mjs), and build-push-ghcr.yml
-          # builds the runner whenever it builds the server, so the two always
-          # come from the same commit.
-          server_commit="$(awk '$1=="server"{print $2}' "$RUNNER_TEMP/plan.txt")"
-          runner_commit="$(awk '$1=="pwt-runner"{print $2}' "$RUNNER_TEMP/plan.txt")"
-          if [[ "$server_commit" != "$runner_commit" ]]; then
-            echo "::error::server is from ${server_commit:0:9} but pwt-runner from ${runner_commit:0:9}; they must ship together."
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/plan.txt"
+          # The same resolution the shipped-images job of build-push-ghcr.yml
+          # gated in the release run of this commit.
+          bash scripts/resolve-shipped-images.sh "$SHA" "$RUNNER_TEMP/plan.txt"
 
       - name: Tag the images without rebuilding
         run: |
