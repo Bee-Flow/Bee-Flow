@@ -1,5 +1,6 @@
 import { LogOut } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { useAvatarGeneration } from '@/api/queries/avatarGeneration';
 import { useUiLocales } from '@/api/queries/settingsLocales';
 import { useTranslation } from '@/hooks/useTranslation';
 import { Button } from '@/ui/Button';
@@ -34,6 +35,7 @@ export default function AccountSection({ user, onUpdateUser, onLogout, focusSecu
         if (user) setLocalUser(user);
     }
     const locales = useUiLocales<UiLocale>().data ?? NO_LOCALES;
+    const generateAvatar = useAvatarGeneration();
 
     useEffect(() => {
         if (!focusSecurity) return undefined;
@@ -58,7 +60,7 @@ export default function AccountSection({ user, onUpdateUser, onLogout, focusSecu
 
             {localUser && (
                 <section className="flex items-center gap-4" aria-label={t('member_settings.account', 'Account')}>
-                    <AvatarPicker user={localUser} onSaved={handleAvatarSaved} />
+                    <AvatarPicker user={localUser} onSaved={handleAvatarSaved} generateAvatar={generateAvatar} />
                     <div className="min-w-0 flex-1">
                         <p className="m-0 truncate text-[15px] font-semibold text-[var(--text-primary)]">
                             {localUser.displayName || localUser.username}

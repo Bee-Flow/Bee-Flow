@@ -8,7 +8,7 @@ custom_edit_url: null
 
 # Endpoint reference
 
-Every route the server mounts, 2072 in all, read from the running app rather than written by hand. 1294 of them declare a request schema (body, query or path parameters), shown below as fields; the other 778 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
+Every route the server mounts, 2071 in all, read from the running app rather than written by hand. 1293 of them declare a request schema (body, query or path parameters), shown below as fields; the other 778 say "No request schema". The same data as an OpenAPI 3.1 document: [openapi.json](pathname:///openapi.json).
 
 ## How to read it
 
@@ -23,7 +23,7 @@ Every route the server mounts, 2072 in all, read from the running app rather tha
 | Area | Routes | With a request schema |
 |------|-------:|----------------------:|
 | [`/agents`](./reference/agents.md) | 76 | 57 |
-| [`/ai`](./reference/ai.md) | 137 | 76 |
+| [`/ai`](./reference/ai.md) | 138 | 77 |
 | [`/api/admin`](./reference/api-admin.md) | 36 | 24 |
 | [`/api/automation`](./reference/api-automation.md) | 167 | 99 |
 | [`/api/branding`](./reference/api-branding.md) | 10 | 2 |
@@ -45,7 +45,7 @@ Every route the server mounts, 2072 in all, read from the running app rather tha
 | [`/api/skills`](./reference/api-skills.md) | 18 | 18 |
 | [`/api/step`](./reference/api-step.md) | 11 | 6 |
 | [`/api/stripe`](./reference/api-stripe.md) | 12 | 7 |
-| [`/api/studio-apps`](./reference/api-studio-apps.md) | 98 | 66 |
+| [`/api/studio-apps`](./reference/api-studio-apps.md) | 96 | 64 |
 | [`/api/studio-documents`](./reference/api-studio-documents.md) | 75 | 46 |
 | [`/api/subscriptions`](./reference/api-subscriptions.md) | 31 | 21 |
 | [`/api/support`](./reference/api-support.md) | 44 | 25 |
@@ -56,4 +56,4 @@ Every route the server mounts, 2072 in all, read from the running app rather tha
 | [`/api/webpages-preview`](./reference/api-webpages-preview.md) | 18 | 3 |
 | [`/auth`](./reference/auth.md) | 176 | 92 |
 | [Other endpoints](./reference/other.md) | 239 | 126 |
-| **Total** | **2072** | **1294** |
+| **Total** | **2071** | **1293** |

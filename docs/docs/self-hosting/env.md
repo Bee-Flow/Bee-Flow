@@ -260,6 +260,7 @@ Requests per minute one signed-in user may make on the routes that spend money o
 |----------|---------|---------|
 | `DIRECT_CHAT_RPM` | `60` | Chat turns (each a model call). |
 | `IMAGE_GEN_RPM` | `30` | Images generated from the chat. |
+| `AVATAR_GEN_RPM` | `10` | Avatars generated in Settings → Account (each one also counts against the person's image limit). |
 | `TRANSCRIPTION_UPLOAD_RPM` | `20` | Audio uploads for transcription. Checked before the file is read. |
 | `NOTEBOOK_AI_RPM` | `30` | Notebook generations (summary, quiz, ai-fill). |
 | `TEMPLATE_AI_RPM` | `20` | Template uploads, each of which starts the AI pipeline (context, knowledge base, parameters). |

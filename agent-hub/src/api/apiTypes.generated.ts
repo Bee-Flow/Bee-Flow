@@ -320,6 +320,10 @@ export interface ApiOperations {
             max_tokens_markdown?: number | string;
         };
     }>;
+    'POST /ai/avatar/generate': Op<NoParams, UndeclaredQuery, {
+        description?: string;
+        style: 'illustration' | 'pixel' | 'watercolour' | '3d' | 'line';
+    }>;
     'POST /ai/chat/direct/stream': Op<NoParams, UndeclaredQuery, {
         activatedSessionSkillIds?: Array<unknown> | null;
         activeSkillIds?: Array<unknown> | null;

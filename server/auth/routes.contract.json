@@ -4736,6 +4736,9 @@
         "manage_agents"
       ]
     },
+    "POST /ai/avatar/generate": {
+      "gate": "auth"
+    },
     "POST /ai/chat/direct/stream": {
       "gate": "auth"
     },

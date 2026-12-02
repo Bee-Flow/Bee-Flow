@@ -1,0 +1,26 @@
+{
+  "translations": {
+    "avatar_gen.cancel": "Annuleren",
+    "avatar_gen.description_label": "Beschrijf je avatar (optioneel)",
+    "avatar_gen.error_blocked": "Je organisatie staat niet toe dat deze beschrijving wordt verstuurd. Probeer het met andere woorden.",
+    "avatar_gen.error_failed": "Je avatar kon niet worden gemaakt. Probeer het zo nog eens.",
+    "avatar_gen.error_limit": "Je hebt je limiet voor afbeeldingen voorlopig bereikt. Probeer het later nog eens.",
+    "avatar_gen.error_unavailable": "Afbeeldingen maken is niet beschikbaar voor je account.",
+    "avatar_gen.generate": "Maken",
+    "avatar_gen.generating": "Je avatar wordt gemaakt…",
+    "avatar_gen.open": "✨ Maken met AI",
+    "avatar_gen.preview_alt": "Je nieuwe avatar",
+    "avatar_gen.privacy_hint": "Alleen de stijl en wat je typt gaan naar de afbeeldingsdienst.",
+    "avatar_gen.style_illustration": "Illustratie",
+    "avatar_gen.style_label": "Stijl",
+    "avatar_gen.style_line": "Minimale lijn",
+    "avatar_gen.style_pixel": "Pixelart",
+    "avatar_gen.style_watercolour": "Waterverf",
+    "avatar_gen.title": "Avatar laten maken",
+    "avatar_gen.try_again": "Nog een keer",
+    "avatar_gen.use": "Deze gebruiken"
+  },
+  "sameAsEnglish": [
+    "avatar_gen.style_3d"
+  ]
+}

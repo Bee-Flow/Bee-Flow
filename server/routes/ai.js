@@ -32,6 +32,8 @@ router.use('/', configRoutes);
 router.use('/', providerRoutes);
 router.use('/', localRuntimeRoutes);
 router.use('/', directChatRoutes);
+// A generated avatar preview for the signed-in person (Settings → Account).
+router.use('/', require('./ai/avatarGenerateRoute.mts').createAvatarGenerateRouter());
 
 router.use('/', templateChatRoutes);
 // Notebook chat feature gate. Resolves `notebooks` through the ONE entitlements
