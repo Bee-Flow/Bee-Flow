@@ -118,7 +118,7 @@
           "id": "c",
           "label": "She has to open **Create** first; the Image row lives inside it.",
           "correct": false,
-          "feedback": "Image is a switch of its own near the top of the menu, right under Search the internet. **Create** holds documents, templates and music or video, not images."
+          "feedback": "Image is a switch of its own near the top of the menu, under Search the internet. **Create** holds documents, templates and music or video, not images."
         },
         {
           "id": "d",

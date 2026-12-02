@@ -30,7 +30,7 @@ const DATA_FILE = path.join(__dirname, 'data', 'learn-gui-2026-12-nl.json');
  * and knows nothing about the data file; pinning the data's hash here makes every data change a change to this file.
  * The test fails until it is updated.
  */
-const DATA_SHA256 = 'f30f40f111e11bc4c33c5e023217c9943ba145f3f5c6ba4b0de5cf40ae943822';
+const DATA_SHA256 = 'e2f820ec8c9e2a476f7f4c5fc7607c23c950dc0c72a62bf146af06d3e4271c92';
 
 /** @returns {string} hex sha256 of the data file */
 function dataHash() {
