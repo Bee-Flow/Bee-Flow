@@ -69,6 +69,20 @@ const TURN_SHAPE = {
     disabledMedia: bag('disabledMedia').nullish(),
 };
 
+/**
+ * What the person selected in the file panel beside the chat: the file by name, the version on
+ * screen, and the refs the hit map names ("s2/7" a shape, "s4/bg" a whole slide). Closed. The
+ * server reads the selected text from the file itself (usecases/ai/directChat/fileSelection.mts).
+ */
+const FILE_SELECTION_TEXT = 'fileSelection is { name, version, items } with 1 to 20 refs such as "s2/7".';
+const FileSelection = z.object({
+    name: text('fileSelection.name', 500),
+    version: z.number({ error: typeError({ invalid: 'fileSelection.version is a whole number from 1.' }) })
+        .int('fileSelection.version is a whole number from 1.').min(1, 'fileSelection.version is a whole number from 1.'),
+    items: z.array(worded('Each item is a ref such as "s2/7".').min(1, FILE_SELECTION_TEXT).max(64, FILE_SELECTION_TEXT), { error: typeError({ invalid: FILE_SELECTION_TEXT }) })
+        .min(1, FILE_SELECTION_TEXT).max(20, FILE_SELECTION_TEXT),
+}, { error: onUnknownKeys(FILE_SELECTION_TEXT, typeError({ invalid: FILE_SELECTION_TEXT })) }).strict();
+
 /** The direct chat's own additions. */
 const DirectTurnBody = orEmpty(z.object({
     ...TURN_SHAPE,
@@ -81,6 +95,7 @@ const DirectTurnBody = orEmpty(z.object({
     // The Studio document open next to the chat. Shape is checked again in
     // core/documents/aiDocumentScope.js; a bad value is ignored, not refused.
     sidePanelDocument: z.unknown().optional(),
+    fileSelection: FileSelection.nullish(),
     systemPrompt: text('systemPrompt', 200_000).nullish(),
     activeSkillIds: list('activeSkillIds').nullish(),
     activatedSessionSkillIds: list('activatedSessionSkillIds').nullish(),
@@ -144,4 +159,4 @@ const WebpageTurnBody = orEmpty(z.object({
     chatMode: z.enum(['ask', 'auto', 'plan'], { error: () => 'chatMode is ask, auto or plan.' }).nullish(),
 }, { error: typeError({ invalid: 'A chat turn is a JSON object.' }) }).passthrough());
 
-module.exports = { TURN_SHAPE, DirectTurnBody, NotebookTurnBody, NotebookSelection, WebpageTurnBody };
+module.exports = { TURN_SHAPE, FileSelection, DirectTurnBody, NotebookTurnBody, NotebookSelection, WebpageTurnBody };

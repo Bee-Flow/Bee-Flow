@@ -89,13 +89,41 @@ function noteMadeDocuments(turn) {
     if (note && turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += note;
 }
 
+/**
+ * A selection in the file panel beside the chat (usecases/ai/directChat/fileSelection.mts): resolved
+ * against the latest version of that file, scanned by the Privacy Shield like a file's text, and put
+ * in the volatile system block; the user row keeps only its refs and a stub (turn.fileSelectionRow).
+ * Runs after attachment intake, so the scan merges its tokens into this conversation's map.
+ * @param {{ req: import('express').Request, convId?: string | null, chatFiles: import('../../../core/documents/chatFiles.mts').ChatFile[], volatileMessage?: { content?: unknown } | null, fileSelectionRow: unknown }} turn
+ * @param {string} userId
+ * @param {import('../../../usecases/ai/directChat/fileSelection.mts').FileSelectionInput | null | undefined} fileSelection
+ */
+async function noteFileSelection(turn, userId, fileSelection) {
+    if (!fileSelection) return;
+    const { resolveFileSelection, defaultFileSelectionDeps } = require('../../../usecases/ai/directChat/fileSelection.mts');
+    const scan = async (/** @type {string} */ text, /** @type {string} */ filename) => {
+        const { shield } = await require('./attachmentScan').resolveAttachmentShield(turn.req);
+        if (!shield) return { text };
+        const r = await require('../../../core/dlp/attachmentScanner').scanAttachmentText({ text, filename, orgShield: shield, conversationId: turn.convId || null, allowAsk: false });
+        return r.action === 'block' ? { blocked: /** @type {const} */ (true) } : { text: typeof r.text === 'string' ? r.text : text };
+    };
+    try {
+        const out = await resolveFileSelection(fileSelection, { chatFiles: turn.chatFiles, userId }, defaultFileSelectionDeps(scan));
+        if (!out) return;
+        turn.fileSelectionRow = out.stored;
+        if (turn.volatileMessage && typeof turn.volatileMessage.content === 'string') turn.volatileMessage.content += out.block;
+    } catch (e) {
+        log.warn('[DirectChat] The file selection could not be read:', /** @type {Error} */ (e).message);
+    }
+}
+
 async function runSetupPhases(turn, body) {
     const { req, send, userId } = turn;
     const {
         message, conversationId, modelTier, history, attachments, disabledMedia, webSearchEnabled,
         notebookspaceContent, notebookspaceSelection, notebookspaceAvailable, sidePanelWebpage, sidePanelDocument,
         projectId, timezone, requestSystemPrompt, activeSkillIds, requestSessionSkills, requestActivatedSessionSkillIds,
-        requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled,
+        requestedKbIds, webpagePlanExecution, createImage, browseWebEnabled, fileSelection,
     } = body;
 
     Object.assign(turn, await assembleToolStack({
@@ -151,6 +179,7 @@ async function runSetupPhases(turn, body) {
     });
     if (!attachmentIntake) return false;
     Object.assign(turn, attachmentIntake);
+    await noteFileSelection(turn, userId, fileSelection);
     try { await applyMemorySwap(turn, userId); } catch (e) { log.warn('[DirectChat] Memory token swap failed (labels stay):', /** @type {Error} */ (e).message); }
 
     // NOTE: a previous block here tried to inject TERMINAL_TOOLS
@@ -164,4 +193,4 @@ async function runSetupPhases(turn, body) {
     return true;
 }
 
-module.exports = { runSetupPhases, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments };
+module.exports = { runSetupPhases, noteFileSelection, offerChatFiles, announceChatSources, filesOnDemandFor, noteMadeDocuments };
