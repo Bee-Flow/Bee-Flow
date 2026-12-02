@@ -42,7 +42,8 @@ test('inspect, then edit: version 2 changes only the paragraph, the original sta
 
     const out = /** @type {any} */ (await kit.edit(turn, { file: FILE, operations: [{ op: 'set_paragraph_text', paragraphId: id, text: 'Closing words' }] }));
     assert.equal(out.error, undefined, out.error);
-    assert.equal(out.stored, true);
+    assert.equal(out.version, 2);
+    assert.equal(out.madeFrom, 'report.docx v1');
     assert.deepEqual(out.file.officeOf.derivedFrom, { name: 'report.docx', version: 1 });
     assert.equal(out.file.officeOf.version, 2);
     assert.equal(out.file.name, 'report.docx');
@@ -142,7 +143,7 @@ test('a signed file needs the acknowledgement; then the signature goes, once, an
     assert.equal(out.error, undefined, out.error);
     const removed = ['_xmlsignatures/origin.sigs', '_xmlsignatures/sig1.xml', '_xmlsignatures/_rels/origin.sigs.rels'];
     assertPackageDiff(original, kit.bytesOf(out.file), { touched: ['word/document.xml', '_rels/.rels', '[Content_Types].xml'], removed });
-    assert.equal(out.warnings.filter((/** @type {string} */ w) => w.includes('signature')).length, 1, 'said once');
+    assert.equal(out.warnings.filter((/** @type {any} */ w) => w.detail.includes('signature')).length, 1, 'said once');
 });
 
 test('a value that still holds a privacy placeholder is not written', async () => {

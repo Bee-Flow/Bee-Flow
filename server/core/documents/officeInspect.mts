@@ -7,7 +7,10 @@
  *   view "overview"  the format's own overview (handler `<family>.inspect`) with the
  *                    non-personal facts of the metadata reader (macros, signed, protection,
  *                    hidden content, comments and tracked changes counted, external links counted)
- *   other views      passed to the format's inspect handler as they are (outline, slides, cells, styles)
+ *   other views      passed to the format's inspect handler as they are (outline, slides, cells, styles,
+ *                    and PowerPoint's layout: compact lines, scoped by slides / refs / fields)
+ *
+ * What the model reads holds no package hash (it acts on nothing by it).
  *
  * A format whose handlers are not registered (OOXML_HANDLERS) answers with a plain sentence.
  * Results are capped here (OFFICE_INSPECT_MAX_ROWS items per list, OFFICE_INSPECT_MAX_CHARS
@@ -30,7 +33,7 @@ export interface InspectDeps {
 
 type Result = Record<string, unknown>;
 
-export const INSPECT_VIEWS = ['overview', 'metadata', 'outline', 'slides', 'cells', 'styles'] as const;
+export const INSPECT_VIEWS = ['overview', 'metadata', 'outline', 'slides', 'layout', 'cells', 'styles'] as const;
 
 /** The handler family of an Office format ("docm" is read by the Word handlers). */
 export function handlerFamily(format: string | undefined): 'docx' | 'xlsx' | 'pptx' | null {
@@ -119,7 +122,7 @@ async function metaOf(bytes: Buffer, deps: InspectDeps, images: boolean): Promis
 /** The arguments a format's inspect handler reads, as the call gave them. */
 function viewArgs(args: Result, view: string): Result {
     const out: Result = { view };
-    for (const key of ['sheet', 'range', 'from', 'slides', 'cursor']) {
+    for (const key of ['sheet', 'range', 'from', 'slides', 'refs', 'fields', 'cursor']) {
         if (args[key] !== undefined && args[key] !== null && args[key] !== '') out[key] = args[key];
     }
     return out;
@@ -181,5 +184,6 @@ export async function inspectFile(file: ResolvedOfficeFile, bytes: Buffer, args:
     else if (file.kind === 'image') result = await inspectImage(bytes, view, deps);
     else result = await inspectPackage(bytes, file, args, view, deps);
     if (typeof result.error === 'string') return result;
-    return capInspectResult({ file: { name: file.name, version: file.version }, ...result }, deps.limits);
+    const { packageHash: _hash, ...shown } = result;
+    return capInspectResult({ file: { name: file.name, version: file.version }, ...shown }, deps.limits);
 }
